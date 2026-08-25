@@ -1,6 +1,35 @@
 dont-edit-this:
-  version: 20
+  version: 21
 mode: "CHAMPIONSHIP"
+# Registration names used by formal event schedules. These are map identities, not physical world names.
+# Keep this section synchronized through /cc map rename; do not add map IDs in ScheduleManager code.
+formal-events:
+  Bingo:
+    maps: [bingo]
+  ParkourTag:
+    maps: []
+  BattleBox:
+    maps: []
+  TNTRun:
+    maps: []
+  SnowballShowdown:
+    maps: []
+  SkyWars:
+    maps: []
+  TGTTOS:
+    maps: []
+  DragonEggCarnival:
+    maps: []
+  ParkourWarrior:
+    maps: []
+  HotyCodyDusky:
+    maps: []
+  BuildMart:
+    maps: []
+  Dodgebolt:
+    maps: []
+  AceRace:
+    maps: []
 # DAILY opens the self-service game menu and queues. It does not disable /cc event or /cc game start.
 daily:
   enabled-games:
