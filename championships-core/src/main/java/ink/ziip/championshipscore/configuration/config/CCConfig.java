@@ -52,6 +52,7 @@ public class CCConfig extends BaseConfigurationFile {
         defaults.put(GameTypeEnum.RiptideRush, List.of());
         defaults.put(GameTypeEnum.FrostbiteFrenzy, List.of());
         defaults.put(GameTypeEnum.LaserBox, List.of());
+        defaults.put(GameTypeEnum.SulfurSoccer, List.of());
         DEFAULT_FORMAL_EVENT_MAPS = Collections.unmodifiableMap(defaults);
     }
 

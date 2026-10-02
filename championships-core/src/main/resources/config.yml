@@ -7,7 +7,6 @@ formal-events:
   FrostbiteFrenzy:
     maps: []
   LaserBox:
-    # 空列表自动选择已注册、已发布且不在编辑中的地图；也可填写地图注册名。
     maps: []
   Bingo:
     maps: [bingo]
@@ -38,7 +37,6 @@ formal-events:
   AceRace:
     maps: []
   RiptideRush:
-    # Always three rounds; cycle these maps, or use registered maps when empty.
     maps: []
 # DAILY opens the self-service game menu and queues. It does not disable /cc event or /cc game start.
 daily:
