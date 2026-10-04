@@ -1,7 +1,8 @@
 dont-edit-this:
   version: 25
 mode: "CHAMPIONSHIP"
-# Registration names used by formal event schedules. These are map identities, not physical world names.
+# Registration names used by formal event schedules; [] selects registered maps.
+# These are map identities, not physical world names.
 # Keep this section synchronized through /cc map rename; do not add map IDs in ScheduleManager code.
 formal-events:
   FrostbiteFrenzy:
@@ -9,7 +10,7 @@ formal-events:
   LaserBox:
     maps: []
   Bingo:
-    maps: [bingo]
+    maps: []
   ParkourTag:
     maps: []
   BattleBox:
@@ -156,7 +157,6 @@ team:
   max-members: 4
 lobby:
   location:
-    ==: org.bukkit.Location
     world: world
     x: 0.0
     y: 60.0
