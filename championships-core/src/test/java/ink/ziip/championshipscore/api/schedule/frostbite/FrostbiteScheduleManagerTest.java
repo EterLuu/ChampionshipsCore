@@ -8,7 +8,7 @@ import java.util.List;
 
 class FrostbiteScheduleManagerTest {
     @Test
-    void frostbiteUsesThreeRoundsLikeSnowballShowdown() {
+    void frostbiteUsesThreeRoundsLikeLaserShowdown() {
         assertEquals(
                 List.of("sample_b", "sample_a", "sample_b"),
                 FrostbiteScheduleManager.roundMaps(List.of("sample_b", "sample_a")));
