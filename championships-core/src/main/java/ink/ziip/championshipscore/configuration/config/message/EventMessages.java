@@ -126,6 +126,9 @@ public final class EventMessages {
     @ConfigOption(path = "event.import.multiplier-count-invalid")
     public static String EVENT_IMPORT_MULTIPLIER_COUNT_INVALID;
 
+    @ConfigOption(path = "event.import.finale-count-invalid")
+    public static String EVENT_IMPORT_FINALE_COUNT_INVALID;
+
     @ConfigOption(path = "event.import.multiplier-invalid")
     public static String EVENT_IMPORT_MULTIPLIER_INVALID;
 
@@ -171,6 +174,12 @@ public final class EventMessages {
     @ConfigOption(path = "event.import.completed")
     public static String EVENT_IMPORT_COMPLETED;
 
+    @ConfigOption(path = "event.import.scores-kept")
+    public static String EVENT_IMPORT_SCORES_KEPT;
+
+    @ConfigOption(path = "event.import.scores-reset")
+    public static String EVENT_IMPORT_SCORES_RESET;
+
     @ConfigOption(path = "event.import.failed")
     public static String EVENT_IMPORT_FAILED;
 
@@ -183,8 +192,8 @@ public final class EventMessages {
     @ConfigOption(path = "event.start.archived")
     public static String EVENT_START_ARCHIVED;
 
-    @ConfigOption(path = "event.start.game-not-in-event")
-    public static String EVENT_START_GAME_NOT_IN_EVENT;
+    @ConfigOption(path = "event.start.game-outside-pool")
+    public static String EVENT_START_GAME_OUTSIDE_POOL;
 
     @ConfigOption(path = "event.start.started")
     public static String EVENT_START_STARTED;

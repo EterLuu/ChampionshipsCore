@@ -137,7 +137,7 @@ public class GameInstanceHandler extends BaseListener {
                 player.teleport(baseArea.getSpectatorSpawnLocation());
             return;
         }
-        if (plugin.getGameManager().getSpectatorManager().isSpectatorLike(player.getUniqueId())) {
+        if (plugin.getGameManager().getSpectatorManager().isGameSpectator(player.getUniqueId())) {
             if (event.getTo() != null && event.getTo().getY() < -64D)
                 player.teleport(baseArea.getSpectatorSpawnLocation());
             return;

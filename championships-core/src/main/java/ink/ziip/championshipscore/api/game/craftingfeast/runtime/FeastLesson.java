@@ -58,7 +58,7 @@ final class FeastLesson implements AutoCloseable {
                                                         MessageConfig.codeText(
                                                                 "crafting-feast.tutorial.run-failed"),
                                                         error);
-                                        area.abortAndReset();
+                                        area.failLesson(error);
                                     }
                                 },
                                 5L,

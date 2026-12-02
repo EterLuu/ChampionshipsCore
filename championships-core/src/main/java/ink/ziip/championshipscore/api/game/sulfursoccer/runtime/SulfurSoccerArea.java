@@ -220,8 +220,9 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
 
     @Override
     public boolean tryStartGame(ChampionshipTeam right, ChampionshipTeam left) {
-        if (getGameStageEnum() != GameStageEnum.WAITING || !readyTeam(right) || !readyTeam(left))
-            return false;
+        if (getGameStageEnum() != GameStageEnum.WAITING
+                || !hasSupportedRoster(right)
+                || !hasSupportedRoster(left)) return false;
         try {
             getGameConfig().validate();
             concreteMaterial(right.getColorName());
@@ -245,9 +246,8 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         return super.tryStartGame(right, left);
     }
 
-    private static boolean readyTeam(ChampionshipTeam team) {
-        // The persisted roster is authoritative. Offline finalists are restored when they rejoin;
-        // checking Bukkit's current online subset here can abort an otherwise valid finale start.
+    private static boolean hasSupportedRoster(ChampionshipTeam team) {
+        // GameManager validates live attendance before admitting a finale.
         return team != null && !team.getMembers().isEmpty() && team.getMembers().size() <= 4;
     }
 
@@ -661,8 +661,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
     }
 
     private boolean everyoneOnline() {
-        // Starting admits the persisted roster even when somebody is disconnected. Once play is
-        // live, keep the existing reconnect pause behavior based on the currently online players.
+        // Keep the reconnect pause behavior after a successful start.
         return rightChampionshipTeam != null
                 && leftChampionshipTeam != null
                 && rightChampionshipTeam.getOnlinePlayers().size()

@@ -70,32 +70,31 @@ public abstract class BasePairedGameInstance extends BaseGameInstance {
         if (!isSettlementAllowed()) return;
         List<ink.ziip.championshipscore.api.rank.RankManager.PointSubmission> submissions =
                 new ArrayList<>();
-        for (Map.Entry<UUID, Double> playerPointEntry : playerPoints.entrySet()) {
-            if (playerPointEntry.getValue() != 0) {
-                ChampionshipTeam championshipTeam =
-                        plugin.getTeamManager().getTeamByPlayer(playerPointEntry.getKey());
-                if (championshipTeam != null) {
-                    if (championshipTeam.equals(rightChampionshipTeam))
-                        submissions.add(
-                                new ink.ziip.championshipscore.api.rank.RankManager.PointSubmission(
-                                        UUID.randomUUID(),
-                                        playerPointEntry.getKey(),
-                                        leftChampionshipTeam,
-                                        gameTypeEnum,
-                                        gameConfig.getAreaName(),
-                                        "scc",
-                                        playerPointEntry.getValue()));
-                    if (championshipTeam.equals(leftChampionshipTeam))
-                        submissions.add(
-                                new ink.ziip.championshipscore.api.rank.RankManager.PointSubmission(
-                                        UUID.randomUUID(),
-                                        playerPointEntry.getKey(),
-                                        rightChampionshipTeam,
-                                        gameTypeEnum,
-                                        gameConfig.getAreaName(),
-                                        "scc",
-                                        playerPointEntry.getValue()));
-                }
+        // Formal events also record 0-point rows for participants; the rival stays the other side.
+        for (UUID uuid : settlementRecipients()) {
+            double points = playerPoints.getOrDefault(uuid, 0D);
+            ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(uuid);
+            if (championshipTeam != null) {
+                if (championshipTeam.equals(rightChampionshipTeam))
+                    submissions.add(
+                            new ink.ziip.championshipscore.api.rank.RankManager.PointSubmission(
+                                    UUID.randomUUID(),
+                                    uuid,
+                                    leftChampionshipTeam,
+                                    gameTypeEnum,
+                                    gameConfig.getAreaName(),
+                                    "scc",
+                                    points));
+                if (championshipTeam.equals(leftChampionshipTeam))
+                    submissions.add(
+                            new ink.ziip.championshipscore.api.rank.RankManager.PointSubmission(
+                                    UUID.randomUUID(),
+                                    uuid,
+                                    rightChampionshipTeam,
+                                    gameTypeEnum,
+                                    gameConfig.getAreaName(),
+                                    "scc",
+                                    points));
             }
         }
         plugin.getRankManager()

@@ -81,11 +81,11 @@ public final class EventStateStore {
             games.add(new EventGame(type, variantKey, label));
         }
         List<Double> roundMultipliers = yaml.getDoubleList("event.round-multipliers");
+        long finaleGames =
+                games.stream().filter(game -> FinaleGameRegistry.isRegistered(game.type())).count();
         if (games.isEmpty()
-                || roundMultipliers.size()
-                        != games.stream()
-                                .filter(game -> !FinaleGameRegistry.isRegistered(game.type()))
-                                .count()
+                || finaleGames > 1
+                || !validRoundCount(roundMultipliers, games.size() - finaleGames)
                 || roundMultipliers.stream()
                         .anyMatch(value -> !Double.isFinite(value) || value < 0D || value > 100D))
             return null;
@@ -96,6 +96,14 @@ public final class EventStateStore {
                 yaml.getBoolean("event.archived", false),
                 List.copyOf(games),
                 List.copyOf(roundMultipliers));
+    }
+
+    /**
+     * The imported games are an unordered pool and multipliers belong to scoring rounds, so an
+     * event may play fewer rounds than its pool contains but never more.
+     */
+    public static boolean validRoundCount(@Nullable List<Double> multipliers, long scoringGames) {
+        return multipliers != null && !multipliers.isEmpty() && multipliers.size() <= scoringGames;
     }
 
     public synchronized boolean markArchived() {

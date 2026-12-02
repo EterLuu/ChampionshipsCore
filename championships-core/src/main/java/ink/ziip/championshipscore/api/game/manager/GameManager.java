@@ -3,6 +3,8 @@ package ink.ziip.championshipscore.api.game.manager;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.ChampionshipPermissions;
+import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
+import ink.ziip.championshipscore.api.finale.FinaleRoster;
 import ink.ziip.championshipscore.api.game.acerace.AceRaceManager;
 import ink.ziip.championshipscore.api.game.battlebox.BattleBoxManager;
 import ink.ziip.championshipscore.api.game.battlebox.runtime.BattleBoxArea;
@@ -91,8 +93,6 @@ public class GameManager extends BaseManager {
     private final Map<UUID, SpectatorTransitionHold> spectatorTransitionHolds =
             new ConcurrentHashMap<>();
     private final Map<UUID, RemoteBingoInstance> remoteBingoInstances = new ConcurrentHashMap<>();
-    private final Map<BaseGameInstance, Set<ChampionshipTeam>> pendingFinaleAudience =
-            new ConcurrentHashMap<>();
     private final GameHotReload hotReload = new GameHotReload(new ReloadHost());
     private final GameManagerHandler gameManagerHandler;
     private final SpectateMenu spectateMenu;
@@ -435,7 +435,6 @@ public class GameManager extends BaseManager {
     }
 
     public void initializeOnlinePlayer(@NotNull Player player) {
-        if (spectatorManager.isStandalone(player.getUniqueId())) return;
         gameManagerHandler.onPlayerJoin(
                 new org.bukkit.event.player.PlayerJoinEvent(
                         player, net.kyori.adventure.text.Component.empty()));
@@ -479,7 +478,6 @@ public class GameManager extends BaseManager {
         loadedGameManagers.clear();
         enabledGames = null;
         spectatorFocus = null;
-        pendingFinaleAudience.clear();
         roundTransitionHolds.clear();
         spectatorTransitionHolds.clear();
         remoteBingoInstances.values().forEach(RemoteBingoInstance::dispose);
@@ -531,8 +529,21 @@ public class GameManager extends BaseManager {
         for (BaseGameInstance instance : manager.getRuntimeInstances()) {
             if (instance.getRunMode() == GameRunMode.EVENT
                     && instance.getGameStageEnum() != GameStageEnum.WAITING) {
-                instance.endGameFinally();
+                switch (instance.getGameStageEnum()) {
+                    case LOADING, PREPARATION, COUNTDOWN -> instance.abortAndReset();
+                    default -> instance.endGameFinally();
+                }
             }
+        }
+    }
+
+    /** Rolls back a failed formal start/transition without scoring any parallel instance. */
+    public void abortEventAreas(@NotNull GameTypeEnum game) {
+        BaseGameInstanceManager<?> manager = areaManagers.get(game);
+        if (manager == null) return;
+        for (BaseGameInstance instance : List.copyOf(manager.getRuntimeInstances())) {
+            if (instance.isFormalEventRun() && instance.getGameStageEnum() != GameStageEnum.WAITING)
+                instance.abortAndReset();
         }
     }
 
@@ -688,10 +699,7 @@ public class GameManager extends BaseManager {
         return joinDodgeboltArea(area, rightTeam, leftTeam, higherSeed, showIntroduction, false);
     }
 
-    /**
-     * Forced starts may use an online subset when available; persisted rosters remain valid start
-     * input.
-     */
+    /** Forced championship starts use a nonempty online subset from each side. */
     public boolean joinDodgeboltArea(
             @NotNull String area,
             @NotNull ChampionshipTeam rightTeam,
@@ -733,28 +741,6 @@ public class GameManager extends BaseManager {
                         runMode);
         if (!started) instance.setFirstRoundArrowTeam(null);
         return started;
-    }
-
-    /** Moves every online non-finalist into a registered final's spectator set. */
-    public synchronized void spectateFinale(
-            @NotNull BaseGameInstance area,
-            @NotNull ChampionshipTeam rightTeam,
-            @NotNull ChampionshipTeam leftTeam) {
-        if (area.getRunMode() != GameRunMode.EVENT) return;
-        pendingFinaleAudience.put(area, Set.of(rightTeam, leftTeam));
-        spectatorFocus = area;
-        if (!isRegularSpectatingStage(area.getGameStageEnum())) return;
-        activateFinaleAudience(area);
-    }
-
-    private void activateFinaleAudience(@NotNull BaseGameInstance area) {
-        Set<ChampionshipTeam> finalists = pendingFinaleAudience.remove(area);
-        if (finalists == null) return;
-        for (Player player : org.bukkit.Bukkit.getOnlinePlayers()) {
-            if (finalists.stream().anyMatch(team -> team.isTeamMember(player))) continue;
-            moveSpectatorTo(player, area);
-        }
-        spectatorFocus = area;
     }
 
     public boolean joinTeamArea(
@@ -800,22 +786,20 @@ public class GameManager extends BaseManager {
             @NotNull GameRunMode runMode) {
         if (!isGameEnabled(gameTypeEnum)) return false;
         if (!plugin.getPrepareSessionManager().canStart(gameTypeEnum, area)) return false;
-        boolean usePartialRoster =
-                forcePartialDodgeboltRoster
-                        && !rightChampionshipTeam.getOnlinePlayers().isEmpty()
-                        && !leftChampionshipTeam.getOnlinePlayers().isEmpty();
+        FinaleRoster readiness =
+                runMode != GameRunMode.DAILY && FinaleGameRegistry.isRegistered(gameTypeEnum)
+                        ? FinaleRoster.capture(
+                                gameTypeEnum,
+                                rightChampionshipTeam,
+                                leftChampionshipTeam,
+                                forcePartialDodgeboltRoster)
+                        : null;
+        if (readiness != null && readiness.failure() != null) return false;
+        boolean usePartialRoster = forcePartialDodgeboltRoster && readiness != null;
         Collection<UUID> rightParticipants =
-                usePartialRoster
-                        ? rightChampionshipTeam.getOnlinePlayers().stream()
-                                .map(Player::getUniqueId)
-                                .toList()
-                        : rightChampionshipTeam.getMembers();
+                usePartialRoster ? readiness.right() : rightChampionshipTeam.getMembers();
         Collection<UUID> leftParticipants =
-                usePartialRoster
-                        ? leftChampionshipTeam.getOnlinePlayers().stream()
-                                .map(Player::getUniqueId)
-                                .toList()
-                        : leftChampionshipTeam.getMembers();
+                usePartialRoster ? readiness.left() : leftChampionshipTeam.getMembers();
         if (rightChampionshipTeam.equals(leftChampionshipTeam)
                 || rightParticipants.isEmpty()
                 || leftParticipants.isEmpty()
@@ -863,7 +847,7 @@ public class GameManager extends BaseManager {
                             ? dodgeboltArea.tryStartGame(
                                     rightChampionshipTeam,
                                     leftChampionshipTeam,
-                                    forcePartialDodgeboltRoster)
+                                    usePartialRoster ? readiness.participants() : Set.of())
                             : teamArea.tryStartGame(rightChampionshipTeam, leftChampionshipTeam);
         } catch (RuntimeException failure) {
             rollbackPairStart(List.of(teamArea), failure);
@@ -1281,12 +1265,9 @@ public class GameManager extends BaseManager {
         return true;
     }
 
-    /** Unteamed online viewers frozen into the remote manifest and owned until settlement. */
+    /** Carries previously admitted viewers into the next remote event round. */
     public synchronized Set<UUID> reserveRemoteBingoSpectators(
             @NotNull RemoteBingoInstance instance) {
-        // Only the schedule-owned event automatically adopts the server-wide audience. A
-        // TEST_EVENT is observed through the explicit test command and must not pull lobby or
-        // formal-event spectators into the test match.
         if (instance.getRunMode() != GameRunMode.EVENT) return Set.of();
         Set<UUID> result = new LinkedHashSet<>();
         for (var entry : List.copyOf(spectatorTransitionHolds.entrySet())) {
@@ -1300,17 +1281,6 @@ public class GameManager extends BaseManager {
             instance.addSpectatorWithoutTeleport(entry.getKey());
             result.add(entry.getKey());
         }
-        for (Player player : org.bukkit.Bukkit.getOnlinePlayers()) {
-            if (plugin.getTeamManager().getTeamByPlayer(player) != null) continue;
-            UUID playerId = player.getUniqueId();
-            BaseGameInstance previous = playerSpectatorStatus.get(playerId);
-            if (previous != null && previous != instance)
-                previous.onlyRemoveSpectatorFromList(playerId);
-            playerSpectatorStatus.put(playerId, instance);
-            instance.addSpectatorWithoutTeleport(playerId);
-            plugin.getVisibilityManager().reconcilePlayer(playerId);
-            result.add(playerId);
-        }
         return Set.copyOf(result);
     }
 
@@ -1323,9 +1293,8 @@ public class GameManager extends BaseManager {
                         .map(Map.Entry::getKey)
                         .toList();
         for (UUID spectatorId : spectatorIds) {
-            playerSpectatorStatus.remove(spectatorId, instance);
             instance.onlyRemoveSpectatorFromList(spectatorId);
-            plugin.getVisibilityManager().reconcilePlayer(spectatorId);
+            clearSpectatorStatus(spectatorId, instance);
         }
         remoteBingoInstances.remove(instance.matchId(), instance);
         instance.abortFromRemote();
@@ -1408,9 +1377,10 @@ public class GameManager extends BaseManager {
                     return MessageConfig.codeText("game-manager.validate-start-teams-5", id);
             }
         }
-        return teams.isEmpty()
-                ? MessageConfig.codeText("game-manager.validate-start-teams-6")
-                : null;
+        if (teams.isEmpty()) return MessageConfig.codeText("game-manager.validate-start-teams-6");
+        if (mode != GameRunMode.DAILY && FinaleGameRegistry.isRegistered(game) && teams.size() == 2)
+            return FinaleRoster.capture(game, teams.get(0), teams.get(1), false).failure();
+        return null;
     }
 
     public synchronized boolean joinLaserBoxArea(
@@ -1611,10 +1581,10 @@ public class GameManager extends BaseManager {
 
     /** Releases finalized ownership after settlement without changing newer arena mappings. */
     public void releaseInstanceParticipants(@NotNull BaseGameInstance instance) {
-        if (!instance.isRoundTransitionPending()
+        if (instance.isDisposed()
+                || !instance.isRoundTransitionPending()
                 || !instance.retainsParticipantSpectatorsForNextRound())
             spectatorManager.onAreaReleased(instance);
-        pendingFinaleAudience.remove(instance);
         teamStatus.entrySet().removeIf(entry -> entry.getValue() == instance);
         List<UUID> released =
                 playerStatus.entrySet().stream()
@@ -1628,8 +1598,10 @@ public class GameManager extends BaseManager {
     public void releaseInstancePlayers(
             @NotNull BaseGameInstance instance, @NotNull Set<UUID> players) {
         for (UUID player : players) {
-            if (playerStatus.remove(player, instance))
+            if (playerStatus.remove(player, instance)) {
+                spectatorManager.onParticipantReleased(player, instance);
                 plugin.getVisibilityManager().reconcilePlayer(player);
+            }
         }
     }
 
@@ -1803,14 +1775,6 @@ public class GameManager extends BaseManager {
         return true;
     }
 
-    /** Routes an unteamed player joining mid-game to the current spectator focus. */
-    public synchronized boolean spectateCurrentGame(@NotNull Player player) {
-        if (plugin.getTeamManager().getTeamByPlayer(player) != null
-                || playerStatus.containsKey(player.getUniqueId())) return false;
-        BaseGameInstance active = getCurrentSpectatorFocus();
-        return active != null && spectateArea(player, active);
-    }
-
     /**
      * Releases spectators attached to event-owned instances only; standalone games are untouched.
      */
@@ -1831,11 +1795,8 @@ public class GameManager extends BaseManager {
                                                                         == GameRunMode.EVENT)))
                         .toList();
         for (Map.Entry<UUID, BaseGameInstance> entry : entries) {
-            Player player = org.bukkit.Bukkit.getPlayer(entry.getKey());
-            if (player != null) entry.getValue().removeSpectator(player);
-            else entry.getValue().onlyRemoveSpectatorFromList(entry.getKey());
-            playerSpectatorStatus.remove(entry.getKey(), entry.getValue());
-            plugin.getVisibilityManager().reconcilePlayer(entry.getKey());
+            entry.getValue().removeSpectator(entry.getKey());
+            clearSpectatorStatus(entry.getKey(), entry.getValue());
         }
         spectatorTransitionHolds
                 .entrySet()
@@ -1856,29 +1817,19 @@ public class GameManager extends BaseManager {
         }
         if (removed) {
             Player online = Bukkit.getPlayer(uuid);
-            if (online == null) {
-                spectatorManager.forget(uuid);
-            } else {
-                // The area normally performs this during removeSpectator. Also cover rejected
-                // remote
-                // admission and failed async teleports, while not stealing a fast transfer to a new
-                // area.
-                Bukkit.getScheduler()
-                        .runTask(
-                                plugin,
-                                () -> {
-                                    if (playerSpectatorStatus.get(uuid) == null
-                                            && spectatorManager.areaOf(uuid) == expected)
-                                        spectatorManager.leavePresentation(online);
-                                });
+            if (spectatorManager != null) {
+                if (online == null) spectatorManager.forget(uuid);
+                else spectatorManager.releaseExternal(online, expected);
             }
+            if (plugin.getDailyManager() != null) plugin.getDailyManager().detachSpectator(uuid);
             plugin.getVisibilityManager().reconcilePlayer(uuid);
+            if (online != null && plugin.getSidebarManager() != null)
+                plugin.getSidebarManager().invalidate(online);
         }
     }
 
     synchronized void focusSpectatorsOn(@NotNull BaseGameInstance startedInstance) {
-        // Test event spectators are admitted explicitly by TestSessionManager. Keeping this
-        // automatic focus path formal-only prevents a test round from moving all unteamed players.
+        // Test-session spectators are managed by TestSessionManager.
         if (startedInstance.getRunMode() != GameRunMode.EVENT) return;
         if (!isRegularSpectatingStage(startedInstance.getGameStageEnum())) {
             spectatorFocus = startedInstance;
@@ -1894,14 +1845,6 @@ public class GameManager extends BaseManager {
                         : startedInstance;
         spectatorFocus = target;
         transferHeldSpectatorsTo(target);
-
-        for (Player player : org.bukkit.Bukkit.getOnlinePlayers()) {
-            if (plugin.getTeamManager().getTeamByPlayer(player) != null) continue;
-            UUID uuid = player.getUniqueId();
-            BaseGameInstance previous = playerSpectatorStatus.get(uuid);
-            if (previous == target) continue;
-            moveSpectatorTo(player, target);
-        }
     }
 
     boolean isHeldSpectator(@NotNull UUID uuid, @NotNull BaseGameInstance instance) {
@@ -2021,14 +1964,15 @@ public class GameManager extends BaseManager {
      */
     public void onInstancePreparationStarted(@NotNull BaseGameInstance instance) {
         focusSpectatorsOn(instance);
-        activateFinaleAudience(instance);
     }
 
     /** Shared command, menu and area-admission policy. */
     public boolean canJoinSpectatorArea(
             @NotNull Player player, @NotNull BaseGameInstance instance) {
         boolean administrator = player.hasPermission(MainCommand.ADMIN_PERMISSION);
-        if (!isSpectatingStageAllowed(instance.getGameStageEnum(), administrator)) return false;
+        if (instance.isDisposed()
+                || !isSpectatingStageAllowed(instance.getGameStageEnum(), administrator))
+            return false;
         try {
             Location destination = instance.getSpectatorSpawnLocation();
             return destination != null && destination.getWorld() != null;
@@ -2051,45 +1995,25 @@ public class GameManager extends BaseManager {
 
     public boolean leaveSpectating(@NotNull Player player) {
         UUID uuid = player.getUniqueId();
-        if (playerSpectatorStatus.containsKey(uuid)) {
-            BaseGameInstance baseArea = playerSpectatorStatus.get(uuid);
-            baseArea.removeSpectator(player);
-            playerSpectatorStatus.remove(uuid);
-            if (plugin.getDailyManager() != null) plugin.getDailyManager().detachSpectator(uuid);
-            spectatorTransitionHolds.remove(uuid);
-            spectatorManager.leavePresentation(player);
-            plugin.getVisibilityManager().reconcilePlayer(uuid);
-            if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidate(player);
-            return true;
-        }
-
-        return false;
+        BaseGameInstance area = playerSpectatorStatus.get(uuid);
+        if (area == null) return false;
+        area.removeSpectator(player);
+        clearSpectatorStatus(uuid, area);
+        return true;
     }
 
     public void removeSpectator(@NotNull UUID uuid) {
-        if (playerSpectatorStatus.containsKey(uuid)) {
-            BaseGameInstance baseArea = playerSpectatorStatus.get(uuid);
-            baseArea.removeSpectator(uuid);
-            playerSpectatorStatus.remove(uuid);
-            if (plugin.getDailyManager() != null) plugin.getDailyManager().detachSpectator(uuid);
-            Player online = Bukkit.getPlayer(uuid);
-            if (online != null) spectatorManager.leavePresentation(online);
-            plugin.getVisibilityManager().reconcilePlayer(uuid);
-        }
-        spectatorTransitionHolds.remove(uuid);
+        BaseGameInstance area = playerSpectatorStatus.get(uuid);
+        if (area == null) return;
+        area.removeSpectator(uuid);
+        clearSpectatorStatus(uuid, area);
     }
 
     public void removeSpectatingPlayerFromList(@NotNull UUID uuid) {
-        if (playerSpectatorStatus.containsKey(uuid)) {
-            BaseGameInstance baseArea = playerSpectatorStatus.get(uuid);
-            baseArea.onlyRemoveSpectatorFromList(uuid);
-            playerSpectatorStatus.remove(uuid);
-            if (plugin.getDailyManager() != null) plugin.getDailyManager().detachSpectator(uuid);
-            Player online = Bukkit.getPlayer(uuid);
-            if (online != null) spectatorManager.leavePresentation(online);
-            plugin.getVisibilityManager().reconcilePlayer(uuid);
-        }
-        spectatorTransitionHolds.remove(uuid);
+        BaseGameInstance area = playerSpectatorStatus.get(uuid);
+        if (area == null) return;
+        area.onlyRemoveSpectatorFromList(uuid);
+        clearSpectatorStatus(uuid, area);
     }
 
     private record RoundTransitionHold(BaseGameInstance instance, GameRunMode mode) {}

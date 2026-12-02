@@ -51,7 +51,7 @@ public class AdminTeleportationSubCommand extends BaseSubCommand {
             for (Player online : Bukkit.getOnlinePlayers()) {
                 if (plugin.getGameManager()
                         .getSpectatorManager()
-                        .isSpectatorLike(online.getUniqueId())) {
+                        .isGameSpectator(online.getUniqueId())) {
                     if (online.teleport(player.getLocation())) teleported++;
                 }
             }

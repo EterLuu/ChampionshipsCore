@@ -65,7 +65,11 @@ public final class BingoWorkerPlugin extends JavaPlugin {
         try {
             playerPackets =
                     new ink.ziip.championshipscore.platform.bukkit.player.PlayerPacketPresentation(
-                            this);
+                            this,
+                            playerId -> {
+                                var current = registry;
+                                return current != null && current.isSpectator(playerId);
+                            });
             worlds = new WorkerWorldController(this, workerConfig);
             if (!loadWorlds()) {
                 throw new IllegalStateException("Unable to load all configured Bingo dimensions");

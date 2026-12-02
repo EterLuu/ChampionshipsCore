@@ -8,10 +8,12 @@ import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 
 /**
  * Worker-only return queue. A successful plugin-message write is not a proxy transfer
@@ -23,7 +25,7 @@ final class WorkerReturnRouter implements AutoCloseable {
     private final Plugin plugin;
     private final PluginMessagePlayerRouter router;
     private final String returnServer;
-    private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, BooleanSupplier> pending = new ConcurrentHashMap<>();
     private final java.util.Map<UUID, java.util.concurrent.CompletableFuture<Void>> departures =
             new ConcurrentHashMap<>();
     private final ScheduledTask retryTask;
@@ -43,8 +45,13 @@ final class WorkerReturnRouter implements AutoCloseable {
     }
 
     void request(UUID playerId) {
+        request(playerId, () -> true);
+    }
+
+    void request(UUID playerId, BooleanSupplier current) {
         Objects.requireNonNull(playerId, "playerId");
-        pending.add(playerId);
+        if (!current.getAsBoolean()) return;
+        pending.put(playerId, current);
         attempt(playerId);
     }
 
@@ -61,7 +68,7 @@ final class WorkerReturnRouter implements AutoCloseable {
     }
 
     private void retryPending() {
-        for (UUID playerId : Set.copyOf(pending)) attempt(playerId);
+        for (UUID playerId : Set.copyOf(pending.keySet())) attempt(playerId);
         for (UUID playerId : Set.copyOf(departures.keySet())) {
             if (plugin.getServer().getPlayer(playerId) == null) {
                 var complete = departures.remove(playerId);
@@ -71,13 +78,18 @@ final class WorkerReturnRouter implements AutoCloseable {
     }
 
     private void attempt(UUID playerId) {
-        if (!pending.contains(playerId)) return;
+        BooleanSupplier current = pending.get(playerId);
+        if (current == null) return;
         Player player = plugin.getServer().getPlayer(playerId);
-        if (player == null || !player.isOnline()) {
-            pending.remove(playerId);
+        if (player == null || !player.isOnline() || !current.getAsBoolean()) {
+            pending.remove(playerId, current);
             return;
         }
-        router.route(player, returnServer).exceptionally(failure -> null);
+        router.route(
+                        player,
+                        returnServer,
+                        () -> pending.get(playerId) == current && current.getAsBoolean())
+                .exceptionally(failure -> null);
     }
 
     @Override

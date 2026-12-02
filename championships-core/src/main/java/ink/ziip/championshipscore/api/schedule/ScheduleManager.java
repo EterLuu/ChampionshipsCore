@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.finale.FinaleGameDefinition;
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
+import ink.ziip.championshipscore.api.finale.FinaleRoster;
 import ink.ziip.championshipscore.api.game.decarnival.runtime.DragonEggCarnivalArea;
 import ink.ziip.championshipscore.api.game.dodgebolt.runtime.DodgeboltArea;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
@@ -647,7 +648,13 @@ public class ScheduleManager extends BaseManager {
                             Finalists finalists =
                                     resolveFinalists(
                                             leaderboard, requestedRight, requestedLeft, requester);
-                            if (finalists == null) return;
+                            if (finalists == null
+                                    || !checkFinaleAttendance(
+                                            gameType,
+                                            finalists.right(),
+                                            finalists.left(),
+                                            requester,
+                                            forcePartialRoster)) return;
 
                             switch (gameType) {
                                 case Dodgebolt -> {
@@ -765,6 +772,18 @@ public class ScheduleManager extends BaseManager {
         return new Finalists(right, left);
     }
 
+    private boolean checkFinaleAttendance(
+            GameTypeEnum game,
+            ChampionshipTeam right,
+            ChampionshipTeam left,
+            CommandSender requester,
+            boolean partial) {
+        String failure = FinaleRoster.capture(game, right, left, partial).failure();
+        if (failure == null) return true;
+        CoreMessages.sendAdminError(requester, failure);
+        return false;
+    }
+
     private void startDragonEggCarnivalTransition(
             @NotNull String area,
             @NotNull DragonEggCarnivalArea instance,
@@ -803,7 +822,16 @@ public class ScheduleManager extends BaseManager {
                             if (remaining[0] == 0) {
                                 dragonEggCarnivalTransitionTask.cancel();
                                 dragonEggCarnivalTransitionTask = null;
-                                if (plugin.getGameManager()
+                                if (!checkFinaleAttendance(
+                                        GameTypeEnum.DragonEggCarnival,
+                                        right,
+                                        left,
+                                        requester,
+                                        false)) {
+                                    clearRoundPreparationCountdown();
+                                    return;
+                                }
+                                if (!plugin.getGameManager()
                                         .joinTeamArea(
                                                 GameTypeEnum.DragonEggCarnival,
                                                 area,
@@ -811,8 +839,6 @@ public class ScheduleManager extends BaseManager {
                                                 left,
                                                 true,
                                                 GameRunMode.EVENT)) {
-                                    plugin.getGameManager().spectateFinale(instance, right, left);
-                                } else {
                                     CoreMessages.sendAdminError(
                                             requester,
                                             EventMessages.SCHEDULE_FINALE_DRAGON_EGG_START_FAILED);
@@ -860,7 +886,16 @@ public class ScheduleManager extends BaseManager {
                             if (remaining[0] == 0) {
                                 dodgeboltTransitionTask.cancel();
                                 dodgeboltTransitionTask = null;
-                                if (plugin.getGameManager()
+                                if (!checkFinaleAttendance(
+                                        GameTypeEnum.Dodgebolt,
+                                        right,
+                                        left,
+                                        requester,
+                                        forcePartialRoster)) {
+                                    clearRoundPreparationCountdown();
+                                    return;
+                                }
+                                if (!plugin.getGameManager()
                                         .joinDodgeboltArea(
                                                 area,
                                                 right,
@@ -869,8 +904,6 @@ public class ScheduleManager extends BaseManager {
                                                 true,
                                                 forcePartialRoster,
                                                 GameRunMode.EVENT)) {
-                                    plugin.getGameManager().spectateFinale(instance, right, left);
-                                } else {
                                     CoreMessages.sendAdminError(
                                             requester,
                                             forcePartialRoster
@@ -920,7 +953,12 @@ public class ScheduleManager extends BaseManager {
                             if (remaining[0] == 0) {
                                 sulfurSoccerTransitionTask.cancel();
                                 sulfurSoccerTransitionTask = null;
-                                if (plugin.getGameManager()
+                                if (!checkFinaleAttendance(
+                                        GameTypeEnum.SulfurSoccer, right, left, requester, false)) {
+                                    clearRoundPreparationCountdown();
+                                    return;
+                                }
+                                if (!plugin.getGameManager()
                                         .joinTeamArea(
                                                 GameTypeEnum.SulfurSoccer,
                                                 area,
@@ -928,8 +966,6 @@ public class ScheduleManager extends BaseManager {
                                                 left,
                                                 true,
                                                 GameRunMode.EVENT)) {
-                                    plugin.getGameManager().spectateFinale(instance, right, left);
-                                } else {
                                     clearRoundPreparationCountdown();
                                     CoreMessages.sendAdminError(
                                             requester,

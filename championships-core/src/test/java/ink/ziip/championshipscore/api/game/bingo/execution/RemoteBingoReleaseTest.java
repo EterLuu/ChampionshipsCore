@@ -20,6 +20,163 @@ class RemoteBingoReleaseTest {
         ink.ziip.championshipscore.configuration.config.CCConfig.TEST_ENABLED = true;
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(
+            value = MatchRunMode.class,
+            names = {"GAME", "EVENT"})
+    void readyCommitsEvenWhenNobodyIsOnlineOrTheOnlyRouteFails(MatchRunMode mode) throws Exception {
+        UUID offline = UUID.randomUUID();
+        UUID disconnecting = UUID.randomUUID();
+        var match = match(mode, false);
+        var template = match.manifest();
+        set(
+                match,
+                "manifest",
+                new MatchManifest(
+                        template.protocolVersion(),
+                        template.matchId(),
+                        template.epoch(),
+                        template.createdAtEpochMilli(),
+                        template.workerId(),
+                        mode,
+                        template.durationSeconds(),
+                        template.cardSeed(),
+                        template.configHash(),
+                        template.scoring(),
+                        template.runtimeRules(),
+                        template.tasks(),
+                        List.of(
+                                new TeamSnapshot(
+                                        1, "red", "red", "red", List.of(offline, disconnecting))),
+                        List.of(
+                                new PlayerSnapshot(
+                                        offline, "offline", ParticipantRole.PLAYER, 1, false, 0D),
+                                new PlayerSnapshot(
+                                        disconnecting,
+                                        "leaving",
+                                        ParticipantRole.PLAYER,
+                                        1,
+                                        false,
+                                        0D))));
+        var plugin = allocate(ink.ziip.championshipscore.ChampionshipsCore.class);
+        var arena = allocate(RemoteBingoInstance.class);
+        set(arena, "plugin", plugin);
+        set(
+                arena,
+                "gameStageEnum",
+                ink.ziip.championshipscore.api.game.model.GameStageEnum.LOADING);
+        var commands = new ArrayList<MatchCommand>();
+        var server =
+                proxy(
+                        org.bukkit.Server.class,
+                        (p, m, a1) ->
+                                m.getName().equals("getPlayer") && a1[0].equals(disconnecting)
+                                        ? proxy(
+                                                org.bukkit.entity.Player.class,
+                                                (p2, m2, a2) -> null)
+                                        : null);
+        set(plugin, "server", server);
+        set(match, "plugin", plugin);
+        set(match, "instance", arena);
+        set(match, "workerServer", "worker");
+        set(match, "retainedWorkerPlayers", new HashSet<UUID>());
+        set(match, "removedSpectators", new HashSet<UUID>());
+        set(match, "addedSpectators", new HashSet<UUID>());
+        set(match, "arrivedPlayers", new HashSet<UUID>());
+        set(
+                match,
+                "router",
+                (ink.ziip.championshipscore.protocol.transport.PlayerRoutingGateway)
+                        route ->
+                                CompletableFuture.failedFuture(
+                                        new IllegalStateException("disconnected")));
+        set(
+                match,
+                "commands",
+                new ink.ziip.championshipscore.protocol.transport.MatchCommandPublisher() {
+                    @Override
+                    public CompletionStage<
+                                    ink.ziip.championshipscore.protocol.transport.DeliveryReceipt>
+                            publishManifest(MatchManifest ignored) {
+                        throw new AssertionError("unexpected manifest");
+                    }
+
+                    @Override
+                    public CompletionStage<
+                                    ink.ziip.championshipscore.protocol.transport.DeliveryReceipt>
+                            publishCommand(MatchCommand command) {
+                        commands.add(command);
+                        return CompletableFuture.completedFuture(null);
+                    }
+
+                    @Override
+                    public void close() {}
+                });
+        match.markPreparing();
+        assertTrue(
+                match.apply(
+                                MatchMessages.event(
+                                        template.matchId(),
+                                        1,
+                                        1,
+                                        MatchEventType.READY,
+                                        Map.of(
+                                                "configHash", template.configHash(),
+                                                "retainedPlayers", offline.toString()),
+                                        Clock.systemUTC()))
+                        .toCompletableFuture()
+                        .join());
+        assertEquals(MatchState.COUNTDOWN, match.state());
+        assertEquals(
+                List.of(MatchCommandType.START_COMMIT),
+                commands.stream().map(MatchCommand::type).toList());
+        assertTrue(match.pendingArrivalPlayers().isEmpty());
+    }
+
+    @Test
+    void leavingAndReenteringSameMatchCreatesNewCommandIdentities() {
+        UUID matchId = UUID.randomUUID();
+        Map<String, String> attrs = Map.of("playerId", UUID.randomUUID().toString());
+        for (var type :
+                List.of(MatchCommandType.ADD_SPECTATOR, MatchCommandType.REMOVE_SPECTATOR)) {
+            var first = RemoteBingoMatch.spectatorCommand(matchId, 1, type, attrs);
+            var latest = RemoteBingoMatch.spectatorCommand(matchId, 1, type, attrs);
+            assertNotEquals(first.messageId(), latest.messageId());
+            assertNotEquals(
+                    first.attributes().get("requestId"), latest.attributes().get("requestId"));
+            assertEquals(attrs.get("playerId"), latest.attributes().get("playerId"));
+        }
+    }
+
+    @Test
+    void staleOrUncorrelatedWorkerReplyCannotAcknowledgeANewerSpectatorRequest() {
+        UUID id = UUID.randomUUID();
+        UUID previous = UUID.randomUUID();
+        UUID latest = UUID.randomUUID();
+        UUID match = UUID.randomUUID();
+        var pending = new RemoteBingoMatch.SpectatorCommand(latest, new CompletableFuture<>());
+        for (var fields :
+                List.of(
+                        Map.of("playerId", id.toString(), "commandId", previous.toString()),
+                        Map.of("playerId", id.toString()))) {
+            var reply =
+                    MatchMessages.event(
+                            match, 1, 1, MatchEventType.SPECTATOR_ADDED, fields, Clock.systemUTC());
+            assertTrue(RemoteBingoMatch.acknowledgeSpectator(reply, Map.of(id, pending)));
+            assertFalse(pending.acknowledged().isDone());
+        }
+        var reply =
+                MatchMessages.event(
+                        match,
+                        1,
+                        2,
+                        MatchEventType.SPECTATOR_ADDED,
+                        Map.of("playerId", id.toString(), "commandId", latest.toString()),
+                        Clock.systemUTC());
+        assertTrue(RemoteBingoMatch.acknowledgeSpectator(reply, Map.of(id, pending)));
+        assertTrue(pending.acknowledged().join());
+    }
+
     @Test
     void abortDisconnectMaskContainsOnlyCoreAuthenticatedEphemeralIdentities() throws Exception {
         var match = match(MatchRunMode.TEST, true);

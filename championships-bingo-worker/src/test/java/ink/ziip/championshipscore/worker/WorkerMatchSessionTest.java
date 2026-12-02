@@ -737,7 +737,10 @@ class WorkerMatchSessionTest {
                                         default -> throw new AssertionError(m.getName());
                                     });
             set(router, "plugin", plugin);
-            set(router, "pending", ConcurrentHashMap.<UUID>newKeySet());
+            set(
+                    router,
+                    "pending",
+                    new ConcurrentHashMap<UUID, java.util.function.BooleanSupplier>());
             set(router, "departures", new ConcurrentHashMap<UUID, CompletableFuture<Void>>());
             outbox =
                     new DurableEventOutbox(

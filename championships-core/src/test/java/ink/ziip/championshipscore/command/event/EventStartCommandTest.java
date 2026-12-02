@@ -76,7 +76,7 @@ class EventStartCommandTest {
                                     throw new AssertionError(m.getName());
                                 });
         EventMessages.EVENT_START_STARTED = "started %game%";
-        EventMessages.EVENT_START_GAME_NOT_IN_EVENT = "%game% not in %event%";
+        EventMessages.EVENT_START_GAME_OUTSIDE_POOL = "%game% outside pool of %event%";
         EventMessages.EVENT_START_NO_EVENT = "no event";
         EventMessages.EVENT_START_ARCHIVED = "archived";
     }
@@ -158,14 +158,45 @@ class EventStartCommandTest {
     }
 
     @Test
-    void importedEventStillChecksAllowedGamesAndArchivedState() throws Exception {
+    void gameOutsideTheImportedPoolStartsWithAWarning() throws Exception {
         var start = new EventStartSubCommand();
         saveEvent(List.of(GameTypeEnum.TNTRun));
         start.onCommand(sender, null, "cc", new String[] {"laserbox"});
-        assertNull(schedule.started);
-        assertTrue(messages.getLast().contains("not in"));
-        new EventStateStore(plugin).markArchived();
+        assertEquals(GameTypeEnum.LaserBox, schedule.started);
+        assertTrue(messages.get(messages.size() - 2).contains("started"));
+        assertTrue(messages.getLast().contains("LaserBox outside pool of Test"));
+
+        messages.clear();
+        schedule.started = null;
         start.onCommand(sender, null, "cc", new String[] {"tntrun"});
+        assertEquals(GameTypeEnum.TNTRun, schedule.started);
+        assertTrue(messages.stream().noneMatch(message -> message.contains("outside pool")));
+    }
+
+    @Test
+    void finaleOutsideTheImportedPoolIsStillRequested() throws Exception {
+        saveEvent(List.of(GameTypeEnum.TNTRun));
+        new EventStartSubCommand().onCommand(sender, null, "cc", new String[] {"sulfursoccer"});
+        assertEquals(GameTypeEnum.SulfurSoccer, schedule.finale);
+        assertTrue(messages.getLast().contains("outside pool"));
+    }
+
+    @Test
+    void failedStartDoesNotWarnAboutThePool() throws Exception {
+        GameMessages.GAME_LASER_BOX = "激光方盒";
+        EventMessages.EVENT_START_UNAVAILABLE = "%game% unavailable: %detail%";
+        saveEvent(List.of(GameTypeEnum.TNTRun));
+        schedule.action = ScheduleManager.EventAction.UNAVAILABLE;
+        schedule.failure = "busy";
+        new EventStartSubCommand().onCommand(sender, null, "cc", new String[] {"laserbox"});
+        assertTrue(messages.stream().noneMatch(message -> message.contains("outside pool")));
+    }
+
+    @Test
+    void archivedEventStillBlocksFurtherStarts() throws Exception {
+        saveEvent(List.of(GameTypeEnum.TNTRun));
+        new EventStateStore(plugin).markArchived();
+        new EventStartSubCommand().onCommand(sender, null, "cc", new String[] {"tntrun"});
         assertNull(schedule.started);
         assertTrue(messages.getLast().contains("archived"));
     }

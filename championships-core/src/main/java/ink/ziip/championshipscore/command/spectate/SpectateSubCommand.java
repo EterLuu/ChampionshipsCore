@@ -49,7 +49,7 @@ public class SpectateSubCommand extends BaseSubCommand {
             if (plugin.getGameManager().canManuallySpectate(player)) {
                 if (plugin.getGameManager()
                         .getSpectatorManager()
-                        .isSpectatorLike(player.getUniqueId()))
+                        .isGameSpectator(player.getUniqueId()))
                     plugin.getGameManager().openSpectatorControls(player);
                 else plugin.getGameManager().openSpectateMenu(player);
             }

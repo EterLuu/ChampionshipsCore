@@ -91,7 +91,8 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
             return false;
         Set<UUID> players = new HashSet<>();
         for (ChampionshipTeam team : teams) {
-            if (team.getMembers().isEmpty() || !players.addAll(team.getMembers())) return false;
+            if (team.getMembers().isEmpty()) return false;
+            for (UUID id : team.getMembers()) if (id == null || !players.add(id)) return false;
         }
         return true;
     }
@@ -187,23 +188,21 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
 
     @Override
     public void changeGameModelForAllGamePlayers(GameMode gameMode) {
-        for (UUID uuid : gamePlayers) {
+        long generation = captureGameGeneration();
+        for (UUID uuid : List.copyOf(gamePlayers)) {
             Player player = Bukkit.getPlayer(uuid);
-            if (player != null) {
-                if (Bukkit.isPrimaryThread()) {
-                    player.setGameMode(gameMode);
-                } else {
-                    ChampionshipsCore championshipsCore = ChampionshipsCore.getInstance();
-                    championshipsCore
-                            .getServer()
-                            .getScheduler()
-                            .runTask(
-                                    championshipsCore,
-                                    () -> {
-                                        if (player.isOnline()) player.setGameMode(gameMode);
-                                    });
-                }
-            }
+            if (player == null) continue;
+            Runnable apply =
+                    () -> {
+                        if (generation == captureGameGeneration()
+                                && !isDisposed()
+                                && getGameStageEnum() != GameStageEnum.WAITING
+                                && Bukkit.getPlayer(uuid) == player
+                                && plugin.getGameManager().getBasePlayerArea(uuid) == this)
+                            player.setGameMode(gameMode);
+                    };
+            if (Bukkit.isPrimaryThread()) apply.run();
+            else scheduler.runTask(plugin, apply);
         }
     }
 

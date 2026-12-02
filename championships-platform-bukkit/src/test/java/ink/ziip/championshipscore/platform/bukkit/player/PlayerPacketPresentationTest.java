@@ -14,12 +14,15 @@ import java.util.UUID;
 
 class PlayerPacketPresentationTest {
     @Test
-    void onlySpectatorModeIsRewrittenForClients() {
-        for (GameMode mode : GameMode.values())
+    void onlyExplicitGameSpectatorModeIsRewrittenForClients() {
+        for (GameMode mode : GameMode.values()) {
             assertEquals(
                     mode == GameMode.SPECTATOR ? GameMode.ADVENTURE : mode,
-                    PlayerPacketPresentation.clientMode(mode));
-        assertNull(PlayerPacketPresentation.clientMode(null));
+                    PlayerPacketPresentation.clientMode(mode, true));
+            assertEquals(mode, PlayerPacketPresentation.clientMode(mode, false));
+        }
+        assertNull(PlayerPacketPresentation.clientMode(null, true));
+        assertNull(PlayerPacketPresentation.clientMode(null, false));
     }
 
     @Test
@@ -34,7 +37,7 @@ class PlayerPacketPresentationTest {
                         null,
                         23,
                         false);
-        var result = PlayerPacketPresentation.presentedInfo(original, true);
+        var result = PlayerPacketPresentation.presentedInfo(original, true, true);
         assertTrue(result.isListed());
         assertEquals(GameMode.ADVENTURE, result.getGameMode());
         assertEquals(original.getGameProfile(), result.getGameProfile());
@@ -45,6 +48,11 @@ class PlayerPacketPresentationTest {
         assertFalse(result.isShowHat());
         assertFalse(original.isListed());
         assertEquals(GameMode.SPECTATOR, original.getGameMode());
+        var nativeSpectator = PlayerPacketPresentation.presentedInfo(original, true, false);
+        assertTrue(nativeSpectator.isListed());
+        assertEquals(GameMode.SPECTATOR, nativeSpectator.getGameMode());
+        assertEquals(result.getGameProfile(), nativeSpectator.getGameProfile());
+        assertEquals(result.getListOrder(), nativeSpectator.getListOrder());
     }
 
     @Test
@@ -73,8 +81,8 @@ class PlayerPacketPresentationTest {
                         null);
         assertEquals(
                 GameMode.SURVIVAL,
-                PlayerPacketPresentation.presentedInfo(original, true).getGameMode());
-        assertTrue(PlayerPacketPresentation.presentedInfo(original, true).isListed());
-        assertFalse(PlayerPacketPresentation.presentedInfo(original, false).isListed());
+                PlayerPacketPresentation.presentedInfo(original, true, true).getGameMode());
+        assertTrue(PlayerPacketPresentation.presentedInfo(original, true, true).isListed());
+        assertFalse(PlayerPacketPresentation.presentedInfo(original, false, false).isListed());
     }
 }

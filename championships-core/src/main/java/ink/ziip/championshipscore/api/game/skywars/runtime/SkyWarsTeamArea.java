@@ -125,6 +125,7 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
         cancelFinalCountdown();
         resetBaseArea();
         playerPoints.clear();
+        clearSettlementParticipants();
     }
 
     @Override

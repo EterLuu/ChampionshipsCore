@@ -184,7 +184,9 @@ class FrostbiteRecoveryTest {
             set(plugin, "gameManager", manager);
             set(manager, "playerStatus", owners);
             set(manager, "playerSpectatorStatus", external);
-            set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
+            var spectators = new SpectatorManager(plugin, manager);
+            set(spectators, "loaded", true);
+            set(manager, "spectatorManager", spectators);
             set(area, "plugin", plugin);
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
             set(area, "runMode", GameRunMode.GAME);

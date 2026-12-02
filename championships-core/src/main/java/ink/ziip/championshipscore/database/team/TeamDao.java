@@ -40,6 +40,10 @@ public interface TeamDao {
      */
     boolean moveTeamMember(int teamId, @NotNull UUID uuid, @NotNull String username);
 
-    /** Replaces the formal roster and starts a fresh event score epoch in one transaction. */
-    boolean replaceAllTeams(@NotNull List<TeamImportEntry> teams);
+    /**
+     * Replaces the formal roster in one transaction. {@code resetScores} starts a fresh event score
+     * epoch (invalidates points, clears game order, recreates teams); otherwise team ids are kept
+     * by color slot and only names, colors and members change.
+     */
+    boolean replaceAllTeams(@NotNull List<TeamImportEntry> teams, boolean resetScores);
 }
