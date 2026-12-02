@@ -119,7 +119,8 @@ public final class WebEventApiClient implements AutoCloseable {
                     operation + " API returned HTTP " + response.statusCode());
     }
 
-    private static String normalizeResultWireBody(String raw) {
+    /** Normalizes per-score game keys only; top-level fields such as {@code games} pass through. */
+    static String normalizeResultWireBody(String raw) {
         JsonObject root = JsonParser.parseString(raw).getAsJsonObject();
         for (String collection : new String[] {"teams", "players"}) {
             JsonArray rows = root.getAsJsonArray(collection);

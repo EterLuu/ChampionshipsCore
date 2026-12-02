@@ -46,11 +46,12 @@ class SulfurSoccerAreaTest {
         private SulfurSoccerArea area;
 
         @Test
-        void startRosterValidationUsesPersistedMembersWhenAPlayerIsOffline() throws Exception {
+        void arenaRosterShapeIsIndependentOfTheManagerAttendanceGate() throws Exception {
             var team =
                     new ChampionshipTeam(1, "red", "red", "", Set.of(UUID.randomUUID()), null) {};
             var method =
-                    SulfurSoccerArea.class.getDeclaredMethod("readyTeam", ChampionshipTeam.class);
+                    SulfurSoccerArea.class.getDeclaredMethod(
+                            "hasSupportedRoster", ChampionshipTeam.class);
             method.setAccessible(true);
             assertTrue((Boolean) method.invoke(null, team));
         }

@@ -108,9 +108,13 @@ class GameStartServiceTest {
     void everyGameCarriesTheChosenMapAndOnlyTheExplicitTeams(GameTypeEnum game) throws Exception {
         withFixture(
                 game,
+                ink.ziip.championshipscore.api.finale.FinaleGameRegistry.isRegistered(game)
+                        ? Set.of(new UUID(1, 1), new UUID(2, 1))
+                        : Set.of(),
                 f -> {
                     String arena =
-                            game == GameTypeEnum.IAmNotARobot
+                            (game == GameTypeEnum.IAmNotARobot
+                                            || game == GameTypeEnum.CraftingFeast)
                                     ? "3,1"
                                     : GameStartRules.internalArenas(game) ? "3" : "1";
                     var arguments =
@@ -136,8 +140,77 @@ class GameStartServiceTest {
                     assertEquals(GameRunMode.GAME, f.manager.mode);
                     if (GameStartRules.internalArenas(game))
                         assertEquals(
-                                game == GameTypeEnum.IAmNotARobot ? List.of(2, 0) : List.of(2),
+                                (game == GameTypeEnum.IAmNotARobot
+                                                || game == GameTypeEnum.CraftingFeast)
+                                        ? List.of(2, 0)
+                                        : List.of(2),
                                 f.area.getSelectedArenaIndices(4));
+                });
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = GameTypeEnum.class,
+            names = {"Dodgebolt", "DragonEggCarnival", "SulfurSoccer"})
+    void championshipFinalsRejectMissingPlayersBeforeDispatch(GameTypeEnum game) throws Exception {
+        withFixture(
+                game,
+                Set.of(new UUID(1, 1)),
+                f -> {
+                    var arguments =
+                            GameStartArguments.parse(
+                                    new String[] {game.commandName(), "Chosen", "#1", "#2"}, false);
+                    var service = new GameStartService(f.plugin);
+                    var result = service.startManual(arguments).toCompletableFuture().join();
+                    assertFalse(result.started());
+                    assertTrue(result.detail().contains("team-1：1/1，team-2：0/1"), result.detail());
+                    assertNull(f.manager.requested);
+                    assertThrows(
+                            IllegalArgumentException.class,
+                            () -> service.resolveTeams(arguments, true, GameRunMode.EVENT));
+                    assertEquals(
+                            List.of(f.teams.get(0), f.teams.get(1)),
+                            service.resolveTeamSelection(arguments));
+                });
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = GameTypeEnum.class,
+            names = {"CraftingFeast", "IAmNotARobot"})
+    void formalEventWithTooFewPhysicalVenuesNeverReservesTeams(GameTypeEnum game) throws Exception {
+        withFixture(
+                game,
+                f -> {
+                    var schedule = new RecordingSchedule(f.plugin);
+                    set(f.plugin, "scheduleManager", schedule);
+                    var insufficient =
+                            GameStartArguments.parse(
+                                    new String[] {
+                                        game.commandName(), "Chosen", "#2", "team-1", "--arena", "3"
+                                    },
+                                    true);
+                    assertThrows(
+                            IllegalArgumentException.class,
+                            () -> schedule.startOrStopFormalEvent(insufficient));
+                    assertNull(schedule.selectedMap(game));
+                    assertEquals(0, schedule.dispatches);
+
+                    var enough =
+                            GameStartArguments.parse(
+                                    new String[] {
+                                        game.commandName(),
+                                        "Chosen",
+                                        "#2",
+                                        "team-1",
+                                        "--arena",
+                                        "3,1"
+                                    },
+                                    true);
+                    assertEquals(
+                            ScheduleManager.EventAction.STARTED,
+                            schedule.startOrStopFormalEvent(enough));
+                    assertEquals(List.of(2, 0), schedule.selectedArenas(game).indices());
                 });
     }
 
@@ -409,6 +482,7 @@ class GameStartServiceTest {
                 (p, m, a) ->
                         switch (m.getName()) {
                             case "getUniqueId" -> id;
+                            case "isOnline" -> true;
                             case "sendMessage" -> null;
                             default ->
                                     throw new AssertionError(
@@ -556,6 +630,11 @@ class GameStartServiceTest {
     }
 
     private static void withFixture(GameTypeEnum game, Action action) throws Exception {
+        withFixture(game, Set.of(), action);
+    }
+
+    private static void withFixture(GameTypeEnum game, Set<UUID> online, Action action)
+            throws Exception {
         var sf = field(Bukkit.class, "server");
         Object previous = sf.get(null);
         try {
@@ -566,7 +645,10 @@ class GameStartServiceTest {
                                     new Class<?>[] {Server.class},
                                     (p, m, a) ->
                                             switch (m.getName()) {
-                                                case "getPlayer" -> null;
+                                                case "getPlayer" ->
+                                                        online.contains(a[0])
+                                                                ? player((UUID) a[0])
+                                                                : null;
                                                 case "getScheduler" ->
                                                         Proxy.newProxyInstance(
                                                                 BukkitScheduler.class
@@ -612,6 +694,17 @@ class GameStartServiceTest {
             BaseGameInstance area;
             BaseGameConfig config;
             switch (game) {
+                case CraftingFeast -> {
+                    area =
+                            allocate(
+                                    ink.ziip.championshipscore.api.game.craftingfeast.runtime
+                                            .CraftingFeastArea.class);
+                    var c =
+                            new ink.ziip.championshipscore.api.game.craftingfeast.config
+                                    .CraftingFeastConfig(plugin, "Chosen");
+                    set(c, "restaurants", 4);
+                    config = c;
+                }
                 case IAmNotARobot -> {
                     area =
                             allocate(

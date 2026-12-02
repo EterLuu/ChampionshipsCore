@@ -53,7 +53,7 @@ TAB 使用 `%cc_tab_prefix%`、`%cc_tab_name_color%` 与 `%cc_tab_footer_status%
 
 大厅侧边栏使用 `scoreboards.yml` 的 `daily-lobby`。缺少该节点时使用内置回退模板；可按当前默认资源添加自定义侧栏。
 
-网页榜单同步由 `leaderboard-sync.enabled-games` 限制为网页端支持的游戏，默认 Bingo、AceRace、龙蛋狂欢和跑路战士。网页端目前未接入 LaserShowdown，新统计在游戏内查看；部署相应网页目录和指标后，才将该游戏加入网页同步列表，避免未知游戏导致整批榜单被拒绝。
+网页榜单同步由 `leaderboard-sync.enabled-games` 限制为网页端支持的游戏，默认 Bingo、AceRace、龙蛋狂欢和跑路战士。网页的 W³CC 目录已收录 LaserShowdown 的赛事规则；其日常统计仍只在游戏内查看。新增网页指标及榜单接入前，不把该游戏加入榜单同步名单。
 
 ## 合成盛宴日常局
 

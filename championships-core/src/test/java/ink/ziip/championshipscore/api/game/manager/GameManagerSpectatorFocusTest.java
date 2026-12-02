@@ -155,6 +155,21 @@ class GameManagerSpectatorFocusTest {
                 });
     }
 
+    @Test
+    void startingFormalGameDoesNotInspectOrEnrollTheOnlineLobby() throws Exception {
+        withManager(
+                manager -> {
+                    manager.onInstancePreparationStarted(
+                            area(
+                                    GameTypeEnum.CraftingFeast,
+                                    GameStageEnum.PREPARATION,
+                                    GameRunMode.EVENT));
+                    assertEquals(
+                            Map.of(),
+                            field(GameManager.class, "playerSpectatorStatus").get(manager));
+                });
+    }
+
     private static BaseGameInstance area(GameTypeEnum game, GameStageEnum stage, GameRunMode mode)
             throws Exception {
         var area = allocate(LaserBoxArea.class);
@@ -181,7 +196,6 @@ class GameManagerSpectatorFocusTest {
                                     (proxy, method, args) ->
                                             switch (method.getName()) {
                                                 case "getPlayer" -> null;
-                                                case "getOnlinePlayers" -> List.of();
                                                 case "isPrimaryThread" -> true;
                                                 default ->
                                                         throw new AssertionError(method.getName());
@@ -191,7 +205,7 @@ class GameManagerSpectatorFocusTest {
             var manager = allocate(GameManager.class);
             set(manager, "plugin", plugin);
             for (String name :
-                    List.of("areaManagers", "spectatorTransitionHolds", "pendingFinaleAudience"))
+                    List.of("areaManagers", "spectatorTransitionHolds", "playerSpectatorStatus"))
                 set(manager, name, new HashMap<>());
             set(plugin, "visibilityManager", new PlayerVisibilityManager(plugin));
             action.run(manager);

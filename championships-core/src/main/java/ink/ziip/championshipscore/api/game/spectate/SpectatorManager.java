@@ -120,9 +120,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
         presentationTask =
                 Bukkit.getScheduler().runTaskTimer(plugin, this::updatePresentation, 10L, 10L);
         for (Player player : Bukkit.getOnlinePlayers())
-            if (player.getGameMode() == GameMode.SPECTATOR
-                    || gameManager.getPlayerSpectatorStatus(player.getUniqueId()) != null)
-                adoptExisting(player);
+            if (gameManager.getPlayerSpectatorStatus(player.getUniqueId()) != null)
+                prepareExternal(player);
     }
 
     @Override
@@ -141,7 +140,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 player.closeInventory();
         }
         for (SpectatorSession session : sessions.values()) {
-            if (session.area() != null) session.area().onlyRemoveSpectatorFromList(session.uuid());
+            if (session.external()) session.area().onlyRemoveSpectatorFromList(session.uuid());
         }
         sessions.clear();
         teleportRequests.clear();
@@ -149,58 +148,45 @@ public final class SpectatorManager extends BaseManager implements Listener {
         participantControlItems.clear();
         participantHelmets.clear();
         participantNoPhysics.clear();
-        HandlerList.unregisterAll(this);
     }
 
-    public boolean isSpectatorLike(@NotNull UUID uuid) {
+    /**
+     * Explicit game ownership, safe to query from the packet thread. Vanilla mode by itself is
+     * never a request to watch a match.
+     */
+    public boolean isGameSpectator(@NotNull UUID uuid) {
+        if (!loaded) return false;
+        BaseGameInstance external = gameManager.getPlayerSpectatorStatus(uuid);
+        return external != null && !external.isDisposed()
+                || currentSession(uuid, sessions.get(uuid));
+    }
+
+    /** Vanilla spectators still cannot participate in game mechanics. */
+    public boolean isExcludedFromGameplay(@NotNull UUID uuid) {
         Player player = Bukkit.getPlayer(uuid);
-        return sessions.containsKey(uuid)
-                || gameManager.getPlayerSpectatorStatus(uuid) != null
+        return isGameSpectator(uuid)
                 || player != null && player.getGameMode() == GameMode.SPECTATOR;
     }
 
     @org.jetbrains.annotations.Nullable
     public BaseGameInstance areaOf(@NotNull UUID uuid) {
-        SpectatorSession session = sessions.get(uuid);
-        if (session != null) return session.area();
         BaseGameInstance external = gameManager.getPlayerSpectatorStatus(uuid);
-        return external != null
-                ? external
-                : isSpectatorLike(uuid) ? gameManager.getBasePlayerArea(uuid) : null;
-    }
-
-    /**
-     * Adopts a genuine spectator when the plugin is enabled after the connection already exists.
-     */
-    public void adoptExisting(@NotNull Player player) {
-        if (!loaded) return;
-        UUID uuid = player.getUniqueId();
-        BaseGameInstance external = gameManager.getPlayerSpectatorStatus(uuid);
-        BaseGameInstance participant = gameManager.getBasePlayerArea(uuid);
-        if (external != null) prepareExternal(player);
-        else if (participant != null) {
-            prepareParticipant(player, participant);
-            applyPresentation(player);
-        } else {
-            snapshots.putIfAbsent(uuid, InventorySnapshot.capture(player));
-            sessions.computeIfAbsent(uuid, ignored -> new SpectatorSession(uuid, null, true));
-            applyPresentation(player);
-        }
-    }
-
-    public boolean isStandalone(@NotNull UUID uuid) {
+        if (external != null) return external;
         SpectatorSession session = sessions.get(uuid);
-        return session != null && session.area() == null;
+        return session == null ? null : session.area();
     }
 
     private boolean currentSession(UUID uuid, SpectatorSession expected) {
         SpectatorSession current = sessions.get(uuid);
-        return expected != null
+        return loaded
+                && expected != null
                 && current != null
                 && current.token().equals(expected.token())
-                && (!expected.external()
-                        || expected.area() == null
-                        || gameManager.getPlayerSpectatorStatus(uuid) == expected.area());
+                && !expected.area().isDisposed()
+                && (expected.external()
+                        ? gameManager.getPlayerSpectatorStatus(uuid) == expected.area()
+                        : gameManager.getBasePlayerArea(uuid) == expected.area()
+                                || gameManager.getNextRoundHoldArea(uuid) == expected.area());
     }
 
     /** Called by the routing facade before an external spectator is teleported into an area. */
@@ -208,6 +194,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (!loaded) return;
         UUID uuid = player.getUniqueId();
         BaseGameInstance area = gameManager.getPlayerSpectatorStatus(uuid);
+        if (area == null || area.isDisposed()) return;
         snapshots.putIfAbsent(uuid, InventorySnapshot.capture(player));
         sessions.compute(
                 uuid,
@@ -224,7 +211,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
     private void prepareParticipant(@NotNull Player player, @NotNull BaseGameInstance area) {
         UUID uuid = player.getUniqueId();
         snapshots.putIfAbsent(uuid, InventorySnapshot.capture(player));
-        ItemStack controlSlot = player.getInventory().getItem(8);
+        ItemStack controlSlot =
+                player.getInventory().getItem(hotbarSlot("participant-controls", 8));
         if (controlSlot != null) participantControlItems.putIfAbsent(uuid, controlSlot.clone());
         ItemStack helmet = player.getInventory().getHelmet();
         participantHelmets.putIfAbsent(
@@ -299,21 +287,15 @@ public final class SpectatorManager extends BaseManager implements Listener {
         teleportRequests.remove(uuid);
         Player player = Bukkit.getPlayer(uuid);
         if (player != null) clearPresentation(player, false);
-        snapshots.remove(uuid);
-        participantControlItems.remove(uuid);
-        // Preserve offline presentation flags for the existing stale-state recovery on join.
-        if (player != null) {
-            participantHelmets.remove(uuid);
-            participantNoPhysics.remove(uuid);
-        }
-        plugin.getVisibilityManager().clearManualOverrides(uuid);
+        // Quit already restored the persisted flags and inventory. Retaining them past ownership
+        // can overwrite the next arena's equipment when this UUID reconnects.
+        forget(uuid);
     }
 
     public void beforeParticipantJoin(@NotNull Player player, @NotNull BaseGameInstance area) {
         resumeParticipant(player, area);
-        // A reconnect may already have the requested saved mode. Give the game a normal baseline so
-        // choosing Spectator again produces a real transition and a fresh managed session.
-        if (player.getGameMode() == GameMode.SPECTATOR) player.setGameMode(GameMode.ADVENTURE);
+        // The game's reconnect path explicitly chooses a role and can re-enter even if the actual
+        // mode never changes.
     }
 
     /** Keeps a reserved participant protected across reset and reconnect without a lobby detour. */
@@ -321,17 +303,14 @@ public final class SpectatorManager extends BaseManager implements Listener {
             @NotNull Player player, @NotNull BaseGameInstance area) {
         if (!loaded || gameManager.getNextRoundHoldArea(player.getUniqueId()) != area) return;
         SpectatorSession current = sessions.get(player.getUniqueId());
-        if (current != null && current.external()) {
-            if (current.area() != null) return;
-            sessions.remove(player.getUniqueId(), current);
-        }
+        if (current != null && (current.external() || current.area() != area)) return;
         prepareParticipant(player, area);
         player.setGameMode(GameMode.SPECTATOR);
         applyPresentation(player);
     }
 
     public void openControls(@NotNull Player player) {
-        if (!isSpectatorLike(player.getUniqueId())) return;
+        if (!isGameSpectator(player.getUniqueId())) return;
         openPlayerTeleportMenu(player);
     }
 
@@ -343,55 +322,28 @@ public final class SpectatorManager extends BaseManager implements Listener {
     public void onGameModeChange(@NotNull PlayerGameModeChangeEvent event) {
         Player player = event.getPlayer();
         UUID uuid = player.getUniqueId();
-        if (event.getNewGameMode() == GameMode.SPECTATOR) {
-            BaseGameInstance external = gameManager.getPlayerSpectatorStatus(uuid);
-            BaseGameInstance area = gameManager.getBasePlayerArea(uuid);
-            if (external != null) {
-                snapshots.putIfAbsent(uuid, InventorySnapshot.capture(player));
-                sessions.computeIfAbsent(
-                        uuid, ignored -> new SpectatorSession(uuid, external, true));
-            } else if (area != null) {
-                prepareParticipant(player, area);
-            } else {
-                snapshots.putIfAbsent(uuid, InventorySnapshot.capture(player));
-                sessions.computeIfAbsent(uuid, ignored -> new SpectatorSession(uuid, null, true));
-            }
-            // The server keeps vanilla Spectator semantics. The shared packet adapter sends
-            // Adventure.
-            SpectatorSession expected = sessions.get(uuid);
+        SpectatorSession current = sessions.get(uuid);
+        if (current == null || event.getNewGameMode() == GameMode.SPECTATOR) return;
+        if (!current.external()) {
+            resumeParticipant(player, current.area());
+        } else {
+            // Arena overlays do not own the observer's mode. Explicit release invalidates this
+            // task.
             Bukkit.getScheduler()
                     .runTask(
                             plugin,
                             () -> {
                                 if (player.isOnline()
                                         && Bukkit.getPlayer(uuid) == player
-                                        && currentSession(uuid, expected))
-                                    applyPresentation(player);
-                                plugin.getVisibilityManager().reconcilePlayer(uuid);
+                                        && currentSession(uuid, current))
+                                    enforcePassiveState(player, current);
                             });
-        } else {
-            SpectatorSession current = sessions.get(uuid);
-            if (current != null && !current.external()) resumeParticipant(player, current.area());
-            else if (current != null && current.area() == null) leavePresentation(player);
-            // External area spectators can be temporarily changed by arena overlays. Restore their
-            // authoritative mode next tick unless the routing facade has already released the
-            // session.
-            else if (current != null)
-                Bukkit.getScheduler()
-                        .runTask(
-                                plugin,
-                                () -> {
-                                    if (player.isOnline()
-                                            && Bukkit.getPlayer(uuid) == player
-                                            && currentSession(uuid, current))
-                                        enforcePassiveState(player, current);
-                                });
         }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onStartSpectating(PlayerStartSpectatingEntityEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -426,7 +378,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onProjectileLaunch(@NotNull ProjectileLaunchEvent event) {
         ProjectileSource shooter = event.getEntity().getShooter();
-        if (shooter instanceof Player player && isSpectatorLike(player.getUniqueId()))
+        if (shooter instanceof Player player && isGameSpectator(player.getUniqueId()))
             event.setCancelled(true);
     }
 
@@ -439,12 +391,12 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onBlockBreak(@NotNull BlockBreakEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onBlockPlace(@NotNull BlockPlaceEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -470,7 +422,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInteract(@NotNull PlayerInteractEvent event) {
-        if (!isSpectatorLike(event.getPlayer().getUniqueId())) return;
+        if (!isGameSpectator(event.getPlayer().getUniqueId())) return;
         event.setCancelled(true);
         if (event.getHand() != EquipmentSlot.HAND) return;
         Action action = event.getAction();
@@ -480,8 +432,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 && action != Action.RIGHT_CLICK_BLOCK) return;
         Player player = event.getPlayer();
         SpectatorSession session = sessions.get(player.getUniqueId());
-        if (session == null) return;
-        event.setCancelled(true);
+        if (!currentSession(player.getUniqueId(), session)) return;
         int slot = player.getInventory().getHeldItemSlot();
         boolean rightClick = action == Action.RIGHT_CLICK_AIR || action == Action.RIGHT_CLICK_BLOCK;
         if (!session.external()) {
@@ -502,48 +453,55 @@ public final class SpectatorManager extends BaseManager implements Listener {
         } else if (slot == hotbarSlot("flight-speed", 7)) {
             adjustFlySpeed(player, rightClick ? -.05F : .05F);
         } else if (slot == hotbarSlot("venue-selector", 8)) {
-            Bukkit.getScheduler().runTask(plugin, () -> openMainMenu(player));
+            Bukkit.getScheduler()
+                    .runTask(
+                            plugin,
+                            () -> {
+                                if (Bukkit.getPlayer(player.getUniqueId()) == player
+                                        && currentSession(player.getUniqueId(), session))
+                                    openMainMenu(player);
+                            });
         }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInteractEntity(@NotNull PlayerInteractEntityEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInteractAtEntity(@NotNull PlayerInteractAtEntityEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onArmorStandManipulate(@NotNull PlayerArmorStandManipulateEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onBucketEmpty(@NotNull PlayerBucketEmptyEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onBucketFill(@NotNull PlayerBucketFillEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onBucketEntity(@NotNull PlayerBucketEntityEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onDrop(@NotNull PlayerDropItemEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onSwapHands(@NotNull PlayerSwapHandItemsEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -553,12 +511,12 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onAttemptPickup(@NotNull PlayerAttemptPickupItemEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPickupArrow(@NotNull PlayerPickupArrowEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -578,29 +536,28 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onLeash(@NotNull PlayerLeashEntityEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onUnleash(@NotNull PlayerUnleashEntityEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onShear(@NotNull PlayerShearEntityEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onRaidTrigger(@NotNull RaidTriggerEvent event) {
-        if (isSpectatorLike(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onDeath(@NotNull PlayerDeathEvent event) {
         Player player = event.getEntity();
-        if (!isSpectatorLike(player.getUniqueId())) return;
-        if (!sessions.containsKey(player.getUniqueId())) adoptExisting(player);
+        if (!isGameSpectator(player.getUniqueId())) return;
         SpectatorSession expected = sessions.get(player.getUniqueId());
         event.setKeepInventory(true);
         event.getDrops().clear();
@@ -610,7 +567,9 @@ public final class SpectatorManager extends BaseManager implements Listener {
                         plugin,
                         () -> {
                             if (!player.isOnline()
-                                    || Bukkit.getPlayer(player.getUniqueId()) != player) return;
+                                    || Bukkit.getPlayer(player.getUniqueId()) != player
+                                    || !currentSession(player.getUniqueId(), expected)
+                                    || !player.isDead()) return;
                             player.spigot().respawn();
                             if (currentSession(player.getUniqueId(), expected))
                                 applyPresentation(player);
@@ -626,10 +585,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
                         () -> {
                             if (!event.getPlayer().isOnline()
                                     || Bukkit.getPlayer(uuid) != event.getPlayer()) return;
-                            if (isSpectatorLike(uuid)) {
-                                if (!sessions.containsKey(uuid)) adoptExisting(event.getPlayer());
-                                else applyPresentation(event.getPlayer());
-                            } else restoreStaleParticipantState(event.getPlayer());
+                            if (currentSession(uuid, sessions.get(uuid)))
+                                applyPresentation(event.getPlayer());
                         });
     }
 
@@ -656,7 +613,9 @@ public final class SpectatorManager extends BaseManager implements Listener {
                     ItemStack control = participantControlItems.get(uuid);
                     event.getPlayer()
                             .getInventory()
-                            .setItem(8, control == null ? null : control.clone());
+                            .setItem(
+                                    hotbarSlot("participant-controls", 8),
+                                    control == null ? null : control.clone());
                     event.getPlayer()
                             .setGameMode(
                                     snapshot.mode() == GameMode.SPECTATOR
@@ -664,7 +623,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                             : snapshot.mode());
                 }
             }
-            sessions.put(uuid, session);
+            sessions.put(uuid, session.newConnection());
         }
         plugin.getVisibilityManager().clearManualOverrides(uuid);
     }
@@ -679,7 +638,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 PlayerListMenu.click(player, top, event.getRawSlot());
             return;
         }
-        if (isSpectatorLike(player.getUniqueId())) {
+        if (isGameSpectator(player.getUniqueId())) {
             event.setCancelled(true);
             if (event.getClickedInventory() == player.getInventory()
                     && event.getRawSlot() == 8
@@ -695,7 +654,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     public void onInventoryDrag(@NotNull InventoryDragEvent event) {
         if (PlayerListMenu.owns(event.getView().getTopInventory())) event.setCancelled(true);
         if (event.getWhoClicked() instanceof Player player
-                && isSpectatorLike(player.getUniqueId())) {
+                && isGameSpectator(player.getUniqueId())) {
             event.setCancelled(true);
             Bukkit.getScheduler().runTask(plugin, player::updateInventory);
         }
@@ -704,7 +663,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInventoryCreative(@NotNull InventoryCreativeEvent event) {
         if (event.getWhoClicked() instanceof Player player
-                && isSpectatorLike(player.getUniqueId())) {
+                && isGameSpectator(player.getUniqueId())) {
             event.setCancelled(true);
             Bukkit.getScheduler().runTask(plugin, player::updateInventory);
         }
@@ -720,10 +679,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
         }
         player.closeInventory();
         clearPresentation(player, session.external());
-        snapshots.remove(uuid);
-        participantControlItems.remove(uuid);
-        participantHelmets.remove(uuid);
-        plugin.getVisibilityManager().clearManualOverrides(uuid);
+        forget(uuid);
+        projectionChanged(player);
     }
 
     /**
@@ -744,10 +701,31 @@ public final class SpectatorManager extends BaseManager implements Listener {
         restoreParticipantHelmet(player);
         Boolean previousNoPhysics = participantNoPhysics.remove(uuid);
         if (previousNoPhysics != null) player.setNoPhysics(previousNoPhysics);
-        player.getInventory().setItem(8, participantControlItems.remove(uuid));
+        player.getInventory()
+                .setItem(
+                        hotbarSlot("participant-controls", 8),
+                        participantControlItems.remove(uuid));
         snapshots.remove(uuid);
         plugin.getVisibilityManager().clearManualOverrides(uuid);
         plugin.getVisibilityManager().reconcilePlayer(uuid);
+    }
+
+    /** A transfer can only route the external admission that requested it. */
+    public java.util.function.BooleanSupplier captureExternalAdmission(
+            UUID id, BaseGameInstance area) {
+        SpectatorSession expected = sessions.get(id);
+        return () ->
+                expected != null
+                        && expected.external()
+                        && expected.area() == area
+                        && currentSession(id, expected);
+    }
+
+    /** Releases only the matching observer state, never a newer area's session. */
+    public void releaseExternal(Player player, BaseGameInstance expected) {
+        SpectatorSession session = sessions.get(player.getUniqueId());
+        if (session != null && session.external() && session.area() == expected)
+            leavePresentation(player);
     }
 
     /** Drops an offline session after its area has removed the UUID from its spectator roster. */
@@ -835,25 +813,25 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     public void refreshPresentation(@NotNull Player player) {
-        if (isSpectatorLike(player.getUniqueId())) applyPresentation(player);
+        if (isGameSpectator(player.getUniqueId())) applyPresentation(player);
     }
 
     private void applyPresentation(@NotNull Player player) {
-        if (!loaded) return;
         SpectatorSession session = sessions.get(player.getUniqueId());
+        if (!currentSession(player.getUniqueId(), session)) return;
         enforcePassiveState(player, session);
         // External spectators have no game-owned inventory. Internal eliminated participants
         // (notably
         // Bingo) retain their read-only card items and only receive the common control compass.
-        if (session == null || session.external()) player.getInventory().clear();
+        if (session.external()) player.getInventory().clear();
         ensureSpectatorHelmet(player);
-        if (session != null && session.external()) {
+        if (session.external()) {
             applyExternalControlItems(player, session);
         } else {
             setHotbarItem(player.getInventory(), "participant-controls", Map.of(), null);
         }
-        if (session != null && session.area() != null)
-            session.area().applyManagedSpectatorPresentation(player);
+        session.area().applyManagedSpectatorPresentation(player);
+        projectionChanged(player);
         plugin.getVisibilityManager().reconcilePlayer(player.getUniqueId());
     }
 
@@ -881,13 +859,19 @@ public final class SpectatorManager extends BaseManager implements Listener {
     private void updatePresentation() {
         for (SpectatorSession session : sessions.values()) {
             Player viewer = Bukkit.getPlayer(session.uuid());
-            if (viewer == null || !viewer.isOnline()) continue;
+            if (viewer == null || !viewer.isOnline() || !currentSession(session.uuid(), session))
+                continue;
             enforcePassiveState(viewer, session);
         }
     }
 
     private void enforcePassiveState(@NotNull Player player, SpectatorSession session) {
-        SpectatorStateService.apply(player, session == null || session.nightVision());
+        SpectatorStateService.apply(player, session.nightVision());
+    }
+
+    private void projectionChanged(Player player) {
+        var packets = plugin.getPlayerPackets();
+        if (packets != null) packets.refreshSpectatorScope(player);
     }
 
     private static void ensureSpectatorHelmet(@NotNull Player player) {
@@ -900,17 +884,6 @@ public final class SpectatorManager extends BaseManager implements Listener {
         ItemStack original = participantHelmets.remove(player.getUniqueId());
         if (original == null) return;
         player.getInventory().setHelmet(original.getType().isAir() ? null : original.clone());
-    }
-
-    private void restoreStaleParticipantState(@NotNull Player player) {
-        UUID uuid = player.getUniqueId();
-        if (!participantHelmets.containsKey(uuid) && !participantNoPhysics.containsKey(uuid))
-            return;
-        clearPassiveState(player);
-        restoreParticipantHelmet(player);
-        Boolean previousNoPhysics = participantNoPhysics.remove(uuid);
-        if (previousNoPhysics != null) player.setNoPhysics(previousNoPhysics);
-        participantControlItems.remove(uuid);
     }
 
     private void applyExternalControlItems(
@@ -946,21 +919,21 @@ public final class SpectatorManager extends BaseManager implements Listener {
         openPlayerTeleportMenu(player, sessions.get(player.getUniqueId()));
     }
 
-    private boolean currentSession(SpectatorSession expected) {
-        SpectatorSession current = expected == null ? null : sessions.get(expected.uuid());
-        return loaded
-                && plugin.isEnabled()
-                && current != null
-                && current.token().equals(expected.token());
+    private boolean currentConnectionSession(Player player, SpectatorSession expected) {
+        UUID uuid = player.getUniqueId();
+        return plugin.isEnabled()
+                && player.isOnline()
+                && Bukkit.getPlayer(uuid) == player
+                && currentSession(uuid, expected);
     }
 
     private void openPlayerTeleportMenu(Player player, SpectatorSession expected) {
-        if (!currentSession(expected)) return;
+        if (!currentConnectionSession(player, expected)) return;
         PlayerListMenu.open(
                 player,
                 this,
                 PlayerListMenuConfig.spectatorPlayers(),
-                () -> currentSession(expected),
+                () -> currentConnectionSession(player, expected),
                 () ->
                         playersInArea(expected.area(), player.getUniqueId()).stream()
                                 .map(
@@ -973,7 +946,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     private void selectPlayerTarget(Player player, SpectatorSession expected, UUID targetId) {
-        if (!currentSession(expected)) return;
+        if (!currentConnectionSession(player, expected)) return;
         BaseGameInstance area = expected.area();
         Player target =
                 playersInArea(area, player.getUniqueId()).stream()
@@ -1023,14 +996,14 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     private boolean isProtectedSpectator(Entity entity) {
-        return entity instanceof Player player && isSpectatorLike(player.getUniqueId());
+        return entity instanceof Player player && isGameSpectator(player.getUniqueId());
     }
 
     private boolean isSpectatorSource(Entity entity) {
         if (isProtectedSpectator(entity)) return true;
         if (!(entity instanceof Projectile projectile)) return false;
         return projectile.getShooter() instanceof Player player
-                && isSpectatorLike(player.getUniqueId());
+                && isGameSpectator(player.getUniqueId());
     }
 
     private List<Player> playersInArea(BaseGameInstance area, UUID viewerId) {
@@ -1092,6 +1065,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
                     : new SpectatorSession(uuid, value, external, nightVision, UUID.randomUUID());
         }
 
+        private SpectatorSession newConnection() {
+            return new SpectatorSession(uuid, area, external, nightVision, UUID.randomUUID());
+        }
+
         private SpectatorSession withNightVision(boolean value) {
             return new SpectatorSession(uuid, area, external, value, token);
         }
@@ -1118,50 +1095,25 @@ public final class SpectatorManager extends BaseManager implements Listener {
             long capturedAt) {
         private static InventorySnapshot capture(Player player) {
             PlayerInventory inventory = player.getInventory();
-            InventorySnapshot snapshot =
-                    new InventorySnapshot(
-                            cloneItems(inventory.getContents()),
-                            cloneItems(inventory.getArmorContents()),
-                            cloneItems(inventory.getExtraContents()),
-                            player.getGameMode(),
-                            player.getAllowFlight(),
-                            player.isFlying(),
-                            player.isInvulnerable(),
-                            player.isCollidable(),
-                            player.hasNoPhysics(),
-                            player.getAffectsSpawning(),
-                            player.getCanPickupItems(),
-                            player.isSleepingIgnored(),
-                            player.getFlySpeed(),
-                            player.getWalkSpeed(),
-                            new ArrayList<>(player.getActivePotionEffects()),
-                            player.getFallDistance(),
-                            player.getFireTicks(),
-                            System.nanoTime());
-            if (snapshot.mode() != GameMode.SPECTATOR) return snapshot;
-            // No pre-spectate snapshot exists after a cold/mid-session load. Vanilla spectator
-            // ability
-            // flags cannot be restored as normal player flags; leave this adopted state in
-            // Adventure.
             return new InventorySnapshot(
-                    snapshot.contents(),
-                    snapshot.armor(),
-                    snapshot.extra(),
-                    GameMode.ADVENTURE,
-                    false,
-                    false,
-                    false,
-                    true,
-                    false,
-                    true,
-                    true,
-                    false,
-                    snapshot.flySpeed(),
-                    snapshot.walkSpeed(),
-                    snapshot.effects(),
-                    0F,
-                    0,
-                    snapshot.capturedAt());
+                    cloneItems(inventory.getContents()),
+                    cloneItems(inventory.getArmorContents()),
+                    cloneItems(inventory.getExtraContents()),
+                    player.getGameMode(),
+                    player.getAllowFlight(),
+                    player.isFlying(),
+                    player.isInvulnerable(),
+                    player.isCollidable(),
+                    player.hasNoPhysics(),
+                    player.getAffectsSpawning(),
+                    player.getCanPickupItems(),
+                    player.isSleepingIgnored(),
+                    player.getFlySpeed(),
+                    player.getWalkSpeed(),
+                    new ArrayList<>(player.getActivePotionEffects()),
+                    player.getFallDistance(),
+                    player.getFireTicks(),
+                    System.nanoTime());
         }
 
         private void restore(Player player) {
@@ -1169,7 +1121,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
             inventory.setContents(cloneItems(contents));
             inventory.setArmorContents(cloneItems(armor));
             inventory.setExtraContents(cloneItems(extra));
-            player.setGameMode(mode == GameMode.SPECTATOR ? GameMode.ADVENTURE : mode);
+            player.setGameMode(mode);
             restoreFlags(player);
         }
 

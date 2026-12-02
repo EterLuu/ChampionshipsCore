@@ -68,10 +68,12 @@ class LocatorAudiencesTest {
             f.areas.put(f.b, first);
             f.areas.put(f.c, second);
             f.spectating.put(f.d, first);
+            f.spectating.put(f.b, first);
             f.modes.put(f.b, GameMode.SPECTATOR);
             f.modes.put(f.d, GameMode.SPECTATOR);
             assertTrue(f.visibility.locatorAudiences().get(f.a).isEmpty());
             assertEquals(Set.of(f.a, f.b), f.visibility.locatorAudiences().get(f.d));
+            f.spectating.remove(f.b);
             f.modes.put(f.b, GameMode.ADVENTURE);
             assertEquals(Set.of(f.b), f.visibility.locatorAudiences().get(f.a));
         }
@@ -142,6 +144,7 @@ class LocatorAudiencesTest {
             set(games, "playerSpectatorStatus", spectating);
             var spectators = allocate(SpectatorManager.class);
             set(spectators, "gameManager", games);
+            set(spectators, "loaded", true);
             set(spectators, "sessions", new ConcurrentHashMap<>());
             set(games, "spectatorManager", spectators);
             set(plugin, "gameManager", games);

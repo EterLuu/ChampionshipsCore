@@ -108,6 +108,51 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         return remaining;
     }
 
+    /** Read-only destinations for the lanes actually assigned to this run. */
+    public Map<Integer, Location> spectatorLaneLocations() {
+        World world = Bukkit.getWorld(getWorldName());
+        if (world == null) return Map.of();
+        Map<Integer, Location> result = new java.util.LinkedHashMap<>();
+        var selected = indices();
+        for (int i = 0; i < lanes.size(); i++) {
+            result.put(
+                    selected.get(i),
+                    lanes.get(i)
+                            .origin
+                            .clone()
+                            .add(new Vector(9.5, VerificationCourse.HEIGHT, 5.5))
+                            .toLocation(world));
+        }
+        return result;
+    }
+
+    @Override
+    protected Location resolveParticipantIntroductionSpawn(Player player) {
+        if (getGameConfig().getIntroductionSpawnPoint() != null)
+            return super.resolveParticipantIntroductionSpawn(player);
+        Lane lane = lane(player.getUniqueId());
+        if (lane == null) return super.resolveParticipantIntroductionSpawn(player);
+        int slot = lane.members.indexOf(player.getUniqueId());
+        return lane.entryOrigin
+                .clone()
+                .add(EntryTrack.forSlot(slot).checkpointSpawn(0))
+                .toLocation(Bukkit.getWorld(getWorldName()));
+    }
+
+    @Override
+    protected void teleportIntroductionParticipants(Location spawn) {
+        if (getGameConfig().getIntroductionSpawnPoint() != null) {
+            super.teleportIntroductionParticipants(spawn);
+            return;
+        }
+        // The external viewer anchor is up in the air. Give every competitor the safe starting
+        // position of their own lane while the rules are shown, not a fall from that anchor.
+        for (UUID id : getParticipantUniqueIds()) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null) restoreSharedPreGameParticipant(player);
+        }
+    }
+
     private List<Integer> indices() {
         return getSelectedArenaIndices(getGameConfig().getLanes());
     }
@@ -284,6 +329,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         queuePreparation(generation, setup, () -> true);
         startGameIntroduction(
                 () -> {
+                    changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
                     var positions = new ArrayDeque<Runnable>();
                     for (UUID id : gamePlayers) {
                         positions.add(
@@ -317,7 +363,12 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                 () -> {
                     if (!current.getAsBoolean()) return true;
                     if (!ready.getAsBoolean()) return false;
-                    steps.removeFirst().run();
+                    try {
+                        steps.removeFirst().run();
+                    } catch (RuntimeException failure) {
+                        failCurrentRun(failure);
+                        return true;
+                    }
                     return steps.isEmpty();
                 },
                 16,
@@ -386,7 +437,11 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         return lane.members.stream()
                 .filter(gamePlayers::contains)
                 .filter(id -> lane.run.room() != Room.SLIDER || activeInWorld(id))
-                .filter(id -> !plugin.getGameManager().getSpectatorManager().isSpectatorLike(id))
+                .filter(
+                        id ->
+                                !plugin.getGameManager()
+                                        .getSpectatorManager()
+                                        .isExcludedFromGameplay(id))
                 .toList();
     }
 

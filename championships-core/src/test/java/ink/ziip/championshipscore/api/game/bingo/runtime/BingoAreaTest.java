@@ -125,7 +125,9 @@ class BingoAreaTest {
                                 UUID,
                                 ink.ziip.championshipscore.api.game.instance.BaseGameInstance>();
                 TestObjects.set(games, "playerSpectatorStatus", spectators);
-                TestObjects.set(games, "spectatorManager", new SpectatorManager(plugin, games));
+                var spectatorManager = new SpectatorManager(plugin, games);
+                TestObjects.set(spectatorManager, "loaded", true);
+                TestObjects.set(games, "spectatorManager", spectatorManager);
                 var teams = TestObjects.allocate(TeamManager.class);
                 TestObjects.set(plugin, "teamManager", teams);
                 var assigned = new java.util.concurrent.ConcurrentHashMap<>(Map.of(id, team));

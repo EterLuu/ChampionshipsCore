@@ -172,6 +172,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
         cancelIntroduction();
         cancelFinalCountdown();
         playerPoints.clear();
+        clearSettlementParticipants();
         resetBaseArea();
     }
 

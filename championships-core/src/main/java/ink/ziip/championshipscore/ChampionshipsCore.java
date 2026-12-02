@@ -237,7 +237,7 @@ public final class ChampionshipsCore extends JavaPlugin {
 
         playerPackets =
                 new ink.ziip.championshipscore.platform.bukkit.player.PlayerPacketPresentation(
-                        this);
+                        this, gameManager.getSpectatorManager()::isGameSpectator);
         loadManager(gameManager);
         loadManager(visibilityManager);
         locatorBar =

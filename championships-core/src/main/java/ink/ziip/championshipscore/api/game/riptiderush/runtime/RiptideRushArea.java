@@ -106,7 +106,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     private RiptideDodgeEntities dodgeEntities;
     private RiptideCoursePlan coursePlan;
     private long generationEpoch;
-    private int onlinePlayersAtStart;
+    private int rosterSizeAtStart;
     private int presentationTicks;
     private boolean boostAnnounced;
     private int announcedSpeedStage;
@@ -443,7 +443,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         // state to players who are present.
         List<UUID> starters = List.copyOf(gamePlayers);
         roundLedger.start(starters);
-        onlinePlayersAtStart = starters.size();
+        rosterSizeAtStart = starters.size();
         protectedFloorPlayers.clear();
         shieldNoticeUntil.clear();
         raftShields.clear();
@@ -474,7 +474,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         if (getGameStageEnum() != GameStageEnum.PROGRESS || geometry == null) return;
         for (UUID uuid : List.copyOf(gamePlayers)) {
             if (eliminatedPlayers.contains(uuid)
-                    || plugin.getGameManager().getSpectatorManager().isSpectatorLike(uuid))
+                    || plugin.getGameManager().getSpectatorManager().isExcludedFromGameplay(uuid))
                 continue;
             Player player = Bukkit.getPlayer(uuid);
             if (player == null) {
@@ -510,7 +510,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             tickCourseStep();
         } finally {
             if (getGameStageEnum() == GameStageEnum.PROGRESS
-                    && shouldEndAfterElimination(onlinePlayersAtStart, getSurvivedPlayerNums())) {
+                    && shouldEndAfterElimination(rosterSizeAtStart, getSurvivedPlayerNums())) {
                 // endGame performs a final position/math sample before flushing this same batch.
                 endGame();
             } else {
@@ -588,7 +588,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                             .toList());
         for (UUID uuid : List.copyOf(gamePlayers)) {
             if (eliminatedPlayers.contains(uuid)
-                    || plugin.getGameManager().getSpectatorManager().isSpectatorLike(uuid))
+                    || plugin.getGameManager().getSpectatorManager().isExcludedFromGameplay(uuid))
                 continue;
             Player player = Bukkit.getPlayer(uuid);
             if (player == null) {
@@ -699,7 +699,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         List<UUID> outside = new ArrayList<>();
         for (UUID uuid : gamePlayers) {
             if (eliminatedPlayers.contains(uuid)
-                    || plugin.getGameManager().getSpectatorManager().isSpectatorLike(uuid))
+                    || plugin.getGameManager().getSpectatorManager().isExcludedFromGameplay(uuid))
                 continue;
             Player player = Bukkit.getPlayer(uuid);
             RiptideMathRun run = mathRuns.get(uuid);
@@ -1192,7 +1192,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         }
     }
 
-    static boolean shouldEndAfterElimination(int onlinePlayersAtStart, int alive) {
+    static boolean shouldEndAfterElimination(int rosterSizeAtStart, int alive) {
         // A round is scored independently.  The last survivor must keep
         // racing until they finish or are actually eliminated; ending when
         // alive == 1 would award a premature placement and cut off the
@@ -1266,7 +1266,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         nextDodgeStage = 0;
         colorFloorTicksRemaining = 0;
         clearDodgeRun();
-        onlinePlayersAtStart = 0;
+        rosterSizeAtStart = 0;
         presentationTicks = 0;
         speedShieldNoticeUntil = 0;
         boostAnnounced = false;
@@ -1292,6 +1292,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         cancelIntroduction();
         cancelFinalCountdown();
         playerPoints.clear();
+        clearSettlementParticipants();
         resetBaseArea();
     }
 

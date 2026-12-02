@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.command.event;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.event.EventStateStore;
 import ink.ziip.championshipscore.api.event.EventTeamImport;
 import ink.ziip.championshipscore.api.event.WebEventApiClient;
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
@@ -82,11 +83,13 @@ final class EventCommandSupport {
                         EventMessages.EVENT_IMPORT_VARIANT_INVALID.replace(
                                 "%game%", configured.key()));
         }
-        if (imported.event().roundMultipliers() == null
-                || imported.event().roundMultipliers().size()
-                        != eventGames.stream()
-                                .filter(game -> !FinaleGameRegistry.isRegistered(game))
-                                .count())
+        // The configured games are an unordered pool; the order is decided while the event runs.
+        // Multipliers belong to scoring rounds, so fewer rounds than pool games is valid.
+        long finaleGames = eventGames.stream().filter(FinaleGameRegistry::isRegistered).count();
+        if (finaleGames > 1)
+            throw new IllegalArgumentException(EventMessages.EVENT_IMPORT_FINALE_COUNT_INVALID);
+        if (!EventStateStore.validRoundCount(
+                imported.event().roundMultipliers(), eventGames.size() - finaleGames))
             throw new IllegalArgumentException(EventMessages.EVENT_IMPORT_MULTIPLIER_COUNT_INVALID);
         for (Double multiplier : imported.event().roundMultipliers()) {
             if (multiplier == null
@@ -153,6 +156,36 @@ final class EventCommandSupport {
             teams.add(new TeamImportEntry(name, color, expectedHex, List.copyOf(members)));
         }
         return List.copyOf(teams);
+    }
+
+    /** Only a first import or a different event id ends the stored event's score epoch. */
+    static boolean resetsScores(
+            @Nullable EventStateStore.ActiveEvent stored, @NotNull EventTeamImport.Event imported) {
+        return stored == null
+                || imported.id() == null
+                || !stored.id().equalsIgnoreCase(imported.id());
+    }
+
+    static @NotNull String importCompleted(
+            @Nullable String title, @NotNull List<TeamImportEntry> teams, boolean resetScores) {
+        String scores =
+                resetScores
+                        ? EventMessages.EVENT_IMPORT_SCORES_RESET
+                        : EventMessages.EVENT_IMPORT_SCORES_KEPT;
+        String message =
+                EventMessages.EVENT_IMPORT_COMPLETED
+                        .replace("%event%", String.valueOf(title))
+                        .replace("%teams%", String.valueOf(teams.size()))
+                        .replace(
+                                "%players%",
+                                String.valueOf(
+                                        teams.stream()
+                                                .mapToInt(team -> team.members().size())
+                                                .sum()));
+        // Older runtime message files lack the placeholder; still tell the admin what happened.
+        return message.contains("%scores%")
+                ? message.replace("%scores%", scores)
+                : message + scores;
     }
 
     private static Map<String, String> createTeamColors() {

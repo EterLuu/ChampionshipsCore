@@ -77,7 +77,7 @@ public final class TeamTestSubCommand extends BaseSubCommand {
         }
 
         plugin.getTeamManager()
-                .replaceFormalTeams(teams)
+                .replaceFormalTeams(teams, true)
                 .whenComplete(
                         (replaced, failure) -> {
                             Runnable response =

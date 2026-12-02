@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
 
 /**
  * BungeeCord-compatible Connect message; Velocity supports it when its Bungee channel is enabled.
@@ -35,6 +36,11 @@ public final class PluginMessagePlayerRouter implements PlayerRoutingGateway, Au
 
     @Override
     public CompletionStage<RouteReceipt> route(PlayerRoute route) {
+        return route(route, () -> true);
+    }
+
+    @Override
+    public CompletionStage<RouteReceipt> route(PlayerRoute route, BooleanSupplier current) {
         Objects.requireNonNull(route, "route");
         long now = System.currentTimeMillis();
         if (route.expiredAt(now)) {
@@ -47,13 +53,18 @@ public final class PluginMessagePlayerRouter implements PlayerRoutingGateway, Au
                     new RouteReceipt(
                             route.playerId(), route.serverName(), false, "player-offline"));
         }
-        return route(player, route.serverName());
+        return route(player, route.serverName(), current);
     }
 
     /**
      * Direct server transfer for worker admission fallbacks which do not belong to a live match.
      */
     public CompletionStage<RouteReceipt> route(Player player, String serverName) {
+        return route(player, serverName, () -> true);
+    }
+
+    public CompletionStage<RouteReceipt> route(
+            Player player, String serverName, BooleanSupplier current) {
         Objects.requireNonNull(player, "player");
         String target = Objects.requireNonNull(serverName, "serverName");
         if (target.isBlank()) throw new IllegalArgumentException("serverName must not be blank");
@@ -81,6 +92,16 @@ public final class PluginMessagePlayerRouter implements PlayerRoutingGateway, Au
                                 return;
                             }
                             try {
+                                if (plugin.getServer().getPlayer(player.getUniqueId()) != player
+                                        || !current.getAsBoolean()) {
+                                    result.complete(
+                                            new RouteReceipt(
+                                                    player.getUniqueId(),
+                                                    target,
+                                                    false,
+                                                    "route-superseded"));
+                                    return;
+                                }
                                 player.sendPluginMessage(plugin, channel, connectPayload(target));
                                 result.complete(
                                         new RouteReceipt(

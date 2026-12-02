@@ -50,7 +50,7 @@ public abstract class BaseListener implements Listener {
                                                                     event,
                                                                     plugin.getGameManager()
                                                                                     .getSpectatorManager()
-                                                                            ::isSpectatorLike))
+                                                                            ::isExcludedFromGameplay))
                                                         original.callEvent(event);
                                                 },
                                                 plugin,

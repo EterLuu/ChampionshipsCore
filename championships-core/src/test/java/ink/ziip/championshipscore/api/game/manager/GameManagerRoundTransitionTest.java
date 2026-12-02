@@ -45,6 +45,8 @@ class GameManagerRoundTransitionTest {
                 new PlayerVisibilityManager(plugin));
         var spectators = new SpectatorManager(plugin, manager);
         set(GameManager.class, manager, "spectatorManager", spectators);
+        set(SpectatorManager.class, spectators, "loaded", true);
+        set(GameManager.class, manager, "playerStatus", new HashMap<>());
         set(GameManager.class, manager, "playerSpectatorStatus", new HashMap<>());
         var riptide = allocate(RiptideRushArea.class);
         var other = allocate(RiptideRushArea.class);
@@ -94,12 +96,12 @@ class GameManagerRoundTransitionTest {
                             }));
             assertTrue(manager.isWaitingForNextRound(participant));
             assertSame(riptide, manager.getNextRoundHoldArea(participant));
-            assertTrue(spectators.isSpectatorLike(participant));
+            assertTrue(spectators.isGameSpectator(participant));
             manager.releaseRoundTransitionHolds(GameTypeEnum.RiptideRush);
             assertFalse(manager.isWaitingForNextRound(participant));
-            assertFalse(spectators.isSpectatorLike(participant));
-            assertTrue(spectators.isSpectatorLike(otherParticipant));
-            assertEquals(Map.of(participant, false), originalPhysics);
+            assertFalse(spectators.isGameSpectator(participant));
+            assertTrue(spectators.isGameSpectator(otherParticipant));
+            assertTrue(originalPhysics.isEmpty());
             assertTrue(manager.isWaitingForNextRound(otherParticipant));
             assertDoesNotThrow(() -> manager.releaseRoundTransitionHolds(GameTypeEnum.RiptideRush));
         } finally {

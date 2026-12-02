@@ -51,6 +51,10 @@ public abstract class BaseGameInstance {
     private static final String GAME_TIMER_BOSS_BAR = "game-timer";
     protected final HashSet<UUID> spectators = new HashSet<>();
     protected final Map<UUID, Double> playerPoints = new ConcurrentHashMap<>();
+
+    /** Participants online when this run entered preparation; owed a formal settlement row. */
+    private final Set<UUID> startedParticipants = ConcurrentHashMap.newKeySet();
+
     protected final ChampionshipsCore plugin;
     protected final BukkitScheduler scheduler;
     protected final GameInstanceHandler gameInstanceHandler;
@@ -130,6 +134,7 @@ public abstract class BaseGameInstance {
         roundTransitionPending = false;
         postGamePending = false;
         playerPoints.clear();
+        clearSettlementParticipants();
         clearBossBars();
 
         setGameStageEnum(GameStageEnum.WAITING);
@@ -143,31 +148,41 @@ public abstract class BaseGameInstance {
         gameInstanceHandler.handleRoutedPlayerMoveLow(event);
         if (!plugin.getGameManager()
                 .getSpectatorManager()
-                .isSpectatorLike(event.getPlayer().getUniqueId()))
+                .isExcludedFromGameplay(event.getPlayer().getUniqueId()))
             gameHandler.handleRoutedPlayerMoveLow(event);
     }
 
     public final void routePlayerMoveNormal(@NotNull PlayerMoveEvent event) {
         if (!plugin.getGameManager()
                 .getSpectatorManager()
-                .isSpectatorLike(event.getPlayer().getUniqueId()))
+                .isExcludedFromGameplay(event.getPlayer().getUniqueId()))
             gameHandler.handleRoutedPlayerMoveNormal(event);
     }
 
     public final void routePlayerMoveHigh(@NotNull PlayerMoveEvent event) {
         if (!plugin.getGameManager()
                 .getSpectatorManager()
-                .isSpectatorLike(event.getPlayer().getUniqueId()))
+                .isExcludedFromGameplay(event.getPlayer().getUniqueId()))
             gameHandler.handleRoutedPlayerMoveHigh(event);
     }
 
     /** Permanently releases listeners and UI owned by this instance when its manager unloads it. */
     public void dispose() {
+        if (disposed) return;
         invalidateParticipantCallbacks();
         if (startPreloadFuture != null && !startPreloadFuture.isDone())
             startPreloadFuture.complete(null);
         arenaSelection = ArenaSelection.all();
         disposed = true;
+        releaseAllSpectators();
+        if (plugin.getGameManager() != null) {
+            for (UUID uuid : getParticipantUniqueIds()) {
+                Player online = Bukkit.getPlayer(uuid);
+                if (online != null && plugin.getGameManager().getBasePlayerArea(uuid) == this)
+                    sanitizeParticipantForLobby(online, true);
+            }
+            plugin.getGameManager().releaseInstanceParticipants(this);
+        }
         mapLifecycle.dispose();
         releaseStartChunks();
         cancelIntroduction();
@@ -241,15 +256,19 @@ public abstract class BaseGameInstance {
                                         return;
                                     }
                                     Throwable error = preloadError.get();
-                                    if (error != null)
+                                    if (error != null || ignored != null) {
+                                        Throwable failure = error == null ? ignored : error;
                                         logGame(
                                                 Level.WARNING,
                                                 MessageConfig.codeText(
                                                         "base-game-instance.start-game-preparation-after-preload-1"),
                                                 MessageConfig.codeText(
                                                         "base-game-instance.start-game-preparation-after-preload-4",
-                                                        error.getMessage()));
-                                    else if (!locations.isEmpty())
+                                                        failure.getMessage()));
+                                        failCurrentRun(failure);
+                                        return;
+                                    }
+                                    if (!locations.isEmpty())
                                         logGame(
                                                 Level.INFO,
                                                 MessageConfig.codeText(
@@ -258,15 +277,25 @@ public abstract class BaseGameInstance {
                                                         "base-game-instance.start-game-preparation-after-preload-3",
                                                         startChunkTickets.size()));
                                     coordinatedStartGate = null;
-                                    // Every game enters preparation through this common gate. Reset
-                                    // the actual
-                                    // participants here so an event cannot carry inventory,
-                                    // experience, effects,
-                                    // or hazardous player state from the lobby or a previous game
-                                    // into its start.
-                                    resetPlayerHealthFoodEffectLevelInventory();
-                                    startGamePreparation();
+                                    try {
+                                        recordStartedParticipants();
+                                        resetPlayerHealthFoodEffectLevelInventory();
+                                        startGamePreparation();
+                                    } catch (RuntimeException failure) {
+                                        failCurrentRun(failure);
+                                    }
                                 }));
+    }
+
+    /** Runtime start/phase failures must also close the formal coordinator, if it owns this run. */
+    protected final void failCurrentRun(Throwable failure) {
+        if (disposed || getGameStageEnum() == GameStageEnum.WAITING) return;
+        logGame(Level.SEVERE, "Lifecycle", failure.toString());
+        boolean ownedSchedule = isFormalEventRun() && plugin.getScheduleManager() != null;
+        if (ownedSchedule
+                && plugin.getScheduleManager().abortFormalEvent(gameTypeEnum, failure.toString()))
+            plugin.getGameManager().abortEventAreas(gameTypeEnum);
+        else abortAndReset();
     }
 
     public final void coordinateStartWith(@Nullable CompletableFuture<Void> gate) {
@@ -387,17 +416,16 @@ public abstract class BaseGameInstance {
         if (settlementSuppressed || !executionContext.writesSettlement()) return;
         List<ink.ziip.championshipscore.api.rank.RankManager.PointSubmission> submissions =
                 new ArrayList<>();
-        for (Map.Entry<UUID, Double> playerPointEntry : playerPoints.entrySet()) {
-            if (playerPointEntry.getValue() != 0)
-                submissions.add(
-                        new ink.ziip.championshipscore.api.rank.RankManager.PointSubmission(
-                                UUID.randomUUID(),
-                                playerPointEntry.getKey(),
-                                null,
-                                gameTypeEnum,
-                                gameConfig.getAreaName(),
-                                "scc",
-                                playerPointEntry.getValue()));
+        for (UUID uuid : settlementRecipients()) {
+            submissions.add(
+                    new ink.ziip.championshipscore.api.rank.RankManager.PointSubmission(
+                            UUID.randomUUID(),
+                            uuid,
+                            null,
+                            gameTypeEnum,
+                            gameConfig.getAreaName(),
+                            "scc",
+                            playerPoints.getOrDefault(uuid, 0D)));
         }
         plugin.getRankManager()
                 .addPlayerPointsBatch(submissions, executionContext.test())
@@ -414,6 +442,39 @@ public abstract class BaseGameInstance {
                                                 submissions));
                         });
         if (isFormalEventRun()) plugin.getRankManager().refreshAfterPendingPointWrites();
+    }
+
+    /**
+     * Players who receive a settlement row: everyone with non-zero points and, in formal events
+     * only, every current formal-team participant who was online at the start or at settlement, so
+     * a player who took part and scored 0 is still recorded. Call on the main thread.
+     */
+    protected final @NotNull Set<UUID> settlementRecipients() {
+        Set<UUID> recipients = new LinkedHashSet<>();
+        playerPoints.forEach(
+                (uuid, points) -> {
+                    if (points != 0) recipients.add(uuid);
+                });
+        if (!isFormalEventRun()) return recipients;
+        Set<UUID> participants = new LinkedHashSet<>(startedParticipants);
+        for (UUID uuid : getParticipantUniqueIds())
+            if (Bukkit.getPlayer(uuid) != null) participants.add(uuid);
+        // A zero row for a player swapped out of every formal team would reject the whole batch.
+        for (UUID uuid : participants)
+            if (plugin.getTeamManager().getFormalTeamByPlayer(uuid) != null) recipients.add(uuid);
+        return recipients;
+    }
+
+    /** Forgets this run's start roster; reset overrides call it wherever they clear points. */
+    protected final void clearSettlementParticipants() {
+        startedParticipants.clear();
+    }
+
+    private void recordStartedParticipants() {
+        startedParticipants.clear();
+        if (!isFormalEventRun()) return;
+        for (UUID uuid : getParticipantUniqueIds())
+            if (Bukkit.getPlayer(uuid) != null) startedParticipants.add(uuid);
     }
 
     public double getTeamPoints(ChampionshipTeam championshipTeam) {
@@ -943,17 +1004,24 @@ public abstract class BaseGameInstance {
             return true;
         }
         if (stage == GameStageEnum.PREPARATION && isIntroductionPhase()) {
-            Location introductionSpawnPoint = resolveIntroductionSpawnPoint();
+            Location introductionSpawnPoint = resolveParticipantIntroductionSpawn(player);
             if (introductionSpawnPoint == null) return false;
-            player.setGameMode(GameMode.ADVENTURE);
-            player.setFlying(false);
-            player.setAllowFlight(false);
+            applyIntroductionGameMode(player);
             player.setFallDistance(0f);
             player.setFireTicks(0);
             player.teleport(introductionSpawnPoint);
             return true;
         }
         return false;
+    }
+
+    /** Lets an arena keep competitors at assigned locations during rule introduction. */
+    protected Location resolveParticipantIntroductionSpawn(@NotNull Player player) {
+        return resolveIntroductionSpawnPoint();
+    }
+
+    protected void teleportIntroductionParticipants(@NotNull Location spawn) {
+        teleportAllPlayers(spawn);
     }
 
     void applyIntroductionGameModeToAllParticipants() {
@@ -964,16 +1032,18 @@ public abstract class BaseGameInstance {
     }
 
     private void applyIntroductionGameMode(@NotNull Player player) {
-        GameMode mode = gameConfig.getIntroductionGameMode();
+        GameMode mode = participantIntroductionMode();
         if (mode == GameMode.SPECTATOR) {
             plugin.getGameManager().getSpectatorManager().enterParticipantSpectator(player, this);
             return;
         }
         player.setGameMode(mode);
-        if (mode == GameMode.ADVENTURE) {
-            player.setFlying(false);
-            player.setAllowFlight(false);
-        }
+        player.setFlying(false);
+        player.setAllowFlight(false);
+    }
+
+    protected GameMode participantIntroductionMode() {
+        return gameConfig.getIntroductionGameMode();
     }
 
     void broadcastRuleSection(@NotNull List<String> lines) {
@@ -1228,10 +1298,11 @@ public abstract class BaseGameInstance {
      * Gameplay admission is separate from roster membership, which still owns results and recovery.
      */
     public final boolean isGameplayParticipant(@NotNull Player player) {
-        return !notAreaPlayer(player)
+        return !disposed
+                && !notAreaPlayer(player)
                 && !plugin.getGameManager()
                         .getSpectatorManager()
-                        .isSpectatorLike(player.getUniqueId());
+                        .isExcludedFromGameplay(player.getUniqueId());
     }
 
     public final boolean isGameplayParticipant(@NotNull UUID uuid) {
@@ -1296,7 +1367,7 @@ public abstract class BaseGameInstance {
     /** Unified spectator identity for both arena spectators and eliminated participants. */
     public boolean isManagedSpectator(@NotNull Player player) {
         UUID uuid = player.getUniqueId();
-        return plugin.getGameManager().getSpectatorManager().isSpectatorLike(uuid)
+        return plugin.getGameManager().getSpectatorManager().isGameSpectator(uuid)
                 && plugin.getGameManager().getSpectatorManager().areaOf(uuid) == this;
     }
 
@@ -1513,8 +1584,8 @@ public abstract class BaseGameInstance {
             removePlayerFromBossBars(player);
             teleportToLobby(player);
             clearSpectatorGameMode(player);
-            plugin.getGameManager().getSpectatorManager().leavePresentation(player);
-            player.setGameMode(GameMode.ADVENTURE);
+            plugin.getGameManager().clearSpectatorStatus(uuid, this);
+            plugin.getGameManager().getSpectatorManager().releaseExternal(player, this);
             player.setLevel(0);
         }
     }

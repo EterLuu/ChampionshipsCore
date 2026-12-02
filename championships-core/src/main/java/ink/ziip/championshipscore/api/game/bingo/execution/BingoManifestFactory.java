@@ -174,7 +174,10 @@ public final class BingoManifestFactory {
                                 username,
                                 ParticipantRole.PLAYER,
                                 protocolTeamId,
-                                org.bukkit.Bukkit.getPlayer(member) != null,
+                                (daily
+                                                || runMode == GameRunMode.TEST
+                                                || runMode == GameRunMode.TEST_EVENT)
+                                        && org.bukkit.Bukkit.getPlayer(member) != null,
                                 playerPoints));
             }
         }

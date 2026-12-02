@@ -194,7 +194,12 @@ public class TeamManager extends BaseManager {
         return result;
     }
 
-    public CompletionStage<Boolean> replaceFormalTeams(@NotNull List<TeamImportEntry> teams) {
+    /**
+     * Replaces the formal roster. {@code resetScores} also ends the current score epoch; otherwise
+     * team ids, valid points and game order are kept and only the roster changes.
+     */
+    public CompletionStage<Boolean> replaceFormalTeams(
+            @NotNull List<TeamImportEntry> teams, boolean resetScores) {
         synchronized (cachedTeams) {
             if (cachedTeams.values().stream()
                     .anyMatch(team -> plugin.getGameManager().getTeamCurrenArea(team) != null))
@@ -211,7 +216,7 @@ public class TeamManager extends BaseManager {
                 token,
                 result,
                 () -> {
-                    boolean replaced = teamDaoImpl.replaceAllTeams(teams);
+                    boolean replaced = teamDaoImpl.replaceAllTeams(teams, resetScores);
                     if (!replaced) {
                         result.complete(false);
                         return;

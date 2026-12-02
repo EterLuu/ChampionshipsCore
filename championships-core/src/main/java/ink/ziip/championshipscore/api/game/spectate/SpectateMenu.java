@@ -3,6 +3,8 @@ package ink.ziip.championshipscore.api.game.spectate;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartArea;
 import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartBase;
+import ink.ziip.championshipscore.api.game.craftingfeast.runtime.CraftingFeastArea;
+import ink.ziip.championshipscore.api.game.iamnotarobot.runtime.RobotArea;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
@@ -348,6 +350,21 @@ public final class SpectateMenu implements Listener {
                                     location));
             }
         }
+        var assigned =
+                switch (instance) {
+                    case CraftingFeastArea feast -> feast.spectatorRestaurantLocations();
+                    case RobotArea robot -> robot.spectatorLaneLocations();
+                    default -> Map.<Integer, Location>of();
+                };
+        assigned.forEach(
+                (index, location) ->
+                        destinations.add(
+                                new SubArenaDestination(
+                                        GuiConfig.text(
+                                                "spectator.menus.sub-arena-selector.items.destination.states.arena.title",
+                                                Map.of("number", index + 1)),
+                                        gameStyle(instance.getGameTypeEnum()).material(),
+                                        location)));
         return List.copyOf(destinations);
     }
 

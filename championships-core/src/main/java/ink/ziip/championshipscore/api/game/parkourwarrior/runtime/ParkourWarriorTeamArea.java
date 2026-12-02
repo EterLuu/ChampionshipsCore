@@ -126,6 +126,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         cancelFinalCountdown();
         resetBaseArea();
         playerPoints.clear();
+        clearSettlementParticipants();
         playerCheckpointProgress.clear();
         playerLastCheckpoint.clear();
         playerSpawnLocations.clear();

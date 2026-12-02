@@ -84,7 +84,8 @@ event:
     games-empty: 赛事游戏列表为空。
     game-invalid: "赛事游戏无效或重复：%game%&#ededed。"
     variant-invalid: "赛事游戏变体无效：%game%&#ededed。"
-    multiplier-count-invalid: 轮次倍率数量不能少于赛事游戏数量。
+    multiplier-count-invalid: 轮次倍率数量必须在1到赛事计分游戏池数量之间。
+    finale-count-invalid: 赛事最多只能配置一个决赛游戏。
     multiplier-invalid: 赛事轮次倍率无效。
     team-count-invalid: "启用队伍数量必须在&#fff5661&#ededed到&#fff56616&#ededed之间。"
     team-name-invalid: "队名无效：%team%&#ededed。"
@@ -96,16 +97,18 @@ event:
     uuid-invalid: "玩家UUID无效：%player%&#ededed。"
     player-duplicate: "玩家在阵容中重复：%player%&#ededed。"
     running: 正式比赛正在运行，不能替换队伍。
-    validating: 正在从cc-web校验阵容；成功后会结束上一届有效积分并整体替换队伍。
+    validating: 正在从cc-web校验阵容；同一赛事只更新阵容并保留积分，不同赛事会结束上一届有效积分并整体替换队伍。
     database-failed: 队伍数据库事务失败或比赛状态已变化。
     state-save-failed: 队伍已导入，但赛事状态文件写入失败；请勿开始比赛并检查日志。
-    completed: "已导入赛事“%event%”：%teams%支队伍，%players%名玩家。"
+    completed: "已导入赛事“%event%”：%teams%支队伍，%players%名玩家。%scores%"
+    scores-kept: 同一赛事，已保留当前积分与游戏顺序。
+    scores-reset: 新赛事，已重置积分与游戏顺序。
     failed: "阵容导入失败：%detail%&#ededed"
   start:
     game-invalid: 该游戏不能作为当前正式比赛启动。
     no-event: 尚未从cc-web导入比赛就绪的赛事配置和阵容。
     archived: 当前赛事已归档，请先导入下一届赛事。
-    game-not-in-event: "该游戏不在当前赛事“%event%”的游戏列表中：%game%&#ededed。"
+    game-outside-pool: "提示：%game%&#ededed不在当前赛事“%event%”的导入游戏池中，仍按正常流程启动；导出成绩前请在cc-web补充游戏池。"
     started: "正式比赛已开始准备：&#fff566%game%&#ededed。"
     emergency-stopped: "已通过重复start紧急停止正式比赛：&#fff566%game%&#ededed。"
     unavailable: "%game%无法启动：%detail%&#ededed。"
@@ -1000,7 +1003,7 @@ schedule-finale:
     scheduled-forced: "躲避箭决赛已排定&#bababa • %right%&#ededed vs %left%&#bababa • &#ededed地图%map%&#bababa • &#ff6b26强制阵容&#ededed。"
     announcement: "&#bababa━━━━━━━━ &#fff566&l躲避箭决赛 &#bababa━━━━━━━━\n%right%&#ededed vs %left%\n&#ededed第一局两箭：%first%&#ededed"
     start-failed: 躲避箭决赛启动失败，请检查队员在线状态和场地占用。
-    forced-start-failed: 躲避箭决赛强制启动失败，请检查队伍名册、地图配置和场地占用。
+    forced-start-failed: 躲避箭决赛强制启动失败，请检查双方是否各有在线队员，以及地图配置和场地占用。
 finale:
   direct-start-invalid: 场地或队伍无效。
   direct-start-started: "&#fff566%game%&#ededed已直接开始准备。"
@@ -1467,6 +1470,7 @@ code-text:
     skill-reach-hint: "&f伸长手臂10秒，隔远一点也能拍人传鱼"
     skill-clone-hint: "&f放出自己的分身，替你追人传鱼"
   crafting-feast:
+    capacity: "合成盛宴需要 %arg1% 间餐厅，所选场地只有 %arg2% 间。请减少队伍或增加 --arena。"
     supply-label: "&f%arg1%"
     full: '&c背包已满，请先腾出空间。'
     dish: '%arg1%&7×%arg2%'
@@ -2396,6 +2400,8 @@ code-text:
     quoted-tokens-1: "地图或队伍名称不能为空"
     quoted-tokens-2: "名称引号未闭合"
   game-start-rules:
+    finale-all-online: "最终对决须双方全员在线。%arg1%：%arg2%/%arg3%，%arg4%：%arg5%/%arg6%。"
+    finale-partial-online: "躲避箭强制开赛要求双方至少各有一人在线。%arg1%：%arg2% 人，%arg3%：%arg4% 人。"
     validate-team-count-1: "没有参赛队伍"
     validate-team-count-2: "最终对决必须指定两支不同的队伍"
     validate-team-count-3: "双队比赛需要双数队伍，每两队分配一个场地副本"
