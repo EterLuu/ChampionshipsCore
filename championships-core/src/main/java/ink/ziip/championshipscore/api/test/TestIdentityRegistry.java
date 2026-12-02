@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.test;
 
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -236,14 +235,6 @@ public final class TestIdentityRegistry {
         entry.observedUuid = null;
         entry.state = BindingState.LEASED;
         return true;
-    }
-
-    public synchronized Set<UUID> authenticatedUuids() {
-        Set<UUID> result = new HashSet<>();
-        for (Entry entry : byUsername.values()) {
-            if (entry.state == BindingState.AUTHENTICATED) result.add(entry.observedUuid);
-        }
-        return Set.copyOf(result);
     }
 
     /** Ordinary logins must not be validated against the stricter test Bot naming policy. */

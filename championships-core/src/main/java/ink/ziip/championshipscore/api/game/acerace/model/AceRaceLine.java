@@ -157,20 +157,6 @@ public record AceRaceLine(@NotNull Vector pos1, @NotNull Vector pos2) {
         return (int) Math.floor(feetY - EPSILON);
     }
 
-    /**
-     * Checks that a line was crossed from the side containing the reference point. This rejects a
-     * player walking back through the finish line from the opposite side.
-     */
-    boolean crossedFromReferenceSide(
-            @NotNull Location from, @NotNull Location to, @NotNull Location reference) {
-        if (!crossedAtOrAbove(from, to)) return false;
-        int expectedSide = side(reference);
-        if (expectedSide == 0) return false;
-        int fromSide = side(from);
-        int toSide = side(to);
-        return fromSide == expectedSide || (fromSide == 0 && toSide == -expectedSide);
-    }
-
     /** Checks that the line was crossed toward the side containing the reference point. */
     public boolean crossedTowardReferenceSide(
             @NotNull Location from, @NotNull Location to, @NotNull Location reference) {

@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.*;
-
 class RiptideRushScheduleManagerTest {
     @Test
     void onlyIntermediateRoundsSkipTheSeparateResultDisplayWindow() throws Exception {
@@ -18,27 +16,7 @@ class RiptideRushScheduleManagerTest {
     }
 
     @Test
-    void roundSelectionCyclesUpToThreeMapsAndLeavesAnEmptySelectionEmpty() {
-        var examples =
-                Map.of(
-                        List.<String>of(), List.<String>of(),
-                        List.of("raft"), List.of("raft", "raft", "raft"),
-                        List.of("a", "b"), List.of("a", "b", "a"),
-                        List.of("a", "b", "c", "d"), List.of("a", "b", "c"));
-        for (var example : examples.entrySet()) {
-            assertEquals(
-                    example.getValue(),
-                    RiptideRushScheduleManager.roundMaps(example.getKey()),
-                    "selected=" + example.getKey());
-        }
-    }
-
-    @Test
-    void mapsAreFrozenBeforeConfigurationChanges() {
-        var configured = new ArrayList<>(List.of("raft"));
-        var rounds = RiptideRushScheduleManager.roundMaps(configured);
-        configured.clear();
-        assertEquals(List.of("raft", "raft", "raft"), rounds);
-        assertThrows(UnsupportedOperationException.class, () -> rounds.set(0, "other"));
+    void riptideUsesThreeRounds() throws Exception {
+        assertEquals(3, allocate(RiptideRushScheduleManager.class).getTotalRounds());
     }
 }

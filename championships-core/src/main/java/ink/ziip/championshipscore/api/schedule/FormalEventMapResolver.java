@@ -8,6 +8,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.IntStream;
 
 /** Resolves formal-event map registration names from the single CCConfig contract. */
 public final class FormalEventMapResolver {
@@ -47,6 +48,12 @@ public final class FormalEventMapResolver {
             return plugin.getScheduleManager().selectedMap(game);
         List<String> maps = maps(plugin, game);
         return round < 1 || round > maps.size() ? null : maps.get(round - 1);
+    }
+
+    /** Snapshots a map sequence in configured order, repeating it as needed for fixed rounds. */
+    public static @NotNull List<String> cycle(@NotNull List<String> maps, int rounds) {
+        if (maps.isEmpty()) return List.of();
+        return IntStream.range(0, rounds).mapToObj(index -> maps.get(index % maps.size())).toList();
     }
 
     private static String canonicalName(

@@ -146,11 +146,6 @@ public final class AceRaceRespawnPointListStep extends ListStep {
                                         .replace("%line%", String.valueOf(binding + 1))));
     }
 
-    public int currentBinding(@NotNull PrepareSession session, int index) {
-        AceRaceArea area = area(session);
-        return area == null ? -1 : area.getRespawnPointBinding(index);
-    }
-
     public AceRaceArea area(@NotNull PrepareSession session) {
         return session.getPlugin()
                 .getGameManager()

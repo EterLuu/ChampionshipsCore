@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.worker;
 
+import static ink.ziip.championshipscore.worker.WorkerPresentationService.teamColor;
+
 import ink.ziip.championshipscore.bingo.engine.BingoResult;
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
 import ink.ziip.championshipscore.bingo.engine.ScoringDecision;
@@ -48,8 +50,6 @@ import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
 
@@ -2644,10 +2644,6 @@ final class WorkerMatchSession {
         sidebar.render(player, viewer, scoring.result(), currentState);
     }
 
-    private String plainMessage(String key) {
-        return manifest.runtimeRules().presentation().messages().getOrDefault(key, "");
-    }
-
     private Component message(String key, String... replacements) {
         return WorkerPresentationService.message(
                 manifest.runtimeRules().presentation(), key, replacements);
@@ -2674,11 +2670,6 @@ final class WorkerMatchSession {
 
     String gameName() {
         return manifest.runtimeRules().presentation().message("game.name");
-    }
-
-    private static TextColor teamColor(TeamSnapshot team) {
-        TextColor color = team == null ? null : TextColor.fromHexString(team.colorCode());
-        return color == null ? NamedTextColor.WHITE : color;
     }
 
     static void showTitle(

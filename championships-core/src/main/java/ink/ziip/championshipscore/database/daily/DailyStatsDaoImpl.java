@@ -21,10 +21,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Level;
 
@@ -331,32 +328,16 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
                                     """)) {
                 for (DailyRecordEntry candidate : records) {
-                    Map<UUID, DailyRecordEntry> byMatch = new LinkedHashMap<>();
+                    List<DailyRecordEntry> attempts = new ArrayList<>();
                     bindRecordIdentity(select, candidate);
                     try (ResultSet result = select.executeQuery()) {
-                        while (result.next()) {
-                            DailyRecordEntry existing = readRecord(result);
-                            DailyRecordEntry previous = byMatch.get(existing.matchId());
-                            if (previous == null || compareRecord(existing, previous) < 0) {
-                                byMatch.put(existing.matchId(), existing);
-                            }
-                        }
+                        while (result.next()) attempts.add(readRecord(result));
                     }
-                    DailyRecordEntry previous = byMatch.get(candidate.matchId());
-                    if (previous == null || compareRecord(candidate, previous) < 0) {
-                        byMatch.put(candidate.matchId(), candidate);
-                    }
-                    List<DailyRecordEntry> top =
-                            byMatch.values().stream()
-                                    .sorted(DailyStatsDaoImpl::compareRecord)
-                                    .limit(3)
-                                    .map(entry -> entry.withRank(0))
-                                    .toList();
+                    attempts.add(candidate);
 
                     bindRecordIdentity(delete, candidate);
                     delete.executeUpdate();
-                    for (int index = 0; index < top.size(); index++) {
-                        DailyRecordEntry entry = top.get(index).withRank(index + 1);
+                    for (DailyRecordEntry entry : DailyRecordEntry.podium(attempts)) {
                         bindRecord(insert, entry);
                         insert.executeUpdate();
                     }
@@ -416,13 +397,6 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                 achievedBy == null ? null : UUID.fromString(achievedBy),
                 result.getLong("achievedAt"),
                 result.getInt("recordRank"));
-    }
-
-    private static int compareRecord(DailyRecordEntry first, DailyRecordEntry second) {
-        return Comparator.comparingLong(DailyRecordEntry::durationMs)
-                .thenComparingLong(DailyRecordEntry::achievedAt)
-                .thenComparing(entry -> entry.matchId().toString())
-                .compare(first, second);
     }
 
     @Override

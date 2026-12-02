@@ -133,11 +133,6 @@ public record StatisticTask(StatisticHandle statistic, int count, Dimension dime
     }
 
     @Override
-    public Component getChatDescription() {
-        return Component.text().append(getItemDescription()).build();
-    }
-
-    @Override
     public boolean isTaskEqual(TaskData other) {
         return other instanceof StatisticTask st && statistic.equals(st.statistic);
     }

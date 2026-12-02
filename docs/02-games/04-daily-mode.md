@@ -7,7 +7,7 @@
 - `/cc switch daily`：将大厅切换到自由游玩；已有对局不会被中断。
 - `/cc switch championship`：停止接收自由匹配并清空等待队列；已开始的对局继续结算。
 - `/cc event ...` 与 `/cc game start ...`：两个服务器模式下都保留，运行模式仍分别是 `EVENT` 与 `GAME`。
-- `/cc play`：打开游戏选择菜单。目前适配 Bingo、AceRace、龙蛋狂欢、跑路战士和激光乱斗（LaserShowdown）。
+- `/cc play`：打开游戏选择菜单。已适配 Bingo、AceRace、龙蛋狂欢、跑路战士、激光乱斗（LaserShowdown）和合成盛宴。菜单只显示同时在 `enabled-games` 和 `daily.enabled-games` 启用的游戏。
 - `/cc play leave`：退出等待或正在进行的游戏；同行小队会作为整体退出，场内无人后立即结束实例。远程 Bingo 由 Worker 接收相同命令并通知 Core 完成全队退出。
 - `/cc play leaderboard`：打开榜单分类与详细排名菜单。
 - `/cc daily leave`、`/cc daily stats [游戏]`：兼容入口，用于退出游玩、查看独立统计。

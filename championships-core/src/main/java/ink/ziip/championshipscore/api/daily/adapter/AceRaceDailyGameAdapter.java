@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.daily.adapter;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyGameAdapter;
-import ink.ziip.championshipscore.api.daily.DailyRules;
 import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
@@ -27,11 +26,6 @@ public final class AceRaceDailyGameAdapter implements DailyGameAdapter {
     @Override
     public @NotNull GameTypeEnum game() {
         return GameTypeEnum.AceRace;
-    }
-
-    @Override
-    public @NotNull DailyRules rules() {
-        return plugin.getConfigurationManager().getCCConfig().dailyGame(game()).rules();
     }
 
     @Override

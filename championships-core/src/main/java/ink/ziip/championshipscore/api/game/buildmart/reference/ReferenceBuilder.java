@@ -46,27 +46,6 @@ public final class ReferenceBuilder {
         clearBuildArea(floorMinimum);
     }
 
-    /**
-     * True when {@code worldX/Y/Z} is one of {@code blueprint}'s footprint cells anchored at {@code
-     * anchor} — used to protect reference builds from being broken.
-     */
-    public static boolean isFootprintBlock(
-            BuildMartBlueprint blueprint,
-            Location floorMinimum,
-            int worldX,
-            int worldY,
-            int worldZ) {
-        if (floorMinimum.getWorld() == null) return false;
-        Location origin = buildOrigin(floorMinimum);
-        int dx = worldX - origin.getBlockX();
-        int dy = worldY - origin.getBlockY();
-        int dz = worldZ - origin.getBlockZ();
-        for (BlueprintBlock b : blueprint.getBlocks()) {
-            if (b.getX() == dx && b.getY() == dy && b.getZ() == dz) return true;
-        }
-        return false;
-    }
-
     /** Blueprint origin directly above the minimum X/Y/Z corner of the 7x7 floor selection. */
     public static Location buildOrigin(Location floorMinimum) {
         return floorMinimum.clone().add(0, 1, 0);

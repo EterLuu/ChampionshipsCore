@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.daily.adapter;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyGameAdapter;
-import ink.ziip.championshipscore.api.daily.DailyRules;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -25,11 +24,6 @@ public final class BingoDailyGameAdapter implements DailyGameAdapter {
     @Override
     public @NotNull GameTypeEnum game() {
         return GameTypeEnum.Bingo;
-    }
-
-    @Override
-    public @NotNull DailyRules rules() {
-        return plugin.getConfigurationManager().getCCConfig().dailyGame(game()).rules();
     }
 
     @Override

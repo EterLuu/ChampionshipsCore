@@ -9,8 +9,6 @@ import org.bukkit.plugin.Plugin;
 
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -18,7 +16,6 @@ import java.util.function.Supplier;
  * exposes the same scheduler API, so consumers do not need a server-type branch.
  */
 public final class PlatformScheduler {
-    private static final long MILLIS_PER_TICK = 50L;
 
     private final Plugin plugin;
 
@@ -50,27 +47,6 @@ public final class PlatformScheduler {
         return plugin.getServer().getAsyncScheduler().runNow(plugin, ignored -> task.run());
     }
 
-    public ScheduledTask runAsyncLater(Runnable task, long delayTicks) {
-        return plugin.getServer()
-                .getAsyncScheduler()
-                .runDelayed(
-                        plugin,
-                        ignored -> task.run(),
-                        ticksToMillis(delayTicks),
-                        TimeUnit.MILLISECONDS);
-    }
-
-    public ScheduledTask runAsyncTimer(Runnable task, long delayTicks, long periodTicks) {
-        return plugin.getServer()
-                .getAsyncScheduler()
-                .runAtFixedRate(
-                        plugin,
-                        ignored -> task.run(),
-                        ticksToMillis(delayTicks),
-                        ticksToMillis(periodTicks),
-                        TimeUnit.MILLISECONDS);
-    }
-
     public boolean runEntity(Entity entity, Runnable task) {
         return runEntity(entity, task, null);
     }
@@ -87,38 +63,8 @@ public final class PlatformScheduler {
                 .runDelayed(plugin, ignored -> task.run(), null, validTicks(delayTicks));
     }
 
-    public ScheduledTask runEntityTimer(
-            Entity entity, Consumer<ScheduledTask> task, long delayTicks, long periodTicks) {
-        return Objects.requireNonNull(entity, "entity")
-                .getScheduler()
-                .runAtFixedRate(
-                        plugin, task, null, validTicks(delayTicks), validTicks(periodTicks));
-    }
-
     public void runAt(Location location, Runnable task) {
         plugin.getServer().getRegionScheduler().execute(plugin, requireLocation(location), task);
-    }
-
-    public void runAtLater(Location location, Runnable task, long delayTicks) {
-        plugin.getServer()
-                .getRegionScheduler()
-                .runDelayed(
-                        plugin,
-                        requireLocation(location),
-                        ignored -> task.run(),
-                        validTicks(delayTicks));
-    }
-
-    public CompletableFuture<Void> runGlobalFuture(Runnable task) {
-        CompletableFuture<Void> future = new CompletableFuture<>();
-        plugin.getServer().getGlobalRegionScheduler().execute(plugin, () -> complete(task, future));
-        return future;
-    }
-
-    public CompletableFuture<Void> runAsyncFuture(Runnable task) {
-        CompletableFuture<Void> future = new CompletableFuture<>();
-        plugin.getServer().getAsyncScheduler().runNow(plugin, ignored -> complete(task, future));
-        return future;
     }
 
     public CompletableFuture<Void> runEntityFuture(Entity entity, Runnable task) {
@@ -145,14 +91,6 @@ public final class PlatformScheduler {
         } catch (RuntimeException failure) {
             future.completeExceptionally(failure);
         }
-        return future;
-    }
-
-    public CompletableFuture<Void> runAtFuture(Location location, Runnable task) {
-        CompletableFuture<Void> future = new CompletableFuture<>();
-        plugin.getServer()
-                .getRegionScheduler()
-                .execute(plugin, requireLocation(location), () -> complete(task, future));
         return future;
     }
 
@@ -196,10 +134,6 @@ public final class PlatformScheduler {
 
     private static long validTicks(long ticks) {
         return Math.max(1L, ticks);
-    }
-
-    private static long ticksToMillis(long ticks) {
-        return validTicks(ticks) * MILLIS_PER_TICK;
     }
 
     private static void complete(Runnable task, CompletableFuture<Void> future) {

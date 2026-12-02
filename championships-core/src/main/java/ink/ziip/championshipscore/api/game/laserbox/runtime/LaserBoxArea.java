@@ -192,10 +192,6 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         return round == null ? LaserBoxRound.INITIAL_SCORE : round.left();
     }
 
-    public int getTransfer() {
-        return round == null ? LaserBoxRound.INITIAL_TRANSFER : round.transfer();
-    }
-
     public int getPlayerKills(UUID player) {
         return round == null ? 0 : round.kills(player);
     }

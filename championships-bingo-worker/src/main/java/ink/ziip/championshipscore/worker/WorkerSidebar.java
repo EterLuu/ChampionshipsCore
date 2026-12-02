@@ -1,13 +1,13 @@
 package ink.ziip.championshipscore.worker;
 
+import static ink.ziip.championshipscore.worker.WorkerPresentationService.teamColor;
+
 import ink.ziip.championshipscore.bingo.engine.BingoResult;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.SharedSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.protocol.*;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 
 import org.bukkit.entity.Player;
@@ -174,10 +174,5 @@ final class WorkerSidebar {
 
     private String gameName() {
         return manifest.runtimeRules().presentation().message("game.name");
-    }
-
-    private static TextColor teamColor(TeamSnapshot team) {
-        TextColor color = team == null ? null : TextColor.fromHexString(team.colorCode());
-        return color == null ? NamedTextColor.WHITE : color;
     }
 }

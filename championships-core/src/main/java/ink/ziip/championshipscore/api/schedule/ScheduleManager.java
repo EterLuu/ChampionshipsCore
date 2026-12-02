@@ -10,10 +10,7 @@ import ink.ziip.championshipscore.api.game.dodgebolt.runtime.DodgeboltArea;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.schedule.acerace.AceRaceScheduleManager;
 import ink.ziip.championshipscore.api.schedule.battlebox.BattleBoxScheduleManager;
-import ink.ziip.championshipscore.api.schedule.bingo.BingoScheduleManager;
-import ink.ziip.championshipscore.api.schedule.buildmart.BuildMartScheduleManager;
 import ink.ziip.championshipscore.api.schedule.frostbite.FrostbiteScheduleManager;
 import ink.ziip.championshipscore.api.schedule.hotycodydusky.HotyCodyDuskyScheduleManager;
 import ink.ziip.championshipscore.api.schedule.laserbox.LaserBoxScheduleManager;
@@ -226,18 +223,6 @@ public class ScheduleManager extends BaseManager {
 
     public HotyCodyDuskyScheduleManager getHotyCodyDuskyScheduleManager() {
         return (HotyCodyDuskyScheduleManager) schedules.get(GameTypeEnum.HotyCodyDusky);
-    }
-
-    public BingoScheduleManager getBingoScheduleManager() {
-        return (BingoScheduleManager) schedules.get(GameTypeEnum.Bingo);
-    }
-
-    public AceRaceScheduleManager getAceRaceScheduleManager() {
-        return (AceRaceScheduleManager) schedules.get(GameTypeEnum.AceRace);
-    }
-
-    public BuildMartScheduleManager getBuildMartScheduleManager() {
-        return (BuildMartScheduleManager) schedules.get(GameTypeEnum.BuildMart);
     }
 
     public RiptideRushScheduleManager getRiptideRushScheduleManager() {

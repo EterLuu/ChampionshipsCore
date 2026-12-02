@@ -1,12 +1,13 @@
 package ink.ziip.championshipscore.api.daily;
 
+import static ink.ziip.championshipscore.api.gui.GuiMenu.clickSound;
+
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.gui.MenuId;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 
 import org.bukkit.Bukkit;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -259,10 +260,6 @@ public final class DailyGameMenu {
 
     private static List<Integer> defaultGameSlots() {
         return List.of(10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25);
-    }
-
-    private static void clickSound(Player player, float pitch) {
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, pitch);
     }
 
     static final class MenuHolder extends DailyMenuPage {

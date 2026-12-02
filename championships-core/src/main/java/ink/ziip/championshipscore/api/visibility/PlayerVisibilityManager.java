@@ -92,14 +92,6 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         setState(viewerId, PlayerVisibilityState.self(owner, reason));
     }
 
-    public void seeTeams(
-            @NotNull UUID viewerId,
-            @NotNull Set<Integer> teamIds,
-            @NotNull String owner,
-            @NotNull String reason) {
-        setState(viewerId, PlayerVisibilityState.teams(teamIds, owner, reason));
-    }
-
     public void seePlayers(
             @NotNull UUID viewerId,
             @NotNull Set<UUID> playerIds,

@@ -111,22 +111,6 @@ public final class ChampionshipTabText {
                 false);
     }
 
-    public static Component dailyChatLine(
-            String coloredLabel,
-            String teamColorCode,
-            boolean activePlayer,
-            String playerName,
-            Component message) {
-        return chatLine(
-                PlayerTextFormat.legacy(),
-                coloredLabel,
-                teamColorCode,
-                activePlayer,
-                playerName,
-                message,
-                true);
-    }
-
     public static Component chatLine(
             PlayerTextFormat format,
             String coloredLabel,

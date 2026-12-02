@@ -102,11 +102,6 @@ public record AllOfTask(
     }
 
     @Override
-    public Component getChatDescription() {
-        return Component.text().append(getItemDescription()).build();
-    }
-
-    @Override
     public boolean shouldItemGlow() {
         return false;
     }

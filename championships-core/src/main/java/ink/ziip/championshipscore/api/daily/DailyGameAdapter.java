@@ -14,9 +14,6 @@ public interface DailyGameAdapter {
     @NotNull
     GameTypeEnum game();
 
-    @NotNull
-    DailyRules rules();
-
     /** Number of runtime slots that can accept a new session right now. */
     int availableSlots();
 

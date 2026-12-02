@@ -21,14 +21,4 @@ public class BingoScheduleManager extends BaseSingleGameSchedule {
         }
         return super.startGame();
     }
-
-    @Override
-    public String getArea() {
-        return FormalEventMapResolver.map(plugin, gameTypeEnum, subRound);
-    }
-
-    @Override
-    public int getTotalRounds() {
-        return FormalEventMapResolver.maps(plugin, gameTypeEnum).size();
-    }
 }

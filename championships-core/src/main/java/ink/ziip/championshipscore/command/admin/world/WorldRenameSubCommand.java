@@ -28,7 +28,6 @@ import java.util.Map;
 import java.util.Set;
 
 public class WorldRenameSubCommand extends BaseSubCommand {
-    private static final List<String> ENVIRONMENTS = List.of("normal", "nether", "the_end");
 
     public WorldRenameSubCommand() {
         super(
@@ -93,7 +92,7 @@ public class WorldRenameSubCommand extends BaseSubCommand {
         }
 
         World.Environment requestedEnvironment =
-                args.length == 3 ? parseEnvironment(args[2]) : null;
+                args.length == 3 ? WorldManager.parseEnvironment(args[2]) : null;
         if (args.length == 3 && requestedEnvironment == null) {
             sendUsage(sender);
             return true;
@@ -216,7 +215,7 @@ public class WorldRenameSubCommand extends BaseSubCommand {
             worlds.removeIf(this::isProtectedWorld);
             return filterStartsWith(worlds, args[0]);
         }
-        if (args.length == 3) return filterStartsWith(ENVIRONMENTS, args[2]);
+        if (args.length == 3) return filterStartsWith(WorldManager.ENVIRONMENTS, args[2]);
         return Collections.emptyList();
     }
 
@@ -281,14 +280,5 @@ public class WorldRenameSubCommand extends BaseSubCommand {
     private boolean isProtectedWorld(String name) {
         World main = plugin.getWorldManager().getMainWorld();
         return WorldManager.isBingoWorldName(name) || (main != null && main.getName().equals(name));
-    }
-
-    private @Nullable World.Environment parseEnvironment(String value) {
-        return switch (value.toLowerCase()) {
-            case "normal" -> World.Environment.NORMAL;
-            case "nether" -> World.Environment.NETHER;
-            case "the_end" -> World.Environment.THE_END;
-            default -> null;
-        };
     }
 }

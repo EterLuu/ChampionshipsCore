@@ -3,11 +3,14 @@ package ink.ziip.championshipscore.worker;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.protocol.BingoPresentation;
 import ink.ziip.championshipscore.protocol.MatchState;
+import ink.ziip.championshipscore.protocol.TeamSnapshot;
 import ink.ziip.championshipscore.shared.presentation.DurationText;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 import ink.ziip.championshipscore.shared.presentation.RuleIntroductionTimeline;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 
 import org.bukkit.entity.Player;
 
@@ -18,6 +21,11 @@ import java.util.Map;
 /** Manifest-driven rule presentation with the same 10-second first-section timing as Core. */
 final class WorkerPresentationService {
     private WorkerPresentationService() {}
+
+    static TextColor teamColor(TeamSnapshot team) {
+        TextColor color = team == null ? null : TextColor.fromHexString(team.colorCode());
+        return color == null ? NamedTextColor.WHITE : color;
+    }
 
     static int sectionAt(int elapsedSeconds, int durationSeconds, int sectionCount) {
         return RuleIntroductionTimeline.sectionAt(elapsedSeconds, durationSeconds, sectionCount);

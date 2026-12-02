@@ -1075,10 +1075,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         CoreMessages.sendActionBar(player, AceRaceMessages.ACE_RACE_RETURNED_TO_RESPAWN_POINT);
     }
 
-    public int getPlayerPosition(@NotNull UUID uuid) {
-        return getPlayerPlacementRange(uuid).first();
-    }
-
     /**
      * Displays a shared placement interval when multiple unfinished racers have reached the same
      * lap and ordered progress point. Finished racers always retain their exact finish position.

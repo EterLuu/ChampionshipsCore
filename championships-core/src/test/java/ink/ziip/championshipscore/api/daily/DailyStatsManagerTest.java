@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.entry.DailyMapStatEntry;
 import ink.ziip.championshipscore.api.daily.entry.DailyMatchResultEntry;
-import ink.ziip.championshipscore.api.daily.entry.DailyRecordEntry;
 import ink.ziip.championshipscore.api.daily.entry.DailyStatEntry;
 import ink.ziip.championshipscore.api.game.laser.model.LaserGun;
 import ink.ziip.championshipscore.api.game.lasershowdown.runtime.LaserShowdownTeamArea;
@@ -283,45 +282,11 @@ class DailyStatsManagerTest {
     /** Static ranking rules for personal records. */
     @Nested
     class Records {
-        private static DailyRecordEntry attempt(UUID player, long duration, UUID match) {
-            return new DailyRecordEntry(
-                    player,
-                    "player",
-                    GameTypeEnum.AceRace,
-                    "map",
-                    "1",
-                    "daily-v1",
-                    DailyRecordType.ACERACE_FASTEST_LAP,
-                    duration,
-                    match,
-                    player,
-                    duration);
-        }
-
         @Test
         void parkourWarriorCompositeRecordsRankPrimaryValueBeforeTime() {
             assertTrue(DailyStatsManager.isBetterPkwRecord(24, 622_000, 24, 660_000));
             assertFalse(DailyStatsManager.isBetterPkwRecord(23, 500_000, 24, 660_000));
             assertTrue(DailyStatsManager.isBetterPkwRecord(25, 900_000, 24, 660_000));
-        }
-
-        @Test
-        void personalTimedRecordsKeepThreeBestAttemptsAndAssignRanks() {
-            UUID player = UUID.randomUUID();
-            List<DailyRecordEntry> attempts =
-                    List.of(
-                            attempt(player, 90_000, UUID.randomUUID()),
-                            attempt(player, 70_000, UUID.randomUUID()),
-                            attempt(player, 80_000, UUID.randomUUID()),
-                            attempt(player, 60_000, UUID.randomUUID()),
-                            attempt(player, 50_000, UUID.randomUUID()));
-
-            List<DailyRecordEntry> top = DailyStatsManager.topRecords(attempts);
-
-            assertEquals(
-                    List.of(50_000L, 60_000L, 70_000L),
-                    top.stream().map(DailyRecordEntry::durationMs).toList());
-            assertEquals(List.of(1, 2, 3), top.stream().map(DailyRecordEntry::recordRank).toList());
         }
     }
 

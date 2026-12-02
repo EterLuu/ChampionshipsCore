@@ -77,17 +77,17 @@ Bingo 同样支持通用的 `%bingo_area_status_[场地]%` 和 `%bingo_area_time
 | `%cc_tab_name_color%` | 当前游戏队色；非活动选手使用白色 |
 | `%cc_tab_footer_status%` | 赛事队伍积分或 DAILY 当前游戏/临时队伍信息 |
 
-Core 与 Worker 共用这些展示规则。实体隐藏保留全部在线玩家的 Tab 条目，真实离线时移除。DAILY 的临时队伍与正式队伍数据分别处理，详见 [自由游玩指南](04-daily-mode.md#数据与-papi)。
+Core 与 Worker 共用这些展示规则。DAILY 临时队伍与正式队伍数据分别处理，详见 [自由游玩指南](04-daily-mode.md#数据与-papi)。
+
+### Tab 玩家列表
+
+Core 和 Bingo Worker 上，每位玩家的 Tab 都保留当前服务器的所有在线玩家。跨世界、参赛队伍、旁观角色、隐身效果和游戏实体隐藏不改变名单；真实下线才移除，重连恢复头像、名称、延迟及正常排序。两服的 TAB 插件均关闭按世界过滤及固定槽位布局。实体显隐与名单更新分开处理，见 [旁观、实体显隐与 Tab 契约](../04-development/03-spectator-visibility-contract.md)。
+
+原版 Java 客户端的 Tab 画面最多渲染 80 个条目，服务端仍发送完整名单。在线人数超过 80 时，可使用 `/minecraft:list` 查看当前服务器的完整名单。
+
 
 ## 侧栏记分板
 
 ChampionshipsCore 内置基于 FastBoard 的统一侧栏。按玩家上下文依次选择参赛/旁观游戏板、地图 prepare 编辑板、DAILY 大厅板、管理员地图状态板和赛事大厅板；管理员地图状态板在所在世界有地图定义时显示。远程 Bingo 的模板由 Core 随比赛 manifest 下发，Worker 复用同一份配置。
 
 所有标题、行文本、颜色、游戏模板和地图覆盖均位于 `scoreboards.yml`。配置支持 `&`、`#RRGGBB` 和 `&#RRGGBB` 颜色写法，最多渲染 15 行；`/cc admin reload --confirm` 原子重载，配置无效时继续使用上一份有效快照。默认模板展示赛事、游戏、队伍、对手、排行榜及管理员警告。
-
-
-## Tab 玩家列表
-
-Core 和 Bingo Worker 上，每位玩家的 Tab 都保留当前服务器的所有在线玩家。跨世界、参赛队伍、旁观角色、隐身效果和游戏实体隐藏不改变名单；真实下线才移除，重连恢复头像、名称、延迟及正常排序。两服的 TAB 插件均关闭按世界过滤及固定槽位布局。实体显隐与名单更新分开处理，见 [旁观、实体显隐与 Tab 契约](../04-development/03-spectator-visibility-contract.md)。
-
-原版 Java 客户端的 Tab 画面最多渲染 80 个条目，服务端仍发送完整名单。在线人数超过 80 时，可使用 `/minecraft:list` 查看当前服务器的完整名单。

@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -18,17 +17,13 @@ public final class FinaleGameRegistry {
 
     static {
         EnumMap<GameTypeEnum, FinaleGameDefinition> definitions = new EnumMap<>(GameTypeEnum.class);
+        register(definitions, new FinaleGameDefinition(GameTypeEnum.Dodgebolt, "dodgebolt", true));
         register(
                 definitions,
-                new FinaleGameDefinition(GameTypeEnum.Dodgebolt, "dodgebolt", "dodgebolt", true));
+                new FinaleGameDefinition(GameTypeEnum.DragonEggCarnival, "area1", false));
         register(
                 definitions,
-                new FinaleGameDefinition(
-                        GameTypeEnum.DragonEggCarnival, "dragoneggcarnival", "area1", false));
-        register(
-                definitions,
-                new FinaleGameDefinition(
-                        GameTypeEnum.SulfurSoccer, "sulfursoccer", "sulfursoccer", false));
+                new FinaleGameDefinition(GameTypeEnum.SulfurSoccer, "sulfursoccer", false));
         DEFINITIONS = Collections.unmodifiableMap(definitions);
     }
 
@@ -50,13 +45,7 @@ public final class FinaleGameRegistry {
     }
 
     public static @Nullable FinaleGameDefinition parse(@NotNull String raw) {
-        String normalized = normalize(raw);
-        for (FinaleGameDefinition definition : DEFINITIONS.values()) {
-            if (normalize(definition.commandName()).equals(normalized)
-                    || normalize(definition.gameType().name()).equals(normalized))
-                return definition;
-        }
-        return null;
+        return definition(GameTypeEnum.fromCommand(raw));
     }
 
     public static @NotNull Collection<FinaleGameDefinition> definitions() {
@@ -65,9 +54,5 @@ public final class FinaleGameRegistry {
 
     public static @NotNull Set<GameTypeEnum> gameTypes() {
         return DEFINITIONS.keySet();
-    }
-
-    private static @NotNull String normalize(@NotNull String value) {
-        return value.toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
     }
 }

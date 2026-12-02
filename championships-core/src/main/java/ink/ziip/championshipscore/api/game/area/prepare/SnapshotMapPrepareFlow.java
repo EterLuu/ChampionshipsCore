@@ -8,7 +8,6 @@ import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.concurrent.CompletableFuture;
@@ -28,11 +27,6 @@ public abstract class SnapshotMapPrepareFlow extends PrepareFlowDefinition {
     @Override
     public @NotNull String worldName(@NotNull SetupTarget target) {
         return target.worldName();
-    }
-
-    @Override
-    public boolean isInCorrectWorld(@NotNull Player player, @NotNull SetupTarget target) {
-        return target.worldName().equals(player.getWorld().getName());
     }
 
     @Override

@@ -381,10 +381,6 @@ public class BuildMartConfig extends BaseGameConfig {
         return configuration != null && !configuration.getString("base." + key, "").isBlank();
     }
 
-    public void invalidateMovedBaseGeometry() {
-        if (configuration != null) configuration.set("base", null);
-    }
-
     /**
      * Physical grid index for a playable team seat; index 0 is reserved for the editable template.
      */

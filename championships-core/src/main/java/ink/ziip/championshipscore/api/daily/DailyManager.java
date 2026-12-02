@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.daily.adapter.AceRaceDailyGameAdapter;
 import ink.ziip.championshipscore.api.daily.adapter.BingoDailyGameAdapter;
+import ink.ziip.championshipscore.api.daily.adapter.CraftingFeastDailyGameAdapter;
 import ink.ziip.championshipscore.api.daily.adapter.DragonEggCarnivalDailyGameAdapter;
 import ink.ziip.championshipscore.api.daily.adapter.LaserShowdownDailyGameAdapter;
 import ink.ziip.championshipscore.api.daily.adapter.ParkourWarriorDailyGameAdapter;
@@ -115,15 +116,16 @@ public final class DailyManager extends BaseManager {
     @Override
     public void load() {
         serverMode = ServerMode.parse(CCConfig.MODE);
-        adapters.put(
-                GameTypeEnum.CraftingFeast,
-                new ink.ziip.championshipscore.api.daily.adapter.CraftingFeastDailyGameAdapter(
-                        plugin));
-        adapters.put(GameTypeEnum.Bingo, new BingoDailyGameAdapter(plugin));
-        adapters.put(GameTypeEnum.AceRace, new AceRaceDailyGameAdapter(plugin));
-        adapters.put(GameTypeEnum.DragonEggCarnival, new DragonEggCarnivalDailyGameAdapter(plugin));
-        adapters.put(GameTypeEnum.ParkourWarrior, new ParkourWarriorDailyGameAdapter(plugin));
-        adapters.put(GameTypeEnum.LaserShowdown, new LaserShowdownDailyGameAdapter(plugin));
+        for (DailyGameAdapter adapter :
+                List.of(
+                        new CraftingFeastDailyGameAdapter(plugin),
+                        new BingoDailyGameAdapter(plugin),
+                        new AceRaceDailyGameAdapter(plugin),
+                        new DragonEggCarnivalDailyGameAdapter(plugin),
+                        new ParkourWarriorDailyGameAdapter(plugin),
+                        new LaserShowdownDailyGameAdapter(plugin))) {
+            adapters.put(adapter.game(), adapter);
+        }
         for (GameTypeEnum game : enabledGames()) queues.put(game, new DailyQueue(game));
         listener.register();
         tickTask = Bukkit.getScheduler().runTaskTimer(plugin, (Runnable) this::tick, 20L, 20L);
@@ -259,8 +261,8 @@ public final class DailyManager extends BaseManager {
     }
 
     public @Nullable DailyRules rules(GameTypeEnum game) {
-        DailyGameAdapter adapter = adapters.get(game);
-        return adapter == null || !enabledGames().contains(game) ? null : adapter.rules();
+        if (!enabledGames().contains(game)) return null;
+        return plugin.getConfigurationManager().getCCConfig().dailyGame(game).rules();
     }
 
     /** Ace Race and Parkour Warrior are valid solo DAILY matches. */
@@ -553,11 +555,6 @@ public final class DailyManager extends BaseManager {
     public int queueCountdown(GameTypeEnum game) {
         DailyQueue queue = queues.get(game);
         return queue == null ? -1 : queue.countdown();
-    }
-
-    public int queueGroupCount(GameTypeEnum game) {
-        DailyQueue queue = queues.get(game);
-        return queue == null ? 0 : queue.groupCount();
     }
 
     public boolean isGameRunning(@NotNull GameTypeEnum game) {
