@@ -24,7 +24,13 @@ public final class GameStartRules {
 
     public static boolean internalArenas(GameTypeEnum game) {
         return switch (game) {
-            case TNTRun, HotyCodyDusky, FrostbiteFrenzy, LaserShowdown, IAmNotARobot -> true;
+            case TNTRun,
+                    HotyCodyDusky,
+                    FrostbiteFrenzy,
+                    LaserShowdown,
+                    CraftingFeast,
+                    IAmNotARobot ->
+                    true;
             default -> false;
         };
     }

@@ -32,6 +32,16 @@ public final class GameStartService {
 
     public List<ChampionshipTeam> resolveTeams(
             GameStartArguments arguments, boolean introduction, GameRunMode mode) {
+        List<ChampionshipTeam> teams = resolveTeamSelection(arguments);
+        String failure =
+                plugin.getGameManager()
+                        .validateStartTeams(arguments.game(), teams, introduction, mode);
+        if (failure != null) throw new IllegalArgumentException(failure);
+        return teams;
+    }
+
+    /** Resolves team identities without admission, for the finale command's start/stop toggle. */
+    public List<ChampionshipTeam> resolveTeamSelection(GameStartArguments arguments) {
         List<ChampionshipTeam> teams = new ArrayList<>();
         if (arguments.allTeams()) {
             teams.addAll(plugin.getTeamManager().getTeamList());
@@ -48,10 +58,6 @@ public final class GameStartService {
             }
         }
         GameStartRules.validateTeamCount(arguments.game(), teams.size());
-        String failure =
-                plugin.getGameManager()
-                        .validateStartTeams(arguments.game(), teams, introduction, mode);
-        if (failure != null) throw new IllegalArgumentException(failure);
         return List.copyOf(teams);
     }
 

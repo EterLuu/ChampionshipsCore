@@ -157,13 +157,16 @@ final class WorkerMatchRegistry {
                                                     .getOrDefault("username", "Spectator"),
                                             Double.parseDouble(
                                                     command.attributes()
-                                                            .getOrDefault("points", "0"))));
+                                                            .getOrDefault("points", "0")),
+                                            command.messageId()));
             case REMOVE_SPECTATOR ->
                     withActive(
                             command,
                             session ->
                                     session.removeSpectator(
-                                            UUID.fromString(command.attributes().get("playerId"))));
+                                            UUID.fromString(command.attributes().get("playerId")),
+                                            command.messageId(),
+                                            () -> active == session));
             case REMOVE_PARTICIPANTS ->
                     withActive(
                             command,
@@ -572,9 +575,7 @@ final class WorkerMatchRegistry {
 
     boolean isRunningPlayer(UUID playerId) {
         var session = active;
-        return session != null
-                && !isSpectator(session, playerId)
-                && session.isRunningPlayer(playerId);
+        return session != null && !isNativeSpectator(playerId) && session.isRunningPlayer(playerId);
     }
 
     synchronized String resolveChampionshipPlaceholder(UUID playerId, String params) {
@@ -642,13 +643,13 @@ final class WorkerMatchRegistry {
     }
 
     boolean isSpectator(UUID playerId) {
-        return isSpectator(active, playerId);
+        var session = active;
+        return session != null && session.isManagedSpectator(playerId);
     }
 
-    private boolean isSpectator(WorkerMatchSession session, UUID playerId) {
+    private boolean isNativeSpectator(UUID playerId) {
         Player online = plugin.getServer().getPlayer(playerId);
-        return session != null && session.isSpectator(playerId)
-                || online != null && online.getGameMode() == org.bukkit.GameMode.SPECTATOR;
+        return online != null && online.getGameMode() == org.bukkit.GameMode.SPECTATOR;
     }
 
     synchronized boolean canUseBingoUi(UUID playerId) {
@@ -665,8 +666,9 @@ final class WorkerMatchRegistry {
 
     boolean isProtectedParticipant(UUID playerId) {
         var session = active;
-        return isSpectator(session, playerId)
-                || session != null && session.isProtectedParticipant(playerId);
+        return session != null
+                && (session.isProtectedParticipant(playerId)
+                        || session.owns(playerId) && isNativeSpectator(playerId));
     }
 
     boolean isEventWaitingPlayer(UUID playerId) {

@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /** Presentation only: never changes server game mode or makes entity-visibility decisions. */
 public final class PlayerPacketPresentation extends PacketListenerAbstract
@@ -41,6 +42,7 @@ public final class PlayerPacketPresentation extends PacketListenerAbstract
     private volatile boolean closed;
     private final Plugin plugin;
     private final PlatformScheduler scheduler;
+    private final Predicate<UUID> gameSpectatorScope;
     private final Set<UUID> pendingViewerRefreshes =
             java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private final java.util.concurrent.atomic.AtomicBoolean viewerRefreshScheduled =
@@ -57,9 +59,10 @@ public final class PlayerPacketPresentation extends PacketListenerAbstract
     private final NativePlayerInfo nativeInfo = new NativePlayerInfo();
     private final io.papermc.paper.threadedregions.scheduler.ScheduledTask refreshTask;
 
-    public PlayerPacketPresentation(Plugin plugin) {
+    public PlayerPacketPresentation(Plugin plugin, Predicate<UUID> gameSpectatorScope) {
         super(PacketListenerPriority.HIGHEST);
         this.plugin = plugin;
+        this.gameSpectatorScope = gameSpectatorScope;
         scheduler = new PlatformScheduler(plugin);
         plugin.getServer()
                 .getOnlinePlayers()
@@ -67,33 +70,21 @@ public final class PlayerPacketPresentation extends PacketListenerAbstract
         PacketEvents.getAPI().getEventManager().registerListener(this);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         for (Player player : plugin.getServer().getOnlinePlayers())
-            scheduler.runEntity(
-                    player,
-                    () -> {
-                        if (!currentConnection(player)) return;
-                        cacheMode(player, player.getGameMode());
-                        if (player.getGameMode() == org.bukkit.GameMode.SPECTATOR)
-                            PacketEvents.getAPI()
-                                    .getPlayerManager()
-                                    .sendPacket(
-                                            player,
-                                            new WrapperPlayServerChangeGameState(
-                                                    WrapperPlayServerChangeGameState.Reason
-                                                            .CHANGE_GAME_MODE,
-                                                    2F));
-                    });
+            scheduler.runEntity(player, () -> refreshSpectatorScope(player));
         refresh(true);
         refreshTask = scheduler.runGlobalTimer(() -> refresh(false), 20L, 20L);
     }
 
-    public static GameMode clientMode(GameMode mode) {
-        return mode == GameMode.SPECTATOR ? GameMode.ADVENTURE : mode;
+    public static GameMode clientMode(GameMode mode, boolean inGameSpectatorScope) {
+        return inGameSpectatorScope && mode == GameMode.SPECTATOR ? GameMode.ADVENTURE : mode;
     }
 
     public static WrapperPlayServerPlayerInfoUpdate.PlayerInfo presentedInfo(
-            WrapperPlayServerPlayerInfoUpdate.PlayerInfo source, boolean online) {
+            WrapperPlayServerPlayerInfoUpdate.PlayerInfo source,
+            boolean online,
+            boolean inGameSpectatorScope) {
         var copy = new WrapperPlayServerPlayerInfoUpdate.PlayerInfo(source);
-        copy.setGameMode(clientMode(copy.getGameMode()));
+        copy.setGameMode(clientMode(copy.getGameMode(), inGameSpectatorScope));
         if (online) copy.setListed(true);
         return copy;
     }
@@ -102,6 +93,7 @@ public final class PlayerPacketPresentation extends PacketListenerAbstract
     public void onPacketSend(PacketSendEvent event) {
         if (closed) return;
         var type = event.getPacketType();
+        UUID receiver = event.getUser().getUUID();
         if (type == PacketType.Play.Server.PLAYER_INFO_UPDATE) {
             var packet = new WrapperPlayServerPlayerInfoUpdate(event);
             // Copy entries: native broadcasts may share packet data across different recipients.
@@ -111,15 +103,16 @@ public final class PlayerPacketPresentation extends PacketListenerAbstract
                                     entry ->
                                             presentedInfo(
                                                     entry,
-                                                    connections.containsKey(entry.getProfileId())))
+                                                    connections.containsKey(entry.getProfileId()),
+                                                    inScope(entry.getProfileId())))
                             .toList());
             // The action mask is shared by all entries. Only change listed status when
             // the original packet carries it, preserving partial updates for NPC entries.
         } else if (type == PacketType.Play.Server.ENTITY_METADATA) {
             var packet = new WrapperPlayServerEntityMetadata(event);
             UUID targetId = playerEntities.get(packet.getEntityId());
-            boolean spectatorViewer = spectatorPlayers.contains(event.getUser().getUUID());
-            boolean spectatorTarget = targetId != null && spectatorPlayers.contains(targetId);
+            boolean spectatorViewer = isProjectedSpectator(receiver);
+            boolean spectatorTarget = isProjectedSpectator(targetId);
             if (targetId != null && (spectatorViewer || spectatorTarget)) {
                 packet.setEntityMetadata(
                         packet.getEntityMetadata().stream()
@@ -149,16 +142,45 @@ public final class PlayerPacketPresentation extends PacketListenerAbstract
         } else if (type == PacketType.Play.Server.CHANGE_GAME_STATE) {
             var packet = new WrapperPlayServerChangeGameState(event);
             if (packet.getReason() == WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE
-                    && packet.getValue() == 3F) packet.setValue(2F);
+                    && packet.getValue() == 3F
+                    && inScope(receiver)) packet.setValue(2F);
         } else if (type == PacketType.Play.Server.JOIN_GAME) {
             var packet = new WrapperPlayServerJoinGame(event);
-            packet.setGameMode(clientMode(packet.getGameMode()));
-            packet.setPreviousGameMode(clientMode(packet.getPreviousGameMode()));
+            boolean inScope = inScope(receiver);
+            packet.setGameMode(clientMode(packet.getGameMode(), inScope));
+            packet.setPreviousGameMode(clientMode(packet.getPreviousGameMode(), inScope));
         } else if (type == PacketType.Play.Server.RESPAWN) {
             var packet = new WrapperPlayServerRespawn(event);
-            packet.setGameMode(clientMode(packet.getGameMode()));
-            packet.setPreviousGameMode(clientMode(packet.getPreviousGameMode()));
+            boolean inScope = inScope(receiver);
+            packet.setGameMode(clientMode(packet.getGameMode(), inScope));
+            packet.setPreviousGameMode(clientMode(packet.getPreviousGameMode(), inScope));
         }
+    }
+
+    private boolean inScope(UUID playerId) {
+        return playerId != null && gameSpectatorScope.test(playerId);
+    }
+
+    private boolean isProjectedSpectator(UUID playerId) {
+        return inScope(playerId) && spectatorPlayers.contains(playerId);
+    }
+
+    /**
+     * The owner calls this on the player's thread when a scope changes without a Bukkit mode change
+     * (for example a vanilla Spectator explicitly joining or leaving a match).
+     */
+    public void refreshSpectatorScope(Player player) {
+        if (!currentConnection(player)) return;
+        org.bukkit.GameMode mode = player.getGameMode();
+        if (!cacheMode(player, mode)) return;
+        if (mode == org.bukkit.GameMode.SPECTATOR)
+            PacketEvents.getAPI()
+                    .getPlayerManager()
+                    .sendPacket(
+                            player,
+                            new WrapperPlayServerChangeGameState(
+                                    WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE, 3F));
+        requestViewerRefresh(player.getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -262,13 +284,14 @@ public final class PlayerPacketPresentation extends PacketListenerAbstract
         }
     }
 
-    private void cacheMode(Player player, org.bukkit.GameMode mode) {
+    private boolean cacheMode(Player player, org.bukkit.GameMode mode) {
         int entityId = player.getEntityId();
         Integer old = entityIds.put(player.getUniqueId(), entityId);
         if (old != null && old != entityId) playerEntities.remove(old, player.getUniqueId());
         playerEntities.put(entityId, player.getUniqueId());
-        if (mode == org.bukkit.GameMode.SPECTATOR) spectatorPlayers.add(player.getUniqueId());
-        else spectatorPlayers.remove(player.getUniqueId());
+        return mode == org.bukkit.GameMode.SPECTATOR && inScope(player.getUniqueId())
+                ? spectatorPlayers.add(player.getUniqueId())
+                : spectatorPlayers.remove(player.getUniqueId());
     }
 
     public static byte clientFlags(byte flags, boolean targetSpectator, boolean viewerSpectator) {
@@ -289,7 +312,14 @@ public final class PlayerPacketPresentation extends PacketListenerAbstract
                         .map(
                                 target ->
                                         scheduler.supplyEntity(
-                                                target, () -> capture(target, initialize, flags)))
+                                                target,
+                                                () ->
+                                                        capture(
+                                                                target,
+                                                                initialize,
+                                                                flags,
+                                                                changedViewers.contains(
+                                                                        target.getUniqueId()))))
                         .toList();
         CompletableFuture.allOf(snapshots.toArray(CompletableFuture[]::new))
                 .thenCompose(
@@ -332,7 +362,8 @@ public final class PlayerPacketPresentation extends PacketListenerAbstract
                                                                                 full
                                                                                         ? captured
                                                                                         : changes,
-                                                                                full);
+                                                                                full,
+                                                                                changedViewers);
                                                                         if (flags)
                                                                             sendFlags(
                                                                                     viewer.target(),
@@ -366,15 +397,18 @@ public final class PlayerPacketPresentation extends PacketListenerAbstract
                         });
     }
 
-    private TabSnapshot capture(Player target, boolean initialize, boolean flags) {
+    private TabSnapshot capture(
+            Player target, boolean initialize, boolean flags, boolean forceUpdate) {
         if (!currentConnection(target)) return null;
-        cacheMode(target, target.getGameMode());
+        refreshSpectatorScope(target);
         Object profile = nativeInfo.capture(target, true);
         Object state = nativeInfo.state(profile);
         TabSnapshot previous = lastSnapshots.get(target.getUniqueId());
         boolean joined = previous == null || previous.target() != target;
         boolean changed =
-                joined || needsTabUpdate(previous.target(), target, previous.state(), state);
+                joined
+                        || forceUpdate
+                        || needsTabUpdate(previous.target(), target, previous.state(), state);
         Object update = null;
         if (initialize || joined || !nativeInfo.sameIdentity(previous.state(), state))
             update = profile;
@@ -390,10 +424,14 @@ public final class PlayerPacketPresentation extends PacketListenerAbstract
                 changed);
     }
 
-    private void sendProfiles(Player viewer, List<TabSnapshot> targets, boolean full) {
+    private void sendProfiles(
+            Player viewer, List<TabSnapshot> targets, boolean full, Set<UUID> changedViewers) {
         for (TabSnapshot snapshot : targets) {
             if (!currentConnection(snapshot.target())) continue;
-            if (full || snapshot.joined() || !viewer.canSee(snapshot.target()))
+            if (full
+                    || snapshot.joined()
+                    || changedViewers.contains(snapshot.target().getUniqueId())
+                    || !viewer.canSee(snapshot.target()))
                 NativeEntityPackets.send(viewer, full ? snapshot.fullPacket() : snapshot.packet());
         }
     }

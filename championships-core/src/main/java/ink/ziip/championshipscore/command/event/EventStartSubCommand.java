@@ -42,21 +42,18 @@ public final class EventStartSubCommand extends BaseSubCommand {
             return true;
         }
         EventStateStore.ActiveEvent active = new EventStateStore(plugin).load();
-        // Imports are optional for every game; imported events keep their configured restrictions.
-        if (active != null) {
-            if (active.archived()) {
-                CoreMessages.sendAdminError(sender, EventMessages.EVENT_START_ARCHIVED);
-                return true;
-            }
-            if (!active.allows(game)) {
-                CoreMessages.sendAdminError(
-                        sender,
-                        EventMessages.EVENT_START_GAME_NOT_IN_EVENT
-                                .replace("%event%", active.title())
-                                .replace("%game%", game.name()));
-                return true;
-            }
+        // The cc-web import is auxiliary: its game pool never gates a start. Only an event that was
+        // explicitly closed (archived) stops further formal rounds.
+        if (active != null && active.archived()) {
+            CoreMessages.sendAdminError(sender, EventMessages.EVENT_START_ARCHIVED);
+            return true;
         }
+        String outsidePool =
+                active == null || active.allows(game)
+                        ? null
+                        : EventMessages.EVENT_START_GAME_OUTSIDE_POOL
+                                .replace("%event%", active.title())
+                                .replace("%game%", game.name());
 
         ScheduleManager.EventAction action;
         try {
@@ -68,16 +65,13 @@ public final class EventStartSubCommand extends BaseSubCommand {
                 if (!arguments.allTeams()) {
                     var teams =
                             new ink.ziip.championshipscore.api.game.start.GameStartService(plugin)
-                                    .resolveTeams(
-                                            arguments,
-                                            true,
-                                            ink.ziip.championshipscore.api.game.model.GameRunMode
-                                                    .EVENT);
+                                    .resolveTeamSelection(arguments);
                     right = teams.get(0);
                     left = teams.get(1);
                 }
                 plugin.getScheduleManager()
                         .requestFinale(game, arguments.map(), right, left, sender, false);
+                if (outsidePool != null) CoreMessages.sendAdminInfo(sender, outsidePool);
                 return true;
             }
             action = plugin.getScheduleManager().startOrStopFormalEvent(arguments);
@@ -88,6 +82,7 @@ public final class EventStartSubCommand extends BaseSubCommand {
         if (action == ScheduleManager.EventAction.STARTED) {
             CoreMessages.sendAdminSuccess(
                     sender, EventMessages.EVENT_START_STARTED.replace("%game%", game.name()));
+            if (outsidePool != null) CoreMessages.sendAdminInfo(sender, outsidePool);
         } else if (action == ScheduleManager.EventAction.STOPPED) {
             CoreMessages.sendAdminInfo(
                     sender,

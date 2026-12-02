@@ -8,7 +8,6 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -260,12 +259,10 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         PlayerVisibilityState state = states.getOrDefault(playerId, DEFAULT_STATE);
         BaseGameInstance participant = plugin.getGameManager().getBasePlayerArea(playerId);
         BaseGameInstance spectator = plugin.getGameManager().getPlayerSpectatorStatus(playerId);
-        Player online = Bukkit.getPlayer(playerId);
         boolean forcedAll =
-                plugin.getGameManager().getSpectatorManager().isSpectatorLike(playerId)
+                plugin.getGameManager().getSpectatorManager().isGameSpectator(playerId)
                         || spectator != null
-                        || participant == null
-                        || online != null && online.getGameMode() == GameMode.SPECTATOR;
+                        || participant == null;
         int visible = 0;
         int hidden = 0;
         for (Player target : Bukkit.getOnlinePlayers()) {
@@ -281,7 +278,7 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         result.add(
                 MessageConfig.codeText(
                         "player-visibility-manager.describe-8",
-                        (plugin.getGameManager().getSpectatorManager().isSpectatorLike(playerId)
+                        (plugin.getGameManager().getSpectatorManager().isGameSpectator(playerId)
                                 ? participant != null && spectator == null
                                         ? MessageConfig.codeText(
                                                 "player-visibility-manager.describe-6")
@@ -330,7 +327,7 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
     private ViewerPolicy viewerPolicy(UUID id) {
         return new ViewerPolicy(
                 id,
-                plugin.getGameManager().getSpectatorManager().isSpectatorLike(id),
+                plugin.getGameManager().getSpectatorManager().isGameSpectator(id),
                 plugin.getGameManager().getBasePlayerArea(id),
                 plugin.getTeamManager().getTeamByPlayer(id));
     }
@@ -348,7 +345,7 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         BaseGameInstance targetParticipantArea =
                 plugin.getGameManager().getBasePlayerArea(targetId);
         boolean targetIsSpectator =
-                plugin.getGameManager().getSpectatorManager().isSpectatorLike(targetId);
+                plugin.getGameManager().getSpectatorManager().isGameSpectator(targetId);
         boolean targetIsCorrespondingSpectator =
                 participant != null
                         && (targetSpectatorArea == participant

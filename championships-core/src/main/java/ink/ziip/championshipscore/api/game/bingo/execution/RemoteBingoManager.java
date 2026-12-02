@@ -873,14 +873,27 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
         ink.ziip.championshipscore.protocol.ParticipantRole role =
                 match.roleOf(player.getUniqueId());
         if (role == null) return;
+        UUID id = player.getUniqueId();
+        var admission =
+                role == ink.ziip.championshipscore.protocol.ParticipantRole.SPECTATOR
+                        ? plugin.getGameManager()
+                                .getSpectatorManager()
+                                .captureExternalAdmission(id, instance)
+                        : (java.util.function.BooleanSupplier)
+                                () -> plugin.getGameManager().getBasePlayerArea(id) == instance;
+        if (!match.state().terminal() && match.isDynamicSpectator(id)) {
+            addSpectator(player, instance);
+            return;
+        }
         router.route(
                 new ink.ziip.championshipscore.protocol.PlayerRoute(
-                        player.getUniqueId(),
+                        id,
                         match.manifest().matchId(),
                         match.manifest().epoch(),
                         CCConfig.BINGO_WORKER_SERVER,
                         role,
-                        System.currentTimeMillis() + 120_000L));
+                        System.currentTimeMillis() + 120_000L),
+                admission);
     }
 
     public void addSpectator(Player player, RemoteBingoInstance instance) {
@@ -894,27 +907,28 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                 match.manifest().runMode().formalEvent()
                         ? plugin.getRankManager().getPlayerPoints(player.getUniqueId())
                         : 0D;
-        match.addSpectator(player.getUniqueId(), player.getName(), points)
-                .thenAccept(
-                        accepted -> {
-                            if (!accepted)
-                                scheduler.runGlobal(
-                                        () -> {
-                                            plugin.getGameManager()
-                                                    .clearSpectatorStatus(
-                                                            player.getUniqueId(), instance);
-                                            instance.onlyRemoveSpectatorFromList(
-                                                    player.getUniqueId());
-                                        });
-                        })
-                .exceptionally(
-                        failure -> {
-                            plugin.getLogger()
-                                    .log(
-                                            Level.WARNING,
-                                            "Unable to add remote Bingo spectator",
-                                            failure);
-                            return null;
+        UUID id = player.getUniqueId();
+        var admission =
+                plugin.getGameManager()
+                        .getSpectatorManager()
+                        .captureExternalAdmission(id, instance);
+        match.addSpectator(id, player.getName(), points, admission)
+                .whenComplete(
+                        (accepted, failure) -> {
+                            if (Boolean.TRUE.equals(accepted) || !admission.getAsBoolean()) return;
+                            if (failure != null)
+                                plugin.getLogger()
+                                        .log(
+                                                Level.WARNING,
+                                                "Unable to add remote Bingo spectator",
+                                                failure);
+                            scheduler.runGlobal(
+                                    () -> {
+                                        if (!admission.getAsBoolean()) return;
+                                        instance.onlyRemoveSpectatorFromList(id);
+                                        plugin.getGameManager().clearSpectatorStatus(id, instance);
+                                        removeSpectator(id, instance);
+                                    });
                         });
     }
 

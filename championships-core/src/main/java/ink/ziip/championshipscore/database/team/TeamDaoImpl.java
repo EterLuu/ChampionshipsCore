@@ -13,9 +13,28 @@ import org.jetbrains.annotations.Nullable;
 import java.sql.*;
 import java.util.*;
 import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class TeamDaoImpl implements TeamDao {
+    @FunctionalInterface
+    interface Connections {
+        Connection open() throws SQLException;
+    }
+
     private final ChampionshipsCore plugin = ChampionshipsCore.getInstance();
+    private final Connections connections;
+    private final @Nullable Logger logger;
+
+    public TeamDaoImpl() {
+        this.connections = () -> plugin.getDatabaseManager().getConnection();
+        this.logger = null;
+    }
+
+    /** Test seam for the transactional roster import. */
+    TeamDaoImpl(@NotNull Connections connections, @NotNull Logger logger) {
+        this.connections = connections;
+        this.logger = logger;
+    }
 
     @Override
     public List<TeamEntry> getTeamList() {
@@ -360,8 +379,8 @@ public class TeamDaoImpl implements TeamDao {
     }
 
     @Override
-    public boolean replaceAllTeams(@NotNull List<TeamImportEntry> teams) {
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
+    public boolean replaceAllTeams(@NotNull List<TeamImportEntry> teams, boolean resetScores) {
+        try (Connection connection = connections.open()) {
             connection.setAutoCommit(false);
             try (Statement reset = connection.createStatement();
                     PreparedStatement insertTeam =
@@ -375,13 +394,27 @@ public class TeamDaoImpl implements TeamDao {
                                     """
                                     INSERT INTO `team_members` (`uuid`, `username`, `teamId`, `isSubstitute`) VALUES (?,?,?,?)
                                     """)) {
-                // Keep the audit rows, but prevent a previous championship from contributing to
-                // this one.
-                reset.executeUpdate("UPDATE `player_points` SET `valid`=0 WHERE `valid`=1");
-                reset.executeUpdate("DELETE FROM `game_status`");
-                reset.executeUpdate("DELETE FROM `team_members`");
-                reset.executeUpdate("DELETE FROM `teams`");
+                Map<TeamImportEntry, Integer> teamIds = new LinkedHashMap<>();
+                List<ExistingTeam> removed = List.of();
+                if (resetScores) {
+                    // A different event starts a fresh score epoch: keep the audit rows, but
+                    // prevent a previous championship from contributing to this one.
+                    reset.executeUpdate("UPDATE `player_points` SET `valid`=0 WHERE `valid`=1");
+                    reset.executeUpdate("DELETE FROM `game_status`");
+                    reset.executeUpdate("DELETE FROM `team_members`");
+                    reset.executeUpdate("DELETE FROM `teams`");
+                } else {
+                    // Same event: roster-only. Team ids stay stable because score rows and live
+                    // leaderboards key on them; slots are matched by their fixed wool color.
+                    reset.executeUpdate("DELETE FROM `team_members`");
+                    TeamSync sync = planTeamSync(queryTeams(connection), teams);
+                    removed = sync.removed();
+                    deleteTeams(connection, removed);
+                    renameTeams(connection, sync.kept());
+                    teamIds.putAll(sync.kept());
+                }
                 for (TeamImportEntry imported : teams) {
+                    if (teamIds.containsKey(imported)) continue;
                     insertTeam.setString(1, imported.name());
                     insertTeam.setString(2, imported.colorName());
                     insertTeam.setString(3, imported.colorCode());
@@ -389,18 +422,19 @@ public class TeamDaoImpl implements TeamDao {
                         throw new SQLException(
                                 MessageConfig.codeText(
                                         "team-dao-impl.replace-all-teams-2", imported.name()));
-                    int teamId;
                     try (ResultSet keys = insertTeam.getGeneratedKeys()) {
                         if (!keys.next())
                             throw new SQLException(
                                     MessageConfig.codeText(
                                             "team-dao-impl.replace-all-teams-3", imported.name()));
-                        teamId = keys.getInt(1);
+                        teamIds.put(imported, keys.getInt(1));
                     }
+                }
+                for (TeamImportEntry imported : teams) {
                     for (TeamImportEntry.Member member : imported.members()) {
                         insertMember.setString(1, member.uuid().toString());
                         insertMember.setString(2, member.username());
-                        insertMember.setInt(3, teamId);
+                        insertMember.setInt(3, teamIds.get(imported));
                         insertMember.setBoolean(4, member.isSubstitute());
                         insertMember.addBatch();
                     }
@@ -412,6 +446,16 @@ public class TeamDaoImpl implements TeamDao {
                                         "team-dao-impl.replace-all-teams-4", imported.name()));
                 }
                 connection.commit();
+                if (!removed.isEmpty())
+                    logger().warning(
+                                    LogText.formatModuleLog(
+                                            "Database",
+                                            "Event team import",
+                                            "Removed teams no longer in the event, score rows"
+                                                    + " kept: "
+                                                    + removed.stream()
+                                                            .map(ExistingTeam::name)
+                                                            .toList()));
                 return true;
             } catch (SQLException | RuntimeException failure) {
                 try {
@@ -432,9 +476,92 @@ public class TeamDaoImpl implements TeamDao {
         }
     }
 
+    /** A persisted team row as seen by a same-event roster import. */
+    record ExistingTeam(int id, @NotNull String name, @NotNull String colorName) {}
+
+    /** Imported teams keeping their row id, and rows whose color slot left the event. */
+    record TeamSync(
+            @NotNull Map<TeamImportEntry, Integer> kept, @NotNull List<ExistingTeam> removed) {}
+
+    /** Matches imported teams to existing rows by their unique, fixed wool color. */
+    static @NotNull TeamSync planTeamSync(
+            @NotNull List<ExistingTeam> existing, @NotNull List<TeamImportEntry> imported) {
+        Map<String, ExistingTeam> byColor = new LinkedHashMap<>();
+        for (ExistingTeam team : existing)
+            byColor.put(team.colorName().toLowerCase(Locale.ROOT), team);
+        Map<TeamImportEntry, Integer> kept = new LinkedHashMap<>();
+        for (TeamImportEntry team : imported) {
+            ExistingTeam match = byColor.remove(team.colorName().toLowerCase(Locale.ROOT));
+            if (match != null) kept.put(team, match.id());
+        }
+        return new TeamSync(kept, List.copyOf(byColor.values()));
+    }
+
+    private static List<ExistingTeam> queryTeams(Connection connection) throws SQLException {
+        List<ExistingTeam> teams = new ArrayList<>();
+        try (PreparedStatement statement =
+                        connection.prepareStatement(
+                                "SELECT `id`, `name`, `colorName` FROM `teams` FOR UPDATE");
+                ResultSet rows = statement.executeQuery()) {
+            while (rows.next())
+                teams.add(
+                        new ExistingTeam(
+                                rows.getInt("id"),
+                                rows.getString("name"),
+                                rows.getString("colorName")));
+        }
+        return teams;
+    }
+
+    private static void deleteTeams(Connection connection, List<ExistingTeam> teams)
+            throws SQLException {
+        if (teams.isEmpty()) return;
+        try (PreparedStatement delete =
+                connection.prepareStatement("DELETE FROM `teams` WHERE `id`=?")) {
+            for (ExistingTeam team : teams) {
+                delete.setInt(1, team.id());
+                delete.executeUpdate();
+            }
+        }
+    }
+
+    /**
+     * Updates kept rows in two passes so swapped names never collide with the unique name index.
+     * The temporary names contain a control character, which imported names cannot.
+     */
+    private static void renameTeams(Connection connection, Map<TeamImportEntry, Integer> kept)
+            throws SQLException {
+        if (kept.isEmpty()) return;
+        try (PreparedStatement park =
+                        connection.prepareStatement("UPDATE `teams` SET `name`=? WHERE `id`=?");
+                PreparedStatement update =
+                        connection.prepareStatement(
+                                "UPDATE `teams` SET `name`=?, `colorName`=?, `colorCode`=?"
+                                        + " WHERE `id`=?")) {
+            for (int id : kept.values()) {
+                park.setString(1, "\u0001import-" + id);
+                park.setInt(2, id);
+                if (park.executeUpdate() != 1)
+                    throw new SQLException("Team row disappeared during import: " + id);
+            }
+            for (Map.Entry<TeamImportEntry, Integer> entry : kept.entrySet()) {
+                update.setString(1, entry.getKey().name());
+                update.setString(2, entry.getKey().colorName());
+                update.setString(3, entry.getKey().colorCode());
+                update.setInt(4, entry.getValue());
+                if (update.executeUpdate() != 1)
+                    throw new SQLException(
+                            "Team row disappeared during import: " + entry.getKey().name());
+            }
+        }
+    }
+
+    private Logger logger() {
+        return logger != null ? logger : plugin.getLogger();
+    }
+
     private void logFailure(String operation, Throwable exception) {
-        plugin.getLogger()
-                .log(
+        logger().log(
                         Level.SEVERE,
                         LogText.formatModuleLog(
                                 "Database",

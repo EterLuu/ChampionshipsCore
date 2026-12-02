@@ -44,8 +44,14 @@ public final class EventTeamImportSubCommand extends BaseSubCommand {
                                 EventTeamImport imported = client.fetchTeamImport(args[0]);
                                 List<TeamImportEntry> teams =
                                         EventCommandSupport.validateImport(imported);
+                                // Re-importing the same event is roster-only; a different (or
+                                // first) event starts a fresh score epoch.
+                                boolean resetScores =
+                                        EventCommandSupport.resetsScores(
+                                                new EventStateStore(plugin).load(),
+                                                imported.event());
                                 plugin.getTeamManager()
-                                        .replaceFormalTeams(teams)
+                                        .replaceFormalTeams(teams, resetScores)
                                         .whenComplete(
                                                 (replaced, failure) -> {
                                                     if (failure != null
@@ -88,25 +94,10 @@ public final class EventTeamImportSubCommand extends BaseSubCommand {
                                                     }
                                                     success(
                                                             sender,
-                                                            EventMessages.EVENT_IMPORT_COMPLETED
-                                                                    .replace(
-                                                                            "%event%",
-                                                                            String.valueOf(
-                                                                                    imported.event()
-                                                                                            .title()))
-                                                                    .replace(
-                                                                            "%teams%",
-                                                                            String.valueOf(
-                                                                                    teams.size()))
-                                                                    .replace(
-                                                                            "%players%",
-                                                                            String.valueOf(
-                                                                                    teams.stream()
-                                                                                            .mapToInt(
-                                                                                                    team ->
-                                                                                                            team.members()
-                                                                                                                    .size())
-                                                                                            .sum())));
+                                                            EventCommandSupport.importCompleted(
+                                                                    imported.event().title(),
+                                                                    teams,
+                                                                    resetScores));
                                                 });
                             } catch (Exception failure) {
                                 plugin.getLogger()

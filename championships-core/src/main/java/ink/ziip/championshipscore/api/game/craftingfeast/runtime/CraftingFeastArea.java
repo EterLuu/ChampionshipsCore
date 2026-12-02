@@ -72,14 +72,14 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
 
     @Override
     public boolean tryStartGame(List<ChampionshipTeam> teams) {
-        if (!validRoster(teams, getGameConfig().getRestaurants())
-                || !getGameConfig().isPrepareReady()) return false;
+        if (!validRoster(teams, selectedRestaurants().size()) || !getGameConfig().isPrepareReady())
+            return false;
         return super.tryStartGame(teams);
     }
 
     @Override
     public boolean tryStartGame(List<ChampionshipTeam> teams, List<UUID> players) {
-        if (!validRoster(teams, getGameConfig().getRestaurants())
+        if (!validRoster(teams, selectedRestaurants().size())
                 || !getGameConfig().isPrepareReady()
                 || players == null
                 || players.size() != teams.stream().mapToInt(t -> t.getMembers().size()).sum()
@@ -103,12 +103,25 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
         return true;
     }
 
+    /** Read-only destinations for the restaurants actually assigned to this run. */
+    public Map<Integer, Location> spectatorRestaurantLocations() {
+        Map<Integer, Location> result = new java.util.LinkedHashMap<>();
+        CraftingFeastConfig config = getGameConfig();
+        for (FeastRestaurant restaurant : restaurants)
+            result.put(restaurant.index, config.at(config.getSpawn(), restaurant.index));
+        return result;
+    }
+
+    private List<Integer> selectedRestaurants() {
+        return getSelectedArenaIndices(getGameConfig().getRestaurants());
+    }
+
     @Override
     protected Collection<Location> getStartPreloadLocations() {
         List<Location> points = new ArrayList<>();
         CraftingFeastConfig config = getGameConfig();
-        for (int i = 0; i < gameTeams.size(); i++) {
-            var origin = config.grid().origin(i);
+        for (int index : selectedRestaurants().subList(0, gameTeams.size())) {
+            var origin = config.grid().origin(index);
             for (int x = (origin.getBlockX() - 1) >> 4;
                     x <= (origin.getBlockX() + config.getCopySize().getBlockX()) >> 4;
                     x++)
@@ -129,23 +142,18 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     public void startGamePreparation() {
         setGameStageEnum(GameStageEnum.PREPARATION);
         CraftingFeastConfig config = getGameConfig();
-        try {
-            for (int i = 0; i < gameTeams.size(); i++)
-                enclosure.enclose(
-                        config.getSpawn().getWorld(),
-                        config.grid().origin(i),
-                        config.getCopySize());
-            openRestaurants(false);
-            for (UUID id : gamePlayers) {
-                Player player = Bukkit.getPlayer(id);
-                if (player != null && isGameplayParticipant(player)) {
-                    recipeBook.enter(player);
-                    wearUniform(player, restaurant(id).team);
-                }
+        for (int index : selectedRestaurants().subList(0, gameTeams.size()))
+            enclosure.enclose(
+                    config.getSpawn().getWorld(),
+                    config.grid().origin(index),
+                    config.getCopySize());
+        openRestaurants(false);
+        for (UUID id : gamePlayers) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null && isGameplayParticipant(player)) {
+                recipeBook.enter(player);
+                wearUniform(player, restaurant(id).team);
             }
-        } catch (RuntimeException failure) {
-            abortAndReset();
-            throw failure;
         }
         startGameIntroduction(
                 () -> {
@@ -169,8 +177,9 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     /** Replaces every restaurant; a lesson restaurant never survives into the real game. */
     private void openRestaurants(boolean lesson) {
         discardRestaurants();
+        var selected = selectedRestaurants();
         for (int i = 0; i < gameTeams.size(); i++)
-            restaurants.add(new FeastRestaurant(this, gameTeams.get(i), i, lesson));
+            restaurants.add(new FeastRestaurant(this, gameTeams.get(i), selected.get(i), lesson));
         restaurants.forEach(FeastRestaurant::open);
     }
 
@@ -186,6 +195,11 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     @Override
     protected boolean isInteractiveIntroduction() {
         return getGameConfig().isTutorialEnabled() && !restaurants.isEmpty();
+    }
+
+    @Override
+    protected GameMode participantIntroductionMode() {
+        return lessonRunning() ? GameMode.SURVIVAL : super.participantIntroductionMode();
     }
 
     @Override
@@ -206,6 +220,10 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
         discardRestaurants();
         if (!isDisposed() && getGameStageEnum() == GameStageEnum.PREPARATION)
             openRestaurants(false);
+    }
+
+    void failLesson(Throwable failure) {
+        failCurrentRun(failure);
     }
 
     /** True while the rule-introduction lesson owns the restaurants. */

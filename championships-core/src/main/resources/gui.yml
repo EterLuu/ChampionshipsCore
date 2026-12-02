@@ -6358,10 +6358,16 @@ voting:
             material: COMPARATOR
             title: '&b&l人机验证'
             lore:
-              - '&7同步站位 • 滑块验证 • 立体拼合'
+              - '&7跑酷闯关 • 滑块验证 • 立体拼合'
               - '%bar%'
               - '&f%votes%票 • %percentage%%'
               - '&a点击投票'
+            states:
+              selected:
+                title: '&#55ffff&l✓ 人机验证'
+                glint: true
+              leading:
+                title: '&#5ee7ff&l★ 人机验证'
           crafting-feast:
             material: SMOKER
             title: '&#ffaa00&l合成盛宴'

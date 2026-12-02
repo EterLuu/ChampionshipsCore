@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.command.finale;
 
 import ink.ziip.championshipscore.api.finale.FinaleGameDefinition;
+import ink.ziip.championshipscore.api.finale.FinaleRoster;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.command.BaseSubCommand;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
@@ -46,6 +47,13 @@ final class FinaleDirectStartSubCommand extends BaseSubCommand {
         ChampionshipTeam left = plugin.getTeamManager().getTeam(args[2]);
         if (right == null || left == null || right.equals(left)) {
             CoreMessages.sendAdminError(sender, EventMessages.FINALE_DIRECT_START_INVALID);
+            return true;
+        }
+
+        String attendance =
+                FinaleRoster.capture(definition.gameType(), right, left, force).failure();
+        if (attendance != null) {
+            CoreMessages.sendAdminError(sender, attendance);
             return true;
         }
 

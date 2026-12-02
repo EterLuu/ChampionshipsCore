@@ -1,10 +1,13 @@
 package ink.ziip.championshipscore.command.event;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ink.ziip.championshipscore.api.event.EventStateStore;
 import ink.ziip.championshipscore.api.event.EventTeamImport;
+import ink.ziip.championshipscore.api.team.entry.TeamImportEntry;
 import ink.ziip.championshipscore.configuration.ConfigurationStateExtension;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
@@ -18,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -88,6 +92,22 @@ class EventCommandSupportTest {
                                                 new EventTeamImport.Game(
                                                         "Dodgebolt", "s3cc", "Dodgebolt")),
                                         List.of(1D)),
+                                List.of(red(member("PlayerOne"))))),
+                Named.of(
+                        "pool of eight scoring games with six rounds and a finale",
+                        new EventTeamImport(
+                                event("READY", pool(8, true), List.of(1D, 1D, 1.5D, 1.5D, 2D, 2D)),
+                                List.of(red(member("PlayerOne"))))),
+                Named.of(
+                        "fewer rounds than pool games",
+                        new EventTeamImport(
+                                event(
+                                        "READY",
+                                        List.of(
+                                                BINGO,
+                                                new EventTeamImport.Game(
+                                                        "BuildMart", "default", "建造市场")),
+                                        List.of(1D)),
                                 List.of(red(member("PlayerOne"))))));
     }
 
@@ -124,16 +144,48 @@ class EventCommandSupportTest {
                                                         new EventTeamImport.Member(
                                                                 "PlayerTwo", repeated)))))),
                 Named.of(
-                        "missing round multiplier",
+                        "more rounds than scoring games",
+                        new EventTeamImport(
+                                event("READY", pool(5, true), Collections.nCopies(6, 1D)),
+                                List.of(red(member("PlayerOne"))))),
+                Named.of(
+                        "no rounds",
+                        new EventTeamImport(
+                                event("READY", List.of(BINGO), List.of()),
+                                List.of(red(member("PlayerOne"))))),
+                Named.of(
+                        "two finale games",
                         new EventTeamImport(
                                 event(
                                         "READY",
                                         List.of(
                                                 BINGO,
                                                 new EventTeamImport.Game(
-                                                        "BuildMart", "default", "建造市场")),
+                                                        "Dodgebolt", "s3cc", "Dodgebolt"),
+                                                new EventTeamImport.Game(
+                                                        "SulfurSoccer", "default", "硫磺足球")),
                                         List.of(1D)),
                                 List.of(red(member("PlayerOne"))))));
+    }
+
+    /** The first {@code size} scoring games, optionally followed by one finale. */
+    private static List<EventTeamImport.Game> pool(int size, boolean finale) {
+        List<EventTeamImport.Game> games = new ArrayList<>();
+        for (String key :
+                List.of(
+                        "Bingo",
+                        "ParkourTag",
+                        "BattleBox",
+                        "TNTRun",
+                        "SkyWars",
+                        "TGTTOS",
+                        "AceRace",
+                        "LaserBox")) {
+            if (games.size() == size) break;
+            games.add(new EventTeamImport.Game(key, "s4cc", key));
+        }
+        if (finale) games.add(new EventTeamImport.Game("Dodgebolt", "s3cc", "Dodgebolt"));
+        return games;
     }
 
     @ParameterizedTest(name = "{0}")
@@ -141,6 +193,36 @@ class EventCommandSupportTest {
     void rejectsInvalidImport(EventTeamImport imported) {
         assertThrows(
                 IllegalArgumentException.class, () -> EventCommandSupport.validateImport(imported));
+    }
+
+    @Test
+    void onlyADifferentOrFirstEventResetsScores() {
+        EventTeamImport.Event imported = event("READY", List.of(BINGO), List.of(1D));
+        EventStateStore.ActiveEvent stored =
+                new EventStateStore.ActiveEvent(
+                        imported.id().toUpperCase(java.util.Locale.ROOT),
+                        "s4cc",
+                        "赛事",
+                        false,
+                        List.of(),
+                        List.of(1D));
+        assertFalse(EventCommandSupport.resetsScores(stored, imported));
+        assertTrue(EventCommandSupport.resetsScores(null, imported));
+        assertTrue(
+                EventCommandSupport.resetsScores(
+                        stored, event("READY", List.of(BINGO), List.of(1D))));
+    }
+
+    @Test
+    void completionMessageSaysWhetherScoresWereKept() {
+        EventMessages.EVENT_IMPORT_SCORES_KEPT = "kept";
+        EventMessages.EVENT_IMPORT_SCORES_RESET = "reset";
+        var teams = List.of(new TeamImportEntry("红队", "red", "#B02E26", List.of()));
+        EventMessages.EVENT_IMPORT_COMPLETED = "%event% %teams% %players% %scores%";
+        assertEquals("赛事 1 0 kept", EventCommandSupport.importCompleted("赛事", teams, false));
+        // Runtime message files from before the placeholder still report the mode.
+        EventMessages.EVENT_IMPORT_COMPLETED = "%event%:";
+        assertEquals("赛事:reset", EventCommandSupport.importCompleted("赛事", teams, true));
     }
 
     private static EventTeamImport.Event event(

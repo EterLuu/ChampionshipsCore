@@ -111,26 +111,18 @@ public final class DodgeboltArea extends BasePairedGameInstance {
 
     @Override
     public boolean tryStartGame(ChampionshipTeam rightTeam, ChampionshipTeam leftTeam) {
-        return tryStartGame(rightTeam, leftTeam, false);
+        return tryStartGame(rightTeam, leftTeam, Set.of());
     }
 
     public boolean tryStartGame(
-            ChampionshipTeam rightTeam, ChampionshipTeam leftTeam, boolean forcePartialRoster) {
+            ChampionshipTeam rightTeam, ChampionshipTeam leftTeam, Set<UUID> onlineSubset) {
         if (rightTeam.equals(leftTeam)
                 || rightTeam.getMembers().isEmpty()
                 || leftTeam.getMembers().isEmpty()) return false;
-        List<Player> rightOnline = rightTeam.getOnlinePlayers();
-        List<Player> leftOnline = leftTeam.getOnlinePlayers();
-        // A persisted finalist roster is authoritative. Disconnected members pause/resume the
-        // match through the normal join/quit handlers; they must never make the start request fail.
-        // Keep the explicit partial-roster mode when both sides have online participants, but fall
-        // back to the complete persisted roster if one side is entirely offline.
-        partialRoster = forcePartialRoster && !rightOnline.isEmpty() && !leftOnline.isEmpty();
+        // Use exactly the roster admitted by GameManager, including on rejoin.
+        partialRoster = !onlineSubset.isEmpty();
         forcedParticipants.clear();
-        if (partialRoster) {
-            rightOnline.forEach(player -> forcedParticipants.add(player.getUniqueId()));
-            leftOnline.forEach(player -> forcedParticipants.add(player.getUniqueId()));
-        }
+        forcedParticipants.addAll(onlineSubset);
         boolean started = super.tryStartGame(rightTeam, leftTeam);
         if (!started) {
             partialRoster = false;

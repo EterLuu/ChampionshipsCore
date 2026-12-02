@@ -377,6 +377,15 @@ final class WorkerMatchSession {
         return access(id).spectator();
     }
 
+    boolean isManagedSpectator(UUID id) {
+        WorkerParticipantAccess access = access(id);
+        return access.spectator()
+                || access.playing()
+                        && preparation.introducing()
+                        && manifest.runtimeRules().introductionMode()
+                                == BingoIntroductionMode.SPECTATOR;
+    }
+
     String resolveChampionshipPlaceholder(UUID playerId, String params) {
         PlayerSnapshot participant = participants.get(playerId);
         TeamSnapshot team =
@@ -850,9 +859,12 @@ final class WorkerMatchSession {
                     || lifecycle.state() == MatchState.RUNNING) {
                 return CompletableFuture.completedFuture(true);
             }
-            if (lifecycle.state() != MatchState.ROUTING || !allPlayersArrived()) {
+            if ((lifecycle.state() != MatchState.READY && lifecycle.state() != MatchState.ROUTING)
+                    || !allRequiredPlayersArrived()) {
                 return CompletableFuture.completedFuture(false);
             }
+            // Formal and manual matches may have no players connected when Core commits.
+            if (lifecycle.state() == MatchState.READY) lifecycle.transitionTo(MatchState.ROUTING);
             lifecycle.transitionTo(MatchState.COUNTDOWN);
         }
         startHeartbeat();
@@ -862,7 +874,7 @@ final class WorkerMatchSession {
         return CompletableFuture.completedFuture(true);
     }
 
-    private synchronized boolean allPlayersArrived() {
+    private synchronized boolean allRequiredPlayersArrived() {
         return manifest.participants().stream()
                 .filter(
                         player ->
@@ -1536,7 +1548,8 @@ final class WorkerMatchSession {
                 : abort("all-players-left");
     }
 
-    CompletionStage<Boolean> addSpectator(UUID playerId, String username, double points) {
+    CompletionStage<Boolean> addSpectator(
+            UUID playerId, String username, double points, UUID commandId) {
         synchronized (this) {
             if (lifecycle.state().terminal()) return CompletableFuture.completedFuture(false);
             PlayerSnapshot existing = participants.get(playerId);
@@ -1548,9 +1561,10 @@ final class WorkerMatchSession {
                     new PlayerSnapshot(
                             playerId, username, ParticipantRole.SPECTATOR, null, false, points));
         }
+        returnRouter.cancel(playerId);
         updateSidebar();
         reconcileVisibility();
-        return emit(MatchEventType.SPECTATOR_ADDED, Map.of("playerId", playerId.toString()))
+        return emit(MatchEventType.SPECTATOR_ADDED, spectatorCommandAttributes(playerId, commandId))
                 .thenApply(ignored -> true);
     }
 
@@ -2006,9 +2020,11 @@ final class WorkerMatchSession {
                 manifest.runtimeRules().introductionMode() == BingoIntroductionMode.SPECTATOR
                         ? GameMode.SPECTATOR
                         : GameMode.ADVENTURE;
-        player.setGameMode(mode);
-        player.setInvulnerable(false);
-        if (mode == GameMode.ADVENTURE) {
+        if (mode == GameMode.SPECTATOR) {
+            SpectatorStateService.apply(player, true);
+        } else {
+            player.setGameMode(mode);
+            player.setInvulnerable(false);
             player.setFlying(false);
             player.setAllowFlight(false);
         }
@@ -2166,26 +2182,38 @@ final class WorkerMatchSession {
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, pitch);
     }
 
-    CompletionStage<Boolean> removeSpectator(UUID playerId) {
+    CompletionStage<Boolean> removeSpectator(
+            UUID playerId, UUID commandId, java.util.function.BooleanSupplier currentMatch) {
         cancelSpectatorTeleport(playerId);
         teammateTeleports.cancelPlayer(playerId);
+        boolean removed;
         synchronized (this) {
             PlayerSnapshot existing = participants.get(playerId);
-            if (existing == null || existing.role() != ParticipantRole.SPECTATOR) {
-                return CompletableFuture.completedFuture(true);
+            removed = existing != null && existing.role() == ParticipantRole.SPECTATOR;
+            if (removed) {
+                participants.remove(playerId);
+                arrived.remove(playerId);
+                lastQuitLocations.remove(playerId);
             }
-            participants.remove(playerId);
-            arrived.remove(playerId);
-            lastQuitLocations.remove(playerId);
         }
-        releaseVisibilityForTarget(playerId);
-        updateSidebar();
-        Player player = plugin.getServer().getPlayer(playerId);
-        if (player != null) {
-            clearStateAndReturn(player);
+        if (removed) {
+            releaseVisibilityForTarget(playerId);
+            updateSidebar();
+            Player player = plugin.getServer().getPlayer(playerId);
+            if (player != null) {
+                clearStateAndReturn(
+                        player,
+                        () -> currentMatch.getAsBoolean() && !participants.containsKey(playerId));
+            }
         }
-        return emit(MatchEventType.SPECTATOR_REMOVED, Map.of("playerId", playerId.toString()))
+        return emit(
+                        MatchEventType.SPECTATOR_REMOVED,
+                        spectatorCommandAttributes(playerId, commandId))
                 .thenApply(ignored -> true);
+    }
+
+    private static Map<String, String> spectatorCommandAttributes(UUID playerId, UUID commandId) {
+        return Map.of("playerId", playerId.toString(), "commandId", commandId.toString());
     }
 
     private CompletionStage<Boolean> failPreparation(String reason) {
@@ -2389,10 +2417,17 @@ final class WorkerMatchSession {
      * the lobby. The return request is therefore chained to the completed entity cleanup.
      */
     private void clearStateAndReturn(Player player) {
+        clearStateAndReturn(player, () -> true);
+    }
+
+    private void clearStateAndReturn(Player player, java.util.function.BooleanSupplier current) {
+        UUID id = player.getUniqueId();
         CompletableFuture<Void> cleared =
                 scheduler.runEntityFuture(
                         player,
                         () -> {
+                            if (!current.getAsBoolean()
+                                    || plugin.getServer().getPlayer(id) != player) return;
                             sidebar.hide(player);
                             player.getInventory().clear();
                             SpectatorStateService.clear(player);
@@ -2410,7 +2445,8 @@ final class WorkerMatchSession {
                                                 + player.getUniqueId(),
                                         failure);
                     }
-                    returnRouter.request(player.getUniqueId());
+                    if (current.getAsBoolean() && plugin.getServer().getPlayer(id) == player)
+                        returnRouter.request(id, current);
                 });
     }
 

@@ -2,6 +2,9 @@ package ink.ziip.championshipscore.api.event;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -16,17 +19,25 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 public final class ChampionshipResultsExporter {
-    private static final Gson GSON =
-            new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    /** Omits absent optional fields such as {@code variantKey}. */
+    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+
+    /** Writes the assembled tree, keeping the explicit {@code championTeamName: null}. */
+    private static final Gson WRITER =
+            new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().serializeNulls().create();
 
     private ChampionshipResultsExporter() {}
 
+    /**
+     * Writes {@code exports/<slug>-results.json}. Games played outside the imported pool are kept
+     * without a {@code variantKey}; cc-web validates them and the admin may fix the pool and
+     * re-upload the same file. Finale games never carry scores.
+     */
     public static @NotNull Path export(
             @NotNull Path dataDirectory,
             @NotNull EventStateStore.ActiveEvent event,
@@ -36,11 +47,8 @@ public final class ChampionshipResultsExporter {
         String eventSlug = event.slug();
         if (!eventSlug.matches("[a-z0-9][a-z0-9-]{1,31}"))
             throw new IllegalArgumentException("Invalid championship slug");
-        Map<GameTypeEnum, EventStateStore.EventGame> games =
-                event.games().stream()
-                        .collect(
-                                Collectors.toMap(
-                                        EventStateStore.EventGame::type, Function.identity()));
+        Map<GameTypeEnum, EventStateStore.EventGame> pool = new EnumMap<>(GameTypeEnum.class);
+        for (EventStateStore.EventGame game : event.games()) pool.putIfAbsent(game.type(), game);
         String champion =
                 championTeamName == null
                         ? null
@@ -52,6 +60,14 @@ public final class ChampionshipResultsExporter {
                                         () ->
                                                 new IllegalArgumentException(
                                                         "Champion team is not in the score table"));
+        List<GameEntry> games =
+                snapshot.games().stream()
+                        .map(
+                                game ->
+                                        new GameEntry(
+                                                scoringGame(game.gameKey()).name(),
+                                                game.sortOrder()))
+                        .toList();
         List<TeamResult> teams =
                 snapshot.teams().stream()
                         .map(
@@ -60,7 +76,9 @@ public final class ChampionshipResultsExporter {
                                                 team.name(),
                                                 team.rank(),
                                                 team.totalScore(),
-                                                scores(team.gameScores(), games)))
+                                                team.gameScores().stream()
+                                                        .map(score -> teamScore(score, pool))
+                                                        .toList()))
                         .toList();
         List<PlayerResult> players =
                 snapshot.players().stream()
@@ -72,9 +90,27 @@ public final class ChampionshipResultsExporter {
                                                 player.teamName(),
                                                 player.totalScore(),
                                                 player.isSubstitute(),
-                                                scores(player.gameScores(), games)))
+                                                player.gameScores().stream()
+                                                        .map(
+                                                                score ->
+                                                                        new PlayerGameResult(
+                                                                                scoringGame(
+                                                                                                score
+                                                                                                        .gameKey())
+                                                                                        .name(),
+                                                                                score.sortOrder(),
+                                                                                score.score()))
+                                                        .toList()))
                         .toList();
-        Results results = new Results(event.id(), event.slug(), champion, teams, players);
+        JsonObject results = new JsonObject();
+        results.addProperty("eventId", event.id());
+        results.addProperty("eventSlug", event.slug());
+        results.add(
+                "championTeamName",
+                champion == null ? JsonNull.INSTANCE : new JsonPrimitive(champion));
+        results.add("games", GSON.toJsonTree(games));
+        results.add("teams", GSON.toJsonTree(teams));
+        results.add("players", GSON.toJsonTree(players));
         Path exports = dataDirectory.resolve("exports");
         Files.createDirectories(exports);
         Path target = exports.resolve(eventSlug + "-results.json");
@@ -82,7 +118,7 @@ public final class ChampionshipResultsExporter {
         try {
             Files.writeString(
                     temporary,
-                    GSON.toJson(results) + System.lineSeparator(),
+                    WRITER.toJson(results) + System.lineSeparator(),
                     StandardCharsets.UTF_8);
             try {
                 Files.move(
@@ -99,37 +135,34 @@ public final class ChampionshipResultsExporter {
         }
     }
 
-    private static List<GameResult> scores(
-            List<ChampionshipArchiveSnapshot.GameScore> scores,
-            Map<GameTypeEnum, EventStateStore.EventGame> games) {
-        return scores.stream()
-                .map(
-                        score -> {
-                            GameTypeEnum type = GameTypeEnum.valueOf(score.gameKey());
-                            EventStateStore.EventGame game = games.get(type);
-                            if (game == null || FinaleGameRegistry.isRegistered(type))
-                                throw new IllegalArgumentException(
-                                        "Scored game is not in the event: " + score.gameKey());
-                            return new GameResult(
-                                    type.name(),
-                                    game.variantKey(),
-                                    score.sortOrder(),
-                                    score.score());
-                        })
-                .toList();
+    private static GameTypeEnum scoringGame(String gameKey) {
+        GameTypeEnum type = GameTypeEnum.valueOf(gameKey);
+        if (FinaleGameRegistry.isRegistered(type))
+            throw new IllegalArgumentException("Finale game cannot carry scores: " + gameKey);
+        return type;
     }
 
-    private record Results(
-            String eventId,
-            String eventSlug,
-            String championTeamName,
-            List<TeamResult> teams,
-            List<PlayerResult> players) {}
+    private static TeamGameResult teamScore(
+            ChampionshipArchiveSnapshot.GameScore score,
+            Map<GameTypeEnum, EventStateStore.EventGame> pool) {
+        GameTypeEnum type = scoringGame(score.gameKey());
+        EventStateStore.EventGame configured = pool.get(type);
+        String variantKey =
+                configured == null || configured.variantKey().isBlank()
+                        ? null
+                        : configured.variantKey();
+        return new TeamGameResult(type.name(), variantKey, score.sortOrder(), score.score());
+    }
 
-    private record GameResult(String gameKey, String variantKey, int sortOrder, double score) {}
+    private record GameEntry(String gameKey, int sortOrder) {}
+
+    private record TeamGameResult(
+            String gameKey, @Nullable String variantKey, int sortOrder, double score) {}
+
+    private record PlayerGameResult(String gameKey, int sortOrder, double score) {}
 
     private record TeamResult(
-            String name, int rank, double totalScore, List<GameResult> gameScores) {}
+            String name, int rank, double totalScore, List<TeamGameResult> gameScores) {}
 
     private record PlayerResult(
             String name,
@@ -137,5 +170,5 @@ public final class ChampionshipResultsExporter {
             String teamName,
             double totalScore,
             boolean isSubstitute,
-            List<GameResult> gameScores) {}
+            List<PlayerGameResult> gameScores) {}
 }

@@ -5,7 +5,6 @@ import ink.ziip.championshipscore.api.BaseListener;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.spatial.LobbyReturnLocations;
 import ink.ziip.championshipscore.api.game.spatial.TeleportPositions;
-import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
@@ -57,7 +56,7 @@ public class GameManagerHandler extends BaseListener {
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
         UUID uuid = player.getUniqueId();
-        if (plugin.getGameManager().getSpectatorManager().isSpectatorLike(uuid)) return;
+        if (plugin.getGameManager().getSpectatorManager().isExcludedFromGameplay(uuid)) return;
         if (plugin.getGameManager().isWaitingForNextRound(uuid)) {
             BaseGameInstance held = plugin.getGameManager().getNextRoundHoldArea(uuid);
             long generation = held == null ? -1L : held.captureGameGeneration();
@@ -115,14 +114,8 @@ public class GameManagerHandler extends BaseListener {
                 event.setDroppedExp(0);
                 event.getDrops().clear();
                 BaseGameInstance preGameArea = baseArea;
-                plugin.getServer()
-                        .getScheduler()
-                        .runTask(
-                                plugin,
-                                () -> {
-                                    player.spigot().respawn();
-                                    preGameArea.restoreSharedPreGameParticipant(player);
-                                });
+                preGameArea.scheduleParticipantRespawn(
+                        player, () -> preGameArea.restoreSharedPreGameParticipant(player));
                 return;
             }
             baseArea.handlePlayerDeath(event);
@@ -172,7 +165,6 @@ public class GameManagerHandler extends BaseListener {
             external.handleSpectatorJoin(event);
             return;
         }
-        ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(uuid);
         BaseGameInstance baseArea = plugin.getGameManager().getBasePlayerArea(uuid);
         if (baseArea != null) {
             plugin.getGameManager().getSpectatorManager().beforeParticipantJoin(player, baseArea);
@@ -181,19 +173,8 @@ public class GameManagerHandler extends BaseListener {
             baseArea.handlePlayerJoin(event);
             return;
         }
-        baseArea = plugin.getGameManager().getPlayerSpectatorStatus(uuid);
-        if (baseArea != null) {
-            baseArea.handleSpectatorJoin(event);
-            return;
-        }
-
-        boolean dailyLobby =
-                plugin.getDailyManager() != null && plugin.getDailyManager().isDailyLobby();
-        if (!dailyLobby
-                && championshipTeam == null
-                && plugin.getGameManager().spectateCurrentGame(player)) {
-            return;
-        }
+        // Native /gamemode spectator is not a match admission or a normal lobby return.
+        if (player.getGameMode() == GameMode.SPECTATOR) return;
 
         // Fallback lobby clear: this player is neither a participant nor a spectator in any game,
         // so no
@@ -229,6 +210,7 @@ public class GameManagerHandler extends BaseListener {
                             () -> {
                                 if (plugin.getServer().getPlayer(uuid) != player
                                         || !player.isOnline()
+                                        || player.getGameMode() == GameMode.SPECTATOR
                                         || plugin.getGameManager().getBasePlayerArea(uuid) != null
                                         || plugin.getGameManager().getPlayerSpectatorStatus(uuid)
                                                 != null
@@ -255,7 +237,7 @@ public class GameManagerHandler extends BaseListener {
                 && plugin.getGameManager().isWaitingForNextRound(moving.getUniqueId())
                 && !plugin.getGameManager()
                         .getSpectatorManager()
-                        .isSpectatorLike(moving.getUniqueId())) {
+                        .isGameSpectator(moving.getUniqueId())) {
             // A terrain reset may remove the block beneath a waiting player. Keep the round-end
             // position until the next arena adopts them, without returning them to the lobby.
             org.bukkit.Location waiting = event.getFrom().clone();
@@ -270,7 +252,10 @@ public class GameManagerHandler extends BaseListener {
             routedArea.routePlayerMoveLow(event);
             return;
         }
-        if (event.getTo() == null || event.getTo().getY() > 0D || !lobbyAvailable()) return;
+        if (moving.getGameMode() == GameMode.SPECTATOR
+                || event.getTo() == null
+                || event.getTo().getY() > 0D
+                || !lobbyAvailable()) return;
         Player player = event.getPlayer();
         if (!event.getTo().getWorld().equals(CCConfig.LOBBY_LOCATION.getWorld())) return;
         UUID uuid = player.getUniqueId();
@@ -301,7 +286,7 @@ public class GameManagerHandler extends BaseListener {
     private BaseGameInstance routedArea(PlayerMoveEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
         var spectators = plugin.getGameManager().getSpectatorManager();
-        if (spectators.isSpectatorLike(uuid) && spectators.areaOf(uuid) != null)
+        if (spectators.isGameSpectator(uuid) && spectators.areaOf(uuid) != null)
             return spectators.areaOf(uuid);
         return plugin.getGameManager().getBasePlayerArea(uuid);
     }

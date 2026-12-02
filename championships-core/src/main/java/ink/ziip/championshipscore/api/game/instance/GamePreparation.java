@@ -86,7 +86,7 @@ final class GamePreparation {
             if (!currentIntroduction(run)) return;
             instance.applyIntroductionGameModeToAllParticipants();
             if (!currentIntroduction(run)) return;
-            instance.teleportAllPlayers(spawn);
+            instance.teleportIntroductionParticipants(spawn);
             if (!currentIntroduction(run)) return;
             if (!interactive)
                 instance.sendTimedTitleToAllGamePlayers(
@@ -284,7 +284,7 @@ final class GamePreparation {
         long cancellation = cancelIntroduction();
         if (revision != cancellation) return;
         cancelCountdown();
-        instance.abortAndReset();
+        instance.failCurrentRun(error);
     }
 
     private static final class Run {
