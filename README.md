@@ -32,6 +32,8 @@ ChampionshipsCore 是用于 Minecraft 团队锦标赛的 Paper 插件，统一�
 | 必需插件 | PacketEvents 2.14.0、PlaceholderAPI 2.12.3、FastAsyncWorldEdit 2.16.1 |
 | 构建工具 | Maven；依赖版本与仓库地址由根目录和各模块的 `pom.xml` 定义 |
 
+Core 与 Bingo Worker 的发包依赖为 PacketEvents。升级旧服时保留各自平台的 PacketEvents JAR，不需要并装 ProtocolLib。
+
 FAWE 的 Bukkit 与 Core API 使用同一版本。Core 的插件描述未声明 Folia 支持；远程 Bingo 使用单独的 [Folia Worker](championships-bingo-worker/README.md)，使用 Folia 26.3。单服 `LOCAL` 模式无需 Redis、代理或身份平台。
 
 ## 快速开始
@@ -52,7 +54,7 @@ FAWE 的 Bukkit 与 Core API 使用同一版本。Core 的插件描述未声明 
    mvn -B -ntp -pl championships-core -am clean package
    ```
 
-3. 将 `target/ChampionshipsCore-1.3-SNAPSHOT.jar` 与四个必需插件放入服务端 `plugins/`，启动一次生成配置，再停止服务端。
+3. 将 `target/ChampionshipsCore-1.3-SNAPSHOT.jar` 与上表列出的三个必需插件放入服务端 `plugins/`，启动一次生成配置，再停止服务端。
 4. 编辑 `plugins/ChampionshipsCore/config.yml`，填写数据库凭据、身份模式和大厅位置。下方配置是需要合并到生成文件中的示例，保留其他生成项：
 
    ```yaml
