@@ -52,11 +52,6 @@ public record ItemTask(Material itemType, int count, Dimension dimension) implem
     }
 
     @Override
-    public Component getChatDescription() {
-        return Component.text().append(getItemDescription()).build();
-    }
-
-    @Override
     public boolean shouldItemGlow() {
         return false;
     }

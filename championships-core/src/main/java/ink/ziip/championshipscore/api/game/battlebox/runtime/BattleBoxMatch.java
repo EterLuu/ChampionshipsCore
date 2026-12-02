@@ -15,7 +15,6 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
-import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 
@@ -114,10 +113,6 @@ public class BattleBoxMatch {
 
     public boolean isInArea(Vector point) {
         return geometry.contains(point);
-    }
-
-    public BoundingBox getAreaBox() {
-        return geometry.boundaryBox();
     }
 
     private World world() {

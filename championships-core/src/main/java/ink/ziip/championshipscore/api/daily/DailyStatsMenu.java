@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.api.daily;
 
+import static ink.ziip.championshipscore.api.gui.GuiMenu.clickSound;
+
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.gui.MenuId;
 import ink.ziip.championshipscore.configuration.config.message.ConfiguredGui;
@@ -9,7 +11,6 @@ import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import net.kyori.adventure.text.Component;
 
 import org.bukkit.Bukkit;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -267,10 +268,6 @@ final class DailyStatsMenu {
     private static ItemStack configured(
             String key, String state, Map<String, ?> placeholders, ItemStack fallback) {
         return ConfiguredGui.item(MENU_PATH + ".items." + key, state, placeholders, fallback);
-    }
-
-    private static void clickSound(Player player, float pitch) {
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, pitch);
     }
 
     static final class StatsHolder extends DailyMenuPage {

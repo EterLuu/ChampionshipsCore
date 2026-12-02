@@ -1,8 +1,6 @@
 package ink.ziip.championshipscore.api.game.bingo.task;
 
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
-import org.bukkit.Registry;
 import org.bukkit.block.Biome;
 import org.bukkit.entity.EntityType;
 
@@ -40,29 +38,5 @@ public record EventSubject(Kind kind, String key) {
 
     public static EventSubject biome(String biomeName) {
         return new EventSubject(Kind.BIOME, biomeName.toLowerCase(java.util.Locale.ROOT));
-    }
-
-    public Material materialOrNull() {
-        try {
-            return kind == Kind.MATERIAL ? Material.valueOf(key) : null;
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
-    }
-
-    public EntityType entityTypeOrNull() {
-        try {
-            return kind == Kind.ENTITY_TYPE ? EntityType.valueOf(key) : null;
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
-    }
-
-    public Biome biomeOrNull() {
-        try {
-            return kind == Kind.BIOME ? Registry.BIOME.get(NamespacedKey.minecraft(key)) : null;
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
     }
 }

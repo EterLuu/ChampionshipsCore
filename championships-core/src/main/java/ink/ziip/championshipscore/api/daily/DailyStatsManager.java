@@ -154,7 +154,7 @@ public final class DailyStatsManager extends BaseManager {
                 values.addAll(entry.getValue());
             }
         }
-        return topRecords(values).stream().map(DailyRecordEntry::durationMs).toList();
+        return DailyRecordEntry.podium(values).stream().map(DailyRecordEntry::durationMs).toList();
     }
 
     /** Values shown in the personal-record menus; only repeatable time records have three rows. */
@@ -314,13 +314,15 @@ public final class DailyStatsManager extends BaseManager {
                 moved.merge(
                         new RecordKey(key.player(), key.game(), newMap, key.type()),
                         renamed,
-                        (first, second) -> topRecords(concat(first, second)));
+                        (first, second) -> DailyRecordEntry.podium(concat(first, second)));
             }
         }
         moved.forEach(
                 (key, value) ->
                         records.merge(
-                                key, value, (first, second) -> topRecords(concat(first, second))));
+                                key,
+                                value,
+                                (first, second) -> DailyRecordEntry.podium(concat(first, second))));
         Map<PkwRecordKey, PkwRecordValue> movedPkw = new HashMap<>();
         for (Map.Entry<PkwRecordKey, PkwRecordValue> entry :
                 new ArrayList<>(pkwRecords.entrySet())) {
@@ -650,7 +652,9 @@ public final class DailyStatsManager extends BaseManager {
                             achievedBy,
                             now);
             records.compute(
-                    key, (ignored, previous) -> topRecords(concat(previous, List.of(candidate))));
+                    key,
+                    (ignored, previous) ->
+                            DailyRecordEntry.podium(concat(previous, List.of(candidate))));
             entries.add(candidate);
             names.put(player, safeName(player));
         }
@@ -711,7 +715,7 @@ public final class DailyStatsManager extends BaseManager {
                         records.compute(
                                 key,
                                 (ignored, previous) ->
-                                        topRecords(concat(previous, List.of(entry))));
+                                        DailyRecordEntry.podium(concat(previous, List.of(entry))));
                     }
                     for (DailyPkwRecordEntry entry : queriedPkw) {
                         names.put(entry.uuid(), entry.username());
@@ -1032,35 +1036,6 @@ public final class DailyStatsManager extends BaseManager {
         if (first != null) combined.addAll(first);
         if (second != null) combined.addAll(second);
         return combined;
-    }
-
-    /**
-     * Sorts attempts fastest-first, collapses a repeated write of the same match, and keeps three.
-     */
-    static @NotNull List<DailyRecordEntry> topRecords(@NotNull List<DailyRecordEntry> candidates) {
-        Map<UUID, DailyRecordEntry> byMatch = new HashMap<>();
-        for (DailyRecordEntry candidate : candidates) {
-            DailyRecordEntry previous = byMatch.get(candidate.matchId());
-            if (previous == null || compareRecords(candidate, previous) < 0) {
-                byMatch.put(candidate.matchId(), candidate);
-            }
-        }
-        List<DailyRecordEntry> sorted =
-                byMatch.values().stream()
-                        .sorted(DailyStatsManager::compareRecords)
-                        .limit(3)
-                        .toList();
-        List<DailyRecordEntry> ranked = new ArrayList<>(sorted.size());
-        for (int index = 0; index < sorted.size(); index++)
-            ranked.add(sorted.get(index).withRank(index + 1));
-        return List.copyOf(ranked);
-    }
-
-    private static int compareRecords(DailyRecordEntry first, DailyRecordEntry second) {
-        return Comparator.comparingLong(DailyRecordEntry::durationMs)
-                .thenComparingLong(DailyRecordEntry::achievedAt)
-                .thenComparing(entry -> entry.matchId().toString())
-                .compare(first, second);
     }
 
     private static PkwRecordValue betterPkwRecord(PkwRecordValue first, PkwRecordValue second) {

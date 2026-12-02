@@ -692,56 +692,6 @@ public abstract class BaseGameInstance {
         if (preparation != null) preparation.clearCountdownDuration();
     }
 
-    public void setBossBar(String name, String title) {
-        BossBar bossBar = bossBars.get(name);
-        if (bossBar != null) {
-            bossBar.setTitle(LegacyText.translateColorCodes(title));
-        } else {
-            logGame(
-                    Level.WARNING,
-                    "BossBar",
-                    MessageConfig.codeText("base-game-instance.set-boss-bar-1", name));
-        }
-    }
-
-    public void addBossBarPlayer(String name, Player player) {
-        if (player == null) return;
-
-        BossBar bossBar = bossBars.get(name);
-        if (bossBar != null) {
-            bossBar.addPlayer(player);
-        } else {
-            logGame(
-                    Level.WARNING,
-                    "BossBar",
-                    MessageConfig.codeText("base-game-instance.set-boss-bar-1", name));
-        }
-    }
-
-    public void removeBossBarPlayer(String name, Player player) {
-        BossBar bossBar = bossBars.get(name);
-        if (bossBar != null) {
-            bossBar.removePlayer(player);
-        } else {
-            logGame(
-                    Level.WARNING,
-                    "BossBar",
-                    MessageConfig.codeText("base-game-instance.set-boss-bar-1", name));
-        }
-    }
-
-    public void setBossBarProgress(String name, double progress) {
-        BossBar bossBar = bossBars.get(name);
-        if (bossBar != null) {
-            bossBar.setProgress(progress);
-        } else {
-            logGame(
-                    Level.WARNING,
-                    "BossBar",
-                    MessageConfig.codeText("base-game-instance.set-boss-bar-1", name));
-        }
-    }
-
     public Location getLobbyLocation() {
         return CCConfig.LOBBY_LOCATION;
     }

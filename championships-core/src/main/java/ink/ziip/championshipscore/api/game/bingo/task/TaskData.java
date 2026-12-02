@@ -50,7 +50,9 @@ public sealed interface TaskData
     Component getName();
 
     /** Longer description for chat output. */
-    Component getChatDescription();
+    default Component getChatDescription() {
+        return Component.text().append(getItemDescription()).build();
+    }
 
     /** Lore lines for the card item. */
     Component[] getItemDescription();

@@ -51,18 +51,28 @@ sequenceDiagram
     participant P as 代理与玩家
     C->>W: 冻结 manifest，PREPARE
     W-->>C: READY
-    C->>P: Connect 转服请求
-    P->>W: 玩家连接
-    W-->>C: PLAYER_ARRIVED
-    C->>W: START_COMMIT
+    opt 当前有可路由的名册成员
+        C->>P: Connect 转服请求
+    end
+    alt DAILY 或测试模式有开局必需玩家
+        P->>W: 必需玩家连接
+        W-->>C: PLAYER_ARRIVED
+        C->>W: START_COMMIT
+    else GAME / EVENT 名册制开局
+        C->>W: START_COMMIT（不等待玩家到达）
+    end
+    opt 名册成员晚到或重连
+        P->>W: 玩家连接
+        W-->>C: PLAYER_ARRIVED
+    end
     W-->>C: 倒计时、任务事件、心跳
     C->>C: 按序重放，验证结果，提交积分
-    W->>P: 全员返回 Core
+    W->>P: 将仍在线的本局成员送回 Core
 ```
 
 状态主路径为 `CREATED → PREPARING → READY → ROUTING → COUNTDOWN → RUNNING → SETTLING → FINISHED`，非终态可进入 `ABORTED`。`matchId + epoch` 隔离旧命令、回调和事件。
 
-manifest 保留完整名册。创建时在线选手的 `requiredAtStart` 阻塞到达屏障；没有在线选手时拒绝开局。规则介绍不提前发卡片与装备，准备完成并成功散布后进入最后倒计时。
+manifest 保留完整名册。手动 `GAME` 与正式 `EVENT` 在 Worker 就绪并处理转服请求后提交开局，不以在线人数或 `PLAYER_ARRIVED` 为条件。晚到的名册成员在倒计时或比赛中可继续路由并恢复本人角色。日常 `DAILY` 和测试局则等待标为 `requiredAtStart` 的参赛者到达；已留在 Worker 且须接续的参赛者由 Core 一并核对。规则介绍不提前发卡片或装备，已到场选手完成准备和散布后进入最后倒计时。
 
 代理使用 BungeeCord `Connect` Plugin Message。Velocity 需要开启相应兼容 channel。转服请求不等于到达；到达只由 Worker 的 `PLAYER_ARRIVED` 确认。
 
@@ -73,7 +83,7 @@ manifest 保留完整名册。创建时在线选手的 `requiredAtStart` 阻塞�
 | Worker，玩家属于活动比赛 | 恢复角色、背包、任务基线和断线位置 |
 | Worker，无 ownership 或比赛已结束 | 返回配置的 Core 服务 |
 
-动态旁观在 Worker 确认 `SPECTATOR_ADDED` 后转服。已落地选手重连恢复断线位置，不重新散布。
+动态增减旁观席位都要核对 Worker 回执的 `matchId`、`epoch` 和原命令 `commandId`。只有届时仍有效的 `SPECTATOR_ADDED` 才触发转服，旧回执不覆盖更新的添加或移除请求。已落地选手重连恢复断线位置，不重新散布。
 
 ## Redis 与持久化
 
@@ -142,7 +152,7 @@ Worker 每 5 秒发心跳，Core 默认 20 秒无连续事件或心跳即终止�
 
 Core 本地 Bingo 与 Worker 均保留当前比赛世界内有效床或重生锚的原版重生落点；床被拆除、重生锚失效或个人重生点位于比赛世界之外时，回到比赛默认出生点，下界 Remix 使用下界默认出生点。原版负责安全位置判断和重生锚能量消耗，延迟状态恢复不会再次覆盖有效个人落点，也不会再次消耗能量。旁观者和正式赛结算等待仍走各自的恢复入口。
 
-每个 Worker 同时承载一个比赛，主世界、下界和末地组成同一世界槽。三维度边界为以 `(0,0)` 为中心的 16000×16000 格，开局落点保留 3000 格边缘缓冲。同队共用安全点，队伍间分散；所有在线选手成功传送后才进入倒计时，找不到安全地面或传送失败则中止。
+每个 Worker 同时承载一个比赛，主世界、下界和末地组成同一世界槽。三维度边界为以 `(0,0)` 为中心的 16000×16000 格，开局落点保留 3000 格边缘缓冲。同队共用安全点，队伍间分散；准备阶段为当前在线且符合资格的选手安排传送。找不到安全地面或准备传送失败可以中止，不把未连接的 `GAME` / `EVENT` 名册成员当成传送失败。
 
 重置由 Worker 与部署方共同完成：Worker 等全员返回 Core 后写入 `.championships-bingo-reset` 并关服；外部监督进程等待 Java 退出、移走旧世界、处理标记并启动新进程。新 Worker 异步删除退役世界。本仓库不提供该监督脚本，具体格式和目录要求见 [Worker 重置接入](../../championships-bingo-worker/README.md#世界重置接入)。
 

@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.worker;
 
+import static ink.ziip.championshipscore.worker.WorkerPresentationService.teamColor;
+
 import ink.ziip.championshipscore.platform.bukkit.gui.BingoCardMenu;
 import ink.ziip.championshipscore.platform.bukkit.gui.BingoTaskItems;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
@@ -13,8 +15,6 @@ import ink.ziip.championshipscore.shared.presentation.BingoTaskPresentation;
 import ink.ziip.championshipscore.shared.presentation.PlayerListPresentation;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextColor;
 
 import org.bukkit.Bukkit;
 import org.bukkit.advancement.Advancement;
@@ -362,10 +362,5 @@ final class WorkerMenuService {
 
     private static List<Component> taskDescription(BingoTaskSpec task) {
         return WorkerTaskText.lore(task);
-    }
-
-    private static TextColor teamColor(TeamSnapshot team) {
-        TextColor color = team == null ? null : TextColor.fromHexString(team.colorCode());
-        return color == null ? NamedTextColor.WHITE : color;
     }
 }

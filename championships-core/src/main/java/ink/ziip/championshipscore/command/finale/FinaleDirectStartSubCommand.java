@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.command.finale;
 import ink.ziip.championshipscore.api.finale.FinaleGameDefinition;
 import ink.ziip.championshipscore.api.finale.FinaleRoster;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.command.BaseSubCommand;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
@@ -11,24 +10,17 @@ import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-
-final class FinaleDirectStartSubCommand extends BaseSubCommand {
-    private final FinaleGameDefinition definition;
-
+final class FinaleDirectStartSubCommand extends BaseFinaleStartSubCommand {
     FinaleDirectStartSubCommand(FinaleGameDefinition definition) {
         super(
+                definition,
                 "start-direct",
                 MessageConfig.codeText("finale-direct-start-sub-command.constructor-1"),
                 MessageConfig.codeText(
                         "finale-direct-start-sub-command.constructor-2",
                         definition.commandName(),
                         (definition.supportsPartialRoster() ? " [--force]" : "")));
-        this.definition = definition;
     }
 
     @Override
@@ -93,29 +85,5 @@ final class FinaleDirectStartSubCommand extends BaseSubCommand {
                             : EventMessages.FINALE_DIRECT_START_FAILED);
         }
         return true;
-    }
-
-    @Override
-    public @Nullable List<String> onTabComplete(
-            @NotNull CommandSender sender,
-            @NotNull Command command,
-            @NotNull String label,
-            @NotNull String[] args) {
-        if (args.length == 1) {
-            var manager = plugin.getGameManager().getAreaManager(definition.gameType());
-            return manager == null
-                    ? Collections.emptyList()
-                    : filterStartsWith(manager.getAreaNameList(), args[0]);
-        }
-        if (args.length == 2)
-            return filterStartsWith(plugin.getTeamManager().getTeamNameList(), args[1]);
-        if (args.length == 3) {
-            List<String> teams = new ArrayList<>(plugin.getTeamManager().getTeamNameList());
-            teams.removeIf(name -> name.equalsIgnoreCase(args[1]));
-            return filterStartsWith(teams, args[2]);
-        }
-        if (args.length == 4 && definition.supportsPartialRoster())
-            return filterStartsWith(List.of("--force"), args[3]);
-        return Collections.emptyList();
     }
 }

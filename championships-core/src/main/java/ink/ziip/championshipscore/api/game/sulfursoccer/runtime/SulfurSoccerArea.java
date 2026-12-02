@@ -178,10 +178,6 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         return configured == null ? fallback : configured;
     }
 
-    public ChampionshipTeam getChampion() {
-        return champion;
-    }
-
     /** Force a valid finalist to win when a referee must settle the finale. */
     public boolean forceChampion(ChampionshipTeam team) {
         if (team == null

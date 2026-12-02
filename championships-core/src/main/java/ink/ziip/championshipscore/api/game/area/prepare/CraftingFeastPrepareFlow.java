@@ -7,7 +7,6 @@ import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.bukkit.*;
-import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.util.*;
@@ -21,11 +20,6 @@ public final class CraftingFeastPrepareFlow extends PrepareFlowDefinition {
     @Override
     public String worldName(SetupTarget target) {
         return target.worldName();
-    }
-
-    @Override
-    public boolean isInCorrectWorld(Player player, SetupTarget target) {
-        return target.worldName().equals(player.getWorld().getName());
     }
 
     @Override

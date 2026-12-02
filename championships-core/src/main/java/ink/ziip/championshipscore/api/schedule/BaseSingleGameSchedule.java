@@ -245,7 +245,11 @@ public abstract class BaseSingleGameSchedule extends BaseManager implements Form
         endSchedule();
     }
 
-    public abstract String getArea();
+    public String getArea() {
+        return FormalEventMapResolver.map(plugin, gameTypeEnum, subRound);
+    }
 
-    public abstract int getTotalRounds();
+    public int getTotalRounds() {
+        return FormalEventMapResolver.maps(plugin, gameTypeEnum).size();
+    }
 }

@@ -1,11 +1,12 @@
 package ink.ziip.championshipscore.api.daily;
 
+import static ink.ziip.championshipscore.api.gui.GuiMenu.clickSound;
+
 import ink.ziip.championshipscore.api.gui.MenuId;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
 
 import org.bukkit.Bukkit;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -257,10 +258,6 @@ final class DailyPartyMenu {
         List<Integer> slots = new ArrayList<>();
         for (int slot = FIRST_PLAYER_SLOT; slot <= LAST_PLAYER_SLOT; slot++) slots.add(slot);
         return slots;
-    }
-
-    private static void clickSound(Player player, float pitch) {
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, pitch);
     }
 
     static final class PartyHolder extends DailyMenuPage {

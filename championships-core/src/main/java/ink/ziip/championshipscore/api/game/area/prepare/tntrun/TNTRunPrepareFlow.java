@@ -36,11 +36,6 @@ public class TNTRunPrepareFlow extends PrepareFlowDefinition {
     }
 
     @Override
-    public boolean isInCorrectWorld(@NotNull Player player, @NotNull SetupTarget target) {
-        return target.worldName().equals(player.getWorld().getName());
-    }
-
-    @Override
     public @NotNull Location copyZeroLocation(@NotNull SetupTarget target) {
         Location spawn = GameSpawnResolver.resolve(target.config());
         if (spawn != null) return spawn;

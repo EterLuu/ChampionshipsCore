@@ -1101,38 +1101,6 @@ public class RankManager extends BaseManager {
         return points;
     }
 
-    public String getGameTeamPoints(GameTypeEnum gameTypeEnum) {
-        List<Map.Entry<ChampionshipTeam, Double>> list = getGameTeamLeaderboard(gameTypeEnum);
-
-        StringBuilder stringBuilder = new StringBuilder();
-
-        stringBuilder
-                .append(
-                        ScoreMessages.RANK_GAME_TEAM_BOARD_BAR.replace(
-                                "%game%", gameTypeEnum.toString()))
-                .append("\n");
-
-        int i = 1;
-        for (Map.Entry<ChampionshipTeam, Double> entry : list) {
-            String row =
-                    MessageTemplate.render(
-                            ScoreMessages.RANK_TEAM_BOARD_ROW,
-                            Map.of(
-                                    "%team_rank%",
-                                    String.valueOf(i),
-                                    "%team%",
-                                    entry.getKey().getColoredName(),
-                                    "%team_point%",
-                                    LegacyText.formatPoints(entry.getValue())));
-
-            stringBuilder.append(row).append("\n");
-
-            i++;
-        }
-
-        return stringBuilder.toString();
-    }
-
     private List<Map.Entry<ChampionshipTeam, Double>> getGameTeamLeaderboard(
             GameTypeEnum gameTypeEnum) {
         Map<ChampionshipTeam, Double> teamGamePoints = new HashMap<>();

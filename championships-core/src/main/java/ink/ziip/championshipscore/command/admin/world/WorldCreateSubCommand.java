@@ -17,7 +17,6 @@ import java.util.Collections;
 import java.util.List;
 
 public class WorldCreateSubCommand extends BaseSubCommand {
-    private static final List<String> ENVIRONMENTS = List.of("normal", "nether", "the_end");
 
     public WorldCreateSubCommand() {
         super(
@@ -49,7 +48,9 @@ public class WorldCreateSubCommand extends BaseSubCommand {
         }
 
         World.Environment environment =
-                args.length == 2 ? parseEnvironment(args[1]) : World.Environment.NORMAL;
+                args.length == 2
+                        ? WorldManager.parseEnvironment(args[1])
+                        : World.Environment.NORMAL;
         if (environment == null) {
             sendUsage(sender);
             return true;
@@ -105,16 +106,7 @@ public class WorldCreateSubCommand extends BaseSubCommand {
             worlds.removeIf(name -> Bukkit.getWorld(name) != null);
             return filterStartsWith(worlds, args[0]);
         }
-        if (args.length == 2) return filterStartsWith(ENVIRONMENTS, args[1]);
+        if (args.length == 2) return filterStartsWith(WorldManager.ENVIRONMENTS, args[1]);
         return Collections.emptyList();
-    }
-
-    private World.Environment parseEnvironment(String value) {
-        return switch (value.toLowerCase()) {
-            case "normal" -> World.Environment.NORMAL;
-            case "nether" -> World.Environment.NETHER;
-            case "the_end" -> World.Environment.THE_END;
-            default -> null;
-        };
     }
 }

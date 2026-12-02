@@ -142,11 +142,6 @@ public record PotionTask(Form form, String effect, int count, Dimension dimensio
     }
 
     @Override
-    public Component getChatDescription() {
-        return Component.text().append(getItemDescription()).build();
-    }
-
-    @Override
     public boolean shouldItemGlow() {
         return false;
     }

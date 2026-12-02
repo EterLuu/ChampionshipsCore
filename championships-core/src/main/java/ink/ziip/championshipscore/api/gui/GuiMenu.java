@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.api.gui;
 
-import ink.ziip.championshipscore.configuration.config.message.ButtonId;
 import ink.ziip.championshipscore.configuration.config.message.ConfiguredGui;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 
@@ -64,11 +63,6 @@ public abstract class GuiMenu implements MenuInventory {
         return GuiConfig.menu(id.path(), fallbackSize, fallbackTitle, fallbackSlots);
     }
 
-    /** Resolves a fixed item's slot from {@code <menu>.items.<item>.slot}. */
-    protected static int itemSlot(@NotNull MenuId id, @NotNull String item, int fallback) {
-        return ConfiguredGui.slot(id.item(item), fallback);
-    }
-
     /** Renders a configured item over an existing fallback stack (PDC/metadata preserved). */
     protected static ItemStack configured(
             @NotNull MenuId id,
@@ -92,48 +86,6 @@ public abstract class GuiMenu implements MenuInventory {
                         item(border.material(), border.title(), border.lore(), border.glint()));
             }
         }
-    }
-
-    /**
-     * Renders the standard navigation footer declared in {@code <menu>.layout.footer}.
-     *
-     * <p>The slot comes from the menu layout and presentation is inherited from the shared button
-     * template unless that menu overrides the named item. The {@code page} control additionally
-     * receives {@code %page%}/{@code %pages%}/{@code %count%} placeholders.
-     */
-    protected static void fillFooter(
-            @NotNull Inventory inventory,
-            @NotNull MenuId id,
-            @NotNull Map<String, Object> pagePlaceholders) {
-        fillFooterItem(inventory, id, ButtonId.PREVIOUS, Map.of(), Material.ARROW);
-        fillFooterItem(inventory, id, ButtonId.NEXT, Map.of(), Material.ARROW);
-        fillFooterItem(inventory, id, ButtonId.PAGE, pagePlaceholders, Material.PAPER);
-        fillFooterItem(inventory, id, ButtonId.BACK, Map.of(), Material.ARROW);
-        fillFooterItem(inventory, id, ButtonId.CLOSE, Map.of(), Material.BARRIER);
-        fillFooterItem(inventory, id, ButtonId.REFRESH, Map.of(), Material.CLOCK);
-    }
-
-    private static void fillFooterItem(
-            @NotNull Inventory inventory,
-            @NotNull MenuId id,
-            @NotNull ButtonId button,
-            @NotNull Map<String, Object> placeholders,
-            @NotNull Material fallbackMaterial) {
-        int slot = GuiConfig.slot(id.layout("footer." + button.id()), -1);
-        if (slot < 0 || slot >= inventory.getSize()) return;
-        GuiConfig.ItemSpec fallback =
-                GuiConfig.button(
-                        button,
-                        placeholders,
-                        new GuiConfig.ItemSpec(
-                                -1,
-                                fallbackMaterial,
-                                Component.text(button.id()),
-                                List.of(),
-                                false));
-        GuiConfig.ItemSpec spec =
-                GuiConfig.item(id.item(button.id()), null, placeholders, fallback);
-        inventory.setItem(slot, item(spec.material(), spec.title(), spec.lore(), spec.glint()));
     }
 
     // ----- shared item builders --------------------------------------------------------------
@@ -226,7 +178,7 @@ public abstract class GuiMenu implements MenuInventory {
         return slots;
     }
 
-    protected static void clickSound(@NotNull Player player, float pitch) {
+    public static void clickSound(@NotNull Player player, float pitch) {
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, pitch);
     }
 }

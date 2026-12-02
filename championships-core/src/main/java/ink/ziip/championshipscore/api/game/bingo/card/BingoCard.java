@@ -21,14 +21,6 @@ public final class BingoCard {
         return tasks;
     }
 
-    public int getCompleteCount(@NotNull String teamId) {
-        int count = 0;
-        for (GameTask task : tasks) {
-            if (task.isCompletedByTeam(teamId)) count++;
-        }
-        return count;
-    }
-
     /**
      * @return grid indices of every fully-completed row/column/diagonal for the team. Each element
      *     is an array of {@link CardSize#size} cell indices forming one line; the returned list is

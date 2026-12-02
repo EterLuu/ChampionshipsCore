@@ -23,7 +23,9 @@ public abstract class PrepareFlowDefinition {
     public abstract @NotNull String worldName(@NotNull SetupTarget target);
 
     /** True if the player is currently standing in the correct world for this flow. */
-    public abstract boolean isInCorrectWorld(@NotNull Player player, @NotNull SetupTarget target);
+    public boolean isInCorrectWorld(@NotNull Player player, @NotNull SetupTarget target) {
+        return target.worldName().equals(player.getWorld().getName());
+    }
 
     /** Where the primary edit-location control sends the player for this map. */
     public abstract @NotNull Location copyZeroLocation(@NotNull SetupTarget target);

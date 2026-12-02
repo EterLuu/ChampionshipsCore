@@ -48,6 +48,21 @@ import java.util.logging.Level;
  * @author lukasvdgaag
  */
 public class WorldManager extends BaseManager {
+    private static final List<World.Environment> SUPPORTED_ENVIRONMENTS =
+            List.of(World.Environment.NORMAL, World.Environment.NETHER, World.Environment.THE_END);
+
+    public static final List<String> ENVIRONMENTS =
+            SUPPORTED_ENVIRONMENTS.stream()
+                    .map(environment -> environment.name().toLowerCase(Locale.ROOT))
+                    .toList();
+
+    public static World.Environment parseEnvironment(String name) {
+        return SUPPORTED_ENVIRONMENTS.stream()
+                .filter(environment -> environment.name().equalsIgnoreCase(name))
+                .findFirst()
+                .orElse(null);
+    }
+
     public static final String BINGO_OVERWORLD = "bingo";
     public static final String BINGO_NETHER = "bingo_nether";
     public static final String BINGO_END = "bingo_the_end";
@@ -667,15 +682,6 @@ public class WorldManager extends BaseManager {
                             e);
         }
         return false;
-    }
-
-    public void deleteWorld(String name, boolean removeFile) {
-        unloadWorld(name, false);
-
-        if (removeFile) {
-            File target = getWorldFolder(name);
-            deleteWorldFiles(target);
-        }
     }
 
     /** Moves an unloaded world directory without replacing an existing destination. */

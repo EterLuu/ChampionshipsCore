@@ -1,12 +1,13 @@
 # 维护脚本
 
-从仓库根目录运行以下脚本。这里仅保存持续使用的开发检查和只读审查；一次性迁移、地图制作、模拟程序及报告放在 `/tmp`。
+从仓库根目录运行以下脚本。这里仅保存持续使用的开发检查、只读审查和运维脚本；一次性迁移、地图制作、模拟程序及报告放在 `/tmp`。
 
 | 脚本 | 用途 | 依赖 |
 | --- | --- | --- |
 | `format-java.sh` | 按 Google Java Format 1.33.0 AOSP 样式格式化或检查 Maven Java 源码 | Bash、Git、ripgrep、curl、JDK 25、Python 3.11+ |
 | `check-source-layout.py` | 检查生产/测试分离、package 路径和领域归属 | Python 3.11+ 标准库 |
 | `check-docs.py` | 检查 Markdown 链接、文件路径、类型名、配置键和游戏显示名与代码一致 | Python 3.11+ 标准库 |
+| `check-spectator-contract.py` | 筛查可能绕开统一管理器的实体显隐调用，默认仅提示，需人工区分玩家与非玩家 Display | Python 3.11+ 标准库 |
 | `rotate-production-secrets.sh` | 轮换 Web/Bridge/AuthMe/测试会话凭据并写入 Core、Bungee、Bingo 生产配置 | Bash、OpenSSL、Python 3.11+、root |
 | `buildmart_blueprint_audit.py` | 只读检查蓝图难度与材料区覆盖，输出 Markdown、CSV、JSON | Python 3.11+ 标准库 |
 

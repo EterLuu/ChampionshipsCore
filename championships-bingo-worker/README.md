@@ -61,7 +61,7 @@ worlds:
 
 群系筛选默认半径 2000 格、采样步长 32 格、最多 128 个候选、时间窗 14000 毫秒；实际完成数量取决于资源预算。筛选仅在插件发现需要创建新世界时运行，不会改写已由 Folia 启动加载的世界 seed；Folia 部署应在外部世界准备流程中明确选择 seed。筛选器在初始化时捕获内核的冻结注册表，再为每个候选种子创建独立的原生噪声采样器。在该创建路径中采样器不可用时，`required: false` 可回退随机 seed，`required: true` 拒绝启动。
 
-任务、计分、倒计时、PvP、效果、语言和 `scoreboards.yml` 模板由 Core 冻结到 manifest。修改 Core 配置影响新比赛，当前比赛继续使用已有快照。
+任务、计分、倒计时、PvP、效果、语言和 `scoreboards.yml` 模板由 Core 冻结到 manifest。修改 Core 配置影响新比赛，当前比赛继续使用已有快照。手动和正式赛由 Core 在 Worker 就绪后提交，离线名册成员不阻塞开局；只有日常或测试局的必需玩家触发到达屏障。完整规则见 [生命周期与路由](../docs/01-getting-started/02-bingo-remote-architecture.md#生命周期与路由)。
 
 ## 世界重置接入
 
@@ -93,7 +93,7 @@ Worker 每个进程只承载一个活动比赛。`worlds.allow-reuse-without-res
 | 现象 | 检查项 |
 | --- | --- |
 | Core 等不到 `READY` | `enabled`、worker ID、Redis 命名空间、pending/DLQ、世界加载 |
-| 玩家未转服或比赛未开始 | 代理服务名、channel、manifest 名册、`PLAYER_ARRIVED` 和到达超时 |
+| 玩家未转服或比赛未开始 | 检查代理服务名、channel、manifest 名册和 `START_COMMIT`；仅有必需玩家的场景检查 `PLAYER_ARRIVED` 及到达超时 |
 | 任务不计数或重复 | objective 日志、event/completion 序列、Worker outbox 与 Core inbox |
 | 两端展示不一致 | 构建版本、重启状态、manifest、共享平台层 |
 | 跨服聊天缺失 | Core `instance-id`、Worker `worker-id`、Redis consumer group |

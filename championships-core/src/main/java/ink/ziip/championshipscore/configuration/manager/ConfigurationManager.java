@@ -23,20 +23,4 @@ public class ConfigurationManager extends BaseConfigurationManager {
         }
         throw new IllegalStateException("No configuration file found.");
     }
-
-    public MessageConfig getMessageConfig() {
-        for (BaseConfigurationFile configurationFile : getConfigs()) {
-            if (configurationFile instanceof MessageConfig)
-                return (MessageConfig) configurationFile;
-        }
-        throw new IllegalStateException("No configuration file found.");
-    }
-
-    public ScheduleMessageConfig getScheduleMessageConfig() {
-        for (BaseConfigurationFile configurationFile : getConfigs()) {
-            if (configurationFile instanceof ScheduleMessageConfig)
-                return (ScheduleMessageConfig) configurationFile;
-        }
-        throw new IllegalStateException("No configuration file found.");
-    }
 }

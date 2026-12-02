@@ -21,11 +21,6 @@ public final class CraftingFeastDailyGameAdapter implements DailyGameAdapter {
         return GameTypeEnum.CraftingFeast;
     }
 
-    @Override
-    public DailyRules rules() {
-        return plugin.getConfigurationManager().getCCConfig().dailyGame(game()).rules();
-    }
-
     private List<ink.ziip.championshipscore.api.game.craftingfeast.runtime.CraftingFeastArea>
             candidates() {
         return plugin.getGameManager().getCraftingFeastManager().getRuntimeInstances().stream()

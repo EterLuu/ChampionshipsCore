@@ -7,11 +7,12 @@ import ink.ziip.championshipscore.api.schedule.BaseSingleGameSchedule;
 import ink.ziip.championshipscore.api.schedule.FormalEventMapResolver;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 public final class RiptideRushScheduleManager extends BaseSingleGameSchedule {
-    private java.util.List<String> roundMaps = java.util.List.of();
+    private List<String> roundMaps = List.of();
     private RiptideRushArea upcomingArea;
 
     @Override
@@ -38,7 +39,9 @@ public final class RiptideRushScheduleManager extends BaseSingleGameSchedule {
     @Override
     public boolean startGame() {
         if (!enabled) {
-            roundMaps = roundMaps(FormalEventMapResolver.maps(plugin, gameTypeEnum));
+            roundMaps =
+                    FormalEventMapResolver.cycle(
+                            FormalEventMapResolver.maps(plugin, gameTypeEnum), getTotalRounds());
             if (roundMaps.isEmpty()) {
                 plugin.getLogger()
                         .warning(
@@ -48,13 +51,6 @@ public final class RiptideRushScheduleManager extends BaseSingleGameSchedule {
             }
         }
         return super.startGame();
-    }
-
-    static java.util.List<String> roundMaps(java.util.List<String> maps) {
-        if (maps.isEmpty()) return java.util.List.of();
-        return java.util.stream.IntStream.range(0, 3)
-                .mapToObj(i -> maps.get(i % maps.size()))
-                .toList();
     }
 
     public RiptideRushScheduleManager(

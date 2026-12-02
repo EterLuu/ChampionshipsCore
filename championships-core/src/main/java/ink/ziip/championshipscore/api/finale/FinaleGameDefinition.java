@@ -7,6 +7,9 @@ import org.jetbrains.annotations.NotNull;
 /** Describes one game exposed through the championship finale command surface. */
 public record FinaleGameDefinition(
         @NotNull GameTypeEnum gameType,
-        @NotNull String commandName,
         @NotNull String defaultArea,
-        boolean supportsPartialRoster) {}
+        boolean supportsPartialRoster) {
+    public @NotNull String commandName() {
+        return gameType.commandName();
+    }
+}
