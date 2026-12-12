@@ -53,6 +53,7 @@ docs/
 | 4.4 | [UUID 契约](04-development/04-player-uuid-contract.md) | 登录身份、离线录入、冲突与迁移 |
 | 4.5 | [地图改名契约](04-development/05-map-rename-contract.md) | 数据库与资产事务 |
 | 4.6 | [比赛生命周期与重构计划](04-development/06-refactoring.md) | 状态归属、撤销边界与后续验收 |
+| 4.7 | [比赛准入与资源回收](04-development/13-admission-and-cleanup.md) | 本地开局、Worker 队伍、地图版本及隔离验证 |
 
 ## 5. 检查与验证（05-validation）
 

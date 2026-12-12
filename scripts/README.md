@@ -5,7 +5,7 @@
 | 脚本 | 用途 | 依赖 |
 | --- | --- | --- |
 | `format-java.sh` | 按 Google Java Format 1.33.0 AOSP 样式格式化或检查 Maven Java 源码 | Bash、Git、ripgrep、curl、JDK 25、Python 3.11+ |
-| `check-source-layout.py` | 检查生产/测试分离、package 路径和领域归属 | Python 3.11+ 标准库 |
+| `check-source-layout.py` | 检查生产与测试分离、包路径、场地调度、Worker 队伍和地图配置归属 | Python 3.11+ 标准库 |
 | `check-docs.py` | 检查 Markdown 链接、文件路径、类型名、配置键和游戏显示名与代码一致 | Python 3.11+ 标准库 |
 | `check-spectator-contract.py` | 筛查可能绕开统一管理器的实体显隐调用，默认仅提示，需人工区分玩家与非玩家 Display | Python 3.11+ 标准库 |
 | `rotate-production-secrets.sh` | 轮换 Web/Bridge/AuthMe/测试会话凭据并写入 Core、Bungee、Bingo 生产配置 | Bash、OpenSSL、Python 3.11+、root |
@@ -19,7 +19,7 @@ python3 scripts/check-source-layout.py
 python3 scripts/check-docs.py
 ```
 
-`check-docs.py` 校验文档中的相对链接、仓库内文件路径、项目类名、点号配置键，以及 `游戏指南` 的显示名是否与 `message.yml` 一致；发现失效引用时以非零状态退出，便于在文档或代码改名后及时发现并更新。
+`check-docs.py` 校验文档中的相对链接、仓库内文件路径、项目类名、点号配置键，游戏指南与 `rules.yml` 的游戏列表、README 的游戏数量以及 `message.yml` 中的显示名。命令与配置名称由 `GameTypeEnumTest` 按实际注册值核对。
 
 省略 `--check` 会格式化 Java 文件。格式器在用户缓存目录保存固定版本的 JAR，每次使用前校验 SHA-256，不在仓库保存工具二进制。
 

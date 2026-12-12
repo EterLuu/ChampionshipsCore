@@ -68,9 +68,25 @@ def check(root: Path) -> tuple[int, list[str]]:
                 and not re.fullmatch(r"(?:Test.+|.+Tests?|.+TestCase)\.java", file.name)
             ):
                 errors.append(f"{relative}: test name must match Surefire discovery (*Test.java)")
+            if (
+                kind == "main"
+                and module.name == "championships-bingo-worker"
+                and re.search(
+                    r"\bnew\s+NativeTeamService\s*\(|\bNativeTeamService\s*\.\s*mainScoreboard\b"
+                    r"|\.\s*(?:registerNewTeam|getMainScoreboard)\s*\(",
+                    text,
+                )
+            ):
+                errors.append(f"{relative}: Folia teams belong in WorkerTeamProjection")
             if kind != "main" or not file.is_relative_to(core):
                 continue
             owned = file.relative_to(core)
+            if (
+                owned.parts[:2] == ("api", "game")
+                and file.name.endswith("Area.java")
+                and re.search(r"\.\s*runTask\w*\s*\(", text)
+            ):
+                errors.append(f"{relative}: game areas must use lifecycle-owned tasks")
             if "database" not in owned.parts and re.search(
                 r"\b(?:java\.sql\.(?!SQLException\b)[\w*]+|javax\.sql\.|com\.zaxxer\.)", text
             ):
@@ -96,9 +112,14 @@ def check(root: Path) -> tuple[int, list[str]]:
                 if game not in infrastructure and not file.stem.endswith("Manager"):
                     errors.append(f"{relative}: game root contains only its registration Manager")
     for file in sorted(root.glob("championships-*/src/main/resources/**/*.yml")):
-        if re.search(
-            r"^\s*==:\s*['\"]?org\.bukkit\.Location", file.read_text(encoding="utf-8"), re.MULTILINE
+        text = file.read_text(encoding="utf-8")
+        if (
+            file.is_relative_to(root / "championships-core/src/main/resources")
+            and (file.name in {"area.yml", "template.yml"} or file.parent.name == "areas")
+            and re.search(r"""^['"]?rules['"]?\s*:""", text, re.MULTILINE)
         ):
+            errors.append(f"{file.relative_to(root)}: game introductions belong in rules.yml")
+        if re.search(r"^\s*==:\s*['\"]?org\.bukkit\.Location", text, re.MULTILINE):
             errors.append(f"{file.relative_to(root)}: Location must be a raw coordinate section")
     return count, errors
 

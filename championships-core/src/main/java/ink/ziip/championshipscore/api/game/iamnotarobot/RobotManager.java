@@ -14,8 +14,6 @@ import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
 
 import org.bukkit.Bukkit;
 import org.bukkit.World;
-import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.util.Vector;
 
 import java.io.File;
 import java.io.IOException;
@@ -112,97 +110,17 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
         else logger.info(message + "; item-frame map poll disabled");
     }
 
-    enum MapUpgrade {
-        NONE,
-        LEGACY,
-        SLIDERS_AND_JOINT,
-        JOINT,
-        FORKLIFT_ACCESS;
-
-        static MapUpgrade fromVersion(int version) {
-            if (version >= 1 && version <= 14) return LEGACY;
-            if (version == 15) return SLIDERS_AND_JOINT;
-            if (version == 16 || version == 17) return JOINT;
-            return version == 18 || version == 19 ? FORKLIFT_ACCESS : NONE;
-        }
-    }
-
     private void loadDefinition(String name, File file) {
-        var definition = YamlConfiguration.loadConfiguration(file);
-        String world = definition.getString("world-name", "");
-        if (definition.getBoolean("prepare.published")
+        if (!file.isFile()) throw new IllegalStateException("Missing verification map: " + file);
+        RobotConfig config = new RobotConfig(plugin, name);
+        if (!config.initializeConfigurationChecked(plugin.getFolder())) return;
+        String world = config.getConfiguredWorld();
+        if (config.isPreparePublished()
                 && !world.isBlank()
                 && Bukkit.getWorld(world) == null
                 && !plugin.getWorldManager().getWorldFolder(world).isDirectory())
             throw new IllegalStateException("Published verification world is missing: " + world);
         if (!world.isBlank() && !loadArenaWorld(world)) return;
-        int version = definition.getInt("dont-edit-this.version");
-        MapUpgrade upgrade = MapUpgrade.fromVersion(version);
-        if (upgrade != MapUpgrade.NONE) {
-            try {
-                // From v6 onward each changed region is stamped once at the existing lane pitch.
-                if (version < 17) plugin.saveResource(VerificationCourse.STRUCTURE, true);
-                plugin.saveResource(JointPlaza.STRUCTURE, true);
-                if (upgrade == MapUpgrade.LEGACY || upgrade == MapUpgrade.SLIDERS_AND_JOINT)
-                    plugin.saveResource(SliderHall.STRUCTURE, true);
-                if (upgrade == MapUpgrade.LEGACY) {
-                    if (version < 6) plugin.saveResource(EntryTrack.STRUCTURE, true);
-                    plugin.saveResource(WarehouseRoom.STRUCTURE, true);
-                }
-                if (definition.getBoolean("prepare.world-built")) {
-                    World target = Bukkit.getWorld(world);
-                    int count = definition.getInt("lanes");
-                    if (target == null || count < 1 || count > VerificationCourse.MAX_LANES)
-                        throw new IllegalStateException("Invalid verification map: " + name);
-                    if (upgrade == MapUpgrade.FORKLIFT_ACCESS) {
-                        RobotPrepareFlow.buildForkliftAccess(plugin, target, count, version);
-                    } else if (upgrade == MapUpgrade.JOINT) {
-                        RobotPrepareFlow.buildJoints(plugin, target, count);
-                    } else if (upgrade == MapUpgrade.SLIDERS_AND_JOINT) {
-                        RobotPrepareFlow.buildSliders(plugin, target, count);
-                        RobotPrepareFlow.buildJoints(plugin, target, count);
-                    } else if (version >= 6) {
-                        if (version < 10) RobotPrepareFlow.buildWarehouses(plugin, target, count);
-                        else RobotPrepareFlow.buildWarehouseCorridors(plugin, target, count);
-                        RobotPrepareFlow.buildSliders(plugin, target, count);
-                        RobotPrepareFlow.buildJoints(plugin, target, count);
-                    } else {
-                        // Clear all legacy packed copies (old 24-block rooms/lobbies and old
-                        // 40/48-wide
-                        // Stage 0 decks) before building Copy 0 and replicating out along the 256
-                        // grid.
-                        Vector base = VerificationCourse.GRID.origin(0);
-                        int legacyEntryWidth = Math.max(48 * count, 24 * count);
-                        plugin.getWorldEditManager()
-                                .clearCuboid(
-                                        target,
-                                        base.clone().add(new Vector(0, -6, -124)),
-                                        new Vector(legacyEntryWidth, 36, 120));
-                        plugin.getWorldEditManager()
-                                .clearCuboid(
-                                        target,
-                                        base.clone().add(new Vector(0, 0, WarehouseRoom.MIN_Z)),
-                                        new Vector(
-                                                24 * count,
-                                                VerificationCourse.HEIGHT,
-                                                VerificationCourse.LENGTH - WarehouseRoom.MIN_Z));
-                        RobotPrepareFlow.buildMasterVenue(plugin, target);
-                        RobotPrepareFlow.replicateMasterVenue(plugin, target, name, 1, count);
-                    }
-                    target.save();
-                }
-                int timer = definition.getInt("timer");
-                if (version == 1 && (timer == 360 || timer > RobotConfig.MAX_SECONDS))
-                    definition.set("timer", RobotConfig.MAX_SECONDS);
-                definition.set("dont-edit-this.version", RobotConfig.MAP_VERSION);
-                definition.save(file);
-            } catch (Exception failure) {
-                throw new IllegalStateException(
-                        "Could not upgrade verification map " + name, failure);
-            }
-        }
-        RobotConfig config = new RobotConfig(plugin, name);
-        if (!config.initializeConfigurationChecked(plugin.getFolder())) return;
         registerMapInstances(name, List.of(new RobotArea(plugin, config, sliderMaps)));
     }
 
@@ -214,8 +132,11 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
     @Override
     public boolean addArea(String name, String world) {
         if (world == null) world = "";
-        if (areas.containsKey(name) || (!world.isBlank() && !loadArenaWorld(world))) return false;
         RobotConfig config = new RobotConfig(plugin, name);
+        // A rejected definition still owns its name until an operator resolves the file.
+        if (areas.containsKey(name)
+                || java.nio.file.Files.exists(plugin.getFolder().resolve(config.getFileName()))
+                || (!world.isBlank() && !loadArenaWorld(world))) return false;
         config.initializeConfiguration(plugin.getFolder());
         config.setAreaName(name);
         config.bindConfiguredWorld(world);

@@ -145,9 +145,7 @@ weighted-score:
   round-multipliers: [1.0, 1.2, 1.2, 1.5, 1.5, 1.8]
 strict-spectator-rule: false
 # 启用的游戏列表：只有列出的游戏会加载场地世界、可被指令操作并出现在 tab 补全中。
-# 可选值: Bingo, ParkourTag, BattleBox, TNTRun, LaserShowdown, SkyWars, SkyBlockle, TGTTOS,
-#         DragonEggCarnival, ParkourWarrior, HotyCodyDusky, BuildMart, Dodgebolt, AceRace,
-#         RiptideRush（命令名 riptide，大小写不敏感）, LaserBox, SulfurSoccer
+# 配置名见游戏指南。激流勇进的配置名为 RiptideRush，命令名为 riptide。
 # 改为 [] 则不启用任何游戏。
 enabled-games:
   - "IAmNotARobot"
