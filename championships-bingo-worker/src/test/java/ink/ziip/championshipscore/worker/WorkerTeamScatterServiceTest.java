@@ -87,6 +87,71 @@ class WorkerTeamScatterServiceTest {
     }
 
     @Test
+    void aReplacementConnectionNeverSharesThePendingTeleportOfItsPredecessor() {
+        var id = UUID.randomUUID();
+        var first = player(id, true);
+        var replacement = player(id, true);
+        var pending = new CompletableFuture<Boolean>();
+        var attempts = new AtomicInteger();
+        var service =
+                new WorkerTeamScatterService(
+                        (world, area, tries) -> CompletableFuture.completedFuture(location(area)),
+                        (entity, destination) -> {
+                            attempts.incrementAndGet();
+                            return entity == first
+                                    ? pending
+                                    : CompletableFuture.completedFuture(true);
+                        });
+        service.prepareAsync(null, List.of(1), 32).join();
+        var old = service.teleportAsync(first, 1);
+        var latest = service.teleportAsync(replacement, 1);
+        assertEquals(2, attempts.get());
+        assertTrue(latest.isDone());
+        latest.join();
+        assertTrue(service.hasPlacedPlayer(id));
+        pending.complete(true);
+        old.join();
+    }
+
+    @Test
+    void retiredConnectionCannotClaimPlacementOrAbortTheBatch() {
+        for (var outcome : List.of("success", "rejected", "retired")) {
+            var current = new java.util.concurrent.atomic.AtomicBoolean(true);
+            Player player = player(UUID.randomUUID(), true);
+            var pending = new CompletableFuture<Boolean>();
+            var service =
+                    new WorkerTeamScatterService(
+                            (world, area, tries) ->
+                                    CompletableFuture.completedFuture(location(area)),
+                            (entity, destination) -> pending);
+            service.prepareAsync(null, List.of(1), 32).join();
+            var placement = service.teleportAsync(player, 1, current::get);
+            current.set(false);
+            if (outcome.equals("retired"))
+                pending.completeExceptionally(new IllegalStateException("retired"));
+            else pending.complete(outcome.equals("success"));
+            placement.join();
+            assertFalse(service.hasPlacedPlayer(player.getUniqueId()));
+        }
+    }
+
+    @Test
+    void cancellationFencesAnAlreadyDispatchedTeleport() {
+        var pending = new CompletableFuture<Boolean>();
+        var service =
+                new WorkerTeamScatterService(
+                        (world, area, tries) -> CompletableFuture.completedFuture(location(area)),
+                        (entity, destination) -> pending);
+        service.prepareAsync(null, List.of(1), 32).join();
+        var player = player(UUID.randomUUID(), true);
+        var placement = service.teleportAsync(player, 1);
+        service.cancelPending();
+        pending.complete(true);
+        assertFalse(service.hasPlacedPlayer(player.getUniqueId()));
+        assertTrue(placement.isDone());
+    }
+
+    @Test
     void limitsConcurrentTerrainSearchesAndWaitsForEveryTeam() {
         List<CompletableFuture<Location>> searches = new ArrayList<>();
         AtomicInteger active = new AtomicInteger();
@@ -202,8 +267,10 @@ class WorkerTeamScatterServiceTest {
                                 switch (method.getName()) {
                                     case "getUniqueId" -> uuid;
                                     case "isOnline" -> online;
-                                    case "equals" -> proxy == arguments[0];
-                                    case "hashCode" -> System.identityHashCode(proxy);
+                                    case "equals" ->
+                                            arguments[0] instanceof Player other
+                                                    && uuid.equals(other.getUniqueId());
+                                    case "hashCode" -> uuid.hashCode();
                                     case "toString" -> uuid.toString();
                                     default ->
                                             throw new AssertionError(

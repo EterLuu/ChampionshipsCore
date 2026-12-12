@@ -94,7 +94,6 @@ final class WorkerMatchSession {
     }
 
     private final WorkerPreparation preparation;
-    private volatile boolean roundPrepared;
     private final AtomicBoolean sidebarRefreshPending = new AtomicBoolean();
 
     WorkerMatchSession(
@@ -246,7 +245,13 @@ final class WorkerMatchSession {
     }
 
     boolean roundPrepared() {
-        return roundPrepared;
+        return roundPrepared(state());
+    }
+
+    private boolean roundPrepared(MatchState state) {
+        return state == MatchState.RUNNING
+                || state == MatchState.FINISHED
+                || state == MatchState.COUNTDOWN && preparation.readyForPlacement();
     }
 
     void showSidebar(Player player, PlayerSnapshot snapshot) {
@@ -284,12 +289,13 @@ final class WorkerMatchSession {
 
     WorkerParticipantAccess access(UUID id) {
         var player = participants.get(id);
+        var state = lifecycle.state();
         return new WorkerParticipantAccess(
                 player == null ? null : player.role(),
-                lifecycle.state(),
+                state,
                 released,
                 coreSettlement,
-                roundPrepared);
+                roundPrepared(state));
     }
 
     boolean owns(UUID id) {
@@ -493,11 +499,6 @@ final class WorkerMatchSession {
 
     List<PlayerSnapshot> roster() {
         return participants.snapshot();
-    }
-
-    void markRoundPrepared() {
-        roundPrepared = true;
-        updateSidebar();
     }
 
     boolean currentPreparationPlayer(

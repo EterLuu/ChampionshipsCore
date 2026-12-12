@@ -176,8 +176,8 @@ final class WorkerPlayerRecovery implements AutoCloseable {
             waitingMode(player, false);
             return restoreQuitLocation(player, last);
         }
-        // Quitting can win the race with the first asynchronous arrival acknowledgement.
-        boolean preserve = last != null || prepared.contains(snapshot.uuid());
+        // Saving a waiting-room position is not evidence of having received a kit.
+        boolean preserve = prepared.contains(snapshot.uuid());
         session.prepareParticipantForRound(player, snapshot, preserve);
         prepared.add(snapshot.uuid());
         return restoreRoundLocation(player, snapshot, last);
@@ -201,16 +201,12 @@ final class WorkerPlayerRecovery implements AutoCloseable {
             Player player, PlayerSnapshot snapshot, Location lastQuitLocation) {
         if (scatter.hasPlacedPlayer(snapshot.uuid()))
             return restoreQuitLocation(player, lastQuitLocation);
-        return scatter.teleportAsync(
-                        player,
-                        snapshot.teamId(),
-                        () ->
-                                session.current(snapshot)
-                                        && session.isPlaying(snapshot.uuid())
-                                        && plugin.getServer().getPlayer(snapshot.uuid()) == player)
+        BooleanSupplier current =
+                () -> session.connected(player, snapshot) && session.isPlaying(snapshot.uuid());
+        return scatter.teleportAsync(player, snapshot.teamId(), current)
                 .whenComplete(
                         (ignored, failure) -> {
-                            if (failure == null) return;
+                            if (failure == null || !current.getAsBoolean()) return;
                             plugin.getLogger()
                                     .log(
                                             Level.WARNING,
@@ -218,14 +214,13 @@ final class WorkerPlayerRecovery implements AutoCloseable {
                                             failure);
                             scheduler.runGlobal(
                                     () -> {
-                                        if (session.current(snapshot)
-                                                && !session.state().terminal()
-                                                && plugin.getServer().getPlayer(snapshot.uuid())
-                                                        == player)
+                                        if (current.getAsBoolean())
                                             session.abort("team-scatter-teleport-failed");
                                     });
                         })
-                .thenApply(ignored -> scatter.hasPlacedPlayer(snapshot.uuid()));
+                .thenApply(
+                        ignored ->
+                                current.getAsBoolean() && scatter.hasPlacedPlayer(snapshot.uuid()));
     }
 
     private CompletionStage<Boolean> restoreQuitLocation(Player player, Location location) {
