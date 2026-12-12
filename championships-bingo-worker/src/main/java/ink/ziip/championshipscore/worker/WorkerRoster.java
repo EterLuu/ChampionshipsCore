@@ -61,19 +61,24 @@ final class WorkerRoster {
                                 && source.teamId().equals(target.teamId()));
     }
 
-    boolean acceptSpectatorRevision(UUID id, long revision) {
-        if (revision <= spectatorRevisions.getOrDefault(id, 0L)) return false;
-        spectatorRevisions.put(id, revision);
-        return true;
+    long spectatorRevision(UUID id) {
+        return spectatorRevisions.getOrDefault(id, 0L);
     }
 
-    boolean addSpectator(UUID id, String name, double points) {
-        var existing = get(id);
-        if (existing != null && existing.role() == ParticipantRole.PLAYER) return false;
-        var spectator =
-                new PlayerSnapshot(id, name, ParticipantRole.SPECTATOR, null, false, points);
-        // A redelivered command must not revoke an already admitted connection.
-        if (!spectator.equals(existing)) entries.put(id, spectator);
+    /**
+     * Validate and commit under the session lock. A rejected request never advances the revision.
+     */
+    boolean changeSpectator(UUID id, long revision, PlayerSnapshot next) {
+        if (revision < 1) throw new IllegalArgumentException("Invalid spectator revision");
+        if (revision <= spectatorRevision(id)) return false;
+        var previous = get(id);
+        if (previous != null && previous.role() == ParticipantRole.PLAYER
+                || next != null
+                        && (next.role() != ParticipantRole.SPECTATOR || !id.equals(next.uuid())))
+            throw new IllegalArgumentException("Invalid spectator role change");
+        if (next == null) entries.remove(id);
+        else if (!next.equals(previous)) entries.put(id, next);
+        spectatorRevisions.put(id, revision);
         return true;
     }
 

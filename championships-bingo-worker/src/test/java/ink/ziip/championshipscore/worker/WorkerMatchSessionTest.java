@@ -149,7 +149,13 @@ class WorkerMatchSessionTest {
                 assertNotNull(event);
                 assertEquals(MatchEventType.PLAYER_LEFT, event.type());
                 assertEquals(
-                        Map.of("playerId", id.toString(), "intent", "spectator-leave"),
+                        Map.of(
+                                "playerId",
+                                id.toString(),
+                                "intent",
+                                "spectator-leave",
+                                "revision",
+                                "0"),
                         event.attributes());
             }
             set(

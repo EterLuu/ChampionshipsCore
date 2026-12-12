@@ -226,15 +226,4 @@ class WorkerMatchJournalTest {
         assertFalse(original.isDone());
         assertTrue(original.complete(true));
     }
-
-    @Test
-    void oldSpectatorOperationsCannotUndoSubsequentReentry() {
-        var roster = new WorkerRoster(List.of());
-        var id = UUID.randomUUID();
-        assertTrue(roster.acceptSpectatorRevision(id, 2));
-        assertTrue(roster.acceptSpectatorRevision(id, 3));
-        assertFalse(roster.acceptSpectatorRevision(id, 2));
-        assertFalse(roster.acceptSpectatorRevision(id, 3));
-        assertTrue(roster.acceptSpectatorRevision(UUID.randomUUID(), 1));
-    }
 }

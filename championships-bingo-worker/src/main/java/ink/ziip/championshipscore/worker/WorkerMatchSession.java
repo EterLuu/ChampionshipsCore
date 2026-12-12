@@ -665,7 +665,12 @@ final class WorkerMatchSession {
 
     void requestVoluntaryLeave(Player player, boolean spectatorOnly) {
         UUID id = player.getUniqueId();
-        WorkerParticipantAccess access = access(id);
+        WorkerParticipantAccess access;
+        long revision;
+        synchronized (this) {
+            access = access(id);
+            revision = participants.spectatorRevision(id);
+        }
         if (!spectatorOnly && access.owned() && !dailyMode()) {
             player.sendMessage(
                     message(
@@ -682,13 +687,17 @@ final class WorkerMatchSession {
         }
         travel.forget(id);
         player.sendMessage(message("worker.play.leave.started"));
-        events.emit(
-                MatchEventType.PLAYER_LEFT,
-                Map.of(
-                        "playerId",
-                        id.toString(),
-                        "intent",
-                        access.spectator() ? "spectator-leave" : "voluntary"));
+        var intent =
+                access.spectator()
+                        ? Map.of(
+                                "playerId",
+                                id.toString(),
+                                "intent",
+                                "spectator-leave",
+                                "revision",
+                                Long.toString(revision))
+                        : Map.of("playerId", id.toString(), "intent", "voluntary");
+        events.emit(MatchEventType.PLAYER_LEFT, intent);
     }
 
     CompletionStage<Boolean> removeParticipants(Set<UUID> playerIds) {
@@ -716,35 +725,42 @@ final class WorkerMatchSession {
         var attrs = command.attributes();
         var id = UUID.fromString(attrs.get("playerId"));
         long revision = Long.parseLong(attrs.get("revision"));
-        double points = Double.parseDouble(attrs.getOrDefault("points", "0"));
+        boolean adding =
+                command.type()
+                        == ink.ziip.championshipscore.protocol.MatchCommandType.ADD_SPECTATOR;
+        var desired =
+                adding
+                        ? new PlayerSnapshot(
+                                id,
+                                attrs.get("username"),
+                                ParticipantRole.SPECTATOR,
+                                null,
+                                false,
+                                Double.parseDouble(attrs.get("points")))
+                        : null;
+        var connection = adding ? onlinePlayer(id) : null;
+        PlayerSnapshot previous;
         synchronized (this) {
-            if (!participants.acceptSpectatorRevision(id, revision))
+            if (released || lifecycle.state().terminal())
                 return CompletableFuture.completedFuture(true);
-        }
-        if (command.type() == ink.ziip.championshipscore.protocol.MatchCommandType.ADD_SPECTATOR)
-            return addSpectator(
-                    id, attrs.getOrDefault("username", "Spectator"), points, command.messageId());
-        return removeSpectator(id, command.messageId());
-    }
-
-    private CompletionStage<Boolean> addSpectator(
-            UUID playerId, String username, double points, UUID commandId) {
-        var connection = onlinePlayer(playerId);
-        synchronized (this) {
-            if (lifecycle.state().terminal()) return CompletableFuture.completedFuture(false);
-            var previous = participant(playerId);
-            if (released || !participants.addSpectator(playerId, username, points))
-                return CompletableFuture.completedFuture(false);
-            var next = participant(playerId);
+            previous = participants.get(id);
+            if (!participants.changeSpectator(id, revision, desired))
+                return CompletableFuture.completedFuture(true);
+            var next = participants.get(id);
             if (connection != null && next != previous)
                 spectators.rebind(connection, previous, next);
         }
-        returnRouter.cancel(playerId);
+        if (adding) returnRouter.cancel(id);
+        else if (previous != null) retirePlayer(previous);
         updateSidebar();
         reconcileVisibility();
         return events.emit(
-                        MatchEventType.SPECTATOR_ADDED,
-                        spectatorCommandAttributes(playerId, commandId))
+                        adding ? MatchEventType.SPECTATOR_ADDED : MatchEventType.SPECTATOR_REMOVED,
+                        Map.of(
+                                "playerId",
+                                id.toString(),
+                                "commandId",
+                                command.messageId().toString()))
                 .thenApply(ignored -> true);
     }
 
@@ -803,23 +819,6 @@ final class WorkerMatchSession {
         travel.forget(id);
         releaseVisibilityForTarget(id);
         departure.removed(role);
-    }
-
-    private CompletionStage<Boolean> removeSpectator(UUID playerId, UUID commandId) {
-        if (released) return CompletableFuture.completedFuture(true);
-        var removed = removeRoles(Set.of(playerId), ParticipantRole.SPECTATOR);
-        if (!removed.isEmpty()) {
-            removed.forEach(this::retirePlayer);
-            updateSidebar();
-        }
-        return events.emit(
-                        MatchEventType.SPECTATOR_REMOVED,
-                        spectatorCommandAttributes(playerId, commandId))
-                .thenApply(ignored -> true);
-    }
-
-    private static Map<String, String> spectatorCommandAttributes(UUID playerId, UUID commandId) {
-        return Map.of("playerId", playerId.toString(), "commandId", commandId.toString());
     }
 
     private CompletionStage<Boolean> failPreparation(String reason) {
