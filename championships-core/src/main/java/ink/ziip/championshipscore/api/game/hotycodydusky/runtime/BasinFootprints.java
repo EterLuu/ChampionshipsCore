@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.api.game.hotycodydusky.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.presentation.display.DisplayAudience;
 
 import net.kyori.adventure.text.Component;
 
@@ -85,7 +86,8 @@ final class BasinFootprints {
     private void reveal(Mark mark) {
         for (Player viewer : mark.at().getNearbyPlayers(RANGE)) {
             if (viewer.getLocation().distanceSquared(mark.at()) <= RANGE * RANGE
-                    && !viewer.canSee(mark.display())) viewer.showEntity(plugin, mark.display());
+                    && !viewer.canSee(mark.display()))
+                DisplayAudience.show(plugin, viewer, mark.display());
         }
     }
 

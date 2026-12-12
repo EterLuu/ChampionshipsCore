@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.game.iamnotarobot.runtime;
 
 import ink.ziip.championshipscore.api.game.iamnotarobot.geometry.SliderHall;
 import ink.ziip.championshipscore.api.game.iamnotarobot.model.*;
+import ink.ziip.championshipscore.presentation.display.DisplayAudience;
 
 import org.bukkit.*;
 import org.bukkit.block.BlockFace;
@@ -198,7 +199,7 @@ final class SliderScreen {
                     d.setTransformation(scale(w, h, .008));
                     d.setTeleportDuration(2);
                     // CraftWorld invokes this initializer BEFORE it adds the entity to the tracker.
-                    if (hiddenFrom != null) hiddenFrom.hideEntity(plugin, d);
+                    if (hiddenFrom != null) DisplayAudience.hide(plugin, hiddenFrom, d);
                 });
     }
 

@@ -7,6 +7,8 @@ import ink.ziip.championshipscore.api.game.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.api.game.acerace.config.AceRaceCourseLoader;
 import ink.ziip.championshipscore.api.game.acerace.editor.AceRaceEditorPreview;
 import ink.ziip.championshipscore.api.game.acerace.geometry.AceRaceSpeedStations;
+import ink.ziip.championshipscore.api.game.acerace.geometry.RacerProximity;
+import ink.ziip.championshipscore.api.game.acerace.geometry.RacerProximity.Pair;
 import ink.ziip.championshipscore.api.game.acerace.mechanics.AceRaceEquipment;
 import ink.ziip.championshipscore.api.game.acerace.mechanics.AceRaceLaunchPads;
 import ink.ziip.championshipscore.api.game.acerace.model.AceRaceCourse;
@@ -25,6 +27,7 @@ import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamService;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.presentation.display.DisplayAudience;
 import ink.ziip.championshipscore.presentation.display.WorldTextStyles.Profile;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.shared.presentation.DurationText;
@@ -89,7 +92,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     private static final int DOLPHINS_GRACE_DEPTH_STRIDER_LEVEL = 1;
     private static final double RIPTIDE_EXTRA_MULTIPLIER = 0.01D;
     private static final long RACER_VISIBILITY_HIDDEN_AFTER_START_TICKS = 60L * 20L;
-    private static final double RACER_VISIBILITY_DISTANCE_SQUARED = 8D * 8D;
     private static final long RACER_VISIBILITY_UPDATE_TICKS = 1L;
     private static final String COLLISION_TEAM_PREFIX = "cc_ar_";
     private static final String TIMER_BOSS_BAR_PREFIX = "acerace-game-timer:";
@@ -114,7 +116,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     private final Set<UUID> startLineArmed = new HashSet<>();
 
     private final Map<UUID, TrackFeatureContact> featureContacts = new HashMap<>();
-    private final Set<RacerPair> visibleRacerPairs = new HashSet<>();
+    private Set<Pair> visibleRacerPairs = new HashSet<>();
     private final String visibilityOwner = "game:acerace:" + UUID.randomUUID();
     private final Set<RacerView> riptideHiddenViews = new HashSet<>();
     private final Map<UUID, Integer> riptideViewerGraceTicks = new HashMap<>();
@@ -1209,43 +1211,41 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
             nameDisplay.teleport(racerNameDisplayLocation(racer));
         }
 
-        Set<UUID> activeRacers = new HashSet<>();
-        Map<UUID, Location> racerLocations = new HashMap<>();
-        for (Player racer : racers) activeRacers.add(racer.getUniqueId());
-        for (Player racer : racers) racerLocations.put(racer.getUniqueId(), racer.getLocation());
-        visibleRacerPairs.removeIf(pair -> !pair.bothIn(activeRacers));
-        riptideHiddenViews.removeIf(view -> !view.bothIn(activeRacers));
-        updateRiptideViewerState(racers, activeRacers);
-
-        for (int firstIndex = 0; firstIndex < racers.size(); firstIndex++) {
-            Player first = racers.get(firstIndex);
-            for (int secondIndex = firstIndex + 1; secondIndex < racers.size(); secondIndex++) {
-                Player second = racers.get(secondIndex);
-                RacerPair pair = RacerPair.of(first.getUniqueId(), second.getUniqueId());
-                Location firstLocation = racerLocations.get(first.getUniqueId());
-                Location secondLocation = racerLocations.get(second.getUniqueId());
-                boolean nearby =
-                        firstLocation.getWorld().equals(secondLocation.getWorld())
-                                && firstLocation.distanceSquared(secondLocation)
-                                        <= RACER_VISIBILITY_DISTANCE_SQUARED;
-                boolean visible = visibleRacerPairs.contains(pair);
-                if (nearby) {
-                    if (!visible) {
-                        showRacerNameDisplay(second, first);
-                        showRacerNameDisplay(first, second);
-                        visibleRacerPairs.add(pair);
-                    }
-                    updateDirectionalRacerView(second, first, !visible);
-                    updateDirectionalRacerView(first, second, !visible);
-                } else if (visible) {
-                    clearDirectionalRacerView(second, first);
-                    clearDirectionalRacerView(first, second);
-                    hideRacerNameDisplay(second, first);
-                    hideRacerNameDisplay(first, second);
-                    visibleRacerPairs.remove(pair);
-                }
-            }
+        Map<UUID, Player> active = new HashMap<>();
+        List<RacerProximity.Position> positions = new ArrayList<>(racers.size());
+        for (Player racer : racers) {
+            UUID id = racer.getUniqueId();
+            Location at = racer.getLocation();
+            active.put(id, racer);
+            positions.add(
+                    new RacerProximity.Position(
+                            id, at.getWorld().getUID(), at.getX(), at.getY(), at.getZ()));
         }
+        riptideHiddenViews.removeIf(view -> !view.bothIn(active.keySet()));
+        updateRiptideViewerState(racers, active.keySet());
+        var nearby = RacerProximity.nearby(positions);
+        for (Pair pair : visibleRacerPairs) {
+            if (nearby.contains(pair)) continue;
+            Player first = active.get(pair.first());
+            Player second = active.get(pair.second());
+            if (first == null || second == null) continue;
+            clearDirectionalRacerView(second, first);
+            clearDirectionalRacerView(first, second);
+            hideRacerNameDisplay(second, first);
+            hideRacerNameDisplay(first, second);
+        }
+        for (Pair pair : nearby) {
+            Player first = active.get(pair.first());
+            Player second = active.get(pair.second());
+            boolean entered = !visibleRacerPairs.contains(pair);
+            if (entered) {
+                showRacerNameDisplay(second, first);
+                showRacerNameDisplay(first, second);
+            }
+            updateDirectionalRacerView(second, first, entered);
+            updateDirectionalRacerView(first, second, entered);
+        }
+        visibleRacerPairs = nearby;
     }
 
     private void hideRacer(@NotNull Player player) {
@@ -1465,12 +1465,12 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     }
 
     private void showRacerNameDisplay(@NotNull Player target, @NotNull Player viewer) {
-        viewer.showEntity(plugin, ensureRacerNameDisplay(target));
+        DisplayAudience.show(plugin, viewer, ensureRacerNameDisplay(target));
     }
 
     private void hideRacerNameDisplay(@NotNull Player target, @NotNull Player viewer) {
         TextDisplay display = racerNameDisplays.get(target.getUniqueId());
-        if (display != null) viewer.hideEntity(plugin, display);
+        if (display != null) DisplayAudience.hide(plugin, viewer, display);
     }
 
     private void removeRacerNameDisplay(@NotNull UUID uuid) {
@@ -1548,22 +1548,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         stopRacerVisibilityUpdates();
         restoreAllRacerVisibility();
         super.dispose();
-    }
-
-    private record RacerPair(@NotNull UUID first, @NotNull UUID second) {
-        private static @NotNull RacerPair of(@NotNull UUID first, @NotNull UUID second) {
-            return first.compareTo(second) <= 0
-                    ? new RacerPair(first, second)
-                    : new RacerPair(second, first);
-        }
-
-        private boolean contains(@NotNull UUID uuid) {
-            return first.equals(uuid) || second.equals(uuid);
-        }
-
-        private boolean bothIn(@NotNull Set<UUID> uuids) {
-            return uuids.contains(first) && uuids.contains(second);
-        }
     }
 
     /**
