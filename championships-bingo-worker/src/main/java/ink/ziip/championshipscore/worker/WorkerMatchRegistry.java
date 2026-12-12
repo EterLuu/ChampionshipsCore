@@ -474,62 +474,37 @@ final class WorkerMatchRegistry {
         return Set.copyOf(players);
     }
 
-    void observe(Player player) {
-        WorkerMatchSession session;
-        synchronized (this) {
-            session = active;
-        }
-        if (session != null) session.observe(player);
-    }
-
-    synchronized void requestObserve(Player player) {
-        WorkerMatchSession session = active;
-        if (session == null || !session.isRunningPlayer(player.getUniqueId())) return;
-        var observed = session.objectivesFor(player.getUniqueId());
+    void requestObserve(Player player) {
+        var session = active;
+        if (session == null) return;
+        var progress = session.progress();
+        var check = progress.capture(player);
+        if (check == null) return;
         progressChecks.request(
-                player,
-                observed,
-                () ->
-                        isCurrentRunningSession(session, player.getUniqueId())
-                                && session.objectivesFor(player.getUniqueId()) == observed,
-                () -> session.observe(player, observed));
-    }
-
-    private synchronized boolean isCurrentRunningSession(WorkerMatchSession session, UUID player) {
-        return active == session && session.isRunningPlayer(player);
+                player, check.objectives(), () -> active == session, () -> progress.observe(check));
     }
 
     void observeAdvancement(Player player, org.bukkit.advancement.Advancement advancement) {
-        WorkerMatchSession session;
-        synchronized (this) {
-            session = active;
-        }
-        if (session != null) session.observeAdvancement(player, advancement);
+        var session = active;
+        if (session != null) session.progress().advancement(player, advancement);
     }
 
     void observeEventSignal(Player player, String trigger, String param) {
-        WorkerMatchSession session;
-        synchronized (this) {
-            session = active;
+        var session = active;
+        if (session != null) {
+            var progress = session.progress();
+            progress.signal(progress.capture(player), trigger, param);
         }
-        if (session != null)
-            session.observeEventSignal(player, trigger, param == null ? "" : param);
     }
 
     void recordEventDistinct(Player player, String bucket, String value) {
-        WorkerMatchSession session;
-        synchronized (this) {
-            session = active;
-        }
-        if (session != null) session.recordEventDistinct(player, bucket, value);
+        var session = active;
+        if (session != null) session.progress().distinct(player, bucket, value);
     }
 
     void recordEventCount(Player player, String bucket) {
-        WorkerMatchSession session;
-        synchronized (this) {
-            session = active;
-        }
-        if (session != null) session.recordEventCount(player, bucket);
+        var session = active;
+        if (session != null) session.progress().count(player, bucket);
     }
 
     void recordRidingMovement(
@@ -537,11 +512,8 @@ final class WorkerMatchRegistry {
             org.bukkit.Statistic statistic,
             double centimeters,
             BingoRidingTravel.Source source) {
-        WorkerMatchSession session;
-        synchronized (this) {
-            session = active;
-        }
-        if (session != null) session.recordRidingMovement(player, statistic, centimeters, source);
+        var session = active;
+        if (session != null) session.progress().riding(player, statistic, centimeters, source);
     }
 
     Location respawnLocation(org.bukkit.event.player.PlayerRespawnEvent event) {
@@ -643,14 +615,6 @@ final class WorkerMatchRegistry {
         return Set.copyOf(keys);
     }
 
-    synchronized boolean canPickupCard(UUID playerId, int teamId) {
-        return active != null && active.canPickupCard(playerId, teamId);
-    }
-
-    synchronized boolean canPickupSpectatorCard(UUID playerId) {
-        return active != null && active.canPickupSpectatorCard(playerId);
-    }
-
     boolean isSpectator(UUID playerId) {
         var transfer = handoff;
         var session = active;
@@ -663,10 +627,6 @@ final class WorkerMatchRegistry {
     private boolean isNativeSpectator(UUID playerId) {
         Player online = plugin.getServer().getPlayer(playerId);
         return online != null && online.getGameMode() == org.bukkit.GameMode.SPECTATOR;
-    }
-
-    synchronized boolean canUseBingoUi(UUID playerId) {
-        return active != null && active.canUseBingoUi(playerId);
     }
 
     boolean handleSpectatorControl(Player player, ItemStack item, boolean rightClick) {
@@ -694,38 +654,6 @@ final class WorkerMatchRegistry {
     boolean isFinalCountdownPlayer(UUID playerId) {
         var session = active;
         return session != null && session.isFinalCountdownPlayer(playerId);
-    }
-
-    void openCard(Player player, Integer selectedTeamId) {
-        WorkerMatchSession session;
-        synchronized (this) {
-            session = active;
-        }
-        if (session != null) session.openCard(player, selectedTeamId);
-    }
-
-    Integer boundCardTeam(org.bukkit.inventory.ItemStack item) {
-        WorkerMatchSession session;
-        synchronized (this) {
-            session = active;
-        }
-        return session == null ? null : session.boundCardTeam(item);
-    }
-
-    void openTeammates(Player player) {
-        WorkerMatchSession session;
-        synchronized (this) {
-            session = active;
-        }
-        if (session != null) session.openTeammates(player);
-    }
-
-    void openSpectatorTargets(Player player) {
-        WorkerMatchSession session;
-        synchronized (this) {
-            session = active;
-        }
-        if (session != null) session.openSpectatorTargets(player);
     }
 
     void cancelTeammateTeleports(UUID player) {

@@ -44,14 +44,36 @@ final class WorkerCards {
         this.maps = maps;
     }
 
-    boolean isSpectatorCard(ItemStack item) {
-        if (item == null || item.getType() != Material.FILLED_MAP || item.getItemMeta() == null)
-            return false;
-        String value =
-                item.getItemMeta()
-                        .getPersistentDataContainer()
-                        .get(cardKey, PersistentDataType.STRING);
-        return (manifest.matchId() + ":spectator").equals(value);
+    void open(Player player, PlayerSnapshot snapshot, int selectedTeamId, WorkerBoard board) {
+        boolean aggregate =
+                snapshot.role() == ParticipantRole.SPECTATOR
+                        && SPECTATOR_CARD_TEAM == selectedTeamId;
+        int viewedTeam =
+                snapshot.role() == ParticipantRole.PLAYER ? snapshot.teamId() : selectedTeamId;
+        if (!aggregate && !teams.containsKey(viewedTeam)) return;
+        var view =
+                board.view(
+                        aggregate ? null : viewedTeam,
+                        snapshot.role() == ParticipantRole.PLAYER ? snapshot.uuid() : null);
+        WorkerMenuService.openCard(
+                player,
+                manifest,
+                view.tasks(),
+                view.own(),
+                view.claims(),
+                view.hidden(),
+                view.locked(),
+                view.order(),
+                aggregate,
+                aggregate ? message("card.spectator_map_name") : cardTitle(viewedTeam),
+                view.details(),
+                aggregate ? null : viewedTeam);
+    }
+
+    static boolean canPickUp(PlayerSnapshot member, int teamId) {
+        return member.role() == ParticipantRole.SPECTATOR
+                ? teamId == SPECTATOR_CARD_TEAM
+                : Integer.valueOf(teamId).equals(member.teamId());
     }
 
     Integer boundCardTeam(ItemStack item) {
