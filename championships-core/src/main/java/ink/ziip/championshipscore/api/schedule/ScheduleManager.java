@@ -308,8 +308,7 @@ public class ScheduleManager extends BaseManager {
     public boolean stopFormalEvent(@NotNull GameTypeEnum gameTypeEnum) {
         if (FinaleGameRegistry.isRegistered(gameTypeEnum)) return stopFinale(gameTypeEnum);
         if (!supportsFormalEvent(gameTypeEnum) || !isFormalEventRunning(gameTypeEnum)) return false;
-        endGameSchedule(gameTypeEnum);
-        plugin.getGameManager().forceEndEventAreas(gameTypeEnum);
+        stopScheduleAndArenas(gameTypeEnum);
         return true;
     }
 
@@ -362,10 +361,23 @@ public class ScheduleManager extends BaseManager {
 
     public synchronized boolean stopFinale(@NotNull GameTypeEnum gameType) {
         if (!isFinaleRunning(gameType)) return false;
-        endGameSchedule(gameType);
-        if (plugin.getGameManager().hasActiveEventAreas(gameType))
-            plugin.getGameManager().forceEndEventAreas(gameType);
+        stopScheduleAndArenas(gameType);
         return true;
+    }
+
+    private void stopScheduleAndArenas(GameTypeEnum game) {
+        var arenas = plugin.getGameManager().formalArenas(game);
+        endGameSchedule(game);
+        arenas.stop()
+                .whenComplete(
+                        (ignored, failure) -> {
+                            if (failure != null)
+                                plugin.getLogger()
+                                        .log(
+                                                Level.SEVERE,
+                                                "Formal stop failed for " + game.name(),
+                                                failure);
+                        });
     }
 
     private boolean isAnyFinaleRunning() {
@@ -492,8 +504,9 @@ public class ScheduleManager extends BaseManager {
         return request.execute(
                         rank::latestGame,
                         game -> {
+                            var arenas = plugin.getGameManager().formalArenas(game);
                             endGameSchedule(game);
-                            return plugin.getGameManager().abortEventAreas(game);
+                            return arenas.abort();
                         },
                         rank::undoGame)
                 .whenComplete(

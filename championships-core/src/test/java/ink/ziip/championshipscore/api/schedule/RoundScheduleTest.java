@@ -230,7 +230,7 @@ class RoundScheduleTest {
                     .getLast()
                     .completeExceptionally(new IllegalStateException("worker refused"));
             assertFalse(schedule.isEnabled());
-            assertEquals(0, game.forcedStops);
+            assertEquals(2, game.starts.size());
         } finally {
             sf.set(null, previous);
         }
@@ -238,7 +238,6 @@ class RoundScheduleTest {
 
     private static final class AsyncGame extends GameManager {
         List<CompletableFuture<Boolean>> starts;
-        int forcedStops;
 
         private AsyncGame() {
             super(null);
@@ -258,11 +257,6 @@ class RoundScheduleTest {
 
         @Override
         public void releaseRoundTransitionHolds(GameTypeEnum g) {}
-
-        @Override
-        public void forceEndAreas(GameTypeEnum g) {
-            forcedStops++;
-        }
     }
 
     private static final class Owner extends ScheduleManager {

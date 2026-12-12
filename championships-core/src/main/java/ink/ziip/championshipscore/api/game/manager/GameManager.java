@@ -8,7 +8,7 @@ import ink.ziip.championshipscore.api.game.bingo.execution.BingoExecutionRouter;
 import ink.ziip.championshipscore.api.game.bingo.execution.LocalBingoExecutionGateway;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.api.game.model.GameRunMode;
+import ink.ziip.championshipscore.api.game.instance.GameRun;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagArea;
@@ -372,96 +372,23 @@ public class GameManager extends BaseManager {
         gameManagerHandler.unRegister();
     }
 
-    /**
-     * Force-ends every currently-running area of the given game (any area not in WAITING). Used by
-     * the schedule "delete current game" flow to scrap a broken/in-progress game before clearing
-     * its records. Calls {@link BaseGameInstance#endGameFinally()}, which removes players and
-     * resets the instance.
-     */
-    public void forceEndAreas(@NotNull GameTypeEnum gameTypeEnum) {
-        if (gameTypeEnum == GameTypeEnum.Bingo) {
-            bingoExecutionRouter.forceEnd("formal-event-force-end");
-            return;
-        }
-        forceEndLocalAreas(gameTypeEnum);
-    }
-
-    /**
-     * Emergency-stops only formal EVENT ownership, leaving concurrent DAILY/GAME copies untouched.
-     */
-    public void forceEndEventAreas(@NotNull GameTypeEnum gameTypeEnum) {
-        if (gameTypeEnum == GameTypeEnum.Bingo) {
-            for (var remote : remoteBingo.snapshot()) {
-                if (!remote.isFormalEventRun()) continue;
-                if (remote.isPostGamePending()) remote.completePostGame(false);
-                else
-                    plugin.getRemoteBingoManager()
-                            .stopMatch(
-                                    remote.matchId(),
-                                    "formal-event-force-end",
-                                    remote.currentRun().hasStarted());
-            }
-        }
-        BaseGameInstanceManager<?> manager = areaManagers.get(gameTypeEnum);
-        if (manager == null) return;
-        for (BaseGameInstance instance : manager.getRuntimeInstances()) {
-            if (instance.getRunMode() == GameRunMode.EVENT
-                    && instance.getGameStageEnum() != GameStageEnum.WAITING) {
-                if (instance.currentRun().hasStarted() || instance.isPostGamePending())
-                    instance.endGameFinally();
-                else instance.abortAndReset();
-            }
-        }
-    }
-
-    /** Rolls back a failed formal start/transition without scoring any parallel instance. */
-    public CompletionStage<Void> abortEventAreas(@NotNull GameTypeEnum game) {
-        List<BaseGameInstance> areas = new ArrayList<>();
+    /** Freeze formal ownership before releasing schedules, callbacks or players. */
+    public FormalArenas formalArenas(GameTypeEnum game) {
+        var runs = new ArrayList<GameRun>();
         var manager = areaManagers.get(game);
-        if (manager != null) areas.addAll(manager.getRuntimeInstances());
-        if (game == GameTypeEnum.Bingo) areas.addAll(remoteBingo.snapshot());
-        return abortEventAreas(game, areas);
+        if (manager != null)
+            for (var area : manager.getRuntimeInstances()) runs.add(area.currentRun());
+        if (game == GameTypeEnum.Bingo)
+            for (var remote : remoteBingo.snapshot()) runs.add(remote.currentRun());
+        return new FormalArenas(plugin, game, runs);
     }
 
-    public CompletionStage<Void> abortEventAreas(
-            GameTypeEnum game, Collection<BaseGameInstance> areas) {
-        List<CompletableFuture<Boolean>> releases = new ArrayList<>();
-        for (var instance : areas) {
-            if (!instance.isFormalEventRun()
-                    || instance.getGameTypeEnum() != game
-                    || instance.isDisposed()
-                    || instance.getGameStageEnum() == GameStageEnum.WAITING) continue;
-            try {
-                if (instance instanceof RemoteBingoInstance remote) {
-                    if (remote.isPostGamePending()) remote.completePostGame(false);
-                    else
-                        releases.add(
-                                plugin.getRemoteBingoManager()
-                                        .stopMatch(remote.matchId(), "event-aborted", false)
-                                        .toCompletableFuture());
-                } else releases.add(instance.abortAndReset());
-            } catch (RuntimeException failure) {
-                releases.add(CompletableFuture.failedFuture(failure));
-            }
-        }
-        return CompletableFuture.allOf(releases.toArray(CompletableFuture[]::new))
-                .thenRun(
-                        () -> {
-                            if (releases.stream()
-                                    .anyMatch(result -> !Boolean.TRUE.equals(result.join())))
-                                throw new IllegalStateException(
-                                        "Not all formal arenas were released for " + game);
-                        });
+    public CompletionStage<Void> abortEventRuns(GameTypeEnum game, Collection<GameRun> admitted) {
+        return new FormalArenas(plugin, game, admitted).abort();
     }
 
     public boolean hasActiveEventAreas(@NotNull GameTypeEnum gameTypeEnum) {
-        BaseGameInstanceManager<?> manager = areaManagers.get(gameTypeEnum);
-        if (manager == null) return false;
-        return manager.getRuntimeInstances().stream()
-                .anyMatch(
-                        instance ->
-                                instance.isFormalEventRun()
-                                        && instance.getGameStageEnum() != GameStageEnum.WAITING);
+        return !formalArenas(gameTypeEnum).isEmpty();
     }
 
     private void forceEndLocalAreas(@NotNull GameTypeEnum gameTypeEnum) {
