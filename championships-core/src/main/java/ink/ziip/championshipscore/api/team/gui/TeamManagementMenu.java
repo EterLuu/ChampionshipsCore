@@ -632,7 +632,7 @@ public final class TeamManagementMenu implements Listener {
                                 text -> {
                                     if (purpose == InputPurpose.CREATE_TEAM)
                                         openColorPicker(player, text);
-                                    else addMember(player, teamName, text, null, false, 0);
+                                    else addMember(player, team, text, null, Screen.TEAM, 0);
                                 },
                                 error -> CoreMessages.sendAdminError(player, error),
                                 () -> {
@@ -779,7 +779,7 @@ public final class TeamManagementMenu implements Listener {
                 openAddPlayer(player, holder.teamName, holder.page);
                 return;
             }
-            addMember(player, holder.teamName, member, uuid, true, holder.page);
+            addMember(player, holder.team, member, uuid, holder.screen, holder.page);
             return;
         }
         if (slot == holder.layout.control("back")) openTeam(player, holder.teamName, 0);
@@ -795,7 +795,7 @@ public final class TeamManagementMenu implements Listener {
         if (member != null) {
             UUID uuid = holder.playerTargets.get(slot);
             if (uuid == null) return;
-            addKnownMember(player, holder.teamName, member, uuid, holder.page);
+            addMember(player, holder.team, member, uuid, holder.screen, holder.page);
             return;
         }
         if (slot == holder.layout.control("manual-input"))
@@ -1072,14 +1072,15 @@ public final class TeamManagementMenu implements Listener {
 
     private void addMember(
             @NotNull Player admin,
-            @NotNull String teamName,
+            @NotNull ChampionshipTeam team,
             @NotNull String memberName,
             @Nullable UUID selectedUuid,
-            boolean keepSelectorOpen,
-            int selectorPage) {
+            Screen source,
+            int page) {
         if (!admitted(admin)) return;
-        ChampionshipTeam team = plugin.getTeamManager().getTeam(teamName);
-        if (team == null) {
+        var teams = plugin.getTeamManager();
+        String teamName = team.getName();
+        if (teams.getTeam(teamName) != team) {
             CoreMessages.sendAdminError(
                     admin,
                     TeamMessages.TEAM_GUI_THE_TEAM_NO_LONGER_EXISTS.replace("%team%", teamName));
@@ -1092,88 +1093,38 @@ public final class TeamManagementMenu implements Listener {
                     TeamMessages
                             .TEAM_GUI_THE_NUMBER_OF_PEOPLE_IN_THE_TEAM_HAS_REACHED_THE_UPPER_LIMIT
                             .replace("%limit%", String.valueOf(CCConfig.TEAM_MAX_MEMBERS)));
-        } else {
-            var operation =
-                    selectedUuid == null
-                            ? plugin.getTeamManager().addTeamMember(memberName, team)
-                            : plugin.getTeamManager().addTeamMember(selectedUuid, memberName, team);
-            operation.whenComplete(
-                    guarded(
-                            admin,
-                            () -> plugin.getTeamManager().getTeam(teamName) == team,
-                            TeamManager.MemberAddResult.DATABASE_ERROR,
-                            result -> {
-                                boolean added = result == TeamManager.MemberAddResult.ADDED;
-                                if (added) {
-                                    CoreMessages.sendAdminSuccess(
-                                            admin,
-                                            TeamMessages.TEAM_GUI_PLAYER_JOINED
-                                                    .replace("%player%", memberName)
-                                                    .replace("%color%", team.getColorCode())
-                                                    .replace("%team%", team.getName()));
-                                    success(admin);
-                                } else {
-                                    CoreMessages.sendAdminError(
-                                            admin, memberAddFailureText(result));
-                                }
-                                if (keepSelectorOpen
-                                        && team.getMembers().size() < CCConfig.TEAM_MAX_MEMBERS)
-                                    openAddPlayer(admin, teamName, added ? selectorPage : 0);
-                                else openTeam(admin, teamName, 0);
-                            }));
-            return;
-        }
-        openTeam(admin, teamName, 0);
-    }
-
-    private void addKnownMember(
-            @NotNull Player admin,
-            @NotNull String teamName,
-            @NotNull String memberName,
-            @NotNull UUID selectedUuid,
-            int selectorPage) {
-        if (!admitted(admin)) return;
-        ChampionshipTeam team = plugin.getTeamManager().getTeam(teamName);
-        if (team == null) {
-            openOverview(admin, 0);
-            return;
-        }
-        if (team.getMembers().size() >= CCConfig.TEAM_MAX_MEMBERS) {
-            CoreMessages.sendAdminError(
-                    admin,
-                    TeamMessages
-                            .TEAM_GUI_THE_NUMBER_OF_PEOPLE_IN_THE_TEAM_HAS_REACHED_THE_UPPER_LIMIT
-                            .replace("%limit%", String.valueOf(CCConfig.TEAM_MAX_MEMBERS)));
             openTeam(admin, teamName, 0);
-        } else {
-            plugin.getTeamManager()
-                    .addTeamMember(selectedUuid, memberName, team)
-                    .whenComplete(
-                            guarded(
-                                    admin,
-                                    () -> plugin.getTeamManager().getTeam(teamName) == team,
-                                    TeamManager.MemberAddResult.DATABASE_ERROR,
-                                    result -> {
-                                        boolean added = result == TeamManager.MemberAddResult.ADDED;
-                                        if (added) {
-                                            CoreMessages.sendAdminSuccess(
-                                                    admin,
-                                                    TeamMessages.TEAM_GUI_OFFLINE_PLAYER_JOINED
-                                                            .replace("%player%", memberName)
-                                                            .replace("%color%", team.getColorCode())
-                                                            .replace("%team%", team.getName()));
-                                            success(admin);
-                                            if (team.getMembers().size()
-                                                    < CCConfig.TEAM_MAX_MEMBERS)
-                                                openKnownPlayers(admin, teamName, selectorPage);
-                                            else openTeam(admin, teamName, 0);
-                                        } else {
-                                            CoreMessages.sendAdminError(
-                                                    admin, memberAddFailureText(result));
-                                            openKnownPlayers(admin, teamName, selectorPage);
-                                        }
-                                    }));
+            return;
         }
+        var operation =
+                selectedUuid == null
+                        ? teams.addTeamMember(memberName, team)
+                        : teams.addTeamMember(selectedUuid, memberName, team);
+        operation.whenComplete(
+                guarded(
+                        admin,
+                        () -> teams.getTeam(teamName) == team,
+                        TeamManager.MemberAddResult.DATABASE_ERROR,
+                        result -> {
+                            boolean added = result == TeamManager.MemberAddResult.ADDED;
+                            if (added) {
+                                String message =
+                                        source == Screen.KNOWN_PLAYER
+                                                ? TeamMessages.TEAM_GUI_OFFLINE_PLAYER_JOINED
+                                                : TeamMessages.TEAM_GUI_PLAYER_JOINED;
+                                CoreMessages.sendAdminSuccess(
+                                        admin,
+                                        message.replace("%player%", memberName)
+                                                .replace("%color%", team.getColorCode())
+                                                .replace("%team%", teamName));
+                                success(admin);
+                            } else CoreMessages.sendAdminError(admin, memberAddFailureText(result));
+                            if (team.getMembers().size() >= CCConfig.TEAM_MAX_MEMBERS
+                                    || source == Screen.TEAM) openTeam(admin, teamName, 0);
+                            else if (source == Screen.KNOWN_PLAYER)
+                                openKnownPlayers(admin, teamName, page);
+                            else openAddPlayer(admin, teamName, added ? page : 0);
+                        }));
     }
 
     private static String memberAddFailureText(@NotNull TeamManager.MemberAddResult result) {

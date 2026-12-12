@@ -110,6 +110,24 @@ class PlayerIdentityConcurrencyTest {
     }
 
     @Test
+    void transferPreservesTheSubstituteRoleInTheSameRow() throws Exception {
+        var id = identity();
+        String name = name(id);
+        registerSubstitute(id, name);
+        var teams =
+                new ink.ziip.championshipscore.database.team.TeamDaoImpl(
+                        pool::getConnection, Logger.getAnonymousLogger());
+        var before = teams.getTeamMembers(name).iterator().next();
+        assertFalse(teams.moveTeamMember(18, 19, id, name));
+        assertSubstitute(id, name);
+        assertTrue(teams.moveTeamMember(17, 19, id, name));
+        var member = teams.getTeamMembers(name).iterator().next();
+        assertEquals(before.getId(), member.getId());
+        assertEquals(19, member.getTeamId());
+        assertTrue(member.isSubstitute());
+    }
+
+    @Test
     void rejectedRenameCannotRemoveTheTargetOrOriginIdentity() throws Exception {
         var id = identity();
         var other = identity();

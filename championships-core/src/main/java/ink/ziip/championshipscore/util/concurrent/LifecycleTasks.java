@@ -128,7 +128,7 @@ public final class LifecycleTasks implements AutoCloseable {
                     });
         }
 
-        private <T> CompletableFuture<T> dispatchValue(
+        public <T> CompletableFuture<T> dispatchValue(
                 Executor target, java.util.function.Supplier<T> action) {
             CompletableFuture<T> completion = future();
             if (completion.isDone()) return completion;

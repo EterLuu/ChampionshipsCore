@@ -125,17 +125,18 @@ public class ChampionshipTeam {
         return getTeamMemberEntries().stream().map(TeamMemberEntry::getUsername).toList();
     }
 
-    /** Returns the authoritative persisted identity for every member, including offline players. */
+    public @org.jetbrains.annotations.Nullable TeamMemberEntry getMemberEntry(UUID id) {
+        return members.contains(id)
+                ? new TeamMemberEntry(
+                        0, id, memberNames.getOrDefault(id, "unknown"), this.id, isSubstitute(id))
+                : null;
+    }
+
+    /** Returns every member, including offline players. */
     public List<TeamMemberEntry> getTeamMemberEntries() {
         return members.stream()
-                .map(
-                        uuid ->
-                                new TeamMemberEntry(
-                                        0,
-                                        uuid,
-                                        memberNames.getOrDefault(uuid, "unknown"),
-                                        id,
-                                        isSubstitute(uuid)))
+                .map(this::getMemberEntry)
+                .filter(Objects::nonNull)
                 .sorted(
                         Comparator.comparing(
                                 TeamMemberEntry::getUsername, String.CASE_INSENSITIVE_ORDER))

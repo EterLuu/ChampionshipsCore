@@ -38,6 +38,7 @@ class TeamManagerMemberIdentityTest {
         CompletableFuture<UUID> result;
         UUID expected;
         int calls;
+        RuntimeException rejected;
 
         Players() {
             super(null);
@@ -46,6 +47,7 @@ class TeamManagerMemberIdentityTest {
         @Override
         public CompletionStage<UUID> resolvePlayerUUID(String name, UUID selected) {
             calls++;
+            if (rejected != null) throw rejected;
             expected = selected;
             return result;
         }
@@ -82,6 +84,15 @@ class TeamManagerMemberIdentityTest {
                     java.util.logging.Logger.getAnonymousLogger());
         }
 
+        final CountDownLatch deleting = new CountDownLatch(1);
+        final CompletableFuture<Boolean> deleted = new CompletableFuture<>();
+
+        @Override
+        public boolean deleteTeamCascade(int id) {
+            deleting.countDown();
+            return deleted.orTimeout(4, TimeUnit.SECONDS).join();
+        }
+
         UUID written;
         int teamId;
         int writes;
@@ -110,7 +121,7 @@ class TeamManagerMemberIdentityTest {
         }
 
         @Override
-        public boolean moveTeamMember(int team, UUID uuid, String name) {
+        public boolean moveTeamMember(int source, int team, UUID uuid, String name) {
             return write(team, uuid);
         }
     }
@@ -160,9 +171,10 @@ class TeamManagerMemberIdentityTest {
             set(manager, "plugin", core);
             set(manager, "cachedTeams", teams);
             set(manager, "transientTeamByPlayer", new ConcurrentHashMap<>());
+            set(manager, "pendingTeamNames", ConcurrentHashMap.newKeySet());
+            set(manager, "pendingTeamColors", ConcurrentHashMap.newKeySet());
             set(manager, "pendingMemberNames", ConcurrentHashMap.newKeySet());
-            set(manager, "pendingMemberTeamIds", ConcurrentHashMap.newKeySet());
-            set(manager, "pendingTeamDeletions", ConcurrentHashMap.newKeySet());
+            set(manager, "pendingTeamIds", ConcurrentHashMap.newKeySet());
             set(manager, "teamTasks", tasks);
             set(manager, "scheduler", scheduler);
             set(manager, "teamDaoImpl", dao);
@@ -209,6 +221,50 @@ class TeamManagerMemberIdentityTest {
 
     private static <T> T await(CompletionStage<T> result) throws Exception {
         return result.toCompletableFuture().get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void deletionKeepsTheTeamUntilCommitAndFailureDoesNotLoseTheNameOrColor() throws Exception {
+        try (var f = new Fixture()) {
+            UUID id = UUID.randomUUID();
+            var team = f.team(3, "Target", Map.of(id, "Alice"));
+            var attempt = f.manager.deleteTeam("Target");
+            try {
+                assertTrue(f.dao.deleting.await(2, TimeUnit.SECONDS));
+                assertSame(team, f.manager.getTeam("Target"));
+                assertSame(team, f.manager.getFormalTeamByPlayer(id));
+                assertTrue(f.manager.isMutationPending(team));
+                assertEquals(
+                        TeamManager.TeamDeletionResult.ACTIVE,
+                        await(f.manager.deleteTeam("Target")));
+                assertFalse(await(f.manager.addTeam("Target", "blue", "&9")));
+                assertFalse(await(f.manager.addTeam("Another", "red", "&c")));
+                assertFalse(await(f.manager.deleteTeamMember(id, team)));
+            } finally {
+                f.dao.deleted.complete(false);
+            }
+            assertEquals(TeamManager.TeamDeletionResult.FAILED, await(attempt));
+            assertSame(team, f.manager.getTeam("Target"));
+            assertFalse(f.manager.isMutationPending(team));
+        }
+    }
+
+    @Test
+    void aRejectedIdentityTaskReleasesTheNameAndTeamForTheNextAttempt() throws Exception {
+        try (var f = new Fixture()) {
+            var team = f.team(1, "Target", Map.of());
+            var id = UUID.randomUUID();
+            f.players.rejected = new RejectedExecutionException("closing");
+            var result = f.manager.addTeamMember(id, "Somebody", team);
+            assertThrows(ExecutionException.class, () -> await(result));
+            assertFalse(f.manager.isMutationPending(team));
+            assertEquals(0, f.dao.writes);
+            f.players.rejected = null;
+            f.players.result.complete(id);
+            assertEquals(
+                    TeamManager.MemberAddResult.ADDED,
+                    await(f.manager.addTeamMember(id, "Somebody", team)));
+        }
     }
 
     @Test
@@ -416,6 +472,7 @@ class TeamManagerMemberIdentityTest {
         try (var f = new Fixture()) {
             UUID id = UUID.randomUUID();
             var source = f.team(1, "Source", Map.of(id, "OldName"));
+            source.addMember(id, "OldName", true);
             var target = f.team(2, "Target", Map.of());
             f.online(id, "NewName");
             f.dao.succeeds = false;
@@ -433,6 +490,7 @@ class TeamManagerMemberIdentityTest {
             assertTrue(f.entries.get(1).isEmpty());
             assertEquals(Set.of(id), target.getMembers());
             assertEquals(Set.of("NewName"), f.entries.get(2));
+            assertTrue(target.isSubstitute(id));
             assertEquals(id, f.dao.written);
             assertEquals(2, f.dao.teamId);
             assertFalse(f.manager.isMutationPending(source));

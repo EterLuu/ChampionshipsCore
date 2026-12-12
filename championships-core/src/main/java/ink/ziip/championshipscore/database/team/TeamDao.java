@@ -31,7 +31,8 @@ public interface TeamDao {
      * Atomically moves this UUID. A conflicting name belonging to another UUID rejects the move;
      * identity migration is never implicit in a roster operation.
      */
-    boolean moveTeamMember(int teamId, @NotNull UUID uuid, @NotNull String username);
+    boolean moveTeamMember(
+            int sourceTeamId, int teamId, @NotNull UUID uuid, @NotNull String username);
 
     /**
      * Replaces the formal roster in one transaction. {@code resetScores} starts a fresh event score

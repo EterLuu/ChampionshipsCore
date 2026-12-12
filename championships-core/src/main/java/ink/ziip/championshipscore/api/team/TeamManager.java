@@ -31,6 +31,9 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 
 public class TeamManager extends BaseManager {
@@ -71,8 +74,7 @@ public class TeamManager extends BaseManager {
     private final Set<String> pendingTeamNames = ConcurrentHashMap.newKeySet();
     private final Set<String> pendingTeamColors = ConcurrentHashMap.newKeySet();
     private final Set<String> pendingMemberNames = ConcurrentHashMap.newKeySet();
-    private final Set<Integer> pendingMemberTeamIds = ConcurrentHashMap.newKeySet();
-    private final Set<Integer> pendingTeamDeletions = ConcurrentHashMap.newKeySet();
+    private final Set<Integer> pendingTeamIds = ConcurrentHashMap.newKeySet();
     private final LifecycleTasks teamTasks = new LifecycleTasks("cc-team-database", 1024);
     private final TeamDaoImpl teamDaoImpl;
     private final BukkitScheduler scheduler;
@@ -97,96 +99,46 @@ public class TeamManager extends BaseManager {
 
     public CompletionStage<Boolean> addTeam(
             @NotNull String name, @NotNull String colorName, @NotNull String colorCode) {
-        LifecycleTasks.Token token;
-        try {
-            token = teamTasks.token();
-        } catch (RuntimeException failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
-
-        String normalizedName = name.toLowerCase(Locale.ROOT);
-        String normalizedColor = colorName.toLowerCase(Locale.ROOT);
-        synchronized (cachedTeams) {
-            if (replacingRoster
-                    || name.isBlank()
-                    || name.length() > 64
-                    || name.chars().anyMatch(Character::isISOControl))
-                return CompletableFuture.completedFuture(false);
-            if (cachedTeams.values().stream()
-                            .anyMatch(team -> team.getName().equalsIgnoreCase(name))
-                    || !pendingTeamNames.add(normalizedName))
-                return CompletableFuture.completedFuture(false);
-
-            if (Arrays.stream(TeamColors.names()).noneMatch(colorName::equalsIgnoreCase)
-                    || cachedTeams.values().stream()
-                            .anyMatch(team -> team.getColorName().equalsIgnoreCase(colorName))
-                    || !pendingTeamColors.add(normalizedColor)) {
-                pendingTeamNames.remove(normalizedName);
-                return CompletableFuture.completedFuture(false);
-            }
-        }
-        CompletableFuture<Boolean> result = token.future();
-        result.whenComplete(
-                (ignored, failure) -> {
-                    if (failure != null && token.isCurrent()) {
-                        try {
-                            token.publish(
-                                    () -> {
-                                        pendingTeamNames.remove(normalizedName);
-                                        pendingTeamColors.remove(normalizedColor);
-                                    });
-                        } catch (java.util.concurrent.CancellationException stopped) {
-                            /* unload owns cleanup */
-                        }
-                    }
-                });
-        dispatchAsync(
-                token,
-                result,
+        if (name.isBlank()
+                || name.length() > 64
+                || name.chars().anyMatch(Character::isISOControl)
+                || Arrays.stream(TeamColors.names()).noneMatch(colorName::equalsIgnoreCase))
+            return CompletableFuture.completedFuture(false);
+        String key = name.toLowerCase(Locale.ROOT);
+        String color = colorName.toLowerCase(Locale.ROOT);
+        return edit(
+                false,
                 () -> {
-                    int id;
-                    try {
-                        id = teamDaoImpl.addTeam(name, colorName, colorCode);
-                    } catch (RuntimeException failure) {
-                        plugin.getLogger()
-                                .log(Level.SEVERE, "Unable to create team " + name, failure);
-                        id = -1;
-                    }
-                    int createdId = id;
-                    dispatchMain(
-                            token,
-                            result,
-                            () -> {
-                                try {
-                                    if (createdId < 0) {
-                                        result.complete(false);
-                                        return;
-                                    }
-                                    Team scoreboardTeam =
-                                            nativeTeams.replaceTeam(
-                                                    colorName,
-                                                    name,
-                                                    colorName,
-                                                    colorCode,
-                                                    Set.of(),
-                                                    Team.OptionStatus.ALWAYS);
-                                    cachedTeams.put(
-                                            name,
-                                            new ChampionshipTeam(
-                                                    createdId,
-                                                    name,
-                                                    colorName,
-                                                    colorCode,
-                                                    scoreboardTeam));
+                    if (pendingTeamNames.contains(key)
+                            || pendingTeamColors.contains(color)
+                            || cachedTeams.values().stream()
+                                    .anyMatch(
+                                            team ->
+                                                    team.getName().equalsIgnoreCase(name)
+                                                            || team.getColorName()
+                                                                    .equalsIgnoreCase(colorName)))
+                        return false;
+                    pendingTeamNames.add(key);
+                    pendingTeamColors.add(color);
+                    return true;
+                },
+                () -> {
+                    pendingTeamNames.remove(key);
+                    pendingTeamColors.remove(color);
+                },
+                work ->
+                        work.write(
+                                () -> teamDaoImpl.addTeam(name, colorName, colorCode),
+                                id -> {
+                                    if (id < 0) return false;
+                                    var created =
+                                            new FormalTeamSnapshot(
+                                                    id, name, colorName, colorCode, Map.of(),
+                                                    Set.of());
+                                    cachedTeams.put(name, createFormalTeam(created));
                                     publishTeamChange("team-created");
-                                    result.complete(true);
-                                } finally {
-                                    pendingTeamNames.remove(normalizedName);
-                                    pendingTeamColors.remove(normalizedColor);
-                                }
-                            });
-                });
-        return result;
+                                    return true;
+                                }));
     }
 
     /**
@@ -195,58 +147,39 @@ public class TeamManager extends BaseManager {
      */
     public CompletionStage<Boolean> replaceFormalTeams(
             @NotNull List<TeamImportEntry> teams, boolean resetScores) {
-        LifecycleTasks.Token token;
-        try {
-            token = teamTasks.token();
-        } catch (RuntimeException failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
-        synchronized (cachedTeams) {
-            if (replacingRoster
-                    || !pendingTeamNames.isEmpty()
-                    || !pendingTeamDeletions.isEmpty()
-                    || !pendingMemberTeamIds.isEmpty()
-                    || cachedTeams.values().stream().anyMatch(plugin.getGameManager()::isTeamInUse))
-                return CompletableFuture.completedFuture(false);
-            replacingRoster = true;
-        }
-        CompletableFuture<Boolean> result = token.future();
-        result.whenComplete((ignored, failure) -> replacingRoster = false);
-        dispatchAsync(
-                token,
-                result,
+        var roster = List.copyOf(teams);
+        return edit(
+                false,
                 () -> {
-                    boolean replaced = teamDaoImpl.replaceAllTeams(teams, resetScores);
-                    if (!replaced) {
-                        result.complete(false);
-                        return;
-                    }
-                    token.check();
-                    refreshFormalTeamsFromDatabase()
-                            .whenComplete(
-                                    (ignored, failure) -> {
-                                        if (!token.isCurrent()) return;
-                                        if (failure != null) {
-                                            result.completeExceptionally(failure);
-                                            return;
-                                        }
-                                        plugin.getRankManager()
-                                                .refreshFromDatabase()
-                                                .whenComplete(
-                                                        (rankIgnored, rankFailure) -> {
-                                                            if (!token.isCurrent()) return;
-                                                            if (rankFailure != null)
-                                                                result.completeExceptionally(
-                                                                        rankFailure);
-                                                            else {
-                                                                publishTeamChange(
-                                                                        "event-teams-imported");
-                                                                result.complete(true);
-                                                            }
-                                                        });
-                                    });
-                });
-        return result;
+                    if (!pendingTeamNames.isEmpty()
+                            || !pendingTeamIds.isEmpty()
+                            || cachedTeams.values().stream()
+                                    .anyMatch(plugin.getGameManager()::isTeamInUse)) return false;
+                    replacingRoster = true;
+                    return true;
+                },
+                () -> replacingRoster = false,
+                work ->
+                        work.token
+                                .supply(() -> teamDaoImpl.replaceAllTeams(roster, resetScores))
+                                .thenCompose(
+                                        replaced ->
+                                                replaced
+                                                        ? publishImport(work)
+                                                        : CompletableFuture.completedFuture(
+                                                                false)));
+    }
+
+    private CompletionStage<Boolean> publishImport(TeamEdit work) {
+        return refreshFormalTeams(work.token)
+                .thenCompose(ignored -> plugin.getRankManager().refreshFromDatabase())
+                .thenCompose(
+                        ignored ->
+                                work.onMain(
+                                        () -> {
+                                            publishTeamChange("event-teams-imported");
+                                            return true;
+                                        }));
     }
 
     @Override
@@ -272,6 +205,10 @@ public class TeamManager extends BaseManager {
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
         }
+        return refreshFormalTeams(token);
+    }
+
+    private CompletionStage<Void> refreshFormalTeams(LifecycleTasks.Token token) {
         return token.supply(teamDaoImpl::readRoster)
                 .thenCompose(
                         snapshots ->
@@ -288,8 +225,7 @@ public class TeamManager extends BaseManager {
                             cachedTeams.values(),
                             snapshots,
                             team ->
-                                    pendingMemberTeamIds.contains(team.getId())
-                                            || pendingTeamDeletions.contains(team.getId())
+                                    pendingTeamIds.contains(team.getId())
                                             || plugin.getGameManager().isTeamInUse(team),
                             pendingTeamNames,
                             pendingTeamColors);
@@ -311,24 +247,6 @@ public class TeamManager extends BaseManager {
         }
         for (UUID playerId : changedMembers)
             plugin.getVisibilityManager().reconcilePlayer(playerId);
-    }
-
-    private void dispatchAsync(
-            LifecycleTasks.Token token, CompletableFuture<?> result, Runnable action) {
-        token.submit(action)
-                .whenComplete(
-                        (ignored, failure) -> {
-                            if (failure != null) result.completeExceptionally(failure);
-                        });
-    }
-
-    private void dispatchMain(
-            LifecycleTasks.Token token, CompletableFuture<?> result, Runnable action) {
-        token.dispatch(task -> scheduler.runTask(plugin, task), action)
-                .whenComplete(
-                        (ignored, failure) -> {
-                            if (failure != null) result.completeExceptionally(failure);
-                        });
     }
 
     private ChampionshipTeam createFormalTeam(FormalTeamSnapshot snapshot) {
@@ -403,8 +321,8 @@ public class TeamManager extends BaseManager {
         pendingTeamNames.clear();
         pendingTeamColors.clear();
         pendingMemberNames.clear();
-        pendingMemberTeamIds.clear();
-        pendingTeamDeletions.clear();
+        pendingTeamIds.clear();
+        replacingRoster = false;
     }
 
     public List<ChampionshipTeam> getTeamList() {
@@ -439,91 +357,32 @@ public class TeamManager extends BaseManager {
     }
 
     public CompletionStage<TeamDeletionResult> deleteTeam(@NotNull String name) {
-        LifecycleTasks.Token token;
-        try {
-            token = teamTasks.token();
-        } catch (RuntimeException failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
-
-        ChampionshipTeam championshipTeam = getTeam(name);
-        if (championshipTeam == null)
-            return CompletableFuture.completedFuture(TeamDeletionResult.NOT_FOUND);
-
-        if (plugin.getGameManager().isTeamInUse(championshipTeam))
+        var team = getTeam(name);
+        if (team == null) return CompletableFuture.completedFuture(TeamDeletionResult.NOT_FOUND);
+        if (plugin.getGameManager().isTeamInUse(team))
             return CompletableFuture.completedFuture(TeamDeletionResult.ACTIVE);
-        if (replacingRoster || pendingMemberTeamIds.contains(championshipTeam.getId()))
-            return CompletableFuture.completedFuture(TeamDeletionResult.ACTIVE);
-
-        ChampionshipTeam deleting = championshipTeam;
-        if (!pendingTeamDeletions.add(deleting.getId()))
-            return CompletableFuture.completedFuture(TeamDeletionResult.ACTIVE);
-        if (!cachedTeams.remove(deleting.getName(), deleting)) {
-            pendingTeamDeletions.remove(deleting.getId());
-            return CompletableFuture.completedFuture(TeamDeletionResult.NOT_FOUND);
-        }
-        CompletableFuture<TeamDeletionResult> result = token.future();
-        result.whenComplete(
-                (ignored, failure) -> {
-                    if (failure != null && token.isCurrent()) {
-                        try {
-                            token.publish(
-                                    () -> {
-                                        cachedTeams.putIfAbsent(deleting.getName(), deleting);
-                                        pendingTeamDeletions.remove(deleting.getId());
-                                    });
-                        } catch (java.util.concurrent.CancellationException stopped) {
-                            /* unload owns cleanup */
-                        }
-                    }
-                });
-        dispatchAsync(
-                token,
-                result,
-                () -> {
-                    boolean deleted;
-                    try {
-                        deleted = teamDaoImpl.deleteTeamCascade(deleting.getId());
-                    } catch (RuntimeException failure) {
-                        plugin.getLogger()
-                                .log(
-                                        Level.SEVERE,
-                                        "Unable to delete team " + deleting.getName(),
-                                        failure);
-                        deleted = false;
-                    }
-                    boolean deletionSucceeded = deleted;
-                    dispatchMain(
-                            token,
-                            result,
-                            () -> {
-                                try {
-                                    if (deletionSucceeded) {
-                                        unregister(deleting.getTeam());
-                                        publishTeamChange("team-deleted");
-                                        result.complete(TeamDeletionResult.DELETED);
-                                    } else {
-                                        cachedTeams.putIfAbsent(deleting.getName(), deleting);
-                                        result.complete(TeamDeletionResult.FAILED);
-                                    }
-                                } finally {
-                                    pendingTeamDeletions.remove(deleting.getId());
-                                }
-                            });
-                });
-        return result;
+        return edit(
+                TeamDeletionResult.ACTIVE,
+                () -> getTeam(name) == team && pendingTeamIds.add(team.getId()),
+                () -> pendingTeamIds.remove(team.getId()),
+                work ->
+                        work.write(
+                                () -> teamDaoImpl.deleteTeamCascade(team.getId()),
+                                deleted -> {
+                                    if (!deleted) return TeamDeletionResult.FAILED;
+                                    cachedTeams.remove(team.getName(), team);
+                                    unregister(team.getTeam());
+                                    for (var member : team.getMembers())
+                                        plugin.getVisibilityManager().reconcilePlayer(member);
+                                    publishTeamChange("team-deleted");
+                                    return TeamDeletionResult.DELETED;
+                                }));
     }
 
     @Nullable
     public ChampionshipTeam getTeamByPlayer(@NotNull UUID uuid) {
         ChampionshipTeam transientTeam = transientTeamByPlayer.get(uuid);
-        if (transientTeam != null) return transientTeam;
-        for (ChampionshipTeam championshipTeam : cachedTeams.values()) {
-            for (UUID playerUUID : championshipTeam.getMembers()) {
-                if (playerUUID.equals(uuid)) return championshipTeam;
-            }
-        }
-        return null;
+        return transientTeam == null ? getFormalTeamByPlayer(uuid) : transientTeam;
     }
 
     /**
@@ -786,143 +645,72 @@ public class TeamManager extends BaseManager {
             @NotNull String username,
             @Nullable ChampionshipTeam targetTeam,
             @Nullable UUID expectedUuid) {
-        LifecycleTasks.Token token;
-        try {
-            token = teamTasks.token();
-        } catch (RuntimeException failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
-
         if (!username.matches("[A-Za-z0-9_]{3,16}"))
             return CompletableFuture.completedFuture(MemberAddResult.INVALID_PLAYER_NAME);
-        String normalizedName = username.toLowerCase(Locale.ROOT);
-        if (targetTeam == null || getTeam(targetTeam.getName()) != targetTeam)
-            return CompletableFuture.completedFuture(MemberAddResult.TEAM_NOT_FOUND);
-        if (plugin.getGameManager().isTeamInUse(targetTeam))
-            return CompletableFuture.completedFuture(MemberAddResult.TEAM_ACTIVE);
-        if (targetTeam.getMembers().size() >= CCConfig.TEAM_MAX_MEMBERS)
-            return CompletableFuture.completedFuture(MemberAddResult.TEAM_FULL);
-        if (!reserveMemberMutation(normalizedName, Set.of(targetTeam.getId())))
-            return CompletableFuture.completedFuture(MemberAddResult.OPERATION_IN_PROGRESS);
+        var invalid = addFailure(targetTeam);
+        if (invalid != null) return CompletableFuture.completedFuture(invalid);
+        return editMember(
+                username,
+                Set.of(targetTeam.getId()),
+                MemberAddResult.OPERATION_IN_PROGRESS,
+                edit ->
+                        plugin.getPlayerManager()
+                                .resolvePlayerUUID(username, expectedUuid)
+                                .handle(MemberLookup::new)
+                                .thenCompose(
+                                        lookup ->
+                                                edit.onMain(
+                                                        () ->
+                                                                addResolved(
+                                                                        edit,
+                                                                        targetTeam,
+                                                                        username,
+                                                                        lookup)))
+                                .thenCompose(Function.identity()));
+    }
 
-        CompletableFuture<MemberAddResult> result = token.future();
-        result.whenComplete(
-                (ignored, failure) -> {
-                    if (failure != null && token.isCurrent()) {
-                        try {
-                            token.publish(
-                                    () -> {
-                                        releaseMemberMutation(
-                                                normalizedName, Set.of(targetTeam.getId()));
-                                    });
-                        } catch (java.util.concurrent.CancellationException stopped) {
-                            /* unload owns cleanup */
-                        }
+    private record MemberLookup(UUID id, Throwable error) {}
+
+    private @Nullable MemberAddResult addFailure(@Nullable ChampionshipTeam team) {
+        if (team == null || getTeam(team.getName()) != team) return MemberAddResult.TEAM_NOT_FOUND;
+        if (plugin.getGameManager().isTeamInUse(team)) return MemberAddResult.TEAM_ACTIVE;
+        if (team.getMembers().size() >= CCConfig.TEAM_MAX_MEMBERS) return MemberAddResult.TEAM_FULL;
+        return null;
+    }
+
+    private CompletionStage<MemberAddResult> addResolved(
+            TeamEdit edit, ChampionshipTeam team, String username, MemberLookup lookup) {
+        if (lookup.error() != null || lookup.id() == null)
+            return CompletableFuture.completedFuture(memberAddFailure(lookup.error()));
+        var invalid = addFailure(team);
+        if (invalid != null) return CompletableFuture.completedFuture(invalid);
+        if (getFormalTeamByPlayer(lookup.id()) != null)
+            return CompletableFuture.completedFuture(MemberAddResult.ALREADY_MEMBER);
+        return edit.write(
+                () -> insertMember(team.getId(), lookup.id(), username),
+                result -> {
+                    if (result == MemberAddResult.ADDED) {
+                        addRegisteredMember(team, lookup.id(), username, false);
+                        publishTeamChange("team-member-added");
                     }
+                    return result;
                 });
-        plugin.getPlayerManager()
-                .resolvePlayerUUID(username, expectedUuid)
-                .whenComplete(
-                        (uuid, identityFailure) ->
-                                dispatchMain(
-                                        token,
-                                        result,
-                                        () -> {
-                                            if (identityFailure != null || uuid == null) {
-                                                finishMemberMutation(
-                                                        normalizedName,
-                                                        Set.of(targetTeam.getId()),
-                                                        result,
-                                                        memberAddFailure(identityFailure));
-                                                return;
-                                            }
-                                            if (getTeam(targetTeam.getName()) != targetTeam) {
-                                                finishMemberMutation(
-                                                        normalizedName,
-                                                        Set.of(targetTeam.getId()),
-                                                        result,
-                                                        MemberAddResult.TEAM_NOT_FOUND);
-                                                return;
-                                            }
-                                            if (getFormalTeamByPlayer(uuid) != null) {
-                                                finishMemberMutation(
-                                                        normalizedName,
-                                                        Set.of(targetTeam.getId()),
-                                                        result,
-                                                        MemberAddResult.ALREADY_MEMBER);
-                                                return;
-                                            }
-                                            if (targetTeam.getMembers().size()
-                                                    >= CCConfig.TEAM_MAX_MEMBERS) {
-                                                finishMemberMutation(
-                                                        normalizedName,
-                                                        Set.of(targetTeam.getId()),
-                                                        result,
-                                                        MemberAddResult.TEAM_FULL);
-                                                return;
-                                            }
-                                            dispatchAsync(
-                                                    token,
-                                                    result,
-                                                    () -> {
-                                                        MemberAddResult persisted =
-                                                                MemberAddResult.DATABASE_ERROR;
-                                                        try {
-                                                            Set<TeamMemberEntry> sameNameMembers =
-                                                                    teamDaoImpl.getTeamMembers(
-                                                                            username);
-                                                            if (sameNameMembers == null) {
-                                                                persisted =
-                                                                        MemberAddResult
-                                                                                .DATABASE_ERROR;
-                                                            } else if (!sameNameMembers.isEmpty()) {
-                                                                persisted =
-                                                                        MemberAddResult
-                                                                                .ALREADY_MEMBER;
-                                                            } else if (teamDaoImpl.addTeamMember(
-                                                                    targetTeam.getId(),
-                                                                    uuid,
-                                                                    username)) {
-                                                                persisted = MemberAddResult.ADDED;
-                                                            }
-                                                        } catch (RuntimeException failure) {
-                                                            plugin.getLogger()
-                                                                    .log(
-                                                                            Level.SEVERE,
-                                                                            "Unable to add team"
-                                                                                    + " member "
-                                                                                    + username,
-                                                                            failure);
-                                                        }
-                                                        MemberAddResult finalResult = persisted;
-                                                        dispatchMain(
-                                                                token,
-                                                                result,
-                                                                () -> {
-                                                                    if (finalResult
-                                                                            == MemberAddResult
-                                                                                    .ADDED) {
-                                                                        targetTeam
-                                                                                .getTeam()
-                                                                                .addEntry(username);
-                                                                        targetTeam.addMember(
-                                                                                uuid, username);
-                                                                        reconcileMemberAfterTeamChange(
-                                                                                uuid);
-                                                                        publishTeamChange(
-                                                                                "team-member-added");
-                                                                    }
-                                                                    finishMemberMutation(
-                                                                            normalizedName,
-                                                                            Set.of(
-                                                                                    targetTeam
-                                                                                            .getId()),
-                                                                            result,
-                                                                            finalResult);
-                                                                });
-                                                    });
-                                        }));
-        return result;
+    }
+
+    private MemberAddResult insertMember(int teamId, UUID id, String username) {
+        var existing = teamDaoImpl.getTeamMembers(username);
+        if (existing == null) return MemberAddResult.DATABASE_ERROR;
+        if (!existing.isEmpty()) return MemberAddResult.ALREADY_MEMBER;
+        return teamDaoImpl.addTeamMember(teamId, id, username)
+                ? MemberAddResult.ADDED
+                : MemberAddResult.DATABASE_ERROR;
+    }
+
+    private void addRegisteredMember(
+            ChampionshipTeam team, UUID id, String username, boolean substitute) {
+        team.addMember(id, username, substitute);
+        if (!transientTeamByPlayer.containsKey(id)) team.getTeam().addEntry(username);
+        reconcileMemberAfterTeamChange(id);
     }
 
     public CompletionStage<MemberAddResult> addTeamMember(
@@ -955,13 +743,6 @@ public class TeamManager extends BaseManager {
 
     public CompletionStage<MemberMoveResult> moveTeamMember(
             @NotNull UUID uuid, @NotNull String username, @NotNull ChampionshipTeam targetTeam) {
-        LifecycleTasks.Token token;
-        try {
-            token = teamTasks.token();
-        } catch (RuntimeException failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
-
         if (!username.matches("[A-Za-z0-9_]{1,16}"))
             return CompletableFuture.completedFuture(MemberMoveResult.INVALID_PLAYER);
         Player selected = Bukkit.getPlayer(uuid);
@@ -978,72 +759,40 @@ public class TeamManager extends BaseManager {
                 || currentTeam != null && plugin.getGameManager().isTeamInUse(currentTeam))
             return CompletableFuture.completedFuture(MemberMoveResult.TEAM_ACTIVE);
 
-        Set<Integer> teamIds =
-                currentTeam == null
-                        ? Set.of(targetTeam.getId())
-                        : Set.of(currentTeam.getId(), targetTeam.getId());
-        String normalizedName = username.toLowerCase(Locale.ROOT);
-        if (!reserveMemberMutation(normalizedName, teamIds))
-            return CompletableFuture.completedFuture(MemberMoveResult.FAILED);
-
-        CompletableFuture<MemberMoveResult> result = token.future();
-        result.whenComplete(
-                (ignored, failure) -> {
-                    if (failure != null && token.isCurrent()) {
-                        try {
-                            token.publish(
-                                    () -> {
-                                        releaseMemberMutation(normalizedName, teamIds);
+        if (currentTeam == null) {
+            return addTeamMember(uuid, username, targetTeam)
+                    .thenApply(
+                            result ->
+                                    switch (result) {
+                                        case ADDED -> MemberMoveResult.SUCCESS;
+                                        case TEAM_FULL -> MemberMoveResult.TARGET_FULL;
+                                        case TEAM_ACTIVE -> MemberMoveResult.TEAM_ACTIVE;
+                                        default -> MemberMoveResult.FAILED;
                                     });
-                        } catch (java.util.concurrent.CancellationException stopped) {
-                            /* unload owns cleanup */
-                        }
-                    }
-                });
-        dispatchAsync(
-                token,
-                result,
-                () -> {
-                    boolean moved = false;
-                    try {
-                        moved = teamDaoImpl.moveTeamMember(targetTeam.getId(), uuid, username);
-                    } catch (RuntimeException failure) {
-                        plugin.getLogger()
-                                .log(
-                                        Level.SEVERE,
-                                        "Unable to move team member " + username,
-                                        failure);
-                    }
-                    boolean persisted = moved;
-                    dispatchMain(
-                            token,
-                            result,
-                            () -> {
-                                if (persisted) {
-                                    for (ChampionshipTeam team : cachedTeams.values()) {
-                                        team.getTeamMemberEntries().stream()
-                                                .filter(member -> member.getUuid().equals(uuid))
-                                                .forEach(
-                                                        member ->
-                                                                team.getTeam()
-                                                                        .removeEntry(
-                                                                                member
-                                                                                        .getUsername()));
-                                        team.deleteMember(uuid);
-                                    }
-                                    targetTeam.addMember(uuid, username);
-                                    targetTeam.getTeam().addEntry(username);
-                                    reconcileMemberAfterTeamChange(uuid);
+        }
+        var before = currentTeam.getMemberEntry(uuid);
+        if (before == null) return CompletableFuture.completedFuture(MemberMoveResult.FAILED);
+        return editMember(
+                username,
+                Set.of(currentTeam.getId(), targetTeam.getId()),
+                MemberMoveResult.FAILED,
+                edit ->
+                        edit.write(
+                                () ->
+                                        teamDaoImpl.moveTeamMember(
+                                                currentTeam.getId(),
+                                                targetTeam.getId(),
+                                                uuid,
+                                                username),
+                                moved -> {
+                                    if (!moved) return MemberMoveResult.FAILED;
+                                    currentTeam.getTeam().removeEntry(before.getUsername());
+                                    currentTeam.deleteMember(uuid);
+                                    addRegisteredMember(
+                                            targetTeam, uuid, username, before.isSubstitute());
                                     publishTeamChange("team-member-moved");
-                                }
-                                releaseMemberMutation(normalizedName, teamIds);
-                                result.complete(
-                                        persisted
-                                                ? MemberMoveResult.SUCCESS
-                                                : MemberMoveResult.FAILED);
-                            });
-                });
-        return result;
+                                    return MemberMoveResult.SUCCESS;
+                                }));
     }
 
     public enum MemberMoveResult {
@@ -1069,96 +818,108 @@ public class TeamManager extends BaseManager {
 
     public CompletionStage<Boolean> deleteTeamMember(
             @NotNull UUID uuid, @NotNull ChampionshipTeam championshipTeam) {
+        if (getTeam(championshipTeam.getName()) != championshipTeam
+                || plugin.getGameManager().isTeamInUse(championshipTeam))
+            return CompletableFuture.completedFuture(false);
+        var member = championshipTeam.getMemberEntry(uuid);
+        if (member == null) return CompletableFuture.completedFuture(false);
+        return editMember(
+                member.getUsername(),
+                Set.of(championshipTeam.getId()),
+                false,
+                edit ->
+                        edit.write(
+                                () -> teamDaoImpl.deleteTeamMember(championshipTeam.getId(), uuid),
+                                deleted -> {
+                                    if (deleted) {
+                                        championshipTeam.deleteMember(uuid);
+                                        championshipTeam
+                                                .getTeam()
+                                                .removeEntry(member.getUsername());
+                                        plugin.getVisibilityManager().reconcilePlayer(uuid);
+                                        publishTeamChange("team-member-deleted");
+                                    }
+                                    return deleted;
+                                }));
+    }
+
+    private final class TeamEdit {
+        final LifecycleTasks.Token token;
+
+        TeamEdit(LifecycleTasks.Token token) {
+            this.token = token;
+        }
+
+        <T> CompletionStage<T> onMain(Supplier<T> action) {
+            return token.dispatchValue(task -> scheduler.runTask(plugin, task), action);
+        }
+
+        <T, R> CompletionStage<R> write(Supplier<T> persist, Function<T, R> apply) {
+            return token.supply(persist).thenCompose(value -> onMain(() -> apply.apply(value)));
+        }
+    }
+
+    private <T> CompletionStage<T> editMember(
+            String username,
+            Set<Integer> teams,
+            T busy,
+            Function<TeamEdit, CompletionStage<T>> change) {
+        String key = username.toLowerCase(Locale.ROOT);
+        return edit(
+                busy,
+                () -> {
+                    if (pendingMemberNames.contains(key)
+                            || !Collections.disjoint(teams, pendingTeamIds)) return false;
+                    pendingMemberNames.add(key);
+                    pendingTeamIds.addAll(teams);
+                    return true;
+                },
+                () -> {
+                    pendingMemberNames.remove(key);
+                    pendingTeamIds.removeAll(teams);
+                },
+                change);
+    }
+
+    /** One reservation covers lookup, commit and publication. Release before notifying callers. */
+    private <T> CompletionStage<T> edit(
+            T busy,
+            BooleanSupplier acquire,
+            Runnable release,
+            Function<TeamEdit, CompletionStage<T>> change) {
         LifecycleTasks.Token token;
         try {
             token = teamTasks.token();
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
         }
-
-        if (getTeam(championshipTeam.getName()) != championshipTeam
-                || plugin.getGameManager().isTeamInUse(championshipTeam))
-            return CompletableFuture.completedFuture(false);
-        TeamMemberEntry member =
-                championshipTeam.getTeamMemberEntries().stream()
-                        .filter(entry -> entry.getUuid().equals(uuid))
-                        .findFirst()
-                        .orElse(null);
-        if (member == null) return CompletableFuture.completedFuture(false);
-        String username = member.getUsername();
-        String normalizedName = username.toLowerCase(Locale.ROOT);
-        Set<Integer> teamIds = Set.of(championshipTeam.getId());
-        if (!reserveMemberMutation(normalizedName, teamIds))
-            return CompletableFuture.completedFuture(false);
-
-        CompletableFuture<Boolean> result = token.future();
-        result.whenComplete(
-                (ignored, failure) -> {
-                    if (failure != null && token.isCurrent()) {
-                        try {
-                            token.publish(
-                                    () -> {
-                                        releaseMemberMutation(normalizedName, teamIds);
-                                    });
-                        } catch (java.util.concurrent.CancellationException stopped) {
-                            /* unload owns cleanup */
-                        }
-                    }
-                });
-        dispatchAsync(
-                token,
-                result,
-                () -> {
-                    boolean deleted = false;
+        synchronized (cachedTeams) {
+            if (replacingRoster || !acquire.getAsBoolean())
+                return CompletableFuture.completedFuture(busy);
+        }
+        CompletableFuture<T> result = token.future();
+        CompletionStage<T> edit;
+        try {
+            edit = change.apply(new TeamEdit(token));
+        } catch (RuntimeException failure) {
+            edit = CompletableFuture.failedFuture(failure);
+        }
+        edit.whenComplete(
+                (value, error) -> {
                     try {
-                        deleted = teamDaoImpl.deleteTeamMember(championshipTeam.getId(), uuid);
-                    } catch (RuntimeException failure) {
-                        plugin.getLogger()
-                                .log(
-                                        Level.SEVERE,
-                                        "Unable to delete team member " + username,
-                                        failure);
+                        token.publish(
+                                () -> {
+                                    synchronized (cachedTeams) {
+                                        release.run();
+                                    }
+                                });
+                    } catch (java.util.concurrent.CancellationException stopped) {
+                        return; // Unload releases the old reservations and cancels the result.
                     }
-                    boolean persisted = deleted;
-                    dispatchMain(
-                            token,
-                            result,
-                            () -> {
-                                if (persisted) {
-                                    championshipTeam.deleteMember(uuid);
-                                    plugin.getVisibilityManager().reconcilePlayer(uuid);
-                                    championshipTeam.getTeam().removeEntry(username);
-                                    publishTeamChange("team-member-deleted");
-                                }
-                                finishMemberMutation(normalizedName, teamIds, result, persisted);
-                            });
+                    if (error == null) result.complete(value);
+                    else result.completeExceptionally(error);
                 });
         return result;
-    }
-
-    private boolean reserveMemberMutation(String normalizedName, Set<Integer> teamIds) {
-        synchronized (cachedTeams) {
-            if (replacingRoster
-                    || pendingMemberNames.contains(normalizedName)
-                    || teamIds.stream().anyMatch(pendingTeamDeletions::contains)
-                    || teamIds.stream().anyMatch(pendingMemberTeamIds::contains)) return false;
-            pendingMemberNames.add(normalizedName);
-            pendingMemberTeamIds.addAll(teamIds);
-            return true;
-        }
-    }
-
-    private void releaseMemberMutation(String normalizedName, Set<Integer> teamIds) {
-        synchronized (cachedTeams) {
-            pendingMemberNames.remove(normalizedName);
-            pendingMemberTeamIds.removeAll(teamIds);
-        }
-    }
-
-    private <T> void finishMemberMutation(
-            String normalizedName, Set<Integer> teamIds, CompletableFuture<T> result, T value) {
-        releaseMemberMutation(normalizedName, teamIds);
-        result.complete(value);
     }
 
     private void reconcileMemberAfterTeamChange(UUID uuid) {
@@ -1170,9 +931,7 @@ public class TeamManager extends BaseManager {
 
     /** Prevents a match from freezing a roster while its database mutation is still in flight. */
     public boolean isMutationPending(@NotNull ChampionshipTeam team) {
-        return replacingRoster
-                || pendingMemberTeamIds.contains(team.getId())
-                || pendingTeamDeletions.contains(team.getId());
+        return replacingRoster || pendingTeamIds.contains(team.getId());
     }
 
     public String getTeamInfo(ChampionshipTeam championshipTeam) {
