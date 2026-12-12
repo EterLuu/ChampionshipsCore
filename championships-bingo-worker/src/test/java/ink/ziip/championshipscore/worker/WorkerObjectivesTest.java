@@ -198,10 +198,18 @@ class WorkerObjectivesTest {
                                         "jumps",
                                         "statistic",
                                         Map.of("statistic", "JUMP", "target", "2"))));
-        Player player = playerWithStatistic(2);
+        var jumps = new java.util.concurrent.atomic.AtomicInteger(50);
+        Player player = playerWithStatistic(jumps::get);
+        assertTrue(objectives.matching(player, cell -> true).isEmpty());
+        jumps.addAndGet(2);
 
         assertEquals(java.util.List.of(3), objectives.matching(player, cell -> true));
         assertTrue(objectives.matching(player, cell -> cell != 3).isEmpty());
+        var next = objectives.nextLayout(objectives.tasks());
+        assertTrue(next.matching(player, cell -> true).isEmpty());
+        jumps.addAndGet(2);
+        next.captureBaselines(player);
+        assertEquals(java.util.List.of(3), next.matching(player, cell -> true));
     }
 
     @Test
@@ -316,13 +324,14 @@ class WorkerObjectivesTest {
                 ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel.Source.PLAYER);
         assertEquals(java.util.List.of(9), objectives.matching(player, cell -> true));
         assertEquals(java.util.List.of(), objectives.matching(player, cell -> false));
-        objectives.replace(
-                java.util.List.of(
-                        new BingoTaskSpec(
-                                9,
-                                "horse",
-                                "statistic",
-                                Map.of("statistic", "HORSE_ONE_CM", "target", "20000"))));
+        objectives =
+                objectives.nextLayout(
+                        java.util.List.of(
+                                new BingoTaskSpec(
+                                        9,
+                                        "horse",
+                                        "statistic",
+                                        Map.of("statistic", "HORSE_ONE_CM", "target", "20000"))));
         assertEquals(java.util.List.of(), objectives.matching(player, cell -> true));
     }
 
@@ -403,13 +412,17 @@ class WorkerObjectivesTest {
     }
 
     private static Player playerWithStatistic(int value) {
+        return playerWithStatistic(() -> value);
+    }
+
+    private static Player playerWithStatistic(java.util.function.IntSupplier value) {
         UUID playerId = UUID.randomUUID();
         return proxy(
                 Player.class,
                 (method, args) ->
                         switch (method.getName()) {
                             case "getUniqueId" -> playerId;
-                            case "getStatistic" -> value;
+                            case "getStatistic" -> value.getAsInt();
                             default -> defaultValue(method.getReturnType());
                         });
     }

@@ -86,7 +86,7 @@ final class WorkerSidebar {
                             "{3}",
                             Integer.toString(result.completedCells().getOrDefault(team.id(), 0)),
                             "{4}",
-                            Integer.toString(manifest.tasks().size()));
+                            Integer.toString(manifest.deck().base().size()));
             Component finalTeamName = teamName;
             lines.add(
                     row.replaceText(

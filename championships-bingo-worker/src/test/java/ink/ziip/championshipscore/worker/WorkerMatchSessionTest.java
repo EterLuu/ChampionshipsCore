@@ -310,7 +310,7 @@ class WorkerMatchSessionTest {
                         45,
                         List.of(),
                         new BingoPresentation(messages)),
-                List.of(new BingoTaskSpec(0, "stone", "item", taskAttributes)),
+                BingoDeck.shared(List.of(new BingoTaskSpec(0, "stone", "item", taskAttributes))),
                 teams,
                 players);
     }
@@ -372,9 +372,13 @@ class WorkerMatchSessionTest {
                             "config",
                             new BingoScoringRules(1, List.of(1), 0, 0, 0),
                             rules,
-                            List.of(
-                                    new BingoTaskSpec(
-                                            0, "stone", "item", Map.of("material", "STONE"))),
+                            BingoDeck.shared(
+                                    List.of(
+                                            new BingoTaskSpec(
+                                                    0,
+                                                    "stone",
+                                                    "item",
+                                                    Map.of("material", "STONE")))),
                             List.of(),
                             List.of());
             set(session, "manifest", manifest);
@@ -571,10 +575,16 @@ class WorkerMatchSessionTest {
             set(session, "participants", roster);
             var accept =
                     WorkerMatchSession.class.getDeclaredMethod(
-                            "acceptCompletion", PlayerSnapshot.class, int.class);
+                            "acceptCompletion",
+                            PlayerSnapshot.class,
+                            int.class,
+                            WorkerObjectives.class);
             accept.setAccessible(true);
+            var observed = new WorkerObjectives(List.of());
+            set(session, "differentialObjectives", Map.of());
+            set(session, "objectives", observed);
             // Scoring and history are intentionally absent: stale observations must return first.
-            accept.invoke(session, original, 0);
+            accept.invoke(session, original, 0, observed);
             for (var role : ParticipantRole.values()) {
                 roster.put(
                         original.uuid(),
@@ -583,11 +593,13 @@ class WorkerMatchSessionTest {
                                 "Original",
                                 role,
                                 role == ParticipantRole.PLAYER ? 2 : null));
-                accept.invoke(session, original, 0);
+                accept.invoke(session, original, 0, observed);
             }
             roster.put(original.uuid(), original);
+            set(session, "objectives", observed.nextLayout(List.of()));
+            accept.invoke(session, original, 0, observed);
             field(MatchStateMachine.class, "state").set(lifecycle, MatchState.FINISHED);
-            accept.invoke(session, original, 0);
+            accept.invoke(session, original, 0, observed);
         }
 
         @Test
@@ -649,7 +661,7 @@ class WorkerMatchSessionTest {
                             "hash",
                             scoring,
                             runtime,
-                            tasks,
+                            BingoDeck.shared(tasks),
                             sourceTeams,
                             List.of(player));
             var session = allocate(WorkerMatchSession.class);

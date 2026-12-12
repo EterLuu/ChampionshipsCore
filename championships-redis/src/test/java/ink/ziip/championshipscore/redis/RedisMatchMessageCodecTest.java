@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import ink.ziip.championshipscore.protocol.BinaryProtocolCodec;
+import ink.ziip.championshipscore.protocol.BingoDeck;
 import ink.ziip.championshipscore.protocol.BingoRuntimeRules;
 import ink.ziip.championshipscore.protocol.BingoScoringRules;
 import ink.ziip.championshipscore.protocol.BingoTaskSpec;
@@ -85,14 +86,22 @@ class RedisMatchMessageCodecTest {
                 "hash",
                 new BingoScoringRules(2, List.of(60, 50), 50, 4, 25),
                 new BingoRuntimeRules(10, 6, 32, 180, List.of("night_vision:1")),
-                List.of(
-                        new BingoTaskSpec(
-                                0, "a", "item", Map.of("material", "STONE", "count", "1")),
-                        new BingoTaskSpec(1, "b", "item", Map.of("material", "DIRT", "count", "1")),
-                        new BingoTaskSpec(
-                                2, "c", "item", Map.of("material", "OAK_LOG", "count", "1")),
-                        new BingoTaskSpec(
-                                3, "d", "item", Map.of("material", "IRON_INGOT", "count", "1"))),
+                BingoDeck.shared(
+                        List.of(
+                                new BingoTaskSpec(
+                                        0, "a", "item", Map.of("material", "STONE", "count", "1")),
+                                new BingoTaskSpec(
+                                        1, "b", "item", Map.of("material", "DIRT", "count", "1")),
+                                new BingoTaskSpec(
+                                        2,
+                                        "c",
+                                        "item",
+                                        Map.of("material", "OAK_LOG", "count", "1")),
+                                new BingoTaskSpec(
+                                        3,
+                                        "d",
+                                        "item",
+                                        Map.of("material", "IRON_INGOT", "count", "1")))),
                 List.of(team),
                 List.of(new PlayerSnapshot(PLAYER, "Player", ParticipantRole.PLAYER, 1)));
     }

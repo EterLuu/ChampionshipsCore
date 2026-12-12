@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ink.ziip.championshipscore.protocol.BingoDeck;
 import ink.ziip.championshipscore.protocol.BingoDifficulty;
 import ink.ziip.championshipscore.protocol.BingoMode;
 import ink.ziip.championshipscore.protocol.BingoRemix;
@@ -241,12 +242,19 @@ class BingoScoringEngineTest {
                 "config-hash",
                 new BingoScoringRules(2, List.of(60, 50, 40), 50, 4, 25),
                 new BingoRuntimeRules(10, 6, 32, 180, List.of("night_vision:1")),
-                List.of(
-                        new BingoTaskSpec(0, "task-0", "item", Map.of("item", "minecraft:stone")),
-                        new BingoTaskSpec(1, "task-1", "item", Map.of("item", "minecraft:dirt")),
-                        new BingoTaskSpec(2, "task-2", "item", Map.of("item", "minecraft:oak_log")),
-                        new BingoTaskSpec(
-                                3, "task-3", "item", Map.of("item", "minecraft:iron_ingot"))),
+                BingoDeck.shared(
+                        List.of(
+                                new BingoTaskSpec(
+                                        0, "task-0", "item", Map.of("item", "minecraft:stone")),
+                                new BingoTaskSpec(
+                                        1, "task-1", "item", Map.of("item", "minecraft:dirt")),
+                                new BingoTaskSpec(
+                                        2, "task-2", "item", Map.of("item", "minecraft:oak_log")),
+                                new BingoTaskSpec(
+                                        3,
+                                        "task-3",
+                                        "item",
+                                        Map.of("item", "minecraft:iron_ingot")))),
                 List.of(red, blue),
                 List.of(
                         new PlayerSnapshot(RED_ONE, "RedOne", ParticipantRole.PLAYER, 1),
@@ -276,7 +284,7 @@ class BingoScoringEngineTest {
                 base.configHash(),
                 rules,
                 base.runtimeRules(),
-                base.tasks(),
+                base.deck(),
                 base.teams(),
                 base.participants());
     }

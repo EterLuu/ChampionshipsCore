@@ -600,7 +600,7 @@ final class RemoteBingoMatch {
                                     durationMillis,
                                     decision.observation().playerId());
                 }
-                if (completed >= manifest.tasks().size()) {
+                if (completed >= manifest.deck().base().size()) {
                     plugin.getDailyManager()
                             .statsManager()
                             .recordTeamMilestone(

@@ -26,7 +26,11 @@
 | `championships-core` | 赛程、manifest、事件重放、积分和数据库 |
 | `championships-bingo-loadtest` | 隔离区块与实体压测，不参与正式比赛 |
 
-当前 wire 协议为 10，由 `ProtocolVersion.CURRENT` 定义，其他协议版本会被拒绝。共享模块随插件打包，不单独安装。共享契约变化时从根目录构建双方：
+协议 11 在开赛前固定共用卡、差异玩法的队伍和个人卡，以及每四分钟一批的变奏替换任务。序列化和校验摘要使用同一份排序后的数据。变奏按格号从小到大取本批任务，已有人完成的格子不替换。差异卡按 UUID 分配，重连沿用原卡。结果仍以逻辑格号计分。
+
+切换前确认没有活动远程比赛和待重放消息。Core 与 Worker 须同步升级，等 Worker 就绪后再启动 Core。旧版消息不作推断解码。回退前同样清空在途比赛并同时切回两端，禁止混跑不同版本。
+
+当前 wire 协议为 11，由 `ProtocolVersion.CURRENT` 定义，其他协议版本会被拒绝。共享模块随插件打包，不单独安装。共享契约变化时从根目录构建双方：
 
 ```bash
 mvn -B -ntp -pl championships-core,championships-bingo-worker -am clean package

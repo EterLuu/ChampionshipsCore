@@ -5,6 +5,7 @@ import static ink.ziip.championshipscore.support.TestObjects.proxy;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.game.bingo.card.CardSize;
+import ink.ziip.championshipscore.api.game.bingo.execution.BingoManifestFactory;
 import ink.ziip.championshipscore.api.game.bingo.task.EventTask;
 import ink.ziip.championshipscore.api.game.bingo.task.GameTask;
 import ink.ziip.championshipscore.api.game.bingo.task.StatisticHandle;
@@ -95,6 +96,7 @@ class BingoCompletionScoreTest {
                             BingoRemix.COOP,
                             BingoRemix.CHAIN,
                             BingoRemix.DIFFERENTIAL,
+                            BingoRemix.VARIATION,
                             BingoRemix.PARALLAX,
                             BingoRemix.BLIND)) {
                 var f = new Fixture(size, mode, remix);
@@ -188,6 +190,78 @@ class BingoCompletionScoreTest {
         assertEquals(1, f.round.countFirstCompletions(f.red));
     }
 
+    @Test
+    void differentialUsesFrozenPlayerAndTeamLayoutsEvenBeforePlayersConnect() {
+        var f = new Fixture(CardSize.X3, BingoMode.POINTS, BingoRemix.DIFFERENTIAL);
+        var deck = f.manifest.deck();
+        assertEquals(Set.of(RED, MATE, BLUE), deck.players().keySet());
+        assertEquals(Set.of(0, 1), deck.teams().keySet());
+        assertNotEquals(deck.players().get(RED), deck.players().get(MATE));
+        assertNotEquals(deck.teams().get(0), deck.teams().get(1));
+        for (var id : List.of(RED, MATE, BLUE)) {
+            var team = id.equals(BLUE) ? f.blue : f.red;
+            var event = deck.players().get(id).get(0);
+            var other = deck.players().get(id.equals(RED) ? MATE : RED).get(0);
+            assertTrue(
+                    f.round
+                            .tryCompleteEventSignal(player(id), team, "eat", other.taskId(), 1)
+                            .isEmpty());
+            boolean firstForTeam = !id.equals(MATE);
+            assertEquals(
+                    firstForTeam,
+                    f.round
+                            .tryCompleteEventSignal(player(id), team, "eat", event.taskId(), 2)
+                            .isPresent());
+        }
+    }
+
+    @Test
+    void variationPreservesBothTeamsClaimsAndReplaysTheSameAwardsAndHash() {
+        var f = new Fixture(CardSize.X3, BingoMode.POINTS, BingoRemix.VARIATION);
+        var replay = new BingoScoringEngine(f.manifest);
+        var deck = f.manifest.deck();
+        assertEquals(2, deck.variations().size());
+        var expected = new ArrayList<>(deck.base());
+        var claimed = new HashSet<Integer>();
+        long sequence = 0;
+        for (int cell : List.of(1, 4, 0, 8, 5, 3)) {
+            var id = sequence % 2 == 0 ? RED : BLUE;
+            var spec = expected.get(cell);
+            var time = ++sequence;
+            var observation =
+                    new CompletionObservation(
+                            f.matchId, 1, sequence, id.equals(RED) ? 0 : 1, id, cell, time);
+            var decision = f.remote.apply(observation);
+            assertEquals(decision, replay.apply(observation));
+            assertEquals(decision, replay.apply(observation));
+            var local =
+                    f.round
+                            .tryCompleteEventSignal(
+                                    player(id),
+                                    id.equals(RED) ? f.red : f.blue,
+                                    "eat",
+                                    spec.taskId(),
+                                    time)
+                            .orElseThrow();
+            assertEquals(decision.awards(), local.awards());
+            claimed.add(cell);
+            if (time == 2 || time == 4) {
+                var batch = deck.variations().get((int) time / 2 - 1);
+                int index = 0;
+                f.round.refreshUncompletedTasks();
+                for (int i = 0; i < expected.size(); i++) {
+                    if (!claimed.contains(i)) expected.set(i, batch.get(index++));
+                    assertEquals(
+                            expected.get(i).taskId(),
+                            ((EventTask) f.round.card().getTasks().get(i).data).param());
+                }
+            }
+        }
+        assertEquals(f.remote.result().resultHash(), replay.result().resultHash());
+        assertEquals(f.remote.score(0), f.round.score(f.red));
+        assertEquals(f.remote.score(1), f.round.score(f.blue));
+    }
+
     private static Map<UUID, Integer> awards(BingoRound.CompletionResult completion) {
         var result = new HashMap<UUID, Integer>();
         completion
@@ -221,6 +295,7 @@ class BingoCompletionScoreTest {
         final UUID matchId = UUID.randomUUID();
         final BingoRound round;
         final BingoScoringEngine remote;
+        final MatchManifest manifest;
 
         Fixture(CardSize size, BingoMode mode, BingoRemix remix) {
             var variant = new BingoVariantRules(mode, BingoDifficulty.NORMAL, 1, remix);
@@ -253,7 +328,7 @@ class BingoCompletionScoreTest {
                                                                             Dimension.OVERWORLD)))
                                             .toList());
             var rules = new BingoScoringRules(size.size, List.of(30, 20, 10), 50, 2, 25, variant);
-            var manifest =
+            manifest =
                     new MatchManifest(
                             ProtocolVersion.CURRENT,
                             matchId,
@@ -266,12 +341,28 @@ class BingoCompletionScoreTest {
                             "config",
                             rules,
                             new BingoRuntimeRules(10, 6, 32, 180, List.of()),
-                            java.util.stream.IntStream.range(0, size.fullCardSize)
-                                    .mapToObj(
-                                            i ->
-                                                    new BingoTaskSpec(
-                                                            i, "cell-" + i, "event", Map.of()))
-                                    .toList(),
+                            BingoManifestFactory.freezeDeck(
+                                    round,
+                                    List.of(red, blue),
+                                    600,
+                                    card ->
+                                            java.util.stream.IntStream.range(0, card.size())
+                                                    .mapToObj(
+                                                            i -> {
+                                                                var event =
+                                                                        (EventTask)
+                                                                                card.get(i).data;
+                                                                return new BingoTaskSpec(
+                                                                        i,
+                                                                        event.param(),
+                                                                        "event",
+                                                                        Map.of(
+                                                                                "trigger",
+                                                                                event.trigger(),
+                                                                                "param",
+                                                                                event.param()));
+                                                            })
+                                                    .toList()),
                             List.of(
                                     new TeamSnapshot(
                                             0,
@@ -289,7 +380,10 @@ class BingoCompletionScoreTest {
                                     new PlayerSnapshot(RED, "red", ParticipantRole.PLAYER, 0),
                                     new PlayerSnapshot(MATE, "mate", ParticipantRole.PLAYER, 0),
                                     new PlayerSnapshot(BLUE, "blue", ParticipantRole.PLAYER, 1)));
-            remote = new BingoScoringEngine(manifest);
+            var codec = new BinaryProtocolCodec();
+            var decoded = codec.decodeManifest(codec.encodeManifest(manifest));
+            assertEquals(manifest, decoded);
+            remote = new BingoScoringEngine(decoded);
         }
 
         Optional<BingoRound.CompletionResult> complete(UUID player, int cell, long time) {

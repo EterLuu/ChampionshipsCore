@@ -64,7 +64,7 @@ final class WorkerCardMapRenderer extends MapRenderer {
         if (winner != null) displayOrder = null;
         List<BingoTaskSpec> renderedTasks =
                 viewerPlayer == null
-                        ? session.tasksSnapshot()
+                        ? session.teamTasks(viewerTeam)
                         : session.tasksSnapshot(viewerPlayer);
         String signature =
                 renderedTasks
@@ -301,7 +301,7 @@ final class WorkerCardMapRenderer extends MapRenderer {
             int offset,
             int winner) {
         byte color = teamColor(winner);
-        for (int cell = 0; cell < manifest.tasks().size(); cell++) {
+        for (int cell = 0; cell < manifest.deck().base().size(); cell++) {
             if (!completions.getOrDefault(cell, List.of()).contains(winner)) continue;
             drawHaloAndHatch(canvas, cell % width + offset, cell / width + offset, color);
         }

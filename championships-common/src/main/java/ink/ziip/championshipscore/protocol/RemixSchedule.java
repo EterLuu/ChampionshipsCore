@@ -1,12 +1,16 @@
-package ink.ziip.championshipscore.bingo.engine;
-
-import ink.ziip.championshipscore.protocol.BingoRemix;
+package ink.ziip.championshipscore.protocol;
 
 import java.util.Optional;
 
 /** Both platforms schedule these rules in server ticks. */
 public record RemixSchedule(long delayTicks, long periodTicks) {
     private static final long MINUTE = 60L * 20;
+
+    public static int variationCount(int durationSeconds) {
+        var schedule = forRemix(BingoRemix.VARIATION).orElseThrow();
+        long remaining = durationSeconds * 20L - schedule.delayTicks();
+        return remaining < 0 ? 0 : Math.toIntExact(1 + remaining / schedule.periodTicks());
+    }
 
     public static Optional<RemixSchedule> forRemix(BingoRemix remix) {
         return switch (remix) {

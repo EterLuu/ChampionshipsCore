@@ -41,7 +41,7 @@ final class WorkerMenuService {
         openCard(
                 player,
                 manifest,
-                manifest.tasks(),
+                manifest.deck().base(),
                 completedByViewer,
                 completions,
                 Set.of(),
