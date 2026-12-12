@@ -100,6 +100,25 @@ public final class MatchMessages {
                 number(event.attributes(), "observedGameTick"));
     }
 
+    /** Shape only. Admission, predecessor and lifecycle checks belong to the receiving match. */
+    public static boolean validRelease(MatchEvent event) {
+        if (event.type() != MatchEventType.RELEASED) return false;
+        var attributes = event.attributes();
+        return switch (attributes.getOrDefault("worlds", "")) {
+            case "reset", "reused", "unclaimed" -> true;
+            case "handoff" -> {
+                try {
+                    var next = uuid(attributes, "nextMatchId");
+                    long epoch = number(attributes, "nextEpoch");
+                    yield !event.matchId().equals(next) && epoch > 0;
+                } catch (IllegalArgumentException invalid) {
+                    yield false;
+                }
+            }
+            default -> false;
+        };
+    }
+
     private static String canonical(Map<String, String> attributes) {
         return new java.util.TreeMap<>(attributes == null ? Map.of() : attributes).toString();
     }

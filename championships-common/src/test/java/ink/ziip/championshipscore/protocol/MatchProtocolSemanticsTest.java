@@ -20,6 +20,49 @@ class MatchProtocolSemanticsTest {
             Clock.fixed(Instant.ofEpochMilli(1_800_000_000_000L), ZoneOffset.UTC);
 
     @Test
+    void releaseProofRequiresKnownWorldDispositionAndARealSuccessorForHandoff() {
+        var match = UUID.randomUUID();
+        for (var worlds : java.util.List.of("reused", "reset", "unclaimed"))
+            assertTrue(
+                    MatchMessages.validRelease(
+                            MatchMessages.event(
+                                    match,
+                                    1,
+                                    3,
+                                    MatchEventType.RELEASED,
+                                    Map.of("worlds", worlds),
+                                    CLOCK)));
+        var attributes = new java.util.HashMap<String, String>();
+        for (var invalid : java.util.List.of("", "not-known", "handoff")) {
+            attributes.put("worlds", invalid);
+            assertFalse(
+                    MatchMessages.validRelease(
+                            MatchMessages.event(
+                                    match, 1, 3, MatchEventType.RELEASED, attributes, CLOCK)));
+        }
+        attributes.put("nextEpoch", "1");
+        attributes.put("nextMatchId", match.toString());
+        assertFalse(
+                MatchMessages.validRelease(
+                        MatchMessages.event(
+                                match, 1, 3, MatchEventType.RELEASED, attributes, CLOCK)));
+        attributes.put("nextMatchId", UUID.randomUUID().toString());
+        assertTrue(
+                MatchMessages.validRelease(
+                        MatchMessages.event(
+                                match, 1, 3, MatchEventType.RELEASED, attributes, CLOCK)));
+        assertFalse(
+                MatchMessages.validRelease(
+                        MatchMessages.event(
+                                match, 1, 3, MatchEventType.FINISHED, attributes, CLOCK)));
+        attributes.put("nextEpoch", "0");
+        assertFalse(
+                MatchMessages.validRelease(
+                        MatchMessages.event(
+                                match, 1, 3, MatchEventType.RELEASED, attributes, CLOCK)));
+    }
+
+    @Test
     void testModesAreEventShapedButNeverFormal() {
         assertFalse(MatchRunMode.GAME.test());
         assertFalse(MatchRunMode.EVENT.test());
