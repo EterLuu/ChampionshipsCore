@@ -154,9 +154,8 @@ final class WorkerProgress {
         }
         var decision = completion.decision();
         var player = check.member();
-        var observed = check.objectives();
         try {
-            announce(player, cellIndex, observed, decision);
+            announce(player, completion.taskName(), decision);
         } finally {
             if (completion.end() != null) {
                 String reason =
@@ -170,11 +169,7 @@ final class WorkerProgress {
         }
     }
 
-    private void announce(
-            PlayerSnapshot player,
-            int cellIndex,
-            WorkerObjectives observed,
-            ScoringDecision decision) {
+    private void announce(PlayerSnapshot player, Component taskName, ScoringDecision decision) {
         Component completion =
                 session.message(
                         "bingo.task-completed",
@@ -182,7 +177,6 @@ final class WorkerProgress {
                         Integer.toString(decision.cellPoints() + decision.linePointsPerMember()));
         TeamSnapshot team = session.manifest().teamsById().get(player.teamId());
         Component playerName = Component.text(player.username(), teamColor(team));
-        Component taskName = WorkerMenuService.displayName(observed.tasks().get(cellIndex));
         completion =
                 completion
                         .replaceText(

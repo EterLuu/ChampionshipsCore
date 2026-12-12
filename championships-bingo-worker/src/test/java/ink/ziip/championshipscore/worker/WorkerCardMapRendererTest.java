@@ -32,6 +32,8 @@ class WorkerCardMapRendererTest {
         for (var mode : List.of(MatchRunMode.EVENT, MatchRunMode.DAILY)) {
             var match = manifest(mode, BingoVariantRules.FIXED_POINTS);
             var board = new WorkerBoard(match);
+            var face = board.view(5, null).tasks().getFirst();
+            assertSame(face, board.view(null, null).tasks().getFirst());
             var renderer = new WorkerCardMapRenderer(match, 5, null, board);
             var pixels = new PixelCanvas();
             renderer.render(null, pixels.canvas, null);
@@ -135,6 +137,94 @@ class WorkerCardMapRendererTest {
         return new PlayerSnapshot(new UUID(0, team), "P" + team, ParticipantRole.PLAYER, team);
     }
 
+    @Test
+    void replacementUsesItsFrozenArtAndIgnoresPreviouslyClaimedCells() {
+        var game = withLayouts(BingoRemix.VARIATION);
+        var board = new WorkerBoard(game);
+        var player = player(1);
+        var initial = board.view(1, null);
+        var obsolete = board.objectivesFor(player.uuid());
+        claim(board, 1, 0);
+        var next = board.advance().orElseThrow().replacement();
+        var frame = board.view(1, null);
+        assertSame(initial.tasks().getFirst(), frame.tasks().getFirst());
+        assertEquals("batch-0", plain(frame.tasks().get(1)));
+        assertTrue(board.complete(player, 1, obsolete, 12).isEmpty());
+        var accepted = board.complete(player, 1, next, 12).orElseThrow();
+        assertEquals(frame.tasks().get(1).text().name(), accepted.taskName());
+        board.advance().orElseThrow();
+        var last = board.view(1, null);
+        assertSame(frame.tasks().get(1), last.tasks().get(1));
+        assertEquals("batch-1", plain(last.tasks().get(2)));
+        assertTrue(board.advance().isEmpty());
+    }
+
+    @Test
+    void personalCardAnnouncementAndSpectatorTeamViewUseTheirOwnFrozenNames() {
+        var game = withLayouts(BingoRemix.DIFFERENTIAL);
+        var board = new WorkerBoard(game);
+        var player = player(1);
+        var personal = board.view(1, player.uuid()).tasks().getFirst();
+        assertEquals("personal-1", plain(personal));
+        assertEquals("team-1", plain(board.view(1, null).tasks().getFirst()));
+        assertEquals("Stone", plain(board.view(null, null).tasks().getFirst()));
+        assertEquals("personal-2", plain(board.view(2, player(2).uuid()).tasks().getFirst()));
+        var accepted =
+                board.complete(player, 0, board.objectivesFor(player.uuid()), 10).orElseThrow();
+        assertEquals(personal.text().name(), accepted.taskName());
+    }
+
+    private static String plain(WorkerTaskDisplay face) {
+        return ((net.kyori.adventure.text.TextComponent) face.text().name()).content();
+    }
+
+    private static MatchManifest withLayouts(BingoRemix remix) {
+        var base = manifest(MatchRunMode.DAILY, BingoVariantRules.FIXED_POINTS);
+        var scoring =
+                new BingoScoringRules(
+                        3,
+                        List.of(60, 50),
+                        50,
+                        2,
+                        20,
+                        new BingoVariantRules(BingoMode.POINTS, BingoDifficulty.NORMAL, 1, remix));
+        var teams = new HashMap<Integer, List<BingoTaskSpec>>();
+        var players = new HashMap<UUID, List<BingoTaskSpec>>();
+        var batches = new ArrayList<List<BingoTaskSpec>>();
+        if (remix == BingoRemix.VARIATION) {
+            for (int i = 0; i < RemixSchedule.variationCount(base.durationSeconds()); i++)
+                batches.add(namedCard("batch-" + i));
+        } else {
+            for (int team = 1; team <= 8; team++) {
+                teams.put(team, namedCard("team-" + team));
+                players.put(player(team).uuid(), namedCard("personal-" + team));
+            }
+        }
+        return new MatchManifest(
+                ProtocolVersion.CURRENT,
+                base.matchId(),
+                1,
+                1,
+                "worker",
+                MatchRunMode.DAILY,
+                base.durationSeconds(),
+                1,
+                "test",
+                scoring,
+                base.runtimeRules(),
+                new BingoDeck(base.deck().base(), teams, players, batches),
+                base.teams(),
+                base.participants());
+    }
+
+    private static List<BingoTaskSpec> namedCard(String label) {
+        var fields = new HashMap<>(WorkerTaskDisplayTest.stone());
+        fields.put("display.name", "\"" + label + "\"");
+        return java.util.stream.IntStream.range(0, 9)
+                .mapToObj(i -> new BingoTaskSpec(i, "cell-" + i, "item", fields))
+                .toList();
+    }
+
     private static void claim(WorkerBoard board, int team, int cell) {
         var player = player(team);
         assertTrue(
@@ -144,7 +234,8 @@ class WorkerCardMapRendererTest {
     private static MatchManifest manifest(MatchRunMode mode, BingoVariantRules rules) {
         List<BingoTaskSpec> tasks = new ArrayList<>();
         for (int cell = 0; cell < 9; cell++) {
-            tasks.add(new BingoTaskSpec(cell, "task-" + cell, "item", Map.of("material", "STONE")));
+            tasks.add(
+                    new BingoTaskSpec(cell, "task-" + cell, "item", WorkerTaskDisplayTest.stone()));
         }
         return new MatchManifest(
                 ProtocolVersion.CURRENT,

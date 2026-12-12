@@ -6,7 +6,6 @@ import ink.ziip.championshipscore.platform.bukkit.gui.BingoCardMenu;
 import ink.ziip.championshipscore.platform.bukkit.gui.BingoTaskItems;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.protocol.BingoTaskSpec;
 import ink.ziip.championshipscore.protocol.MatchManifest;
 import ink.ziip.championshipscore.protocol.PlayerSnapshot;
 import ink.ziip.championshipscore.protocol.TeamSnapshot;
@@ -16,14 +15,12 @@ import ink.ziip.championshipscore.shared.presentation.PlayerListPresentation;
 
 import net.kyori.adventure.text.Component;
 
-import org.bukkit.advancement.Advancement;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -38,7 +35,6 @@ final class WorkerMenuService {
             Component title,
             Integer viewerTeamId) {
         var presentation = manifest.runtimeRules().presentation();
-        var taskTheme = BingoTaskPresentation.from(presentation);
         int width = manifest.scoring().cardWidth();
         List<ItemStack> items = new ArrayList<>();
         for (int slot = 0; slot < view.tasks().size(); slot++) {
@@ -51,11 +47,11 @@ final class WorkerMenuService {
                             view.locked().contains(cell),
                             view.claims(cell),
                             viewerTeamId,
-                            taskTheme));
+                            view.theme()));
         }
         BingoCardMenu.open(
                 player,
-                BingoCardPresentation.from(presentation),
+                view.menu(),
                 width,
                 Map.of(
                         "%title%",
@@ -191,7 +187,7 @@ final class WorkerMenuService {
     }
 
     private static ItemStack taskItem(
-            BingoTaskSpec task,
+            WorkerTaskDisplay task,
             MatchManifest manifest,
             boolean hidden,
             boolean locked,
@@ -205,35 +201,9 @@ final class WorkerMenuService {
             completions.add(value);
             if (Integer.valueOf(detail.teamId()).equals(viewerTeamId)) ownCompletion = value;
         }
-        ItemStack nativeIcon = null;
-        if ("advancement".equalsIgnoreCase(task.taskType())) {
-            Advancement advancement = WorkerTaskDisplay.advancement(task.attributes().get("key"));
-            if (advancement != null && advancement.getDisplay() != null)
-                nativeIcon = advancement.getDisplay().icon();
-        }
-        org.bukkit.potion.PotionType potion = null;
-        String effect =
-                task.attributes()
-                        .getOrDefault("display.potion-type", task.attributes().get("effect"));
-        if (effect != null) {
-            try {
-                potion = org.bukkit.potion.PotionType.valueOf(effect.toUpperCase(Locale.ROOT));
-            } catch (IllegalArgumentException ignored) {
-                /* Objective validation owns unknown effects. */
-            }
-        }
-        var display =
-                new BingoTaskItems.Task(
-                        BingoTaskItems.icon(
-                                WorkerTaskDisplay.icon(task), nativeIcon, potion, theme),
-                        displayName(task),
-                        taskDescription(task),
-                        WorkerTaskDisplay.amount(task),
-                        "statistic".equalsIgnoreCase(task.taskType()),
-                        WorkerTaskDisplay.glows(task));
         return BingoTaskItems.render(
                 theme,
-                display,
+                task.menuItem(theme),
                 BingoTaskPresentation.state(
                         ownCompletion != null,
                         !details.isEmpty(),
@@ -244,13 +214,5 @@ final class WorkerMenuService {
                 completions,
                 ownCompletion,
                 manifest.runtimeRules().presentation().messages());
-    }
-
-    static Component displayName(BingoTaskSpec task) {
-        return WorkerTaskText.name(task);
-    }
-
-    private static List<Component> taskDescription(BingoTaskSpec task) {
-        return WorkerTaskText.lore(task);
     }
 }

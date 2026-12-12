@@ -29,7 +29,7 @@ class FrozenBingoTaskTextTest {
                         List.<Component>of(),
                         List.<Component>of(Component.text("literal {0} %name%")))) {
             var text = new FrozenBingoTaskText(name, lore);
-            assertEquals(text, FrozenBingoTaskText.from(text.attributes()).orElseThrow());
+            assertEquals(text, FrozenBingoTaskText.from(text.attributes()));
         }
     }
 
@@ -64,10 +64,10 @@ class FrozenBingoTaskTextTest {
     }
 
     @Test
-    void unmarkedHistoricalFieldsRemainUnchangedForCallerCompatibility() {
+    void unmarkedHistoricalFieldsCannotBeSubmittedAsCurrentTasks() {
         var old = Map.of("display.name", "{", "display.lore-size", "garbage");
         var original = Map.copyOf(old);
-        assertTrue(FrozenBingoTaskText.from(old).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> FrozenBingoTaskText.from(old));
         assertEquals(original, old);
     }
 

@@ -7,9 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
-/** Rich task text frozen by Core; a marked snapshot must never fall back to registry labels. */
+/** Required Core-owned text in every protocol 11 layout, including future replacements. */
 public record FrozenBingoTaskText(Component name, List<Component> lore) {
     private static final String VERSION = "display.text-version";
 
@@ -29,9 +28,7 @@ public record FrozenBingoTaskText(Component name, List<Component> lore) {
         return Map.copyOf(result);
     }
 
-    /** An absent marker denotes the historical optional text fields, not a corrupt new snapshot. */
-    public static Optional<FrozenBingoTaskText> from(Map<String, String> attributes) {
-        if (!attributes.containsKey(VERSION)) return Optional.empty();
+    public static FrozenBingoTaskText from(Map<String, String> attributes) {
         if (!"1".equals(attributes.get(VERSION)))
             throw new IllegalArgumentException("Unsupported Bingo task text version");
         try {
@@ -44,7 +41,7 @@ public record FrozenBingoTaskText(Component name, List<Component> lore) {
             var lore = new java.util.ArrayList<Component>(size);
             for (int index = 0; index < size; index++)
                 lore.add(serializer.deserialize(required(attributes, "display.lore." + index)));
-            return Optional.of(new FrozenBingoTaskText(name, lore));
+            return new FrozenBingoTaskText(name, lore);
         } catch (RuntimeException invalid) {
             throw new IllegalArgumentException("Invalid frozen Bingo task text", invalid);
         }

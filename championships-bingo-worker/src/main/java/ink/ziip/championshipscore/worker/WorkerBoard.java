@@ -14,15 +14,12 @@ import ink.ziip.championshipscore.protocol.CompletionObservation;
 import ink.ziip.championshipscore.protocol.MatchManifest;
 import ink.ziip.championshipscore.protocol.PlayerSnapshot;
 import ink.ziip.championshipscore.protocol.TeamSnapshot;
+import ink.ziip.championshipscore.shared.presentation.BingoCardPresentation;
 import ink.ziip.championshipscore.shared.presentation.BingoTaskPresentation;
 
+import net.kyori.adventure.text.Component;
+
 import java.util.*;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 
 /**
  * Serializes objective replacement, scoring, and immutable card views for region and map threads.
@@ -30,7 +27,9 @@ import java.util.UUID;
 final class WorkerBoard {
     record View(
             long revision,
-            List<BingoTaskSpec> tasks,
+            List<WorkerTaskDisplay> tasks,
+            BingoTaskPresentation theme,
+            BingoCardPresentation menu,
             Map<Integer, List<WorkerTaskCompletion>> details,
             Set<Integer> hidden,
             Set<Integer> locked,
@@ -54,12 +53,15 @@ final class WorkerBoard {
 
     record Update(BingoBoard.Change change, WorkerObjectives replacement) {}
 
-    record Completion(ScoringDecision decision, BingoBoard.End end) {}
+    record Completion(ScoringDecision decision, BingoBoard.End end, Component taskName) {}
 
     private final MatchManifest manifest;
     private final Map<Integer, TeamSnapshot> teams;
     private final BingoScoringEngine scoring;
     private final BingoTaskPresentation taskTheme;
+    private final BingoCardPresentation menu;
+    // Specs are immutable members of this manifest. Reindexing a variation reuses its face.
+    private final Map<BingoTaskSpec, WorkerTaskDisplay> displays = new IdentityHashMap<>();
     private final BingoBoard board;
     private final Map<Integer, List<WorkerTaskCompletion>> completionsByCell = new HashMap<>();
     private volatile WorkerObjectives objectives;
@@ -69,7 +71,13 @@ final class WorkerBoard {
     WorkerBoard(MatchManifest manifest) {
         this.manifest = manifest;
         this.teams = manifest.teamsById();
-        taskTheme = BingoTaskPresentation.from(manifest.runtimeRules().presentation());
+        manifest.deck()
+                .layouts()
+                .flatMap(List::stream)
+                .forEach(task -> displays.computeIfAbsent(task, WorkerTaskDisplay::from));
+        var presentation = manifest.runtimeRules().presentation();
+        taskTheme = BingoTaskPresentation.from(presentation);
+        menu = BingoCardPresentation.from(presentation);
         scoring = new BingoScoringEngine(manifest);
         board = scoring.liveBoard(manifest.cardSeed(), id -> id);
         objectives = new WorkerObjectives(manifest.deck().base());
@@ -77,6 +85,14 @@ final class WorkerBoard {
                 .players()
                 .forEach(
                         (id, tasks) -> differentialObjectives.put(id, new WorkerObjectives(tasks)));
+    }
+
+    BingoCardPresentation menu() {
+        return menu;
+    }
+
+    BingoTaskPresentation theme() {
+        return taskTheme;
     }
 
     WorkerObjectives objectivesFor(UUID player) {
@@ -94,7 +110,8 @@ final class WorkerBoard {
         if (accepted.isEmpty()) return Optional.empty();
         var decision = accepted.orElseThrow();
         recordTaskCompletion(player, decision.observation());
-        return Optional.of(new Completion(decision, board.end()));
+        var name = displays.get(observed.tasks().get(cell)).text().name();
+        return Optional.of(new Completion(decision, board.end(), name));
     }
 
     synchronized Optional<Update> advance() {
@@ -111,13 +128,14 @@ final class WorkerBoard {
             for (int i = 0; i < change.cells().size(); i++) {
                 var source = batch.get(i);
                 int cell = change.cells().get(i);
-                changed.set(
-                        cell,
+                var replacementTask =
                         new BingoTaskSpec(
                                 cell,
                                 source.taskId() + "#v" + change.revision(),
                                 source.taskType(),
-                                source.attributes()));
+                                source.attributes());
+                changed.set(cell, replacementTask);
+                displays.put(replacementTask, displays.get(source));
             }
             objectives = replacement = objectives.nextLayout(changed);
         }
@@ -150,7 +168,9 @@ final class WorkerBoard {
                                 : objectives.tasks();
         return new View(
                 board.displayRevision(),
-                tasks,
+                tasks.stream().map(displays::get).toList(),
+                taskTheme,
+                menu,
                 Map.copyOf(completionsByCell),
                 board.hidden(),
                 board.locked(),

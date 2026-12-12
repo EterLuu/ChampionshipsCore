@@ -69,7 +69,7 @@ class BingoTaskSpecMapperTest {
         for (int index = 0; index < tasks.size(); index++) {
             var spec = specs.get(index);
             assertEquals(index, spec.cellIndex());
-            var text = FrozenBingoTaskText.from(spec.attributes()).orElseThrow();
+            var text = FrozenBingoTaskText.from(spec.attributes());
             assertEquals(tasks.get(index).data.getName(), text.name());
             assertEquals(List.of(tasks.get(index).data.getItemDescription()), text.lore());
         }
@@ -108,8 +108,6 @@ class BingoTaskSpecMapperTest {
                 before.attributes().get("display.lore.0"),
                 after.attributes().get("display.lore.0"));
         assertEquals(originalAttributes, before.attributes());
-        assertEquals(
-                task.data.getName(),
-                FrozenBingoTaskText.from(after.attributes()).orElseThrow().name());
+        assertEquals(task.data.getName(), FrozenBingoTaskText.from(after.attributes()).name());
     }
 }

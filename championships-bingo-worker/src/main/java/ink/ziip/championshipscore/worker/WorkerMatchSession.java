@@ -110,8 +110,8 @@ final class WorkerMatchSession {
         this.plugin = plugin;
         this.config = config;
         this.manifest = manifest;
-        var controls = WorkerManifestValidation.validate(manifest);
-        spectators = new WorkerSpectators(this, plugin, controls);
+        var validated = WorkerManifestValidation.validate(manifest);
+        spectators = new WorkerSpectators(this, plugin, validated.controls());
         this.events = new WorkerEvents(manifest, events);
         this.returnRouter = returnRouter;
         this.worlds = worlds;
@@ -122,7 +122,7 @@ final class WorkerMatchSession {
         this.scheduler = new PlatformScheduler(plugin);
         clock = new WorkerMatchClock(this, scheduler, manifest, System::nanoTime);
         travel = new WorkerTravel(this, plugin, scheduler);
-        this.board = new WorkerBoard(manifest);
+        this.board = validated.board();
         this.cards =
                 new WorkerCards(
                         new NamespacedKey(plugin, "bingo_card"),
