@@ -254,9 +254,9 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
 
         beginPostGameSettlement();
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         finishGameSettlement(
                 () -> {
@@ -273,7 +273,7 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
                 .rankingBonuses(playerDeadTimes, alivePlayers, eliminationBatch + 1)
                 .forEach(this::addPlayerPoints);
 
-        sendMessageToAllGamePlayers(getTeamPointsRank());
+        audience().message(getTeamPointsRank());
     }
 
     @Override
@@ -311,7 +311,7 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
     @Override
     protected void startFormalPreparation() {
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
         playerArenas.clear();
         var roster =
@@ -329,9 +329,9 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
             Player player = Bukkit.getPlayer(id);
             if (player != null) player.teleport(playerSpawn(id));
         }
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         for (UUID id : gamePlayers) {
             Player p = Bukkit.getPlayer(id);
@@ -363,7 +363,7 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
             }
         }
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
         startFinalCountdown(
                 HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_START_SOON_TITLE,
                 HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_START_TITLE,
@@ -678,7 +678,7 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
 
     boolean freezeClock(Player player) {
         if (!canUseBasinItem(player) || !wave.freeze()) return false;
-        sendActionBarToAllGamePlayers(MessageConfig.codeText("hoty-items.frozen"));
+        audience().actionBar(MessageConfig.codeText("hoty-items.frozen"));
         displayClock();
         invalidateSidebar();
         return true;
@@ -736,9 +736,10 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
             plugin.getGameManager()
                     .getSpectatorManager()
                     .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
-            sendMessageToAllGamePlayers(
-                    HotyCodyDuskyMessages.HOTY_CODY_DUSKY_PLAYER_DEATH.replace(
-                            "%player%", CoreMessages.formatPlayerName(player)));
+            audience()
+                    .message(
+                            HotyCodyDuskyMessages.HOTY_CODY_DUSKY_PLAYER_DEATH.replace(
+                                    "%player%", CoreMessages.formatPlayerName(player)));
         }
         if (quicksand
                 && survivorsByArena().values().stream().noneMatch(group -> group.size() > 1)) {
@@ -874,7 +875,7 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
                                     .map(CoreMessages::formatPlayerName)
                                     .collect(java.util.stream.Collectors.joining("、")));
         }
-        updateGameTimerBossBar(title, wave.remaining(), duration, color);
+        timerBar.show(title, wave.remaining(), duration, color);
         if (wave.scattering() && wave.remaining() <= 3 && wave.remaining() > 0) {
             float pitch =
                     switch (wave.remaining()) {
@@ -992,10 +993,11 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
         from.addPotionEffect(
                 new PotionEffect(
                         PotionEffectType.SPEED, PASSER_ESCAPE_SPEED_TICKS, 1, false, false));
-        sendActionBarToAllGamePlayers(
-                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GIVE_CODY_TO_PLAYER
-                        .replace("%from%", CoreMessages.formatPlayerName(from))
-                        .replace("%to%", CoreMessages.formatPlayerName(to)));
+        audience()
+                .actionBar(
+                        HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GIVE_CODY_TO_PLAYER
+                                .replace("%from%", CoreMessages.formatPlayerName(from))
+                                .replace("%to%", CoreMessages.formatPlayerName(to)));
         equipFish(to, true);
         invalidateSidebar();
     }
@@ -1129,9 +1131,10 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
                     && teamDeathPlayers.merge(team, 1, Integer::sum)
                             == team.getMembers().stream().filter(gamePlayers::contains).count()) {
                 awards++;
-                sendMessageToAllGamePlayers(
-                        HotyCodyDuskyMessages.HOTY_CODY_DUSKY_WHOLE_TEAM_WAS_KILLED.replace(
-                                "%team%", team.getColoredName()));
+                audience()
+                        .message(
+                                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_WHOLE_TEAM_WAS_KILLED.replace(
+                                        "%team%", team.getColoredName()));
             }
         }
         for (UUID id : gamePlayers) {
@@ -1188,7 +1191,7 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
         String message = HotyCodyDuskyMessages.HOTY_CODY_DUSKY_PLAYER_DEATH;
 
         message = message.replace("%player%", CoreMessages.formatPlayerName(player));
-        sendMessageToAllGamePlayers(message);
+        audience().message(message);
     }
 
     @Override
@@ -1216,9 +1219,10 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
 
         if (deathPlayer.contains(player.getUniqueId())) return;
 
-        sendMessageToAllGamePlayers(
-                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_PLAYER_LEAVE.replace(
-                        "%player%", CoreMessages.formatPlayerName(player)));
+        audience()
+                .message(
+                        HotyCodyDuskyMessages.HOTY_CODY_DUSKY_PLAYER_LEAVE.replace(
+                                "%player%", CoreMessages.formatPlayerName(player)));
         eliminate(List.of(player.getUniqueId()));
     }
 

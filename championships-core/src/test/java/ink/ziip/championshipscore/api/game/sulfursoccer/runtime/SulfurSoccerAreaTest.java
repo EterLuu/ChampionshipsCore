@@ -323,6 +323,19 @@ class SulfurSoccerAreaTest {
                     "gameManager",
                     TestObjects.allocate(
                             ink.ziip.championshipscore.api.game.manager.GameManager.class));
+            List<String> announcements = new ArrayList<>();
+            TestObjects.set(
+                    area,
+                    "audience",
+                    new ink.ziip.championshipscore.api.game.instance.GameAudience(area) {
+                        @Override
+                        public void message(String message) {
+                            announcements.add(message);
+                        }
+
+                        @Override
+                        public void actionBar(String message) {}
+                    });
             TestObjects.set(area, "plugin", plugin);
             TestObjects.set(area, "gameConfig", TestObjects.allocate(SulfurSoccerConfig.class));
             TestObjects.set(area, "gameStageEnum", GameStageEnum.PROGRESS);
@@ -351,6 +364,7 @@ class SulfurSoccerAreaTest {
             assertTrue(area.isPaused());
             right.online = true;
             tick.invoke(area);
+            assertEquals(List.of("paused", "resumed", "paused", "resumed"), announcements);
             assertFalse(area.isPaused());
         }
 
@@ -371,12 +385,6 @@ class SulfurSoccerAreaTest {
             public String getColoredName() {
                 return "team";
             }
-
-            @Override
-            public void sendMessageToAll(String ignored) {}
-
-            @Override
-            public void sendActionBarToAll(String ignored) {}
         }
     }
 

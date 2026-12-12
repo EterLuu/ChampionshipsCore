@@ -285,48 +285,75 @@ public class GameAdmission {
             java.util.function.BooleanSupplier start) {
         GameTypeEnum game = instance.getGameTypeEnum();
         var context = contextFor(game, mode);
-        if (context == null
-                || instance.isDisposed()
-                || !games.isRegisteredRuntimeInstance(instance)) return false;
-        ParticipantRegistry.Admission admission = null;
+        if (context == null) return false;
+        var attempt = new LocalStart(instance, teams, introduction, context);
         try {
-            if (GameStartRules.internalArenas(game)) {
-                selection.resolve(SubArenaSupport.count(instance));
-                instance.prepareArenaSelection(selection);
-            }
-            instance.prepareRunMode(mode);
-            instance.setIntroductionEnabledForNextStart(introduction);
-            if (start.getAsBoolean()) {
-                admission = claimStart(instance, teams, introduction, context);
+            if (attempt.start(selection, start)) {
+                attempt.claim();
                 games.getSpectatorManager().routes().focusOn(instance);
                 return true;
             }
         } catch (RuntimeException failure) {
             try {
-                rollbackStart(instance, admission);
+                attempt.rollback();
             } catch (RuntimeException cleanup) {
                 if (cleanup != failure) failure.addSuppressed(cleanup);
             }
             throw failure;
         }
-        rollbackStart(instance, admission);
+        attempt.rollback();
         return false;
     }
 
-    private static void resetStartOptions(BaseGameInstance instance) {
-        if (instance.getGameStageEnum() != GameStageEnum.WAITING) return;
-        instance.prepareArenaSelection(ArenaSelection.all());
-        instance.prepareRunMode(GameRunMode.GAME);
-        instance.setIntroductionEnabledForNextStart(false);
-    }
+    /** A single map and each copy in a batch use the same ownership boundary. */
+    final class LocalStart {
+        private final BaseGameInstance area;
+        private final Collection<ChampionshipTeam> teams;
+        private final boolean introduction;
+        private final GameExecutionContext context;
+        private java.util.function.BooleanSupplier current;
+        private ParticipantRegistry.Admission admission;
 
-    void rollbackStart(BaseGameInstance instance, ParticipantRegistry.Admission admission) {
-        if (games.participants.current(instance) != admission) return;
-        games.participants.release(admission, ParticipantRegistry.Exit.ROLLBACK);
-        try {
-            if (instance.getGameStageEnum() != GameStageEnum.WAITING) instance.abortAndReset();
-        } finally {
-            resetStartOptions(instance);
+        LocalStart(
+                BaseGameInstance area,
+                Collection<ChampionshipTeam> teams,
+                boolean introduction,
+                GameExecutionContext context) {
+            this.area = area;
+            this.teams = List.copyOf(teams);
+            this.introduction = introduction;
+            this.context = context;
+        }
+
+        boolean start(ArenaSelection selection, java.util.function.BooleanSupplier start) {
+            if (area.isDisposed()
+                    || area.getGameStageEnum() != GameStageEnum.WAITING
+                    || !games.isRegisteredRuntimeInstance(area)
+                    || games.participants.current(area) != null) return false;
+            boolean internal = GameStartRules.internalArenas(area.getGameTypeEnum());
+            if (internal) selection.resolve(SubArenaSupport.count(area));
+            current = area.currentRunGuard();
+            if (internal) area.prepareArenaSelection(selection);
+            area.prepareRunMode(context.runMode());
+            current = area.currentRunGuard();
+            area.setIntroductionEnabledForNextStart(introduction);
+            return start.getAsBoolean() && current.getAsBoolean();
+        }
+
+        void claim() {
+            admission = claimStart(area, teams, introduction, context);
+        }
+
+        void rollback() {
+            if (current == null
+                    || !current.getAsBoolean()
+                    || games.participants.current(area) != admission) return;
+            games.participants.release(admission, ParticipantRegistry.Exit.ROLLBACK);
+            if (area.getGameStageEnum() != GameStageEnum.WAITING) area.abortAndReset();
+            if (current.getAsBoolean() && area.getGameStageEnum() == GameStageEnum.WAITING) {
+                area.prepareArenaSelection(ArenaSelection.all());
+                area.prepareRunMode(GameRunMode.GAME);
+            }
         }
     }
 

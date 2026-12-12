@@ -16,7 +16,7 @@ class LaserShowdownSettlementTest {
     @Test
     void zeroKillTeamsReceiveTheirRankAwardInEveryMode() throws Exception {
         for (GameRunMode mode : List.of(GameRunMode.EVENT, GameRunMode.GAME, GameRunMode.DAILY)) {
-            var area = allocate(Area.class);
+            var area = area();
             area.awards = new HashMap<>();
             Team a = new Team(1), b = new Team(2), c = new Team(3), d = new Team(4);
             ink.ziip.championshipscore.support.TestObjects.gameMode(area, mode);
@@ -33,7 +33,7 @@ class LaserShowdownSettlementTest {
 
     @Test
     void allZeroTeamsTieAtTheFirstAwardTier() throws Exception {
-        var area = allocate(Area.class);
+        var area = area();
         area.awards = new HashMap<>();
         Team a = new Team(1), b = new Team(2);
         set(area, "gameTeams", List.of(a, b));
@@ -44,7 +44,7 @@ class LaserShowdownSettlementTest {
 
     @Test
     void lowestRankAwardStopsAtTenPoints() throws Exception {
-        var area = allocate(Area.class);
+        var area = area();
         area.awards = new HashMap<>();
         List<ChampionshipTeam> teams = new ArrayList<>();
         Map<ChampionshipTeam, Integer> kills = new HashMap<>();
@@ -60,6 +60,18 @@ class LaserShowdownSettlementTest {
         assertEquals(10D, area.awards.get(((Team) teams.getLast()).member));
     }
 
+    private static Area area() throws ReflectiveOperationException {
+        var area = allocate(Area.class);
+        set(
+                area,
+                "audience",
+                new ink.ziip.championshipscore.api.game.instance.GameAudience(area) {
+                    @Override
+                    public void message(String message) {}
+                });
+        return area;
+    }
+
     private static class Area extends LaserShowdownTeamArea {
         Map<UUID, Double> awards;
 
@@ -71,9 +83,6 @@ class LaserShowdownSettlementTest {
         public void addPlayerPoints(UUID id, double amount) {
             awards.merge(id, amount, Double::sum);
         }
-
-        @Override
-        public void sendMessageToAllGamePlayers(String message) {}
 
         @Override
         public String getTeamPointsRank() {

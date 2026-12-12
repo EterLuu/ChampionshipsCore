@@ -169,7 +169,13 @@ final class PairedGameStart {
             TwoVTwoVector pair = pairs.get(i);
             slots.add(
                     new Slot() {
-                        private ParticipantRegistry.Admission admission;
+                        private final GameAdmission.LocalStart attempt =
+                                manager.admission()
+                                .new LocalStart(
+                                        instance,
+                                        List.of(pair.getTeamOne(), pair.getTeamTwo()),
+                                        introduction,
+                                        context);
                         private boolean withdrawn;
 
                         @Override
@@ -179,25 +185,21 @@ final class PairedGameStart {
 
                         @Override
                         public boolean start() {
-                            instance.prepareRunMode(mode);
-                            instance.setIntroductionEnabledForNextStart(introduction);
-                            return instance.tryStartGame(pair.getTeamOne(), pair.getTeamTwo());
+                            return attempt.start(
+                                    ArenaSelection.all(),
+                                    () ->
+                                            instance.tryStartGame(
+                                                    pair.getTeamOne(), pair.getTeamTwo()));
                         }
 
                         @Override
                         public void claim() {
-                            admission =
-                                    manager.admission()
-                                            .claimStart(
-                                                    instance,
-                                                    List.of(pair.getTeamOne(), pair.getTeamTwo()),
-                                                    introduction,
-                                                    context);
+                            attempt.claim();
                         }
 
                         @Override
                         public void rollback() {
-                            manager.admission().rollbackStart(instance, admission);
+                            attempt.rollback();
                         }
 
                         @Override

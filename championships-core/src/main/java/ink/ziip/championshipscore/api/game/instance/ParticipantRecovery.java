@@ -94,11 +94,45 @@ public class ParticipantRecovery {
         return true;
     }
 
-    void introduce() {
-        for (UUID uuid : area.getParticipantUniqueIds()) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null) applyMode(player);
+    /** Never enumerate an entire team here. A forced finale can admit only a subset. */
+    void forRoster(java.util.function.Consumer<Player> action) {
+        long generation = area.captureGameGeneration();
+        for (UUID id : area.getParticipantUniqueIds()) {
+            if (area.isDisposed() || generation != area.captureGameGeneration()) return;
+            Player player = Bukkit.getPlayer(id);
+            if (player == null) continue;
+            BaseGameInstance current = area.plugin.getGameManager().getBasePlayerArea(id);
+            if (current == null || current == area) action.accept(player);
         }
+    }
+
+    void resetParticipants() {
+        forRoster(
+                player -> {
+                    PlayerStateService.clearEffects(player);
+                    player.getInventory().clear();
+                    PlayerStateService.resetExperience(player);
+                    PlayerStateService.resetVitals(player);
+                });
+        for (Player spectator : area.getOnlineSpectators()) spectator.setLevel(0);
+    }
+
+    void setMode(GameMode mode) {
+        if (!Bukkit.isPrimaryThread())
+            throw new IllegalStateException("Roster changes require the server thread");
+        forRoster(player -> player.setGameMode(mode));
+    }
+
+    public void clearInventories() {
+        forRoster(player -> player.getInventory().clear());
+    }
+
+    void returnParticipants() {
+        forRoster(this::returnToLobby);
+    }
+
+    void introduce() {
+        forRoster(this::applyMode);
     }
 
     private void applyMode(Player player) {

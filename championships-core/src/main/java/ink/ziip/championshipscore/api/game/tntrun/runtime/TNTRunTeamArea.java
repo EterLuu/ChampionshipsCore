@@ -194,7 +194,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     @Override
     protected void startFormalPreparation() {
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
         List<Location> locations = new ArrayList<>();
         for (String stringLocation : selectedSpawnPoints()) {
@@ -220,9 +220,9 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
             }
         }
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         giveElytraToAllPlayers();
 
@@ -265,17 +265,18 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                 .start(
                         duration,
                         seconds -> {
-                            updateGameTimerBossBar(tntRunBossBarTitle(), seconds, duration);
+                            timerBar.show(tntRunBossBarTitle(), seconds, duration);
 
                             int tntRainWarning = tntRainWarningSeconds();
                             if (tntRainWarning > 0) {
-                                sendActionBarToAllGamePlayers(
-                                        TNTRunMessages.TNT_RUN_TNT_RAIN_COUNT_DOWN.replace(
-                                                "%time%", String.valueOf(tntRainWarning)));
+                                audience()
+                                        .actionBar(
+                                                TNTRunMessages.TNT_RUN_TNT_RAIN_COUNT_DOWN.replace(
+                                                        "%time%", String.valueOf(tntRainWarning)));
                             }
 
                             if (isTntRainStart(seconds)) {
-                                sendActionBarToAllGamePlayers(TNTRunMessages.TNT_RUN_TNT_RAIN);
+                                audience().actionBar(TNTRunMessages.TNT_RUN_TNT_RAIN);
 
                                 startTntRain();
                             }
@@ -321,11 +322,12 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
             String warning =
                     TNTRunMessages.TNT_RUN_ELYTRA_REMOVAL_WARNING.replace(
                             "%time%", String.valueOf(remaining));
-            sendMessageToAllGamePlayers(warning);
+            audience().message(warning);
         } else if (remaining > 0 && remaining <= EVENT_WARNING_SECONDS) {
-            sendActionBarToAllGamePlayers(
-                    TNTRunMessages.TNT_RUN_ELYTRA_REMOVAL_COUNT_DOWN.replace(
-                            "%time%", String.valueOf(remaining)));
+            audience()
+                    .actionBar(
+                            TNTRunMessages.TNT_RUN_ELYTRA_REMOVAL_COUNT_DOWN.replace(
+                                    "%time%", String.valueOf(remaining)));
         } else if (remaining == 0) {
             for (UUID uuid : gamePlayers) {
                 Player player = Bukkit.getPlayer(uuid);
@@ -339,8 +341,8 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                 }
                 if (player.isGliding()) player.setGliding(false);
             }
-            sendMessageToAllGamePlayers(TNTRunMessages.TNT_RUN_ELYTRA_REMOVED);
-            sendActionBarToAllGamePlayers(TNTRunMessages.TNT_RUN_ELYTRA_REMOVED);
+            audience().message(TNTRunMessages.TNT_RUN_ELYTRA_REMOVED);
+            audience().actionBar(TNTRunMessages.TNT_RUN_ELYTRA_REMOVED);
         }
     }
 
@@ -479,9 +481,9 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
 
         beginPostGameSettlement();
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         finishGameSettlement(
                 () -> {
@@ -515,15 +517,16 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                 addPlayerPoints(deathPlayer.get(deathPlayer.size() - 2), 30);
         }
 
-        sendMessageToAllGamePlayers(getTeamPointsRank());
+        audience().message(getTeamPointsRank());
     }
 
     public void addDeathPlayer(Player player) {
         UUID uuid = player.getUniqueId();
         if (addDeathPlayer(uuid)) {
-            sendMessageToAllGamePlayers(
-                    TNTRunMessages.TNT_RUN_FALL_INTO_VOID.replace(
-                            "%player%", CoreMessages.formatPlayerName(player)));
+            audience()
+                    .message(
+                            TNTRunMessages.TNT_RUN_FALL_INTO_VOID.replace(
+                                    "%player%", CoreMessages.formatPlayerName(player)));
         }
     }
 

@@ -514,7 +514,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
 
     @Override
     protected void startFormalPreparation() {
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
         for (Player player : players()) {
             spawnPlayer(player, false);
             if (firstRoundGunSelectionWindow) openGunMenu(player);
@@ -524,14 +524,8 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                 LaserBoxMessages.LASER_BOX_START_PREPARATION_TITLE,
                 LaserBoxMessages.LASER_BOX_START_PREPARATION_SUBTITLE);
         if (firstRoundGunSelectionWindow)
-            startFinalCountdown(
-                    15,
-                    GameMessages.GAME_LASER_BOX,
-                    LaserBoxMessages.LASER_BOX_GAME_START_TITLE,
-                    LaserBoxMessages.LASER_BOX_GAME_START_SUBTITLE,
-                    false,
-                    false,
-                    this::finishGunSelectionCountdown);
+            startSelectionCountdown(
+                    15, GameMessages.GAME_LASER_BOX, this::finishGunSelectionCountdown);
         else startFormalGameCountdown();
     }
 
@@ -1031,12 +1025,13 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                 owner == null
                         ? MessageConfig.codeText("laser-box-area.hit-1")
                         : CoreMessages.formatPlayerName(owner);
-        sendMessageToAllGamePlayers(
-                LaserCombatMessages.elimination(
-                        hitRegion,
-                        attackerName,
-                        CoreMessages.formatPlayerName(victim),
-                        weaponName));
+        audience()
+                .message(
+                        LaserCombatMessages.elimination(
+                                hitRegion,
+                                attackerName,
+                                CoreMessages.formatPlayerName(victim),
+                                weaponName));
         if (!introduction && (round.right() == 0 || round.left() == 0)) endGame();
         return true;
     }
@@ -1312,7 +1307,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                         .replace("%right%", Integer.toString(getRightProgress()))
                         .replace("%left%", Integer.toString(getLeftProgress()))
                         .replace("%time%", CoreMessages.bossBarTime(timer));
-        updateGameTimerBossBar(title, timer, getGameConfig().getTimer());
+        timerBar.show(title, timer, getGameConfig().getTimer());
     }
 
     @Override
@@ -1344,17 +1339,18 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                 addPlayerPointsToAllTeamMembers(
                         leftChampionshipTeam, getGameConfig().getDrawPoints());
             }
-            sendMessageToAllGamePlayers(
-                    winner == null
-                            ? LaserBoxMessages.LASER_BOX_DRAW
-                            : LaserBoxMessages.LASER_BOX_WINNER.replace(
-                                    "%team%", winner.getColoredName()));
+            audience()
+                    .message(
+                            winner == null
+                                    ? LaserBoxMessages.LASER_BOX_DRAW
+                                    : LaserBoxMessages.LASER_BOX_WINNER.replace(
+                                            "%team%", winner.getColoredName()));
         }
 
         beginPostGameSettlement();
 
-        resetPlayerHealthFoodEffectLevelInventory();
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        resetParticipants();
+        setParticipantMode(GameMode.ADVENTURE);
         finishGameSettlement(
                 () -> {
                     announceGameEnd(

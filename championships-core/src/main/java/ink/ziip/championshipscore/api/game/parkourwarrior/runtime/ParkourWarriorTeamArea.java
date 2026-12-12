@@ -297,7 +297,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
                                                 plugin.getTeamManager().getTeamByPlayer(player)),
                                 "%checkpoint%", checkpoint.getName(),
                                 "%sub-checkpoint%", String.valueOf(index + 1)));
-        sendMessageToAllSpectators(message);
+        audience().spectatorMessage(message);
         player.sendMessage(message);
     }
 
@@ -567,10 +567,10 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         }
 
         teleportAllPlayers(getGameConfig().getPlayerSpawnPoint());
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
         disableFlightForGamePlayers();
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         giveBootToAllPlayers();
 
@@ -609,22 +609,27 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
                         seconds -> {
                             int suddenDeathWarning = seconds - getGameConfig().getSuddenDeath();
                             if (suddenDeathWarning >= 1 && suddenDeathWarning <= 10) {
-                                sendActionBarToAllGamePlayers(
-                                        ParkourWarriorMessages
-                                                .PARKOUR_WARRIOR_SUDDEN_DEATH_START_COUNT_DOWN
-                                                .replace(
-                                                        "%time%",
-                                                        String.valueOf(suddenDeathWarning)));
+                                audience()
+                                        .actionBar(
+                                                ParkourWarriorMessages
+                                                        .PARKOUR_WARRIOR_SUDDEN_DEATH_START_COUNT_DOWN
+                                                        .replace(
+                                                                "%time%",
+                                                                String.valueOf(
+                                                                        suddenDeathWarning)));
                             }
                             if (seconds == getGameConfig().getSuddenDeath()) {
-                                sendActionBarToAllGamePlayers(
-                                        ParkourWarriorMessages.PARKOUR_WARRIOR_START_SUDDEN_DEATH);
-                                sendTitleToAllGamePlayers(
-                                        ParkourWarriorMessages
-                                                .PARKOUR_WARRIOR_START_SUDDEN_DEATH_TITLE,
-                                        ParkourWarriorMessages
-                                                .PARKOUR_WARRIOR_START_SUDDEN_DEATH_SUBTITLE);
-                                playSoundToAllGamePlayers(Sound.BLOCK_BELL_USE, 1, 12F);
+                                audience()
+                                        .actionBar(
+                                                ParkourWarriorMessages
+                                                        .PARKOUR_WARRIOR_START_SUDDEN_DEATH);
+                                audience()
+                                        .title(
+                                                ParkourWarriorMessages
+                                                        .PARKOUR_WARRIOR_START_SUDDEN_DEATH_TITLE,
+                                                ParkourWarriorMessages
+                                                        .PARKOUR_WARRIOR_START_SUDDEN_DEATH_SUBTITLE);
+                                audience().participantSound(Sound.BLOCK_BELL_USE, 1, 12F);
                             }
 
                             String timerTemplate =
@@ -633,7 +638,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
                                                     .PARKOUR_WARRIOR_SUDDEN_DEATH_COUNT_DOWN
                                             : ParkourWarriorMessages
                                                     .PARKOUR_WARRIOR_ACTION_BAR_COUNT_DOWN;
-                            updateGameTimerBossBar(
+                            timerBar.show(
                                     timerTemplate.replace(
                                             "%time%", CoreMessages.bossBarTime(seconds)),
                                     seconds,
@@ -691,7 +696,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
 
         if (isSettlementAllowed()) calculatePoints();
 
-        cleanInventoryForAllGamePlayers();
+        recovery().clearInventories();
 
         // Concurrent DAILY copies share the global collision switch; only the last running copy may
         // restore it, otherwise players of the still-running copy would start pushing each other.
@@ -712,16 +717,16 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
 
         beginPostGameSettlement();
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         finishGameSettlement(
                 () -> {
                     announceGameEnd(
                             ParkourWarriorMessages.PARKOUR_WARRIOR_GAME_END_TITLE,
                             ParkourWarriorMessages.PARKOUR_WARRIOR_GAME_END_SUBTITLE);
-                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                    audience().message(getTeamPointsRank());
                 });
     }
 
@@ -731,9 +736,10 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
                         player.getUniqueId(), getGameConfig().getPlayerSpawnPoint()));
         if (broadcast) {
             String name = CoreMessages.formatPlayerName(player);
-            sendMessageToAllSpectators(
-                    ParkourWarriorMessages.PARKOUR_WARRIOR_FALL_INTO_VOID.replace(
-                            "%player%", name));
+            audience()
+                    .spectatorMessage(
+                            ParkourWarriorMessages.PARKOUR_WARRIOR_FALL_INTO_VOID.replace(
+                                    "%player%", name));
             player.sendMessage(
                     ParkourWarriorMessages.PARKOUR_WARRIOR_FALL_INTO_VOID.replace(
                             "%player%", name));

@@ -199,20 +199,21 @@ final class RiptideIntroductionRun implements AutoCloseable {
             stopDodge();
             stage = nextStage;
             String key = stage.name().toLowerCase(java.util.Locale.ROOT);
-            area.sendMessageToAllGamePlayers(text(key));
+            area.audience().message(text(key));
             showCoach();
             // Mechanic stages bring their own titles; the others get a stage card.
             if (stage == RiptideIntroductionLesson.Stage.WELCOME
                     || stage == RiptideIntroductionLesson.Stage.FOLLOW
                     || stage == RiptideIntroductionLesson.Stage.PASS
                     || stage == RiptideIntroductionLesson.Stage.FINISH)
-                area.sendTitleToAllGamePlayers(
-                        "&b" + text("stage." + key + ".name"),
-                        "&f" + text("stage." + key + ".tip"));
+                area.audience()
+                        .title(
+                                "&b" + text("stage." + key + ".name"),
+                                "&f" + text("stage." + key + ".tip"));
             if (stage == RiptideIntroductionLesson.Stage.FOLLOW)
-                area.playSoundToAllGamePlayers(Sound.BLOCK_BELL_USE, 1F, 1.2F);
+                area.audience().participantSound(Sound.BLOCK_BELL_USE, 1F, 1.2F);
             if (stage == RiptideIntroductionLesson.Stage.FINISH)
-                area.playSoundToAllGamePlayers(Sound.UI_TOAST_CHALLENGE_COMPLETE, 1F, 1F);
+                area.audience().participantSound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 1F, 1F);
             if (stage == RiptideIntroductionLesson.Stage.COLOR) startColors();
             if (stage == RiptideIntroductionLesson.Stage.DODGE) {
                 dodge =
@@ -223,7 +224,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
                                 geometry.raftLength(),
                                 RiptideDifficulty.stage(step, geometry.totalSteps()));
                 mobs = new RiptideDodgeEntities(geometry, step);
-                area.sendTitleToAllGamePlayers(RiptidePresentation.dodgeTitle(dodge), "");
+                area.audience().title(RiptidePresentation.dodgeTitle(dodge), "");
             }
         }
         var players = participants();
@@ -249,8 +250,9 @@ final class RiptideIntroductionRun implements AutoCloseable {
         refreshPresentation(players);
         if (stage == RiptideIntroductionLesson.Stage.WELCOME && tick % 20 == 0) {
             int seconds = RiptideIntroductionLesson.departureCountdown(tick);
-            area.sendActionBarToAllGamePlayers(text("departure", seconds));
-            if (seconds <= 3) area.playSoundToAllGamePlayers(Sound.BLOCK_NOTE_BLOCK_HAT, 1F, 1.2F);
+            area.audience().actionBar(text("departure", seconds));
+            if (seconds <= 3)
+                area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_HAT, 1F, 1.2F);
         }
         tick++;
     }
@@ -298,7 +300,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
                                                         Component.translatable(
                                                                 colors.target()
                                                                         .translationKey())))));
-        area.playSoundToAllGamePlayers(Sound.BLOCK_NOTE_BLOCK_PLING, .8F, 1.4F);
+        area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, .8F, 1.4F);
     }
 
     private void showFloorItem(Player player) {
@@ -338,7 +340,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
         if (step == RiptideDifficulty.shieldBreakStep(geometry.totalSteps())) {
             shields.clear();
             shieldExpiryNoticeUntil = tick + 40;
-            area.sendMessageToAllGamePlayers(text("shield-expired"));
+            area.audience().message(text("shield-expired"));
             for (Player player : players)
                 if (admitted(player))
                     player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1F, 1F);
@@ -346,14 +348,15 @@ final class RiptideIntroductionRun implements AutoCloseable {
         int next = RiptideDifficulty.speedStage(step / (double) geometry.totalSteps());
         if (next <= speedStage) return;
         speedStage = next;
-        area.sendActionBarToAllGamePlayers(RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
+        area.audience().actionBar(RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
         if (next == RiptideDifficulty.SPRINT_STAGE) {
             for (Player player : players) if (admitted(player)) grantSprint(player);
-            area.sendTitleToAllGamePlayers(
-                    RiptideRushMessages.RIPTIDE_RUSH_FINAL_SPRINT_TITLE,
-                    RiptideRushMessages.RIPTIDE_RUSH_FINAL_SPRINT_SUBTITLE);
+            area.audience()
+                    .title(
+                            RiptideRushMessages.RIPTIDE_RUSH_FINAL_SPRINT_TITLE,
+                            RiptideRushMessages.RIPTIDE_RUSH_FINAL_SPRINT_SUBTITLE);
         }
-        area.playSoundToAllGamePlayers(Sound.BLOCK_NOTE_BLOCK_PLING, 1F, 1.4F);
+        area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 1F, 1.4F);
     }
 
     private void grantSprint(Player player) {
@@ -372,7 +375,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
             if (!colors.preparing()
                     && colors.remainingTicks() <= 60
                     && colors.remainingTicks() % 20 == 0)
-                area.playSoundToAllGamePlayers(Sound.BLOCK_NOTE_BLOCK_HAT, .7F, 1.2F);
+                area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_HAT, .7F, 1.2F);
             return;
         }
         for (Player player : players) {
@@ -386,7 +389,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
         } else {
             stopColors();
             departure.begin();
-            area.playSoundToAllGamePlayers(Sound.BLOCK_NOTE_BLOCK_PLING, .8F, 1.4F);
+            area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, .8F, 1.4F);
         }
     }
 
@@ -508,8 +511,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
             }
         } else if (colors == null) {
             if (shieldExpiryNoticeUntil > tick)
-                area.sendActionBarToAllGamePlayers(
-                        RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK);
+                area.audience().actionBar(RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK);
             else
                 for (Player player : players)
                     if (shieldNoticeUntil.getOrDefault(player.getUniqueId(), 0) > tick)
@@ -518,12 +520,12 @@ final class RiptideIntroductionRun implements AutoCloseable {
                                         RiptideRushMessages.RIPTIDE_RUSH_SHIELD_BROKEN));
         }
         if (dodge != null)
-            area.sendActionBarToAllGamePlayers(
-                    RiptidePresentation.dodgeActionbar(
-                            RiptideDodgeRun.DURATION_TICKS - dodge.tickNumber()));
+            area.audience()
+                    .actionBar(
+                            RiptidePresentation.dodgeActionbar(
+                                    RiptideDodgeRun.DURATION_TICKS - dodge.tickNumber()));
         if (departure.active())
-            area.sendActionBarToAllGamePlayers(
-                    RiptideRushMessages.RIPTIDE_RUSH_DEPARTURE_ACTIONBAR);
+            area.audience().actionBar(RiptideRushMessages.RIPTIDE_RUSH_DEPARTURE_ACTIONBAR);
     }
 
     private Location coachLocation() {

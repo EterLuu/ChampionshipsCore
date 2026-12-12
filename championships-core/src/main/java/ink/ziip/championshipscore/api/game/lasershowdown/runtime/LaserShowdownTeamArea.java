@@ -274,8 +274,8 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
     }
 
     public void startGameProgress() {
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-        resetPlayerHealthFoodEffectLevelInventory();
+        setParticipantMode(GameMode.ADVENTURE);
+        resetParticipants();
 
         giveItemToAllGamePlayersAndTeleport();
         if (firstRoundGunSelectionWindow) {
@@ -310,7 +310,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
                 .start(
                         duration,
                         seconds -> {
-                            updateGameTimerBossBar(
+                            timerBar.show(
                                     LaserShowdownMessages.LASER_SHOWDOWN_ACTION_BAR_COUNT_DOWN
                                             .replace("%time%", CoreMessages.bossBarTime(seconds)),
                                     seconds,
@@ -349,9 +349,9 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
 
         beginPostGameSettlement();
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
         finishGameSettlement(
                 () -> {
@@ -378,7 +378,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
             }
         }
 
-        sendMessageToAllGamePlayers(getTeamPointsRank());
+        audience().message(getTeamPointsRank());
     }
 
     @Override
@@ -397,7 +397,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
                 String message =
                         LaserShowdownMessages.LASER_SHOWDOWN_PLAYER_DEATH.replace(
                                 "%player%", CoreMessages.formatPlayerName(player));
-                sendMessageToAllGamePlayers(message);
+                audience().message(message);
             }
         }
 
@@ -450,7 +450,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
                     LaserShowdownMessages.LASER_SHOWDOWN_PLAYER_LEAVE.replace(
                             "%player%", CoreMessages.formatPlayerName(player));
 
-            sendMessageToAllGamePlayers(message);
+            audience().message(message);
         }
     }
 
@@ -1150,12 +1150,13 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
                 kills,
                 plugin,
                 () -> isKillFeedbackCurrent(feedbackGeneration, attackerId));
-        sendMessageToAllGamePlayers(
-                LaserCombatMessages.elimination(
-                        region,
-                        CoreMessages.formatPlayerName(attacker),
-                        CoreMessages.formatPlayerName(victim),
-                        LaserGunItems.gunName(weapon)));
+        audience()
+                .message(
+                        LaserCombatMessages.elimination(
+                                region,
+                                CoreMessages.formatPlayerName(attacker),
+                                CoreMessages.formatPlayerName(victim),
+                                LaserGunItems.gunName(weapon)));
         if (reachedKillTarget(kills, getTeamScore(attackerTeam))) endGame();
         return true;
     }

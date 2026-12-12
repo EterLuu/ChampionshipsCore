@@ -76,6 +76,7 @@ class GamePreparationTest {
             assertNotSame(selection, actual);
             assertEquals(GameStageEnum.COUNTDOWN, f.area.getGameStageEnum());
             assertEquals(0, starts.get());
+            assertEquals(0, f.area.notes);
             selection.tick.run();
             assertFalse(actual.cancelled);
             f.ticks(actual, 6);
@@ -372,12 +373,33 @@ class GamePreparationTest {
     }
 
     @Test
+    void replacingAdmissionRetiresOldPreparationEvenWithoutGenerationChange() throws Exception {
+        try (var f = new Fixture(directory)) {
+            f.introduction(() -> fail("retired lesson completed"));
+            var retired = f.last();
+            var captured = f.area.currentRunGuard();
+            f.area.fixtureStage(GameStageEnum.WAITING);
+            f.area.prepareRunMode(GameRunMode.EVENT);
+            f.area.fixtureStage(GameStageEnum.PREPARATION);
+            assertFalse(captured.getAsBoolean());
+            assertTrue(retired.cancelled);
+            assertEquals(1, f.area.stops);
+            f.introduction(() -> {});
+            var current = f.last();
+            retired.tick.run();
+            assertFalse(current.cancelled);
+            assertTrue(f.area.isIntroductionPhase());
+            assertEquals(1, f.area.stops);
+        }
+    }
+
+    @Test
     void presentationDurationResetsBetweenPhases() throws Exception {
         try (var f = new Fixture(directory)) {
             f.area.showPreparationCountdown(90);
             f.area.showPreparationCountdown(45);
             assertEquals(List.of("90/90", "45/90"), f.area.bars);
-            f.area.clearBossBars();
+            f.area.timerBar.clear();
             f.area.showPreparationCountdown(15);
             assertEquals("15/15", f.area.bars.getLast());
         }
@@ -578,6 +600,43 @@ class GamePreparationTest {
             config = new Config(plugin);
             config.setSpectatorSpawnPoint(new Location(world[0], 0, 0, 0));
             area = new Area(plugin, config);
+            set(
+                    area,
+                    "audience",
+                    new GameAudience(area) {
+                        @Override
+                        public void title(String title, String subtitle, int stay) {
+                            area.titleStay = stay;
+                        }
+
+                        @Override
+                        public void title(String title, String subtitle) {
+                            area.titles.add(title);
+                        }
+
+                        @Override
+                        void countdownNote(Note note) {
+                            area.notes++;
+                        }
+
+                        @Override
+                        void resetLevels() {}
+                    });
+            set(
+                    area,
+                    "timerBar",
+                    new GameTimerBar(area) {
+                        @Override
+                        public void show(String title, int remaining, int duration) {
+                            area.bars.add(remaining + "/" + duration);
+                        }
+
+                        @Override
+                        public void clear() {
+                            super.clear();
+                            area.barClears++;
+                        }
+                    });
             area.fixtureStage(GameStageEnum.WAITING);
             area.prepareRunMode(GameRunMode.EVENT);
             area.fixtureStage(GameStageEnum.PREPARATION);
@@ -592,7 +651,8 @@ class GamePreparationTest {
         }
 
         void countdown(int seconds, boolean transition, Runnable start) {
-            area.startFinalCountdown(seconds, "game", "start", "", true, transition, start);
+            if (transition) area.startFinalCountdown(seconds, "game", "start", "", start);
+            else area.startSelectionCountdown(seconds, "game", start);
         }
 
         void introduction(Runnable complete) {
@@ -685,16 +745,6 @@ class GamePreparationTest {
         }
 
         @Override
-        void sendTimedTitleToAllGamePlayers(String title, String subtitle, int stay) {
-            titleStay = stay;
-        }
-
-        @Override
-        void playCountdownBit(Note note) {
-            notes++;
-        }
-
-        @Override
         protected String getFinalCountdownTitle(int seconds) {
             return String.valueOf(seconds);
         }
@@ -702,17 +752,6 @@ class GamePreparationTest {
         @Override
         protected String getFinalCountdownSubtitle(String title, int seconds) {
             return title;
-        }
-
-        @Override
-        protected void updateGameTimerBossBar(String title, int remaining, int duration) {
-            bars.add(remaining + "/" + duration);
-        }
-
-        @Override
-        protected void clearGameTimerBossBar() {
-            super.clearGameTimerBossBar();
-            barClears++;
         }
 
         @Override
@@ -780,9 +819,6 @@ class GamePreparationTest {
         public void resetArea() {}
 
         @Override
-        public void removeAllPlayers() {}
-
-        @Override
         public Collection<UUID> getParticipantUniqueIds() {
             return List.of();
         }
@@ -801,49 +837,12 @@ class GamePreparationTest {
         }
 
         @Override
-        public void sendMessageToAllGamePlayers(String message) {}
-
-        @Override
-        public void sendActionBarToAllGamePlayers(String message) {}
-
-        @Override
-        protected Collection<Player> getOnlineParticipantSpectators() {
-            return List.of();
-        }
-
-        @Override
-        public void sendTitleToAllGamePlayers(String title, String subtitle) {
-            titles.add(title);
-        }
-
-        @Override
-        public void changeLevelForAllGamePlayers(int level) {}
-
-        @Override
-        public void changeGameModelForAllGamePlayers(GameMode mode) {}
-
-        @Override
-        public void setHealthForAllGamePlayers(double health) {}
-
-        @Override
-        public void setFoodLevelForAllGamePlayers(int level) {}
+        public void setParticipantMode(GameMode mode) {}
 
         @Override
         public void teleportAllPlayers(Location location) {
             teleports++;
         }
-
-        @Override
-        public void clearEffectsForAllGamePlayers() {}
-
-        @Override
-        public void cleanInventoryForAllGamePlayers() {}
-
-        @Override
-        public void playSoundToAllGamePlayers(Sound sound, float volume, float pitch) {}
-
-        @Override
-        public void playNoteToAllGamePlayers(Instrument instrument, Note note) {}
 
         @Override
         public boolean notAreaPlayer(Player player) {

@@ -172,8 +172,8 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
     protected void startFormalPreparation() {
         configureFightWorld();
         prepareBothSpawnPlatforms();
-        resetPlayerHealthFoodEffectLevelInventory();
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        resetParticipants();
+        setParticipantMode(GameMode.ADVENTURE);
         teleportTeamsToPlatforms();
 
         announceGamePreparation(
@@ -185,11 +185,11 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
 
     protected void startGameProgress() {
         prepareBothSpawnPlatforms();
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
         revokeVictoryAdvancements();
         giveStartingKits();
         teleportTeamsToPlatforms();
-        changeGameModelForAllGamePlayers(GameMode.SURVIVAL);
+        setParticipantMode(GameMode.SURVIVAL);
         addFinalTagToTeam(rightChampionshipTeam);
         addFinalTagToTeam(leftChampionshipTeam);
         waitForDragonThenStartCountdown();
@@ -246,7 +246,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
     }
 
     private void updateFightBossBar() {
-        updateGameTimerBossBar(
+        timerBar.show(
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_ACTION_BAR_COUNT_DOWN.replace(
                         "%time%", CoreMessages.bossBarTime(timer)),
                 1D);
@@ -371,11 +371,12 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
         }
 
         updateTeamProgress(team, completed.size());
-        sendMessageToAllGamePlayers(
-                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_ADVANCEMENT
-                        .replace("%team%", team.getColoredName())
-                        .replace("%advancement%", advancementDisplayName(advancementKey))
-                        .replace("%count%", String.valueOf(completed.size())));
+        audience()
+                .message(
+                        DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_ADVANCEMENT
+                                .replace("%team%", team.getColoredName())
+                                .replace("%advancement%", advancementDisplayName(advancementKey))
+                                .replace("%count%", String.valueOf(completed.size())));
 
         if (completed.size() >= ADVANCEMENTS_TO_WIN) {
             winningTeam = team;
@@ -402,11 +403,12 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
         int level = levels.merge(reward, 1, Integer::sum);
         for (Player member : team.getOnlinePlayers()) syncCrystalRewards(member, team);
 
-        sendMessageToAllGamePlayers(
-                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_CRYSTAL_REWARD
-                        .replace("%team%", team.getColoredName())
-                        .replace("%enchantment%", reward.displayName)
-                        .replace("%level%", String.valueOf(level)));
+        audience()
+                .message(
+                        DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_CRYSTAL_REWARD
+                                .replace("%team%", team.getColoredName())
+                                .replace("%enchantment%", reward.displayName)
+                                .replace("%level%", String.valueOf(level)));
     }
 
     public void recordDragonDamage(
@@ -432,10 +434,11 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
         if (crossed <= 0) return;
 
         applyDragonPressure(opponent);
-        sendMessageToAllGamePlayers(
-                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_DRAGON_PRESSURE
-                        .replace("%team%", team.getColoredName())
-                        .replace("%rival%", opponent.getColoredName()));
+        audience()
+                .message(
+                        DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_DRAGON_PRESSURE
+                                .replace("%team%", team.getColoredName())
+                                .replace("%rival%", opponent.getColoredName()));
     }
 
     static int crossedDragonDamageThresholds(double before, double after, double maxHealth) {
@@ -564,17 +567,17 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
                             ? DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_PLAYER_DEATH_BY_VOID
                             : DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_PLAYER_DEATH;
         }
-        sendMessageToAllGamePlayers(
-                message.replace("%player%", CoreMessages.formatPlayerName(player)));
+        audience().message(message.replace("%player%", CoreMessages.formatPlayerName(player)));
     }
 
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
         Player player = event.getPlayer();
         if (notAreaPlayer(player) || getGameStageEnum() != GameStageEnum.PROGRESS) return;
-        sendMessageToAllGamePlayers(
-                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_PLAYER_LEAVE.replace(
-                        "%player%", CoreMessages.formatPlayerName(player)));
+        audience()
+                .message(
+                        DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_PLAYER_LEAVE.replace(
+                                "%player%", CoreMessages.formatPlayerName(player)));
     }
 
     @Override
@@ -911,8 +914,8 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
 
         beginPostGameSettlement();
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-        resetPlayerHealthFoodEffectLevelInventory();
+        setParticipantMode(GameMode.ADVENTURE);
+        resetParticipants();
 
         if (isSettlementAllowed() && winningTeam != null) {
             CoreMessages.sendMessageToAllPlayers(

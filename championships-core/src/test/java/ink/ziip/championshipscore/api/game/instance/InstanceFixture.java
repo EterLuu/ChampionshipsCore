@@ -5,7 +5,6 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 
 /** Instance fields used by constructor-free game doubles. */
 public final class InstanceFixture {
@@ -14,8 +13,34 @@ public final class InstanceFixture {
     public static void initialize(BaseGameInstance area) throws ReflectiveOperationException {
         set(area, "run", new GameRun(area, GameRunMode.GAME));
         set(area, "recovery", new ParticipantRecovery(area));
+        set(area, "audience", new GameAudience(area));
         set(area, "preload", new GamePreload(area));
-        set(area, "bossBars", new HashMap<>());
+        set(area, "timerBar", new GameTimerBar(area));
+    }
+
+    public static Object preparation(BaseGameInstance area) throws ReflectiveOperationException {
+        return ((GameRun)
+                        ink.ziip.championshipscore.support.TestObjects.field(area.getClass(), "run")
+                                .get(area))
+                .preparation;
+    }
+
+    public static boolean introductionEnabled(BaseGameInstance area)
+            throws ReflectiveOperationException {
+        var preparation = preparation(area);
+        return ink.ziip.championshipscore.support.TestObjects.field(
+                        preparation.getClass(), "introductionEnabled")
+                .getBoolean(preparation);
+    }
+
+    public static void silenceTimer(BaseGameInstance area) throws ReflectiveOperationException {
+        set(
+                area,
+                "timerBar",
+                new GameTimerBar(area) {
+                    @Override
+                    public void show(String title, int remaining, int duration) {}
+                });
     }
 
     public static void remaining(BaseGameInstance area, int seconds)

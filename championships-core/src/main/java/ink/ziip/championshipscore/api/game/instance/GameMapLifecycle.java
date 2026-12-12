@@ -100,7 +100,7 @@ final class GameMapLifecycle {
         long generation = ++mapLoadGeneration;
         long startedAt = System.nanoTime();
 
-        instance.clearBossBars();
+        instance.timerBar.clear();
         instance.teleportAllSpectators(instance.getLobbyLocation());
 
         instance.transitionTo(GameStageEnum.END);
@@ -259,7 +259,7 @@ final class GameMapLifecycle {
     }
 
     private boolean loadDraftWorld(World.Environment environment) {
-        instance.clearBossBars();
+        instance.timerBar.clear();
         instance.teleportAllSpectators(instance.getLobbyLocation());
         instance.transitionTo(GameStageEnum.END);
         instance.getGameHandler().unRegister();

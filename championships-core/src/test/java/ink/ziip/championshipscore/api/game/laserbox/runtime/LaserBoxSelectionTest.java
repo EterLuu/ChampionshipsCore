@@ -85,11 +85,8 @@ class LaserBoxSelectionTest {
 
     private static void markIntroduction(LaserBoxArea area) throws Exception {
         // This admission fixture does not run the teaching arena; GamePreparationTest owns ticks.
-        var getter =
-                ink.ziip.championshipscore.api.game.instance.BaseGameInstance.class
-                        .getDeclaredMethod("preparation");
-        getter.setAccessible(true);
-        Object preparation = getter.invoke(area);
+        Object preparation =
+                ink.ziip.championshipscore.api.game.instance.InstanceFixture.preparation(area);
         var active = field(preparation.getClass(), "introduction");
         var constructor =
                 active.getType().getDeclaredConstructor(long.class, long.class, int.class);

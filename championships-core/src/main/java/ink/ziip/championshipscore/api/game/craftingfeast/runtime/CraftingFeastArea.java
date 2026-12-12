@@ -155,8 +155,8 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
 
     @Override
     protected void startFormalPreparation() {
-        resetPlayerHealthFoodEffectLevelInventory();
-        changeGameModelForAllGamePlayers(GameMode.SURVIVAL);
+        resetParticipants();
+        setParticipantMode(GameMode.SURVIVAL);
         for (UUID id : gamePlayers) {
             Player player = Bukkit.getPlayer(id);
             if (player != null) {
@@ -309,19 +309,19 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
                                 int percent = pace.percent(elapsed);
                                 if (!rush && pace.peak(elapsed)) {
                                     rush = true;
-                                    sendTitleToAllGamePlayers(
-                                            FeastKitchen.text("rush-title"),
-                                            FeastKitchen.text("rush-subtitle"));
-                                    playSoundToAllGamePlayers(Sound.EVENT_RAID_HORN, 0.6f, 1.4f);
+                                    audience()
+                                            .title(
+                                                    FeastKitchen.text("rush-title"),
+                                                    FeastKitchen.text("rush-subtitle"));
+                                    audience().participantSound(Sound.EVENT_RAID_HORN, 0.6f, 1.4f);
                                 }
                                 if (percent > flow) {
                                     flow = percent;
                                     nextArrival = Math.min(nextArrival, pace.interval(elapsed));
                                     if (!rush)
-                                        sendActionBarToAllGamePlayers(
-                                                FeastKitchen.text("flow-up", percent));
+                                        audience().actionBar(FeastKitchen.text("flow-up", percent));
                                 }
-                                updateGameTimerBossBar(
+                                timerBar.show(
                                         rush
                                                 ? FeastKitchen.text("timer-rush", timer)
                                                 : FeastKitchen.text("timer", timer, percent),
@@ -515,7 +515,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
         finishGameSettlement(
                 () -> {
                     announceGameEnd(FeastKitchen.text("end"), FeastKitchen.text("end-hint"));
-                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                    audience().message(getTeamPointsRank());
                     // Read-only result: also reaches members who became spectators during the game.
                     for (FeastRestaurant restaurant : restaurants) {
                         String summary =
@@ -611,7 +611,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     @Override
     public void handlePlayerQuit(PlayerQuitEvent event) {
         recipeBook.leave(event.getPlayer());
-        removePlayerFromBossBars(event.getPlayer());
+        timerBar.remove(event.getPlayer());
     }
 
     @Override

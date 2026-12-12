@@ -398,8 +398,8 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             if (player != null && previous != null)
                 plugin.getGameManager().getSpectatorManager().resumeParticipant(player, previous);
         }
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-        resetPlayerHealthFoodEffectLevelInventory();
+        setParticipantMode(GameMode.ADVENTURE);
+        resetParticipants();
         for (UUID uuid : gamePlayers)
             plugin.getVisibilityManager()
                     .seeTeammates(
@@ -598,11 +598,14 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                 && dodgeTicksRemaining == 0
                 && !departure.active()
                 && !waitingToDepart) refreshMathTitle();
-        if (colorFloorRun == null) notices.showShields(this::sendActionBarToAllGamePlayers);
+        if (colorFloorRun == null) notices.showShields(audience()::actionBar);
         if (dodgeTicksRemaining > 0) refreshDodgePresentation();
         if (departure.active() || waitingToDepart)
-            sendActionBarToAllGamePlayers(
-                    departure.active() ? RiptideRushMessages.RIPTIDE_RUSH_DEPARTURE_ACTIONBAR : "");
+            audience()
+                    .actionBar(
+                            departure.active()
+                                    ? RiptideRushMessages.RIPTIDE_RUSH_DEPARTURE_ACTIONBAR
+                                    : "");
         if (!departure.active()
                 && !waitingToDepart
                 && completedSteps >= geometry.totalSteps()
@@ -624,7 +627,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         int speedStage = RiptideDifficulty.speedStage(progress);
         if (speedStage > announcedSpeedStage) {
             announcedSpeedStage = speedStage;
-            sendActionBarToAllGamePlayers(RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
+            audience().actionBar(RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
         }
         if (completedSteps == RiptideDifficulty.shieldBreakStep(geometry.totalSteps())) {
             raftShields.clear();
@@ -637,24 +640,26 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                     player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1F, 1F);
                 }
             }
-            sendActionBarToAllGamePlayers(RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK);
+            audience().actionBar(RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK);
         }
         boolean showingQuestion = notices.hasQuestion() || colorFloorRun != null;
         if (!boostAnnounced && speedStage >= 1) {
             boostAnnounced = true;
             if (!showingQuestion)
-                sendTitleToAllGamePlayers(
-                        RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_TITLE,
-                        RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
-            playSoundToAllGamePlayers(Sound.BLOCK_NOTE_BLOCK_PLING, 1F, 1.4F);
+                audience()
+                        .title(
+                                RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_TITLE,
+                                RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
+            audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 1F, 1.4F);
         }
         if (!finalSprintAnnounced && speedStage == RiptideDifficulty.SPRINT_STAGE) {
             finalSprintAnnounced = true;
             if (!showingQuestion)
-                sendTitleToAllGamePlayers(
-                        RiptideRushMessages.RIPTIDE_RUSH_FINAL_SPRINT_TITLE,
-                        RiptideRushMessages.RIPTIDE_RUSH_FINAL_SPRINT_SUBTITLE);
-            playSoundToAllGamePlayers(Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.2F);
+                audience()
+                        .title(
+                                RiptideRushMessages.RIPTIDE_RUSH_FINAL_SPRINT_TITLE,
+                                RiptideRushMessages.RIPTIDE_RUSH_FINAL_SPRINT_SUBTITLE);
+            audience().participantSound(Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.2F);
         }
     }
 
@@ -781,7 +786,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                         + " ticks="
                         + colorFloorRun.remainingTicks());
         refreshColorFloorPresentation();
-        playSoundToAllGamePlayers(Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.4F);
+        audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.4F);
     }
 
     private void tickColorFloor() {
@@ -829,12 +834,12 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             else {
                 finishColorFloor();
                 departure.begin();
-                playSoundToAllGamePlayers(Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.4F);
+                audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.4F);
             }
         } else if (colorFloorRun.remainingTicks() % 5 == 0) {
             refreshColorFloorPresentation();
             if (colorFloorRun.remainingTicks() <= 60 && colorFloorRun.remainingTicks() % 20 == 0)
-                playSoundToAllGamePlayers(Sound.BLOCK_NOTE_BLOCK_HAT, 0.7F, 1.2F);
+                audience().participantSound(Sound.BLOCK_NOTE_BLOCK_HAT, 0.7F, 1.2F);
         }
     }
 
@@ -867,7 +872,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                         + " speed="
                         + dodgeRun.spawns().getFirst().speed());
         dodgeTicksRemaining = RiptideDodgeRun.DURATION_TICKS;
-        sendTitleToAllGamePlayers(RiptidePresentation.dodgeTitle(dodgeRun), "");
+        audience().title(RiptidePresentation.dodgeTitle(dodgeRun), "");
         refreshDodgePresentation();
         return true;
     }
@@ -900,7 +905,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
 
     private void refreshDodgePresentation() {
         if (dodgeTicksRemaining <= 0) return;
-        sendActionBarToAllGamePlayers(RiptidePresentation.dodgeActionbar(dodgeTicksRemaining));
+        audience().actionBar(RiptidePresentation.dodgeActionbar(dodgeTicksRemaining));
     }
 
     private void clearDodgeRun() {
@@ -988,7 +993,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                         .replace(
                                 "%speed%",
                                 String.format(java.util.Locale.ROOT, "%.1f", currentSpeed()));
-        updateGameTimerBossBar(title, getTimer(), getGameConfig().getTimer());
+        timerBar.show(title, getTimer(), getGameConfig().getTimer());
     }
 
     private void refreshMathTitle() {
@@ -1124,10 +1129,11 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                                         playerManager.getPlayerName(uuid),
                                         uuid.toString().substring(0, 8))
                                 : CoreMessages.formatPlayerName(player);
-                sendMessageToAllGamePlayers(
-                        RiptideEliminationMessages.choose(reason, random)
-                                .replace("%player%", playerName)
-                                .replace("%reason%", reason));
+                audience()
+                        .message(
+                                RiptideEliminationMessages.choose(reason, random)
+                                        .replace("%player%", playerName)
+                                        .replace("%reason%", reason));
             }
             if (player != null && !player.isDead()) {
                 restoreColorFloorInventory(player);
@@ -1165,8 +1171,8 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
 
         if (!isFormalEventRun()
                 || !plugin.getScheduleManager().hasNextRound(GameTypeEnum.RiptideRush)) {
-            changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-            resetPlayerHealthFoodEffectLevelInventory();
+            setParticipantMode(GameMode.ADVENTURE);
+            resetParticipants();
         }
         finishGameSettlement(
                 () -> {
@@ -1180,14 +1186,15 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         roundLedger.placementBonuses().forEach(this::addPlayerPoints);
         Collection<UUID> winners = roundLedger.winners();
         for (UUID winner : winners) {
-            sendMessageToAllGamePlayers(
-                    RiptideRushMessages.RIPTIDE_RUSH_WINNER.replace(
-                            "%player%",
-                            Objects.toString(
-                                    playerManager.getPlayerName(winner),
-                                    winner.toString().substring(0, 8))));
+            audience()
+                    .message(
+                            RiptideRushMessages.RIPTIDE_RUSH_WINNER.replace(
+                                    "%player%",
+                                    Objects.toString(
+                                            playerManager.getPlayerName(winner),
+                                            winner.toString().substring(0, 8))));
         }
-        sendMessageToAllGamePlayers(getTeamPointsRank());
+        audience().message(getTeamPointsRank());
     }
 
     @Override

@@ -68,15 +68,8 @@ class LaserBoxEventStartTest {
                         assertEquals(GameStageEnum.LOADING, area.getGameStageEnum());
                         assertTrue(area.isEventRun());
                         assertTrue(
-                                (boolean)
-                                        field(
-                                                        field(area.getClass(), "preparation")
-                                                                .get(area)
-                                                                .getClass(),
-                                                        "introductionEnabled")
-                                                .get(
-                                                        field(area.getClass(), "preparation")
-                                                                .get(area)));
+                                ink.ziip.championshipscore.api.game.instance.InstanceFixture
+                                        .introductionEnabled(area));
                         assertSame(
                                 fixture.pairs.get(i).getTeamOne(), area.getRightChampionshipTeam());
                         assertSame(

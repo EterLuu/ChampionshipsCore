@@ -292,8 +292,11 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                     Level.WARNING,
                     MessageConfig.codeText("sulfur-soccer-area.start-game-preparation-1"),
                     failure.getMessage());
-            sendMessageToAllGamePlayers(
-                    SulfurSoccerMessages.SULFUR_SOCCER_START_FAILED + " " + failure.getMessage());
+            audience()
+                    .message(
+                            SulfurSoccerMessages.SULFUR_SOCCER_START_FAILED
+                                    + " "
+                                    + failure.getMessage());
             abortAndReset();
             return;
         }
@@ -324,8 +327,11 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                     Level.WARNING,
                     MessageConfig.codeText("sulfur-soccer-area.start-game-preparation-2"),
                     failure.getMessage());
-            sendMessageToAllGamePlayers(
-                    SulfurSoccerMessages.SULFUR_SOCCER_START_FAILED + " " + failure.getMessage());
+            audience()
+                    .message(
+                            SulfurSoccerMessages.SULFUR_SOCCER_START_FAILED
+                                    + " "
+                                    + failure.getMessage());
             abortAndReset();
             return;
         }
@@ -439,7 +445,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         if (getGameStageEnum() == GameStageEnum.PROGRESS) transitionTo(GameStageEnum.STOPPING);
         removeBall();
         removePearls();
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
         for (Player player : players()) restorePlayer(player);
         updateScore();
         Runnable countdown =
@@ -488,12 +494,12 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
     private void beginWarmup() {
         match.startWarmup(WARMUP_SECONDS);
         paused = manuallyPaused || !everyoneOnline();
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
         for (Player player : players()) restorePlayer(player);
         startPearlCooldown();
         spawnBall();
         roundTasks().repeat(GameStageEnum.PREPARATION, 1L, 1L, this::tick);
-        sendMessageToAllGamePlayers(SulfurSoccerMessages.SULFUR_SOCCER_WARMUP_START);
+        audience().message(SulfurSoccerMessages.SULFUR_SOCCER_WARMUP_START);
         updateScore();
     }
 
@@ -574,7 +580,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
             removeBall();
             removePearls();
             if (match.winner() != null) {
-                sendMessageToAllGamePlayers(scoreText(SulfurSoccerMessages.SULFUR_SOCCER_TIME_UP));
+                audience().message(scoreText(SulfurSoccerMessages.SULFUR_SOCCER_TIME_UP));
                 finishWithWinner(match.winner());
             } else beginShootout();
             return;
@@ -622,14 +628,16 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         removeBall();
         ChampionshipTeam scoringTeam =
                 defending == SulfurSoccerSide.RIGHT ? leftChampionshipTeam : rightChampionshipTeam;
-        sendMessageToAllGamePlayers(
-                scoreText(SulfurSoccerMessages.SULFUR_SOCCER_GOAL)
-                        .replace("%team%", scoringTeam.getColoredName()));
-        sendTitleToAllGamePlayers(
-                SulfurSoccerMessages.SULFUR_SOCCER_GOAL_TITLE,
-                scoreText(SulfurSoccerMessages.SULFUR_SOCCER_GOAL_SUBTITLE)
-                        .replace("%team%", scoringTeam.getColoredName()));
-        playSoundToAllGamePlayers(Sound.ENTITY_PLAYER_LEVELUP, 1F, 1F);
+        audience()
+                .message(
+                        scoreText(SulfurSoccerMessages.SULFUR_SOCCER_GOAL)
+                                .replace("%team%", scoringTeam.getColoredName()));
+        audience()
+                .title(
+                        SulfurSoccerMessages.SULFUR_SOCCER_GOAL_TITLE,
+                        scoreText(SulfurSoccerMessages.SULFUR_SOCCER_GOAL_SUBTITLE)
+                                .replace("%team%", scoringTeam.getColoredName()));
+        audience().participantSound(Sound.ENTITY_PLAYER_LEVELUP, 1F, 1F);
         if (match.winner() != null) {
             finishWithWinner(match.winner());
         } else {
@@ -640,7 +648,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
     private void resetLostBall() {
         if (isWarmingUp()) spawnBall();
         else {
-            sendMessageToAllGamePlayers(SulfurSoccerMessages.SULFUR_SOCCER_BALL_RESET);
+            audience().message(SulfurSoccerMessages.SULFUR_SOCCER_BALL_RESET);
             prepareKickoff();
         }
     }
@@ -695,7 +703,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
             transitionTo(GameStageEnum.PROGRESS);
             eachGameTick(1L, this::tick);
         }
-        sendMessageToAllGamePlayers(scoreText(SulfurSoccerMessages.SULFUR_SOCCER_SHOOTOUT_START));
+        audience().message(scoreText(SulfurSoccerMessages.SULFUR_SOCCER_SHOOTOUT_START));
         preparePenalty();
     }
 
@@ -709,7 +717,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         spawnBall(layout.ball().toLocation(Bukkit.getWorld(getWorldName())));
         // An unstruck cube stays still throughout preparation and aiming.
         ball.setGravity(false);
-        sendMessageToAllGamePlayers(penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_TURN));
+        audience().message(penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_TURN));
         updateScore();
     }
 
@@ -759,8 +767,8 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                                 ? SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_GOAL
                                 : SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_MISS);
         shootout.finishAttempt(scored);
-        sendMessageToAllGamePlayers(result);
-        sendMessageToAllGamePlayers(penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE));
+        audience().message(result);
+        audience().message(penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE));
         if (shootout.winner() != null) finishWithWinner(shootout.winner());
         else preparePenalty();
     }
@@ -829,10 +837,11 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
             ball.setVelocity(pausedBallVelocity);
             previousBallCenter = ball.getBoundingBox().getCenter();
         }
-        sendMessageToAllGamePlayers(
-                paused
-                        ? SulfurSoccerMessages.SULFUR_SOCCER_PAUSED
-                        : SulfurSoccerMessages.SULFUR_SOCCER_RESUMED);
+        audience()
+                .message(
+                        paused
+                                ? SulfurSoccerMessages.SULFUR_SOCCER_PAUSED
+                                : SulfurSoccerMessages.SULFUR_SOCCER_RESUMED);
         updateScore();
     }
 
@@ -866,10 +875,11 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
 
     private void updateScore() {
         if (isShootout() && !paused) {
-            sendActionBarToAllGamePlayers(
-                    penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE)
-                            + MessageConfig.codeText("sulfur-soccer-area.penalty-separator")
-                            + getStateText());
+            audience()
+                    .actionBar(
+                            penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE)
+                                    + MessageConfig.codeText("sulfur-soccer-area.penalty-separator")
+                                    + getStateText());
             return;
         }
         String text =
@@ -879,7 +889,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                                 ? SulfurSoccerMessages.SULFUR_SOCCER_WARMUP_TIME.replace(
                                         "%time%", warmupTime())
                                 : SulfurSoccerMessages.SULFUR_SOCCER_SCORE;
-        sendActionBarToAllGamePlayers(scoreText(text));
+        audience().actionBar(scoreText(text));
     }
 
     private String warmupTime() {
@@ -1077,11 +1087,11 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                                                         SulfurSoccerMessages
                                                                 .SULFUR_SOCCER_PENALTY_SCORE)
                                         : ""));
-            else sendMessageToAllGamePlayers(SulfurSoccerMessages.SULFUR_SOCCER_STOPPED);
+            else audience().message(SulfurSoccerMessages.SULFUR_SOCCER_STOPPED);
         }
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-        resetPlayerHealthFoodEffectLevelInventory();
+        setParticipantMode(GameMode.ADVENTURE);
+        resetParticipants();
 
         finishGameSettlement(
                 () -> {

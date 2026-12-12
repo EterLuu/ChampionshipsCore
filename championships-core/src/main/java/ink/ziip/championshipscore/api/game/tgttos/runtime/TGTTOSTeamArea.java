@@ -102,9 +102,9 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     protected void startFormalPreparation() {
 
         teleportAllPlayers(getSpectatorSpawnLocation());
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         announceGamePreparation(
                 TGTTOSMessages.TGTTOS_START_PREPARATION,
@@ -117,22 +117,22 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     protected void startGameProgress() {
         teleportAllPlayerToSpawnPoints();
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         if (getGameConfig().getAreaType().equals("BOAT")) {
-            changeGameModelForAllGamePlayers(GameMode.SURVIVAL);
+            setParticipantMode(GameMode.SURVIVAL);
             giveBoatToAllPlayers();
         }
         if (getGameConfig().getAreaType().equals("ROAD")) {
-            changeGameModelForAllGamePlayers(GameMode.SURVIVAL);
+            setParticipantMode(GameMode.SURVIVAL);
             giveRoadToolsToAllPlayers();
         }
         if (getGameConfig().getAreaType().equals("ELYTRA")) {
-            changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+            setParticipantMode(GameMode.ADVENTURE);
             giveElytraToAllPlayers();
         }
         if (getGameConfig().getAreaType().equals("NONE")) {
-            changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+            setParticipantMode(GameMode.ADVENTURE);
             giveTeamArmorToAllPlayers();
         }
 
@@ -150,7 +150,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
                 .start(
                         getGameConfig().getTimer(),
                         seconds -> {
-                            updateGameTimerBossBar(
+                            timerBar.show(
                                     TGTTOSMessages.TGTTOS_ACTION_BAR_COUNT_DOWN.replace(
                                             "%time%", CoreMessages.bossBarTime(seconds)),
                                     seconds,
@@ -171,20 +171,20 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
 
         roundClock().cancel();
 
-        cleanInventoryForAllGamePlayers();
+        recovery().clearInventories();
 
         beginPostGameSettlement();
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         finishGameSettlement(
                 () -> {
                     announceGameEnd(
                             TGTTOSMessages.TGTTOS_GAME_END_TITLE,
                             TGTTOSMessages.TGTTOS_GAME_END_SUBTITLE);
-                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                    audience().message(getTeamPointsRank());
                 });
     }
 
@@ -206,9 +206,10 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
 
             addTeamArrivedPlayer(championshipTeam);
 
-            sendMessageToAllGamePlayers(
-                    TGTTOSMessages.TGTTOS_ARRIVED_AT_POINT.replace(
-                            "%player%", CoreMessages.formatPlayerName(player)));
+            audience()
+                    .message(
+                            TGTTOSMessages.TGTTOS_ARRIVED_AT_POINT.replace(
+                                    "%player%", CoreMessages.formatPlayerName(player)));
         }
     }
 
@@ -219,9 +220,10 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         if (finishedPlayerCount == championshipTeam.getMembers().size()) {
             if (arrivedTeamNumbers < 4) {
                 addPlayerPointsToAllTeamMembers(championshipTeam, 24 - 6 * arrivedTeamNumbers);
-                sendMessageToAllGamePlayers(
-                        TGTTOSMessages.TGTTOS_TEAM_ARRIVED_AT_POINT.replace(
-                                "%team%", championshipTeam.getColoredName()));
+                audience()
+                        .message(
+                                TGTTOSMessages.TGTTOS_TEAM_ARRIVED_AT_POINT.replace(
+                                        "%team%", championshipTeam.getColoredName()));
             }
             arrivedTeamNumbers++;
         }

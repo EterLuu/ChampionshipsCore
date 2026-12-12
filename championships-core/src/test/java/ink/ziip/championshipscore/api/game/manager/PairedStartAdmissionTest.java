@@ -53,6 +53,20 @@ class PairedStartAdmissionTest {
     }
 
     @Test
+    void replacedAdmissionIsNeverClaimedOrAbortedByAnOldBatch() throws Exception {
+        withFixture(
+                f -> {
+                    var replacement = f.slots.get(1);
+                    replacement.duringStart = () -> replacement.prepareRunMode(GameRunMode.GAME);
+                    assertNull(start(f, f.pairs, ArenaSelection.all()));
+                    assertEquals(1, f.slots.getFirst().aborts);
+                    assertEquals(0, replacement.aborts);
+                    assertEquals(GameRunMode.GAME, replacement.getRunMode());
+                    assertReleased(f);
+                });
+    }
+
+    @Test
     void scoringRunChangeBetweenCopiesRollsBackTheBatch() throws Exception {
         withFixture(
                 f -> {

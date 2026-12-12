@@ -165,19 +165,6 @@ class TNTRunElytraTest {
         }
 
         @Override
-        protected void updateGameTimerBossBar(String title, int remaining, int duration) {}
-
-        @Override
-        public void sendMessageToAllGamePlayers(String message) {
-            messages.add(second + ":chat:" + message);
-        }
-
-        @Override
-        public void sendActionBarToAllGamePlayers(String message) {
-            if (!message.startsWith("rain")) messages.add(second + ":bar:" + message);
-        }
-
-        @Override
         public void endGame() {
             ends++;
         }
@@ -223,6 +210,7 @@ class TNTRunElytraTest {
             config.setTimer(duration);
             config.setCopies(1);
             config.setCopySize(new org.bukkit.util.Vector(10, 10, 10));
+            ink.ziip.championshipscore.api.game.instance.InstanceFixture.silenceTimer(area);
             set(area, "plugin", plugin);
             set(area, "scheduler", scheduler);
             set(area, "gameConfig", config);
@@ -230,6 +218,21 @@ class TNTRunElytraTest {
             set(area, "gamePlayers", new ArrayList<UUID>());
             set(area, "deathPlayer", new ArrayList<UUID>());
             area.messages = new ArrayList<>();
+            set(
+                    area,
+                    "audience",
+                    new ink.ziip.championshipscore.api.game.instance.GameAudience(area) {
+                        @Override
+                        public void message(String message) {
+                            area.messages.add(area.second + ":chat:" + message);
+                        }
+
+                        @Override
+                        public void actionBar(String message) {
+                            if (!message.startsWith("rain"))
+                                area.messages.add(area.second + ":bar:" + message);
+                        }
+                    });
             TNTRunMessages.TNT_RUN_BOSS_BAR = "%time%";
             TNTRunMessages.TNT_RUN_BOSS_BAR_TNT_RAIN = "%time% %rain-time%";
             TNTRunMessages.TNT_RUN_TNT_RAIN = "rain";

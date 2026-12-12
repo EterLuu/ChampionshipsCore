@@ -273,12 +273,12 @@ class LaserShowdownPreparationTest {
         }
 
         @Override
-        public void changeGameModelForAllGamePlayers(GameMode mode) {
+        public void setParticipantMode(GameMode mode) {
             modeChanges++;
         }
 
         @Override
-        public void resetPlayerHealthFoodEffectLevelInventory() {
+        public void resetParticipants() {
             equipmentResets++;
         }
 

@@ -329,7 +329,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
 
     @Override
     protected void startFormalPreparation() {
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
         var positions = new ArrayDeque<Runnable>();
         for (UUID id : gamePlayers) {
             positions.add(
@@ -387,7 +387,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                             int seconds = getGameConfig().getTimer() - tick / 20;
                             if (seconds != remaining || tick < 3) {
                                 remaining = seconds;
-                                updateGameTimerBossBar(
+                                timerBar.show(
                                         text("timer", remaining),
                                         remaining,
                                         getGameConfig().getTimer());
@@ -547,7 +547,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             lane.warehouse.finish(lane.members);
             opened(lane, Room.WAREHOUSE);
         } else if (run.crossFinish(needed > 0 && atFinish == needed, tick)) {
-            sendMessageToAllGamePlayers(text("finish", lane.team.getColoredName(), seconds(tick)));
+            audience().message(text("finish", lane.team.getColoredName(), seconds(tick)));
         }
     }
 
@@ -1184,7 +1184,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                 removeJointTools(lane);
             }
         }
-        removePlayerFromBossBars(p);
+        timerBar.remove(p);
     }
 
     @Override
@@ -1237,7 +1237,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         finishGameSettlement(
                 () -> {
                     announceGameEnd(text("end"), text("end-hint"));
-                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                    audience().message(getTeamPointsRank());
                 });
     }
 

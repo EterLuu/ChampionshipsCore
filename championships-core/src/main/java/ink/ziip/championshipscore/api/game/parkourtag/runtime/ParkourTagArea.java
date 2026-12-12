@@ -196,13 +196,13 @@ public class ParkourTagArea extends BasePairedGameInstance {
     @Override
     protected void startFormalPreparation() {
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
         if (match != null) {
             match.getRight().teleportAllPlayers(match.getRightPrepareSpot());
             match.getLeft().teleportAllPlayers(match.getLeftPrepareSpot());
         }
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         announceGamePreparation(
                 ParkourTagMessages.PARKOUR_TAG_START_PREPARATION,
@@ -222,7 +222,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
             spawnMatch(match);
         }
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         if (match != null) {
             giveItemToMatch(match);
@@ -247,7 +247,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
                                             : formatChaserName(match.getRightAreaChaser())
                                                     + " / "
                                                     + formatChaserName(match.getLeftAreaChaser());
-                            updateGameTimerBossBar(
+                            timerBar.show(
                                     MessageConfig.codeText(
                                             "parkour-tag-area.begin-game-progress-1",
                                             ParkourTagMessages.PARKOUR_TAG_ACTION_BAR_COUNT_DOWN
@@ -365,12 +365,12 @@ public class ParkourTagArea extends BasePairedGameInstance {
                 && match.getLeftAreaChaser() != null) calculatePoints(match);
 
         clearParkourTagGlows();
-        cleanInventoryForAllGamePlayers();
+        recovery().clearInventories();
 
         beginPostGameSettlement();
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-        resetPlayerHealthFoodEffectLevelInventory();
+        setParticipantMode(GameMode.ADVENTURE);
+        resetParticipants();
 
         finishGameSettlement(
                 () -> {
@@ -440,7 +440,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
                         .replace("%rival_points%", LegacyText.formatPoints(getTeamPoints(left)));
         right.sendMessageToAll(message);
         left.sendMessageToAll(message);
-        sendMessageToAllSpectators(message);
+        audience().spectatorMessage(message);
     }
 
     /** Winner of the most recently settled match; {@code null} means a draw or no result. */
@@ -835,14 +835,14 @@ public class ParkourTagArea extends BasePairedGameInstance {
         for (Player player : match.getRightAreaEscapees()) player.sendMessage(message);
         Player chaser = match.getRightAreaChaserPlayer();
         if (chaser != null) chaser.sendMessage(message);
-        sendMessageToAllSpectators(message);
+        audience().spectatorMessage(message);
     }
 
     private void sendMessageToLeftArea(ParkourTagMatch match, String message) {
         for (Player player : match.getLeftAreaEscapees()) player.sendMessage(message);
         Player chaser = match.getLeftAreaChaserPlayer();
         if (chaser != null) chaser.sendMessage(message);
-        sendMessageToAllSpectators(message);
+        audience().spectatorMessage(message);
     }
 
     /** True when {@code player} is a chaser in their match (for placeholders / role display). */
@@ -918,9 +918,10 @@ public class ParkourTagArea extends BasePairedGameInstance {
 
         if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
         if (!isChaser(player)) {
-            sendMessageToAllGamePlayers(
-                    ParkourTagMessages.PARKOUR_TAG_PLAYER_LEAVE.replace(
-                            "%player%", CoreMessages.formatPlayerName(player)));
+            audience()
+                    .message(
+                            ParkourTagMessages.PARKOUR_TAG_PLAYER_LEAVE.replace(
+                                    "%player%", CoreMessages.formatPlayerName(player)));
             handleEscapeeQuit(player);
         }
     }
