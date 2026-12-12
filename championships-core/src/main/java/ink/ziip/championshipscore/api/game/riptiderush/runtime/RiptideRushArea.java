@@ -1365,8 +1365,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void sanitizeParticipantForLobby(@NotNull Player player, boolean teleport) {
-        super.sanitizeParticipantForLobby(player, teleport);
+    protected void onParticipantCleared(Player player) {
         restoreSpawnCollision(player.getUniqueId());
     }
 
@@ -1431,7 +1430,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                                 .enterParticipantSpectator(
                                         player, this, getSpectatorSpawnLocation());
                     } else {
-                        sanitizeParticipantForLobby(player, true);
+                        recovery().returnToLobby(player);
                     }
                 });
     }
@@ -1469,7 +1468,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             teleportPlayerToSpawnPoint(player);
             player.setGameMode(GameMode.ADVENTURE);
         } else {
-            teleportToLobby(player);
+            recovery().teleportToLobby(player);
             player.setGameMode(GameMode.ADVENTURE);
         }
         if ((stage == GameStageEnum.PREPARATION || stage == GameStageEnum.COUNTDOWN)

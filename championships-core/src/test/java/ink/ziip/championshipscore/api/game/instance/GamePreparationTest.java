@@ -341,7 +341,6 @@ class GamePreparationTest {
             f.area.startHook = f.area::cancelIntroduction;
             f.introduction(() -> fail("cancelled"));
             assertEquals(1, f.area.stops);
-            assertEquals(0, f.area.modeChanges);
             assertEquals(0, f.area.teleports);
             assertTrue(f.tasks.isEmpty());
         }
@@ -636,15 +635,7 @@ class GamePreparationTest {
         final List<String> titles = new ArrayList<>();
         final List<String> sections = new ArrayList<>();
         final List<String> bars = new ArrayList<>();
-        int starts,
-                stops,
-                teleports,
-                modeChanges,
-                titleStay,
-                startAnnouncements,
-                notes,
-                aborts,
-                barClears;
+        int starts, stops, teleports, titleStay, startAnnouncements, notes, aborts, barClears;
         boolean interactive, blocks;
         int duration = 90;
         Runnable startHook = () -> {}, stopHook = () -> {}, ruleHook = () -> {};
@@ -685,11 +676,6 @@ class GamePreparationTest {
         protected void onIntroductionStopped() {
             stops++;
             stopHook.run();
-        }
-
-        @Override
-        void applyIntroductionGameModeToAllParticipants() {
-            modeChanges++;
         }
 
         @Override

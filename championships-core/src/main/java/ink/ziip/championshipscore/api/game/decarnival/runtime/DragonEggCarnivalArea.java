@@ -658,7 +658,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
                 || getGameStageEnum() == GameStageEnum.WAITING
                 || getGameStageEnum() == GameStageEnum.END) {
             player.getInventory().clear();
-            teleportToLobby(player);
+            recovery().teleportToLobby(player);
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }

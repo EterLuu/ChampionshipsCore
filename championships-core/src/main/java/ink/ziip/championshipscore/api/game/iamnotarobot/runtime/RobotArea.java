@@ -148,7 +148,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         // position of their own lane while the rules are shown, not a fall from that anchor.
         for (UUID id : getParticipantUniqueIds()) {
             Player player = Bukkit.getPlayer(id);
-            if (player != null) restoreSharedPreGameParticipant(player);
+            if (player != null) recovery().beforeStart(player);
         }
     }
 
@@ -1160,12 +1160,10 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         Lane lane = lane(p.getUniqueId());
         if (lane == null) RobotProps.strip(p);
         else lane.props.stripForeign(p);
-        if (restorePostGameParticipant(p)) return;
         if (isManagedSpectator(p)) {
             handleSpectatorJoin(event);
             return;
         }
-        if (restoreSharedPreGameParticipant(p)) return;
         scheduleGameplayAction(p, () -> restoreLane(p), 1L);
     }
 
@@ -1209,8 +1207,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         scheduleParticipantRespawn(
                 p,
                 () -> {
-                    if (isGameplayParticipant(p) && !restoreSharedPreGameParticipant(p))
-                        restoreLane(p);
+                    if (isGameplayParticipant(p) && !recovery().beforeStart(p)) restoreLane(p);
                 });
     }
 

@@ -53,6 +53,31 @@ class PairedStartAdmissionTest {
     }
 
     @Test
+    void scoringRunChangeBetweenCopiesRollsBackTheBatch() throws Exception {
+        withFixture(
+                f -> {
+                    f.slots.get(1).duringStart =
+                            () -> {
+                                try {
+                                    ParticipantFixture.registerEvent(
+                                            f.manager.core(), GameTypeEnum.ParkourTag);
+                                } catch (ReflectiveOperationException failure) {
+                                    throw new AssertionError(failure);
+                                }
+                            };
+                    var failure =
+                            assertThrows(
+                                    IllegalStateException.class,
+                                    () -> start(f, f.pairs, ArenaSelection.all()));
+                    assertEquals("Formal schedule changed during admission", failure.getMessage());
+                    assertEquals(1, f.slots.getFirst().aborts);
+                    assertEquals(1, f.slots.get(1).aborts);
+                    assertEquals(0, f.slots.get(2).attempts);
+                    assertReleased(f);
+                });
+    }
+
+    @Test
     void refusalAndExceptionReleaseEveryAttemptedSlotButKeepUnrelatedOwnership() throws Exception {
         for (boolean throwing : List.of(false, true))
             withFixture(
@@ -109,8 +134,10 @@ class PairedStartAdmissionTest {
     }
 
     private static Object start(Fixture f, List<TwoVTwoVector> pairs, ArenaSelection selection) {
-        return f.manager.joinPairedInstances(
-                GameTypeEnum.ParkourTag, "map", pairs, selection, true, GameRunMode.EVENT);
+        return f.manager
+                .admission()
+                .startPaired(
+                        GameTypeEnum.ParkourTag, "map", pairs, selection, true, GameRunMode.EVENT);
     }
 
     private record Fixture(
@@ -187,6 +214,7 @@ class PairedStartAdmissionTest {
     }
 
     private static final class Slot extends ParkourTagArea {
+        private Runnable duringStart;
         private boolean reject, throwing;
         private int attempts, aborts;
 
@@ -197,6 +225,7 @@ class PairedStartAdmissionTest {
         @Override
         public boolean tryStartGame(ChampionshipTeam right, ChampionshipTeam left) {
             attempts++;
+            if (duringStart != null) duringStart.run();
             transitionTo(GameStageEnum.LOADING);
             if (throwing) throw new IllegalStateException("test refusal");
             if (reject) return false;

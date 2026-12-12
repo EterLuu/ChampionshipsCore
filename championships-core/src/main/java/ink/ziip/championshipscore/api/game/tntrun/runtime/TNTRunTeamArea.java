@@ -712,7 +712,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
-        teleportToLobby(player);
+        recovery().teleportToLobby(player);
         player.setGameMode(GameMode.ADVENTURE);
     }
 

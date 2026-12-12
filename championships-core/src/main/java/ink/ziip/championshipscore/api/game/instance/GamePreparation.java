@@ -84,7 +84,7 @@ final class GamePreparation {
         try {
             instance.onIntroductionStarted();
             if (!currentIntroduction(run)) return;
-            instance.applyIntroductionGameModeToAllParticipants();
+            instance.recovery().introduce();
             if (!currentIntroduction(run)) return;
             instance.teleportIntroductionParticipants(spawn);
             if (!currentIntroduction(run)) return;

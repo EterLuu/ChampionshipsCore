@@ -487,7 +487,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
             restoreConnection(player);
             return;
         }
-        teleportToLobby(player);
+        recovery().teleportToLobby(player);
         player.setGameMode(GameMode.ADVENTURE);
     }
 

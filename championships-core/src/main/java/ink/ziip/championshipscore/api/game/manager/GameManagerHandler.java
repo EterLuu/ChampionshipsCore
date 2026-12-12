@@ -57,68 +57,15 @@ public class GameManagerHandler extends BaseListener {
         Player player = event.getEntity();
         UUID uuid = player.getUniqueId();
         if (plugin.getGameManager().getSpectatorManager().isExcludedFromGameplay(uuid)) return;
-        if (plugin.getGameManager().isWaitingForNextRound(uuid)) {
-            BaseGameInstance held = plugin.getGameManager().getNextRoundHoldArea(uuid);
-            long generation = held == null ? -1L : held.captureGameGeneration();
-            event.setKeepInventory(true);
-            event.getDrops().clear();
-            event.setDroppedExp(0);
-            plugin.getServer()
-                    .getScheduler()
-                    .runTask(
-                            plugin,
-                            () -> {
-                                if (!plugin.isLoaded()
-                                        || held == null
-                                        || held.isDisposed()
-                                        || held.captureGameGeneration() != generation
-                                        || plugin.getServer().getPlayer(uuid) != player
-                                        || plugin.getGameManager().getNextRoundHoldArea(uuid)
-                                                != held) return;
-                                player.spigot().respawn();
-                                if (held.captureGameGeneration() == generation
-                                        && plugin.getGameManager().getNextRoundHoldArea(uuid)
-                                                == held)
-                                    plugin.getGameManager().restoreNextRoundHold(player);
-                            });
+        var games = plugin.getGameManager();
+        var held = games.getNextRoundHoldArea(uuid);
+        if (held != null) {
+            held.recovery().onDeath(event, true);
             return;
         }
-        BaseGameInstance baseArea = plugin.getGameManager().getBasePlayerArea(uuid);
-        if (baseArea != null) {
-            if (baseArea.isPostGamePending()) {
-                event.setKeepInventory(true);
-                event.getDrops().clear();
-                event.setDroppedExp(0);
-                long generation = baseArea.captureGameGeneration();
-                BaseGameInstance finished = baseArea;
-                plugin.getServer()
-                        .getScheduler()
-                        .runTask(
-                                plugin,
-                                () -> {
-                                    if (!plugin.isLoaded()
-                                            || finished.isDisposed()
-                                            || plugin.getServer().getPlayer(uuid) != player
-                                            || finished.captureGameGeneration() != generation
-                                            || !finished.isPostGamePending()
-                                            || plugin.getGameManager().getBasePlayerArea(uuid)
-                                                    != finished) return;
-                                    player.spigot().respawn();
-                                    finished.restorePostGameParticipant(player);
-                                });
-                return;
-            }
-            if (baseArea.isSharedPreGameRecoveryPhase()) {
-                event.setKeepInventory(true);
-                event.setKeepLevel(true);
-                event.setDroppedExp(0);
-                event.getDrops().clear();
-                BaseGameInstance preGameArea = baseArea;
-                preGameArea.scheduleParticipantRespawn(
-                        player, () -> preGameArea.restoreSharedPreGameParticipant(player));
-                return;
-            }
-            baseArea.handlePlayerDeath(event);
+        var area = games.getBasePlayerArea(uuid);
+        if (area != null) {
+            if (!area.recovery().onDeath(event, false)) area.handlePlayerDeath(event);
             return;
         }
         // SpectatorManager restores the existing session after respawn.
@@ -129,7 +76,9 @@ public class GameManagerHandler extends BaseListener {
                 .runTask(
                         plugin,
                         () -> {
-                            event.getEntity().spigot().respawn();
+                            if (!inLobby(player)) return;
+                            player.spigot().respawn();
+                            if (!inLobby(player)) return;
                             if (!lobbyAvailable()) {
                                 warnLobbyUnavailable();
                                 return;
@@ -137,16 +86,26 @@ public class GameManagerHandler extends BaseListener {
                             player.teleport(
                                     TeleportPositions.getScatteredLobbyLocation(
                                             CCConfig.LOBBY_LOCATION, player));
-                            ChampionshipsCore championshipsCore = ChampionshipsCore.getInstance();
-                            championshipsCore
-                                    .getServer()
+                            plugin.getServer()
                                     .getScheduler()
                                     .runTask(
-                                            championshipsCore,
+                                            plugin,
                                             () -> {
-                                                player.setGameMode(GameMode.ADVENTURE);
+                                                if (inLobby(player))
+                                                    player.setGameMode(GameMode.ADVENTURE);
                                             });
                         });
+    }
+
+    private boolean inLobby(Player player) {
+        var id = player.getUniqueId();
+        if (!plugin.isLoaded() || !player.isOnline() || plugin.getServer().getPlayer(id) != player)
+            return false;
+        var games = plugin.getGameManager();
+        return games.getBasePlayerArea(id) == null
+                && !games.isWaitingForNextRound(id)
+                && games.getPlayerSpectatorStatus(id) == null
+                && !games.getSpectatorManager().isExcludedFromGameplay(id);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -166,8 +125,7 @@ public class GameManagerHandler extends BaseListener {
         BaseGameInstance baseArea = plugin.getGameManager().getBasePlayerArea(uuid);
         if (baseArea != null) {
             plugin.getGameManager().getSpectatorManager().beforeParticipantJoin(player, baseArea);
-            if (baseArea.restoreSharedPreGameParticipant(player)) return;
-            if (baseArea.restorePostGameParticipant(player)) return;
+            if (baseArea.recovery().rejoin(player)) return;
             baseArea.handlePlayerJoin(event);
             return;
         }
@@ -199,21 +157,12 @@ public class GameManagerHandler extends BaseListener {
         if (!lobbyAvailable()) {
             warnLobbyUnavailable();
         } else if (!world.equals(CCConfig.LOBBY_LOCATION.getWorld())) {
-            ChampionshipsCore championshipsCore = ChampionshipsCore.getInstance();
-            championshipsCore
-                    .getServer()
+            plugin.getServer()
                     .getScheduler()
                     .runTask(
-                            championshipsCore,
+                            plugin,
                             () -> {
-                                if (plugin.getServer().getPlayer(uuid) != player
-                                        || !player.isOnline()
-                                        || player.getGameMode() == GameMode.SPECTATOR
-                                        || plugin.getGameManager().getBasePlayerArea(uuid) != null
-                                        || plugin.getGameManager().getPlayerSpectatorStatus(uuid)
-                                                != null
-                                        || plugin.getGameManager().isWaitingForNextRound(uuid))
-                                    return;
+                                if (!inLobby(player) || !lobbyAvailable()) return;
                                 player.teleport(
                                         LobbyReturnLocations.resolve(
                                                 player, CCConfig.LOBBY_LOCATION));

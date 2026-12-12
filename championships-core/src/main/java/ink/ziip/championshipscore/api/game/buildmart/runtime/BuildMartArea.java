@@ -1351,7 +1351,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             giveStartingEquipment(player);
             return;
         }
-        teleportToLobby(player);
+        recovery().teleportToLobby(player);
         player.setGameMode(GameMode.ADVENTURE);
     }
 

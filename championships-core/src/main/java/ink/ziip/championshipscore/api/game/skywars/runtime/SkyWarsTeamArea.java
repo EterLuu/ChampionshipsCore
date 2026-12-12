@@ -747,7 +747,7 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
                     player,
                     () -> {
                         if (!isGameplayParticipant(player)) return;
-                        if (!restoreSharedPreGameParticipant(event.getEntity())) {
+                        if (!recovery().beforeStart(event.getEntity())) {
                             teleportPlayerToAssignedTeamSpawn(event.getEntity());
                             event.getEntity().setGameMode(GameMode.ADVENTURE);
                         }
@@ -861,7 +861,7 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
         }
 
         if (getGameStageEnum() == GameStageEnum.PREPARATION) {
-            if (!restoreSharedPreGameParticipant(player)) {
+            if (!recovery().beforeStart(player)) {
                 teleportPlayerToAssignedTeamSpawn(player);
                 player.setGameMode(GameMode.ADVENTURE);
             }

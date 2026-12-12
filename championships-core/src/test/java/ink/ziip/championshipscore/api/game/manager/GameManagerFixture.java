@@ -10,6 +10,7 @@ public final class GameManagerFixture {
                 games,
                 "spectatorManager",
                 new ink.ziip.championshipscore.api.game.spectate.SpectatorManager(null, games));
+        set(games, "admission", new GameAdmission(games));
         set(games, "remoteBingo", new RemoteBingoSlots(null, games));
     }
 }

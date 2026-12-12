@@ -807,7 +807,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
             if (stage == GameStageEnum.PROGRESS) hideAndShowPlayer(player);
             return;
         }
-        teleportToLobby(player);
+        recovery().teleportToLobby(player);
         player.setGameMode(GameMode.ADVENTURE);
         player.setFlying(false);
         player.setAllowFlight(false);

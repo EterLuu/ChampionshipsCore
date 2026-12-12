@@ -7,7 +7,6 @@ import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.game.spatial.LobbyReturnLocations;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.player.ChampionshipPlayer;
@@ -52,6 +51,12 @@ public abstract class BaseGameInstance {
     protected final GameInstanceHandler gameInstanceHandler;
     protected final PlayerManager playerManager;
     protected final Map<String, BossBar> bossBars = new ConcurrentHashMap<>();
+    private final ParticipantRecovery recovery = new ParticipantRecovery(this);
+
+    public final ParticipantRecovery recovery() {
+        return recovery;
+    }
+
     private final GamePreload preload = new GamePreload(this);
 
     public final GamePreload preload() {
@@ -167,7 +172,7 @@ public abstract class BaseGameInstance {
             for (UUID uuid : getParticipantUniqueIds()) {
                 Player online = Bukkit.getPlayer(uuid);
                 if (online != null && plugin.getGameManager().getBasePlayerArea(uuid) == this)
-                    sanitizeParticipantForLobby(online, true);
+                    recovery().returnToLobby(online);
             }
             plugin.getGameManager().releaseInstanceParticipants(this);
         }
@@ -511,33 +516,9 @@ public abstract class BaseGameInstance {
         return CCConfig.LOBBY_LOCATION;
     }
 
-    /**
-     * Returns a player to their last lobby position, retaining the spawn fallback for new players.
-     */
-    protected final void teleportToLobby(@NotNull Player player) {
-        Location destination = LobbyReturnLocations.resolve(player, getLobbyLocation());
-        if (destination != null && destination.getWorld() != null) player.teleport(destination);
-    }
-
     /** True while the visible result phase still owns the participant roster. */
     public boolean isPostGamePending() {
         return run.settlement.pending();
-    }
-
-    /**
-     * Reconnects during the result window still belong to the arena until settlement releases it.
-     */
-    public final boolean restorePostGameParticipant(@NotNull Player player) {
-        if (!isPostGamePending()
-                || getGameStageEnum() != GameStageEnum.END
-                || disposed
-                || !plugin.isLoaded()
-                || Bukkit.getPlayer(player.getUniqueId()) != player
-                || plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) != this)
-            return false;
-        sanitizeParticipantForLobby(player, false);
-        restoreArenaWaitingLocation(player);
-        return true;
     }
 
     protected void restoreArenaWaitingLocation(Player player) {
@@ -551,17 +532,7 @@ public abstract class BaseGameInstance {
         return run.nextRound;
     }
 
-    /** Removes all game state that could leak into the lobby and applies its authoritative mode. */
-    public void sanitizeParticipantForLobby(@NotNull Player player, boolean teleport) {
-        plugin.getGameManager().getSpectatorManager().resumeParticipant(player, this);
-        player.getInventory().clear();
-        PlayerStateService.clearEffects(player);
-        PlayerStateService.disableFlight(player);
-        PlayerStateService.clearHazards(player);
-        player.setLevel(0);
-        if (teleport) teleportToLobby(player);
-        player.setGameMode(GameMode.ADVENTURE);
-    }
+    protected void onParticipantCleared(Player player) {}
 
     /** Opens the result-display phase without releasing players or rebuilding the arena. */
     protected final void beginPostGameSettlement() {
@@ -583,8 +554,7 @@ public abstract class BaseGameInstance {
             else {
                 for (UUID uuid : List.copyOf(getParticipantUniqueIds())) {
                     Player player = Bukkit.getPlayer(uuid);
-                    if (player != null && player.isOnline())
-                        sanitizeParticipantForLobby(player, true);
+                    if (player != null && player.isOnline()) recovery().returnToLobby(player);
                 }
                 releaseAllSpectators();
             }
@@ -661,8 +631,7 @@ public abstract class BaseGameInstance {
     }
 
     public void prepareParticipantForNextRound(@NotNull Player player) {
-        sanitizeParticipantForLobby(player, false);
-        restoreArenaWaitingLocation(player);
+        recovery.waitAtArena(player);
     }
 
     /** A dedicated viewpoint is optional; every playable map already defines a spectator spawn. */
@@ -682,39 +651,12 @@ public abstract class BaseGameInstance {
         return rebound;
     }
 
-    /**
-     * True while participant deaths/reconnects must be restored by the shared pre-game lifecycle.
-     */
-    public boolean isSharedPreGameRecoveryPhase() {
-        return getGameStageEnum() == GameStageEnum.LOADING
-                || (getGameStageEnum() == GameStageEnum.PREPARATION && isIntroductionPhase());
-    }
-
-    /**
-     * Restores a participant who joins or respawns before game-specific preparation takes
-     * ownership.
-     */
-    public boolean restoreSharedPreGameParticipant(@NotNull Player player) {
-        GameStageEnum stage = getGameStageEnum();
-        if (stage == GameStageEnum.LOADING) {
-            applyIntroductionGameMode(player);
-            player.setFallDistance(0f);
-            player.setFireTicks(0);
-            // Loading may be the next round of an event. Keep the saved location until the
-            // prepared arena takes over instead of taking a detour through the lobby.
-            return true;
-        }
-        if (stage == GameStageEnum.PREPARATION && isIntroductionPhase()) {
-            Location introductionSpawnPoint = resolveParticipantIntroductionSpawn(player);
-            if (introductionSpawnPoint == null) return false;
-            applyIntroductionGameMode(player);
-            player.setFallDistance(0f);
-            player.setFireTicks(0);
-            player.teleport(introductionSpawnPoint);
-            return true;
-        }
+    /** A lesson with its own spawn and controls can take ownership of the entire restore. */
+    protected boolean restoreIntroductionParticipant(Player player) {
         return false;
     }
+
+    protected void afterPreGameRestore(Player player) {}
 
     /** Lets an arena keep competitors at assigned locations during rule introduction. */
     protected Location resolveParticipantIntroductionSpawn(@NotNull Player player) {
@@ -723,24 +665,6 @@ public abstract class BaseGameInstance {
 
     protected void teleportIntroductionParticipants(@NotNull Location spawn) {
         teleportAllPlayers(spawn);
-    }
-
-    void applyIntroductionGameModeToAllParticipants() {
-        for (UUID uuid : getParticipantUniqueIds()) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null) applyIntroductionGameMode(player);
-        }
-    }
-
-    private void applyIntroductionGameMode(@NotNull Player player) {
-        GameMode mode = participantIntroductionMode();
-        if (mode == GameMode.SPECTATOR) {
-            plugin.getGameManager().getSpectatorManager().enterParticipantSpectator(player, this);
-            return;
-        }
-        player.setGameMode(mode);
-        player.setFlying(false);
-        player.setAllowFlight(false);
     }
 
     protected GameMode participantIntroductionMode() {
@@ -1256,7 +1180,7 @@ public abstract class BaseGameInstance {
     public void removeSpectator(@NotNull Player player) {
         if (!isSpectator(player)) return;
         removePlayerFromBossBars(player);
-        teleportToLobby(player);
+        recovery().teleportToLobby(player);
         clearSpectatorGameMode(player);
         plugin.getGameManager().getSpectatorManager().routes().clear(player.getUniqueId(), this);
         player.setLevel(0);

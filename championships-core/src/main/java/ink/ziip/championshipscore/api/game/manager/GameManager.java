@@ -3,30 +3,17 @@ package ink.ziip.championshipscore.api.game.manager;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.ChampionshipPermissions;
-import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
-import ink.ziip.championshipscore.api.finale.FinaleRoster;
 import ink.ziip.championshipscore.api.game.battlebox.runtime.BattleBoxArea;
 import ink.ziip.championshipscore.api.game.bingo.execution.BingoExecutionRouter;
-import ink.ziip.championshipscore.api.game.bingo.execution.BingoStartRequest;
 import ink.ziip.championshipscore.api.game.bingo.execution.LocalBingoExecutionGateway;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
-import ink.ziip.championshipscore.api.game.bingo.runtime.BingoArea;
-import ink.ziip.championshipscore.api.game.dodgebolt.runtime.DodgeboltArea;
-import ink.ziip.championshipscore.api.game.iamnotarobot.geometry.EntryTrack;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
-import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagArea;
 import ink.ziip.championshipscore.api.game.spectate.SpectateMenu;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
-import ink.ziip.championshipscore.api.game.start.ArenaSelection;
-import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
-import ink.ziip.championshipscore.api.game.start.GameStartRules;
-import ink.ziip.championshipscore.api.game.start.SubArenaSupport;
-import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.command.MainCommand;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
@@ -66,7 +53,17 @@ public class GameManager extends BaseManager {
             int disabledManagers,
             int remoteMatchesStopped) {}
 
-    private final ParticipantRegistry participants = new ParticipantRegistry();
+    private final GameAdmission admission = new GameAdmission(this);
+
+    public GameAdmission admission() {
+        return admission;
+    }
+
+    ChampionshipsCore core() {
+        return plugin;
+    }
+
+    final ParticipantRegistry participants = new ParticipantRegistry();
     private final RemoteBingoSlots remoteBingo = new RemoteBingoSlots(plugin, this);
 
     public RemoteBingoSlots remoteBingo() {
@@ -101,30 +98,10 @@ public class GameManager extends BaseManager {
         bingoExecutionRouter =
                 new BingoExecutionRouter(
                         new LocalBingoExecutionGateway(
-                                this::startLocalBingo,
+                                admission::startLocalBingo,
                                 ignored -> forceEndLocalAreas(GameTypeEnum.Bingo)));
     }
 
-    private boolean startLocalBingo(@NotNull BingoStartRequest request) {
-        BingoArea area = manager(GameModule.BINGO).getArea(request.area());
-        if (area == null) return false;
-        area.prepareVariantForNextStart(request.variant());
-        boolean started =
-                joinMultiTeamInstanceForTeams(
-                        GameTypeEnum.Bingo,
-                        area,
-                        request.showIntroduction(),
-                        request.runMode(),
-                        request.teams().isEmpty()
-                                ? startTeams(GameTypeEnum.Bingo, request.runMode())
-                                : request.teams());
-        if (!started) area.clearPreparedVariant();
-        return started;
-    }
-
-    /**
-     * @return the area manager registered for {@code gameTypeEnum}, or {@code null} if none.
-     */
     @Nullable
     public BaseGameInstanceManager<? extends BaseGameInstance> getAreaManager(
             GameTypeEnum gameTypeEnum) {
@@ -603,347 +580,12 @@ public class GameManager extends BaseManager {
         return stage == GameStageEnum.PROGRESS || stage == GameStageEnum.STOPPING;
     }
 
-    private boolean isRegisteredRuntimeInstance(@NotNull BaseGameInstance target) {
+    boolean isRegisteredRuntimeInstance(@NotNull BaseGameInstance target) {
         if (target instanceof RemoteBingoInstance remote) return remoteBingo.owns(remote);
         BaseGameInstanceManager<? extends BaseGameInstance> manager =
                 areaManagers.get(target.getGameTypeEnum());
         return manager != null
                 && manager.getRuntimeInstances().stream().anyMatch(instance -> instance == target);
-    }
-
-    public synchronized boolean startFinale(
-            @NotNull GameTypeEnum gameTypeEnum,
-            @NotNull String area,
-            @NotNull ChampionshipTeam rightChampionshipTeam,
-            @NotNull ChampionshipTeam leftChampionshipTeam,
-            @Nullable ChampionshipTeam higherSeed,
-            boolean showIntroduction,
-            boolean forcePartialDodgeboltRoster,
-            @NotNull GameRunMode runMode) {
-        if (!FinaleGameRegistry.isRegistered(gameTypeEnum) || !isGameEnabled(gameTypeEnum))
-            return false;
-        if (gameTypeEnum == GameTypeEnum.Dodgebolt) {
-            if (!rightChampionshipTeam.equals(higherSeed)
-                    && !leftChampionshipTeam.equals(higherSeed)) return false;
-        } else if (forcePartialDodgeboltRoster) return false;
-        if (!plugin.getPrepareSessionManager().canStart(gameTypeEnum, area)) return false;
-        FinaleRoster readiness =
-                runMode != GameRunMode.DAILY
-                        ? FinaleRoster.capture(
-                                gameTypeEnum,
-                                rightChampionshipTeam,
-                                leftChampionshipTeam,
-                                forcePartialDodgeboltRoster)
-                        : null;
-        if (readiness != null && readiness.failure() != null) return false;
-        boolean usePartialRoster = forcePartialDodgeboltRoster && readiness != null;
-        Collection<UUID> rightParticipants =
-                usePartialRoster ? readiness.right() : rightChampionshipTeam.getMembers();
-        Collection<UUID> leftParticipants =
-                usePartialRoster ? readiness.left() : leftChampionshipTeam.getMembers();
-        if (rightChampionshipTeam.equals(leftChampionshipTeam)
-                || rightParticipants.isEmpty()
-                || leftParticipants.isEmpty()
-                || !Collections.disjoint(rightParticipants, leftParticipants)
-                || participants.teamBusy(rightChampionshipTeam)
-                || participants.teamBusy(leftChampionshipTeam)) return false;
-        for (UUID uuid : rightParticipants) {
-            if (isPlayerUnavailableForStart(uuid, gameTypeEnum, showIntroduction, runMode))
-                return false;
-        }
-        for (UUID uuid : leftParticipants) {
-            if (isPlayerUnavailableForStart(uuid, gameTypeEnum, showIntroduction, runMode))
-                return false;
-        }
-
-        BaseGameInstanceManager<? extends BaseGameInstance> manager =
-                areaManagers.get(gameTypeEnum);
-        if (manager == null) return false;
-        if (!(manager.getArea(area) instanceof BasePairedGameInstance teamArea)
-                || teamArea.getGameStageEnum() != GameStageEnum.WAITING) return false;
-        boolean started = false;
-        if (teamArea instanceof DodgeboltArea dodge) dodge.setFirstRoundArrowTeam(higherSeed);
-        try {
-            started =
-                    startLocal(
-                            teamArea,
-                            runMode,
-                            showIntroduction,
-                            List.of(rightChampionshipTeam, leftChampionshipTeam),
-                            () ->
-                                    teamArea instanceof DodgeboltArea dodgeboltArea
-                                            ? dodgeboltArea.tryStartGame(
-                                                    rightChampionshipTeam,
-                                                    leftChampionshipTeam,
-                                                    usePartialRoster
-                                                            ? readiness.participants()
-                                                            : Set.of())
-                                            : teamArea.tryStartGame(
-                                                    rightChampionshipTeam, leftChampionshipTeam));
-            return started;
-        } finally {
-            if (!started && teamArea instanceof DodgeboltArea dodge)
-                dodge.setFirstRoundArrowTeam(null);
-        }
-    }
-
-    /**
-     * Starts an explicitly selected runtime slot, used by same-map DAILY replicas such as Ace Race.
-     */
-    public synchronized boolean joinMultiTeamInstanceForTeams(
-            @NotNull GameTypeEnum gameTypeEnum,
-            @NotNull BaseMultiTeamGameInstance singleTeamArea,
-            boolean showIntroduction,
-            @NotNull GameRunMode runMode,
-            @NotNull List<ChampionshipTeam> championshipTeams) {
-        if (!isGameEnabled(gameTypeEnum)
-                || singleTeamArea.getGameTypeEnum() != gameTypeEnum
-                || singleTeamArea.getGameStageEnum() != GameStageEnum.WAITING) return false;
-        String mapName = singleTeamArea.getGameConfig().getConfigName();
-        if (!plugin.getPrepareSessionManager().canStart(gameTypeEnum, mapName)) return false;
-        if (validateStartTeams(gameTypeEnum, championshipTeams, showIntroduction, runMode) != null)
-            return false;
-        return startLocal(
-                singleTeamArea,
-                runMode,
-                showIntroduction,
-                championshipTeams,
-                () -> singleTeamArea.tryStartGame(championshipTeams));
-    }
-
-    private List<ChampionshipTeam> startTeams(GameTypeEnum game, GameRunMode mode) {
-        return mode == GameRunMode.EVENT && plugin.getScheduleManager() != null
-                ? plugin.getScheduleManager().participatingTeams(game)
-                : plugin.getTeamManager().getTeamList();
-    }
-
-    /**
-     * Public-play Bingo entry that carries an explicit transient roster through local or remote
-     * execution.
-     */
-    public CompletionStage<Boolean> joinBingoForTeams(
-            @NotNull String area,
-            boolean showIntroduction,
-            @NotNull GameRunMode runMode,
-            @NotNull List<ChampionshipTeam> teams) {
-        if (teams.isEmpty()) return CompletableFuture.completedFuture(false);
-        return bingoExecutionRouter.start(
-                new BingoStartRequest(area, showIntroduction, runMode, teams));
-    }
-
-    public CompletionStage<Boolean> joinBingoForTeams(
-            @NotNull String area,
-            boolean showIntroduction,
-            @NotNull GameRunMode runMode,
-            @NotNull List<ChampionshipTeam> teams,
-            @NotNull ink.ziip.championshipscore.protocol.BingoVariantRules variant) {
-        if (teams.isEmpty()) return CompletableFuture.completedFuture(false);
-        return bingoExecutionRouter.start(
-                new BingoStartRequest(area, showIntroduction, runMode, teams, variant));
-    }
-
-    public CompletionStage<Boolean> startEventRound(
-            GameTypeEnum game, String map, boolean introduction) {
-        var teams = startTeams(game, GameRunMode.EVENT);
-        if (game == GameTypeEnum.Bingo)
-            return bingoExecutionRouter.start(
-                    new BingoStartRequest(map, introduction, GameRunMode.EVENT, teams));
-        var slot = findAvailableMultiTeamInstance(game, map, GameRunMode.EVENT);
-        return CompletableFuture.completedFuture(
-                slot != null
-                        && joinMultiTeamInstanceForTeams(
-                                game, slot, introduction, GameRunMode.EVENT, teams));
-    }
-
-    /** Non-mutating execution-plane readiness check used before committing a Bingo event round. */
-    public boolean canStartBingo(
-            @NotNull String area, boolean showIntroduction, @NotNull GameRunMode runMode) {
-        return bingoExecutionRouter.canStart(
-                new BingoStartRequest(
-                        area, showIntroduction, runMode, startTeams(GameTypeEnum.Bingo, runMode)));
-    }
-
-    public boolean canStartBingoForTeams(
-            String map, boolean introduction, GameRunMode mode, List<ChampionshipTeam> teams) {
-        return bingoExecutionRouter.canStart(new BingoStartRequest(map, introduction, mode, teams));
-    }
-
-    /**
-     * Resolves one idle runtime copy for a configured multi-team map, rather than always using copy
-     * zero.
-     */
-    @Nullable
-    private BaseMultiTeamGameInstance findAvailableMultiTeamInstance(
-            @NotNull GameTypeEnum gameType, @NotNull String mapName, GameRunMode runMode) {
-        BaseGameInstanceManager<? extends BaseGameInstance> manager = areaManagers.get(gameType);
-        if (manager == null) return null;
-        // A replicated map has one representative in areas and several runtime copies. Do not
-        // identify copies by BaseGameConfig object identity: a manager reload or a future map
-        // implementation may legitimately give each copy its own config wrapper. The map name is
-        // the stable public identity and is also what all start APIs receive.
-        if (!(manager.getArea(mapName) instanceof BaseMultiTeamGameInstance)) return null;
-        return manager.getRuntimeInstances().stream()
-                .filter(instance -> instance instanceof BaseMultiTeamGameInstance)
-                .filter(
-                        instance ->
-                                mapName.equalsIgnoreCase(instance.getGameConfig().getConfigName()))
-                .filter(instance -> instance.getGameStageEnum() == GameStageEnum.WAITING)
-                .filter(
-                        instance ->
-                                runMode != GameRunMode.EVENT
-                                        || plugin.getScheduleManager() == null
-                                        || GameStartRules.internalArenas(gameType)
-                                        || plugin.getScheduleManager()
-                                                .selectedArenas(gameType)
-                                                .automatic()
-                                        || plugin.getScheduleManager()
-                                                .selectedArenas(gameType)
-                                                .indices()
-                                                .equals(List.of(instance.getCopyIndex())))
-                .filter(
-                        instance ->
-                                plugin.getDailyManager() == null
-                                        || plugin.getDailyManager().session(instance) == null)
-                .sorted(Comparator.comparingInt(BaseGameInstance::getCopyIndex))
-                .map(instance -> (BaseMultiTeamGameInstance) instance)
-                .findFirst()
-                .orElse(null);
-    }
-
-    /** Starts copy-based pairings through one validation, ownership and rollback contract. */
-    public synchronized @Nullable List<BasePairedGameInstance> joinPairedInstances(
-            @NotNull GameTypeEnum game,
-            @NotNull String map,
-            @NotNull List<TwoVTwoVector> pairs,
-            @NotNull ArenaSelection arenaSelection,
-            boolean introduction,
-            @NotNull GameRunMode mode) {
-        return new PairedGameStart(plugin, this)
-                .start(game, map, pairs, arenaSelection, introduction, mode);
-    }
-
-    boolean registrationReady(GameTypeEnum game, GameRunMode mode) {
-        return mode != GameRunMode.EVENT
-                || FinaleGameRegistry.isRegistered(game)
-                || plugin.getScheduleManager().scoringRun(game) != null;
-    }
-
-    /** All single-slot starts share admission, ownership publication and rollback. */
-    private boolean startLocal(
-            BaseGameInstance instance,
-            GameRunMode mode,
-            boolean introduction,
-            Collection<ChampionshipTeam> teams,
-            java.util.function.BooleanSupplier start) {
-        GameTypeEnum game = instance.getGameTypeEnum();
-        if (!registrationReady(game, mode)) return false;
-        if (mode == GameRunMode.EVENT
-                && plugin.getScheduleManager() != null
-                && GameStartRules.internalArenas(game)) {
-            var selection = plugin.getScheduleManager().selectedArenas(game);
-            selection.resolve(SubArenaSupport.count(instance));
-            instance.prepareArenaSelection(selection);
-        }
-        ParticipantRegistry.Admission admission = null;
-        try {
-            instance.prepareRunMode(mode);
-            instance.setIntroductionEnabledForNextStart(introduction);
-            if (start.getAsBoolean()) {
-                admission = claimStart(instance, teams, introduction);
-                spectatorManager.routes().focusOn(instance);
-                return true;
-            }
-        } catch (RuntimeException failure) {
-            try {
-                rollbackStart(instance, admission);
-            } catch (RuntimeException cleanup) {
-                if (cleanup != failure) failure.addSuppressed(cleanup);
-            }
-            throw failure;
-        }
-        if (instance.getGameStageEnum() == GameStageEnum.WAITING) resetStartOptions(instance);
-        else rollbackStart(instance, admission);
-        return false;
-    }
-
-    private static void resetStartOptions(BaseGameInstance instance) {
-        if (instance.getGameStageEnum() != GameStageEnum.WAITING) return;
-        instance.prepareArenaSelection(ArenaSelection.all());
-        instance.prepareRunMode(GameRunMode.GAME);
-        instance.setIntroductionEnabledForNextStart(false);
-    }
-
-    void rollbackStart(BaseGameInstance instance, ParticipantRegistry.Admission admission) {
-        if (participants.current(instance) != admission) return;
-        participants.release(admission, ParticipantRegistry.Exit.ROLLBACK);
-        try {
-            instance.abortAndReset();
-        } finally {
-            resetStartOptions(instance);
-        }
-    }
-
-    /** Use the actual admitted roster, including partial finales and explicit subsets. */
-    ParticipantRegistry.Admission claimStart(
-            BaseGameInstance instance, Collection<ChampionshipTeam> teams, boolean introduction) {
-        if (instance.getRunMode() == GameRunMode.EVENT
-                && !FinaleGameRegistry.isRegistered(instance.getGameTypeEnum()))
-            instance.applyExecutionContext(
-                    GameExecutionContext.formalRun(
-                            plugin.getScheduleManager().scoringRun(instance.getGameTypeEnum())));
-        var roster = List.copyOf(instance.getParticipantUniqueIds());
-        var admission = participants.claim(instance, teams, roster, introduction);
-        try {
-            for (UUID id : roster) removeSpectator(id);
-            for (UUID id : roster) {
-                plugin.getVisibilityManager().reconcilePlayer(id);
-                if (plugin.getSidebarManager() != null) {
-                    Player player = Bukkit.getPlayer(id);
-                    if (player != null) plugin.getSidebarManager().invalidate(player);
-                }
-            }
-            if (instance.isFormalEventRun()
-                    && !FinaleGameRegistry.isRegistered(instance.getGameTypeEnum()))
-                plugin.getScheduleManager().track(instance);
-            return admission;
-        } catch (RuntimeException failure) {
-            participants.release(admission, ParticipantRegistry.Exit.ROLLBACK);
-            throw failure;
-        }
-    }
-
-    public @Nullable String validateStartTeams(
-            GameTypeEnum game,
-            List<ChampionshipTeam> teams,
-            boolean introduction,
-            GameRunMode mode) {
-        Set<Integer> ids = new HashSet<>();
-        Set<UUID> roster = new HashSet<>();
-        for (var team : teams) {
-            if (team == null || !ids.add(team.getId()))
-                return MessageConfig.codeText("game-manager.validate-start-teams-1");
-            if (team.getMembers().isEmpty())
-                return MessageConfig.codeText(
-                        "game-manager.validate-start-teams-2", team.getName());
-            if (game == GameTypeEnum.FrostbiteConquest && team.getMembers().size() > 4)
-                return MessageConfig.codeText("conquest.team-size", team.getName());
-            if (game == GameTypeEnum.IAmNotARobot && team.getMembers().size() != EntryTrack.COUNT)
-                return MessageConfig.codeText(
-                        "robot.team-size", team.getName(), team.getMembers().size());
-            if (participants.teamBusy(team))
-                return MessageConfig.codeText(
-                        "game-manager.validate-start-teams-3", team.getName());
-            for (UUID id : team.getMembers()) {
-                if (!roster.add(id))
-                    return MessageConfig.codeText("game-manager.validate-start-teams-4", id);
-                if (isPlayerUnavailableForStart(id, game, introduction, mode))
-                    return MessageConfig.codeText("game-manager.validate-start-teams-5", id);
-            }
-        }
-        if (teams.isEmpty()) return MessageConfig.codeText("game-manager.validate-start-teams-6");
-        if (mode != GameRunMode.DAILY && FinaleGameRegistry.isRegistered(game) && teams.size() == 2)
-            return FinaleRoster.capture(game, teams.get(0), teams.get(1), false).failure();
-        return null;
     }
 
     public BaseGameInstance getActiveTeamInstance(ChampionshipTeam team) {
@@ -952,13 +594,6 @@ public class GameManager extends BaseManager {
 
     public BaseGameInstance getTeamCurrentArea(ChampionshipTeam championshipTeam) {
         return participants.teamArea(championshipTeam);
-    }
-
-    private boolean isPlayerUnavailableForStart(
-            UUID uuid, GameTypeEnum gameType, boolean showIntroduction, GameRunMode requestedMode) {
-        if (participants.unavailable(uuid, gameType, requestedMode, showIntroduction)) return true;
-        ChampionshipTeam formalTeam = plugin.getTeamManager().getFormalTeamByPlayer(uuid);
-        return formalTeam != null && plugin.getTeamManager().isMutationPending(formalTeam);
     }
 
     public boolean isWaitingForNextRound(@NotNull UUID uuid) {
@@ -977,7 +612,7 @@ public class GameManager extends BaseManager {
                 .forEach(
                         (id, instance) -> {
                             Player player = Bukkit.getPlayer(id);
-                            if (player != null) instance.sanitizeParticipantForLobby(player, true);
+                            if (player != null) instance.recovery().returnToLobby(player);
                             else spectatorManager.onParticipantReleased(id, instance);
                         });
         if (game == GameTypeEnum.Bingo) remoteBingo.retireWaiting();

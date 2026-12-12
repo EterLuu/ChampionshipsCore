@@ -32,7 +32,7 @@ public final class RemoteBingoSlots {
 
     public boolean available(GameRunMode mode, boolean intro, List<ChampionshipTeam> teams) {
         return games.isGameEnabled(GameTypeEnum.Bingo)
-                && games.validateStartTeams(GameTypeEnum.Bingo, teams, intro, mode) == null;
+                && games.admission().validateTeams(GameTypeEnum.Bingo, teams, intro, mode) == null;
     }
 
     public boolean reserve(
@@ -40,13 +40,14 @@ public final class RemoteBingoSlots {
             GameRunMode mode,
             boolean intro,
             List<ChampionshipTeam> teams) {
-        synchronized (games) {
-            if (!games.registrationReady(GameTypeEnum.Bingo, mode)
+        synchronized (games.admission()) {
+            var context = games.admission().contextFor(GameTypeEnum.Bingo, mode);
+            if (context == null
                     || slots.containsKey(instance.matchId())
                     || !available(mode, intro, teams)
                     || !instance.reserve(teams, mode)) return false;
             try {
-                games.claimStart(instance, teams, intro);
+                games.admission().claimStart(instance, teams, intro, context);
             } catch (RuntimeException error) {
                 instance.dispose();
                 throw error;

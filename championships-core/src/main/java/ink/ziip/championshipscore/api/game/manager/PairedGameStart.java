@@ -128,7 +128,8 @@ final class PairedGameStart {
         if (mode == GameRunMode.EVENT && arenaSelection.automatic()) {
             arenaSelection = plugin.getScheduleManager().selectedArenas(game);
         }
-        if (!manager.registrationReady(game, mode)
+        var context = manager.admission().contextFor(game, mode);
+        if (context == null
                 || !manager.isGameEnabled(game)
                 || !plugin.getPrepareSessionManager().canStart(game, map)
                 || pairs.isEmpty()) return null;
@@ -140,12 +141,13 @@ final class PairedGameStart {
                     || !teams.add(pair.getTeamOne())
                     || !teams.add(pair.getTeamTwo())) return null;
         }
-        if (manager.validateStartTeams(game, List.copyOf(teams), introduction, mode) != null)
+        if (manager.admission().validateTeams(game, List.copyOf(teams), introduction, mode) != null)
             return null;
         BaseGameInstanceManager<?> areas = manager.getAreaManager(game);
         if (areas == null) return null;
         List<BasePairedGameInstance> pool =
                 areas.getMapInstances(map).stream()
+                        .filter(instance -> !instance.isDisposed())
                         .filter(BasePairedGameInstance.class::isInstance)
                         .map(BasePairedGameInstance.class::cast)
                         .sorted(Comparator.comparingInt(BaseGameInstance::getCopyIndex))
@@ -185,15 +187,17 @@ final class PairedGameStart {
                         @Override
                         public void claim() {
                             admission =
-                                    manager.claimStart(
-                                            instance,
-                                            List.of(pair.getTeamOne(), pair.getTeamTwo()),
-                                            introduction);
+                                    manager.admission()
+                                            .claimStart(
+                                                    instance,
+                                                    List.of(pair.getTeamOne(), pair.getTeamTwo()),
+                                                    introduction,
+                                                    context);
                         }
 
                         @Override
                         public void rollback() {
-                            manager.rollbackStart(instance, admission);
+                            manager.admission().rollbackStart(instance, admission);
                         }
 
                         @Override

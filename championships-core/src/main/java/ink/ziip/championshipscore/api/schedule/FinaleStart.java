@@ -221,6 +221,7 @@ final class FinaleStart {
                                         boolean started =
                                                 finaleArea(game, area) == instance
                                                         && plugin.getGameManager()
+                                                                .admission()
                                                                 .startFinale(
                                                                         game,
                                                                         area,
