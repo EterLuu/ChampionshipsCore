@@ -164,6 +164,13 @@ final class GameSettlement {
         }
     }
 
+    /** Complete an interrupted game even if its end hook never reached the display phase. */
+    void discard() {
+        if (!run.isCurrent() || releasing()) return;
+        begin();
+        release(false);
+    }
+
     void release(boolean nextRound) {
         if (!pending() || !area.ownsRun(run)) return;
         phase = Phase.RELEASING;

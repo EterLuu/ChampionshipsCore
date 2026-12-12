@@ -243,7 +243,7 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
 
     private void reject(long generation, Throwable error) {
         if (!enabled || scheduleGeneration != generation) return;
-        List<BaseGameInstance> remaining = round == null ? List.of() : round.remaining();
+        List<GameRun> remaining = round == null ? List.of() : round.remaining();
         plugin.getLogger()
                 .log(
                         java.util.logging.Level.SEVERE,
@@ -252,7 +252,7 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
         endSchedule();
         if (!remaining.isEmpty())
             plugin.getGameManager()
-                    .abortEventAreas(gameTypeEnum, remaining)
+                    .abortEventRuns(gameTypeEnum, remaining)
                     .whenComplete(
                             (ignored, failure) -> {
                                 if (failure != null)
@@ -281,10 +281,9 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
         boolean failed;
         boolean admitted;
 
-        List<BaseGameInstance> remaining() {
+        List<GameRun> remaining() {
             return java.util.stream.Stream.concat(outstanding.stream(), completed.stream())
                     .filter(GameRun::isCurrent)
-                    .map(GameRun::area)
                     .toList();
         }
 

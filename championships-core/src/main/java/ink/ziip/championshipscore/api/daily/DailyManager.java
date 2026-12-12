@@ -745,11 +745,8 @@ public final class DailyManager extends BaseManager {
         }
     }
 
-    /**
-     * Completes DAILY cleanup at the authoritative post-game return point, before the next lobby
-     * tick.
-     */
-    public void onInstanceReturnedToLobby(@NotNull BaseGameInstance instance) {
+    /** Release the roster and transient teams before the empty arena begins its own reset. */
+    public void releaseSession(@NotNull BaseGameInstance instance) {
         DailySession session = sessions.get(instance);
         if (session != null) cleanup(session);
     }

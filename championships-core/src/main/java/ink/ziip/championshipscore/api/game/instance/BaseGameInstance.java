@@ -500,18 +500,23 @@ public abstract class BaseGameInstance {
             return;
         }
 
-        CompletableFuture<Boolean> restore = CompletableFuture.completedFuture(false);
+        CompletableFuture<Boolean> restore;
         try {
             restore = resetGame();
-            if (run == releasing) plugin.getDailyManager().onInstanceReturnedToLobby(this);
-        } finally {
-            GameRun idle = null;
-            if (run == releasing) {
-                idle = new GameRun(this, GameRunMode.GAME);
-                run = idle;
-            }
-            releasing.released(restore, idle);
+        } catch (RuntimeException failure) {
+            finishRelease(releasing, CompletableFuture.failedFuture(failure));
+            throw failure;
         }
+        finishRelease(releasing, restore);
+    }
+
+    private void finishRelease(GameRun releasing, CompletableFuture<Boolean> restore) {
+        GameRun idle = null;
+        if (run == releasing) {
+            idle = new GameRun(this, GameRunMode.GAME);
+            run = idle;
+        }
+        releasing.released(restore, idle);
     }
 
     private void releaseParticipants(GameRun releasing) {
@@ -523,6 +528,8 @@ public abstract class BaseGameInstance {
             if (ownsRun(releasing)) releaseAllSpectators();
         }
         if (ownsRun(releasing)) plugin.getGameManager().releaseInstanceParticipants(this);
+        if (ownsRun(releasing) && releasing.context.runMode() == GameRunMode.DAILY)
+            plugin.getDailyManager().releaseSession(this);
     }
 
     /** Game-specific release, performed while the old roster is still available. */
@@ -1026,16 +1033,26 @@ public abstract class BaseGameInstance {
             return;
         }
         current.beginRestoreRetry();
-        if (getGameStageEnum() == GameStageEnum.END && isPostGamePending()) {
-            completePostGame(false);
+        if (getGameStageEnum() == GameStageEnum.END) {
+            current.settlement.discard();
             return;
         }
-        cancelIntroduction();
-        cancelFinalCountdown();
-        timerBar.clear();
-        releaseAllSpectators();
-        recovery.returnParticipants();
-        endGame();
+
+        try {
+            cancelIntroduction();
+            cancelFinalCountdown();
+            timerBar.clear();
+            endGame();
+        } catch (RuntimeException failure) {
+            try {
+                current.settlement.discard();
+            } catch (RuntimeException cleanup) {
+                if (cleanup != failure) failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
+        // A started game can still be waiting for the journal. A partial start can ignore endGame.
+        if (!current.settlement.pending()) current.settlement.discard();
     }
 
     /**
@@ -1058,14 +1075,9 @@ public abstract class BaseGameInstance {
         if (current.stop != GameRun.Stop.WITHDRAW) current.stop = GameRun.Stop.ABORT;
         try {
             endGameFinally();
-            if (!ownsRun(current) || current.settlement.releasing()) return current.restoration();
-            // Some games ignore END. Force a reset only if this admission still owns the slot.
-            var completion = mapLifecycle.activeOperation();
-            if (getGameStageEnum() != GameStageEnum.WAITING && completion.isDone())
-                completion = resetGame();
-            return completion.whenComplete(current::restored);
+            return current.restoration();
         } catch (RuntimeException failure) {
-            current.restored(false, failure);
+            if (ownsRun(current)) current.restored(false, failure);
             throw failure;
         }
     }

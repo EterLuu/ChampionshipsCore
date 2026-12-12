@@ -142,8 +142,10 @@ class FormalRunTest {
         public void setParticipantMode(GameMode m) {}
 
         CompletableFuture<Boolean> restore;
+        RuntimeException resetFailure;
 
         public void resetArea() {
+            if (resetFailure != null) throw resetFailure;
             if (restore == null) return;
             try {
                 set(
@@ -401,6 +403,53 @@ class FormalRunTest {
             assertEquals(GameStageEnum.WAITING, second.getGameStageEnum());
             assertEquals(0, sm.count);
         }
+    }
+
+    @Test
+    void emergencyStopTriesAllFormalCopiesAndLeavesStandaloneCopiesAlone() throws Exception {
+        var core = allocate(ChampionshipsCore.class);
+        var games = allocate(GM.class);
+        set(core, "gameManager", games);
+        set(core, "dailyManager", new DailyManager(core, null));
+        field(Bukkit.class, "server")
+                .set(
+                        null,
+                        proxy(
+                                Server.class,
+                                (p, m, a) -> m.getName().equals("isPrimaryThread") ? true : null));
+        var broken = allocate(Area.class);
+        var other = allocate(Area.class);
+        var standalone = allocate(Area.class);
+        var replacement = allocate(Area.class);
+        var delayed = allocate(Area.class);
+        delayed.restore = new CompletableFuture<>();
+        for (var area : List.of(broken, other, standalone, replacement, delayed)) {
+            area.init(core);
+            area.beginPostGameSettlement();
+        }
+        gameMode(standalone, GameRunMode.GAME);
+        var failure = new IllegalStateException("first copy failed");
+        broken.resetFailure = failure;
+        class Maps extends BattleBoxManager {
+            Maps() {
+                super(core);
+                registerMapInstances(
+                        "arena", List.of(broken, other, standalone, replacement, delayed));
+            }
+        }
+        set(games, "areaManagers", Map.of(GAME, new Maps()));
+        var snapshot = games.formalArenas(GAME);
+        replacement.completePostGame(false);
+        replacement.init(core);
+        var fresh = replacement.currentRun();
+        var stop = snapshot.stop().toCompletableFuture();
+        assertTrue(fresh.isCurrent());
+        assertEquals(GameStageEnum.COUNTDOWN, replacement.getGameStageEnum());
+        assertFalse(stop.isDone());
+        delayed.restore.complete(true);
+        assertSame(failure, assertThrows(CompletionException.class, stop::join).getCause());
+        assertEquals(GameStageEnum.WAITING, other.getGameStageEnum());
+        assertTrue(standalone.isPostGamePending());
     }
 
     @Test
