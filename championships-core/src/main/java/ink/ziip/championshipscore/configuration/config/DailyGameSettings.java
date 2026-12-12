@@ -1,26 +1,19 @@
 package ink.ziip.championshipscore.configuration.config;
 
+import ink.ziip.championshipscore.api.daily.DailyGameRegistry;
 import ink.ziip.championshipscore.api.daily.DailyRules;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 
 public record DailyGameSettings(DailyRules rules, int concurrentInstances) {
     static Map<GameTypeEnum, DailyGameSettings> read(
             YamlConfiguration config, YamlConfiguration defaults) {
         var settings = new EnumMap<GameTypeEnum, DailyGameSettings>(GameTypeEnum.class);
-        for (GameTypeEnum game :
-                List.of(
-                        GameTypeEnum.AceRace,
-                        GameTypeEnum.Bingo,
-                        GameTypeEnum.ParkourWarrior,
-                        GameTypeEnum.DragonEggCarnival,
-                        GameTypeEnum.LaserShowdown,
-                        GameTypeEnum.CraftingFeast)) {
+        for (GameTypeEnum game : DailyGameRegistry.supportedGames()) {
             String path = "daily.games." + game.name() + ".";
             int min = integer(config, defaults, path + "min-players", 0);
             int max = integer(config, defaults, path + "max-players", 0);

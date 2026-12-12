@@ -52,7 +52,7 @@ final class DailyStarts {
         List<DailyQueue.Group> selected = queue.select(rules.maxPlayers());
         int playerCount = selected.stream().mapToInt(group -> group.players().size()).sum();
         if (playerCount < rules.minPlayers()
-                || !DailyManager.hasEnoughQueueGroups(queue.game(), selected.size())) {
+                || !DailyGameRegistry.hasEnoughQueueGroups(queue.game(), selected.size())) {
             return;
         }
         List<Set<UUID>> allocations = DailyTeamAllocator.allocate(selected, rules, queue.game());
