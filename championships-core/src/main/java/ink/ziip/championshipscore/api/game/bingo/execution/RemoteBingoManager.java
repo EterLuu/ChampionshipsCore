@@ -437,20 +437,28 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                         });
     }
 
-    private CompletionStage<DeliveryDisposition> consume(
-            ink.ziip.championshipscore.protocol.transport.InboundDelivery<MatchInboundMessage>
-                    delivery) {
-        if (!(delivery.payload() instanceof MatchInboundMessage.Event inbound)) {
-            return CompletableFuture.completedFuture(DeliveryDisposition.DEAD_LETTER);
-        }
+    private CompletionStage<DeliveryDisposition> consume(MatchInboundMessage.Event inbound) {
         MatchEvent event = inbound.event();
         RemoteBingoMatch match = matches.get(event.matchId());
         if (match == null || match.manifest().epoch() != event.epoch()) {
             return CompletableFuture.completedFuture(DeliveryDisposition.ACK);
         }
+        if (!match.manifest().workerId().equals(inbound.workerId()))
+            return CompletableFuture.completedFuture(DeliveryDisposition.DEAD_LETTER);
+        if (match.failedCommit())
+            return CompletableFuture.completedFuture(DeliveryDisposition.DEAD_LETTER);
         return match.apply(event)
-                .thenApply(
-                        success -> success ? DeliveryDisposition.ACK : DeliveryDisposition.RETRY);
+                .handle(
+                        (success, failure) -> {
+                            if (failure == null)
+                                return success
+                                        ? DeliveryDisposition.ACK
+                                        : DeliveryDisposition.RETRY;
+                            if (!match.failedCommit() || shutdownStarted)
+                                throw new java.util.concurrent.CompletionException(failure);
+                            failMatch(match, "inbox-commit-rejected", failure);
+                            return DeliveryDisposition.DEAD_LETTER;
+                        });
     }
 
     private CompletionStage<Void> persistAppliedEvent(MatchEvent event, RemoteBingoMatch match) {

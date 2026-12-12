@@ -76,6 +76,63 @@ class RemoteBingoInboxTest {
     }
 
     @Test
+    void anIdDoesNotIdentifyConflictingAttributesWhileAnOperationIsPending() {
+        var original = event(1);
+        var sent = inbox.receive(original, ignored -> {}).toCompletableFuture();
+        var different =
+                MatchMessages.event(
+                        match,
+                        1,
+                        1,
+                        MatchEventType.HEARTBEAT,
+                        Map.of("onlinePlayers", "1"),
+                        Clock.systemUTC());
+        assertEquals(original.messageId(), different.messageId());
+        var result = inbox.receive(different, ignored -> fail("side effect")).toCompletableFuture();
+        assertTrue(result.isDone());
+        assertFalse(result.join());
+        assertFalse(sent.isDone());
+        inbox.reject(inbox.applying(), null);
+        assertFalse(sent.join());
+    }
+
+    @Test
+    void permanentConflictDoesNotBlockTheSharedStreamOrReplayAnAppliedEffect() {
+        for (var failure :
+                java.util.List.of(
+                        new java.sql.SQLNonTransientException("wrong owner"),
+                        new IllegalStateException("invalid epoch"))) {
+            var queue = new RemoteBingoInbox();
+            var first = event(1);
+            var count = new AtomicInteger();
+            var response =
+                    queue.receive(
+                                    first,
+                                    delivery ->
+                                            queue.persist(
+                                                    delivery,
+                                                    () -> {
+                                                        count.incrementAndGet();
+                                                        return CompletableFuture.failedFuture(
+                                                                new java.util.concurrent
+                                                                        .CompletionException(
+                                                                        failure));
+                                                    },
+                                                    () -> true))
+                            .toCompletableFuture();
+            assertTrue(response.isCompletedExceptionally());
+            var duplicate =
+                    queue.receive(first, ignored -> fail("effect replayed")).toCompletableFuture();
+            assertTrue(duplicate.isCompletedExceptionally());
+            assertFalse(
+                    queue.receive(event(2), ignored -> fail("sequence gap"))
+                            .toCompletableFuture()
+                            .join());
+            assertEquals(1, count.get());
+        }
+    }
+
+    @Test
     void rejectedOperationDoesNotConsumeSequenceAndLateDispatchCannotRejectItsRetry() {
         var first = event(1);
         var failed = inbox.receive(first, ignored -> {}).toCompletableFuture();

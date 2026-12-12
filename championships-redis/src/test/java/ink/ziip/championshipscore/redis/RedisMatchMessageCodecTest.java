@@ -56,6 +56,35 @@ class RedisMatchMessageCodecTest {
     }
 
     @Test
+    void eventKeepsItsWorkerIdentityAndChecksTheSequenceAndKind() {
+        var event =
+                ink.ziip.championshipscore.protocol.MatchMessages.event(
+                        MATCH,
+                        1,
+                        7,
+                        ink.ziip.championshipscore.protocol.MatchEventType.READY,
+                        Map.of(),
+                        CLOCK);
+        var fields =
+                fields(
+                        "event",
+                        event.messageId(),
+                        Base64.getEncoder()
+                                .encodeToString(new BinaryProtocolCodec().encodeEvent(event)));
+        var codec = new RedisMatchMessageCodec();
+        fields.put("eventType", "READY");
+        fields.put("seq", "7");
+        assertThrows(IllegalArgumentException.class, () -> codec.decode(fields));
+        fields.put("workerId", "worker-2");
+        assertEquals(new MatchInboundMessage.Event("worker-2", event), codec.decode(fields));
+        fields.put("eventType", "FAILED");
+        assertThrows(IllegalArgumentException.class, () -> codec.decode(fields));
+        fields.put("eventType", "READY");
+        fields.put("seq", "6");
+        assertThrows(IllegalArgumentException.class, () -> codec.decode(fields));
+    }
+
+    @Test
     void rejectsMalformedPayloadBeforeDispatch() {
         Map<String, String> fields = fields("event", UUID.randomUUID(), "not-base64!");
         assertThrows(

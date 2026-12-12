@@ -56,8 +56,11 @@ public sealed interface MatchInboundMessage
         }
     }
 
-    record Event(MatchEvent event) implements MatchInboundMessage {
+    /** A namespace shares one event stream. The transport carries the producing Worker. */
+    record Event(String workerId, MatchEvent event) implements MatchInboundMessage {
         public Event {
+            if (workerId == null || workerId.isBlank())
+                throw new IllegalArgumentException("Missing Worker");
             Objects.requireNonNull(event, "event");
         }
 

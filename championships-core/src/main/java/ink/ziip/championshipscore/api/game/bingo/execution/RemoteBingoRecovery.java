@@ -6,7 +6,6 @@ import ink.ziip.championshipscore.protocol.MatchCommandType;
 import ink.ziip.championshipscore.protocol.MatchEvent;
 import ink.ziip.championshipscore.protocol.MatchMessages;
 import ink.ziip.championshipscore.protocol.transport.DeliveryDisposition;
-import ink.ziip.championshipscore.protocol.transport.DeliveryHandler;
 import ink.ziip.championshipscore.protocol.transport.MatchInboundMessage;
 import ink.ziip.championshipscore.redis.RedisMatchConsumer;
 
@@ -14,6 +13,7 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.Function;
 import java.util.logging.Level;
 
 /**
@@ -24,7 +24,7 @@ final class RemoteBingoRecovery implements AutoCloseable {
     private final RemoteBingoStore store;
     private final Map<UUID, RemoteBingoStore.Outstanding> orphans = new ConcurrentHashMap<>();
     private final Set<UUID> sending = ConcurrentHashMap.newKeySet();
-    private final List<RedisMatchConsumer> consumers = new ArrayList<>();
+    private RedisMatchConsumer consumer;
     private volatile boolean closed;
 
     RemoteBingoRecovery(ChampionshipsCore plugin, RemoteBingoStore store) {
@@ -32,7 +32,9 @@ final class RemoteBingoRecovery implements AutoCloseable {
         this.store = store;
     }
 
-    CompletionStage<Void> start(String workerId, DeliveryHandler<MatchInboundMessage> handler) {
+    CompletionStage<Void> start(
+            String workerId,
+            Function<MatchInboundMessage.Event, CompletionStage<DeliveryDisposition>> handler) {
         return plugin.getDatabaseManager()
                 .query(
                         () -> {
@@ -44,53 +46,44 @@ final class RemoteBingoRecovery implements AutoCloseable {
                         })
                 .thenCompose(
                         records -> {
-                            Set<String> workers = new LinkedHashSet<>();
-                            workers.add(workerId);
-                            for (var record : records) {
-                                workers.add(record.workerId());
-                                orphans.put(record.matchId(), record);
-                            }
-                            return subscribe(workers, handler);
+                            for (var record : records) orphans.put(record.matchId(), record);
+                            return subscribe(workerId, handler);
                         })
                 .thenRun(this::retry);
     }
 
     private synchronized CompletionStage<Void> subscribe(
-            Set<String> workers, DeliveryHandler<MatchInboundMessage> handler) {
+            String workerId,
+            Function<MatchInboundMessage.Event, CompletionStage<DeliveryDisposition>> handler) {
         if (closed) return CompletableFuture.failedFuture(new CancellationException());
-        List<CompletableFuture<Void>> started = new ArrayList<>();
-        for (var id : workers) {
-            var consumer =
-                    plugin.getRedisManager()
-                            .createMatchEventConsumer(
-                                    id,
-                                    delivery -> {
-                                        if (closed)
-                                            return CompletableFuture.completedFuture(
-                                                    DeliveryDisposition.RETRY);
-                                        if (delivery.payload()
-                                                instanceof MatchInboundMessage.Event envelope) {
-                                            var orphan = orphans.get(envelope.event().matchId());
-                                            if (orphan != null
-                                                    && orphan.epoch() == envelope.event().epoch()) {
-                                                if (!orphan.workerId().equals(id))
-                                                    return CompletableFuture.completedFuture(
-                                                            DeliveryDisposition.DEAD_LETTER);
-                                                return receive(orphan, envelope.event());
-                                            }
-                                        }
-                                        return handler.handle(delivery);
-                                    },
-                                    error ->
-                                            plugin.getLogger()
-                                                    .log(
-                                                            Level.SEVERE,
-                                                            "Remote Bingo event consumer failure",
-                                                            error));
-            consumers.add(consumer);
-            started.add(consumer.start().toCompletableFuture());
-        }
-        return CompletableFuture.allOf(started.toArray(CompletableFuture[]::new));
+        // Command streams are per Worker, but events have one group and consumer per Core.
+        consumer =
+                plugin.getRedisManager()
+                        .createMatchEventConsumer(
+                                workerId,
+                                delivery -> {
+                                    if (closed)
+                                        return CompletableFuture.completedFuture(
+                                                DeliveryDisposition.RETRY);
+                                    if (!(delivery.payload()
+                                            instanceof MatchInboundMessage.Event envelope))
+                                        return CompletableFuture.completedFuture(
+                                                DeliveryDisposition.DEAD_LETTER);
+                                    var orphan = orphans.get(envelope.matchId());
+                                    if (orphan == null || orphan.epoch() != envelope.epoch())
+                                        return handler.apply(envelope);
+                                    if (!orphan.workerId().equals(envelope.workerId()))
+                                        return CompletableFuture.completedFuture(
+                                                DeliveryDisposition.DEAD_LETTER);
+                                    return receive(orphan, envelope.event());
+                                },
+                                error ->
+                                        plugin.getLogger()
+                                                .log(
+                                                        Level.SEVERE,
+                                                        "Remote Bingo event consumer failure",
+                                                        error));
+        return consumer.start();
     }
 
     private CompletionStage<DeliveryDisposition> receive(
@@ -150,7 +143,7 @@ final class RemoteBingoRecovery implements AutoCloseable {
     @Override
     public synchronized void close() {
         closed = true;
-        for (var consumer : consumers) plugin.getRedisManager().releaseMatchConsumer(consumer);
-        consumers.clear();
+        if (consumer != null) plugin.getRedisManager().releaseMatchConsumer(consumer);
+        consumer = null;
     }
 }
