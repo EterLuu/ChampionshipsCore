@@ -18,11 +18,17 @@ Core 每个游戏以 `api/game/<game>/` 为功能边界。根目录的 Manager �
 
 Laser 类游戏统一使用中立的 `api/game/laser/` 枪械包：`model/LaserGun` 定义枪械数值，`runtime/LaserWeaponState` 管理每个对局的弹药、换弹、连射及射击截止时间，`mechanics/LaserShotEngine` 负责射线检测和霰弹合并，`presentation/` 负责枪械物品、弹药显示、激光、开镜与击杀反馈。接入方式及生命周期见 [Laser 枪械接入](../03-reference/02-laser-weapons.md)。
 
-新增玩法接入 `GameTypeEnum`、`GameManager`、对应地图 Manager 和 prepare 流程。启动参数统一通过 `GameStartArguments` / `GameStartService`，正式赛保存 `EventStartSelection`；不得为单个游戏再写一套 all/队伍解析器。复制双队比赛共用批量占用、预热和回滚入口，单实例多分区用 `ArenaSelection` / `StartAllocation`，选择不得修改共享地图配置或拆成多份计分实例。场地生命周期使用 `BaseGameInstance`；双队比赛使用已有 paired 抽象，复制地图使用现有 arena/spatial 工具。不要在命令或 GUI 内再维护一套场地注册、游戏状态或复制坐标算法。地图文件使用小写 `.yml` 后缀；目录扫描和首次 tick 初始化调用 `BaseGameInstanceManager` 的 `loadMapDefinitions` / `deferMapLoad`。公共清理会使旧加载请求失效并通过 `onAreaDetached` 移除副本索引。复制场地通过 `registerMapInstances` 发布实例，查询和删除沿用基类，不另存副本注册表；子类只处理游戏特有的取消操作，不复制通用卸载循环。
+新增玩法时在 `GameTypeEnum` 和 `GameModule` 登记类型与构造方法，接入对应地图 Manager 和 prepare 流程。`GameManager` 按枚举构造唯一的管理器表。已知玩法用 `manager(GameModule.BINGO)` 这样的类型化查询，动态选择用 `getAreaManager(game)`。远程 Bingo 由 `RemoteBingoSlots` 管理一次性场地，预留、交接与释放均核对具体实例。
+
+启动参数统一通过 `GameStartArguments` / `GameStartService`，正式赛保存 `EventStartSelection`；不得为单个游戏再写一套 all/队伍解析器。复制双队比赛共用批量占用、预热和回滚入口，单实例多分区用 `ArenaSelection` / `StartAllocation`，选择不得修改共享地图配置或拆成多份计分实例。场地生命周期使用 `BaseGameInstance`；双队比赛使用已有 paired 抽象，复制地图使用现有 arena/spatial 工具。不要在命令或 GUI 内再维护一套场地注册、游戏状态或复制坐标算法。地图文件使用小写 `.yml` 后缀；目录扫描和首次 tick 初始化调用 `BaseGameInstanceManager` 的 `loadMapDefinitions` / `deferMapLoad`。公共清理会使旧加载请求失效并通过 `onAreaDetached` 移除副本索引。复制场地通过 `registerMapInstances` 发布实例，查询和删除沿用基类，不另存副本注册表；子类只处理游戏特有的取消操作，不复制通用卸载循环。
 
 本地游戏进入准备阶段后，`prepareArena()` 负责可选的场地布置。只有仍处于本次准备的实例才进入规则介绍，介绍完成或跳过后由 `startFormalPreparation()` 处理出生点、装备和倒计时。准备失败走无成绩中止。结束时先完成玩法自己的分数计算，调用 `beginPostGameSettlement()` 保留名册与赛程登记，清理场地展示后调用 `finishGameSettlement(publishResult)`。将本局完赛标题和最终榜单放入 `publishResult`。需要持久化的本地成绩先冻结名册、等待预写日志确认，再公布结果、发布结束事件和推进赛程。数据库提交与重试由 `ScoreJournal` 管理，不阻塞场地释放。决赛以决赛注册表为准。远程 Bingo 在 Core 校验并提交 Worker 的结果后直接通知结束。
 
 一次准入对应一个 `GameRun`。场地通过 `transitionTo` 执行阶段转换，正常完成、开赛前撤回、中止或失败各自只交付一次终态。正式赛程通过 `RoundSchedule` 直接登记该次运行，整批登记完毕才接续。公共结束事件只用于通知订阅者。双队玩法使用 `PairedSchedule`，决赛通过 `FinaleStart` 选择队伍。详见[深度重构计划与验收记录](07-deep-refactoring.md)。
+
+`GamePreload` 按预热请求持有区块票据，批量准入再等待共享开赛条件。`RunScores` 保存开局名单和积分，提交前封存。`GameSettlement` 在当前局收到预写日志确认后发布结果，并管理结果展示、测试回调与释放。玩法只通过 `resetArea` 恢复自己的资源。同步恢复失败必须上报，异步恢复交给 `GameMapLifecycle`。清理名单、计时条和回到等待阶段由公共流程负责。正式赛的对阵与下一轮倒计时由 `RoundPresentation` 展示。
+
+Worker 的 `WorkerArrivals` 核对会话、角色和连接，在本次放置成功后登记到场。`WorkerPlayerRecovery` 管理离线位置、复活与重连，角色释放时一并清理。`WorkerMatchClock` 持有比赛计时、PVP 保护期、换题任务和倒计时条。已排队的回调也要复查当前局和阶段。结果展示期间保持旁观身份和保护，禁止继续计分。普通场次在展示结束后释放名单，正式赛等 Core 发出接续或退场指令。详见[本轮重构和验收](08-runtime-ownership.md)。
 
 地图恢复、草稿发布、旧模板回滚及待完成请求由场地持有的 `GameMapLifecycle` 统一管理；`BaseGameInstance` 保留对外入口和跨副本的保存资格检查。发布从暂存复制到重新加载、清理旧模板属于同一个请求，中止必须等待整条流程，不能只等待其中的世界加载。同一实例不能在发布中启动另一份文件操作。释放实例须先关闭地图生命周期并结束待完成请求；异步文件任务和主线程回调都在执行前复查有效性，禁止旧请求重新加载世界或注册监听器。世界目录解析、复制过滤及底层加载仍使用 `WorldManager`，不新增地图或副本注册表。
 
