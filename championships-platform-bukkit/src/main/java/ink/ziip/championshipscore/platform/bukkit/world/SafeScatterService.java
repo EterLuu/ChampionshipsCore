@@ -12,7 +12,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
@@ -80,7 +79,7 @@ public final class SafeScatterService {
             return CompletableFuture.failedFuture(
                     new IllegalArgumentException("Invalid scatter search bounds"));
         }
-        return findBoundedSpotAsync(world, minX, maxX, minZ, maxZ, Math.max(8, maxTries));
+        return findBoundedSpotAsync(world, minX, maxX, minZ, maxZ, Math.max(1, maxTries));
     }
 
     private CompletableFuture<Location> findBoundedSpotAsync(
@@ -104,7 +103,7 @@ public final class SafeScatterService {
         int x = random.nextInt(minX, maxX + 1);
         int z = random.nextInt(minZ, maxZ + 1);
         Location region = new Location(world, x, 0, z);
-        return world.getChunkAtAsync(region)
+        return loadChunk(region)
                 .thenCompose(
                         chunk ->
                                 scheduler.supplyAt(
@@ -135,7 +134,7 @@ public final class SafeScatterService {
         }
         int discRadius = Math.max(1, radius);
         int radialJitter = Math.max(0, jitter);
-        int tries = Math.max(8, maxTries);
+        int tries = Math.max(1, maxTries);
         scheduler
                 .supplyGlobal(() -> world.getSpawnLocation().clone())
                 .whenComplete(
@@ -203,7 +202,7 @@ public final class SafeScatterService {
         Location[] locations = new Location[playerCount];
         AtomicInteger nextIndex = new AtomicInteger();
         AtomicInteger remaining = new AtomicInteger(playerCount);
-        List<Location> taken = Collections.synchronizedList(new ArrayList<>());
+        List<Location> taken = new ArrayList<>();
         int workers = Math.min(MAX_CONCURRENT_SEARCHES, playerCount);
         for (int worker = 0; worker < workers; worker++) {
             findNextSpotAsync(
@@ -236,9 +235,7 @@ public final class SafeScatterService {
                             world, spawn, locations, taken, nextIndex, remaining, radius, jitter,
                             tries, onAllDone);
                 };
-        if (jitter > 0)
-            findReservedSpotAsync(world, spawn, taken, radius, jitter, tries, onLocation);
-        else findSingleSpotAsync(world, spawn, taken, radius, jitter, tries, onLocation);
+        findSingleSpotAsync(world, spawn, taken, radius, jitter, tries, onLocation);
     }
 
     /** A synchronous chunk request rejection must settle its slot in the scatter batch too. */
@@ -281,7 +278,9 @@ public final class SafeScatterService {
         double distance =
                 jitter == 0
                         ? radius * Math.sqrt(random.nextDouble())
-                        : Math.max(MIN_RING_RADIUS, radius + random.nextInt(-jitter, jitter + 1));
+                        : Math.max(
+                                MIN_RING_RADIUS,
+                                radius + random.nextLong(-jitter, (long) jitter + 1));
         int x = spawn.getBlockX() + (int) Math.round(Math.cos(angle) * distance);
         int z = spawn.getBlockZ() + (int) Math.round(Math.sin(angle) * distance);
         Location candidateRegion = new Location(world, x, 0, z);
@@ -293,8 +292,10 @@ public final class SafeScatterService {
                         (candidate, error) -> {
                             if (error != null) {
                                 callback.accept(spawn.clone().add(0.5, 1.0, 0.5));
-                            } else if (candidate != null) callback.accept(candidate);
-                            else
+                            } else if (candidate != null
+                                    && (jitter == 0 || reserveLocation(candidate, taken))) {
+                                callback.accept(candidate);
+                            } else {
                                 findSingleSpotAsync(
                                         world,
                                         spawn,
@@ -303,60 +304,16 @@ public final class SafeScatterService {
                                         jitter,
                                         triesLeft - 1,
                                         callback);
+                            }
                         });
     }
 
-    private void findReservedSpotAsync(
-            World world,
-            Location spawn,
-            List<Location> taken,
-            int radius,
-            int jitter,
-            int tries,
-            Consumer<Location> callback) {
-        if (tries <= 0) {
-            findSingleSpotAsync(
-                    world,
-                    spawn,
-                    taken,
-                    radius,
-                    jitter,
-                    0,
-                    candidate -> {
-                        taken.add(candidate);
-                        callback.accept(candidate);
-                    });
-            return;
-        }
-        findSingleSpotAsync(
-                world,
-                spawn,
-                taken,
-                radius,
-                jitter,
-                tries,
-                candidate -> {
-                    if (reserveLocation(candidate, taken)) callback.accept(candidate);
-                    else
-                        findReservedSpotAsync(
-                                world, spawn, taken, radius, jitter, tries - 1, callback);
-                });
-    }
-
-    private boolean sufficientlySeparated(Location candidate, List<Location> taken) {
+    /** Ring reservations are shared by concurrent searches in the same world and batch. */
+    private static boolean reserveLocation(Location candidate, List<Location> taken) {
         synchronized (taken) {
             for (Location used : taken) {
-                if (used != null
-                        && used.getWorld() == candidate.getWorld()
-                        && used.distanceSquared(candidate) < MIN_PLAYER_DISTANCE_SQ) return false;
+                if (used.distanceSquared(candidate) < MIN_PLAYER_DISTANCE_SQ) return false;
             }
-            return true;
-        }
-    }
-
-    private boolean reserveLocation(Location candidate, List<Location> taken) {
-        synchronized (taken) {
-            if (!sufficientlySeparated(candidate, taken)) return false;
             taken.add(candidate);
             return true;
         }
