@@ -7,12 +7,10 @@ import ink.ziip.championshipscore.api.game.lasershowdown.runtime.LaserShowdownTe
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Comparator;
-import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.stream.Stream;
@@ -26,7 +24,9 @@ public record MultiTeamDailyGameAdapter(ChampionshipsCore plugin, GameTypeEnum g
     }
 
     @Override
-    public @NotNull CompletionStage<StartResult> start(@NotNull List<ChampionshipTeam> teams) {
+    public @NotNull CompletionStage<StartResult> start(@NotNull Attempt request) {
+        if (!request.active()) return CompletableFuture.completedFuture(null);
+        var teams = request.teams();
         if (teams.isEmpty() || (game == GameTypeEnum.LaserShowdown && teams.size() < 2))
             return CompletableFuture.completedFuture(null);
         var order =

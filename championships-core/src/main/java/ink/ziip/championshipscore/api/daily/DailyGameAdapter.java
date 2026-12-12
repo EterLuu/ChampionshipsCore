@@ -18,7 +18,31 @@ public interface DailyGameAdapter {
     int availableSlots();
 
     @NotNull
-    CompletionStage<StartResult> start(@NotNull List<ChampionshipTeam> teams);
+    CompletionStage<StartResult> start(@NotNull Attempt attempt);
+
+    /**
+     * One queue selection. An async vote or map fallback loses admission as soon as it is retired.
+     */
+    final class Attempt {
+        private final List<ChampionshipTeam> teams;
+        private volatile boolean active = true;
+
+        public Attempt(List<ChampionshipTeam> teams) {
+            this.teams = List.copyOf(teams);
+        }
+
+        public List<ChampionshipTeam> teams() {
+            return teams;
+        }
+
+        public boolean active() {
+            return active;
+        }
+
+        void retire() {
+            active = false;
+        }
+    }
 
     record StartResult(String map, BaseGameInstance instance) {}
 }

@@ -209,7 +209,8 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         if (session != null) return renderEdit(player, session, config);
 
         if (plugin.getDailyManager() != null && plugin.getDailyManager().isDailyLobby()) {
-            DailyPlayerSnapshot daily = plugin.getDailyManager().snapshot(player.getUniqueId());
+            DailyPlayerSnapshot daily =
+                    plugin.getDailyManager().display().snapshot(player.getUniqueId());
             Map<String, String> values = new LinkedHashMap<>();
             values.put("daily.party-leader", daily.partyLeader());
             values.put("daily.party-size", Integer.toString(daily.partySize()));

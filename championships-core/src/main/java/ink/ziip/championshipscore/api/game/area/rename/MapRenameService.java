@@ -394,7 +394,7 @@ public final class MapRenameService {
                 () -> {
                     renameRunning.set(false);
                     if (success) {
-                        plugin.getDailyManager().refreshOpenMenus();
+                        plugin.getDailyManager().display().refreshOpenMenus();
                         plugin.getPrepareSessionManager().closeAreaListMenus();
                         CoreMessages.sendAdminSuccess(sender, message);
                     } else CoreMessages.sendAdminError(sender, message);

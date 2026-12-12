@@ -68,9 +68,9 @@ final class DailyStatsMenu {
         float pitch = 1F;
         if (slot == holder.layout.control("back")) {
             if (detail) open(player, holder.returnPage);
-            else daily.openMenu(player);
+            else daily.display().openMenu(player);
         } else if (slot == holder.layout.control("leaderboard")) {
-            daily.openLeaderboard(player);
+            daily.display().openLeaderboard(player);
             pitch = 1.15F;
         } else if (slot == holder.layout.control("close")) {
             player.closeInventory();

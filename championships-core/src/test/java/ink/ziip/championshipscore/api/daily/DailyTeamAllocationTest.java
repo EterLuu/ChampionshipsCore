@@ -183,9 +183,9 @@ class DailyTeamAllocationTest {
 
     @Test
     void presentsDailyTeamsByMinecraftColorOnly() {
-        assertEquals("青队", DailyManager.teamNameForColor("CYAN"));
-        assertEquals("淡蓝队", DailyManager.teamNameForColor("LIGHT_BLUE"));
-        assertEquals("蓝队", DailyManager.teamNameForColor("blue"));
+        assertEquals("青队", DailyTeams.teamNameForColor("CYAN"));
+        assertEquals("淡蓝队", DailyTeams.teamNameForColor("LIGHT_BLUE"));
+        assertEquals("蓝队", DailyTeams.teamNameForColor("blue"));
     }
 
     @Test

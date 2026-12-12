@@ -70,22 +70,22 @@ public final class DailyGameMenu {
             return;
         }
         if (slot == holder.layout.control("party")) {
-            daily.openPartyMenu(player);
+            daily.display().openPartyMenu(player);
             clickSound(player, 1.1F);
             return;
         }
         if (slot == holder.layout.control("statistics")) {
-            daily.openStatsMenu(player);
+            daily.display().openStatsMenu(player);
             clickSound(player, 1.15F);
             return;
         }
         if (slot == holder.layout.control("back")) {
-            daily.openMenu(player);
+            daily.display().openMenu(player);
             clickSound(player, 1F);
             return;
         }
         if (slot == holder.layout.control("leaderboard")) {
-            daily.openLeaderboard(player);
+            daily.display().openLeaderboard(player);
             clickSound(player, 1.2F);
             return;
         }
@@ -114,7 +114,7 @@ public final class DailyGameMenu {
         Inventory inventory = holder.inventory;
         holder.clear();
 
-        DailyPlayerSnapshot snapshot = daily.snapshot(holder.viewer);
+        DailyPlayerSnapshot snapshot = daily.display().snapshot(holder.viewer);
         List<GameTypeEnum> games =
                 daily.enabledGames().stream()
                         .sorted(java.util.Comparator.comparingInt(Enum::ordinal))

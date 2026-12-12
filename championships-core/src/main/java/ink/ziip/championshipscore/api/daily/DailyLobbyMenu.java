@@ -53,16 +53,16 @@ final class DailyLobbyMenu {
             return;
         }
         if (slot == holder.layout.control("statistics")) {
-            daily.openStatsMenu(player);
+            daily.display().openStatsMenu(player);
             clickSound(player, 1.15F);
         } else if (slot == holder.layout.control("matchmaking")) {
-            daily.openMatchMenu(player);
+            daily.display().openMatchMenu(player);
             clickSound(player, 1.2F);
         } else if (slot == holder.layout.control("party")) {
-            daily.openPartyMenu(player);
+            daily.display().openPartyMenu(player);
             clickSound(player, 1.1F);
         } else if (slot == holder.layout.control("spectate")) {
-            daily.openSpectateMenu(player);
+            daily.display().openSpectateMenu(player);
             clickSound(player, 1.3F);
         }
     }
@@ -71,7 +71,7 @@ final class DailyLobbyMenu {
         Inventory inventory = holder.inventory;
         holder.clear();
 
-        DailyPlayerSnapshot snapshot = daily.snapshot(holder.viewer);
+        DailyPlayerSnapshot snapshot = daily.display().snapshot(holder.viewer);
         inventory.setItem(
                 holder.layout.control("status"),
                 holder.item(

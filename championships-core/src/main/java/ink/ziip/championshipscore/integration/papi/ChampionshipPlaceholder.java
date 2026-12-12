@@ -130,7 +130,8 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
             if (team != null)
                 return ChampionshipTabText.dailyTeamFooter(
                         ScoreMessages.PRESENTATION_TAB_DAILY_TEAM_FOOTER, team.getColoredName());
-            DailyPlayerSnapshot snapshot = plugin.getDailyManager().snapshot(player.getUniqueId());
+            DailyPlayerSnapshot snapshot =
+                    plugin.getDailyManager().display().snapshot(player.getUniqueId());
             String game =
                     "-".equals(snapshot.activeGame())
                             ? snapshot.selectedGame()
@@ -161,7 +162,8 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
         if (key.startsWith("lb_")) return renderLeaderboard(key.substring(3));
         if (player == null) return safeDailyDefault(key);
         try {
-            DailyPlayerSnapshot snapshot = plugin.getDailyManager().snapshot(player.getUniqueId());
+            DailyPlayerSnapshot snapshot =
+                    plugin.getDailyManager().display().snapshot(player.getUniqueId());
             return switch (key) {
                 case "party_leader" -> snapshot.partyLeader();
                 case "party_size" -> Integer.toString(snapshot.partySize());

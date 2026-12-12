@@ -24,16 +24,11 @@ import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
-import org.bukkit.OfflinePlayer;
-import org.bukkit.boss.BarColor;
-import org.bukkit.boss.BarStyle;
-import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -50,28 +45,18 @@ public final class DailyManager extends BaseManager {
     /** Disconnect grace period for DAILY participants. */
     static final long DISCONNECT_GRACE_MILLIS = 60_000L;
 
-    private static final String[] TEAM_COLORS = {
-        "RED", "GREEN", "BLUE", "YELLOW", "CYAN", "PURPLE", "ORANGE", "WHITE",
-        "LIME", "PINK", "LIGHT_BLUE", "MAGENTA", "GRAY", "BLACK", "BROWN", "LIGHT_GRAY"
-    };
-    private static final String[] TEAM_CODES = {
-        "#ff5555", "#55ff55", "#5555ff", "#ffff55", "#55ffff", "#aa00aa", "#ffaa00", "#ffffff",
-        "#00aa00", "#ff55ff", "#00aaaa", "#aa0000", "#aaaaaa", "#000000", "#555555", "#aaaaaa"
-    };
     private final Map<GameTypeEnum, DailyGameAdapter> adapters = new EnumMap<>(GameTypeEnum.class);
     private final Map<GameTypeEnum, DailyQueue> queues = new EnumMap<>(GameTypeEnum.class);
     private final Map<UUID, GameTypeEnum> queueByPlayer = new ConcurrentHashMap<>();
     private final DailySessionRegistry sessions = new DailySessionRegistry();
-    private final Map<GameTypeEnum, PendingDailyStart> pendingStarts =
-            new EnumMap<>(GameTypeEnum.class);
-    private final Map<UUID, DailyPlayerSnapshot> snapshots = new ConcurrentHashMap<>();
-    private final Map<GameTypeEnum, BossBar> waitingBars = new EnumMap<>(GameTypeEnum.class);
+    private final DailyStarts starts;
+    private final DailyLobbyDisplay display;
+
+    public DailyLobbyDisplay display() {
+        return display;
+    }
+
     private final DailyPartyManager partyManager = new DailyPartyManager(this);
-    private final DailyLobbyMenu lobbyMenu;
-    private final DailyGameMenu matchMenu;
-    private final DailyStatsMenu statsMenu;
-    private final DailyPartyMenu partyMenu;
-    private final DailyLeaderboardMenu leaderboardMenu;
     private final DailyListener listener;
     private final DailyStatsManager statsManager;
     private final PlayerIsolationService isolationService;
@@ -79,23 +64,10 @@ public final class DailyManager extends BaseManager {
     private volatile ServerMode serverMode = ServerMode.CHAMPIONSHIP;
     private BukkitTask tickTask;
 
-    private record PendingDailyStart(
-            DailyQueue queue,
-            DailyRules rules,
-            List<DailyQueue.Group> selected,
-            List<ChampionshipTeam> teams) {
-        boolean contains(UUID player) {
-            return selected.stream().anyMatch(group -> group.players().contains(player));
-        }
-    }
-
     public DailyManager(ChampionshipsCore plugin, DailyStatsManager statsManager) {
         super(plugin);
-        lobbyMenu = new DailyLobbyMenu(this);
-        matchMenu = new DailyGameMenu(plugin, this);
-        statsMenu = new DailyStatsMenu(this);
-        partyMenu = new DailyPartyMenu(this);
-        leaderboardMenu = new DailyLeaderboardMenu(this, statsManager);
+        starts = new DailyStarts(plugin, this, sessions);
+        display = new DailyLobbyDisplay(plugin, this, statsManager);
         listener = new DailyListener(plugin, this);
         this.statsManager = statsManager;
         isolationService = new PlayerIsolationService(plugin);
@@ -126,18 +98,16 @@ public final class DailyManager extends BaseManager {
     public void unload() {
         if (tickTask != null) tickTask.cancel();
         tickTask = null;
-        cancelPendingStarts();
-        closeOpenMenus();
+        starts.cancelPendingStarts();
+        display.closeOpenMenus();
         listener.unRegister();
         for (DailySession session : sessions.active()) cleanup(session);
         queues.clear();
         queueByPlayer.clear();
-        snapshots.clear();
+        display.clear();
         partyManager.clear();
         isolationService.clear();
         plugin.getTeamManager().restoreDailyLobbyIdentities();
-        waitingBars.values().forEach(BossBar::removeAll);
-        waitingBars.clear();
         for (Player player : Bukkit.getOnlinePlayers()) DailyLobbyItem.take(player);
     }
 
@@ -155,26 +125,6 @@ public final class DailyManager extends BaseManager {
 
     public DailyStatsManager statsManager() {
         return statsManager;
-    }
-
-    DailyLobbyMenu lobbyMenu() {
-        return lobbyMenu;
-    }
-
-    DailyGameMenu matchMenu() {
-        return matchMenu;
-    }
-
-    DailyStatsMenu statsMenu() {
-        return statsMenu;
-    }
-
-    DailyPartyMenu partyMenu() {
-        return partyMenu;
-    }
-
-    DailyLeaderboardMenu leaderboardMenu() {
-        return leaderboardMenu;
     }
 
     public PlayerIsolationService isolation() {
@@ -202,7 +152,7 @@ public final class DailyManager extends BaseManager {
         plugin.getConfigurationManager().getCCConfig().saveOptions();
         if (next == ServerMode.CHAMPIONSHIP)
             clearQueues(DailyMessages.DAILY_QUEUE_CLEAR_CHAMPIONSHIP);
-        if (next != ServerMode.DAILY) closeOpenMenus();
+        if (next != ServerMode.DAILY) display.closeOpenMenus();
         for (Player player : Bukkit.getOnlinePlayers()) syncLobbyItem(player);
         rebuildSnapshots();
         if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidateAll();
@@ -222,7 +172,7 @@ public final class DailyManager extends BaseManager {
             serverMode = configuredMode;
             if (configuredMode == ServerMode.CHAMPIONSHIP)
                 clearQueues(DailyMessages.DAILY_QUEUE_CLEAR_CHAMPIONSHIP);
-            if (configuredMode != ServerMode.DAILY) closeOpenMenus();
+            if (configuredMode != ServerMode.DAILY) display.closeOpenMenus();
         }
         rebuildSnapshots();
         for (Player player : Bukkit.getOnlinePlayers()) syncLobbyItem(player);
@@ -257,64 +207,6 @@ public final class DailyManager extends BaseManager {
     static boolean hasEnoughQueueGroups(GameTypeEnum game, int groupCount) {
         return groupCount > 0
                 && (allowsSoloQueue(game) || game == GameTypeEnum.LaserShowdown || groupCount >= 2);
-    }
-
-    public void openMenu(@NotNull Player player) {
-        if (!isDailyLobby()) {
-            message(player, DailyMessages.DAILY_UNAVAILABLE);
-            return;
-        }
-        if (reopenBingoVote(player)) return;
-        if (sessions.get(player.getUniqueId()) != null
-                || plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) != null
-                || plugin.getGameManager().getPlayerSpectatorStatus(player.getUniqueId()) != null
-                || plugin.getGameManager().isWaitingForNextRound(player.getUniqueId())) {
-            message(player, DailyMessages.DAILY_ALREADY_PLAYING);
-            return;
-        }
-        lobbyMenu.open(player);
-    }
-
-    void openMatchMenu(@NotNull Player player) {
-        if (!isDailyLobby()) {
-            message(player, DailyMessages.DAILY_UNAVAILABLE);
-            return;
-        }
-        if (!reopenBingoVote(player)) matchMenu.open(player);
-    }
-
-    void openStatsMenu(@NotNull Player player) {
-        if (!isDailyLobby()) {
-            message(player, DailyMessages.DAILY_UNAVAILABLE);
-            return;
-        }
-        statsMenu.open(player);
-    }
-
-    void openPartyMenu(@NotNull Player player) {
-        if (!isDailyLobby()) {
-            message(player, DailyMessages.DAILY_UNAVAILABLE);
-            return;
-        }
-        partyMenu.open(player);
-    }
-
-    void openSpectateMenu(@NotNull Player player) {
-        if (!isDailyLobby()) {
-            message(player, DailyMessages.DAILY_UNAVAILABLE);
-            return;
-        }
-        if (isQueued(player.getUniqueId())) {
-            message(player, DailyMessages.DAILY_SPECTATE_BLOCKED_QUEUED);
-            return;
-        }
-        if (plugin.getGameManager().canManuallySpectate(player)) {
-            plugin.getGameManager().openSpectateMenu(player);
-        }
-    }
-
-    public void openLeaderboard(@NotNull Player player) {
-        leaderboardMenu.open(player);
     }
 
     /** Serializes Party selection and queue migration. Any member may call this method. */
@@ -378,7 +270,7 @@ public final class DailyManager extends BaseManager {
 
         DailyQueue previous = previousGame == null ? null : queues.get(previousGame);
         if (previous != null) {
-            cancelPendingGroup(previousGame, requester.getUniqueId());
+            starts.cancelPendingGroup(previousGame, requester.getUniqueId());
             previous.removePlayer(requester.getUniqueId());
         }
         for (UUID uuid : joining) queueByPlayer.remove(uuid);
@@ -417,7 +309,7 @@ public final class DailyManager extends BaseManager {
     public synchronized boolean leaveQueue(UUID player, boolean notify) {
         GameTypeEnum game = queueByPlayer.get(player);
         if (game == null) return false;
-        cancelPendingGroup(game, player);
+        starts.cancelPendingGroup(game, player);
         DailyQueue queue = queues.get(game);
         Set<UUID> removed = queue == null ? Set.of(player) : queue.removePlayer(player);
         if (removed.isEmpty()) removed = Set.of(player);
@@ -430,7 +322,7 @@ public final class DailyManager extends BaseManager {
             Player online = Bukkit.getPlayer(uuid);
             if (online != null) syncLobbyItem(online);
         }
-        if (queue != null) refreshWaitingBar(queue, rules(game));
+        if (queue != null) display.refreshWaitingBar(queue, rules(game));
         rebuildSnapshots();
         return true;
     }
@@ -580,9 +472,7 @@ public final class DailyManager extends BaseManager {
 
     public int availableSlotCount(@NotNull GameTypeEnum game) {
         DailyGameAdapter adapter = adapters.get(game);
-        return adapter == null || pendingStarts.containsKey(game)
-                ? 0
-                : Math.max(0, adapter.availableSlots());
+        return adapter == null || starts.pending(game) ? 0 : Math.max(0, adapter.availableSlots());
     }
 
     public @Nullable DailySession activeSession(@NotNull GameTypeEnum game) {
@@ -607,10 +497,6 @@ public final class DailyManager extends BaseManager {
 
     public void detachSpectator(UUID player) {
         isolationService.detach(player);
-    }
-
-    public DailyPlayerSnapshot snapshot(UUID player) {
-        return snapshots.getOrDefault(player, DailyPlayerSnapshot.empty(modeDisplay()));
     }
 
     Set<String> knownMaps(@NotNull GameTypeEnum game) {
@@ -703,40 +589,6 @@ public final class DailyManager extends BaseManager {
         }
     }
 
-    /** Re-renders active DAILY inventories after a map identity or leaderboard change. */
-    public void refreshOpenMenus() {
-        if (Bukkit.getOnlinePlayers().stream()
-                .noneMatch(
-                        player ->
-                                isDailyMenuHolder(
-                                        player.getOpenInventory().getTopInventory().getHolder())))
-            return;
-        lobbyMenu.refreshOpenMenus();
-        matchMenu.refreshOpenMenus();
-        statsMenu.refreshOpenMenus();
-        partyMenu.refreshOpenMenus();
-        leaderboardMenu.refreshOpenMenus();
-    }
-
-    private void closeOpenMenus() {
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            Object holder = player.getOpenInventory().getTopInventory().getHolder();
-            if (isDailyMenuHolder(holder)) {
-                player.closeInventory();
-            }
-        }
-    }
-
-    static boolean isDailyMenuHolder(Object holder) {
-        return holder instanceof DailyLobbyMenu.LobbyHolder
-                || holder instanceof DailyBingoVoteMenu
-                || holder instanceof DailyGameMenu.MenuHolder
-                || holder instanceof DailyStatsMenu.StatsHolder
-                || holder instanceof DailyStatsMenu.DetailHolder
-                || holder instanceof DailyPartyMenu.PartyHolder
-                || holder instanceof DailyLeaderboardMenu.LeaderboardHolder;
-    }
-
     boolean isPartyInSession(@NotNull DailyParty party) {
         return party.members().stream().anyMatch(id -> sessions.get(id) != null);
     }
@@ -749,7 +601,7 @@ public final class DailyManager extends BaseManager {
         }
         rebuildSnapshots();
         for (Player player : Bukkit.getOnlinePlayers()) syncLobbyIdentity(player);
-        refreshOpenMenus();
+        display.refreshOpenMenus();
     }
 
     /** Applies the 60-second reconnect grace period to active DAILY participants. */
@@ -780,7 +632,7 @@ public final class DailyManager extends BaseManager {
     }
 
     private void tick(DailyQueue queue) {
-        if (pendingStarts.containsKey(queue.game())) return;
+        if (starts.pending(queue.game())) return;
         for (UUID uuid : queue.players()) {
             if (Bukkit.getPlayer(uuid) == null
                     || plugin.getGameManager().getBasePlayerArea(uuid) != null
@@ -792,20 +644,20 @@ public final class DailyManager extends BaseManager {
         }
         if (!isDailyLobby()) {
             queue.countdown(-1);
-            clearWaitingBar(queue.game());
+            display.clearWaitingBar(queue.game());
             return;
         }
         DailyRules rules = rules(queue.game());
         if (availableSlotCount(queue.game()) <= 0) {
             queue.countdown(-1);
-            refreshWaitingBar(queue, rules);
+            display.refreshWaitingBar(queue, rules);
             return;
         }
         if (rules == null
                 || queue.size() < rules.minPlayers()
                 || !hasEnoughQueueGroups(queue.game(), queue.groupCount())) {
             queue.countdown(-1);
-            refreshWaitingBar(queue, rules);
+            display.refreshWaitingBar(queue, rules);
             return;
         }
         if (queue.countdown() < 0) {
@@ -818,7 +670,7 @@ public final class DailyManager extends BaseManager {
                             queue.game().toString(),
                             "%time%",
                             Integer.toString(rules.countdownSeconds())));
-            refreshWaitingBar(queue, rules);
+            display.refreshWaitingBar(queue, rules);
             return;
         }
         int next = queue.countdown() - 1;
@@ -832,194 +684,25 @@ public final class DailyManager extends BaseManager {
                             queue.game().toString(),
                             "%time%",
                             Integer.toString(next)));
-        refreshWaitingBar(queue, rules);
-        if (next <= 0) start(queue, rules);
+        display.refreshWaitingBar(queue, rules);
+        if (next <= 0) starts.start(queue, rules, adapters.get(queue.game()));
     }
 
-    private void start(DailyQueue queue, DailyRules rules) {
-        List<DailyQueue.Group> selected = queue.select(rules.maxPlayers());
-        int playerCount = selected.stream().mapToInt(group -> group.players().size()).sum();
-        if (playerCount < rules.minPlayers()
-                || !hasEnoughQueueGroups(queue.game(), selected.size())) {
-            return;
-        }
-        List<Set<UUID>> allocations = DailyTeamAllocator.allocate(selected, rules, queue.game());
-        if (allocations.isEmpty()) {
-            broadcast(queue.players(), DailyMessages.DAILY_QUEUE_COMPOSITION_FAILED);
-            return;
-        }
-
-        String token = UUID.randomUUID().toString().replace("-", "").substring(0, 6);
-        List<ChampionshipTeam> teams = new ArrayList<>();
-        try {
-            for (int index = 0; index < allocations.size(); index++) {
-                int color = index % TEAM_COLORS.length;
-                String canonicalName = teamNameForColor(TEAM_COLORS[color]);
-                String configuredName =
-                        replace(
-                                DailyMessages.DAILY_TEAM_NAME,
-                                "%color%",
-                                teamColorName(color),
-                                "%number%",
-                                Integer.toString(index + 1));
-                teams.add(
-                        plugin.getTeamManager()
-                                .createTransientTeam(
-                                        "ccd" + token + index,
-                                        configuredName.equals(canonicalName)
-                                                ? configuredName
-                                                : canonicalName,
-                                        TEAM_COLORS[color],
-                                        TEAM_CODES[color],
-                                        allocations.get(index)));
-            }
-        } catch (RuntimeException exception) {
-            plugin.getTeamManager().removeTransientTeams(teams);
-            plugin.getLogger()
-                    .warning(
-                            LogText.formatModuleLog(
-                                    "Daily",
-                                    MessageConfig.codeText("daily-manager.start-1"),
-                                    exception.getMessage()));
-            return;
-        }
-
-        DailyGameAdapter adapter = adapters.get(queue.game());
-        PendingDailyStart pending =
-                new PendingDailyStart(queue, rules, List.copyOf(selected), List.copyOf(teams));
-        if (adapter == null || pendingStarts.putIfAbsent(queue.game(), pending) != null) {
-            plugin.getTeamManager().removeTransientTeams(teams);
-            return;
-        }
-        try {
-            adapter.start(pending.teams())
-                    .whenComplete(
-                            (started, failure) ->
-                                    onMain(() -> finishStart(pending, started, failure)));
-        } catch (RuntimeException failure) {
-            finishStart(pending, null, failure);
-        }
-    }
-
-    private void onMain(Runnable action) {
+    void onMain(Runnable action) {
         if (Bukkit.isPrimaryThread()) action.run();
         else if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, action);
     }
 
-    public boolean isPendingBingoStart(List<ChampionshipTeam> teams) {
-        var pending = pendingStarts.get(GameTypeEnum.Bingo);
-        return pending != null && pending.teams() == teams;
+    boolean currentQueue(DailyQueue queue) {
+        return isDailyLobby() && queues.get(queue.game()) == queue;
     }
 
-    private void cancelPendingGroup(GameTypeEnum game, UUID player) {
-        var pending = pendingStarts.get(game);
-        if (pending != null && pending.contains(player)) cancelStart(pending);
-    }
-
-    private void cancelPendingStarts() {
-        for (var pending : List.copyOf(pendingStarts.values())) cancelStart(pending);
-    }
-
-    private void cancelStart(PendingDailyStart pending) {
-        var game = pending.queue().game();
-        pendingStarts.remove(game);
-        if (game == GameTypeEnum.Bingo) bingoVote.cancel();
-        rollbackStart(pending);
-    }
-
-    private void rollbackStart(PendingDailyStart pending) {
-        // Transient team identity is unique to this attempt, including on the same map.
-        var instance = plugin.getGameManager().getActiveTeamInstance(pending.teams().getFirst());
-        try {
-            if (instance instanceof RemoteBingoInstance remote)
-                plugin.getRemoteBingoManager()
-                        .stopMatch(remote.matchId(), "daily-start-cancelled", false);
-            else if (instance != null && instance.getRunMode() == GameRunMode.DAILY)
-                instance.abortAndReset();
-        } finally {
-            plugin.getTeamManager().removeTransientTeams(pending.teams());
-        }
-    }
-
-    /**
-     * DAILY teams are deliberately identified only by their assigned Minecraft colour. This keeps
-     * public-match presentation separate from a player's persistent championship team.
-     */
-    public static @NotNull String teamNameForColor(@NotNull String colorName) {
-        String suffix = DailyMessages.DAILY_TEAM_SUFFIX;
-        for (int index = 0; index < TEAM_COLORS.length; index++) {
-            if (TEAM_COLORS[index].equalsIgnoreCase(colorName))
-                return String.join("", teamColorName(index), suffix);
-        }
-        return String.join("", colorName, suffix);
-    }
-
-    private static @NotNull String teamColorName(int index) {
-        java.util.List<String> names = DailyMessages.DAILY_TEAM_NAMES;
-        if (names != null && index >= 0 && index < names.size()) return names.get(index);
-        return TEAM_COLORS[index].toLowerCase(java.util.Locale.ROOT).replace("_", " ");
-    }
-
-    private void finishStart(
-            @NotNull PendingDailyStart pending,
-            @Nullable DailyGameAdapter.StartResult started,
-            @Nullable Throwable failure) {
-        if (pendingStarts.get(pending.queue().game()) != pending) return;
-        pendingStarts.remove(pending.queue().game());
-        DailyQueue queue = pending.queue();
-        DailyRules rules = pending.rules();
-        List<ChampionshipTeam> teams = pending.teams();
-        List<DailyQueue.Group> selected = pending.selected();
-        if (failure != null) {
-            plugin.getLogger()
-                    .log(
-                            java.util.logging.Level.SEVERE,
-                            LogText.formatModuleLog(
-                                    "Daily",
-                                    MessageConfig.codeText("daily-manager.finish-start-1"),
-                                    MessageConfig.codeText(
-                                            "daily-manager.finish-start-2", queue.game())),
-                            failure);
-        }
-        if (failure != null
-                || started == null
-                || started.instance() == null
-                || started.instance().getRunMode() != GameRunMode.DAILY
-                || teams.stream()
-                        .anyMatch(
-                                team ->
-                                        plugin.getGameManager().getActiveTeamInstance(team)
-                                                != started.instance())
-                || queues.get(queue.game()) != queue
-                || !isDailyLobby()) {
-            rollbackStart(pending);
-            if (queues.get(queue.game()) == queue && isDailyLobby()) {
-                queue.countdown(5);
-                broadcast(queue.players(), DailyMessages.DAILY_QUEUE_NO_ARENA);
-            }
-            return;
-        }
-
-        Set<UUID> players = new LinkedHashSet<>();
-        selected.forEach(group -> players.addAll(group.players()));
-        DailySession session =
-                new DailySession(
-                        UUID.randomUUID(),
-                        queue.game(),
-                        started.map(),
-                        started.instance(),
-                        teams,
-                        players,
-                        System.currentTimeMillis());
-        if (!sessions.register(session)) {
-            rollbackStart(pending);
-            return;
-        }
-        if (!queue.commit(selected)) {
-            sessions.release(session);
-            rollbackStart(pending);
-            return;
-        }
+    void assigned(
+            DailySession session,
+            DailyQueue queue,
+            DailyRules rules,
+            DailyGameAdapter.StartResult started,
+            Set<UUID> players) {
         isolationService.register(session);
         for (UUID player : players) {
             queueByPlayer.remove(player, queue.game());
@@ -1034,7 +717,7 @@ public final class DailyManager extends BaseManager {
                         started.map(),
                         "%instance%",
                         Integer.toString(started.instance().getCopyIndex() + 1)));
-        refreshWaitingBar(queue, rules);
+        display.refreshWaitingBar(queue, rules);
         rebuildSnapshots();
     }
 
@@ -1083,7 +766,7 @@ public final class DailyManager extends BaseManager {
     }
 
     private void clearQueues(String reason) {
-        cancelPendingStarts();
+        starts.cancelPendingStarts();
         Set<UUID> players = new HashSet<>(queueByPlayer.keySet());
         for (UUID player : List.copyOf(players)) leaveQueue(player, false);
         broadcast(players, reason);
@@ -1121,56 +804,19 @@ public final class DailyManager extends BaseManager {
         return tests != null && tests.ownsRosterMember(uuid);
     }
 
+    GameTypeEnum queuedGame(UUID id) {
+        return queueByPlayer.get(id);
+    }
+
     private void rebuildSnapshots() {
         Set<UUID> known = new HashSet<>(queueByPlayer.keySet());
         known.addAll(sessions.players());
         for (Player player : Bukkit.getOnlinePlayers()) known.add(player.getUniqueId());
-        for (UUID uuid : known) snapshots.put(uuid, buildSnapshot(uuid));
-        snapshots.keySet().removeIf(uuid -> !known.contains(uuid));
-    }
-
-    private DailyPlayerSnapshot buildSnapshot(UUID uuid) {
-        DailyParty party = partyManager.getParty(uuid);
-        UUID leaderId = party == null ? uuid : party.leader();
-        OfflinePlayer leader = Bukkit.getOfflinePlayer(leaderId);
-        String leaderName = leader.getName() == null ? leaderId.toString() : leader.getName();
-        DailySession session = sessions.get(uuid);
-        GameTypeEnum queued = queueByPlayer.get(uuid);
-        int size = party == null ? 1 : party.size();
-        String selected =
-                party != null && party.selectedGame() != null
-                        ? party.selectedGame().toString()
-                        : queued == null ? "-" : queued.toString();
-        boolean partyWaiting = party != null && party.selectedGame() != null;
-        boolean allOnline =
-                party == null
-                        || party.members().stream()
-                                .allMatch(member -> Bukkit.getPlayer(member) != null);
-        String state =
-                session != null
-                        ? DailyMessages.DAILY_STATE_PLAYING
-                        : queued != null
-                                ? DailyMessages.DAILY_STATE_QUEUED
-                                : partyWaiting
-                                        ? allOnline
-                                                ? DailyMessages.DAILY_STATE_SELECTED
-                                                : DailyMessages.DAILY_STATE_WAITING_MEMBER
-                                        : DailyMessages.DAILY_STATE_IDLE;
-        return new DailyPlayerSnapshot(
-                modeDisplay(),
-                leaderName,
-                size,
-                selected,
-                state,
-                queued == null ? 0 : queueSize(queued),
-                queued == null ? -1 : queueCountdown(queued),
-                session == null ? "-" : session.game().toString(),
-                session == null ? "-" : session.map(),
-                session == null ? "-" : session.matchId().toString());
+        display.rebuild(known);
     }
 
     private void refreshOpenPartyMenus(Set<UUID> players) {
-        refreshOpenMenus();
+        display.refreshOpenMenus();
     }
 
     void broadcastDaily(Set<UUID> players, String text) {
@@ -1189,7 +835,7 @@ public final class DailyManager extends BaseManager {
         if (online != null) message(online, text);
     }
 
-    private void message(Player player, String text) {
+    void message(Player player, String text) {
         player.sendMessage(LegacyText.translateColorCodes(CoreMessages.dailyMessage(text)));
     }
 
@@ -1199,59 +845,7 @@ public final class DailyManager extends BaseManager {
                 : DailyMessages.DAILY_MODE_CHAMPIONSHIP;
     }
 
-    private void refreshWaitingBar(DailyQueue queue, @Nullable DailyRules rules) {
-        if (queue.size() == 0 || rules == null || !isDailyLobby()) {
-            clearWaitingBar(queue.game());
-            return;
-        }
-        int countdown = queue.countdown();
-        String title;
-        double progress;
-        if (countdown >= 0) {
-            title =
-                    replace(
-                            DailyMessages.DAILY_BOSSBAR_COUNTDOWN,
-                            "%game%",
-                            queue.game().toString(),
-                            "%time%",
-                            CoreMessages.bossBarTime(countdown));
-            progress = countdown / (double) Math.max(1, rules.countdownSeconds());
-        } else {
-            title =
-                    replace(
-                            DailyMessages.DAILY_BOSSBAR_WAITING,
-                            "%game%",
-                            queue.game().toString(),
-                            "%players%",
-                            Integer.toString(queue.size()),
-                            "%required%",
-                            Integer.toString(rules.minPlayers()),
-                            "%needs-group%",
-                            queue.groupCount() < 2 ? DailyMessages.DAILY_BOSSBAR_NEEDS_GROUP : "");
-            progress = queue.size() / (double) Math.max(1, rules.minPlayers());
-            if (queue.groupCount() < 2) progress = Math.min(progress, 0.95D);
-        }
-        BossBar bar =
-                waitingBars.computeIfAbsent(
-                        queue.game(),
-                        ignored -> Bukkit.createBossBar("", BarColor.YELLOW, BarStyle.SOLID));
-        bar.setTitle(LegacyText.translateColorCodes(title));
-        bar.setProgress(Math.max(0D, Math.min(1D, progress)));
-        Set<UUID> viewers = queue.players();
-        for (Player current : List.copyOf(bar.getPlayers()))
-            if (!viewers.contains(current.getUniqueId())) bar.removePlayer(current);
-        for (UUID viewer : viewers) {
-            Player online = Bukkit.getPlayer(viewer);
-            if (online != null) bar.addPlayer(online);
-        }
-    }
-
-    private void clearWaitingBar(GameTypeEnum game) {
-        BossBar removed = waitingBars.remove(game);
-        if (removed != null) removed.removeAll();
-    }
-
-    private static String replace(String value, String... pairs) {
+    static String replace(String value, String... pairs) {
         String result = value == null ? "" : value;
         for (int index = 0; index + 1 < pairs.length; index += 2)
             result = result.replace(pairs[index], pairs[index + 1]);

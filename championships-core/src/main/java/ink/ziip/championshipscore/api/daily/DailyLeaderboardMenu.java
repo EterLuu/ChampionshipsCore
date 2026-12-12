@@ -86,7 +86,7 @@ public final class DailyLeaderboardMenu {
         }
         float pitch = 1F;
         if (slot == holder.layout.control("back")) {
-            if (holder.game == null) daily.openMenu(player);
+            if (holder.game == null) daily.display().openMenu(player);
             else open(player, holder.returnPage);
         } else if (slot == holder.layout.control("refresh")) {
             refresh(holder);

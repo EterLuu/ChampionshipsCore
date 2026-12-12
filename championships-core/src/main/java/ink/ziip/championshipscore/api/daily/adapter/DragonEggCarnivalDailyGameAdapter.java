@@ -6,7 +6,6 @@ import ink.ziip.championshipscore.api.game.decarnival.runtime.DragonEggCarnivalA
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -34,7 +33,9 @@ public final class DragonEggCarnivalDailyGameAdapter implements DailyGameAdapter
     }
 
     @Override
-    public @NotNull CompletionStage<StartResult> start(@NotNull List<ChampionshipTeam> teams) {
+    public @NotNull CompletionStage<StartResult> start(@NotNull Attempt request) {
+        if (!request.active()) return CompletableFuture.completedFuture(null);
+        var teams = request.teams();
         if (teams.size() != 2) return CompletableFuture.completedFuture(null);
         for (DragonEggCarnivalArea area : candidates()) {
             if (plugin.getGameManager()

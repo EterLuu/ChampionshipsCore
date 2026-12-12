@@ -36,7 +36,7 @@ public final class PlaySubCommand extends BaseSubCommand {
             return true;
         }
         if (args.length == 0) {
-            plugin.getDailyManager().openMenu(player);
+            plugin.getDailyManager().display().openMenu(player);
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("leave")) {
@@ -59,7 +59,7 @@ public final class PlaySubCommand extends BaseSubCommand {
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("leaderboard")) {
-            plugin.getDailyManager().openLeaderboard(player);
+            plugin.getDailyManager().display().openLeaderboard(player);
             return true;
         }
         sendUsage(sender);
