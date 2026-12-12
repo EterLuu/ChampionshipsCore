@@ -81,7 +81,6 @@ public enum DailyMetric {
         return format == Format.COMPOSITE;
     }
 
-    /** Label lookup key inside gui.yml. */
     /** Label lookup key for one of three timed-record attempts. */
     public @NotNull String labelKey(int attempt) {
         return String.format(java.util.Locale.ROOT, "%s-best%d", labelKey(), attempt);
@@ -92,9 +91,64 @@ public enum DailyMetric {
                 + name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 
+    static String mapSlug(String map) {
+        return map.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "_").replaceAll("^_+|_+$", "");
+    }
+
+    long qualifyingGames(DailyMapStat stat) {
+        if (game == GameTypeEnum.LaserShowdown && this != LASERSHOWDOWN_WINS)
+            return stat.laser().games();
+        return isRate() ? stat.trackedGames() : stat.gamesPlayed();
+    }
+
+    private static double rate(long numerator, long total) {
+        return total <= 0L ? Double.NaN : 100D * numerator / total;
+    }
+
+    double value(DailyMapStat stat) {
+        return switch (this) {
+            case LASERSHOWDOWN_WINS -> stat.gamesPlayed() > 0 ? stat.wins() : Double.NaN;
+            case LASERSHOWDOWN_AVERAGE_KILLS ->
+                    stat.laser().games() > 0
+                            ? (double) stat.laser().kills() / stat.laser().games()
+                            : Double.NaN;
+            case LASERSHOWDOWN_HEADSHOT_RATE ->
+                    rate(stat.laser().headHits(), stat.laser().enemyHits());
+            case LASERSHOWDOWN_FAVORITE_GUN ->
+                    stat.laser().favoriteGun() == null
+                            ? Double.NaN
+                            : stat.laser().favoriteGun().ordinal();
+            case BINGO_MAX_TASKS -> stat.maxTasks() > 0 ? stat.maxTasks() : Double.NaN;
+            case BINGO_MAX_LINES -> stat.maxLines() > 0 ? stat.maxLines() : Double.NaN;
+            case BINGO_MAX_FIRSTS -> stat.maxFirstTasks() > 0 ? stat.maxFirstTasks() : Double.NaN;
+            case DRAGON_MAX_DAMAGE ->
+                    stat.maxDragonDamage() > 0D ? stat.maxDragonDamage() : Double.NaN;
+            case DRAGON_FIRST_LIBERATE_RATE -> rate(stat.firstLiberate(), stat.trackedGames());
+            case DRAGON_FIRST_NEXT_GEN_RATE -> rate(stat.firstNextGen(), stat.trackedGames());
+            case DRAGON_FIRST_GATEWAY_RATE -> rate(stat.firstGateway(), stat.trackedGames());
+            default -> Double.NaN;
+        };
+    }
+
+    DailyRecordType timeRecord() {
+        return switch (this) {
+            case ACERACE_FASTEST_LAP -> DailyRecordType.ACERACE_FASTEST_LAP;
+            case ACERACE_FASTEST_THREE_LAPS -> DailyRecordType.ACERACE_FASTEST_THREE_LAPS;
+            default -> throw new IllegalArgumentException(this + " is not timed");
+        };
+    }
+
+    DailyPkwRecordType parkourRecord() {
+        return switch (this) {
+            case PKW_STARS_TIME -> DailyPkwRecordType.STARS_TIME;
+            case PKW_POINTS_TIME -> DailyPkwRecordType.POINTS_TIME;
+            default -> throw new IllegalArgumentException(this + " is not a composite record");
+        };
+    }
+
     /** Stable leaderboard id: per map when a map is given, otherwise the cross-map aggregate. */
     public @NotNull String boardId(@Nullable String map) {
-        String suffix = map == null ? "overall" : "map_" + DailyStatsManager.mapSlug(map);
+        String suffix = map == null ? "overall" : "map_" + mapSlug(map);
         return name().toLowerCase(Locale.ROOT) + "_" + suffix;
     }
 

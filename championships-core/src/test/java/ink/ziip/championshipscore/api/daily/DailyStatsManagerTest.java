@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.entry.DailyMapStatEntry;
+import ink.ziip.championshipscore.api.daily.entry.DailyMatchAward;
 import ink.ziip.championshipscore.api.daily.entry.DailyMatchResultEntry;
 import ink.ziip.championshipscore.api.daily.entry.DailyStatEntry;
 import ink.ziip.championshipscore.api.game.laser.model.LaserGun;
@@ -50,7 +51,7 @@ class DailyStatsManagerTest {
                             });
             try {
                 manager.reloadFromDatabase().toCompletableFuture().get(2, TimeUnit.SECONDS);
-                assertEquals(3, manager.stat(PLAYER, GameTypeEnum.Bingo).gamesPlayed());
+                assertEquals(3, manager.snapshot().stat(PLAYER, GameTypeEnum.Bingo).gamesPlayed());
                 fail.set(true);
                 assertThrows(
                         ExecutionException.class,
@@ -58,7 +59,76 @@ class DailyStatsManagerTest {
                                 manager.reloadFromDatabase()
                                         .toCompletableFuture()
                                         .get(2, TimeUnit.SECONDS));
-                assertEquals(3, manager.stat(PLAYER, GameTypeEnum.Bingo).gamesPlayed());
+                assertEquals(3, manager.snapshot().stat(PLAYER, GameTypeEnum.Bingo).gamesPlayed());
+            } finally {
+                manager.unload();
+            }
+        }
+
+        @Test
+        void firstSuccessfulWriteAfterFailedReloadIncludesMissingDatabaseHistory()
+                throws Exception {
+            var plugin = allocate(ChampionshipsCore.class);
+            set(plugin, "playerManager", allocate(TestPlayerNames.class));
+            var game = GameTypeEnum.ParkourWarrior;
+            var area =
+                    allocate(
+                            ink.ziip.championshipscore.api.game.parkourwarrior.runtime
+                                    .ParkourWarriorTeamArea.class);
+            var team = new TestTeam(1, Set.of(PLAYER));
+            var rows = new AtomicInteger(2);
+            var dao =
+                    ink.ziip.championshipscore.support.TestObjects.proxy(
+                            DailyStatsDao.class,
+                            (self, method, args) ->
+                                    switch (method.getName()) {
+                                        case "getPlayerStats" -> {
+                                            if (rows.get() < 0)
+                                                throw new IllegalStateException("unavailable");
+                                            yield List.of(
+                                                    new DailyStatEntry(
+                                                            PLAYER,
+                                                            "Runner",
+                                                            game,
+                                                            rows.get(),
+                                                            0,
+                                                            0,
+                                                            0,
+                                                            0,
+                                                            1));
+                                        }
+                                        case "saveMatch" -> {
+                                            rows.incrementAndGet();
+                                            yield args[0];
+                                        }
+                                        default -> List.of();
+                                    });
+            var manager = new DailyStatsManager(plugin, dao);
+            manager.load();
+            try {
+                manager.afterPendingWrites().toCompletableFuture().get(3, TimeUnit.SECONDS);
+                assertEquals(2, manager.snapshot().stat(PLAYER, game).gamesPlayed());
+                rows.set(-1);
+                assertThrows(
+                        ExecutionException.class,
+                        () ->
+                                manager.reloadFromDatabase()
+                                        .toCompletableFuture()
+                                        .get(3, TimeUnit.SECONDS));
+                assertEquals(2, manager.snapshot().stat(PLAYER, game).gamesPlayed());
+                rows.set(5);
+                var session =
+                        new DailySession(
+                                UUID.randomUUID(),
+                                game,
+                                "map",
+                                area,
+                                List.of(team),
+                                Set.of(PLAYER),
+                                1L);
+                manager.recordMatch(session, Map.of());
+                manager.afterPendingWrites().toCompletableFuture().get(3, TimeUnit.SECONDS);
+                assertEquals(6, manager.snapshot().stat(PLAYER, game).gamesPlayed());
             } finally {
                 manager.unload();
             }
@@ -95,7 +165,7 @@ class DailyStatsManagerTest {
                 release.countDown();
                 queryThread.get().join(2000);
                 assertFalse(queryThread.get().isAlive());
-                assertEquals(0, manager.stat(PLAYER, GameTypeEnum.Bingo).gamesPlayed());
+                assertEquals(0, manager.snapshot().stat(PLAYER, GameTypeEnum.Bingo).gamesPlayed());
                 assertTrue(
                         manager.reloadFromDatabase()
                                 .toCompletableFuture()
@@ -104,6 +174,68 @@ class DailyStatsManagerTest {
                 release.countDown();
                 manager.unload();
             }
+        }
+    }
+
+    @Test
+    void blockedMatchPublishesTotalsAndLeaderboardsTogetherOnlyAfterCommit() throws Exception {
+        var plugin = allocate(ChampionshipsCore.class);
+        set(plugin, "playerManager", allocate(TestPlayerNames.class));
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var area =
+                allocate(
+                        ink.ziip.championshipscore.api.game.parkourwarrior.runtime
+                                .ParkourWarriorTeamArea.class);
+        var team = new TestTeam(1, Set.of(PLAYER));
+        var game = GameTypeEnum.ParkourWarrior;
+        var session =
+                new DailySession(
+                        UUID.randomUUID(), game, "map", area, List.of(team), Set.of(PLAYER), 1L);
+        session.progress().player(PLAYER).parkour(15, true, 1200);
+        var dao =
+                ink.ziip.championshipscore.support.TestObjects.proxy(
+                        DailyStatsDao.class,
+                        (self, method, args) -> {
+                            if (method.getName().equals("saveMatch")) {
+                                entered.countDown();
+                                if (!release.await(5, TimeUnit.SECONDS))
+                                    throw new IllegalStateException("not released");
+                                return args[0];
+                            }
+                            return List.of();
+                        });
+        var manager = new DailyStatsManager(plugin, dao);
+        manager.load();
+        try {
+            manager.afterPendingWrites().toCompletableFuture().get(3, TimeUnit.SECONDS);
+            var before = manager.snapshot();
+            var points = new HashMap<>(Map.of(PLAYER, 44D));
+            manager.recordMatch(session, points);
+            assertTrue(entered.await(3, TimeUnit.SECONDS));
+            points.clear();
+            session.removePlayers(Set.of(PLAYER));
+            assertSame(before, manager.snapshot());
+            assertEquals(0, before.stat(PLAYER, null).gamesPlayed());
+            assertTrue(before.leaderboard("wins").isEmpty());
+            release.countDown();
+            manager.afterPendingWrites().toCompletableFuture().get(3, TimeUnit.SECONDS);
+            var current = manager.snapshot();
+            assertNotSame(before, current);
+            assertEquals(1, current.stat(PLAYER, null).gamesPlayed());
+            assertEquals(
+                    44D,
+                    current.leaderboard(DailyMetric.PKW_POINTS_TIME, "map").getFirst().value());
+            assertEquals(
+                    1200L,
+                    current.leaderboard(DailyMetric.PKW_POINTS_TIME, "map")
+                            .getFirst()
+                            .tieDurationMs());
+            assertEquals(1, current.leaderboard("wins").getFirst().value());
+            assertTrue(before.leaderboard("wins").isEmpty());
+        } finally {
+            release.countDown();
+            manager.unload();
         }
     }
 
@@ -144,10 +276,13 @@ class DailyStatsManagerTest {
                             (p, method, args) -> {
                                 if (method.getName().equals("saveMatch")) {
                                     writes.incrementAndGet();
-                                    saved.set(List.copyOf((List<DailyMatchResultEntry>) args[0]));
+                                    var awards = (List<DailyMatchAward>) args[0];
+                                    saved.set(
+                                            awards.stream().map(DailyMatchAward::result).toList());
+                                    mapRows.addAll(
+                                            awards.stream().map(DailyMatchAward::mapStat).toList());
+                                    return awards;
                                 }
-                                if (method.getName().equals("saveMapStats"))
-                                    mapRows.addAll((List<DailyMapStatEntry>) args[0]);
                                 if (method.getName().startsWith("save")) return true;
                                 if (method.getName().equals("getPlayerMapStats")) {
                                     Map<UUID, DailyMapStatEntry> merged = new HashMap<>();
@@ -178,7 +313,7 @@ class DailyStatsManagerTest {
                                 }
                                 return List.of();
                             }));
-            ((LifecycleTasks) field(DailyStatsManager.class, "databaseTasks").get(manager)).start();
+            manager.load();
             Set<UUID> players = new HashSet<>(opponents);
             players.add(solo);
             Map<UUID, Double> points = new HashMap<>();
@@ -197,9 +332,16 @@ class DailyStatsManagerTest {
                                     1L);
                     manager.recordMatch(session, points);
                     manager.recordMatch(session, points);
-                    assertEquals(match + 1, manager.stat(solo, GameTypeEnum.LaserShowdown).wins());
+                    manager.afterPendingWrites().toCompletableFuture().get(3, TimeUnit.SECONDS);
+                    assertEquals(
+                            match + 1,
+                            manager.snapshot().stat(solo, GameTypeEnum.LaserShowdown).wins());
                     for (UUID opponent : opponents)
-                        assertEquals(0, manager.stat(opponent, GameTypeEnum.LaserShowdown).wins());
+                        assertEquals(
+                                0,
+                                manager.snapshot()
+                                        .stat(opponent, GameTypeEnum.LaserShowdown)
+                                        .wins());
                 }
                 CountDownLatch drained = new CountDownLatch(1);
                 manager.afterPendingWrites().thenRun(drained::countDown);
@@ -215,48 +357,95 @@ class DailyStatsManagerTest {
                                 .filter(row -> opponents.contains(row.uuid()))
                                 .allMatch(row -> !row.won() && row.points() == 150D));
                 assertEquals(
-                        5D, manager.metricValue(solo, "arena", DailyMetric.LASERSHOWDOWN_WINS));
+                        5D,
+                        manager.snapshot()
+                                .metricValue(solo, "arena", DailyMetric.LASERSHOWDOWN_WINS));
                 assertEquals(
                         10D,
-                        manager.metricValue(solo, null, DailyMetric.LASERSHOWDOWN_AVERAGE_KILLS));
+                        manager.snapshot()
+                                .metricValue(solo, null, DailyMetric.LASERSHOWDOWN_AVERAGE_KILLS));
                 assertEquals(
                         60D,
-                        manager.metricValue(
-                                solo, "arena", DailyMetric.LASERSHOWDOWN_HEADSHOT_RATE));
+                        manager.snapshot()
+                                .metricValue(
+                                        solo, "arena", DailyMetric.LASERSHOWDOWN_HEADSHOT_RATE));
                 assertEquals(
                         (double) LaserGun.MACHINE.ordinal(),
-                        manager.metricValue(solo, null, DailyMetric.LASERSHOWDOWN_FAVORITE_GUN));
+                        manager.snapshot()
+                                .metricValue(solo, null, DailyMetric.LASERSHOWDOWN_FAVORITE_GUN));
                 assertTrue(
-                        manager.leaderboard(DailyMetric.LASERSHOWDOWN_FAVORITE_GUN.boardId(null))
+                        manager.snapshot()
+                                .leaderboard(DailyMetric.LASERSHOWDOWN_FAVORITE_GUN.boardId(null))
                                 .isEmpty());
                 assertTrue(
                         Double.isNaN(
-                                manager.metricValue(
-                                        opponents.iterator().next(),
-                                        "arena",
-                                        DailyMetric.LASERSHOWDOWN_HEADSHOT_RATE)));
+                                manager.snapshot()
+                                        .metricValue(
+                                                opponents.iterator().next(),
+                                                "arena",
+                                                DailyMetric.LASERSHOWDOWN_HEADSHOT_RATE)));
                 assertEquals(
                         solo,
-                        manager.leaderboard(DailyMetric.LASERSHOWDOWN_WINS.boardId(null))
+                        manager.snapshot()
+                                .leaderboard(DailyMetric.LASERSHOWDOWN_WINS.boardId(null))
                                 .getFirst()
                                 .player());
                 assertEquals(
                         50L,
-                        manager.mapStat(solo, GameTypeEnum.LaserShowdown, "arena").laser().kills());
+                        manager.snapshot()
+                                .mapStat(solo, GameTypeEnum.LaserShowdown, "arena")
+                                .laser()
+                                .kills());
                 manager.reloadFromDatabase().toCompletableFuture().get(3, TimeUnit.SECONDS);
                 assertEquals(
                         10D,
-                        manager.metricValue(solo, null, DailyMetric.LASERSHOWDOWN_AVERAGE_KILLS));
+                        manager.snapshot()
+                                .metricValue(solo, null, DailyMetric.LASERSHOWDOWN_AVERAGE_KILLS));
                 assertEquals(
                         60D,
-                        manager.metricValue(solo, null, DailyMetric.LASERSHOWDOWN_HEADSHOT_RATE));
+                        manager.snapshot()
+                                .metricValue(solo, null, DailyMetric.LASERSHOWDOWN_HEADSHOT_RATE));
                 assertEquals(
                         (double) LaserGun.MACHINE.ordinal(),
-                        manager.metricValue(solo, null, DailyMetric.LASERSHOWDOWN_FAVORITE_GUN));
-                manager.renameMap(GameTypeEnum.LaserShowdown, "arena", "renamed");
+                        manager.snapshot()
+                                .metricValue(solo, null, DailyMetric.LASERSHOWDOWN_FAVORITE_GUN));
+                var previous = manager.snapshot();
+                mapRows.replaceAll(
+                        row ->
+                                new DailyMapStatEntry(
+                                        row.uuid(),
+                                        row.username(),
+                                        row.game(),
+                                        "renamed",
+                                        row.gamesPlayed(),
+                                        row.wins(),
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        1,
+                                        row.laser()));
+                manager.reloadFromDatabase().toCompletableFuture().get(3, TimeUnit.SECONDS);
                 assertEquals(
                         50L,
-                        manager.mapStat(solo, GameTypeEnum.LaserShowdown, "renamed")
+                        previous.mapStat(solo, GameTypeEnum.LaserShowdown, "arena")
+                                .laser()
+                                .kills());
+                assertEquals(
+                        0L,
+                        manager.snapshot()
+                                .mapStat(solo, GameTypeEnum.LaserShowdown, "arena")
+                                .laser()
+                                .kills());
+                assertEquals(
+                        50L,
+                        manager.snapshot()
+                                .mapStat(solo, GameTypeEnum.LaserShowdown, "renamed")
                                 .laser()
                                 .kills());
                 set(area, "teamShootTimes", Map.of(winner, 10, loser, 10));
@@ -270,9 +459,12 @@ class DailyStatsManagerTest {
                                 players,
                                 1L),
                         points);
-                assertEquals(1, manager.stat(solo, GameTypeEnum.LaserShowdown).wins());
+                manager.afterPendingWrites().toCompletableFuture().get(3, TimeUnit.SECONDS);
+                assertEquals(1, manager.snapshot().stat(solo, GameTypeEnum.LaserShowdown).wins());
                 for (UUID opponent : opponents)
-                    assertEquals(1, manager.stat(opponent, GameTypeEnum.LaserShowdown).wins());
+                    assertEquals(
+                            1,
+                            manager.snapshot().stat(opponent, GameTypeEnum.LaserShowdown).wins());
             } finally {
                 manager.unload();
             }
@@ -284,25 +476,29 @@ class DailyStatsManagerTest {
     class Records {
         @Test
         void parkourWarriorCompositeRecordsRankPrimaryValueBeforeTime() {
-            assertTrue(DailyStatsManager.isBetterPkwRecord(24, 622_000, 24, 660_000));
-            assertFalse(DailyStatsManager.isBetterPkwRecord(23, 500_000, 24, 660_000));
-            assertTrue(DailyStatsManager.isBetterPkwRecord(25, 900_000, 24, 660_000));
+            var first = new DailyStatsTables.PkwRecordValue(24, 660_000);
+            var faster = new DailyStatsTables.PkwRecordValue(24, 622_000);
+            var lower = new DailyStatsTables.PkwRecordValue(23, 500_000);
+            var higher = new DailyStatsTables.PkwRecordValue(25, 900_000);
+            assertSame(faster, DailyStatsTables.PkwRecordValue.better(first, faster));
+            assertSame(first, DailyStatsTables.PkwRecordValue.better(first, lower));
+            assertSame(higher, DailyStatsTables.PkwRecordValue.better(first, higher));
         }
     }
 
     private static DailyStatsManager manager(Supplier<List<DailyStatEntry>> stats)
             throws Exception {
-        DailyStatsManager manager = new DailyStatsManager(null);
-        set(
-                manager,
-                "statsDao",
-                Proxy.newProxyInstance(
-                        DailyStatsDao.class.getClassLoader(),
-                        new Class<?>[] {DailyStatsDao.class},
-                        (proxy, method, args) ->
-                                method.getName().equals("getPlayerStats")
-                                        ? stats.get()
-                                        : List.of()));
+        var manager =
+                new DailyStatsManager(
+                        null,
+                        (DailyStatsDao)
+                                Proxy.newProxyInstance(
+                                        DailyStatsDao.class.getClassLoader(),
+                                        new Class<?>[] {DailyStatsDao.class},
+                                        (proxy, method, args) ->
+                                                method.getName().equals("getPlayerStats")
+                                                        ? stats.get()
+                                                        : List.of()));
         ((LifecycleTasks) field(DailyStatsManager.class, "databaseTasks").get(manager)).start();
         return manager;
     }

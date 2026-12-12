@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.database.daily;
 
 import ink.ziip.championshipscore.api.daily.entry.DailyMapStatEntry;
 import ink.ziip.championshipscore.api.daily.entry.DailyMatchAggregateEntry;
-import ink.ziip.championshipscore.api.daily.entry.DailyMatchResultEntry;
+import ink.ziip.championshipscore.api.daily.entry.DailyMatchAward;
 import ink.ziip.championshipscore.api.daily.entry.DailyPkwRecordEntry;
 import ink.ziip.championshipscore.api.daily.entry.DailyRecordEntry;
 import ink.ziip.championshipscore.api.daily.entry.DailyStatEntry;
@@ -29,11 +29,11 @@ public interface DailyStatsDao {
     @NotNull
     List<DailyMatchAggregateEntry> getMatchResultMapAggregates();
 
-    boolean saveMatch(@NotNull List<DailyMatchResultEntry> results);
+    /**
+     * Persists each new (match, player) and its dependent rows together. Returns only new awards.
+     */
+    @NotNull
+    List<DailyMatchAward> saveMatch(@NotNull List<DailyMatchAward> awards);
 
-    boolean saveRecords(@NotNull List<DailyRecordEntry> records);
-
-    boolean saveMapStats(@NotNull List<DailyMapStatEntry> stats);
-
-    boolean savePkwRecords(@NotNull List<DailyPkwRecordEntry> records);
+    void saveRecords(@NotNull List<DailyRecordEntry> records);
 }

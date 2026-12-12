@@ -82,7 +82,8 @@ public final class WebLeaderboardManager extends BaseManager {
     private void publish() {
         WebLeaderboardApiClient current = client;
         if (!plugin.isEnabled() || current == null) return;
-        WebLeaderboardSnapshot snapshot = WebLeaderboardSnapshot.from(dailyManager, statsManager);
+        WebLeaderboardSnapshot snapshot =
+                WebLeaderboardSnapshot.from(dailyManager, statsManager.snapshot());
         if (snapshot.games().isEmpty()) return;
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> send(current, snapshot));
     }

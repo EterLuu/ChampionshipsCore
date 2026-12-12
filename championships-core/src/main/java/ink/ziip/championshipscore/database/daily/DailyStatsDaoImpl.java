@@ -5,13 +5,14 @@ import ink.ziip.championshipscore.api.daily.DailyPkwRecordType;
 import ink.ziip.championshipscore.api.daily.DailyRecordType;
 import ink.ziip.championshipscore.api.daily.entry.DailyMapStatEntry;
 import ink.ziip.championshipscore.api.daily.entry.DailyMatchAggregateEntry;
-import ink.ziip.championshipscore.api.daily.entry.DailyMatchResultEntry;
+import ink.ziip.championshipscore.api.daily.entry.DailyMatchAward;
 import ink.ziip.championshipscore.api.daily.entry.DailyPkwRecordEntry;
 import ink.ziip.championshipscore.api.daily.entry.DailyRecordEntry;
 import ink.ziip.championshipscore.api.daily.entry.DailyStatEntry;
 import ink.ziip.championshipscore.api.game.lasershowdown.model.LaserShowdownStats;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.database.ConnectionSource;
 import ink.ziip.championshipscore.logging.LogText;
 
 import org.jetbrains.annotations.NotNull;
@@ -33,11 +34,21 @@ import java.util.logging.Level;
  * directly in this manager or a DAO.
  */
 public final class DailyStatsDaoImpl implements DailyStatsDao {
-    private final ChampionshipsCore plugin = ChampionshipsCore.getInstance();
+    private final ConnectionSource connections;
+    private final java.util.logging.Logger logger;
+
+    public DailyStatsDaoImpl(ChampionshipsCore plugin) {
+        this(() -> plugin.getDatabaseManager().getConnection(), plugin.getLogger());
+    }
+
+    DailyStatsDaoImpl(ConnectionSource connections, java.util.logging.Logger logger) {
+        this.connections = connections;
+        this.logger = logger;
+    }
 
     @Override
     public @NotNull List<DailyStatEntry> getPlayerStats() {
-        try (Connection connection = plugin.getDatabaseManager().getConnection();
+        try (Connection connection = connections.open();
                 PreparedStatement statement =
                         connection.prepareStatement(
                                 """
@@ -76,7 +87,7 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
 
     @Override
     public @NotNull List<DailyRecordEntry> getPlayerRecords() {
-        try (Connection connection = plugin.getDatabaseManager().getConnection();
+        try (Connection connection = connections.open();
                 PreparedStatement statement =
                         connection.prepareStatement(
                                 """
@@ -105,7 +116,7 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
 
     @Override
     public @NotNull List<DailyMapStatEntry> getPlayerMapStats() {
-        try (Connection connection = plugin.getDatabaseManager().getConnection();
+        try (Connection connection = connections.open();
                 PreparedStatement statement =
                         connection.prepareStatement(
                                 """
@@ -164,7 +175,7 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
 
     @Override
     public @NotNull List<DailyPkwRecordEntry> getPlayerPkwRecords() {
-        try (Connection connection = plugin.getDatabaseManager().getConnection();
+        try (Connection connection = connections.open();
                 PreparedStatement statement =
                         connection.prepareStatement(
                                 """
@@ -203,7 +214,7 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
 
     @Override
     public @NotNull List<DailyMatchAggregateEntry> getMatchResultMapAggregates() {
-        try (Connection connection = plugin.getDatabaseManager().getConnection();
+        try (Connection connection = connections.open();
                 PreparedStatement statement =
                         connection.prepareStatement(
                                 """
@@ -244,116 +255,107 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
     }
 
     @Override
-    public boolean saveMatch(@NotNull List<DailyMatchResultEntry> results) {
-        if (results.isEmpty()) return true;
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
-            connection.setAutoCommit(false);
-            try (PreparedStatement result =
-                            connection.prepareStatement(
-                                    """
-                                    INSERT IGNORE INTO `daily_match_results`
-                                    (`matchId`,`uuid`,`username`,`game`,`map`,`teamKey`,`points`,`won`,
-                                     `lineCount`,`completedTasks`,`finishedAt`)
-                                    VALUES (?,?,?,?,?,?,?,?,?,?,?)
-                                    """);
-                    PreparedStatement aggregate =
-                            connection.prepareStatement(
-                                    """
-                                    INSERT INTO `daily_player_stats`
-                                    (`uuid`,`username`,`game`,`gamesPlayed`,`wins`,`lineCount`,
-                                     `completedTasks`,`maxCompletedTasks`,`updatedAt`)
-                                    VALUES (?,?,?,1,?,?,?,?,?)
-                                    ON DUPLICATE KEY UPDATE `username`=VALUES(`username`),
-                                    `gamesPlayed`=`gamesPlayed`+1, `wins`=`wins`+VALUES(`wins`),
-                                    `lineCount`=`lineCount`+VALUES(`lineCount`),
-                                    `completedTasks`=`completedTasks`+VALUES(`completedTasks`),
-                                    `maxCompletedTasks`=GREATEST(`maxCompletedTasks`,VALUES(`maxCompletedTasks`)),
-                                    `updatedAt`=VALUES(`updatedAt`)
-                                    """)) {
-                for (DailyMatchResultEntry entry : results) {
-                    bindResult(result, entry);
-                    if (result.executeUpdate() == 0) continue;
-                    aggregate.setString(1, entry.uuid().toString());
-                    aggregate.setString(2, entry.username());
-                    aggregate.setString(3, entry.game().name());
-                    aggregate.setLong(4, entry.won() ? 1L : 0L);
-                    aggregate.setLong(5, entry.lineCount());
-                    aggregate.setLong(6, entry.completedTasks());
-                    aggregate.setLong(7, entry.completedTasks());
-                    aggregate.setLong(8, entry.finishedAt());
-                    aggregate.executeUpdate();
-                }
-                connection.commit();
-                return true;
-            } catch (SQLException exception) {
-                connection.rollback();
-                throw exception;
-            } finally {
-                connection.setAutoCommit(true);
+    public List<DailyMatchAward> saveMatch(@NotNull List<DailyMatchAward> awards) {
+        if (awards.isEmpty()) return List.of();
+        return write(
+                MessageConfig.codeText("daily-stats-dao-impl.save-match-1"),
+                connection -> DailyMatchWriter.write(connection, awards));
+    }
+
+    @FunctionalInterface
+    private interface Change<T> {
+        T apply(Connection connection) throws SQLException;
+    }
+
+    /**
+     * Both writes are keyed by match. A lost acknowledgement can safely retry on a fresh
+     * connection.
+     */
+    private <T> T write(String operation, Change<T> change) {
+        try {
+            return transaction(change);
+        } catch (SQLException first) {
+            if (!(first instanceof java.sql.SQLTransientException)
+                    && !(first instanceof java.sql.SQLRecoverableException)
+                    && !(first.getSQLState() != null && first.getSQLState().startsWith("08"))) {
+                throw new IllegalStateException(operation, first);
             }
-        } catch (SQLException exception) {
-            logFailure(MessageConfig.codeText("daily-stats-dao-impl.save-match-1"), exception);
-            return false;
+            try {
+                return transaction(change);
+            } catch (SQLException second) {
+                if (first != second) second.addSuppressed(first);
+                throw new IllegalStateException(operation, second);
+            }
+        }
+    }
+
+    private <T> T transaction(Change<T> change) throws SQLException {
+        try (var connection = connections.open()) {
+            connection.setAutoCommit(false);
+            try {
+                T result = change.apply(connection);
+                connection.commit();
+                return result;
+            } catch (SQLException | RuntimeException error) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollback) {
+                    error.addSuppressed(rollback);
+                }
+                throw error;
+            }
         }
     }
 
     @Override
-    public boolean saveRecords(@NotNull List<DailyRecordEntry> records) {
-        if (records.isEmpty()) return true;
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
-            connection.setAutoCommit(false);
-            try (PreparedStatement select =
-                            connection.prepareStatement(
-                                    """
-                                    SELECT `uuid`, `username`, `game`, `map`, `mapRevision`, `rulesHash`,
-                                           `recordType`, `durationMs`, `matchId`, `achievedBy`, `achievedAt`, `recordRank`
-                                    FROM `daily_player_records`
-                                    WHERE `uuid`=? AND `game`=? AND `map`=? AND `mapRevision`=? AND `rulesHash`=?
-                                      AND `recordType`=?
-                                    FOR UPDATE
-                                    """);
-                    PreparedStatement delete =
-                            connection.prepareStatement(
-                                    """
-                                    DELETE FROM `daily_player_records`
-                                    WHERE `uuid`=? AND `game`=? AND `map`=? AND `mapRevision`=? AND `rulesHash`=?
-                                      AND `recordType`=?
-                                    """);
-                    PreparedStatement insert =
-                            connection.prepareStatement(
-                                    """
-                                    INSERT INTO `daily_player_records`
-                                    (`uuid`,`username`,`game`,`map`,`mapRevision`,`rulesHash`,`recordType`,`durationMs`,
-                                     `matchId`,`achievedBy`,`achievedAt`,`recordRank`)
-                                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-                                    """)) {
-                for (DailyRecordEntry candidate : records) {
-                    List<DailyRecordEntry> attempts = new ArrayList<>();
-                    bindRecordIdentity(select, candidate);
-                    try (ResultSet result = select.executeQuery()) {
-                        while (result.next()) attempts.add(readRecord(result));
-                    }
-                    attempts.add(candidate);
+    public void saveRecords(@NotNull List<DailyRecordEntry> records) {
+        if (records.isEmpty()) return;
+        write(
+                MessageConfig.codeText("daily-stats-dao-impl.save-records-1"),
+                connection -> {
+                    try (PreparedStatement select =
+                                    connection.prepareStatement(
+                                            """
+                                            SELECT `uuid`, `username`, `game`, `map`, `mapRevision`, `rulesHash`,
+                                                   `recordType`, `durationMs`, `matchId`, `achievedBy`, `achievedAt`, `recordRank`
+                                            FROM `daily_player_records`
+                                            WHERE `uuid`=? AND `game`=? AND `map`=? AND `mapRevision`=? AND `rulesHash`=?
+                                              AND `recordType`=?
+                                            FOR UPDATE
+                                            """);
+                            PreparedStatement delete =
+                                    connection.prepareStatement(
+                                            """
+                                            DELETE FROM `daily_player_records`
+                                            WHERE `uuid`=? AND `game`=? AND `map`=? AND `mapRevision`=? AND `rulesHash`=?
+                                              AND `recordType`=?
+                                            """);
+                            PreparedStatement insert =
+                                    connection.prepareStatement(
+                                            """
+                                            INSERT INTO `daily_player_records`
+                                            (`uuid`,`username`,`game`,`map`,`mapRevision`,`rulesHash`,`recordType`,`durationMs`,
+                                             `matchId`,`achievedBy`,`achievedAt`,`recordRank`)
+                                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                                            """)) {
+                        for (DailyRecordEntry candidate : records) {
+                            List<DailyRecordEntry> attempts = new ArrayList<>();
+                            bindRecordIdentity(select, candidate);
+                            try (ResultSet result = select.executeQuery()) {
+                                while (result.next()) attempts.add(readRecord(result));
+                            }
+                            attempts.add(candidate);
 
-                    bindRecordIdentity(delete, candidate);
-                    delete.executeUpdate();
-                    for (DailyRecordEntry entry : DailyRecordEntry.podium(attempts)) {
-                        bindRecord(insert, entry);
-                        insert.executeUpdate();
+                            bindRecordIdentity(delete, candidate);
+                            delete.executeUpdate();
+                            for (DailyRecordEntry entry : DailyRecordEntry.podium(attempts)) {
+                                bindRecord(insert, entry);
+                                insert.executeUpdate();
+                            }
+                        }
+                        return null;
                     }
-                }
-                connection.commit();
-                return true;
-            } catch (SQLException exception) {
-                connection.rollback();
-                throw exception;
-            } finally {
-                connection.setAutoCommit(true);
-            }
-        } catch (SQLException exception) {
-            logFailure(MessageConfig.codeText("daily-stats-dao-impl.save-records-1"), exception);
-            return false;
-        }
+                });
     }
 
     private static void bindRecordIdentity(PreparedStatement statement, DailyRecordEntry entry)
@@ -399,149 +401,13 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                 result.getInt("recordRank"));
     }
 
-    @Override
-    public boolean saveMapStats(@NotNull List<DailyMapStatEntry> stats) {
-        if (stats.isEmpty()) return true;
-        try (Connection connection = plugin.getDatabaseManager().getConnection();
-                PreparedStatement statement =
-                        connection.prepareStatement(
-                                """
-                                INSERT INTO `daily_map_player_stats`
-                                (`uuid`,`username`,`game`,`map`,`gamesPlayed`,`wins`,`maxTasks`,`maxLines`,
-                                 `maxFirstTasks`,`maxDragonDamage`,`firstLiberate`,`firstNextGen`,`firstGateway`,
-                                 `maxStars`,`finishes`,`updatedAt`,`laserGames`,`laserKills`,`laserEnemyHits`,`laserHeadHits`,`laserSniperLives`,`laserRifleLives`,`laserSmgLives`,`laserMachineLives`,`laserShotgunLives`)
-                                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                                ON DUPLICATE KEY UPDATE `username`=VALUES(`username`),
-                                `gamesPlayed`=`gamesPlayed`+VALUES(`gamesPlayed`),
-                                `wins`=`wins`+VALUES(`wins`),
-                                `maxTasks`=GREATEST(`maxTasks`,VALUES(`maxTasks`)),
-                                `maxLines`=GREATEST(`maxLines`,VALUES(`maxLines`)),
-                                `maxFirstTasks`=GREATEST(`maxFirstTasks`,VALUES(`maxFirstTasks`)),
-                                `maxDragonDamage`=GREATEST(`maxDragonDamage`,VALUES(`maxDragonDamage`)),
-                                `firstLiberate`=`firstLiberate`+VALUES(`firstLiberate`),
-                                `firstNextGen`=`firstNextGen`+VALUES(`firstNextGen`),
-                                `firstGateway`=`firstGateway`+VALUES(`firstGateway`),
-                                `maxStars`=GREATEST(`maxStars`,VALUES(`maxStars`)),
-                                `finishes`=`finishes`+VALUES(`finishes`),
-                                `laserGames`=`laserGames`+VALUES(`laserGames`),
-                                `laserKills`=`laserKills`+VALUES(`laserKills`),
-                                `laserEnemyHits`=`laserEnemyHits`+VALUES(`laserEnemyHits`),
-                                `laserHeadHits`=`laserHeadHits`+VALUES(`laserHeadHits`),
-                                `laserSniperLives`=`laserSniperLives`+VALUES(`laserSniperLives`),
-                                `laserRifleLives`=`laserRifleLives`+VALUES(`laserRifleLives`),
-                                `laserSmgLives`=`laserSmgLives`+VALUES(`laserSmgLives`),
-                                `laserMachineLives`=`laserMachineLives`+VALUES(`laserMachineLives`),
-                                `laserShotgunLives`=`laserShotgunLives`+VALUES(`laserShotgunLives`),
-                                `updatedAt`=VALUES(`updatedAt`)
-                                """)) {
-            for (DailyMapStatEntry entry : stats) {
-                statement.setString(1, entry.uuid().toString());
-                statement.setString(2, entry.username());
-                statement.setString(3, entry.game().name());
-                statement.setString(4, entry.map());
-                statement.setLong(5, entry.gamesPlayed());
-                statement.setLong(6, entry.wins());
-                statement.setLong(7, entry.maxTasks());
-                statement.setLong(8, entry.maxLines());
-                statement.setLong(9, entry.maxFirstTasks());
-                statement.setDouble(10, entry.maxDragonDamage());
-                statement.setLong(11, entry.firstLiberate());
-                statement.setLong(12, entry.firstNextGen());
-                statement.setLong(13, entry.firstGateway());
-                statement.setLong(14, entry.maxStars());
-                statement.setLong(15, entry.finishes());
-                statement.setLong(16, entry.updatedAt());
-                statement.setLong(17, entry.laser().games());
-                statement.setLong(18, entry.laser().kills());
-                statement.setLong(19, entry.laser().enemyHits());
-                statement.setLong(20, entry.laser().headHits());
-                statement.setLong(21, entry.laser().sniperLives());
-                statement.setLong(22, entry.laser().rifleLives());
-                statement.setLong(23, entry.laser().smgLives());
-                statement.setLong(24, entry.laser().machineLives());
-                statement.setLong(25, entry.laser().shotgunLives());
-
-                statement.addBatch();
-            }
-            statement.executeBatch();
-            return true;
-        } catch (SQLException exception) {
-            logFailure(MessageConfig.codeText("daily-stats-dao-impl.save-map-stats-1"), exception);
-            return false;
-        }
-    }
-
-    @Override
-    public boolean savePkwRecords(@NotNull List<DailyPkwRecordEntry> records) {
-        if (records.isEmpty()) return true;
-        try (Connection connection = plugin.getDatabaseManager().getConnection();
-                PreparedStatement statement =
-                        connection.prepareStatement(
-                                """
-                                INSERT INTO `daily_pkw_records`
-                                (`uuid`,`username`,`map`,`recordType`,`primaryValue`,`durationMs`,`matchId`,`achievedAt`)
-                                VALUES (?,?,?,?,?,?,?,?)
-                                ON DUPLICATE KEY UPDATE
-                                `username`=IF(VALUES(`primaryValue`)>`primaryValue`
-                                    OR (VALUES(`primaryValue`)=`primaryValue` AND VALUES(`durationMs`)<`durationMs`),
-                                    VALUES(`username`),`username`),
-                                `matchId`=IF(VALUES(`primaryValue`)>`primaryValue`
-                                    OR (VALUES(`primaryValue`)=`primaryValue` AND VALUES(`durationMs`)<`durationMs`),
-                                    VALUES(`matchId`),`matchId`),
-                                `achievedAt`=IF(VALUES(`primaryValue`)>`primaryValue`
-                                    OR (VALUES(`primaryValue`)=`primaryValue` AND VALUES(`durationMs`)<`durationMs`),
-                                    VALUES(`achievedAt`),`achievedAt`)
-                                ,`durationMs`=IF(VALUES(`primaryValue`)>`primaryValue`
-                                    OR (VALUES(`primaryValue`)=`primaryValue` AND VALUES(`durationMs`)<`durationMs`),
-                                    VALUES(`durationMs`),`durationMs`)
-                                ,`primaryValue`=IF(VALUES(`primaryValue`)>`primaryValue`
-                                    OR (VALUES(`primaryValue`)=`primaryValue` AND VALUES(`durationMs`)<`durationMs`),
-                                    VALUES(`primaryValue`),`primaryValue`)
-                                """)) {
-            for (DailyPkwRecordEntry entry : records) {
-                statement.setString(1, entry.uuid().toString());
-                statement.setString(2, entry.username());
-                statement.setString(3, entry.map());
-                statement.setString(4, entry.recordType().name());
-                statement.setDouble(5, entry.primaryValue());
-                statement.setLong(6, entry.durationMs());
-                statement.setString(7, entry.matchId().toString());
-                statement.setLong(8, entry.achievedAt());
-                statement.addBatch();
-            }
-            statement.executeBatch();
-            return true;
-        } catch (SQLException exception) {
-            logFailure(
-                    MessageConfig.codeText("daily-stats-dao-impl.save-pkw-records-1"), exception);
-            return false;
-        }
-    }
-
-    private void bindResult(PreparedStatement statement, DailyMatchResultEntry entry)
-            throws SQLException {
-        statement.setString(1, entry.matchId().toString());
-        statement.setString(2, entry.uuid().toString());
-        statement.setString(3, entry.username());
-        statement.setString(4, entry.game().name());
-        statement.setString(5, entry.map());
-        statement.setString(6, entry.teamKey());
-        statement.setDouble(7, entry.points());
-        statement.setBoolean(8, entry.won());
-        statement.setLong(9, entry.lineCount());
-        statement.setLong(10, entry.completedTasks());
-        statement.setLong(11, entry.finishedAt());
-    }
-
     private void logFailure(String operation, Throwable exception) {
-        plugin.getLogger()
-                .log(
-                        Level.SEVERE,
-                        LogText.formatModuleLog(
-                                "Database",
-                                MessageConfig.codeText("daily-stats-dao-impl.log-failure-1"),
-                                MessageConfig.codeText(
-                                        "daily-stats-dao-impl.log-failure-2", operation)),
-                        exception);
+        logger.log(
+                Level.SEVERE,
+                LogText.formatModuleLog(
+                        "Database",
+                        MessageConfig.codeText("daily-stats-dao-impl.log-failure-1"),
+                        MessageConfig.codeText("daily-stats-dao-impl.log-failure-2", operation)),
+                exception);
     }
 }

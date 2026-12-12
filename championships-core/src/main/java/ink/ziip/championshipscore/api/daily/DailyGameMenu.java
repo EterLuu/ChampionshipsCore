@@ -142,7 +142,10 @@ public final class DailyGameMenu {
                         null,
                         Map.of(
                                 "games",
-                                daily.statsManager().stat(holder.viewer, null).gamesPlayed())));
+                                daily.statsManager()
+                                        .snapshot()
+                                        .stat(holder.viewer, null)
+                                        .gamesPlayed())));
 
         int offset = holder.paginate(games.size());
         List<Integer> slots = holder.layout.pageSlots(holder.page, games.size());
@@ -188,7 +191,7 @@ public final class DailyGameMenu {
                 selected
                         ? (availableSlots > 0 ? "selected" : "selected-waiting")
                         : (availableSlots > 0 ? "available" : "waiting");
-        DailyStatSnapshot stat = daily.statsManager().stat(viewer, game);
+        DailyStatSnapshot stat = daily.statsManager().snapshot().stat(viewer, game);
         List<String> maps = mapNames(game);
         Map<String, Object> placeholders = new HashMap<>();
         placeholders.put(

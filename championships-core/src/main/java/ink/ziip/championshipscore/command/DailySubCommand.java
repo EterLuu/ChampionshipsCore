@@ -54,7 +54,10 @@ public final class DailySubCommand extends BaseSubCommand {
                 return true;
             }
             DailyStatSnapshot stat =
-                    plugin.getDailyManager().statsManager().stat(player.getUniqueId(), game);
+                    plugin.getDailyManager()
+                            .statsManager()
+                            .snapshot()
+                            .stat(player.getUniqueId(), game);
             message(
                     sender,
                     AdminMessages.COMMAND_DAILY_STATS

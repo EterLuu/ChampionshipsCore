@@ -5,6 +5,15 @@ public record DailyStatSnapshot(
         long gamesPlayed, long wins, long lineCount, long completedTasks, long maxCompletedTasks) {
     public static final DailyStatSnapshot EMPTY = new DailyStatSnapshot(0, 0, 0, 0, 0);
 
+    DailyStatSnapshot merge(DailyStatSnapshot other) {
+        return new DailyStatSnapshot(
+                gamesPlayed + other.gamesPlayed,
+                wins + other.wins,
+                lineCount + other.lineCount,
+                completedTasks + other.completedTasks,
+                Math.max(maxCompletedTasks, other.maxCompletedTasks));
+    }
+
     DailyStatSnapshot add(boolean won) {
         return add(won, 0, 0);
     }

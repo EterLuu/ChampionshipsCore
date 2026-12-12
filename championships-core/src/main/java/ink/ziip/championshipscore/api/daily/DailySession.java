@@ -25,6 +25,15 @@ public final class DailySession {
     private final Map<UUID, Long> disconnected = new ConcurrentHashMap<>();
     private long allOfflineSince = -1;
     private boolean settling;
+    private final DailyMatchProgress progress = new DailyMatchProgress();
+
+    DailyMatchProgress progress() {
+        return progress;
+    }
+
+    boolean playing(UUID id) {
+        return !settling && players.contains(id);
+    }
 
     public DailySession(
             @NotNull UUID matchId,
@@ -110,6 +119,7 @@ public final class DailySession {
 
     void removePlayers(Set<UUID> removed) {
         players.removeAll(removed);
+        progress.remove(removed);
         disconnected.keySet().removeAll(removed);
         allOfflineSince = -1;
     }
