@@ -17,6 +17,7 @@ import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -37,7 +38,14 @@ public final class CardItemListener extends BaseListener {
 
     @EventHandler
     public void onConsume(PlayerItemConsumeEvent event) {
-        lastConsumedAt.put(event.getPlayer().getUniqueId(), System.currentTimeMillis());
+        var player = event.getPlayer();
+        if (bingoAreaOf(player) != null)
+            lastConsumedAt.put(player.getUniqueId(), System.currentTimeMillis());
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        lastConsumedAt.remove(event.getPlayer().getUniqueId());
     }
 
     /** The bingo round the player is participating in or externally spectating, or null. */
@@ -94,6 +102,7 @@ public final class CardItemListener extends BaseListener {
                                             card,
                                             round.displayInfo(),
                                             msg.component("card.spectator_map_name"),
+                                            null,
                                             null));
             return;
         }
@@ -102,7 +111,11 @@ public final class CardItemListener extends BaseListener {
                         .filter(candidate -> teamId.equals(BingoTeamAdapter.id(candidate)))
                         .findFirst()
                         .orElse(null);
-        if (team == null) return;
+        if (team == null
+                || !bingoArea.isGameplayParticipant(player)
+                || !team.getMembers().contains(player.getUniqueId())
+                || round.mapItem(player.getUniqueId(), team).filter(item::isSimilar).isEmpty())
+            return;
         round.cardForPlayer(player.getUniqueId(), team)
                 .ifPresent(
                         card ->
@@ -111,7 +124,8 @@ public final class CardItemListener extends BaseListener {
                                         card,
                                         round.displayInfo(),
                                         msg.component("card.map_name", team.getName()),
-                                        BingoTeamAdapter.id(team)));
+                                        BingoTeamAdapter.id(team),
+                                        round.parallaxDisplayOrder(team)));
     }
 
     private static boolean isOffhandWeapon(Material m) {
@@ -152,7 +166,17 @@ public final class CardItemListener extends BaseListener {
             return;
         }
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
-        if (teamId == null || team == null || !teamId.equals(BingoTeamAdapter.id(team))) {
+        var area = bingoAreaOf(player);
+        if (teamId == null
+                || team == null
+                || !teamId.equals(BingoTeamAdapter.id(team))
+                || area == null
+                || area.getRound() == null
+                || !area.isGameplayParticipant(player)
+                || area.getRound()
+                        .mapItem(player.getUniqueId(), team)
+                        .filter(stack::isSimilar)
+                        .isEmpty()) {
             event.setCancelled(true);
         }
     }

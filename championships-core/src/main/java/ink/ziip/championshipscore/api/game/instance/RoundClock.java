@@ -26,13 +26,24 @@ public final class RoundClock {
      * Shows the initial value immediately. Returns true only if this timer still owns future ticks.
      */
     public boolean start(int seconds, IntConsumer display, Runnable end) {
+        return start(seconds, null, display, end);
+    }
+
+    /**
+     * An elapsed tick source keeps real-time games on the same timeline as their scoring engine.
+     */
+    public boolean start(
+            int seconds,
+            java.util.function.LongSupplier elapsedTicks,
+            IntConsumer display,
+            Runnable end) {
         if (!area.ownsRun(run)) return false;
         var phase = area.getGameStageEnum();
         if (phase != GameStageEnum.PROGRESS && phase != GameStageEnum.PREPARATION)
             throw new IllegalStateException("Cannot start a round clock in " + phase);
         cancel();
         remaining = Math.max(0, seconds);
-        var request = new Tick(phase, display, end);
+        var request = new Tick(phase, elapsedTicks, display, end);
         active = request;
         try {
             request.show();
@@ -67,7 +78,15 @@ public final class RoundClock {
         final Runnable end;
         BukkitTask task;
 
-        Tick(GameStageEnum phase, IntConsumer display, Runnable end) {
+        final int duration = remaining;
+        final java.util.function.LongSupplier elapsedTicks;
+
+        Tick(
+                GameStageEnum phase,
+                java.util.function.LongSupplier elapsedTicks,
+                IntConsumer display,
+                Runnable end) {
+            this.elapsedTicks = elapsedTicks;
             this.phase = phase;
             this.display = display;
             this.end = end;
@@ -91,7 +110,12 @@ public final class RoundClock {
                 retire();
                 return;
             }
-            remaining--;
+            if (elapsedTicks == null) remaining--;
+            else {
+                int next = (int) Math.max(0L, duration - elapsedTicks.getAsLong() / 20L);
+                if (next >= remaining) return;
+                remaining = next;
+            }
             show();
         }
 

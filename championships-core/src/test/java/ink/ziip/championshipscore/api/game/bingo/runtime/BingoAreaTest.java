@@ -281,6 +281,7 @@ class BingoAreaTest {
             set(area, "gamePlayers", List.of(id));
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
             set(area, "round", newRound());
+            set(area, "cardViews", new BingoCardViews());
             set(area, "lastQuitLocations", new HashMap<>());
             set(area, "progressChecks", new PlayerProgressChecks(schedulingPlugin));
         }

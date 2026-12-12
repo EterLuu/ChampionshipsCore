@@ -370,13 +370,28 @@ class WorkerMatchSessionTest {
         var teams = Map.of(1, red, 2, blue);
         var result =
                 new ink.ziip.championshipscore.bingo.engine.BingoResult(
-                        4, false, Map.of(1, 20, 2, 20), Map.of(), Map.of(1, 40L, 2, 30L), "hash");
-        assertSame(red, WorkerOutcome.decide(result, teams, 1, "win-condition").winner());
-        assertSame(blue, WorkerOutcome.decide(result, teams, null, "timer").winner());
+                        4,
+                        false,
+                        Map.of(1, 20, 2, 20),
+                        Map.of(),
+                        Map.of(1, 40L, 2, 30L),
+                        1,
+                        "hash");
+        assertSame(red, WorkerOutcome.decide(result, teams, "win-condition").winner());
+        var points =
+                new ink.ziip.championshipscore.bingo.engine.BingoResult(
+                        4,
+                        false,
+                        result.teamScores(),
+                        Map.of(),
+                        result.lastCompletionTicks(),
+                        null,
+                        "hash");
+        assertSame(blue, WorkerOutcome.decide(points, teams, "timer").winner());
         var empty =
                 new ink.ziip.championshipscore.bingo.engine.BingoResult(
-                        0, false, Map.of(1, 0, 2, 0), Map.of(), Map.of(), "empty");
-        assertNull(WorkerOutcome.decide(empty, teams, null, "force-end").winner());
+                        0, false, Map.of(1, 0, 2, 0), Map.of(), Map.of(), null, "empty");
+        assertNull(WorkerOutcome.decide(empty, teams, "force-end").winner());
     }
 
     @Test
@@ -819,8 +834,10 @@ class WorkerMatchSessionTest {
             var live = new WorkerBoard(manifest);
             var observed = live.objectivesFor(player.uuid());
             assertTrue(live.complete(player, 0, observed, 147680).isPresent());
-            var frozen = live.view(null, null).claims();
-            assertEquals(List.of(2, 1, 3), frozen.get(0));
+            var frozen = live.view(null, null).details();
+            assertEquals(
+                    List.of(2, 1, 3),
+                    frozen.get(0).stream().map(WorkerTaskCompletion::teamId).toList());
             assertThrows(UnsupportedOperationException.class, () -> frozen.get(0).clear());
             var facts = live.view(null, null).details();
             for (var completion : facts.get(0)) {
@@ -838,11 +855,13 @@ class WorkerMatchSessionTest {
             assertEquals("force-end", outcome.reason());
             assertEquals("2", outcome.attributes().get("lastCompletionSeq"));
             assertEquals(outcome.result().resultHash(), outcome.attributes().get("resultHash"));
-            assertEquals(outcome.winner().id(), live.winnerTeamId());
+            assertEquals(outcome.winner().id(), live.view(null, null).winner());
             assertTrue(live.complete(player, 2, observed, 147700).isEmpty());
             assertTrue(live.advance().isEmpty());
             assertFalse(frozen.containsKey(1));
-            assertEquals(List.of(2, 1, 3), frozen.get(0));
+            assertEquals(
+                    List.of(2, 1, 3),
+                    frozen.get(0).stream().map(WorkerTaskCompletion::teamId).toList());
         }
 
         @Test
@@ -875,7 +894,7 @@ class WorkerMatchSessionTest {
         }
     }
 
-    /** Session wiring of {@link WorkerTestRelease} effects: entity cleanup, router and outbox. */
+    /** Session wiring of {@link WorkerRelease} effects: entity cleanup, router and outbox. */
     @Nested
     class TestResourceRelease {
         @TempDir Path directory;
@@ -890,9 +909,10 @@ class WorkerMatchSessionTest {
                 assertEquals(0, f.resets);
                 f.present = false;
                 f.retired.run();
-                assertDoesNotThrow(result::join);
+                f.confirmDeparture();
+                result.get(3, TimeUnit.SECONDS);
                 assertTrue(f.session.readyForReplacement());
-                assertEquals(1, f.resets);
+                assertEquals(0, f.resets);
                 assertSame(result, f.release());
             }
         }
@@ -910,8 +930,9 @@ class WorkerMatchSessionTest {
                 assertEquals(0, f.resets);
                 f.present = false;
                 f.retired.run();
-                assertDoesNotThrow(result::join);
-                assertEquals(1, f.resets);
+                f.confirmDeparture();
+                result.get(3, TimeUnit.SECONDS);
+                assertEquals(0, f.resets);
             }
         }
 
@@ -922,7 +943,8 @@ class WorkerMatchSessionTest {
                 var result = f.release();
                 f.present = false;
                 f.queued.run();
-                assertDoesNotThrow(result::join);
+                f.confirmDeparture();
+                result.get(3, TimeUnit.SECONDS);
                 assertTrue(f.session.readyForReplacement());
                 assertTrue(
                         ((Map<?, ?>) field(f.router.getClass(), "pending").get(f.router))
@@ -963,8 +985,9 @@ class WorkerMatchSessionTest {
                 assertFalse(result.toCompletableFuture().isDone());
                 f.present = false;
                 f.retired.run();
-                assertTrue(result.toCompletableFuture().join());
-                assertEquals(1, f.resets);
+                f.confirmDeparture();
+                assertTrue(result.toCompletableFuture().get(3, TimeUnit.SECONDS));
+                assertEquals(0, f.resets);
             }
         }
 
@@ -1186,6 +1209,13 @@ class WorkerMatchSessionTest {
 
         CompletableFuture<Void> release() throws Exception {
             return session.departure().release().toCompletableFuture();
+        }
+
+        void confirmDeparture() throws Exception {
+            retry();
+            assertTrue(published.await(3, TimeUnit.SECONDS));
+            assertEquals("reused", event.attributes().get("worlds"));
+            receipt.complete(new DeliveryReceipt(event.messageId(), "events", "1-0", 1));
         }
 
         void retry() throws Exception {

@@ -8,19 +8,159 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import ink.ziip.championshipscore.protocol.BingoTaskSpec;
 
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.advancement.Advancement;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.PotionMeta;
+import org.bukkit.potion.PotionType;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 class WorkerObjectivesTest {
+    @Test
+    void oneInventoryObservationIncludesTheOffhandAndRequiresEachMemberToReachTheCount() {
+        var objectives =
+                new WorkerObjectives(
+                        List.of(
+                                new BingoTaskSpec(
+                                        0,
+                                        "all:TORCH",
+                                        "all_of",
+                                        Map.of("materials", "TORCH,SOUL_TORCH", "count", "2")),
+                                new BingoTaskSpec(
+                                        1,
+                                        "item:TORCH",
+                                        "item",
+                                        Map.of("material", "TORCH", "count", "2"))));
+        var reads = new AtomicInteger();
+        var contents = new ItemStack[41];
+        contents[0] = stack(Material.TORCH, 1);
+        contents[1] = stack(Material.TORCH, 1);
+        contents[40] = stack(Material.SOUL_TORCH, 1);
+        var id = UUID.randomUUID();
+        var inventory =
+                proxy(
+                        PlayerInventory.class,
+                        (method, args) -> {
+                            assertEquals("getContents", method.getName());
+                            reads.incrementAndGet();
+                            return contents;
+                        });
+        var player =
+                proxy(
+                        Player.class,
+                        (method, args) ->
+                                switch (method.getName()) {
+                                    case "getUniqueId" -> id;
+                                    case "getInventory" -> inventory;
+                                    default -> throw new AssertionError(method.getName());
+                                });
+        assertEquals(List.of(), objectives.matching(player, i -> false));
+        assertEquals(0, reads.get());
+        assertEquals(List.of(1), objectives.matching(player, i -> true));
+        assertEquals(1, reads.get());
+        contents[40] = stack(Material.SOUL_TORCH, 2);
+        assertEquals(List.of(0, 1), objectives.matching(player, i -> true));
+        assertEquals(2, reads.get());
+    }
+
+    @Test
+    void potionCountCombinesPotencyAndDurationButKeepsEffectAndFormSeparate() {
+        var objectives =
+                new WorkerObjectives(
+                        List.of(
+                                new BingoTaskSpec(
+                                        0,
+                                        "strength",
+                                        "potion",
+                                        Map.of(
+                                                "material",
+                                                "POTION",
+                                                "effect",
+                                                "strength",
+                                                "count",
+                                                "2")),
+                                new BingoTaskSpec(
+                                        1,
+                                        "potion",
+                                        "item",
+                                        Map.of("material", "POTION", "count", "2"))));
+        var first = potion(Material.POTION, PotionType.LONG_STRENGTH);
+        var splash = potion(Material.SPLASH_POTION, PotionType.STRENGTH);
+        var other = potion(Material.POTION, PotionType.POISON);
+        assertEquals(
+                List.of(1),
+                objectives.matching(playerWithInventory(first, splash, other), i -> true));
+        var second = potion(Material.POTION, PotionType.STRONG_STRENGTH);
+        assertEquals(
+                List.of(0, 1), objectives.matching(playerWithInventory(first, second), i -> true));
+    }
+
+    @Test
+    void advancementTotalsPreserveEarnedKeysAcrossRemixesAndIgnoreRecipesAndRepeats() {
+        var objectives =
+                new WorkerObjectives(
+                        List.of(
+                                new BingoTaskSpec(
+                                        0,
+                                        "advancements",
+                                        "event",
+                                        Map.of("trigger", "advancement_count", "count", "2"))));
+        var player = playerWithInventory();
+        objectives.recordAdvancement(player, advancement("recipes/tools/iron_pickaxe"));
+        objectives.recordAdvancement(player, advancement("story/mine_stone"));
+        var next = objectives.nextLayout(objectives.tasks());
+        next.recordAdvancement(player, advancement("story/mine_stone"));
+        assertTrue(next.matching(player, i -> true).isEmpty());
+        next.recordAdvancement(player, advancement("story/obtain_armor"));
+        assertEquals(List.of(0), next.matching(player, i -> true));
+    }
+
+    private static Advancement advancement(String path) {
+        return proxy(
+                Advancement.class,
+                (m, a) -> {
+                    assertEquals("key", m.getName());
+                    return NamespacedKey.minecraft(path);
+                });
+    }
+
+    private static ItemStack potion(Material form, PotionType type) {
+        var meta =
+                proxy(
+                        PotionMeta.class,
+                        (m, a) -> {
+                            assertEquals("getBasePotionType", m.getName());
+                            return type;
+                        });
+        return new ItemStack() {
+            @Override
+            public Material getType() {
+                return form;
+            }
+
+            @Override
+            public int getAmount() {
+                return 1;
+            }
+
+            @Override
+            public PotionMeta getItemMeta() {
+                return meta;
+            }
+        };
+    }
+
     @Test
     void wildernessBoundFamiliesAcceptEveryColorAndRejectTheOriginalFullBlocks() {
         for (String family :

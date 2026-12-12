@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.api.game.bingo.task;
 
 import ink.ziip.championshipscore.api.game.bingo.card.CardSize;
+import ink.ziip.championshipscore.api.game.bingo.task.pool.Dimension;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.TagFilters;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.TaskPool;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.TaskPoolEntry;
@@ -63,7 +64,21 @@ public final class TaskGenerator {
                     List.of());
         }
 
+        public GeneratorSettings withSeed(long next) {
+            return new GeneratorSettings(
+                    next,
+                    includedTypes,
+                    size,
+                    extraExcludedTags,
+                    extraTagCaps,
+                    roundDifficultyWeights,
+                    netherFraction,
+                    colorful,
+                    seedTasks);
+        }
+
         public GeneratorSettings {
+            includedTypes = Set.copyOf(includedTypes);
             extraExcludedTags =
                     extraExcludedTags == null ? Set.of() : Set.copyOf(extraExcludedTags);
             extraTagCaps = extraTagCaps == null ? Map.of() : Map.copyOf(extraTagCaps);
@@ -73,8 +88,6 @@ public final class TaskGenerator {
             netherFraction = Math.clamp(netherFraction, 0D, 1D);
         }
     }
-
-    private static final TaskData DEFAULT_TASK = new ItemTask(Material.DIRT, 1);
 
     /**
      * Per-tier selection weights indexed by {@link
@@ -160,175 +173,148 @@ public final class TaskGenerator {
         Random rng = settings.seed() == 0 ? new Random() : new Random(settings.seed());
 
         TagFilters filters = tags.merged(settings.extraExcludedTags(), settings.extraTagCaps());
-        var entries = new ArrayList<TaskPoolEntry>(candidates.size());
-        for (var entry : candidates) {
-            if (settings.includedTypes().contains(entry.task().getType())
-                    && !filters.isExcluded(entry.task())) entries.add(entry);
-        }
-
-        int fullCardSize = settings.size().fullCardSize;
-
-        // Subjects already placed on this card, shared across every sampling call so two tasks that
-        // target the same item can never co-exist.
-        Set<String> usedSubjects = new HashSet<>();
-        // Per-card running counts for capped tags, shared across every sampling call.
-        Map<String, Integer> tagCounts = new HashMap<>();
-
         int[] weights =
                 settings.roundDifficultyWeights() == null
                         ? difficultyWeights
                         : settings.roundDifficultyWeights();
-        List<TaskData> picked = new ArrayList<>(fullCardSize);
+        var entries = new ArrayList<TaskPoolEntry>(candidates.size());
+        for (var entry : candidates) {
+            if (settings.includedTypes().contains(entry.task().getType())
+                    && !filters.isExcluded(entry.task())
+                    && weightFor(entry, weights) > 0) entries.add(entry);
+        }
+
+        int size = settings.size().fullCardSize;
+        var selection = new Selection(filters, rng, weights);
         for (TaskData seed : settings.seedTasks()) {
-            if (picked.size() >= fullCardSize || hasCollision(seed, usedSubjects)) continue;
-            addSubjectKeys(seed, usedSubjects);
-            addTagCounts(seed, filters, tagCounts);
-            picked.add(seed);
+            if (selection.picked.size() == size) break;
+            if (!filters.isExcluded(seed) && selection.available(seed, null))
+                selection.add(seed, null);
         }
-        if (settings.colorful() && picked.size() < fullCardSize) {
-            picked.addAll(
-                    pickColorTasks(
-                            entries,
-                            Math.min(16, fullCardSize - picked.size()),
-                            rng,
-                            weights,
-                            usedSubjects,
-                            filters,
-                            tagCounts));
-        }
-        int remaining = fullCardSize - picked.size();
-        if (remaining > 0 && settings.netherFraction() > 0D) {
-            List<TaskPoolEntry> nether = new ArrayList<>();
-            List<TaskPoolEntry> other = new ArrayList<>();
-            for (TaskPoolEntry entry : entries) {
-                if (entry.task().dimension()
-                        == ink.ziip.championshipscore.api.game.bingo.task.pool.Dimension.NETHER)
-                    nether.add(entry);
-                else other.add(entry);
-            }
-            int netherCount =
-                    Math.min(remaining, (int) Math.round(fullCardSize * settings.netherFraction()));
-            picked.addAll(
-                    weightedSample(
-                            nether, netherCount, rng, usedSubjects, filters, tagCounts, weights));
-            remaining = fullCardSize - picked.size();
-            picked.addAll(
-                    weightedSample(
-                            other, remaining, rng, usedSubjects, filters, tagCounts, weights));
-        } else if (remaining > 0) {
-            picked.addAll(
-                    weightedSample(
-                            entries, remaining, rng, usedSubjects, filters, tagCounts, weights));
-        }
+        if (settings.colorful()) selection.pickColors(entries, size);
+        if (settings.netherFraction() > 0D) {
+            int target =
+                    Math.min(
+                            size,
+                            selection.picked.size()
+                                    + (int) Math.round(size * settings.netherFraction()));
+            var byDimension =
+                    entries.stream()
+                            .collect(
+                                    Collectors.partitioningBy(
+                                            entry -> entry.task().dimension() == Dimension.NETHER));
+            selection.sample(byDimension.get(true), target);
+            selection.sample(byDimension.get(false), size);
+            if (selection.picked.size() < size) selection.sample(byDimension.get(true), size);
+        } else selection.sample(entries, size);
 
-        Collections.shuffle(picked, rng);
-        return picked.stream().map(t -> new GameTask(maybeCraftify(t, rng))).toList();
+        if (selection.picked.size() != size) {
+            throw new IllegalArgumentException(
+                    "Bingo requires "
+                            + size
+                            + " distinct objectives, but only "
+                            + selection.picked.size()
+                            + " matched the task types, weights and filters");
+        }
+        Collections.shuffle(selection.picked, rng);
+        return selection.picked.stream()
+                .map(
+                        task ->
+                                new GameTask(
+                                        settings.seedTasks().contains(task)
+                                                ? task
+                                                : maybeCraftify(task, rng)))
+                .toList();
     }
 
-    /**
-     * Category-aware weighted sampling without replacement. Entries are grouped by category
-     * (null-category entries each form a singleton bucket). Each bucket gets a single
-     * Efraimidis–Spirakis key {@code u^(1/weight)}; the {@code count} largest keys win, and from
-     * each winning bucket one member is picked uniformly at random — so a category's chance is
-     * independent of how many siblings it holds. Pads with {@link #DEFAULT_TASK} if too few buckets
-     * exist.
-     */
-    private static List<TaskData> weightedSample(
-            List<TaskPoolEntry> entries,
-            int count,
-            Random rng,
-            Set<String> usedSubjects,
-            TagFilters filters,
-            Map<String, Integer> tagCounts,
-            int[] weights) {
-        Map<String, List<TaskPoolEntry>> categorised = new HashMap<>();
-        List<List<TaskPoolEntry>> buckets = new ArrayList<>();
-        for (TaskPoolEntry entry : entries) {
-            if (entry.category() == null) {
-                buckets.add(List.of(entry));
-            } else {
-                categorised.computeIfAbsent(entry.category(), k -> new ArrayList<>()).add(entry);
+    /** One card shares subjects, category exclusions and tag caps across all sampling passes. */
+    private static final class Selection {
+        private final TagFilters filters;
+        private final Random rng;
+        private final int[] weights;
+        private final Set<String> usedSubjects = new HashSet<>();
+        private final Set<String> categories = new HashSet<>();
+        private final Map<String, Integer> tagCounts = new HashMap<>();
+        private final List<TaskData> picked = new ArrayList<>();
+
+        private Selection(TagFilters filters, Random rng, int[] weights) {
+            this.filters = filters;
+            this.rng = rng;
+            this.weights = weights;
+        }
+
+        private boolean available(TaskData task, String category) {
+            return (category == null || !categories.contains(category))
+                    && !hasCollision(task, usedSubjects)
+                    && !exceedsCap(task, filters, tagCounts);
+        }
+
+        private void add(TaskData task, String category) {
+            if (category != null) categories.add(category);
+            addSubjectKeys(task, usedSubjects);
+            addTagCounts(task, filters, tagCounts);
+            picked.add(task);
+        }
+
+        private void pickColors(List<TaskPoolEntry> entries, int size) {
+            Map<String, List<TaskPoolEntry>> byColor = new HashMap<>();
+            for (var entry : entries) {
+                String color = colorKey(entry.task());
+                if (color != null)
+                    byColor.computeIfAbsent(color, ignored -> new ArrayList<>()).add(entry);
+            }
+            var colors = new ArrayList<>(byColor.values());
+            Collections.shuffle(colors, rng);
+            for (var bucket : colors) {
+                if (picked.size() == size) break;
+                pickMember(bucket);
             }
         }
-        buckets.addAll(categorised.values());
 
-        record Keyed(List<TaskPoolEntry> bucket, double key) {}
-        List<Keyed> keyed = new ArrayList<>(buckets.size());
-        for (List<TaskPoolEntry> bucket : buckets) {
-            int w = weightFor(bucket.get(0), weights);
-            if (w <= 0) continue; // tier excluded (e.g. VERY_HARD weight 0) or empty
-            // Down-weight broad one_of sets so several don't crowd a single card (see field doc).
-            if (bucket.get(0).task() instanceof OneOfTask) {
-                w = Math.max(1, (int) Math.round(w * ONE_OF_WEIGHT_FACTOR));
+        /** Each category gets one weighted draw independent of its number of eligible members. */
+        private void sample(List<TaskPoolEntry> entries, int target) {
+            if (picked.size() >= target) return;
+            Map<String, List<TaskPoolEntry>> categories = new HashMap<>();
+            List<List<TaskPoolEntry>> buckets = new ArrayList<>();
+            for (var entry : entries) {
+                if (entry.category() == null) buckets.add(List.of(entry));
+                else
+                    categories
+                            .computeIfAbsent(entry.category(), ignored -> new ArrayList<>())
+                            .add(entry);
             }
-            double key = Math.pow(rng.nextDouble(), 1.0 / w);
-            keyed.add(new Keyed(bucket, key));
-        }
-        keyed.sort(Comparator.comparingDouble(Keyed::key).reversed());
+            buckets.addAll(categories.values());
 
-        List<TaskData> picked = new ArrayList<>(count);
-        for (Keyed k : keyed) {
-            if (picked.size() >= count) break;
-            TaskData choice = chooseMember(k.bucket(), usedSubjects, rng, filters, tagCounts);
-            if (choice == null)
-                continue; // bucket exhausted: every member collides or hits a tag cap
-            addSubjectKeys(choice, usedSubjects);
-            addTagCounts(choice, filters, tagCounts);
-            picked.add(choice);
-        }
-        while (picked.size() < count) {
-            picked.add(DEFAULT_TASK);
-        }
-        return picked;
-    }
-
-    private static List<TaskData> pickColorTasks(
-            List<TaskPoolEntry> entries,
-            int maxColors,
-            Random rng,
-            int[] weights,
-            Set<String> usedSubjects,
-            TagFilters filters,
-            Map<String, Integer> tagCounts) {
-        Map<String, List<TaskPoolEntry>> byColor = new HashMap<>();
-        for (TaskPoolEntry entry : entries) {
-            String color = colorKey(entry.task());
-            if (color != null)
-                byColor.computeIfAbsent(color, ignored -> new ArrayList<>()).add(entry);
-        }
-        List<String> colors = new ArrayList<>(byColor.keySet());
-        Collections.shuffle(colors, rng);
-        List<TaskData> selected = new ArrayList<>();
-        for (String color : colors) {
-            if (selected.size() >= maxColors) break;
-            List<TaskPoolEntry> candidates =
-                    byColor.get(color).stream()
-                            .filter(entry -> weightFor(entry, weights) > 0)
-                            .toList();
-            if (candidates.isEmpty()) continue;
-            TaskData choice = chooseMember(candidates, usedSubjects, rng, filters, tagCounts);
-            if (choice == null) continue;
-            addSubjectKeys(choice, usedSubjects);
-            addTagCounts(choice, filters, tagCounts);
-            selected.add(choice);
-        }
-        return selected;
-    }
-
-    private static TaskData chooseMember(
-            List<TaskPoolEntry> bucket,
-            Set<String> usedSubjects,
-            Random rng,
-            TagFilters filters,
-            Map<String, Integer> tagCounts) {
-        int start = rng.nextInt(bucket.size());
-        for (int offset = 0; offset < bucket.size(); offset++) {
-            TaskData task = bucket.get((start + offset) % bucket.size()).task();
-            if (!hasCollision(task, usedSubjects) && !exceedsCap(task, filters, tagCounts)) {
-                return task;
+            record Keyed(List<TaskPoolEntry> bucket, double key) {}
+            var keyed = new ArrayList<Keyed>(buckets.size());
+            for (var bucket : buckets) {
+                double weight = 0;
+                for (var entry : bucket) weight += weight(entry);
+                keyed.add(new Keyed(bucket, Math.pow(rng.nextDouble(), bucket.size() / weight)));
+            }
+            keyed.sort(Comparator.comparingDouble(Keyed::key).reversed());
+            for (var key : keyed) {
+                if (picked.size() == target) break;
+                pickMember(key.bucket());
             }
         }
-        return null;
+
+        private double weight(TaskPoolEntry entry) {
+            return weightFor(entry, weights)
+                    * (entry.task() instanceof OneOfTask ? ONE_OF_WEIGHT_FACTOR : 1D);
+        }
+
+        private void pickMember(List<TaskPoolEntry> bucket) {
+            TaskPoolEntry selected = null;
+            double total = 0;
+            for (var candidate : bucket) {
+                if (!available(candidate.task(), candidate.category())) continue;
+                double weight = weight(candidate);
+                total += weight;
+                if (selected == null || rng.nextDouble() * total < weight) selected = candidate;
+            }
+            if (selected != null) add(selected.task(), selected.category());
+        }
     }
 
     private static boolean exceedsCap(
@@ -414,6 +400,7 @@ public final class TaskGenerator {
                     ? "kill:" + h.entityType()
                     : "stat:" + h.statisticType().name();
         }
+        if (task instanceof EventTask event) return event.objectiveId();
         if (task instanceof AdvancementTask advancementTask) {
             return "adv:"
                     + (advancementTask.advancement() == null
@@ -474,10 +461,7 @@ public final class TaskGenerator {
         return null;
     }
 
-    /**
-     * Selection weight for a bucket's representative entry: the configured tier override, else the
-     * tier's built-in weight. A returned 0 excludes the bucket.
-     */
+    /** Selection weight for one entry. A zero weight excludes it before category grouping. */
     private static int weightFor(TaskPoolEntry entry, int[] dw) {
         if (dw == null) return entry.difficulty().weight;
         int ord = entry.difficulty().ordinal();

@@ -105,7 +105,7 @@ final class WorkerMatchSession {
             WorkerReturnRouter returnRouter,
             WorkerWorldController worlds,
             Runnable worldReset,
-            WorkerTestReleaseJournal journal,
+            WorkerMatchJournal journal,
             java.util.function.Supplier<WorkerMatchSession> active) {
         this.plugin = plugin;
         this.config = config;
@@ -122,14 +122,17 @@ final class WorkerMatchSession {
         this.scheduler = new PlatformScheduler(plugin);
         clock = new WorkerMatchClock(this, scheduler, manifest, System::nanoTime);
         travel = new WorkerTravel(this, plugin, scheduler);
+        this.board = new WorkerBoard(manifest);
         this.cards =
                 new WorkerCards(
                         new NamespacedKey(plugin, "bingo_card"),
                         manifest,
-                        (team, player) -> new WorkerCardMapRenderer(manifest, team, player, this),
+                        (team, player) -> new WorkerCardMapRenderer(manifest, team, player, board),
                         Bukkit::createMap);
         this.scatter = new WorkerTeamScatterService(plugin);
-        arrivals = new WorkerArrivals(this, plugin, scheduler, teamProjection);
+        arrivals =
+                new WorkerArrivals(
+                        this, plugin, scheduler, teamProjection, () -> active.get() == this);
         recovery = new WorkerPlayerRecovery(this, plugin, scheduler, manifest, config, scatter);
         this.preparation =
                 new WorkerPreparation(
@@ -138,7 +141,6 @@ final class WorkerMatchSession {
                         manifest.runtimeRules().introductionSeconds(),
                         manifest.runtimeRules().preparationSeconds(),
                         manifest.runtimeRules().finalCountdownSeconds());
-        this.board = new WorkerBoard(manifest);
         this.sidebar = new WorkerSidebar(manifest, warning -> plugin.getLogger().warning(warning));
         this.progress =
                 new WorkerProgress(
@@ -420,7 +422,7 @@ final class WorkerMatchSession {
                 return CompletableFuture.completedFuture(true);
             }
             if (lifecycle.state() != MatchState.CREATED)
-                return CompletableFuture.completedFuture(false);
+                return CompletableFuture.completedFuture(true);
             lifecycle.transitionTo(MatchState.PREPARING);
         }
         if (!manifest.configHash().equals(BingoManifestHasher.hash(manifest))) {
@@ -453,7 +455,7 @@ final class WorkerMatchSession {
                 ignored ->
                         scheduler.supplyGlobal(
                                 () -> {
-                                    if (released || state().terminal()) return false;
+                                    if (released || state().terminal()) return true;
                                     arrivals.admitRetained(returnRouter);
                                     return true;
                                 }));
@@ -647,9 +649,12 @@ final class WorkerMatchSession {
     }
 
     void playerLeft(Player player) {
+        arrivals.disconnected(player);
         UUID playerId = player.getUniqueId();
         teamProjection.disconnected(player);
-        progress.blocks().forget(playerId);
+        Player online = onlinePlayer(playerId);
+        if (online != null && online != player) return;
+        progress.playerLeft(playerId);
         if (!owns(playerId)) return;
         travel.forget(playerId);
         recovery.left(player);
@@ -707,7 +712,22 @@ final class WorkerMatchSession {
                 : abort("all-players-left");
     }
 
-    CompletionStage<Boolean> addSpectator(
+    CompletionStage<Boolean> spectatorCommand(MatchCommand command) {
+        var attrs = command.attributes();
+        var id = UUID.fromString(attrs.get("playerId"));
+        long revision = Long.parseLong(attrs.get("revision"));
+        double points = Double.parseDouble(attrs.getOrDefault("points", "0"));
+        synchronized (this) {
+            if (!participants.acceptSpectatorRevision(id, revision))
+                return CompletableFuture.completedFuture(true);
+        }
+        if (command.type() == ink.ziip.championshipscore.protocol.MatchCommandType.ADD_SPECTATOR)
+            return addSpectator(
+                    id, attrs.getOrDefault("username", "Spectator"), points, command.messageId());
+        return removeSpectator(id, command.messageId());
+    }
+
+    private CompletionStage<Boolean> addSpectator(
             UUID playerId, String username, double points, UUID commandId) {
         var connection = onlinePlayer(playerId);
         synchronized (this) {
@@ -766,7 +786,7 @@ final class WorkerMatchSession {
                     manifest.runMode() == MatchRunMode.DAILY);
         }
         cards.ensureCard(player, team.id());
-        progress.prepare(player, preserveInventory);
+        progress.prepare(player);
     }
 
     synchronized Set<PlayerSnapshot> removeRoles(Set<UUID> ids, ParticipantRole role) {
@@ -777,7 +797,7 @@ final class WorkerMatchSession {
     private void retirePlayer(PlayerSnapshot role) {
         UUID id = role.uuid();
         teamProjection.remove(id);
-        progress.blocks().forget(id);
+        progress.playerLeft(id);
         arrivals.forget(id);
         recovery.forget(id);
         travel.forget(id);
@@ -785,7 +805,7 @@ final class WorkerMatchSession {
         departure.removed(role);
     }
 
-    CompletionStage<Boolean> removeSpectator(UUID playerId, UUID commandId) {
+    private CompletionStage<Boolean> removeSpectator(UUID playerId, UUID commandId) {
         if (released) return CompletableFuture.completedFuture(true);
         var removed = removeRoles(Set.of(playerId), ParticipantRole.SPECTATOR);
         if (!removed.isEmpty()) {
@@ -812,16 +832,7 @@ final class WorkerMatchSession {
         CompletionStage<MatchEvent> published =
                 events.emit(MatchEventType.PREPARE_FAILED, Map.of("reason", reason));
         departure.release();
-        return published.thenApply(ignored -> false);
-    }
-
-    CompletionStage<Boolean> rejectPreparation(String reason) {
-        synchronized (this) {
-            if (lifecycle.state() != MatchState.CREATED)
-                return CompletableFuture.completedFuture(false);
-            lifecycle.transitionTo(MatchState.PREPARING);
-        }
-        return failPreparation(reason);
+        return published.thenApply(ignored -> true);
     }
 
     WorkerEvents events() {

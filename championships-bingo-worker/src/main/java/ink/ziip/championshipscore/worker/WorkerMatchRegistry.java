@@ -6,9 +6,7 @@ import ink.ziip.championshipscore.platform.bukkit.scheduler.PlayerProgressChecks
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
 import ink.ziip.championshipscore.protocol.BingoPresentation;
 import ink.ziip.championshipscore.protocol.MatchCommand;
-import ink.ziip.championshipscore.protocol.MatchEventType;
 import ink.ziip.championshipscore.protocol.MatchManifest;
-import ink.ziip.championshipscore.protocol.MatchMessages;
 import ink.ziip.championshipscore.protocol.PlayerSnapshot;
 import ink.ziip.championshipscore.protocol.transport.DeliveryDisposition;
 import ink.ziip.championshipscore.protocol.transport.InboundDelivery;
@@ -24,15 +22,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
-import java.time.Clock;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.TimeUnit;
 
 /** Worker command dispatcher with match/epoch fencing and a single active-world ownership slot. */
 final class WorkerMatchRegistry {
@@ -45,21 +40,21 @@ final class WorkerMatchRegistry {
 
     private final PlatformScheduler scheduler;
     private final Set<NamespacedKey> recipeKeys;
-    private final Map<UUID, MatchManifest> manifests = new HashMap<>();
+    private final WorkerCommands commands;
     private final PlayerProgressChecks progressChecks;
     private volatile WorkerMatchSession active;
     private volatile WorkerRoundHandoff handoff;
     private BingoPresentation latestPresentation;
     private boolean latestDaily;
-    private boolean worldSlotConsumed;
-    private final WorkerTestReleaseJournal testReleases;
+    private final WorkerMatchJournal journal;
 
     WorkerMatchRegistry(
             Plugin plugin,
             WorkerConfig config,
             DurableEventOutbox events,
             WorkerReturnRouter returnRouter,
-            WorkerWorldController worlds) {
+            WorkerWorldController worlds,
+            WorkerMatchJournal journal) {
         this.plugin = plugin;
         this.config = config;
         this.events = events;
@@ -69,13 +64,9 @@ final class WorkerMatchRegistry {
         this.scheduler = new PlatformScheduler(plugin);
         this.progressChecks = new PlayerProgressChecks(plugin);
         this.recipeKeys = loadRecipeKeys(plugin);
-        try {
-            testReleases =
-                    new WorkerTestReleaseJournal(
-                            plugin.getDataFolder().toPath().resolve("test-releases"));
-        } catch (java.io.IOException failure) {
-            throw new java.io.UncheckedIOException(failure);
-        }
+        this.journal = journal;
+        this.commands =
+                new WorkerCommands(config, scheduler, this, events, journal, plugin.getLogger());
         this.worldReset =
                 config.allowWorldReuseWithoutReset()
                         ? null
@@ -83,117 +74,37 @@ final class WorkerMatchRegistry {
     }
 
     CompletionStage<DeliveryDisposition> handle(InboundDelivery<MatchInboundMessage> delivery) {
-        MatchInboundMessage message = delivery.payload();
-        if (message instanceof MatchInboundMessage.Event) {
-            return CompletableFuture.completedFuture(DeliveryDisposition.DEAD_LETTER);
-        }
-        if (message instanceof MatchInboundMessage.Manifest manifestMessage) {
-            return scheduler
-                    .supplyGlobal(() -> acceptManifest(manifestMessage.manifest()))
-                    .thenApply(ignored -> DeliveryDisposition.ACK);
-        }
-        MatchCommand command = ((MatchInboundMessage.Command) message).command();
-        return scheduler
-                .supplyGlobal(() -> dispatch(command))
-                .thenCompose(stage -> stage)
-                .thenApply(
-                        success -> success ? DeliveryDisposition.ACK : DeliveryDisposition.RETRY);
+        return commands.handle(delivery);
     }
 
-    private synchronized boolean acceptManifest(MatchManifest manifest) {
-        if (!config.workerId().equals(manifest.workerId())) {
-            throw new IllegalArgumentException(
-                    "Manifest targets a different worker: " + manifest.workerId());
-        }
-        MatchManifest known = manifests.get(manifest.matchId());
-        if (known != null && manifest.epoch() < known.epoch()) return false;
-        if (known != null && manifest.epoch() == known.epoch() && !known.equals(manifest)) {
-            throw new IllegalArgumentException(
-                    "Manifest changed without advancing its epoch: " + manifest.matchId());
-        }
-        manifests.put(manifest.matchId(), manifest);
-        // Keep only the envelope needed to acknowledge a rejected start. Do not project its UI
-        // or acquire worlds/players on a Worker which has not explicitly enabled game tests.
-        if (manifest.runMode().test() && !config.testEnabled()) return true;
-        latestPresentation = manifest.runtimeRules().presentation();
-        latestDaily = manifest.runMode() == ink.ziip.championshipscore.protocol.MatchRunMode.DAILY;
+    synchronized boolean cancelsHandoff(MatchCommand command) {
+        if (handoff == null
+                || command.type() != ink.ziip.championshipscore.protocol.MatchCommandType.ABORT
+                || !handoff.matches(command)) return false;
+        handoff.cancel();
         return true;
     }
 
-    private CompletionStage<Boolean> dispatch(MatchCommand command) {
-        var transfer = handoff;
-        if (transfer != null
-                && command.type() == ink.ziip.championshipscore.protocol.MatchCommandType.ABORT
-                && transfer.matches(command)) return transfer.cancel();
-        return switch (command.type()) {
-            case PREPARE -> prepare(command);
-            case START_COMMIT -> withActive(command, WorkerMatchSession::startCommit);
-            case FORCE_END -> withActive(command, session -> session.finish("force-end"));
-            case ABORT ->
-                    disabledTest(command)
-                            ? rejectDisabledTest(command)
-                            : withActive(
-                                    command,
-                                    session ->
-                                            session.abort(
-                                                    command.attributes()
-                                                            .getOrDefault("reason", "core-abort"),
-                                                    parsePlayers(
-                                                            command.attributes()
-                                                                    .get("disconnectPlayers"))));
-            case ADD_SPECTATOR ->
-                    withActive(
-                            command,
-                            session ->
-                                    session.addSpectator(
-                                            UUID.fromString(command.attributes().get("playerId")),
-                                            command.attributes()
-                                                    .getOrDefault("username", "Spectator"),
-                                            Double.parseDouble(
-                                                    command.attributes()
-                                                            .getOrDefault("points", "0")),
-                                            command.messageId()));
-            case REMOVE_SPECTATOR ->
-                    withActive(
-                            command,
-                            session ->
-                                    session.removeSpectator(
-                                            UUID.fromString(command.attributes().get("playerId")),
-                                            command.messageId()));
-            case REMOVE_PARTICIPANTS ->
-                    withActive(
-                            command,
-                            session ->
-                                    session.removeParticipants(
-                                            parsePlayers(command.attributes().get("players"))));
-            case SHUTDOWN_WHEN_IDLE ->
-                    CompletableFuture.completedFuture(
-                            active == null || active.readyForReplacement());
-        };
+    synchronized String refusal(MatchManifest manifest, MatchCommand command) {
+        if (handoff != null) return "handoff-in-progress";
+        if (active == null || active.readyForReplacement()) {
+            return command.attributes().containsKey("previousMatchId")
+                    ? "previous-round-unavailable"
+                    : null;
+        }
+        return active.canContinueEvent(manifest, command) ? null : "world-slot-occupied";
     }
 
-    private synchronized CompletionStage<Boolean> prepare(MatchCommand command) {
-        if (handoff != null) return CompletableFuture.completedFuture(false);
-        MatchManifest manifest = manifests.get(command.matchId());
-        if (manifest == null || manifest.epoch() != command.epoch()) {
-            return CompletableFuture.completedFuture(false);
+    synchronized CompletionStage<Boolean> admit(WorkerMatchSession next, MatchCommand command) {
+        var refused = refusal(next.manifest(), command);
+        if (refused != null) return commands.reject(WorkerMatchJournal.Key.of(command), refused);
+        if (active != null && active.awaitingEventSettlement()) {
+            var transfer = new WorkerRoundHandoff(active, next);
+            handoff = transfer;
+            return transfer.start(scheduler, failure -> commit(transfer, failure));
         }
-        if (disabledTest(command)) return rejectDisabledTest(command);
-        if (active != null) {
-            if (active.matchId().equals(command.matchId()) && active.epoch() == command.epoch()) {
-                return active.prepare();
-            }
-            if (active.awaitingEventSettlement()) {
-                if (!active.canContinueEvent(manifest, command))
-                    return CompletableFuture.completedFuture(false);
-                var transfer = new WorkerRoundHandoff(active, createSession(manifest, command));
-                handoff = transfer;
-                return transfer.start(scheduler, failure -> commit(transfer, failure));
-            }
-            if (!active.readyForReplacement()) return CompletableFuture.completedFuture(false);
-            active.departure().close();
-        }
-        return activate(createSession(manifest, command), false);
+        if (active != null) active.departure().close();
+        return activate(next);
     }
 
     private synchronized CompletionStage<Boolean> commit(
@@ -203,28 +114,29 @@ final class WorkerMatchRegistry {
         try {
             if (failure == null && !transfer.cancelled()) {
                 transfer.previous().spectators().handoffTo(transfer.next().spectators());
-                return activate(transfer.next(), true);
+                var previous = transfer.previous();
+                previous.departure().close();
+                var receipt = previous.events().handoff(transfer.next().manifest());
+                return activate(transfer.next())
+                        .thenCombine(receipt, (started, ignored) -> started);
             }
-            var release = transfer.previous().departure().release();
-            if (failure == null) return release.thenApply(ignored -> true);
-            plugin.getLogger()
-                    .log(
-                            java.util.logging.Level.SEVERE,
-                            "Bingo round cleanup failed, returning roster",
-                            failure);
-            var rejected =
-                    transfer.next()
-                            .events()
-                            .emit(
-                                    MatchEventType.PREPARE_FAILED,
-                                    Map.of("reason", "round-cleanup-failed"));
-            return release.thenCombine(rejected, (ignored, event) -> true);
+            transfer.previous().departure().release();
+            if (failure != null)
+                plugin.getLogger()
+                        .log(
+                                java.util.logging.Level.SEVERE,
+                                "Bingo round cleanup failed, returning roster",
+                                failure);
+            var next = transfer.next();
+            return commands.reject(
+                    new WorkerMatchJournal.Key(next.matchId(), next.epoch()),
+                    failure == null ? "handoff-cancelled" : "round-cleanup-failed");
         } finally {
             handoff = null;
         }
     }
 
-    private WorkerMatchSession createSession(MatchManifest manifest, MatchCommand command) {
+    WorkerMatchSession createSession(MatchManifest manifest, MatchCommand command) {
         var next =
                 new WorkerMatchSession(
                         plugin,
@@ -234,113 +146,56 @@ final class WorkerMatchRegistry {
                         returnRouter,
                         worlds,
                         worldReset == null ? () -> {} : worldReset::request,
-                        testReleases,
+                        journal,
                         this::activeSession);
         next.awaitCoreSettlement("true".equals(command.attributes().get("coreSettlement")));
         return next;
     }
 
-    private CompletionStage<Boolean> activate(WorkerMatchSession next, boolean continuation) {
+    private CompletionStage<Boolean> activate(WorkerMatchSession next) {
         progressChecks.clear();
         active = next;
-        if (worldSlotConsumed && !continuation && !config.allowWorldReuseWithoutReset())
-            return next.rejectPreparation("world-slot-requires-reset");
-        worldSlotConsumed = true;
+        latestPresentation = next.manifest().runtimeRules().presentation();
+        latestDaily = next.dailyMode();
         try {
             return next.prepare();
         } catch (RuntimeException failure) {
-            next.abort("preparation-exception");
-            throw failure;
+            plugin.getLogger()
+                    .log(java.util.logging.Level.SEVERE, "Bingo preparation failed", failure);
+            return next.abort("preparation-exception");
         }
     }
 
-    private boolean disabledTest(MatchCommand command) {
-        MatchManifest manifest = manifests.get(command.matchId());
-        return !config.testEnabled()
-                && manifest != null
-                && manifest.epoch() == command.epoch()
-                && manifest.runMode().test();
+    Map<String, UUID> worldIds() {
+        var ids = new java.util.LinkedHashMap<String, UUID>();
+        for (String name : java.util.List.of(config.overworld(), config.nether(), config.end())) {
+            var world = plugin.getServer().getWorld(name);
+            if (world == null) throw new IllegalStateException("Bingo world is missing: " + name);
+            ids.put(name, world.getUID());
+        }
+        return Map.copyOf(ids);
     }
 
-    /** No match session or world ownership was created; retries retain deterministic event IDs. */
-    private CompletionStage<Boolean> rejectDisabledTest(MatchCommand command) {
-        var failed =
-                MatchMessages.event(
-                        command.matchId(),
-                        command.epoch(),
-                        1,
-                        MatchEventType.PREPARE_FAILED,
-                        Map.of("reason", "test-disabled"),
-                        Clock.systemUTC());
-        var released =
-                MatchMessages.event(
-                        command.matchId(),
-                        command.epoch(),
-                        2,
-                        MatchEventType.RELEASED,
-                        Map.of("worlds", "unclaimed"),
-                        Clock.systemUTC());
-        return events.publishEvent(failed)
-                .thenCompose(ignored -> events.publishEvent(released))
-                .thenApply(ignored -> true);
-    }
-
-    CompletionStage<Boolean> resumeTestReleases() {
+    CompletionStage<Boolean> recover() {
         return scheduler
-                .supplyGlobal(
-                        () -> {
-                            var ids = new java.util.LinkedHashMap<String, UUID>();
-                            for (String name :
-                                    java.util.List.of(
-                                            config.overworld(), config.nether(), config.end())) {
-                                var world = plugin.getServer().getWorld(name);
-                                if (world == null)
-                                    throw new IllegalStateException(
-                                            "release recovery world missing: " + name);
-                                ids.put(name, world.getUID());
-                            }
-                            return ids;
-                        })
+                .supplyGlobal(this::worldIds)
+                .thenCompose(ids -> journal.recover(ids, events))
                 .thenCompose(
-                        ids -> {
-                            try {
-                                return testReleases.resume(ids, events);
-                            } catch (java.io.IOException failure) {
-                                return CompletableFuture.failedFuture(failure);
-                            }
-                        })
-                .thenCompose(
-                        count ->
+                        ready ->
                                 scheduler.supplyGlobal(
                                         () -> {
-                                            try {
-                                                if (testReleases.pending().isEmpty()) return true;
-                                                if (worldReset == null)
-                                                    throw new IllegalStateException(
-                                                            "A pending test release requires a real"
-                                                                    + " world reset");
-                                                plugin.getLogger()
-                                                        .info(
-                                                                "Test release awaits fresh worlds;"
-                                                                    + " resuming reset handoff"
-                                                                    + " before command admission");
-                                                worldReset.request();
-                                                return false;
-                                            } catch (java.io.IOException failure) {
-                                                throw new java.io.UncheckedIOException(failure);
-                                            }
+                                            if (ready) return true;
+                                            if (worldReset == null)
+                                                throw new IllegalStateException(
+                                                        "An earlier Bingo match requires a real"
+                                                            + " world reset");
+                                            plugin.getLogger()
+                                                    .info(
+                                                            "Resuming Bingo world reset before"
+                                                                + " command admission");
+                                            worldReset.request();
+                                            return false;
                                         }));
-    }
-
-    private synchronized CompletionStage<Boolean> withActive(
-            MatchCommand command,
-            java.util.function.Function<WorkerMatchSession, CompletionStage<Boolean>> action) {
-        if (active == null
-                || !active.matchId().equals(command.matchId())
-                || active.epoch() != command.epoch()) {
-            return CompletableFuture.completedFuture(false);
-        }
-        return action.apply(active);
     }
 
     void onJoin(Player player) {
@@ -354,35 +209,8 @@ final class WorkerMatchRegistry {
             }
         }
         if (session != null && session.owns(player.getUniqueId())) {
-            returnRouter.cancel(player.getUniqueId());
-            var id = player.getUniqueId();
-            var expected = session.participant(id);
-            java.util.function.BooleanSupplier current =
-                    () ->
-                            expected != null
-                                    && activeSession() == session
-                                    && session.current(expected)
-                                    && session.owns(id)
-                                    && plugin.getServer().getPlayer(id) == player;
-            CompletionStage<Boolean> admission = session.arrivals().admit(player, expected);
-            if (session.testRun()) {
-                // A Folia entity teleport can remain pending while a large TEST roster is
-                // loading chunks. Return the player through the existing router so Core can
-                // issue a fresh route instead of waiting for the match arrival timeout.
-                admission = admission.toCompletableFuture().orTimeout(10L, TimeUnit.SECONDS);
-            }
-            admission.whenComplete(
-                    (accepted, error) -> {
-                        if (Boolean.TRUE.equals(accepted) || !current.getAsBoolean()) return;
-                        if (error != null)
-                            plugin.getLogger()
-                                    .warning(
-                                            "Unable to admit Bingo player "
-                                                    + id
-                                                    + ": "
-                                                    + error.getMessage());
-                        returnRouter.request(id, current);
-                    });
+            session.arrivals()
+                    .admit(player, session.participant(player.getUniqueId()), returnRouter);
             return;
         }
         var id = player.getUniqueId();
@@ -408,7 +236,8 @@ final class WorkerMatchRegistry {
     }
 
     void onQuit(Player player) {
-        returnRouter.cancel(player.getUniqueId());
+        var current = plugin.getServer().getPlayer(player.getUniqueId());
+        if (current == null || current == player) returnRouter.cancel(player.getUniqueId());
         progressChecks.cancel(player);
         WorkerMatchSession session;
         synchronized (this) {
@@ -469,13 +298,6 @@ final class WorkerMatchRegistry {
                                 scheduler.runEntity(player, feedback);
                             else scheduler.runGlobal(feedback);
                         });
-    }
-
-    private static Set<UUID> parsePlayers(String value) {
-        if (value == null || value.isBlank()) return Set.of();
-        Set<UUID> players = new LinkedHashSet<>();
-        for (String token : value.split(",")) players.add(UUID.fromString(token));
-        return Set.copyOf(players);
     }
 
     void requestObserve(Player player) {

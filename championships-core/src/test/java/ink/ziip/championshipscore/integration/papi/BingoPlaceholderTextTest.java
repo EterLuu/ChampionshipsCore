@@ -54,6 +54,7 @@ class BingoPlaceholderTextTest {
         scoring.apply(new CompletionObservation(match, 1, 2, 2, secondPlayer, 0, 2));
         TestObjects.set(round, "scoring", scoring);
         TestObjects.set(round, "scoringTeamIds", Map.of(first, 1, second, 2));
+        TestObjects.set(round, "scoringTeams", Map.of(1, first, 2, second));
         var area = TestObjects.allocate(BingoArea.class);
         TestObjects.set(area, "round", round);
         var expansion = TestObjects.allocate(BingoPlaceholder.class);

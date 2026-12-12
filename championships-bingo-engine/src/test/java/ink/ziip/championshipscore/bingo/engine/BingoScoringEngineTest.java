@@ -34,6 +34,36 @@ class BingoScoringEngineTest {
     private static final UUID BLUE_ONE = UUID.fromString("30000000-0000-0000-0000-000000000001");
 
     @Test
+    void completedLineWinsOverSixScatteredCellsOnBothLiveAndReplayedBoards() {
+        var rules =
+                new BingoScoringRules(
+                        5,
+                        List.of(1),
+                        0,
+                        0,
+                        0,
+                        new BingoVariantRules(
+                                BingoMode.DOMINATION, BingoDifficulty.NORMAL, 1, BingoRemix.NONE));
+        var source = manifest();
+        var seats = Map.of(RED_ONE, 1, BLUE_ONE, 2);
+        var live = new BingoScoringEngine(MATCH_ID, 1, rules, source.teams(), seats);
+        var replay = new BingoScoringEngine(MATCH_ID, 1, rules, source.teams(), seats);
+        var board = live.liveBoard(1, id -> id);
+        for (int cell : List.of(5, 6, 11, 13, 18, 24, 0, 1, 2, 3, 4)) {
+            boolean red = cell < 5;
+            var decision =
+                    board.complete(0, red ? 1 : 2, red ? RED_ONE : BLUE_ONE, cell, 100)
+                            .orElseThrow();
+            assertTrue(replay.apply(decision.observation()).accepted());
+        }
+        assertEquals(BingoBoard.End.WIN, board.end());
+        assertEquals(6, live.score(2));
+        assertEquals(5, live.score(1));
+        assertEquals(1, live.result().winnerTeamId());
+        assertEquals(live.result(), replay.result());
+    }
+
+    @Test
     void preservesClaimRankAndPerMemberLineAwards() {
         BingoScoringEngine engine = new BingoScoringEngine(manifest());
 
@@ -97,6 +127,7 @@ class BingoScoringEngineTest {
                         Map.of(1, 60, 2, 60, 3, 0),
                         Map.of(1, 1, 2, 1, 3, 0),
                         Map.of(1, 40L, 2, 20L, 3, Long.MAX_VALUE),
+                        null,
                         "hash");
 
         assertEquals(List.of(2, 1, 3), result.rankedTeamIds());

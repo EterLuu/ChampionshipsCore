@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.api.game.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.api.game.bingo.game.BingoRound;
 import ink.ziip.championshipscore.api.game.bingo.game.BingoRoundPlan;
 import ink.ziip.championshipscore.api.game.bingo.task.GameTask;
+import ink.ziip.championshipscore.api.game.bingo.util.BingoTeamAdapter;
 import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
@@ -115,7 +116,7 @@ public final class BingoManifestFactory {
             // Runtime DAILY teams intentionally use negative Core-only IDs. The worker protocol
             // uses
             // a compact match-local namespace so those teams never need a persisted database ID.
-            int protocolTeamId = protocolTeamId(team, teamIndex);
+            int protocolTeamId = BingoTeamAdapter.scoringId(team, teamIndex);
             List<UUID> members = team.getMembers().stream().sorted().toList();
             double teamPoints =
                     runMode == GameRunMode.EVENT ? plugin.getRankManager().getTeamPoints(team) : 0D;
@@ -202,10 +203,6 @@ public final class BingoManifestFactory {
                 participants);
     }
 
-    private static int protocolTeamId(ChampionshipTeam team, int index) {
-        return team.getId() < 0 ? index : team.getId();
-    }
-
     public static BingoDeck freezeDeck(
             BingoRound round,
             List<ChampionshipTeam> teams,
@@ -219,7 +216,7 @@ public final class BingoManifestFactory {
             for (int i = 0; i < teams.size(); i++) {
                 var team = teams.get(i);
                 teamCards.put(
-                        protocolTeamId(team, i),
+                        BingoTeamAdapter.scoringId(team, i),
                         mapper.apply(round.cardFor(team).orElseThrow().getTasks()));
                 for (var id : team.getMembers())
                     playerCards.put(

@@ -11,6 +11,7 @@ import java.util.UUID;
 /** Writes are serialized by the session. An equal snapshot is not the same admission. */
 final class WorkerRoster {
     private final Map<UUID, PlayerSnapshot> entries;
+    private final Map<UUID, Long> spectatorRevisions = new java.util.HashMap<>();
 
     WorkerRoster(List<PlayerSnapshot> players) {
         this(new java.util.concurrent.ConcurrentHashMap<>());
@@ -58,6 +59,12 @@ final class WorkerRoster {
                         || current(target)
                                 && target.role() == ParticipantRole.PLAYER
                                 && source.teamId().equals(target.teamId()));
+    }
+
+    boolean acceptSpectatorRevision(UUID id, long revision) {
+        if (revision <= spectatorRevisions.getOrDefault(id, 0L)) return false;
+        spectatorRevisions.put(id, revision);
+        return true;
     }
 
     boolean addSpectator(UUID id, String name, double points) {

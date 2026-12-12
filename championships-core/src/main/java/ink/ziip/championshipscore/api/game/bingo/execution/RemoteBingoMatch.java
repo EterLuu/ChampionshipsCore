@@ -1,18 +1,9 @@
 package ink.ziip.championshipscore.api.game.bingo.execution;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.daily.DailyRecordType;
-import ink.ziip.championshipscore.api.game.model.GameRunMode;
-import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInbox.Delivery;
 import ink.ziip.championshipscore.api.rank.PointSubmission;
-import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.bingo.engine.BingoResult;
-import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
-import ink.ziip.championshipscore.bingo.engine.PlayerAward;
-import ink.ziip.championshipscore.bingo.engine.ScoringDecision;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
-import ink.ziip.championshipscore.protocol.BingoRemix;
-import ink.ziip.championshipscore.protocol.DeterministicIds;
 import ink.ziip.championshipscore.protocol.MatchCommand;
 import ink.ziip.championshipscore.protocol.MatchCommandType;
 import ink.ziip.championshipscore.protocol.MatchEvent;
@@ -53,29 +44,39 @@ final class RemoteBingoMatch {
     private final MatchCommandPublisher commands;
     private final PlayerRoutingGateway router;
     private final String workerServer;
-    private final BingoScoringEngine scoring;
+    private final RemoteBingoScoring scoring;
     private final PlatformScheduler scheduler;
     private final MatchStateMachine lifecycle = new MatchStateMachine();
     private final RemoteBingoSeats seats;
     private CompletableFuture<Boolean> publishing;
     private final Set<UUID> addedSpectators = new HashSet<>();
     private final Set<UUID> removedSpectators = new HashSet<>();
-    private final List<PendingAward> pendingAwards = new ArrayList<>();
+
     private final Map<UUID, SpectatorCommand> spectatorAddAcks = new ConcurrentHashMap<>();
     private final Map<UUID, SpectatorCommand> spectatorRemoveAcks = new ConcurrentHashMap<>();
 
     private final CompletableFuture<Void> terminal = new CompletableFuture<>();
     private final CompletableFuture<Void> resourcesReleased = new CompletableFuture<>();
     private boolean abortRequested;
+    private long lastReleaseRequest;
+    private long routingSince;
+    private MatchCommand pendingSpectatorLeave;
     private boolean releaseAcknowledged;
+    private UUID successor;
+    private long successorEpoch;
+
+    synchronized void expectSuccessor(MatchManifest next) {
+        successor = next.matchId();
+        successorEpoch = next.epoch();
+    }
+
     private boolean workerReadyObserved;
-    private boolean testAdmissionRejected;
+    private boolean admissionRejected;
     private boolean normalStopRequested;
-    private long lastEventSeq;
-
-    private record Delivery(MatchEvent event, CompletableFuture<Boolean> result) {}
-
-    private Delivery applyingEvent;
+    private final RemoteBingoInbox inbox = new RemoteBingoInbox();
+    private final java.util.function.BiFunction<MatchEvent, RemoteBingoMatch, CompletionStage<Void>>
+            commit;
+    private long spectatorRevision;
     private long lastActivityMillis = System.currentTimeMillis();
 
     /** Latest worker heartbeat online count; -1 means no valid heartbeat has arrived yet. */
@@ -88,7 +89,10 @@ final class RemoteBingoMatch {
             MatchCommandPublisher commands,
             PlayerRoutingGateway router,
             String workerServer,
-            RemoteBingoRounds.Handoff previousRound) {
+            RemoteBingoRounds.Handoff previousRound,
+            java.util.function.BiFunction<MatchEvent, RemoteBingoMatch, CompletionStage<Void>>
+                    commit) {
+        this.commit = commit;
         this.previousRound = previousRound;
         this.plugin = plugin;
         this.manifest = manifest;
@@ -97,7 +101,7 @@ final class RemoteBingoMatch {
         this.commands = commands;
         this.router = router;
         this.workerServer = workerServer;
-        this.scoring = new BingoScoringEngine(manifest);
+        this.scoring = new RemoteBingoScoring(plugin, instance, manifest);
         this.scheduler = new PlatformScheduler(plugin);
     }
 
@@ -134,8 +138,9 @@ final class RemoteBingoMatch {
     }
 
     synchronized boolean markAbortRequested() {
-        if (abortRequested) return false;
+        if (abortRequested || releaseAcknowledged || resourcesReleased()) return false;
         abortRequested = true;
+        lastReleaseRequest = System.currentTimeMillis();
         return true;
     }
 
@@ -148,12 +153,28 @@ final class RemoteBingoMatch {
         }
         return sent.whenComplete(
                 (ignored, failure) -> {
-                    if (failure != null) {
-                        synchronized (this) {
-                            abortRequested = false;
-                        }
+                    synchronized (this) {
+                        abortRequested = false;
                     }
                 });
+    }
+
+    synchronized boolean releasing() {
+        return lastReleaseRequest != 0 || releaseAcknowledged;
+    }
+
+    synchronized boolean releaseDue(long now) {
+        if (abortRequested || releaseAcknowledged || resourcesReleased() || !state().terminal())
+            return false;
+        if (lastReleaseRequest != 0) return now - lastReleaseRequest >= 15_000L;
+        return (state() == MatchState.ABORTED || !manifest.runMode().formalEvent())
+                && now - lastActivityMillis >= 20_000L;
+    }
+
+    synchronized boolean routingExpired(long now, long limit) {
+        return (state() == MatchState.READY || state() == MatchState.ROUTING)
+                && routingSince != 0
+                && now - routingSince >= limit;
     }
 
     void confirmResourcesReleased() {
@@ -179,23 +200,20 @@ final class RemoteBingoMatch {
      * if Bukkit cancels the queued task or its asynchronous continuation during shutdown.
      */
     CompletionStage<Boolean> apply(MatchEvent event) {
-        Delivery delivery;
+        return inbox.receive(event, this::dispatch);
+    }
+
+    private void dispatch(Delivery delivery) {
+        var event = delivery.event();
         boolean terminal;
         synchronized (this) {
-            if (event.seq() <= lastEventSeq) return CompletableFuture.completedFuture(true);
-            if (event.seq() != lastEventSeq + 1) return CompletableFuture.completedFuture(false);
-            if (applyingEvent != null)
-                return applyingEvent.event().messageId().equals(event.messageId())
-                        ? applyingEvent.result().minimalCompletionStage()
-                        : CompletableFuture.completedFuture(false);
+            if (inbox.applying() != delivery) return;
             if (event.type() == MatchEventType.READY) workerReadyObserved = true;
             if (event.type() == MatchEventType.PREPARE_FAILED)
-                testAdmissionRejected =
-                        manifest.runMode().test()
-                                && !workerReadyObserved
-                                && "test-disabled".equals(event.attributes().get("reason"));
+                admissionRejected =
+                        !workerReadyObserved
+                                && !event.attributes().getOrDefault("reason", "").isBlank();
             terminal = lifecycle.state().terminal();
-            applyingEvent = delivery = new Delivery(event, new CompletableFuture<>());
         }
         try {
             // Once terminal, only RELEASED has a remaining effect. Neither sequencing nor the
@@ -209,13 +227,12 @@ final class RemoteBingoMatch {
         } catch (RuntimeException failure) {
             complete(delivery, false, failure);
         }
-        return delivery.result().minimalCompletionStage();
     }
 
     private void drain(Delivery delivery) {
         boolean accepted;
         synchronized (this) {
-            if (applyingEvent != delivery) return;
+            if (inbox.applying() != delivery) return;
             accepted =
                     delivery.event().type() != MatchEventType.RELEASED
                             || acknowledgeRelease(delivery.event());
@@ -224,23 +241,24 @@ final class RemoteBingoMatch {
     }
 
     private void complete(Delivery delivery, Boolean success, Throwable failure) {
-        synchronized (this) {
-            if (applyingEvent != delivery) return;
-            if (failure == null && Boolean.TRUE.equals(success)) {
-                lastEventSeq = delivery.event().seq();
-                lastActivityMillis = System.currentTimeMillis();
-            }
-            applyingEvent = null;
+        if (failure != null || !Boolean.TRUE.equals(success)) {
+            inbox.reject(delivery, failure);
+            return;
         }
-        if (failure != null) delivery.result().completeExceptionally(failure);
-        else delivery.result().complete(success);
+        synchronized (this) {
+            lastActivityMillis = System.currentTimeMillis();
+        }
+        inbox.persist(
+                delivery,
+                () -> commit.apply(delivery.event(), this),
+                () -> plugin.isEnabled() && !resourcesReleased());
     }
 
     private CompletionStage<Boolean> applyNext(Delivery delivery) {
         MatchEvent event = delivery.event();
         synchronized (this) {
-            if (applyingEvent != delivery || lifecycle.state().terminal())
-                return delivery.result().minimalCompletionStage();
+            if (inbox.applying() != delivery || lifecycle.state().terminal())
+                return delivery.result();
         }
         return switch (event.type()) {
             case READY -> onReady(event);
@@ -260,11 +278,16 @@ final class RemoteBingoMatch {
 
     private synchronized boolean acknowledgeRelease(MatchEvent event) {
         String worlds = event.attributes().getOrDefault("worlds", "");
-        boolean unclaimed =
-                "unclaimed".equals(worlds) && testAdmissionRejected && !workerReadyObserved;
-        if (!manifest.runMode().test()
-                || !state().terminal()
-                || (!Set.of("reused", "reset").contains(worlds) && !unclaimed)) return false;
+        boolean unclaimed = "unclaimed".equals(worlds) && admissionRejected && !workerReadyObserved;
+        if (!state().terminal() || !MatchMessages.validRelease(event)) return false;
+        if ("unclaimed".equals(worlds) && !unclaimed) return false;
+        if ("handoff".equals(worlds)
+                && (!manifest.runMode().formalEvent()
+                        || state() != MatchState.FINISHED
+                        || successor == null
+                        || !successor.toString().equals(event.attributes().get("nextMatchId"))
+                        || !Long.toString(successorEpoch)
+                                .equals(event.attributes().get("nextEpoch")))) return false;
         releaseAcknowledged = true;
         return true;
     }
@@ -282,6 +305,7 @@ final class RemoteBingoMatch {
             }
             if (lifecycle.state() == MatchState.ROUTING) return flushRemovalsAndCommit();
             if (lifecycle.state() == MatchState.PREPARING) {
+                routingSince = System.currentTimeMillis();
                 lifecycle.transitionTo(MatchState.READY);
                 instance.markReady();
             }
@@ -291,6 +315,7 @@ final class RemoteBingoMatch {
                     UUID uuid = UUID.fromString(id);
                     seats.retain(uuid);
                 }
+            lifecycle.transitionTo(MatchState.ROUTING);
         }
         long expires = System.currentTimeMillis() + 120_000L;
         List<ink.ziip.championshipscore.protocol.PlayerSnapshot> routedParticipants =
@@ -319,20 +344,10 @@ final class RemoteBingoMatch {
         CompletionStage<List<RouteReceipt>> routing =
                 manifest.runMode().test()
                         ? routeParticipantsInBatches(routes)
-                        : routeParticipantsAtOnce(routes, routedParticipants);
-        return routing.thenCompose(
-                receipts -> {
-                    for (int index = 0; index < receipts.size(); index++) {
-                        RouteReceipt receipt = receipts.get(index);
-                        if (!receipt.accepted() && seats.required(routedParticipants.get(index)))
-                            return CompletableFuture.completedFuture(false);
-                    }
-                    synchronized (this) {
-                        if (lifecycle.state() == MatchState.READY)
-                            lifecycle.transitionTo(MatchState.ROUTING);
-                    }
-                    return flushRemovalsAndCommit();
-                });
+                        : routeParticipantsAtOnce(routes);
+        // A proxy receipt only describes a dispatch attempt. PLAYER_ARRIVED owns readiness.
+        // A failed route stays pending until reconnect or the original routing deadline.
+        return routing.thenCompose(ignored -> flushRemovalsAndCommit());
     }
 
     private CompletionStage<List<RouteReceipt>> routeParticipantsInBatches(
@@ -343,40 +358,22 @@ final class RemoteBingoMatch {
     }
 
     private CompletionStage<RouteReceipt> routeIfCurrent(PlayerRoute route) {
-        return router.route(
-                route, () -> !state().terminal() && roleOf(route.playerId()) == route.role());
+        var skipped = new RouteReceipt(route.playerId(), route.serverName(), false, "unavailable");
+        try {
+            return router.route(
+                            route,
+                            () -> !state().terminal() && roleOf(route.playerId()) == route.role())
+                    .exceptionally(failure -> skipped);
+        } catch (RuntimeException failure) {
+            return CompletableFuture.completedFuture(skipped);
+        }
     }
 
-    private CompletionStage<List<RouteReceipt>> routeParticipantsAtOnce(
-            List<PlayerRoute> routes,
-            List<ink.ziip.championshipscore.protocol.PlayerSnapshot> routedParticipants) {
-        List<CompletionStage<RouteReceipt>> pending = new ArrayList<>(routes.size());
-        for (int index = 0; index < routes.size(); index++) {
-            PlayerRoute route = routes.get(index);
-            if (seats.required(routedParticipants.get(index))) {
-                pending.add(routeIfCurrent(route));
-            } else {
-                // A player leaving while the worker is prepared does not stop a roster-based
-                // round. The registered participant may still join later using normal routing.
-                RouteReceipt skipped =
-                        new RouteReceipt(route.playerId(), route.serverName(), false, "optional");
-                try {
-                    pending.add(routeIfCurrent(route).exceptionally(failure -> skipped));
-                } catch (RuntimeException failure) {
-                    pending.add(CompletableFuture.completedFuture(skipped));
-                }
-            }
-        }
-        CompletableFuture<?>[] futures =
-                pending.stream()
-                        .map(CompletionStage::toCompletableFuture)
-                        .toArray(CompletableFuture[]::new);
-        return CompletableFuture.allOf(futures)
-                .thenApply(
-                        ignored ->
-                                pending.stream()
-                                        .map(stage -> stage.toCompletableFuture().join())
-                                        .toList());
+    private CompletionStage<List<RouteReceipt>> routeParticipantsAtOnce(List<PlayerRoute> routes) {
+        var stages =
+                routes.stream().map(route -> routeIfCurrent(route).toCompletableFuture()).toList();
+        return CompletableFuture.allOf(stages.toArray(CompletableFuture[]::new))
+                .thenApply(ignored -> stages.stream().map(CompletableFuture::join).toList());
     }
 
     private void routeParticipantBatch(
@@ -590,18 +587,21 @@ final class RemoteBingoMatch {
             plugin.getGameManager().getSpectatorManager().routes().clear(id, instance);
             // Clear Core ownership before the Worker returns the viewer. Waiting for its
             // SPECTATOR_REMOVED acknowledgement here would block the same ordered event stream.
-            var command =
-                    MatchMessages.command(
-                            manifest.matchId(),
-                            manifest.epoch(),
-                            MatchCommandType.REMOVE_SPECTATOR,
-                            Map.of(
-                                    "playerId",
-                                    id.toString(),
-                                    "requestId",
-                                    event.messageId().toString()),
-                            Clock.systemUTC());
-            return commands.publishCommand(command).thenApply(ignored -> true);
+            if (pendingSpectatorLeave == null) {
+                pendingSpectatorLeave =
+                        spectatorCommand(
+                                manifest.matchId(),
+                                manifest.epoch(),
+                                MatchCommandType.REMOVE_SPECTATOR,
+                                nextSpectatorRevision(),
+                                Map.of("playerId", id.toString()));
+            }
+            return commands.publishCommand(pendingSpectatorLeave)
+                    .thenApply(
+                            ignored -> {
+                                pendingSpectatorLeave = null;
+                                return true;
+                            });
         }
         if (!"voluntary".equals(event.attributes().get("intent")))
             return CompletableFuture.completedFuture(true);
@@ -624,87 +624,15 @@ final class RemoteBingoMatch {
         synchronized (this) {
             if (lifecycle.state() != MatchState.RUNNING) return false;
         }
-        ScoringDecision decision = scoring.apply(MatchMessages.completionObservation(event));
-        if (!decision.accepted()) return true;
-        for (PlayerAward award : decision.awards()) {
-            instance.applyAward(award.playerId(), award.points());
-            pendingAwards.add(new PendingAward(decision.observation().seq(), award));
-        }
-        if (instance.getRunMode() == GameRunMode.DAILY) {
-            boolean cooperative = manifest.scoring().variant().remix() == BingoRemix.COOP;
-            for (var snapshot : manifest.teams()) {
-                int progressedTeamId = snapshot.id();
-                if (!cooperative && progressedTeamId != decision.observation().teamId()) continue;
-                Set<UUID> members = Set.copyOf(snapshot.members());
-                ChampionshipTeam team =
-                        instance.getGameTeams().stream()
-                                .filter(candidate -> candidate.getMembers().equals(members))
-                                .findFirst()
-                                .orElse(null);
-                if (team == null) continue;
-                long durationMillis = decision.observation().observedGameTick() * 50L;
-                int completed = scoring.completedCount(progressedTeamId);
-                int firsts = scoring.firstClaimCount(progressedTeamId);
-                plugin.getDailyManager()
-                        .statsManager()
-                        .recordBingoProgress(
-                                instance, team, decision.completedLines(), completed, firsts);
-                if (decision.completedLines() > 0) {
-                    plugin.getDailyManager()
-                            .statsManager()
-                            .recordTeamMilestone(
-                                    instance,
-                                    team,
-                                    DailyRecordType.BINGO_FIRST_LINE,
-                                    durationMillis,
-                                    decision.observation().playerId());
-                }
-                if (completed >= manifest.deck().base().size()) {
-                    plugin.getDailyManager()
-                            .statsManager()
-                            .recordTeamMilestone(
-                                    instance,
-                                    team,
-                                    DailyRecordType.BINGO_FULL_CARD,
-                                    durationMillis,
-                                    decision.observation().playerId());
-                }
-            }
-        }
+        scoring.complete(event);
         return true;
     }
 
     private synchronized CompletionStage<Boolean> finish(MatchEvent event) {
-        // Order the last score submission with abortLocally, including late Redis deliveries.
-        if (lifecycle.state() != MatchState.RUNNING)
+        if (lifecycle.state() != MatchState.RUNNING && lifecycle.state() != MatchState.SETTLING)
             return CompletableFuture.completedFuture(false);
-        BingoResult local = scoring.result();
-        if (!local.resultHash().equals(required(event, "resultHash"))) {
-            throw new IllegalStateException(
-                    "Worker/Core Bingo result hash mismatch for " + manifest.matchId());
-        }
-        List<PointSubmission> submissions = new ArrayList<>();
-        if (instance.isFormalEventRun() || manifest.runMode().test()) {
-            for (PendingAward pending : pendingAwards) {
-                PlayerAward award = pending.award();
-                UUID transactionId =
-                        DeterministicIds.scoreTransaction(
-                                manifest.matchId(),
-                                manifest.epoch(),
-                                pending.completionSeq(),
-                                award.playerId(),
-                                award.kind());
-                submissions.add(
-                        new PointSubmission(
-                                transactionId,
-                                award.playerId(),
-                                null,
-                                GameTypeEnum.Bingo,
-                                instance.getGameConfig().getAreaName(),
-                                manifest.matchId() + ":" + manifest.epoch(),
-                                award.points()));
-            }
-        }
+        List<PointSubmission> submissions = scoring.seal(event);
+        lifecycle.transitionTo(MatchState.SETTLING);
         return plugin.getRankManager()
                 .addPlayerPointsBatch(submissions, instance.getExecutionContext())
                 .thenCompose(
@@ -716,11 +644,11 @@ final class RemoteBingoMatch {
 
     private boolean finishAccepted() {
         synchronized (this) {
-            if (lifecycle.state() != MatchState.RUNNING) return false;
-            lifecycle.transitionTo(MatchState.SETTLING);
+            if (lifecycle.state() != MatchState.SETTLING) return false;
             lifecycle.transitionTo(MatchState.FINISHED);
             completeSpectatorAcks(false);
         }
+        scoring.recordDailyWinner();
         instance.completeFromRemote();
         terminal.complete(null);
         return true;
@@ -731,7 +659,7 @@ final class RemoteBingoMatch {
         CompletableFuture<Boolean> publication;
         synchronized (this) {
             if (!lifecycle.state().terminal()) lifecycle.transitionTo(MatchState.ABORTED);
-            delivery = applyingEvent;
+            delivery = inbox.applying();
             publication = publishing;
             publishing = null;
             completeSpectatorAcks(false);
@@ -756,6 +684,7 @@ final class RemoteBingoMatch {
     MatchCommand abortCommand(String reason) {
         var attributes = new java.util.HashMap<String, String>();
         attributes.put("reason", reason);
+        attributes.put("workerId", manifest.workerId());
         if (manifest.runMode().test()) {
             String bots =
                     manifest.participants().stream()
@@ -809,6 +738,7 @@ final class RemoteBingoMatch {
                         manifest.matchId(),
                         manifest.epoch(),
                         MatchCommandType.ADD_SPECTATOR,
+                        nextSpectatorRevision(),
                         Map.of(
                                 "playerId",
                                 playerId.toString(),
@@ -860,6 +790,7 @@ final class RemoteBingoMatch {
                         manifest.matchId(),
                         manifest.epoch(),
                         MatchCommandType.REMOVE_SPECTATOR,
+                        nextSpectatorRevision(),
                         Map.of("playerId", playerId.toString()));
         var pending = new SpectatorCommand(remove.messageId(), new CompletableFuture<>());
         replaceSpectatorCommand(spectatorRemoveAcks, playerId, pending);
@@ -875,12 +806,18 @@ final class RemoteBingoMatch {
         if (superseded != null) superseded.acknowledged().complete(false);
     }
 
+    private synchronized long nextSpectatorRevision() {
+        return ++spectatorRevision;
+    }
+
     static MatchCommand spectatorCommand(
-            UUID matchId, long epoch, MatchCommandType type, Map<String, String> attributes) {
-        // Redis retries reuse this command. A later join or leave is a new operation even when
-        // every player attribute is identical to the earlier one.
+            UUID matchId,
+            long epoch,
+            MatchCommandType type,
+            long revision,
+            Map<String, String> attributes) {
         var request = new java.util.HashMap<>(attributes);
-        request.put("requestId", UUID.randomUUID().toString());
+        request.put("revision", Long.toString(revision));
         return MatchMessages.command(matchId, epoch, type, request, Clock.systemUTC());
     }
 
@@ -950,6 +887,4 @@ final class RemoteBingoMatch {
             throw new IllegalArgumentException("Missing event attribute " + key);
         return value;
     }
-
-    private record PendingAward(long completionSeq, PlayerAward award) {}
 }

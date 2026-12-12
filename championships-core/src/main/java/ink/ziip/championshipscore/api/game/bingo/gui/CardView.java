@@ -23,7 +23,8 @@ public final class CardView {
             BingoCard card,
             CardDisplayInfo displayInfo,
             Component title,
-            String viewerTeamId) {
+            String viewerTeamId,
+            int[] order) {
         var messages = MessageService.global();
         var tasks = BingoCardMenuConfig.taskSnapshot();
         BingoTaskItems.validate(tasks);
@@ -38,7 +39,8 @@ public final class CardView {
                         messages.tr("card.title"),
                         "%win-hint%",
                         messages.tr("card.win_hint")),
-                card.getTasks().stream()
+                java.util.stream.IntStream.range(0, card.getTasks().size())
+                        .mapToObj(slot -> card.atDisplaySlot(slot, order))
                         .map(task -> task.toItem(displayInfo, viewerTeamId, tasks))
                         .toList());
     }

@@ -47,30 +47,21 @@ public final class CardMapItem {
      * replaced each call to point at the new card.
      */
     public static ItemStack create(
-            MapView view, World world, BingoCard card, ChampionshipTeam team, int tierSegments) {
-        return create(view, world, card, team, tierSegments, null);
-    }
-
-    public static ItemStack create(
-            MapView view,
-            World world,
-            BingoCard card,
-            ChampionshipTeam team,
-            int tierSegments,
-            BingoRound round) {
+            MapView view, World world, BingoCard card, ChampionshipTeam team, BingoRound round) {
         view.setWorld(world);
         view.setScale(MapView.Scale.NORMAL);
         view.setTrackingPosition(false);
         view.setUnlimitedTracking(false);
-        for (MapRenderer existing : new java.util.ArrayList<>(view.getRenderers())) {
+        for (MapRenderer existing : java.util.List.copyOf(view.getRenderers()))
             view.removeRenderer(existing);
-        }
+        boolean spectator = team == null;
+        String teamId = spectator ? SPECTATOR_CARD_ID : BingoTeamAdapter.id(team);
         view.addRenderer(
                 new BingoCardMapRenderer(
                         card,
-                        BingoTeamAdapter.id(team),
-                        BingoTeamAdapter.color(team),
-                        tierSegments,
+                        spectator ? null : teamId,
+                        spectator ? null : BingoTeamAdapter.color(team),
+                        0,
                         round,
                         team));
 
@@ -80,43 +71,13 @@ public final class CardMapItem {
                 MapMeta.class,
                 meta -> {
                     meta.setMapView(view);
-                    meta.displayName(msg.component("card.map_name", team.getName()));
+                    meta.displayName(
+                            spectator
+                                    ? msg.component("card.spectator_map_name")
+                                    : msg.component("card.map_name", team.getName()));
                     meta.lore(java.util.List.of(msg.component("card.map_hint")));
-                    if (CARD_KEY != null) {
-                        meta.getPersistentDataContainer()
-                                .set(
-                                        CARD_KEY,
-                                        PersistentDataType.STRING,
-                                        BingoTeamAdapter.id(team));
-                    }
-                });
-        return item;
-    }
-
-    /** Builds the single aggregate card used by spectators, without a team perspective. */
-    public static ItemStack createSpectator(
-            MapView view, World world, BingoCard card, int tierSegments, BingoRound round) {
-        view.setWorld(world);
-        view.setScale(MapView.Scale.NORMAL);
-        view.setTrackingPosition(false);
-        view.setUnlimitedTracking(false);
-        for (MapRenderer existing : new java.util.ArrayList<>(view.getRenderers())) {
-            view.removeRenderer(existing);
-        }
-        view.addRenderer(new BingoCardMapRenderer(card, null, null, tierSegments, round, null));
-
-        var msg = MessageService.global();
-        ItemStack item = new ItemStack(Material.FILLED_MAP);
-        item.editMeta(
-                MapMeta.class,
-                meta -> {
-                    meta.setMapView(view);
-                    meta.displayName(msg.component("card.spectator_map_name"));
-                    meta.lore(java.util.List.of(msg.component("card.map_hint")));
-                    if (CARD_KEY != null) {
-                        meta.getPersistentDataContainer()
-                                .set(CARD_KEY, PersistentDataType.STRING, SPECTATOR_CARD_ID);
-                    }
+                    meta.getPersistentDataContainer()
+                            .set(CARD_KEY, PersistentDataType.STRING, teamId);
                 });
         return item;
     }

@@ -54,6 +54,7 @@ final class DurableEventOutbox implements MatchEventPublisher {
     private final Map<Stream, Queue> queues = new HashMap<>();
     private final Set<CompletableFuture<?>> pending = new HashSet<>();
     private final Consumer<MatchEvent> stagingFailed;
+    private final WorkerMatchJournal journal;
     private boolean accepting = true;
     private CompletableFuture<Void> snapshot = CompletableFuture.completedFuture(null);
     private CompletableFuture<Void> replayed = CompletableFuture.completedFuture(null);
@@ -65,6 +66,15 @@ final class DurableEventOutbox implements MatchEventPublisher {
 
     DurableEventOutbox(
             MatchEventPublisher delegate, Path directory, Consumer<MatchEvent> stagingFailed) {
+        this(delegate, directory, stagingFailed, null);
+    }
+
+    DurableEventOutbox(
+            MatchEventPublisher delegate,
+            Path directory,
+            Consumer<MatchEvent> stagingFailed,
+            WorkerMatchJournal journal) {
+        this.journal = journal;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
         this.directory = Objects.requireNonNull(directory, "directory");
         this.stagingFailed = Objects.requireNonNull(stagingFailed, "stagingFailed");
@@ -118,6 +128,7 @@ final class DurableEventOutbox implements MatchEventPublisher {
                         .add(event);
             }
             events.replaceAll(event -> byMatch.get(event.matchId()).remove());
+            if (journal != null) for (var event : events) journal.checkpoint(event);
             return events;
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
@@ -150,7 +161,7 @@ final class DurableEventOutbox implements MatchEventPublisher {
         return track(publication);
     }
 
-    // TEST releases have their own restart journal. Never let that journal jump a missing event.
+    // No release may pass an earlier event missing from the durable stream.
     synchronized CompletionStage<Void> staged(UUID matchId, long epoch) {
         if (!accepting)
             return CompletableFuture.failedFuture(
@@ -299,16 +310,18 @@ final class DurableEventOutbox implements MatchEventPublisher {
         try {
             Files.createDirectories(directory);
             Path target = path(event);
-            if (Files.isRegularFile(target)) return;
-            Path temporary = temporaryPath(event);
-            Files.write(
-                    temporary,
-                    codec.encodeEvent(event),
-                    StandardOpenOption.CREATE,
-                    StandardOpenOption.TRUNCATE_EXISTING,
-                    StandardOpenOption.WRITE,
-                    StandardOpenOption.SYNC);
-            commitTemporaryFile(temporary, target);
+            if (!Files.isRegularFile(target)) {
+                Path temporary = temporaryPath(event);
+                Files.write(
+                        temporary,
+                        codec.encodeEvent(event),
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.TRUNCATE_EXISTING,
+                        StandardOpenOption.WRITE,
+                        StandardOpenOption.SYNC);
+                commitTemporaryFile(temporary, target);
+            }
+            if (journal != null) journal.checkpoint(event);
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }

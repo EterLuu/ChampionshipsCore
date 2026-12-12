@@ -20,6 +20,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
 
 import java.util.List;
+import java.util.UUID;
 
 final class WorkerProgress {
     private final WorkerMatchSession session;
@@ -54,18 +55,28 @@ final class WorkerProgress {
     }
 
     boolean current(Check check) {
-        return check != null
-                && session.isRunningPlayer(check.member().uuid())
-                && board.objectivesFor(check.member().uuid()) == check.objectives()
-                && session.connected(check.player(), check.member())
-                && check.player().getGameMode() != GameMode.SPECTATOR;
+        if (check == null) return false;
+        UUID id = check.member().uuid();
+        if (!session.isRunningPlayer(id)
+                || !session.current(check.member())
+                || board.objectivesFor(id) != check.objectives()) return false;
+        var online = session.onlinePlayer(id);
+        // A callback from an old entity must never pause its replacement's first interval.
+        if (online != null && online != check.player()) return false;
+        if (online != null && online.isOnline() && online.getGameMode() != GameMode.SPECTATOR)
+            return true;
+        check.objectives().pauseElapsed(id);
+        return false;
     }
 
-    void prepare(Player player, boolean preserveInventory) {
+    void playerLeft(UUID id) {
+        blocks.forget(id);
+        board.objectivesFor(id).pauseElapsed(id);
+    }
+
+    void prepare(Player player) {
         BingoPermanentEffectService.ensure(player, effects);
-        var objectives = board.objectivesFor(player.getUniqueId());
-        if (preserveInventory) objectives.captureBaselines(player);
-        else objectives.prepareParticipant(player);
+        board.objectivesFor(player.getUniqueId()).captureBaselines(player);
     }
 
     void observe(Check check) {
@@ -86,7 +97,7 @@ final class WorkerProgress {
                                 advancement,
                                 index -> board.canAttempt(check.member().teamId(), index)))
             acceptCompletion(check, cell);
-        record(check, objectives -> objectives.recordCount(player, "advancement_count"));
+        record(check, objectives -> objectives.recordAdvancement(player, advancement));
     }
 
     void signal(Check check, String trigger, String param) {
@@ -133,12 +144,10 @@ final class WorkerProgress {
         WorkerBoard.Completion completion;
         synchronized (session) {
             if (!current(check)) return;
-            var accepted =
-                    board.complete(
-                            check.member(),
-                            cellIndex,
-                            check.objectives(),
-                            session.clock().elapsedTicks());
+            var clock = session.clock();
+            long tick = clock.elapsedTicks();
+            if (clock.expired(tick)) return;
+            var accepted = board.complete(check.member(), cellIndex, check.objectives(), tick);
             if (accepted.isEmpty()) return;
             completion = accepted.orElseThrow();
             session.events().completion(completion);

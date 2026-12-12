@@ -52,6 +52,22 @@ class RoundClockTest {
     }
 
     @Test
+    void elapsedClockSkipsStalledTicksWithoutDoubleCountingOrWaitingForTheTickBudget() {
+        var elapsed = new java.util.concurrent.atomic.AtomicLong();
+        var calls = new ArrayList<Integer>();
+        assertTrue(area.roundClock().start(10, elapsed::get, calls::add, () -> calls.add(-1)));
+        elapsed.set(19);
+        ticks.getFirst().run();
+        elapsed.set(141);
+        ticks.getFirst().run();
+        elapsed.set(200);
+        ticks.getFirst().run();
+        ticks.getFirst().run();
+        assertEquals(List.of(10, 3, 0, -1), calls);
+        assertEquals(Set.of(0), cancelled);
+    }
+
+    @Test
     void queuedGameTasksCannotOutliveAdmissionOrConsumeNewTasks() throws Exception {
         var count = new AtomicInteger();
         area.eachGameTick(1, count::incrementAndGet);

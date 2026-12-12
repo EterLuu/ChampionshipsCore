@@ -9,9 +9,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -22,18 +20,20 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 
 /** Owns the exit barrier between one match and the next. */
-final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable {
+final class WorkerDeparture implements WorkerRelease.Effects, AutoCloseable {
     private final WorkerMatchSession session;
     private final Plugin plugin;
     private final PlatformScheduler scheduler;
     private final WorkerReturnRouter returnRouter;
     private final DurableEventOutbox events;
-    private final WorkerConfig config;
+
     private final Runnable worldReset;
-    private final WorkerTestReleaseJournal testReleaseJournal;
+    private final WorkerMatchJournal journal;
     private final Supplier<WorkerMatchSession> active;
-    private final WorkerTestRelease test;
-    private volatile CompletableFuture<Void> returning;
+    private final WorkerRelease release;
+    private io.papermc.paper.threadedregions.scheduler.ScheduledTask retry;
+    private boolean closed;
+
     private final Set<CompletableFuture<Void>> retiring = ConcurrentHashMap.newKeySet();
 
     WorkerDeparture(
@@ -43,69 +43,26 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
             WorkerReturnRouter router,
             DurableEventOutbox events,
             Runnable reset,
-            WorkerTestReleaseJournal journal,
+            WorkerMatchJournal journal,
             Supplier<WorkerMatchSession> active) {
         this.session = session;
         this.plugin = plugin;
         this.scheduler = new PlatformScheduler(plugin);
         this.returnRouter = router;
         this.events = events;
-        this.config = config;
+
         this.worldReset = reset;
-        this.testReleaseJournal = journal;
+        this.journal = journal;
         this.active = active;
-        test =
-                session.testRun()
-                        ? new WorkerTestRelease(this, config.allowWorldReuseWithoutReset())
-                        : null;
+        release = new WorkerRelease(this, config.allowWorldReuseWithoutReset());
     }
 
     boolean complete() {
-        if (test != null) return test.released();
-        var result = returning;
-        return result != null && result.isDone() && !result.isCompletedExceptionally();
+        return release.released();
     }
 
-    /**
-     * Ordinary matches wait for entity cleanup and return dispatch. TEST additionally waits for
-     * departure and durable publication (or recovery after the world reset).
-     */
-    synchronized CompletionStage<Void> release() {
-        if (test != null) return test.release();
-        if (returning != null && !returning.isCompletedExceptionally()) return returning;
-        if (!terminal()) throw new IllegalStateException("Cannot release a live match");
-        var result = new CompletableFuture<Void>();
-        returning = result;
-        try {
-            List<UUID> ids = participants();
-            session.detachRoster();
-            var cleanup = new ArrayList<>(retiring);
-            for (var id : ids) cleanup.add(returnPlayer(session.participant(id)));
-            CompletableFuture.allOf(cleanup.toArray(CompletableFuture[]::new))
-                    .thenCompose(
-                            ignored ->
-                                    scheduler.supplyGlobal(
-                                            () -> {
-                                                if (active.get() == session) worldReset.run();
-                                                return true;
-                                            }))
-                    .whenComplete(
-                            (ignored, failure) -> {
-                                if (failure == null) result.complete(null);
-                                else {
-                                    result.completeExceptionally(failure);
-                                    plugin.getLogger()
-                                            .log(
-                                                    Level.SEVERE,
-                                                    "Bingo return dispatch failed",
-                                                    failure);
-                                }
-                            });
-        } catch (RuntimeException failure) {
-            result.completeExceptionally(failure);
-            throw failure;
-        }
-        return result;
+    CompletionStage<Void> release() {
+        return release.release();
     }
 
     /** A continuing round retains players, but spectators absent from its manifest must leave. */
@@ -201,8 +158,10 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
     }
 
     @Override
-    public void close() {
-        if (test != null) test.close();
+    public synchronized void close() {
+        closed = true;
+        if (retry != null) retry.cancel();
+        release.close();
     }
 
     @Override
@@ -242,25 +201,15 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
         return session.events().reserveRelease(reuse);
     }
 
-    public Map<String, UUID> worldIds() {
-        var ids = new LinkedHashMap<String, UUID>();
-        for (String name : List.of(config.overworld(), config.nether(), config.end())) {
-            var world = plugin.getServer().getWorld(name);
-            if (world == null)
-                throw new IllegalStateException("release world is unavailable: " + name);
-            ids.put(name, world.getUID());
-        }
-        return ids;
-    }
-
-    public void stage(WorkerTestReleaseJournal.Pending pending) {
-        if (testReleaseJournal == null)
-            throw new IllegalStateException("test release journal is unavailable");
-        try {
-            testReleaseJournal.stage(pending);
-        } catch (java.io.IOException failure) {
-            throw new java.io.UncheckedIOException(failure);
-        }
+    public CompletionStage<Void> stage(MatchEvent event) {
+        return CompletableFuture.runAsync(
+                () -> {
+                    try {
+                        journal.reserve(event);
+                    } catch (java.io.IOException failure) {
+                        throw new java.io.UncheckedIOException(failure);
+                    }
+                });
     }
 
     public void resetWorlds() {
@@ -271,7 +220,19 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
         return events.publishEvent(event).thenApply(ignored -> null);
     }
 
-    public void failed(Throwable failure) {
-        plugin.getLogger().log(Level.WARNING, "Test Bingo resources remain owned", failure);
+    public synchronized void failed(Throwable failure) {
+        if (closed || retry != null || !plugin.isEnabled()) return;
+        plugin.getLogger()
+                .log(Level.WARNING, "Bingo resources still owned, retrying cleanup", failure);
+        retry =
+                scheduler.runGlobalLater(
+                        () -> {
+                            synchronized (this) {
+                                retry = null;
+                                if (closed || active.get() != session) return;
+                            }
+                            release();
+                        },
+                        100L);
     }
 }

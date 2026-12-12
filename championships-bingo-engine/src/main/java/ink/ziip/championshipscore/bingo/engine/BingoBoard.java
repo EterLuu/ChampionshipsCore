@@ -30,7 +30,12 @@ public final class BingoBoard {
     private final BitSet locked = new BitSet();
     private final BitSet claimed = new BitSet();
     private final SplittableRandom random;
+
+    /** Task replacement epoch, independent of card repaints. */
     private int revision;
+
+    private long displayRevision;
+    private BingoResult outcome;
     private End end;
 
     BingoBoard(
@@ -51,7 +56,8 @@ public final class BingoBoard {
     }
 
     public synchronized boolean canAttempt(int team, int cell) {
-        return end == null
+        return outcome == null
+                && end == null
                 && cell >= 0
                 && cell < size
                 && !locked.get(cell)
@@ -66,6 +72,7 @@ public final class BingoBoard {
         if (expectedRevision != revision || !canAttempt(team, cell)) return Optional.empty();
         var decision = scoring.observe(team, player, cell, tick);
         if (!decision.accepted()) return Optional.empty();
+        displayRevision++;
         hidden.clear(cell);
         claimed.set(cell);
         var order = orders.get(team);
@@ -85,7 +92,7 @@ public final class BingoBoard {
     /** Ascending indices make a seeded draw independent of platform collection iteration order. */
     public synchronized Change advance() {
         List<Integer> cells = new ArrayList<>();
-        if (end != null) return new Change(cells, revision, end);
+        if (outcome != null || end != null) return new Change(cells, revision, end);
         switch (variant.remix()) {
             case BLIND -> {
                 if (!hidden.isEmpty()) {
@@ -113,6 +120,7 @@ public final class BingoBoard {
             }
             default -> throw new IllegalStateException("Remix has no timer: " + variant.remix());
         }
+        if (!cells.isEmpty()) displayRevision++;
         return new Change(cells, revision, end);
     }
 
@@ -137,7 +145,25 @@ public final class BingoBoard {
         return order == null ? null : order.snapshot();
     }
 
-    public synchronized void reveal() {
-        orders.values().forEach(ParallaxOrder::reveal);
+    public synchronized long displayRevision() {
+        return displayRevision;
+    }
+
+    /** Freeze the score and reveal the canonical layout even on a timeout or draw. */
+    public synchronized BingoResult finish() {
+        if (outcome == null) {
+            outcome = scoring.result();
+            orders.values().forEach(ParallaxOrder::reveal);
+            displayRevision++;
+        }
+        return outcome;
+    }
+
+    public synchronized boolean finished() {
+        return outcome != null;
+    }
+
+    public synchronized boolean wonByLines() {
+        return end == End.WIN && variant.mode().linesWin() && variant.remix() != BingoRemix.COOP;
     }
 }

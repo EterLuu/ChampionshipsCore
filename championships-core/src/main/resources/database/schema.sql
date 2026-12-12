@@ -106,15 +106,18 @@ CREATE TABLE IF NOT EXISTS `players`
 
 CREATE TABLE IF NOT EXISTS `remote_bingo_matches`
 (
-    `matchId`      VARCHAR(36)  NOT NULL,
-    `epoch`        BIGINT       NOT NULL,
-    `workerId`     VARCHAR(128) NOT NULL,
-    `ownerInstance` VARCHAR(128) NOT NULL,
-    `state`        VARCHAR(32)  NOT NULL,
-    `manifest`     LONGBLOB     NOT NULL,
-    `updatedAt`    BIGINT       NOT NULL,
+    `matchId`        VARCHAR(36)  NOT NULL,
+    `epoch`          BIGINT       NOT NULL,
+    `workerId`       VARCHAR(128) NOT NULL,
+    `ownerInstance`  VARCHAR(128) NOT NULL,
+    `state`          VARCHAR(32)  NOT NULL,
+    `manifest`       LONGBLOB     NOT NULL,
+    `updatedAt`      BIGINT       NOT NULL,
+    `lastEventSeq`   BIGINT       NOT NULL DEFAULT 0,
+    `workerReleased` BOOLEAN      NOT NULL DEFAULT FALSE,
 
-    PRIMARY KEY (`matchId`, `epoch`)
+    PRIMARY KEY (`matchId`, `epoch`),
+    INDEX `idx_remote_bingo_outstanding` (`ownerInstance`, `workerReleased`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci;

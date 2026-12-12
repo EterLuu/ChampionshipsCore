@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.platform.bukkit.bingo;
 
+import org.bukkit.advancement.Advancement;
+
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -35,6 +37,15 @@ public class BingoObjectiveProgressTracker implements BingoObjectiveProgress {
         return distinct.getOrDefault(bucket, Map.of()).getOrDefault(playerId, Set.of()).size();
     }
 
+    /** Recipe unlocks and repeat awards of the same key are not additional advancements. */
+    public void recordAdvancement(UUID playerId, Advancement advancement) {
+        var key = advancement.key();
+        if (key.value().startsWith("recipes/")) return;
+        if (distinct.computeIfAbsent("advancement_count", ignored -> new ConcurrentHashMap<>())
+                .computeIfAbsent(playerId, ignored -> ConcurrentHashMap.newKeySet())
+                .add(key.asString())) increment(playerId, "advancement_count");
+    }
+
     @Override
     public void increment(UUID playerId, String bucket) {
         counts.computeIfAbsent(bucket, ignored -> new ConcurrentHashMap<>())
@@ -61,6 +72,15 @@ public class BingoObjectiveProgressTracker implements BingoObjectiveProgress {
         return elapsedMillis
                 .computeIfAbsent(bucket, ignored -> new ConcurrentHashMap<>())
                 .merge(playerId, Math.max(0L, now - previous) / 1_000_000L, Long::sum);
+    }
+
+    /** Preserve earned time, but never count a disconnected or otherwise unobserved interval. */
+    public void pauseElapsed(UUID playerId) {
+        observedAt.values().forEach(bucket -> bucket.remove(playerId));
+    }
+
+    public void pauseElapsed() {
+        observedAt.clear();
     }
 
     public void resetAll() {

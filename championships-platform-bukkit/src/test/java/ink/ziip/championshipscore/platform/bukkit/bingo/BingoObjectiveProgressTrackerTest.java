@@ -9,6 +9,28 @@ import java.util.concurrent.atomic.AtomicLong;
 
 class BingoObjectiveProgressTrackerTest {
     @Test
+    void disconnectAndLayoutReplacementKeepEarnedTimeButExcludeUnobservedGaps() {
+        var clock = new AtomicLong();
+        var tracker = new BingoObjectiveProgressTracker(clock::get);
+        var alice = UUID.randomUUID();
+        var bob = UUID.randomUUID();
+        tracker.observeElapsed(alice, "pumpkin", true);
+        tracker.observeElapsed(bob, "pumpkin", true);
+        clock.addAndGet(2_000_000_000L);
+        assertEquals(2_000L, tracker.observeElapsed(alice, "pumpkin", true));
+        tracker.pauseElapsed(alice);
+        clock.addAndGet(300_000_000_000L);
+        assertEquals(2_000L, tracker.observeElapsed(alice, "pumpkin", true));
+        assertEquals(302_000L, tracker.observeElapsed(bob, "pumpkin", true));
+        tracker.pauseElapsed();
+        clock.addAndGet(300_000_000_000L);
+        assertEquals(302_000L, tracker.observeElapsed(bob, "pumpkin", true));
+        assertEquals(2_000L, tracker.observeElapsed(alice, "pumpkin", true));
+        clock.addAndGet(1_000_000_000L);
+        assertEquals(3_000L, tracker.observeElapsed(alice, "pumpkin", true));
+    }
+
+    @Test
     void keepsDistinctValuesAndCountersIsolatedByPlayerAndBucket() {
         BingoObjectiveProgressTracker tracker = new BingoObjectiveProgressTracker();
         UUID alice = UUID.randomUUID();

@@ -3,14 +3,13 @@ package ink.ziip.championshipscore.worker;
 import ink.ziip.championshipscore.protocol.MatchEvent;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
 
-/** Owns one test match's release, including retries and its durable acknowledgement identity. */
-final class WorkerTestRelease implements AutoCloseable {
+/** Owns one match's release, including retries and its durable acknowledgement identity. */
+final class WorkerRelease implements AutoCloseable {
     interface Effects {
         boolean terminal();
 
@@ -24,9 +23,7 @@ final class WorkerTestRelease implements AutoCloseable {
 
         CompletionStage<MatchEvent> reserveEvent(boolean reuse);
 
-        Map<String, UUID> worldIds();
-
-        void stage(WorkerTestReleaseJournal.Pending pending);
+        CompletionStage<Void> stage(MatchEvent event);
 
         void resetWorlds();
 
@@ -40,9 +37,8 @@ final class WorkerTestRelease implements AutoCloseable {
     private CompletableFuture<Void> attempt;
     private boolean closed;
     private CompletionStage<MatchEvent> releaseEvent;
-    private WorkerTestReleaseJournal.Pending pendingReset;
 
-    WorkerTestRelease(Effects effects, boolean reuseWorlds) {
+    WorkerRelease(Effects effects, boolean reuseWorlds) {
         this.effects = effects;
         this.reuseWorlds = reuseWorlds;
     }
@@ -52,7 +48,7 @@ final class WorkerTestRelease implements AutoCloseable {
         synchronized (this) {
             if (closed)
                 return CompletableFuture.failedFuture(
-                        new IllegalStateException("test release closed"));
+                        new IllegalStateException("Bingo release closed"));
             if (attempt != null && !attempt.isCompletedExceptionally()) return attempt;
             result = new CompletableFuture<>();
             attempt = result;
@@ -78,7 +74,7 @@ final class WorkerTestRelease implements AutoCloseable {
     }
 
     private CompletionStage<Void> clearAndDepart(CompletableFuture<Void> result) {
-        if (!effects.terminal()) throw new IllegalStateException("test match is not terminal");
+        if (!effects.terminal()) throw new IllegalStateException("Bingo match is not terminal");
         List<UUID> ids = List.copyOf(effects.participants());
         return effects.clear(ids, () -> checkActive(result))
                 .thenCompose(ignored -> global(result, () -> effects.depart(ids)));
@@ -103,19 +99,22 @@ final class WorkerTestRelease implements AutoCloseable {
 
     private CompletionStage<Void> acknowledge(CompletableFuture<Void> result, MatchEvent event) {
         if (reuseWorlds) return effects.publish(event);
-        if (pendingReset == null)
-            pendingReset = new WorkerTestReleaseJournal.Pending(event, effects.worldIds());
-        effects.stage(pendingReset);
-        checkActive(result);
-        effects.resetWorlds();
-        // A reset request is not proof of fresh worlds. Only the replacement process may publish
-        // this journaled event after observing all three changed world UUIDs.
-        return new CompletableFuture<>();
+        return effects.stage(event)
+                .thenCompose(
+                        ignored ->
+                                global(
+                                        result,
+                                        () -> {
+                                            effects.resetWorlds();
+                                            // The replacement process proves that all three worlds
+                                            // changed.
+                                            return new CompletableFuture<>();
+                                        }));
     }
 
     private synchronized void checkActive(CompletableFuture<Void> result) {
         if (closed || attempt != result || result.isDone())
-            throw new IllegalStateException("test release is no longer active");
+            throw new IllegalStateException("Bingo release is no longer active");
     }
 
     synchronized boolean released() {
@@ -130,6 +129,6 @@ final class WorkerTestRelease implements AutoCloseable {
             pending = attempt;
         }
         if (pending != null && !pending.isDone())
-            pending.completeExceptionally(new IllegalStateException("test release closed"));
+            pending.completeExceptionally(new IllegalStateException("Bingo release closed"));
     }
 }

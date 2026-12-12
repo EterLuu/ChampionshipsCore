@@ -20,6 +20,11 @@ final class DailyMatchProgress {
 
     private final Map<UUID, PlayerProgress> players = new HashMap<>();
     private final Set<Milestone> milestones = new HashSet<>();
+    private ChampionshipTeam bingoWinner;
+
+    void bingoWinner(ChampionshipTeam winner) {
+        bingoWinner = winner;
+    }
 
     boolean first(ChampionshipTeam team, DailyRecordType type) {
         return milestones.add(new Milestone(team.getId(), type));
@@ -167,7 +172,9 @@ final class DailyMatchProgress {
                                                 names.apply(id),
                                                 team.getName(),
                                                 points.getOrDefault(id, 0D),
-                                                score == best,
+                                                session.game() == GameTypeEnum.Bingo
+                                                        ? team == bingoWinner
+                                                        : score == best,
                                                 combat,
                                                 now));
                     }

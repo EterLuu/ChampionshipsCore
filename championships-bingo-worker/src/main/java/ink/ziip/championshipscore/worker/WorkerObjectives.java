@@ -1,7 +1,9 @@
 package ink.ziip.championshipscore.worker;
 
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoAdvancementBaselines;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveEvaluator;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveRule;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoItemCounts;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveProgressTracker;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
 import ink.ziip.championshipscore.protocol.BingoContentCatalog;
@@ -11,11 +13,8 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Statistic;
 import org.bukkit.advancement.Advancement;
-import org.bukkit.advancement.AdvancementProgress;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.PotionMeta;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -55,17 +54,21 @@ final class WorkerObjectives {
     private final List<Objective> objectives;
     private final List<Objective> pollingObjectives;
     private final Map<String, List<Integer>> advancementCells;
+    private final BingoAdvancementBaselines advancements;
     private final Map<UUID, Map<Integer, Integer>> statisticBaselines = new ConcurrentHashMap<>();
     private final BingoRidingTravel ridingTravel = new BingoRidingTravel();
     private final BingoObjectiveProgressTracker eventProgress;
     private final List<BingoTaskSpec> tasks;
 
     WorkerObjectives(List<BingoTaskSpec> specs) {
-        this(specs, new BingoObjectiveProgressTracker());
+        this(specs, new BingoObjectiveProgressTracker(), new BingoAdvancementBaselines());
     }
 
     private WorkerObjectives(
-            List<BingoTaskSpec> specs, BingoObjectiveProgressTracker eventProgress) {
+            List<BingoTaskSpec> specs,
+            BingoObjectiveProgressTracker eventProgress,
+            BingoAdvancementBaselines advancements) {
+        this.advancements = advancements;
         this.tasks = List.copyOf(specs);
         this.eventProgress = eventProgress;
         List<Objective> parsed = new ArrayList<>(specs.size());
@@ -100,30 +103,32 @@ final class WorkerObjectives {
 
     // Event counters belong to the match. Statistic baselines and travel belong to the layout.
     WorkerObjectives nextLayout(List<BingoTaskSpec> specs) {
-        return new WorkerObjectives(specs, eventProgress);
+        var next = new WorkerObjectives(specs, eventProgress, advancements);
+        eventProgress.pauseElapsed();
+        return next;
+    }
+
+    void pauseElapsed(UUID playerId) {
+        eventProgress.pauseElapsed(playerId);
     }
 
     void captureBaselines(Player player) {
         if (statisticBaselines.containsKey(player.getUniqueId())) return;
         Map<Integer, Integer> values = new HashMap<>();
+        var targets = new ArrayList<Advancement>();
         for (Objective objective : objectives) {
             if (objective instanceof StatisticObjective statistic) {
                 values.put(statistic.cellIndex(), statistic.read(player));
+            } else if (objective instanceof AdvancementObjective advancement) {
+                targets.add(advancement.advancement());
             }
         }
+        advancements.prepare(player, targets);
         statisticBaselines.putIfAbsent(player.getUniqueId(), Map.copyOf(values));
     }
 
-    void prepareParticipant(Player player) {
-        for (Objective objective : objectives) {
-            if (!(objective instanceof AdvancementObjective advancementObjective)) continue;
-            AdvancementProgress progress =
-                    player.getAdvancementProgress(advancementObjective.advancement());
-            for (String criterion : new ArrayList<>(progress.getAwardedCriteria())) {
-                progress.revokeCriteria(criterion);
-            }
-        }
-        captureBaselines(player);
+    void recordAdvancement(Player player, Advancement advancement) {
+        eventProgress.recordAdvancement(player.getUniqueId(), advancement);
     }
 
     List<Integer> matching(Player player, IntPredicate eligibleCell) {
@@ -131,18 +136,23 @@ final class WorkerObjectives {
         Map<Integer, Integer> baselines =
                 statisticBaselines.getOrDefault(player.getUniqueId(), Map.of());
         List<Integer> matches = new ArrayList<>();
+        BingoItemCounts items = null;
         for (Objective objective : pollingObjectives) {
             if (!eligibleCell.test(objective.cellIndex())) continue;
-            int baseline = baselines.getOrDefault(objective.cellIndex(), 0);
             boolean matched;
-            if (objective instanceof StatisticObjective statistic) {
+            if (objective instanceof ItemObjective item) {
+                if (items == null) items = new BingoItemCounts(player);
+                matched = item.matches(items);
+            } else if (objective instanceof StatisticObjective statistic) {
+                int baseline = baselines.getOrDefault(statistic.cellIndex(), 0);
                 matched =
                         ridingTravel.delta(
                                         player.getUniqueId(),
                                         statistic.statistic(),
                                         statistic.read(player) - baseline)
                                 >= statistic.target();
-            } else matched = objective.matches(player, baseline);
+            } else if (objective instanceof EventObjective event) matched = event.matches(player);
+            else continue;
             if (matched) {
                 matches.add(objective.cellIndex());
             }
@@ -199,14 +209,14 @@ final class WorkerObjectives {
                             Set.of(material(attributes, "material")),
                             integer(attributes, "count", 1),
                             null,
-                            MatchMode.TOTAL);
+                            MatchMode.SINGLE);
             case "potion" ->
                     new ItemObjective(
                             spec.cellIndex(),
                             Set.of(material(attributes, "material")),
                             integer(attributes, "count", 1),
                             required(attributes, "effect").toLowerCase(Locale.ROOT),
-                            MatchMode.TOTAL);
+                            MatchMode.SINGLE);
             case "item_set" ->
                     new ItemObjective(
                             spec.cellIndex(),
@@ -341,12 +351,9 @@ final class WorkerObjectives {
     private sealed interface Objective
             permits ItemObjective, AdvancementObjective, StatisticObjective, EventObjective {
         int cellIndex();
-
-        boolean matches(Player player, int baseline);
     }
 
     private enum MatchMode {
-        TOTAL,
         SINGLE,
         ALL
     }
@@ -354,36 +361,12 @@ final class WorkerObjectives {
     private record ItemObjective(
             int cellIndex, Set<Material> materials, int count, String potionEffect, MatchMode mode)
             implements Objective {
-        @Override
-        public boolean matches(Player player, int ignored) {
-            Map<Material, Integer> heldByMaterial =
-                    mode == MatchMode.TOTAL ? null : new HashMap<>();
-            int held = 0;
-            for (ItemStack stack : player.getInventory().getContents()) {
-                if (stack == null || !materials.contains(stack.getType())) continue;
-                if (potionEffect != null && !potionEffect.equals(basePotionEffect(stack))) continue;
-                if (mode != MatchMode.TOTAL) {
-                    int materialTotal =
-                            heldByMaterial.merge(stack.getType(), stack.getAmount(), Integer::sum);
-                    if (mode == MatchMode.SINGLE && materialTotal >= count) return true;
-                    continue;
-                }
-                held += stack.getAmount();
-                if (held >= count) return true;
-            }
+        boolean matches(BingoItemCounts items) {
+            if (potionEffect != null)
+                return items.hasPotion(materials.iterator().next(), potionEffect, count);
             return mode == MatchMode.ALL
-                    && materials.stream()
-                            .allMatch(
-                                    material -> heldByMaterial.getOrDefault(material, 0) >= count);
-        }
-
-        private static String basePotionEffect(ItemStack stack) {
-            if (!(stack.getItemMeta() instanceof PotionMeta meta)
-                    || meta.getBasePotionType() == null) return null;
-            return meta.getBasePotionType()
-                    .name()
-                    .toLowerCase(Locale.ROOT)
-                    .replaceFirst("^(strong|long)_", "");
+                    ? items.hasAll(materials, count)
+                    : items.hasAny(materials, count);
         }
     }
 
@@ -426,28 +409,17 @@ final class WorkerObjectives {
             return !SIGNAL_TRIGGERS.contains(trigger);
         }
 
-        @Override
-        public boolean matches(Player player, int ignored) {
+        boolean matches(Player player) {
             return BingoEventObjectiveEvaluator.matches(player, rule, eventProgress);
         }
     }
 
     private record AdvancementObjective(int cellIndex, String key, Advancement advancement)
-            implements Objective {
-        @Override
-        public boolean matches(Player player, int ignored) {
-            return false;
-        }
-    }
+            implements Objective {}
 
     private record StatisticObjective(
             int cellIndex, Statistic statistic, Material material, EntityType entity, int target)
             implements Objective {
-        @Override
-        public boolean matches(Player player, int baseline) {
-            return read(player) - baseline >= target;
-        }
-
         int read(Player player) {
             try {
                 if (material != null) {

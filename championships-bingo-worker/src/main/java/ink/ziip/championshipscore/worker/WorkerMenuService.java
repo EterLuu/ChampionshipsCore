@@ -25,7 +25,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /** Read-only worker UI rendered exclusively from the immutable match manifest and replay state. */
@@ -35,108 +34,22 @@ final class WorkerMenuService {
     static void openCard(
             Player player,
             MatchManifest manifest,
-            Set<Integer> completedByViewer,
-            Map<Integer, List<Integer>> completions) {
-        openCard(
-                player,
-                manifest,
-                manifest.deck().base(),
-                completedByViewer,
-                completions,
-                Set.of(),
-                Set.of(),
-                null,
-                false);
-    }
-
-    static void openCard(
-            Player player,
-            MatchManifest manifest,
-            List<BingoTaskSpec> tasks,
-            Set<Integer> completedByViewer,
-            Map<Integer, List<Integer>> completions,
-            Set<Integer> hidden,
-            Set<Integer> locked,
-            int[] displayOrder,
-            boolean neutralView) {
-        openCard(
-                player,
-                manifest,
-                tasks,
-                completedByViewer,
-                completions,
-                hidden,
-                locked,
-                displayOrder,
-                neutralView,
-                WorkerPresentationService.message(
-                        manifest.runtimeRules().presentation(), "card.title"));
-    }
-
-    static void openCard(
-            Player player,
-            MatchManifest manifest,
-            List<BingoTaskSpec> tasks,
-            Set<Integer> completedByViewer,
-            Map<Integer, List<Integer>> completions,
-            Set<Integer> hidden,
-            Set<Integer> locked,
-            int[] displayOrder,
-            boolean neutralView,
-            Component title) {
-        openCard(
-                player,
-                manifest,
-                tasks,
-                completedByViewer,
-                completions,
-                hidden,
-                locked,
-                displayOrder,
-                neutralView,
-                title,
-                Map.of(),
-                null);
-    }
-
-    static void openCard(
-            Player player,
-            MatchManifest manifest,
-            List<BingoTaskSpec> tasks,
-            Set<Integer> completedByViewer,
-            Map<Integer, List<Integer>> completions,
-            Set<Integer> hidden,
-            Set<Integer> locked,
-            int[] displayOrder,
-            boolean neutralView,
+            WorkerBoard.View view,
             Component title,
-            Map<Integer, List<WorkerTaskCompletion>> details,
             Integer viewerTeamId) {
-        var taskTheme = BingoTaskPresentation.from(manifest.runtimeRules().presentation());
-        int width = manifest.scoring().cardWidth();
         var presentation = manifest.runtimeRules().presentation();
-        var indexed =
-                tasks.stream()
-                        .collect(
-                                java.util.stream.Collectors.toMap(
-                                        BingoTaskSpec::cellIndex,
-                                        java.util.function.Function.identity()));
+        var taskTheme = BingoTaskPresentation.from(presentation);
+        int width = manifest.scoring().cardWidth();
         List<ItemStack> items = new ArrayList<>();
-        for (int displaySlot = 0; displaySlot < tasks.size(); displaySlot++) {
-            int trueIndex = displayOrder == null ? displaySlot : displayOrder[displaySlot];
-            BingoTaskSpec task = indexed.get(trueIndex);
-            if (task == null)
-                throw new IllegalArgumentException("Missing displayed Bingo task: " + trueIndex);
+        for (int slot = 0; slot < view.tasks().size(); slot++) {
+            int cell = view.cellAt(slot);
             items.add(
                     taskItem(
-                            task,
+                            view.tasks().get(cell),
                             manifest,
-                            completedByViewer.contains(trueIndex),
-                            neutralView,
-                            hidden.contains(trueIndex),
-                            locked.contains(trueIndex),
-                            completions.getOrDefault(trueIndex, List.of()),
-                            details.getOrDefault(trueIndex, List.of()),
+                            view.hidden().contains(cell),
+                            view.locked().contains(cell),
+                            view.claims(cell),
                             viewerTeamId,
                             taskTheme));
         }
@@ -280,34 +193,17 @@ final class WorkerMenuService {
     private static ItemStack taskItem(
             BingoTaskSpec task,
             MatchManifest manifest,
-            boolean own,
-            boolean neutral,
             boolean hidden,
             boolean locked,
-            List<Integer> teamIds,
             List<WorkerTaskCompletion> details,
             Integer viewerTeamId,
             BingoTaskPresentation theme) {
         var completions = new ArrayList<BingoTaskItems.Completion>();
         BingoTaskItems.Completion ownCompletion = null;
-        for (int teamId : teamIds) {
-            var detail =
-                    details.stream()
-                            .filter(value -> value.teamId() == teamId)
-                            .findFirst()
-                            .orElse(null);
-            TeamSnapshot team = manifest.teamsById().get(teamId);
-            // Only old direct callers lack completion facts; never invent a player or timestamp.
-            var value =
-                    detail == null
-                            ? new BingoTaskItems.Completion(
-                                    team == null
-                                            ? Component.empty()
-                                            : LegacyText.component(team.name(), teamColor(team)),
-                                    -1)
-                            : new BingoTaskItems.Completion(detail.playerName(), detail.seconds());
+        for (var detail : details) {
+            var value = new BingoTaskItems.Completion(detail.playerName(), detail.seconds());
             completions.add(value);
-            if (Integer.valueOf(teamId).equals(viewerTeamId)) ownCompletion = value;
+            if (Integer.valueOf(detail.teamId()).equals(viewerTeamId)) ownCompletion = value;
         }
         ItemStack nativeIcon = null;
         if ("advancement".equalsIgnoreCase(task.taskType())) {
@@ -339,9 +235,9 @@ final class WorkerMenuService {
                 theme,
                 display,
                 BingoTaskPresentation.state(
-                        own,
-                        !teamIds.isEmpty(),
-                        neutral,
+                        ownCompletion != null,
+                        !details.isEmpty(),
+                        viewerTeamId == null,
                         manifest.scoring().variant().mode().locksCells(),
                         hidden,
                         locked),
