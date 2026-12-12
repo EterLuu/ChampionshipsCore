@@ -68,12 +68,16 @@ final class WorkerResultDisplay {
         session.forEachOnlineParticipant(
                 (player, snapshot) -> {
                     if (!session.showingResults()) return;
-                    if (session.awaitingEventSettlement())
-                        session.recovery().waiting(player, snapshot);
-                    else session.showSidebar(player, snapshot);
-                    if (winnerMessage != null) player.sendMessage(winnerMessage);
-                    player.sendActionBar(bar);
-                    WorkerMatchSession.showTitle(player, endTitle, endSubtitle, 1, 20, 1);
+                    // Announce the phase before its sidebar diff on this same connection.
+                    try {
+                        if (winnerMessage != null) player.sendMessage(winnerMessage);
+                        player.sendActionBar(bar);
+                        WorkerMatchSession.showTitle(player, endTitle, endSubtitle, 1, 20, 1);
+                    } finally {
+                        if (session.awaitingEventSettlement())
+                            session.recovery().waiting(player, snapshot);
+                        else session.showSidebar(player, snapshot);
+                    }
                 });
     }
 }
