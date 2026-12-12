@@ -86,12 +86,7 @@ class GameHotReloadTest {
         assertFalse(result.isDone());
         f.remoteStop.complete(null);
         assertEquals(
-                List.of(
-                        "remote-stop",
-                        "remote-unload",
-                        "disable:Bingo",
-                        "disable:BattleBox",
-                        "enable:RiptideRush"),
+                List.of("remote-stop", "disable:Bingo", "disable:BattleBox", "enable:RiptideRush"),
                 f.calls);
         assertEquals(2, result.join().disabledManagers());
         assertEquals(1, result.join().enabledManagers());
@@ -158,10 +153,10 @@ class GameHotReloadTest {
     }
 
     @Test
-    void remoteBingoLoadsOnlyAfterTheLocalManager() {
+    void enablingBingoDoesNotRestartTheCoreTransport() {
         var f = new Fixture();
         var result = f.reload(Set.of(), Set.of(GameTypeEnum.Bingo));
-        assertEquals(List.of("enable:Bingo", "remote-load"), f.calls);
+        assertEquals(List.of("enable:Bingo"), f.calls);
         assertEquals(1, result.join().enabledManagers());
     }
 
@@ -238,7 +233,7 @@ class GameHotReloadTest {
         f.onDisable = f.flow::close;
         var result = f.reload(Set.of(GameTypeEnum.Bingo), Set.of(GameTypeEnum.AceRace));
         assertThrows(CancellationException.class, result::join);
-        assertEquals(List.of("remote-unload", "disable:Bingo"), f.calls);
+        assertEquals(List.of("disable:Bingo"), f.calls);
     }
 
     @Test
@@ -263,7 +258,7 @@ class GameHotReloadTest {
         f.failEnable = true;
         assertThrows(
                 CompletionException.class, f.reload(Set.of(), Set.of(GameTypeEnum.Bingo))::join);
-        assertFalse(f.calls.contains("remote-load"));
+        assertFalse(f.loaded.contains(GameTypeEnum.Bingo));
         f.failEnable = false;
         assertEquals(1, f.reload(Set.of(), Set.of(GameTypeEnum.Bingo)).join().enabledManagers());
     }
@@ -351,14 +346,6 @@ class GameHotReloadTest {
             calls.add("enable:" + type.name());
             if (failEnable) throw new IllegalStateException("load");
             return loaded.add(type);
-        }
-
-        public void disableRemoteBingo() {
-            calls.add("remote-unload");
-        }
-
-        public void enableRemoteBingo() {
-            if (loaded.contains(GameTypeEnum.Bingo)) calls.add("remote-load");
         }
 
         public void execute(Runnable action) {

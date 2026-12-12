@@ -14,7 +14,4 @@ public interface BingoExecutionGateway {
 
     /** Completes true only after the implementation has durably accepted the run. */
     CompletionStage<Boolean> start(BingoStartRequest request);
-
-    /** Force-ends every run owned by this execution plane. */
-    CompletionStage<Void> forceEnd(String reason);
 }

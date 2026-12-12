@@ -97,9 +97,7 @@ public class GameManager extends BaseManager {
         areaManagers = GameModule.createAll(plugin);
         bingoExecutionRouter =
                 new BingoExecutionRouter(
-                        new LocalBingoExecutionGateway(
-                                admission::startLocalBingo,
-                                ignored -> forceEndLocalAreas(GameTypeEnum.Bingo)));
+                        new LocalBingoExecutionGateway(admission::startLocalBingo));
     }
 
     @Nullable
@@ -265,7 +263,7 @@ public class GameManager extends BaseManager {
         }
 
         public CompletionStage<Void> stopRemoteMatches() {
-            return bingoExecutionRouter.forceEnd("configuration-reload");
+            return plugin.getRemoteBingoManager().abortForReload();
         }
 
         public boolean disable(GameTypeEnum type) {
@@ -278,16 +276,6 @@ public class GameManager extends BaseManager {
 
         public boolean enable(GameTypeEnum type) {
             return loadGameManager(type);
-        }
-
-        public void disableRemoteBingo() {
-            if (plugin.getRemoteBingoManager() != null) plugin.getRemoteBingoManager().unload();
-        }
-
-        public void enableRemoteBingo() {
-            if (loadedGameManagers.contains(GameTypeEnum.Bingo)
-                    && plugin.getRemoteBingoManager() != null)
-                plugin.getRemoteBingoManager().load();
         }
 
         public void execute(Runnable action) {
@@ -389,16 +377,6 @@ public class GameManager extends BaseManager {
 
     public boolean hasActiveEventAreas(@NotNull GameTypeEnum gameTypeEnum) {
         return !formalArenas(gameTypeEnum).isEmpty();
-    }
-
-    private void forceEndLocalAreas(@NotNull GameTypeEnum gameTypeEnum) {
-        BaseGameInstanceManager<?> manager = areaManagers.get(gameTypeEnum);
-        if (manager == null) return;
-        for (BaseGameInstance instance : manager.getRuntimeInstances()) {
-            if (instance.getGameStageEnum() != GameStageEnum.WAITING) {
-                instance.endGameFinally();
-            }
-        }
     }
 
     /**

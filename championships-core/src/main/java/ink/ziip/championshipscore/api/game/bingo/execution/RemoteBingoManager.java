@@ -33,7 +33,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
-/** Optional Core control plane. LOCAL mode never constructs Redis or proxy resources. */
+/** One Core transport lifetime. A LOCAL server can still drain a previous remote reservation. */
 public final class RemoteBingoManager extends BaseManager implements BingoExecutionGateway {
     private final Map<UUID, RemoteBingoMatch> matches = new ConcurrentHashMap<>();
     private final RemoteBingoRounds rounds = new RemoteBingoRounds(matches);
@@ -44,20 +44,20 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
     private RedisMatchTransport transport;
     private volatile RemoteBingoRecovery recovery;
     private PluginMessagePlayerRouter router;
-    private String configuredWorkerId;
-    private String configuredProxyChannel;
+    private RemoteBingoLobby lobby;
+    private final String configuredWorkerId;
+    private final String workerServer;
     private ScheduledTask heartbeatWatchdog;
     private volatile boolean ready;
-    private volatile boolean transportLifecycleActive;
     private volatile boolean shutdownStarted;
-    private volatile CompletableFuture<Void> shutdownFuture =
-            CompletableFuture.completedFuture(null);
 
     public RemoteBingoManager(ChampionshipsCore plugin) {
         super(plugin);
         this.scheduler = new PlatformScheduler(plugin);
         this.manifests = new BingoManifestFactory(plugin);
         this.store = new RemoteBingoStore(plugin);
+        this.configuredWorkerId = CCConfig.BINGO_WORKER_ID;
+        this.workerServer = CCConfig.BINGO_WORKER_SERVER;
     }
 
     @Override
@@ -67,26 +67,16 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
 
     @Override
     public void load() {
-        synchronized (this) {
-            if (shutdownStarted
-                    && (!shutdownFuture.isDone() || shutdownFuture.isCompletedExceptionally())) {
-                plugin.getLogger()
-                        .severe(
-                                "Remote Bingo remains disabled because the previous shutdown did"
-                                        + " not release test resources");
-                return;
-            }
-            shutdownStarted = false;
-            shutdownFuture = CompletableFuture.completedFuture(null);
-        }
-        if (!plugin.getGameManager().manager(GameModule.BINGO).remoteExecutionConfigured()) return;
-        configuredWorkerId = CCConfig.BINGO_WORKER_ID;
-        configuredProxyChannel = CCConfig.BINGO_PROXY_CHANNEL;
-        transportLifecycleActive = true;
+        boolean remote =
+                plugin.getGameManager().manager(GameModule.BINGO).remoteExecutionConfigured();
+        if (!remote && !Boolean.TRUE.equals(CCConfig.REDIS_ENABLED)) return;
+        if (shutdownStarted || recovery != null)
+            throw new IllegalStateException("Bingo transport already loaded");
         var generation = new RemoteBingoRecovery(plugin, store);
         recovery = generation;
         try {
-            router = new PluginMessagePlayerRouter(plugin, configuredProxyChannel);
+            if (remote)
+                router = new PluginMessagePlayerRouter(plugin, CCConfig.BINGO_PROXY_CHANNEL);
             plugin.getRedisManager()
                     .whenReady()
                     .thenCompose(
@@ -94,56 +84,55 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                                 if (!current(generation))
                                     return CompletableFuture.failedFuture(
                                             new java.util.concurrent.CancellationException());
-                                return generation.start(configuredWorkerId, this::consume);
+                                return generation.start(
+                                        remote ? configuredWorkerId : null, this::consume);
                             })
                     .whenComplete(
                             (ignored, failure) -> {
-                                if (!current(generation)) return;
-                                scheduler.runGlobal(
-                                        () -> {
-                                            if (!current(generation)) return;
-                                            if (failure != null) {
-                                                plugin.getLogger()
-                                                        .log(
-                                                                Level.SEVERE,
-                                                                "Remote Bingo transport did not"
-                                                                        + " become ready",
-                                                                failure);
-                                                closeResources();
-                                                return;
-                                            }
-                                            transport =
-                                                    plugin.getRedisManager()
-                                                            .matchTransport(configuredWorkerId);
-                                            generation.openLobby(configuredWorkerId);
-                                            ready = true;
-                                            plugin.getGameManager()
-                                                    .getBingoExecutionRouter()
-                                                    .activateRemote(this);
-                                            heartbeatWatchdog =
-                                                    scheduler.runGlobalTimer(
-                                                            this::checkWorkerHeartbeats,
-                                                            100L,
-                                                            100L);
-                                            plugin.getLogger()
-                                                    .info(
-                                                            "Remote Bingo control plane ready;"
-                                                                    + " worker="
-                                                                    + configuredWorkerId);
-                                        });
+                                if (current(generation))
+                                    scheduler.runGlobal(
+                                            () -> activate(generation, remote, failure));
                             });
         } catch (RuntimeException failure) {
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            "Remote Bingo initialization failed; Bingo starts remain disabled",
-                            failure);
-            closeResources();
+            initializationFailed(failure);
         }
     }
 
+    private void activate(RemoteBingoRecovery generation, boolean remote, Throwable failure) {
+        if (!current(generation)) return;
+        if (failure != null) {
+            initializationFailed(failure);
+            return;
+        }
+        if (!remote && generation.outstandingWorkers().isEmpty()) {
+            closeResources();
+            return;
+        }
+        try {
+            lobby = new RemoteBingoLobby(plugin, generation, remote ? configuredWorkerId : null);
+            heartbeatWatchdog = scheduler.runGlobalTimer(this::checkWorkerHeartbeats, 100L, 100L);
+            if (remote) {
+                transport = plugin.getRedisManager().matchTransport(configuredWorkerId);
+                plugin.getGameManager().getBingoExecutionRouter().activateRemote(this);
+                ready = true;
+                plugin.getLogger()
+                        .info("Remote Bingo control plane ready; worker=" + configuredWorkerId);
+            } else {
+                plugin.getLogger().info("Draining previous Bingo reservations in LOCAL mode");
+            }
+        } catch (RuntimeException error) {
+            initializationFailed(error);
+        }
+    }
+
+    private void initializationFailed(Throwable failure) {
+        plugin.getLogger()
+                .log(Level.SEVERE, "Remote Bingo transport did not become ready", failure);
+        closeResources();
+    }
+
     private boolean current(RemoteBingoRecovery generation) {
-        return recovery == generation && transportLifecycleActive && plugin.isEnabled();
+        return recovery == generation && !shutdownStarted && plugin.isEnabled();
     }
 
     private boolean workerAvailable(BingoStartRequest request) {
@@ -219,7 +208,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                             instance,
                             transport,
                             router,
-                            CCConfig.BINGO_WORKER_SERVER,
+                            workerServer,
                             previous,
                             this::persistAppliedEvent);
         } catch (RuntimeException failure) {
@@ -284,21 +273,18 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
         return request.teams().isEmpty() ? plugin.getTeamManager().getTeamList() : request.teams();
     }
 
-    @Override
-    public CompletionStage<Void> forceEnd(String reason) {
-        java.util.List<CompletableFuture<?>> publications = new java.util.ArrayList<>();
-        for (RemoteBingoMatch match : Set.copyOf(matches.values())) {
-            if (match.state() != MatchState.RUNNING) {
-                failMatch(match, reason, null);
-                publications.add(match.terminalFuture());
-                continue;
-            }
-            publications.add(
-                    requestNormalStop(match, reason)
-                            .handle((ignored, failure) -> null)
-                            .toCompletableFuture());
+    /** Configuration reload cancels gameplay. Already sealed results still finish their WAL. */
+    public CompletionStage<Void> abortForReload() {
+        rounds.clear();
+        var owned = Set.copyOf(matches.values());
+        for (var match : owned) {
+            if (match.instance().isPostGamePending()) match.instance().completePostGame(false);
+            failMatchOnGlobal(match, "configuration-reload", null);
         }
-        return CompletableFuture.allOf(publications.toArray(CompletableFuture[]::new));
+        return CompletableFuture.allOf(
+                owned.stream()
+                        .map(RemoteBingoMatch::terminalFuture)
+                        .toArray(CompletableFuture[]::new));
     }
 
     /**
@@ -512,7 +498,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                                     + " worker="
                                     + configuredWorkerId
                                     + " proxyTarget="
-                                    + CCConfig.BINGO_WORKER_SERVER
+                                    + workerServer
                                     + " pendingPlayers="
                                     + match.pendingArrivalPlayers()
                                     + "; check proxy routing, backend DNS and admission logs");
@@ -520,7 +506,11 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
     }
 
     private void checkWorkerHeartbeats() {
-        if (!ready) return;
+        if (recovery == null || shutdownStarted) return;
+        if (!ready && recovery.outstandingWorkers().isEmpty()) {
+            closeResources();
+            return;
+        }
         recovery.retry();
         long now = System.currentTimeMillis();
         long timeoutMillis = Math.max(1L, CCConfig.BINGO_HEARTBEAT_TIMEOUT_SECONDS) * 1000L;
@@ -707,7 +697,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                         id,
                         match.manifest().matchId(),
                         match.manifest().epoch(),
-                        CCConfig.BINGO_WORKER_SERVER,
+                        workerServer,
                         role,
                         System.currentTimeMillis() + 120_000L),
                 () ->
@@ -811,87 +801,35 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
     }
 
     public void withdrawLobby() {
-        var generation = recovery;
-        if (generation != null) generation.withdrawLobby();
-    }
-
-    @Override
-    public void unload() {
-        beginShutdown();
+        if (lobby != null) lobby.close();
+        lobby = null;
     }
 
     /**
-     * Stops the transport without dropping test ownership before Worker has released its resources.
-     * The returned future is intentionally retained for callers that need to observe a failed
-     * release; a failed shutdown keeps the match maps and consumer alive so the next Core instance
-     * can fail closed instead of reusing the Worker worlds prematurely.
+     * During server shutdown the lobby can no longer accept returning players. Persisted
+     * reservations stay owned until the next Core reconciles the Worker's release.
      */
-    public CompletionStage<Void> beginShutdown() {
-        CompletableFuture<Void> result;
-        synchronized (this) {
-            if (shutdownStarted) return shutdownFuture;
-            shutdownStarted = true;
-            result = new CompletableFuture<>();
-            shutdownFuture = result;
-        }
-        transportLifecycleActive = false;
-        rounds.clear();
+    @Override
+    public void unload() {
+        if (shutdownStarted) return;
+        shutdownStarted = true;
         ready = false;
-        if (heartbeatWatchdog != null) heartbeatWatchdog.cancel();
-        heartbeatWatchdog = null;
+        withdrawLobby();
+        rounds.clear();
         plugin.getGameManager().getBingoExecutionRouter().activateLocal();
-        for (RemoteBingoMatch match : Set.copyOf(matches.values())) {
-            if (!match.manifest().runMode().test()) failMatchOnGlobal(match, "core-shutdown", null);
-        }
-        CompletionStage<Boolean> releases;
         try {
-            releases = stopTestMatches();
-        } catch (Throwable failure) {
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            "Remote Bingo shutdown is fail-closed; test resources remain owned",
-                            failure);
-            result.completeExceptionally(failure);
-            return result;
+            for (var match : Set.copyOf(matches.values()))
+                failMatchOnGlobal(match, "core-shutdown", null);
+        } finally {
+            closeResources();
+            matches.clear();
         }
-        releases.whenComplete(
-                (released, failure) -> {
-                    if (failure != null || !Boolean.TRUE.equals(released)) {
-                        Throwable cause =
-                                failure != null
-                                        ? failure
-                                        : new IllegalStateException(
-                                                "test resources were not released");
-                        plugin.getLogger()
-                                .log(
-                                        Level.SEVERE,
-                                        "Remote Bingo shutdown is fail-closed; test"
-                                                + " resources remain owned",
-                                        cause);
-                        result.completeExceptionally(cause);
-                        return;
-                    }
-                    matches.clear();
-                    closeResources();
-                    configuredWorkerId = null;
-                    configuredProxyChannel = null;
-                    result.complete(null);
-                });
-        return result;
-    }
-
-    /** Redis must keep the event consumer while this shutdown is waiting or has failed. */
-    public boolean requiresDeferredTransportClose() {
-        return shutdownStarted
-                && (!shutdownFuture.isDone() || shutdownFuture.isCompletedExceptionally());
-    }
-
-    public CompletionStage<Void> shutdownCompletion() {
-        return shutdownFuture;
     }
 
     private void closeResources() {
+        if (heartbeatWatchdog != null) heartbeatWatchdog.cancel();
+        heartbeatWatchdog = null;
+        withdrawLobby();
         var generation = recovery;
         recovery = null;
         if (generation != null) generation.close();

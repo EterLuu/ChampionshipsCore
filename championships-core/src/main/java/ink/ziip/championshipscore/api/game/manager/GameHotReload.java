@@ -31,10 +31,6 @@ final class GameHotReload implements AutoCloseable {
 
         boolean enable(GameTypeEnum type);
 
-        void disableRemoteBingo();
-
-        void enableRemoteBingo();
-
         void execute(Runnable action);
     }
 
@@ -163,7 +159,6 @@ final class GameHotReload implements AutoCloseable {
                                                                     f.getNow(false)))
                                     .count();
             int disabled = 0, enabled = 0;
-            if (disable.contains(GameTypeEnum.Bingo)) host.disableRemoteBingo();
             for (GameTypeEnum type : disable) {
                 checkCurrent(result);
                 if (host.disable(type)) disabled++;
@@ -172,8 +167,6 @@ final class GameHotReload implements AutoCloseable {
                 checkCurrent(result);
                 if (host.enable(type)) enabled++;
             }
-            checkCurrent(result);
-            if (enable.contains(GameTypeEnum.Bingo)) host.enableRemoteBingo();
             checkCurrent(result);
             complete(
                     result,

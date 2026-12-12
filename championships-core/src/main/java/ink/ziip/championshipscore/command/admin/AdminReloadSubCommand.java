@@ -246,6 +246,7 @@ public class AdminReloadSubCommand extends BaseSubCommand {
             long redisReconciliationSeconds,
             String bingoExecutionMode,
             String bingoWorkerId,
+            String bingoWorkerServer,
             String bingoProxyChannel,
             int aceRaceCopies,
             int parkourWarriorCopies) {
@@ -277,6 +278,7 @@ public class AdminReloadSubCommand extends BaseSubCommand {
                             .REDIS_RECONCILIATION_SECONDS,
                     ink.ziip.championshipscore.configuration.config.CCConfig.BINGO_EXECUTION_MODE,
                     ink.ziip.championshipscore.configuration.config.CCConfig.BINGO_WORKER_ID,
+                    ink.ziip.championshipscore.configuration.config.CCConfig.BINGO_WORKER_SERVER,
                     ink.ziip.championshipscore.configuration.config.CCConfig.BINGO_PROXY_CHANNEL,
                     ChampionshipsCore.getInstance()
                             .getConfigurationManager()
@@ -362,6 +364,10 @@ public class AdminReloadSubCommand extends BaseSubCommand {
                             bingoWorkerId,
                             ink.ziip.championshipscore.configuration.config.CCConfig
                                     .BINGO_WORKER_ID)
+                    || !Objects.equals(
+                            bingoWorkerServer,
+                            ink.ziip.championshipscore.configuration.config.CCConfig
+                                    .BINGO_WORKER_SERVER)
                     || !Objects.equals(
                             bingoProxyChannel,
                             ink.ziip.championshipscore.configuration.config.CCConfig
