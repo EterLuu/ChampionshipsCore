@@ -31,6 +31,12 @@ public final class AceRaceProgress {
         cachedPlacements = null;
     }
 
+    /** Discard the live clock and gate progress, keeping finish places already announced. */
+    public void leave(UUID player) {
+        racers.remove(player);
+        cachedPlacements = null;
+    }
+
     public int nextPoint(UUID player) {
         Racer racer = racers.get(player);
         return racer == null ? 0 : racer.nextPoint;

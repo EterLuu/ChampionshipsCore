@@ -1,11 +1,11 @@
 package ink.ziip.championshipscore.api.game.area.prepare.step;
 
+import static ink.ziip.championshipscore.api.game.parkourwarrior.config.ParkourCourseLoader.orderedKeys;
+
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareStep;
 import ink.ziip.championshipscore.api.game.area.prepare.StepCaptureType;
-import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.parkourwarrior.config.ParkourWarriorConfig;
-import ink.ziip.championshipscore.api.game.parkourwarrior.runtime.ParkourWarriorTeamArea;
 import ink.ziip.championshipscore.api.game.setup.SetupTarget;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.GuiText;
@@ -24,7 +24,6 @@ import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -43,15 +42,6 @@ public final class CheckpointListStep extends PrepareStep {
 
     private static ParkourWarriorConfig cfg(SetupTarget target) {
         return (ParkourWarriorConfig) target.config();
-    }
-
-    private static void reload(PrepareSession session) {
-        ParkourWarriorTeamArea area =
-                session.getPlugin()
-                        .getGameManager()
-                        .manager(GameModule.PARKOUR_WARRIOR)
-                        .getArea(session.getAreaName());
-        if (area != null) area.loadCheckpoints();
     }
 
     @Override
@@ -75,11 +65,13 @@ public final class CheckpointListStep extends PrepareStep {
                     MapEditorMessages.MAP_EDITOR_STEP_CHECKPOINT_SELECT_FIRST);
         }
         ConfigurationSection root = cfg(session.getTarget()).ensureCheckpoints();
-        int order = orderedKeys(root).size() + 1;
-        String key = "checkpoint" + order;
-        while (root.isConfigurationSection(key)) key = "checkpoint" + (++order);
+        var keys = orderedKeys(root);
+        int serial = keys.size() + 1;
+        String key = "checkpoint" + serial;
+        while (root.contains(key)) key = "checkpoint" + (++serial);
+        keys.add(key);
         ConfigurationSection checkpoint = root.createSection(key);
-        checkpoint.set("order", order);
+        renumber(root, keys);
         checkpoint.set("name", key);
         checkpoint.set("type", "main");
         LocationConfig.write(checkpoint, "spawn", player.getLocation());
@@ -87,7 +79,6 @@ public final class CheckpointListStep extends PrepareStep {
         checkpoint.set("enter.pos2", selection[1]);
         checkpoint.createSection("sub-checkpoints");
         session.markDirty();
-        reload(session);
         return CoreMessages.formatAdminSuccess(
                 MapEditorMessages.MAP_EDITOR_STEP_CHECKPOINT_ADDED_CURRENT.replace(
                         "%count%", String.valueOf(root.getKeys(false).size())));
@@ -107,7 +98,7 @@ public final class CheckpointListStep extends PrepareStep {
             if (checkpoint == null) continue;
             Map<String, String> placeholders =
                     Map.of(
-                            "order", String.valueOf(checkpoint.getInt("order")),
+                            "order", String.valueOf(entries.size() + 1),
                             "name", checkpoint.getString("name", key),
                             "spawn",
                                     format(
@@ -150,7 +141,6 @@ public final class CheckpointListStep extends PrepareStep {
         checkpoint.set("enter.pos1", selection[0]);
         checkpoint.set("enter.pos2", selection[1]);
         session.markDirty();
-        reload(session);
         return CoreMessages.formatAdminSuccess(
                 MapEditorMessages.MAP_EDITOR_STEP_CHECKPOINT_UPDATED.replace(
                         "%order%", String.valueOf(index + 1)));
@@ -169,7 +159,6 @@ public final class CheckpointListStep extends PrepareStep {
         keys.add(newOrder - 1, moved);
         renumber(root, keys);
         session.markDirty();
-        reload(session);
         return CoreMessages.formatAdminSuccess(
                 MapEditorMessages.MAP_EDITOR_STEP_CHECKPOINT_ADJUSTED_TO.replace(
                         "%order%", String.valueOf(newOrder)));
@@ -184,22 +173,9 @@ public final class CheckpointListStep extends PrepareStep {
         keys.remove(index);
         renumber(root, keys);
         session.markDirty();
-        reload(session);
         return CoreMessages.formatAdminSuccess(
                 MapEditorMessages.MAP_EDITOR_STEP_CHECKPOINT_DELETED.replace(
                         "%order%", String.valueOf(index + 1)));
-    }
-
-    private static List<String> orderedKeys(ConfigurationSection root) {
-        List<String> keys = new ArrayList<>(root.getKeys(false));
-        keys.sort(
-                Comparator.comparingInt(
-                        key ->
-                                root.getConfigurationSection(key) == null
-                                        ? Integer.MAX_VALUE
-                                        : root.getConfigurationSection(key)
-                                                .getInt("order", Integer.MAX_VALUE)));
-        return keys;
     }
 
     private static void renumber(ConfigurationSection root, List<String> keys) {

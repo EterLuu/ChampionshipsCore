@@ -30,7 +30,7 @@ class ParkourWarriorPreparationTest {
     void missingProgressForRosterMembersHasZeroScore(GameStageEnum stage) throws Exception {
         var area = allocate(ParkourWarriorTeamArea.class);
         set(area, "gamePlayers", new ArrayList<>(List.of(UUID.randomUUID(), UUID.randomUUID())));
-        set(area, "playerCheckpointProgress", new HashMap<>());
+        set(area, "runners", new HashMap<>());
         set(area, "gameConfig", allocate(ParkourWarriorConfig.class));
         set(area, "gameStageEnum", stage);
         assertDoesNotThrow(area::calculatePoints);

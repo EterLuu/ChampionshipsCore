@@ -13,15 +13,19 @@ class ParkourWarriorRulesTest {
     @CsvSource({"none, 1", "easy, 1", "normal, 1.5", "hard, 2.5"})
     void dailyFinalDifficultyUsesPersonalAbsoluteMultipliers(
             PKWFinalCheckPointTypeEnum type, double multiplier) {
-        assertEquals(multiplier, ParkourWarriorTeamArea.dailyFinalPointMultiplier(type));
+        assertEquals(multiplier, ParkourRunner.dailyFinalPointMultiplier(type));
     }
 
     @ParameterizedTest(name = "finished={0} timedOut={1} -> x{2}")
     @CsvSource({"false, true, 0.5", "true, true, 1", "false, false, 1"})
     void dailyTimeoutHalvesOnlyUnfinishedPlayers(
             boolean finished, boolean timedOut, double multiplier) {
-        assertEquals(
-                multiplier, ParkourWarriorTeamArea.dailyCompletionMultiplier(finished, timedOut));
+        var runner = new ParkourRunner(null);
+        if (finished)
+            runner.finish(
+                    ink.ziip.championshipscore.api.game.parkourwarrior.model.PKWCheckpoint.builder()
+                            .build());
+        assertEquals(multiplier, runner.dailyMultiplier(timedOut));
     }
 
     @ParameterizedTest(name = "{0} completed={1} -> spectator={2}")

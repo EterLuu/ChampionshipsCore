@@ -7,7 +7,6 @@ import lombok.Builder;
 import lombok.Getter;
 
 import org.bukkit.Location;
-import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.List;
 
@@ -15,7 +14,6 @@ import java.util.List;
 @Builder
 @AllArgsConstructor
 public class PKWCheckpoint {
-    private ConfigurationSection pkwCheckpoint;
     private String name;
     private String originName;
     private PKWCheckPointTypeEnum type;
@@ -25,14 +23,12 @@ public class PKWCheckpoint {
     private PKWFinalCheckPointTypeEnum finalCheckPointType;
 
     public double getPointMultiplier(ParkourWarriorConfig parkourWarriorConfig) {
-        if (finalCheckPointType != null) {
-            if (finalCheckPointType == PKWFinalCheckPointTypeEnum.easy)
-                return parkourWarriorConfig.getFinalPointsEasy();
-            else if (finalCheckPointType == PKWFinalCheckPointTypeEnum.normal)
-                return parkourWarriorConfig.getFinalPointsNormal();
-            else if (finalCheckPointType == PKWFinalCheckPointTypeEnum.hard)
-                return parkourWarriorConfig.getFinalPointsHard();
-        }
-        return 0d;
+        return switch (finalCheckPointType) {
+            case easy -> parkourWarriorConfig.getFinalPointsEasy();
+            case normal -> parkourWarriorConfig.getFinalPointsNormal();
+            case hard -> parkourWarriorConfig.getFinalPointsHard();
+            case none -> 0d;
+            case null -> 0d;
+        };
     }
 }

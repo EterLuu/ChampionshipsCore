@@ -282,12 +282,27 @@ final class AceRacePresentation {
      * Cleans transient visuals on disconnect; the UUID policy intentionally survives reconnects.
      */
     void releaseRacerVisibility(@NotNull Player player) {
-        var bar = timers.remove(player.getUniqueId());
+        clearPresentation(player.getUniqueId(), player);
+    }
+
+    void leave(UUID id, @org.jetbrains.annotations.Nullable Player player) {
+        try {
+            clearPresentation(id, player);
+        } finally {
+            plugin.getVisibilityManager().release(id, visibilityOwner);
+        }
+    }
+
+    private void clearPresentation(UUID id, @org.jetbrains.annotations.Nullable Player player) {
+        var bar = timers.remove(id);
         if (bar != null) bar.removeAll();
-        clearRacerOutlines(player);
-        removeRacerNameDisplay(player.getUniqueId());
-        proximity.forget(player.getUniqueId());
-        restoreRacerCollisions(player);
+        removeRacerNameDisplay(id);
+        proximity.forget(id);
+        if (player == null) originalScoreboardTeams.remove(id);
+        else {
+            clearRacerOutlines(player);
+            restoreRacerCollisions(player);
+        }
     }
 
     /**
