@@ -14,7 +14,7 @@ import java.util.List;
 public final class StartTargets {
     private StartTargets() {}
 
-    private static boolean available(BaseGameInstance slot) {
+    public static boolean available(BaseGameInstance slot) {
         return !slot.isDisposed()
                 && slot.getGameStageEnum() == GameStageEnum.WAITING
                 && !slot.hasPendingPreparation();

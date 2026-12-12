@@ -39,7 +39,7 @@ final class PairedSchedule extends RoundSchedule {
         if (gameTypeEnum == GameTypeEnum.ParkourTag) {
             for (var team : draw)
                 if (!ParkourTagRotation.covers(
-                        team, plan.maps().size(), CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES))
+                        team, plan.rounds().size(), CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES))
                     return reject(
                             MessageConfig.codeText("parkour-tag-area.no-chaser", team.getName()));
         }
@@ -72,9 +72,9 @@ final class PairedSchedule extends RoundSchedule {
                         .admission()
                         .startPaired(
                                 gameTypeEnum,
-                                getArea(),
+                                roundMap().name(),
                                 rounds.get(subRound - 1),
-                                selection().arenas(),
+                                roundMap().copies(),
                                 subRound == 1,
                                 GameRunMode.EVENT);
         return CompletableFuture.completedFuture(started != null);

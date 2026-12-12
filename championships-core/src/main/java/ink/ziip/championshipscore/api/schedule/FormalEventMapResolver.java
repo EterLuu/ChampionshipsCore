@@ -4,16 +4,19 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 import ink.ziip.championshipscore.api.game.start.GameStartArguments;
 import ink.ziip.championshipscore.api.game.start.GameStartRules;
 import ink.ziip.championshipscore.api.game.start.GameStartService;
+import ink.ziip.championshipscore.api.game.start.RoundMap;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -58,9 +61,11 @@ public final class FormalEventMapResolver {
         while (true) {
             var rounds = roundMaps(game, options.next(), teams.size());
             try {
+                var targets = new HashMap<String, RoundMap>();
                 for (String name : new LinkedHashSet<>(rounds))
-                    service.validateMap(game, name, teams, arenas);
-                return new EventStartSelection(game, rounds, teams, arenas);
+                    targets.put(name, service.planMap(game, name, teams, arenas));
+                return new EventStartSelection(
+                        game, rounds.stream().map(targets::get).toList(), new EventRoster(teams));
             } catch (IllegalArgumentException unavailable) {
                 if (!options.hasNext()) throw unavailable;
             }

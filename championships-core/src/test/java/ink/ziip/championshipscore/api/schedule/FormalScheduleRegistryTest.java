@@ -7,14 +7,16 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.game.start.ArenaSelection;
+import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
+import ink.ziip.championshipscore.api.game.start.RoundMap;
 
 import org.bukkit.Server;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumSet;
+import java.util.List;
 
 class FormalScheduleRegistryTest {
     @Test
@@ -132,7 +134,7 @@ class FormalScheduleRegistryTest {
 
     private static EventStartSelection plan(GameTypeEnum game) {
         return new EventStartSelection(
-                game, java.util.List.of("chosen"), java.util.List.of(), ArenaSelection.all());
+                game, List.of(RoundMap.single("chosen")), new EventRoster(List.of()));
     }
 
     private static final class RecordingSchedule implements FormalSchedule {

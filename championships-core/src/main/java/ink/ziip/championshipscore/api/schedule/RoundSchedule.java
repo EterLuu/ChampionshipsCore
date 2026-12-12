@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.api.game.instance.GameRun;
 import ink.ziip.championshipscore.api.game.instance.RunResult;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
+import ink.ziip.championshipscore.api.game.start.RoundMap;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import lombok.Getter;
@@ -91,12 +92,12 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
         return enabled && subRound < getTotalRounds();
     }
 
-    public String getArea() {
-        return selection.maps().get(subRound - 1);
+    protected final RoundMap roundMap() {
+        return selection.rounds().get(subRound - 1);
     }
 
     public int getTotalRounds() {
-        return selection == null ? 0 : selection.maps().size();
+        return selection == null ? 0 : selection.rounds().size();
     }
 
     protected long resultDisplayTicks(boolean next) {
@@ -225,7 +226,7 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
     protected CompletionStage<Boolean> openRound() {
         return plugin.getGameManager()
                 .admission()
-                .startEventRound(gameTypeEnum, getArea(), subRound == 1);
+                .startEventRound(gameTypeEnum, roundMap(), subRound == 1);
     }
 
     private void reject(long generation, Throwable error) {
