@@ -102,7 +102,8 @@ final class WorkerMatchClock implements AutoCloseable {
                                 tasks.add(
                                         scheduler.runGlobalTimer(
                                                 () -> {
-                                                    if (running()) session.advanceRemix();
+                                                    if (running())
+                                                        session.progress().advanceRemix();
                                                 },
                                                 timing.delayTicks(),
                                                 timing.periodTicks())));

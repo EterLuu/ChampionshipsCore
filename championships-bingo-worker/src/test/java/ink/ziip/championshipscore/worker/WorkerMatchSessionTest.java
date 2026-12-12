@@ -661,21 +661,26 @@ class WorkerMatchSessionTest {
             set(session, "lifecycle", lifecycle);
             var roster = new HashMap<UUID, PlayerSnapshot>();
             set(session, "participants", roster);
-            var accept =
-                    WorkerMatchSession.class.getDeclaredMethod(
-                            "acceptCompletion",
-                            PlayerSnapshot.class,
-                            int.class,
-                            WorkerObjectives.class);
-            accept.setAccessible(true);
-            set(session, "clock", new WorkerMatchClock(session, null, null, () -> 0));
+            var player =
+                    proxy(
+                            org.bukkit.entity.Player.class,
+                            (p, m, a) ->
+                                    switch (m.getName()) {
+                                        case "getUniqueId" -> original.uuid();
+                                        case "isOnline" -> true;
+                                        case "getGameMode" -> org.bukkit.GameMode.SURVIVAL;
+                                        default -> throw new AssertionError(m.getName());
+                                    });
+            var server = proxy(org.bukkit.Server.class, (p, m, a) -> player);
+            set(session, "plugin", proxy(Plugin.class, (p, m, a) -> server));
             var observed = new WorkerObjectives(List.of());
             var board = allocate(WorkerBoard.class);
-            set(session, "board", board);
+            var progress = new WorkerProgress(session, board, null, List.of());
+            var check = new WorkerProgress.Check(player, original, observed);
             set(board, "differentialObjectives", Map.of());
             set(board, "objectives", observed);
             // Scoring and history are intentionally absent: stale observations must return first.
-            accept.invoke(session, original, 0, observed);
+            progress.acceptCompletion(check, 0);
             for (var role : ParticipantRole.values()) {
                 roster.put(
                         original.uuid(),
@@ -684,13 +689,13 @@ class WorkerMatchSessionTest {
                                 "Original",
                                 role,
                                 role == ParticipantRole.PLAYER ? 2 : null));
-                accept.invoke(session, original, 0, observed);
+                progress.acceptCompletion(check, 0);
             }
             roster.put(original.uuid(), original);
             set(board, "objectives", observed.nextLayout(List.of()));
-            accept.invoke(session, original, 0, observed);
+            progress.acceptCompletion(check, 0);
             field(MatchStateMachine.class, "state").set(lifecycle, MatchState.FINISHED);
-            accept.invoke(session, original, 0, observed);
+            progress.acceptCompletion(check, 0);
         }
 
         @Test

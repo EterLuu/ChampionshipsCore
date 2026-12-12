@@ -25,7 +25,6 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
-import org.bukkit.block.Campfire;
 import org.bukkit.entity.Ageable;
 import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.entity.Boat;
@@ -101,19 +100,13 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionType;
 import org.bukkit.projectiles.ProjectileSource;
 
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 final class WorkerListener implements Listener {
 
     private final WorkerMatchRegistry registry;
     private final PlatformScheduler scheduler;
     private final WorkerChatService chat;
-    private UUID lastPumpkinPlacer;
-    private Location lastPumpkinLocation;
-    private long lastPumpkinPlacedAt;
-    private final Map<UUID, Long> recentBrushUses = new ConcurrentHashMap<>();
 
     WorkerListener(Plugin plugin, WorkerMatchRegistry registry, WorkerChatService chat) {
         this.registry = registry;
@@ -304,14 +297,30 @@ final class WorkerListener implements Listener {
         if ((type == Material.SUSPICIOUS_SAND || type == Material.SUSPICIOUS_GRAVEL)
                 && item != null
                 && item.getType() == Material.BRUSH) {
-            recentBrushUses.put(player.getUniqueId(), System.currentTimeMillis());
+            var session = registry.activeSession();
+            if (session != null)
+                session.progress().blocks().brush(player.getUniqueId(), block.getLocation());
         } else if (type == Material.COMPOSTER && BingoEventSignals.isComposterFull(block)) {
             registry.observeEventSignal(player, "use", "COMPOSTER");
         } else if ((type == Material.CAMPFIRE || type == Material.SOUL_CAMPFIRE)
                 && item != null
                 && item.getType().isEdible()
                 && BingoEventSignals.campfireHasFreeSlot(block)) {
-            scheduler.runEntityLater(player, () -> checkCampfireFilled(block, player), 1L);
+            var session = registry.activeSession();
+            if (session == null) return;
+            var progress = session.progress();
+            var check = progress.capture(player);
+            if (check != null)
+                scheduler.runEntityLater(
+                        player,
+                        () -> {
+                            if (registry.activeSession() == session
+                                    && progress.current(check)
+                                    && org.bukkit.Bukkit.isOwnedByCurrentRegion(block.getLocation())
+                                    && BingoEventSignals.campfireFilled(block))
+                                progress.signal(check, "fill_campfire", "");
+                        },
+                        1L);
         } else if (type == Material.CAKE && player.getFoodLevel() < 20) {
             registry.observeEventSignal(player, "eat", "CAKE");
         }
@@ -329,10 +338,13 @@ final class WorkerListener implements Listener {
     public void onEventBlockDrop(BlockDropItemEvent event) {
         Player player = event.getPlayer();
         if (!registry.isRunningPlayer(player.getUniqueId())) return;
-        Long brushedAt = recentBrushUses.remove(player.getUniqueId());
-        if (brushedAt == null || System.currentTimeMillis() - brushedAt > 15_000L) return;
+        var session = registry.activeSession();
+        if (session == null) return;
         Material type = event.getBlockState().getType();
-        if (type == Material.SUSPICIOUS_SAND || type == Material.SUSPICIOUS_GRAVEL) {
+        if ((type == Material.SUSPICIOUS_SAND || type == Material.SUSPICIOUS_GRAVEL)
+                && session.progress()
+                        .blocks()
+                        .completeBrush(player.getUniqueId(), event.getBlock().getLocation())) {
             registry.observeEventSignal(player, "use_brush", "");
         }
     }
@@ -360,9 +372,11 @@ final class WorkerListener implements Listener {
         if (placed.name().endsWith("HANGING_SIGN")) {
             registry.observeEventSignal(player, "place", "HANGING_SIGN");
         } else if (placed == Material.CARVED_PUMPKIN) {
-            lastPumpkinPlacer = player.getUniqueId();
-            lastPumpkinLocation = event.getBlock().getLocation();
-            lastPumpkinPlacedAt = System.currentTimeMillis();
+            var session = registry.activeSession();
+            if (session != null)
+                session.progress()
+                        .blocks()
+                        .placePumpkin(player.getUniqueId(), event.getBlock().getLocation());
         }
     }
 
@@ -691,7 +705,9 @@ final class WorkerListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onCompass(PlayerInteractEvent event) {
-        if (event.getItem() == null || !registry.canUseBingoUi(event.getPlayer().getUniqueId()))
+        var session = registry.activeSession();
+        Player player = event.getPlayer();
+        if (event.getItem() == null || session == null || !session.owns(player.getUniqueId()))
             return;
         Action action = event.getAction();
         if (action != Action.RIGHT_CLICK_AIR
@@ -711,7 +727,7 @@ final class WorkerListener implements Listener {
                 && !registry.isRunningPlayer(event.getPlayer().getUniqueId())) return;
         Integer selectedTeam =
                 type == org.bukkit.Material.FILLED_MAP
-                        ? registry.boundCardTeam(event.getItem())
+                        ? session.cards().boundCardTeam(event.getItem())
                         : null;
         if (type == org.bukkit.Material.FILLED_MAP && selectedTeam == null) return;
         if (type == org.bukkit.Material.FILLED_MAP && !rightClick) return;
@@ -721,17 +737,21 @@ final class WorkerListener implements Listener {
                 && isOffhandWeapon(event.getPlayer().getInventory().getItemInOffHand().getType()))
             return;
         event.setCancelled(true);
-        if (type == org.bukkit.Material.FILLED_MAP) {
-            // Opening in the interaction callback can be overwritten by the client's use-item
-            // acknowledgement on Folia. Defer exactly one entity tick, preserving ownership.
-            scheduler.runEntityLater(
-                    event.getPlayer(),
-                    () -> registry.openCard(event.getPlayer(), selectedTeam),
-                    1L);
-        } else {
-            scheduler.runEntityLater(
-                    event.getPlayer(), () -> registry.openTeammates(event.getPlayer()), 1L);
-        }
+        // Wait for Folia's use-item acknowledgement without rebinding the click to another match.
+        var member = session.participant(player.getUniqueId());
+        if (member == null) return;
+        var phase = session.state();
+        scheduler.runEntityLater(
+                player,
+                () -> {
+                    if (registry.activeSession() != session
+                            || session.state() != phase
+                            || !session.connected(player, member)
+                            || !session.owns(member.uuid())) return;
+                    if (selectedTeam == null) session.openTeammates(player);
+                    else session.cards().open(player, member, selectedTeam, session.board());
+                },
+                1L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -757,25 +777,29 @@ final class WorkerListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onDrop(PlayerDropItemEvent event) {
         org.bukkit.inventory.ItemStack item = event.getItemDrop().getItemStack();
-        if (!registry.canUseBingoUi(event.getPlayer().getUniqueId())) return;
-        if (item.getType() == org.bukkit.Material.COMPASS || registry.boundCardTeam(item) != null) {
+        var session = registry.activeSession();
+        if (session == null || !session.owns(event.getPlayer().getUniqueId())) return;
+        if (item.getType() == org.bukkit.Material.COMPASS
+                || session.cards().boundCardTeam(item) != null) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBoundCardPickup(EntityPickupItemEvent event) {
-        Integer teamId = registry.boundCardTeam(event.getItem().getItemStack());
+        var session = registry.activeSession();
+        if (session == null) return;
+        Integer teamId = session.cards().boundCardTeam(event.getItem().getItemStack());
         if (teamId == null) return;
         if (!(event.getEntity() instanceof Player player)) {
             event.setCancelled(true);
             return;
         }
-        boolean allowed =
-                teamId == Integer.MIN_VALUE
-                        ? registry.canPickupSpectatorCard(player.getUniqueId())
-                        : registry.canPickupCard(player.getUniqueId(), teamId);
-        if (!allowed) event.setCancelled(true);
+        var member = session.participant(player.getUniqueId());
+        if (member == null
+                || !session.owns(member.uuid())
+                || !session.connected(player, member)
+                || !WorkerCards.canPickUp(member, teamId)) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -830,23 +854,15 @@ final class WorkerListener implements Listener {
     }
 
     private Player recentPumpkinPlacer(Location spawnLocation) {
-        if (lastPumpkinPlacer == null
-                || lastPumpkinLocation == null
-                || System.currentTimeMillis() - lastPumpkinPlacedAt > 5_000L
-                || !lastPumpkinLocation.getWorld().equals(spawnLocation.getWorld())
-                || lastPumpkinLocation.distanceSquared(spawnLocation) > 64.0) return null;
-        Player player = Bukkit.getPlayer(lastPumpkinPlacer);
-        return player != null && registry.isRunningPlayer(player.getUniqueId()) ? player : null;
-    }
-
-    private void checkCampfireFilled(Block block, Player player) {
-        if (!registry.isRunningPlayer(player.getUniqueId())
-                || !(block.getState() instanceof Campfire campfire)) return;
-        for (int slot = 0; slot < campfire.getSize(); slot++) {
-            ItemStack item = campfire.getItem(slot);
-            if (item == null || item.getType().isAir()) return;
-        }
-        registry.observeEventSignal(player, "fill_campfire", "");
+        var session = registry.activeSession();
+        if (session == null) return null;
+        var id = session.progress().blocks().recentPlacer(spawnLocation);
+        var player = id == null ? null : Bukkit.getPlayer(id);
+        return player != null
+                        && Bukkit.isOwnedByCurrentRegion(player)
+                        && registry.isRunningPlayer(id)
+                ? player
+                : null;
     }
 
     private static UUID attackerId(Entity damager) {

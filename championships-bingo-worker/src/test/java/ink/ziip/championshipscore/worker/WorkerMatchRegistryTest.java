@@ -137,6 +137,53 @@ class WorkerMatchRegistryTest {
         }
 
         @Test
+        void onlyAnActiveCompetitorOnTheOriginalConnectionCanAddEventProgress() throws Exception {
+            var f = new ProgressFixture();
+            var layout = f.active.board().objectivesFor(f.id);
+            var counters =
+                    (ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveProgressTracker)
+                            read(layout, "eventProgress");
+            f.mode = GameMode.SPECTATOR;
+            f.registry.recordEventCount(f.player, "kill_family:UNDEAD");
+            f.registry.recordEventDistinct(f.player, "craft_unique", "STONE");
+            assertEquals(0, counters.count(f.id, "kill_family:UNDEAD"));
+            assertEquals(0, counters.distinctCount(f.id, "craft_unique"));
+            f.mode = GameMode.SURVIVAL;
+            f.online = proxy(Player.class, (p, m, a) -> null);
+            f.registry.recordEventCount(f.player, "kill_family:UNDEAD");
+            assertEquals(0, counters.count(f.id, "kill_family:UNDEAD"));
+            f.online = f.player;
+            f.registry.recordEventCount(f.player, "kill_family:UNDEAD");
+            f.registry.recordEventDistinct(f.player, "craft_unique", "STONE");
+            assertEquals(1, counters.count(f.id, "kill_family:UNDEAD"));
+            assertEquals(1, counters.distinctCount(f.id, "craft_unique"));
+        }
+
+        @Test
+        void replacingAPlayerWithTheSameRoleInvalidatesAnAlreadyQueuedCheck() throws Exception {
+            var f = new ProgressFixture();
+            f.registry.requestObserve(f.player);
+            set(
+                    f.active,
+                    "participants",
+                    Map.of(f.id, new PlayerSnapshot(f.id, "Tester", ParticipantRole.PLAYER, 1)));
+            f.tasks.getFirst().run();
+            assertEquals(0, f.observations);
+        }
+
+        @Test
+        void cardsStayBoundToTheOwnersRoleAndTeam() {
+            var id = UUID.randomUUID();
+            var member = new PlayerSnapshot(id, "Tester", ParticipantRole.PLAYER, 1);
+            var viewer = new PlayerSnapshot(id, "Tester", ParticipantRole.SPECTATOR, null);
+            assertTrue(WorkerCards.canPickUp(member, 1));
+            assertFalse(WorkerCards.canPickUp(member, 2));
+            assertFalse(WorkerCards.canPickUp(member, WorkerCards.SPECTATOR_CARD_TEAM));
+            assertTrue(WorkerCards.canPickUp(viewer, WorkerCards.SPECTATOR_CARD_TEAM));
+            assertFalse(WorkerCards.canPickUp(viewer, 1));
+        }
+
+        @Test
         void roleAndTerminalStateChangesPreventDeferredObservation() throws Exception {
             for (boolean terminal : List.of(false, true)) {
                 var f = new ProgressFixture();
@@ -217,6 +264,9 @@ class WorkerMatchRegistryTest {
         final Player player;
         final WorkerMatchSession active;
         int observations;
+        GameMode mode = GameMode.SURVIVAL;
+        Plugin plugin;
+        Player online;
 
         ProgressFixture() throws Exception {
             EntityScheduler scheduler =
@@ -238,12 +288,13 @@ class WorkerMatchRegistryTest {
                                         case "isOnline" -> true;
                                         case "getGameMode" -> {
                                             observations++;
-                                            yield GameMode.SURVIVAL;
+                                            yield mode;
                                         }
                                         default -> throw new AssertionError(m.getName());
                                     });
-            Server server = proxy(Server.class, (p, m, a) -> player);
-            Plugin plugin =
+            online = player;
+            Server server = proxy(Server.class, (p, m, a) -> online);
+            plugin =
                     proxy(
                             Plugin.class,
                             (p, m, a) ->
@@ -272,9 +323,10 @@ class WorkerMatchRegistryTest {
                     session,
                     "participants",
                     Map.of(id, new PlayerSnapshot(id, "Tester", ParticipantRole.PLAYER, 1)));
-            set(session, "permanentEffects", List.of());
+            set(session, "plugin", plugin);
             var board = allocate(WorkerBoard.class);
             set(session, "board", board);
+            set(session, "progress", new WorkerProgress(session, board, null, List.of()));
             set(board, "differentialObjectives", Map.of());
             set(board, "objectives", new WorkerObjectives(List.of()));
             return session;

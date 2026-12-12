@@ -74,7 +74,14 @@ public final class BingoEventSignals {
     }
 
     public static boolean campfireHasFreeSlot(Block block) {
-        if (!(block.getState() instanceof Campfire campfire)) return false;
+        return block.getState() instanceof Campfire campfire && hasFreeSlot(campfire);
+    }
+
+    public static boolean campfireFilled(Block block) {
+        return block.getState() instanceof Campfire campfire && !hasFreeSlot(campfire);
+    }
+
+    private static boolean hasFreeSlot(Campfire campfire) {
         for (int slot = 0; slot < campfire.getSize(); slot++) {
             ItemStack item = campfire.getItem(slot);
             if (item == null || item.getType().isAir()) return true;

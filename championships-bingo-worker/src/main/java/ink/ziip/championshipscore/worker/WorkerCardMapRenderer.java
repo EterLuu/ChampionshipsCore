@@ -58,7 +58,7 @@ final class WorkerCardMapRenderer extends MapRenderer {
 
     @Override
     public void render(@NotNull MapView view, @NotNull MapCanvas canvas, @NotNull Player player) {
-        var card = session.cardView(viewerTeam, viewerPlayer);
+        var card = session.board().view(viewerTeam, viewerPlayer);
         var completions = card.claims();
         Integer winner = session.winnerTeamId();
         int[] displayOrder = winner == null ? card.order() : null;
