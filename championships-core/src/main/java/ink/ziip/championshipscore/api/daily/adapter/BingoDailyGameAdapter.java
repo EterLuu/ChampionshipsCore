@@ -5,7 +5,6 @@ import ink.ziip.championshipscore.api.daily.DailyGameAdapter;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -32,19 +31,22 @@ public final class BingoDailyGameAdapter implements DailyGameAdapter {
     }
 
     @Override
-    public @NotNull CompletionStage<StartResult> start(@NotNull List<ChampionshipTeam> teams) {
+    public @NotNull CompletionStage<StartResult> start(@NotNull Attempt request) {
+        if (!request.active()) return CompletableFuture.completedFuture(null);
+        var teams = request.teams();
         return plugin.getDailyManager()
                 .beginBingoVote(teams)
                 .thenCompose(
                         variant ->
                                 variant == null
                                         ? CompletableFuture.completedFuture(null)
-                                        : start(teams, variant));
+                                        : start(request, variant));
     }
 
     private @NotNull CompletionStage<StartResult> start(
-            @NotNull List<ChampionshipTeam> teams,
+            @NotNull Attempt request,
             @NotNull ink.ziip.championshipscore.protocol.BingoVariantRules variant) {
+        var teams = request.teams();
         List<String> maps =
                 plugin.getGameManager().getBingoManager().getAreaNameList().stream()
                         .sorted()
@@ -56,14 +58,14 @@ public final class BingoDailyGameAdapter implements DailyGameAdapter {
                             started -> {
                                 if (started != null)
                                     return CompletableFuture.completedFuture(started);
-                                if (!plugin.getDailyManager().isPendingBingoStart(teams))
+                                if (!request.active())
                                     return CompletableFuture.completedFuture(null);
                                 return plugin.getGameManager()
                                         .joinBingoForTeams(
                                                 map, false, GameRunMode.DAILY, teams, variant)
                                         .thenApply(
                                                 accepted -> {
-                                                    if (!accepted) return null;
+                                                    if (!accepted || !request.active()) return null;
                                                     BaseGameInstance instance =
                                                             plugin.getGameManager()
                                                                     .getActiveTeamInstance(

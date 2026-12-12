@@ -61,7 +61,7 @@ final class DailyPartyMenu {
             return;
         }
         if (slot == holder.layout.control("back")) {
-            daily.openMenu(player);
+            daily.display().openMenu(player);
             clickSound(player, 1F);
             return;
         }

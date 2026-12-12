@@ -34,7 +34,7 @@ final class DailyListener extends BaseListener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onMenu(InventoryClickEvent event) {
         Object holder = event.getView().getTopInventory().getHolder();
-        if (!DailyManager.isDailyMenuHolder(holder)) {
+        if (!DailyLobbyDisplay.isDailyMenuHolder(holder)) {
             if (DailyLobbyItem.is(event.getCurrentItem()) || DailyLobbyItem.is(event.getCursor()))
                 event.setCancelled(true);
             return;
@@ -47,32 +47,32 @@ final class DailyListener extends BaseListener {
             return;
         }
         if (holder instanceof DailyLobbyMenu.LobbyHolder lobby) {
-            daily.lobbyMenu().click(player, slot, lobby);
+            daily.display().lobbyMenu().click(player, slot, lobby);
             return;
         }
         if (holder instanceof DailyGameMenu.MenuHolder match) {
             if (event.isRightClick()
-                    && daily.matchMenu().isBingoSlot(match, slot)
+                    && daily.display().matchMenu().isBingoSlot(match, slot)
                     && daily.reopenBingoVote(player)) {
                 return;
             }
-            daily.matchMenu().click(player, slot, match);
+            daily.display().matchMenu().click(player, slot, match);
             return;
         }
         if (holder instanceof DailyStatsMenu.StatsHolder stats) {
-            daily.statsMenu().click(player, slot, stats);
+            daily.display().statsMenu().click(player, slot, stats);
             return;
         }
         if (holder instanceof DailyStatsMenu.DetailHolder detail) {
-            daily.statsMenu().click(player, slot, detail);
+            daily.display().statsMenu().click(player, slot, detail);
             return;
         }
         if (holder instanceof DailyPartyMenu.PartyHolder party) {
-            daily.partyMenu().click(player, slot, party);
+            daily.display().partyMenu().click(player, slot, party);
             return;
         }
         if (holder instanceof DailyLeaderboardMenu.LeaderboardHolder leaderboard) {
-            daily.leaderboardMenu().click(player, slot, leaderboard);
+            daily.display().leaderboardMenu().click(player, slot, leaderboard);
             return;
         }
     }
@@ -80,7 +80,7 @@ final class DailyListener extends BaseListener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onMenuDrag(InventoryDragEvent event) {
         Object holder = event.getView().getTopInventory().getHolder();
-        if (DailyManager.isDailyMenuHolder(holder)
+        if (DailyLobbyDisplay.isDailyMenuHolder(holder)
                 || DailyLobbyItem.is(event.getOldCursor())
                 || event.getNewItems().values().stream().anyMatch(DailyLobbyItem::is))
             event.setCancelled(true);
@@ -93,7 +93,7 @@ final class DailyListener extends BaseListener {
         if (event.getHand() == EquipmentSlot.HAND
                 && (event.getAction() == Action.RIGHT_CLICK_AIR
                         || event.getAction() == Action.RIGHT_CLICK_BLOCK))
-            daily.openMenu(event.getPlayer());
+            daily.display().openMenu(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

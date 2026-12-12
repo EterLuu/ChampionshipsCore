@@ -19,11 +19,21 @@ class LaserShowdownDailyGameAdapterTest {
     void configurationCannotAllowSoloMatchesOrRepeatTeamColors() throws Exception {
         var adapter = new MultiTeamDailyGameAdapter(null, GameTypeEnum.LaserShowdown);
         assertEquals(GameTypeEnum.LaserShowdown, adapter.game());
-        assertNull(adapter.start(List.of()).toCompletableFuture().get());
+        assertNull(
+                adapter.start(
+                                new ink.ziip.championshipscore.api.daily.DailyGameAdapter.Attempt(
+                                        List.of()))
+                        .toCompletableFuture()
+                        .get());
         var one =
                 ink.ziip.championshipscore.support.TestObjects.allocate(
                         ink.ziip.championshipscore.api.team.ChampionshipTeam.class);
-        assertNull(adapter.start(List.of(one)).toCompletableFuture().get());
+        assertNull(
+                adapter.start(
+                                new ink.ziip.championshipscore.api.daily.DailyGameAdapter.Attempt(
+                                        List.of(one)))
+                        .toCompletableFuture()
+                        .get());
     }
 
     @Test

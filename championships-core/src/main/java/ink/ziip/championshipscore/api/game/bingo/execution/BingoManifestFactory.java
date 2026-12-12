@@ -1,7 +1,7 @@
 package ink.ziip.championshipscore.api.game.bingo.execution;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.daily.DailyManager;
+import ink.ziip.championshipscore.api.daily.DailyTeams;
 import ink.ziip.championshipscore.api.game.bingo.config.BingoCardMenuConfig;
 import ink.ziip.championshipscore.api.game.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.api.game.bingo.game.BingoRound;
@@ -118,7 +118,7 @@ public final class BingoManifestFactory {
                     runMode == GameRunMode.EVENT ? plugin.getRankManager().getTeamPoints(team) : 0D;
             String displayName =
                     runMode == GameRunMode.DAILY
-                            ? DailyManager.teamNameForColor(team.getColorName())
+                            ? DailyTeams.teamNameForColor(team.getColorName())
                             : team.getName();
             teamSnapshots.add(
                     new TeamSnapshot(
