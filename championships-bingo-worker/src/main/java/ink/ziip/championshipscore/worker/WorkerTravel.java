@@ -67,7 +67,7 @@ final class WorkerTravel {
                 && session.connected(player, expected)
                 && !player.isDead()
                 && player.getGameMode() != GameMode.SPECTATOR
-                && session.isBingoWorldName(player.getWorld().getName());
+                && session.worlds().isBingoWorldName(player.getWorld().getName());
     }
 
     private List<PlayerSnapshot> teammates(PlayerSnapshot source) {

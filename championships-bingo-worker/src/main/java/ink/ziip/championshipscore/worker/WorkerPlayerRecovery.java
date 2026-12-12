@@ -72,7 +72,7 @@ final class WorkerPlayerRecovery implements AutoCloseable {
         UUID id = player.getUniqueId();
         var location = player.getLocation().clone();
         var world = location.getWorld();
-        if (world == null || !session.isBingoWorldName(world.getName())) return;
+        if (world == null || !session.worlds().isBingoWorldName(world.getName())) return;
         synchronized (session) {
             var state = session.state();
             if ((state == MatchState.COUNTDOWN || state == MatchState.RUNNING) && session.owns(id))
@@ -87,7 +87,7 @@ final class WorkerPlayerRecovery implements AutoCloseable {
                 session.isPlaying(player.getUniqueId())
                         && player.getGameMode() != GameMode.SPECTATOR
                         && !session.showingResults(),
-                world -> session.isBingoWorldName(world.getName()),
+                world -> session.worlds().isBingoWorldName(world.getName()),
                 () -> respawnLocation(player.getUniqueId()));
     }
 
@@ -132,7 +132,7 @@ final class WorkerPlayerRecovery implements AutoCloseable {
                                 ? null
                                 : BingoRespawnLocations.recoveryDestination(
                                         player,
-                                        world -> session.isBingoWorldName(world.getName()),
+                                        world -> session.worlds().isBingoWorldName(world.getName()),
                                         () -> respawnLocation(id));
         Runnable restore = () -> restore(player, expected);
         if (death) session.travel().forget(id);

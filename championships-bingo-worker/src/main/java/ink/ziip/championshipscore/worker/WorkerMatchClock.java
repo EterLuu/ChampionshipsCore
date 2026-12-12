@@ -111,7 +111,7 @@ final class WorkerMatchClock implements AutoCloseable {
 
     void enablePvp() {
         if (!running() || pvpEnabled) return;
-        session.setPvp(true);
+        session.worlds().setPvp(true);
         pvpEnabled = true;
         session.forEachOnlineParticipant(
                 (player, role) -> {

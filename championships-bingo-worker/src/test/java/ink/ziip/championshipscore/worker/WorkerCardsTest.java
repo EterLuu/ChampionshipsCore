@@ -59,6 +59,20 @@ class WorkerCardsTest {
     }
 
     @Test
+    void latePreparationCannotReattachRenderersAndClosePreservesOtherOwners() {
+        var f = new Fixture(3, BingoRemix.NONE);
+        f.cards.createViews(null);
+        var other = renderer();
+        f.views.getFirst().renderers.add(other);
+        f.cards.closeViews();
+        f.cards.closeViews();
+        f.cards.createViews(null);
+        assertEquals(3, f.views.size());
+        assertEquals(List.of(other), f.views.getFirst().renderers);
+        assertTrue(f.views.getLast().renderers.isEmpty());
+    }
+
+    @Test
     void titlesUseTheFrozenTeamAndTemplate() {
         var f = new Fixture(3, BingoRemix.NONE);
         assertEquals(

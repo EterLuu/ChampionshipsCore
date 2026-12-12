@@ -42,6 +42,25 @@ final class WorkerArrivals {
         this.teams = teams;
     }
 
+    void admitRetained(WorkerReturnRouter router) {
+        for (PlayerSnapshot snapshot : session.roster()) {
+            Player player = session.onlinePlayer(snapshot.uuid());
+            if (player == null || !session.current(snapshot)) continue;
+            router.cancel(snapshot.uuid());
+            admit(player, snapshot)
+                    .whenComplete(
+                            (accepted, failure) -> {
+                                if (failure != null)
+                                    plugin.getLogger()
+                                            .log(
+                                                    java.util.logging.Level.WARNING,
+                                                    "Unable to admit retained Bingo participant "
+                                                            + snapshot.uuid(),
+                                                    failure);
+                            });
+        }
+    }
+
     boolean ready(List<PlayerSnapshot> roster) {
         synchronized (session) {
             return roster.stream()
@@ -71,6 +90,10 @@ final class WorkerArrivals {
 
     private CompletionStage<Boolean> enter(Player player, PlayerSnapshot snapshot) {
         if (!session.connected(player, snapshot)) return CompletableFuture.completedFuture(false);
+        synchronized (session) {
+            if (!session.current(snapshot)) return CompletableFuture.completedFuture(false);
+            teams.connected(player, snapshot);
+        }
         if (session.showingResults()) {
             session.recovery().waiting(player, snapshot);
             return CompletableFuture.completedFuture(session.showingResults());
@@ -83,11 +106,6 @@ final class WorkerArrivals {
                             || session.recovery().returning(snapshot.uuid());
         }
         trace(snapshot, "join-admission state=" + session.state() + " returning=" + returning);
-        String username = player.getName();
-        scheduler.runGlobal(
-                () -> {
-                    if (current(player, snapshot)) teams.assign(snapshot, username);
-                });
         boolean spectator = snapshot.role() == ParticipantRole.SPECTATOR;
         if (returning || (session.roundPrepared() && !spectator))
             return afterPlacement(player, snapshot, session.recovery().restore(player, snapshot));
@@ -132,13 +150,14 @@ final class WorkerArrivals {
             if (!current(player, snapshot)) return CompletableFuture.completedFuture(false);
             if (!arrived.add(snapshot.uuid())) return CompletableFuture.completedFuture(true);
             published =
-                    session.emit(
-                            MatchEventType.PLAYER_ARRIVED,
-                            Map.of(
-                                    "playerId",
-                                    snapshot.uuid().toString(),
-                                    "role",
-                                    snapshot.role().name()));
+                    session.events()
+                            .emit(
+                                    MatchEventType.PLAYER_ARRIVED,
+                                    Map.of(
+                                            "playerId",
+                                            snapshot.uuid().toString(),
+                                            "role",
+                                            snapshot.role().name()));
         }
         scheduler.runGlobal(session::reconcileVisibility);
         trace(snapshot, "player-arrived-publish");

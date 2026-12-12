@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.worker;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPortalRouter;
 import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
-import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamService;
 import ink.ziip.championshipscore.redis.RedisMatchConsumer;
 import ink.ziip.championshipscore.redis.RedisMatchTransport;
 
@@ -79,14 +78,7 @@ public final class BingoWorkerPlugin extends JavaPlugin {
             outbox.initialize();
             router = new PluginMessagePlayerRouter(this, workerConfig.proxyChannel());
             returnRouter = new WorkerReturnRouter(this, router, workerConfig.returnServer());
-            registry =
-                    new WorkerMatchRegistry(
-                            this,
-                            workerConfig,
-                            outbox,
-                            returnRouter,
-                            worlds,
-                            NativeTeamService.mainScoreboard());
+            registry = new WorkerMatchRegistry(this, workerConfig, outbox, returnRouter, worlds);
             visibility = new WorkerVisibilityManager(this, registry);
             chat = new WorkerChatService(this, workerConfig, registry);
             if (getCommand("cc") != null)
@@ -237,12 +229,16 @@ public final class BingoWorkerPlugin extends JavaPlugin {
         if (packetPlugin != null && packetPlugin.isEnabled()) {
             PlatformScheduler cleanup = new PlatformScheduler(packetPlugin);
             if (visibility != null) visibility.close(cleanup);
+            var active = registry == null ? null : registry.activeSession();
+            if (active != null) active.clearTeams(cleanup);
             for (Player player : getServer().getOnlinePlayers()) {
                 boolean spectator = registry != null && registry.isSpectator(player.getUniqueId());
                 if (spectator || player.getGameMode() == org.bukkit.GameMode.SPECTATOR)
                     cleanup.runEntity(
                             player,
                             () -> {
+                                if (getServer().getPlayer(player.getUniqueId()) != player
+                                        || isEnabled()) return;
                                 ink.ziip.championshipscore.platform.bukkit.player
                                         .SpectatorStateService.clear(player);
                                 player.setGameMode(org.bukkit.GameMode.ADVENTURE);

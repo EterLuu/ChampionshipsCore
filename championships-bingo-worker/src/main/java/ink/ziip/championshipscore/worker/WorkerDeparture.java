@@ -225,8 +225,8 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
     }
 
     public MatchEvent reserveEvent(boolean reuse) {
-        return session.reserveEvent(
-                MatchEventType.RELEASED, Map.of("worlds", reuse ? "reused" : "reset"));
+        return session.events()
+                .reserve(MatchEventType.RELEASED, Map.of("worlds", reuse ? "reused" : "reset"));
     }
 
     public Map<String, UUID> worldIds() {

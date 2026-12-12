@@ -141,7 +141,7 @@ final class WorkerProgress {
                             session.clock().elapsedTicks());
             if (accepted.isEmpty()) return;
             completion = accepted.orElseThrow();
-            session.publishCompletion(completion);
+            session.events().completion(completion);
         }
         var decision = completion.decision();
         var player = check.member();
