@@ -199,8 +199,8 @@ public final class DailyManager extends BaseManager {
         }
         if (game == GameTypeEnum.Bingo && reopenBingoVote(requester)) return true;
         DailyRules targetRules = rules(game);
-        DailyQueue target = queues.computeIfAbsent(game, DailyQueue::new);
-        if (targetRules == null) {
+        DailyQueue target = queues.get(game);
+        if (targetRules == null || target == null) {
             message(requester, DailyMessages.DAILY_GAME_UNAVAILABLE);
             return false;
         }

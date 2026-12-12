@@ -33,6 +33,25 @@ class DailyTestOwnershipTest {
     }
 
     @Test
+    void aStaleMenuCannotRecreateADisabledQueue() throws Exception {
+        try (var f = new Fixture()) {
+            DailyMessages.DAILY_GAME_UNAVAILABLE = "disabled";
+            DailyMessages.DAILY_PREFIX = "";
+            DailyMessages.DAILY_PREFIXED = "%message%";
+            ink.ziip.championshipscore.configuration.config.CCConfig.DAILY_ENABLED_GAMES =
+                    List.of();
+            var existing = new DailyQueue(GameTypeEnum.ParkourWarrior);
+            var queues = new EnumMap<GameTypeEnum, DailyQueue>(GameTypeEnum.class);
+            queues.put(existing.game(), existing);
+            set(f.daily, "queues", queues);
+            assertFalse(f.daily.selectGame(f.ordinary, GameTypeEnum.AceRace));
+            assertEquals(1, queues.size());
+            assertSame(existing, queues.get(existing.game()));
+            assertEquals(1, f.messages);
+        }
+    }
+
+    @Test
     void editorKeepsItsIdentityAndCannotBeTakenToTheLobbyByAnInvitationOrQueue() throws Exception {
         try (var f = new Fixture()) {
             DailyMessages.DAILY_ALREADY_PLAYING = "busy";
