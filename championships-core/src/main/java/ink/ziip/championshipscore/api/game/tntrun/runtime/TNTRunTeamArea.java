@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.tntrun.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.arena.ArenaPreparer;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
@@ -224,17 +223,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
-
-        // Rule-introduction phase (if configured): gather players at the introduction spawn point
-        // and
-        // broadcast the configured rule sections, then run the normal preparation below.
-        startGameIntroduction(this::startFormalPreparation);
-    }
-
-    /** Normal preparation: spawn assignment + countdown, runs after the rule-introduction phase. */
-    private void startFormalPreparation() {
+    protected void startFormalPreparation() {
 
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
@@ -604,8 +593,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
 
         resetPlayerHealthFoodEffectLevelInventory();
 
-        publishGameEndEvent(new SingleGameEndEvent(this, gameTeams));
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     protected void calculatePoints() {
@@ -633,8 +621,6 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
         }
 
         sendMessageToAllGamePlayers(getTeamPointsRank());
-
-        addPlayerPointsToDatabase();
     }
 
     public void addDeathPlayer(Player player) {

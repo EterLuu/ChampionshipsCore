@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.frostbiteconquest.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.arena.PlayerDecoy;
 import ink.ziip.championshipscore.api.game.frostbite.mechanics.FrostbiteFrozenEquipment;
 import ink.ziip.championshipscore.api.game.frostbiteconquest.config.ConquestConfig;
@@ -121,12 +120,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
-        startGameIntroduction(this::prepare);
-    }
-
-    private void prepare() {
+    protected void startFormalPreparation() {
         teams =
                 gameTeams.stream()
                         .sorted(Comparator.comparingInt(ChampionshipTeam::getId))
@@ -921,14 +915,12 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
                 for (UUID id : ids) if (total > 0) addPlayerPoints(id, (double) total / ids.size());
             }
             sendMessageToAllGamePlayers(getTeamPointsRank());
-            addPlayerPointsToDatabase();
         }
         announceGameEnd(
                 MessageConfig.codeText("conquest.title"), MessageConfig.codeText("conquest.end"));
         beginPostGameSettlement();
 
-        publishGameEndEvent(new SingleGameEndEvent(this, List.copyOf(gameTeams)));
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     private void stopClock() {

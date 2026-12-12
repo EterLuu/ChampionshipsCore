@@ -8,13 +8,12 @@ public class TeamGameEndEvent extends ChampionshipsCoreEvent {
     private final ChampionshipTeam leftChampionshipTeam;
     private final BasePairedGameInstance gameInstance;
 
-    public TeamGameEndEvent(
-            ChampionshipTeam rightChampionshipTeam,
-            ChampionshipTeam leftChampionshipTeam,
-            BasePairedGameInstance gameInstance) {
-        this.rightChampionshipTeam = rightChampionshipTeam;
-        this.leftChampionshipTeam = leftChampionshipTeam;
+    public TeamGameEndEvent(BasePairedGameInstance gameInstance) {
         this.gameInstance = gameInstance;
+        this.rightChampionshipTeam =
+                java.util.Objects.requireNonNull(gameInstance.getRightChampionshipTeam());
+        this.leftChampionshipTeam =
+                java.util.Objects.requireNonNull(gameInstance.getLeftChampionshipTeam());
     }
 
     public ChampionshipTeam getRightChampionshipTeam() {

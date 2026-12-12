@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.game.acerace.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyRecordType;
-import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.api.game.acerace.config.AceRaceCourseLoader;
 import ink.ziip.championshipscore.api.game.acerace.editor.AceRaceEditorPreview;
@@ -275,7 +274,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
+    protected void prepareArena() {
         mapEditPreview.stop();
         if (course.progressPoints().isEmpty()
                 || course.respawns().isEmpty()
@@ -286,15 +285,15 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
                     java.util.logging.Level.WARNING,
                     MessageConfig.codeText("ace-race-area.start-game-preparation-1"),
                     MessageConfig.codeText("ace-race-area.start-game-preparation-2"));
-            endGameFinally();
+            abortAndReset();
             return;
         }
-        setGameStageEnum(GameStageEnum.PREPARATION);
+
         hideAllRacersForPreparation();
-        startGameIntroduction(this::startFormalPreparation);
     }
 
-    private void startFormalPreparation() {
+    @Override
+    protected void startFormalPreparation() {
         Location start = getGameConfig().getStartSpawnPoint();
         teleportAllPlayers(start);
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
@@ -1071,9 +1070,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
         if (isSettlementAllowed()) sendMessageToAllGamePlayers(getTeamPointsRank());
-        addPlayerPointsToDatabase();
-        publishGameEndEvent(new SingleGameEndEvent(this, gameTeams));
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     @Override

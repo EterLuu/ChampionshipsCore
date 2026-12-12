@@ -20,6 +20,8 @@ Laser 类游戏统一使用中立的 `api/game/laser/` 枪械包：`model/LaserG
 
 新增玩法接入 `GameTypeEnum`、`GameManager`、对应地图 Manager 和 prepare 流程。启动参数统一通过 `GameStartArguments` / `GameStartService`，正式赛保存 `EventStartSelection`；不得为单个游戏再写一套 all/队伍解析器。复制双队比赛共用批量占用、预热和回滚入口，单实例多分区用 `ArenaSelection` / `StartAllocation`，选择不得修改共享地图配置或拆成多份计分实例。场地生命周期使用 `BaseGameInstance`；双队比赛使用已有 paired 抽象，复制地图使用现有 arena/spatial 工具。不要在命令或 GUI 内再维护一套场地注册、游戏状态或复制坐标算法。地图文件使用小写 `.yml` 后缀；目录扫描和首次 tick 初始化调用 `BaseGameInstanceManager` 的 `loadMapDefinitions` / `deferMapLoad`。公共清理会使旧加载请求失效并通过 `onAreaDetached` 移除副本索引。复制场地通过 `registerMapInstances` 发布实例，查询和删除沿用基类，不另存副本注册表；子类只处理游戏特有的取消操作，不复制通用卸载循环。
 
+本地游戏进入准备阶段后，`prepareArena()` 负责可选的场地布置。只有仍处于本次准备的实例才进入规则介绍，介绍完成或跳过后由 `startFormalPreparation()` 处理出生点、装备和倒计时。准备失败走无成绩中止。结束时先完成玩法自己的分数计算，调用 `beginPostGameSettlement()` 保留名册与赛程登记，清理场地展示后调用 `finishGameSettlement()`。实例统一处理本地成绩提交、结束事件与赛后释放。决赛以决赛注册表为准。远程 Bingo 在 Core 校验并提交 Worker 的结果后直接通知结束。
+
 地图恢复、草稿发布、旧模板回滚及待完成请求由场地持有的 `GameMapLifecycle` 统一管理；`BaseGameInstance` 保留对外入口和跨副本的保存资格检查。发布从暂存复制到重新加载、清理旧模板属于同一个请求，中止必须等待整条流程，不能只等待其中的世界加载。同一实例不能在发布中启动另一份文件操作。释放实例须先关闭地图生命周期并结束待完成请求；异步文件任务和主线程回调都在执行前复查有效性，禁止旧请求重新加载世界或注册监听器。世界目录解析、复制过滤及底层加载仍使用 `WorldManager`，不新增地图或副本注册表。
 
 规则介绍、下一次介绍开关、准备进度条时长及最终倒计时由场地的 `GamePreparation` 持有，首次使用时创建。每段流程保存自己的任务句柄和游戏代次；中止、替换、重开、卸载及阶段失效后，旧 tick 不得取消新任务、改写显示或调用开赛回调。介绍停止钩子和开赛回调可能立即启动下一段流程，因此调用后须复查所有权。保留各游戏介绍钩子、倒计时文案与选枪窗口等不进入 PROGRESS 的接续；旁观身份和恢复仍走原统一入口。TGTTOS 消失方块的动画同样绑定原请求，旧动画不能操作新快照。

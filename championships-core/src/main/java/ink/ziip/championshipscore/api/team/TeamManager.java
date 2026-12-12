@@ -74,7 +74,7 @@ public class TeamManager extends BaseManager {
     private final Set<Integer> pendingMemberTeamIds = ConcurrentHashMap.newKeySet();
     private final Set<Integer> pendingTeamDeletions = ConcurrentHashMap.newKeySet();
     private final LifecycleTasks teamTasks = new LifecycleTasks("cc-team-database", 1024);
-    private final TeamDaoImpl teamDaoImpl = new TeamDaoImpl();
+    private final TeamDaoImpl teamDaoImpl;
     private final BukkitScheduler scheduler;
     private final NativeTeamService nativeTeams;
     private final NativeTeamOverlay transientNativeTeams;
@@ -95,6 +95,7 @@ public class TeamManager extends BaseManager {
 
     public TeamManager(ChampionshipsCore championshipsCore) {
         super(championshipsCore);
+        teamDaoImpl = new TeamDaoImpl(championshipsCore);
         nativeTeams = NativeTeamService.mainScoreboard();
         transientNativeTeams = nativeTeams.newOverlay();
         dailyLobbyNativeTeam = nativeTeams.newOverlay();

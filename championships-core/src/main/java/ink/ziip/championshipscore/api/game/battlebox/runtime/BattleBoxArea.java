@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.battlebox.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.TeamGameEndEvent;
 import ink.ziip.championshipscore.api.game.battlebox.BattleBoxManager;
 import ink.ziip.championshipscore.api.game.battlebox.config.BattleBoxConfig;
 import ink.ziip.championshipscore.api.game.battlebox.geometry.BattleBoxGeometry;
@@ -172,21 +171,12 @@ public class BattleBoxArea extends BasePairedGameInstance {
         woolCheckerTask = null;
     }
 
-    @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
-
-        // Rule-introduction phase (if configured): gather players at the introduction spawn point
-        // and
-        // broadcast the configured rule sections, then run the normal preparation below.
-        startGameIntroduction(this::startFormalPreparation);
-    }
-
     /**
      * Normal preparation: arena reset + announcement, then immediate spawn assignment and
      * countdown.
      */
-    private void startFormalPreparation() {
+    @Override
+    protected void startFormalPreparation() {
 
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         if (match != null) {
@@ -289,7 +279,6 @@ public class BattleBoxArea extends BasePairedGameInstance {
         if (woolCheckerTask != null) woolCheckerTask.cancel();
 
         if (isSettlementAllowed() && match != null) calculatePoints(match);
-        addPlayerPointsToDatabase();
 
         announceGameEnd(
                 BattleBoxMessages.BATTLE_BOX_GAME_END_TITLE,
@@ -301,13 +290,7 @@ public class BattleBoxArea extends BasePairedGameInstance {
         resetPlayerHealthFoodEffectLevelInventory();
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
-        ChampionshipTeam right = getRightChampionshipTeam();
-        ChampionshipTeam left = getLeftChampionshipTeam();
-        if (right != null && left != null) {
-            publishGameEndEvent(new TeamGameEndEvent(right, left, this));
-        }
-
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     /**

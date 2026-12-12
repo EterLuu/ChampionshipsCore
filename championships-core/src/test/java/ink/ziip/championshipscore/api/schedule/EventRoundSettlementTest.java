@@ -90,7 +90,7 @@ class EventRoundSettlementTest {
         set(plugin, "dailyManager", daily);
         set(area, "plugin", plugin);
         set(area, "gameStageEnum", GameStageEnum.END);
-        set(area, "postGamePending", true);
+        area.openResults();
         var blocks = allocate(CountdownBlockDisappearance.class);
         set(blocks, "snapshots", new ArrayList<>());
         set(area, "countdownBlockDisappearance", blocks);
@@ -100,6 +100,10 @@ class EventRoundSettlementTest {
     private static final class Area extends ParkourWarriorTeamArea {
         int resets;
         boolean held;
+
+        void openResults() {
+            beginPostGameSettlement();
+        }
 
         private Area() {
             super(null, null);

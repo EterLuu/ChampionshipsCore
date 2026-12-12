@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.api.team.entry.TeamEntry;
 import ink.ziip.championshipscore.api.team.entry.TeamImportEntry;
 import ink.ziip.championshipscore.api.team.entry.TeamMemberEntry;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.database.ConnectionSource;
 import ink.ziip.championshipscore.logging.LogText;
 
 import org.jetbrains.annotations.NotNull;
@@ -16,24 +17,16 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class TeamDaoImpl implements TeamDao {
-    @FunctionalInterface
-    interface Connections {
-        Connection open() throws SQLException;
+    private final ConnectionSource connections;
+    private final Logger logger;
+
+    public TeamDaoImpl(ChampionshipsCore plugin) {
+        this(() -> plugin.getDatabaseManager().getConnection(), plugin.getLogger());
     }
 
-    private final ChampionshipsCore plugin = ChampionshipsCore.getInstance();
-    private final Connections connections;
-    private final @Nullable Logger logger;
-
-    public TeamDaoImpl() {
-        this.connections = () -> plugin.getDatabaseManager().getConnection();
-        this.logger = null;
-    }
-
-    /** Test seam for the transactional roster import. */
-    TeamDaoImpl(@NotNull Connections connections, @NotNull Logger logger) {
-        this.connections = connections;
-        this.logger = logger;
+    public TeamDaoImpl(ConnectionSource connections, Logger logger) {
+        this.connections = Objects.requireNonNull(connections);
+        this.logger = Objects.requireNonNull(logger);
     }
 
     @Override
@@ -43,7 +36,7 @@ public class TeamDaoImpl implements TeamDao {
 
     /** Distinguishes a valid empty championship from a failed reconciliation query. */
     public Optional<List<TeamEntry>> getTeamListIfAvailable() {
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
+        try (Connection connection = connections.open()) {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
@@ -73,7 +66,7 @@ public class TeamDaoImpl implements TeamDao {
 
     @Override
     public int addTeam(@NotNull String name, @NotNull String colorName, @NotNull String colorCode) {
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
+        try (Connection connection = connections.open()) {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
@@ -106,7 +99,7 @@ public class TeamDaoImpl implements TeamDao {
 
     @Override
     public void deleteTeam(int teamId) {
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
+        try (Connection connection = connections.open()) {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
@@ -125,7 +118,7 @@ public class TeamDaoImpl implements TeamDao {
 
     @Override
     public boolean deleteTeamCascade(int teamId) {
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
+        try (Connection connection = connections.open()) {
             connection.setAutoCommit(false);
             try (PreparedStatement members =
                             connection.prepareStatement(
@@ -163,7 +156,7 @@ public class TeamDaoImpl implements TeamDao {
 
     /** Distinguishes a team with no members from a failed reconciliation query. */
     public Optional<Set<TeamMemberEntry>> getTeamMembersIfAvailable(int teamId) {
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
+        try (Connection connection = connections.open()) {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
@@ -204,7 +197,7 @@ public class TeamDaoImpl implements TeamDao {
     @Override
     @Nullable
     public Set<TeamMemberEntry> getTeamMembers(@NotNull String username) {
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
+        try (Connection connection = connections.open()) {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
@@ -235,7 +228,7 @@ public class TeamDaoImpl implements TeamDao {
 
     @Override
     public void deleteTeamMembers(int teamId) {
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
+        try (Connection connection = connections.open()) {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
@@ -254,7 +247,7 @@ public class TeamDaoImpl implements TeamDao {
 
     @Override
     public void deleteTeamMember(UUID uuid) {
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
+        try (Connection connection = connections.open()) {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
@@ -273,7 +266,7 @@ public class TeamDaoImpl implements TeamDao {
 
     @Override
     public boolean deleteTeamMember(int teamId, @NotNull UUID uuid) {
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
+        try (Connection connection = connections.open()) {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
@@ -292,7 +285,7 @@ public class TeamDaoImpl implements TeamDao {
 
     @Override
     public boolean addTeamMember(int teamId, @NotNull UUID uuid, @NotNull String username) {
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
+        try (Connection connection = connections.open()) {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
@@ -313,7 +306,7 @@ public class TeamDaoImpl implements TeamDao {
 
     @Override
     public boolean moveTeamMember(int teamId, @NotNull UUID uuid, @NotNull String username) {
-        try (Connection connection = plugin.getDatabaseManager().getConnection()) {
+        try (Connection connection = connections.open()) {
             connection.setAutoCommit(false);
             try {
                 try (PreparedStatement lock =
@@ -448,15 +441,13 @@ public class TeamDaoImpl implements TeamDao {
                 }
                 connection.commit();
                 if (!removed.isEmpty())
-                    logger().warning(
-                                    LogText.formatModuleLog(
-                                            "Database",
-                                            "Event team import",
-                                            "Removed teams no longer in the event, score rows"
-                                                    + " kept: "
-                                                    + removed.stream()
-                                                            .map(ExistingTeam::name)
-                                                            .toList()));
+                    logger.warning(
+                            LogText.formatModuleLog(
+                                    "Database",
+                                    "Event team import",
+                                    "Removed teams no longer in the event, score rows"
+                                            + " kept: "
+                                            + removed.stream().map(ExistingTeam::name).toList()));
                 return true;
             } catch (SQLException | RuntimeException failure) {
                 try {
@@ -557,17 +548,13 @@ public class TeamDaoImpl implements TeamDao {
         }
     }
 
-    private Logger logger() {
-        return logger != null ? logger : plugin.getLogger();
-    }
-
     private void logFailure(String operation, Throwable exception) {
-        logger().log(
-                        Level.SEVERE,
-                        LogText.formatModuleLog(
-                                "Database",
-                                MessageConfig.codeText("team-dao-impl.log-failure-1"),
-                                MessageConfig.codeText("team-dao-impl.log-failure-2", operation)),
-                        exception);
+        logger.log(
+                Level.SEVERE,
+                LogText.formatModuleLog(
+                        "Database",
+                        MessageConfig.codeText("team-dao-impl.log-failure-1"),
+                        MessageConfig.codeText("team-dao-impl.log-failure-2", operation)),
+                exception);
     }
 }

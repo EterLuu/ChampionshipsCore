@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.game.iamnotarobot.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseListener;
-import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.api.game.iamnotarobot.geometry.EntryTrack;
 import ink.ziip.championshipscore.api.game.iamnotarobot.geometry.JointPlaza;
@@ -252,9 +251,10 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         return points;
     }
 
+    private final Deque<Runnable> setup = new ArrayDeque<>();
+
     @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
+    protected void prepareArena() {
         editionWorld = Objects.requireNonNull(Bukkit.getWorld(getWorldName()));
         edition = maps.acquire(editionWorld);
         var deck = new SliderDeck(edition.seed);
@@ -263,7 +263,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         var joints = new JointDeck(new Random().nextLong());
         var challenge = WarehouseCode.draw(new Random());
         long generation = captureGameGeneration();
-        var setup = new ArrayDeque<Runnable>();
+        setup.clear();
         var pick = new ItemStack(Material.IRON_PICKAXE);
         setup.add(() -> Warehouse.configurePick(pick, challenge));
         var selected = indices();
@@ -327,29 +327,25 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         }
         remaining = getGameConfig().getTimer();
         queuePreparation(generation, setup, () -> true);
-        startGameIntroduction(
-                () -> {
-                    changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-                    var positions = new ArrayDeque<Runnable>();
-                    for (UUID id : gamePlayers) {
-                        positions.add(
-                                () -> {
-                                    var player = Bukkit.getPlayer(id);
-                                    if (player != null) restoreLane(player);
-                                });
-                    }
-                    positions.add(
-                            () ->
-                                    startFinalCountdown(
-                                            text("name"), text("start"), "", this::begin));
-                    // Manual starts can skip the introduction entirely.
-                    queuePreparation(
-                            generation,
-                            positions,
-                            () ->
-                                    setup.isEmpty()
-                                            && lanes.stream().allMatch(l -> l.joint.prepared()));
-                });
+    }
+
+    @Override
+    protected void startFormalPreparation() {
+        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        var positions = new ArrayDeque<Runnable>();
+        for (UUID id : gamePlayers) {
+            positions.add(
+                    () -> {
+                        var player = Bukkit.getPlayer(id);
+                        if (player != null) restoreLane(player);
+                    });
+        }
+        positions.add(() -> startFinalCountdown(text("name"), text("start"), "", this::begin));
+        // Manual starts can skip the introduction entirely.
+        queuePreparation(
+                captureGameGeneration(),
+                positions,
+                () -> setup.isEmpty() && lanes.stream().allMatch(l -> l.joint.prepared()));
     }
 
     private void queuePreparation(long generation, Deque<Runnable> steps, BooleanSupplier ready) {
@@ -1244,13 +1240,11 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                         addPlayerPoints(id, (double) points / lane.members.size());
                 teamMessage(lane, text("result", points));
             }
-            addPlayerPointsToDatabase();
         }
         announceGameEnd(text("end"), text("end-hint"));
         sendMessageToAllGamePlayers(getTeamPointsRank());
         beginPostGameSettlement();
-        publishGameEndEvent(new SingleGameEndEvent(this, gameTeams));
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     private void stopClock() {
@@ -1262,6 +1256,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
 
     @Override
     public void resetArea() {
+        setup.clear();
         digs.clear();
         stopClock();
         maps.release(edition, editionWorld);

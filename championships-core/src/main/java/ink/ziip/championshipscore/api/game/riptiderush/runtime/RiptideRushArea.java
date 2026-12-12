@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.riptiderush.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.arena.ArenaChunkPreloader;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
@@ -283,12 +282,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
-        startGameIntroduction(this::startFormalPreparation);
-    }
-
-    private void startFormalPreparation() {
+    protected void startFormalPreparation() {
         CompletableFuture<Boolean> ready = upcomingCourse;
         upcomingCourse = null;
         if (ready == null)
@@ -1223,8 +1217,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
             resetPlayerHealthFoodEffectLevelInventory();
         }
-        publishGameEndEvent(new SingleGameEndEvent(this, List.copyOf(gameTeams)));
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     private void calculatePoints() {
@@ -1239,7 +1232,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                                     winner.toString().substring(0, 8))));
         }
         sendMessageToAllGamePlayers(getTeamPointsRank());
-        addPlayerPointsToDatabase();
     }
 
     @Override

@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.sulfursoccer.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.TeamGameEndEvent;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -286,8 +285,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
+    protected void prepareArena() {
         World world = Bukkit.getWorld(getWorldName());
         SulfurSoccerSpawns.Layout layout;
         try {
@@ -336,11 +334,12 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         }
         assignSpawns(rightChampionshipTeam, layout.right());
         assignSpawns(leftChampionshipTeam, layout.left());
-        startGameIntroduction(
-                () -> {
-                    if (isEventRun()) beginWarmup();
-                    else prepareKickoff();
-                });
+    }
+
+    @Override
+    protected void startFormalPreparation() {
+        if (isEventRun()) beginWarmup();
+        else prepareKickoff();
     }
 
     private static Material concreteMaterial(String colorName) {
@@ -1068,9 +1067,6 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
     }
 
     @Override
-    public void addPlayerPointsToDatabase() {}
-
-    @Override
     public void endGame() {
         if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
             return;
@@ -1108,9 +1104,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
         beginPostGameSettlement();
-        publishGameEndEvent(
-                new TeamGameEndEvent(rightChampionshipTeam, leftChampionshipTeam, this));
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     @Override

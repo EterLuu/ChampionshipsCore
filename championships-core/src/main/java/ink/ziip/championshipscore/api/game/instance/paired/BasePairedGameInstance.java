@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.game.instance.paired;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseListener;
+import ink.ziip.championshipscore.api.event.TeamGameEndEvent;
 import ink.ziip.championshipscore.api.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
@@ -33,6 +34,13 @@ public abstract class BasePairedGameInstance extends BaseGameInstance {
             BaseListener gameHandler,
             BaseGameConfig gameConfig) {
         super(plugin, gameTypeEnum, gameHandler, gameConfig);
+    }
+
+    protected final void finishGameSettlement() {
+        settleLocalGame(
+                rightChampionshipTeam == null || leftChampionshipTeam == null
+                        ? null
+                        : new TeamGameEndEvent(this));
     }
 
     @Override

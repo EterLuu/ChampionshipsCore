@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.buildmart.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.arena.ArenaPreparer;
 import ink.ziip.championshipscore.api.game.buildmart.blueprint.BuildMartBlueprint;
 import ink.ziip.championshipscore.api.game.buildmart.blueprint.BuildMartOrderPool;
@@ -268,18 +267,9 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         return baseCache.get(seat);
     }
 
-    @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
-
-        // Rule-introduction phase (if configured): gather players at the introduction spawn point
-        // and
-        // broadcast the configured rule sections, then run the normal preparation below.
-        startGameIntroduction(this::startFormalPreparation);
-    }
-
     /** Normal preparation: seat assignment, runs after the rule-introduction phase. */
-    private void startFormalPreparation() {
+    @Override
+    protected void startFormalPreparation() {
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
         // Assign seats before the countdown so every participant starts, waits, and begins from
@@ -1283,11 +1273,8 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             settleEndGame();
             sendMessageToAllGamePlayers(getTeamPointsRank());
         }
-        addPlayerPointsToDatabase();
 
-        publishGameEndEvent(new SingleGameEndEvent(this, gameTeams));
-
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     /** Clears any build-zone flight permission so players don't keep flying back in the lobby. */

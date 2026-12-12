@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.tgttos.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -101,20 +100,11 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         startGameProgressTask = null;
     }
 
-    @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
-
-        // Rule-introduction phase (if configured): gather players at the introduction spawn point
-        // and
-        // broadcast the configured rule sections, then run the normal preparation below.
-        startGameIntroduction(this::startFormalPreparation);
-    }
-
     /**
      * Normal preparation: gather at the spectator spawn, runs after the rule-introduction phase.
      */
-    private void startFormalPreparation() {
+    @Override
+    protected void startFormalPreparation() {
 
         teleportAllPlayers(getSpectatorSpawnLocation());
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
@@ -201,11 +191,8 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         resetPlayerHealthFoodEffectLevelInventory();
 
         if (isSettlementAllowed()) sendMessageToAllGamePlayers(getTeamPointsRank());
-        addPlayerPointsToDatabase();
 
-        publishGameEndEvent(new SingleGameEndEvent(this, gameTeams));
-
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     public void playerArrivedAtEndPoint(Player player) {

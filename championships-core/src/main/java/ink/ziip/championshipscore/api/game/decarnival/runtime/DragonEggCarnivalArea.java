@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.decarnival.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.TeamGameEndEvent;
 import ink.ziip.championshipscore.api.game.decarnival.config.DragonEggCarnivalConfig;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
@@ -171,15 +170,14 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
+    protected void prepareArena() {
         configureFightWorld();
         prepareBothSpawnPlatforms();
         ensureVanillaDragon();
-        startGameIntroduction(this::startFormalPreparation);
     }
 
-    private void startFormalPreparation() {
+    @Override
+    protected void startFormalPreparation() {
         configureFightWorld();
         prepareBothSpawnPlatforms();
         resetPlayerHealthFoodEffectLevelInventory();
@@ -971,9 +969,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
                     DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_WIN.replace(
                             "%team%", winningTeam.getColoredName()));
         }
-        publishGameEndEvent(
-                new TeamGameEndEvent(rightChampionshipTeam, leftChampionshipTeam, this));
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     public String getWorldName() {

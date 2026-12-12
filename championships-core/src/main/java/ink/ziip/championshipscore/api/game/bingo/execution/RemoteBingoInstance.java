@@ -75,8 +75,7 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
             return;
         setGameStageEnum(GameStageEnum.END);
         beginPostGameSettlement();
-        publishGameEndEvent(new SingleGameEndEvent(this, List.copyOf(gameTeams)));
-        finishPostGameAfterEndEvent();
+        reportGameEnd(new SingleGameEndEvent(this));
     }
 
     public void abortFromRemote() {
@@ -84,8 +83,8 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
-        // Remote preparation is driven by Redis READY and START_COMMIT events.
+    protected void startFormalPreparation() {
+        throw new IllegalStateException("Remote Bingo requires a Worker READY event");
     }
 
     @Override

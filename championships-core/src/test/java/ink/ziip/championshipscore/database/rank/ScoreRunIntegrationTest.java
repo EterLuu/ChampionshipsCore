@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.rank.entry.GameStatusEntry;
 import ink.ziip.championshipscore.api.rank.entry.PlayerPointEntry;
+import ink.ziip.championshipscore.api.team.entry.TeamImportEntry;
+import ink.ziip.championshipscore.database.ConnectionSource;
 import ink.ziip.championshipscore.database.DatabaseMigrationController;
+import ink.ziip.championshipscore.database.team.TeamDaoImpl;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -57,14 +60,13 @@ class ScoreRunIntegrationTest {
                                 .orElseThrow();
                 migration.body().apply(connection);
                 migration.body().apply(connection);
-                var dao =
-                        new RankDaoImpl(
-                                () -> {
-                                    var opened = connect();
-                                    opened.setCatalog(schema);
-                                    return opened;
-                                },
-                                Logger.getAnonymousLogger());
+                ConnectionSource source =
+                        () -> {
+                            var opened = connect();
+                            opened.setCatalog(schema);
+                            return opened;
+                        };
+                var dao = new RankDaoImpl(source, Logger.getAnonymousLogger());
                 var legacy = dao.getGameStatusList().orElseThrow().getFirst();
                 assertEquals(GameStatusEntry.legacyRunId("Bingo"), legacy.getRunId());
                 assertEquals(List.of(legacy.getRunId()), scores(dao));
@@ -107,9 +109,47 @@ class ScoreRunIntegrationTest {
                         dao.addPlayerPoints(
                                 List.of(point(next, false), point(replacement, false))));
                 assertEquals(List.of(replacement), scores(dao));
+                verifyImports(statement, source, dao, replacement);
             } finally {
                 statement.execute("DROP DATABASE " + schema);
             }
+        }
+    }
+
+    private static void verifyImports(
+            Statement statement, ConnectionSource source, RankDao dao, UUID active)
+            throws SQLException {
+        statement.execute(
+                "CREATE TABLE teams(id INT AUTO_INCREMENT PRIMARY KEY,name VARCHAR(64)"
+                        + " UNIQUE,colorName VARCHAR(32),colorCode VARCHAR(32)) ENGINE=InnoDB");
+        statement.execute(
+                "CREATE TABLE team_members(uuid VARCHAR(36) PRIMARY KEY, username VARCHAR(64),"
+                        + " teamId INT,isSubstitute BOOLEAN) ENGINE=InnoDB");
+        statement.execute(
+                "INSERT INTO teams(name,colorName,colorCode) VALUES ('original','red','#ff0000')");
+        var teams = new TeamDaoImpl(source, Logger.getAnonymousLogger());
+        var member = new TeamImportEntry.Member(UUID.randomUUID(), "newPlayer");
+        var red = new TeamImportEntry("changed", "red", "#ff0000", List.of(member));
+        assertTrue(teams.replaceAllTeams(List.of(red), false));
+        assertEquals(List.of(active), scores(dao));
+        assertEquals(1, teams.getTeamListIfAvailable().orElseThrow().getFirst().getId());
+        // A duplicate member fails after deleting the previous standings. The entire import must
+        // roll back.
+        var invalid = new TeamImportEntry("other", "blue", "#0000ff", List.of(member));
+        assertFalse(teams.replaceAllTeams(List.of(red, invalid), true));
+        assertEquals(List.of(active), scores(dao));
+        assertEquals(1, teams.getTeamListIfAvailable().orElseThrow().getFirst().getId());
+        assertTrue(teams.replaceAllTeams(List.of(red), true));
+        assertTrue(dao.getGameStatusList().orElseThrow().isEmpty());
+        assertTrue(scores(dao).isEmpty());
+        UUID reopened = register(dao);
+        assertTrue(dao.addPlayerPoints(List.of(point(active, false), point(reopened, false))));
+        assertEquals(List.of(reopened), scores(dao));
+        try (var rs =
+                statement.executeQuery(
+                        "SELECT COUNT(*) FROM player_points WHERE testRun=1 AND valid=1")) {
+            assertTrue(rs.next());
+            assertEquals(2, rs.getInt(1));
         }
     }
 
