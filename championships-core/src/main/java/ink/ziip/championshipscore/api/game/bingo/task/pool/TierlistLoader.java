@@ -36,7 +36,6 @@ public final class TierlistLoader {
     public static Tierlist load(JavaPlugin plugin, String selected) {
         ensureBundled(plugin);
         if (selected == null || selected.isBlank()) {
-            TierlistSource.set(Tierlist.EMPTY, "");
             return Tierlist.EMPTY;
         }
         String name = normalizeName(selected);
@@ -47,7 +46,6 @@ public final class TierlistLoader {
                             gameLog(
                                     MessageConfig.codeText("tierlist-loader.load-1"),
                                     MessageConfig.codeText("tierlist-loader.load-2", name)));
-            TierlistSource.set(Tierlist.EMPTY, "");
             return Tierlist.EMPTY;
         }
         try {
@@ -56,7 +54,6 @@ public final class TierlistLoader {
                             YamlConfiguration.loadConfiguration(file),
                             plugin.getLogger(),
                             name + ".yml");
-            TierlistSource.set(tierlist, name);
             plugin.getLogger()
                     .info(
                             gameLog(
@@ -76,7 +73,6 @@ public final class TierlistLoader {
                                     MessageConfig.codeText("tierlist-loader.load-1"),
                                     MessageConfig.codeText(
                                             "tierlist-loader.load-3", name, e.getMessage())));
-            TierlistSource.set(Tierlist.EMPTY, "");
             return Tierlist.EMPTY;
         }
     }

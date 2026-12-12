@@ -12,9 +12,10 @@ import ink.ziip.championshipscore.api.game.bingo.mechanics.BingoStarterKit;
 import ink.ziip.championshipscore.api.game.bingo.runtime.BingoArea;
 import ink.ziip.championshipscore.api.game.bingo.task.TaskGenerator;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.TagFilterLoader;
+import ink.ziip.championshipscore.api.game.bingo.task.pool.TagFilters;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.TaskPoolLoader;
-import ink.ziip.championshipscore.api.game.bingo.task.pool.TaskPoolSource;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.TaskPoolSpec;
+import ink.ziip.championshipscore.api.game.bingo.task.pool.Tierlist;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.TierlistLoader;
 import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
 import ink.ziip.championshipscore.api.game.config.BaseGameConfig;
@@ -59,7 +60,16 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
     private BingoCompassListener compassListener;
     private final List<Listener> globalListeners = new ArrayList<>();
     private final Map<String, BingoConfig> remoteAreaConfigs = new ConcurrentHashMap<>();
-    private volatile boolean taskPoolReady;
+    private volatile TaskGenerator taskGenerator;
+    private long contentGeneration;
+
+    private record Content(
+            TaskPoolSpec pool,
+            Tierlist tiers,
+            TagFilters filters,
+            int[] weights,
+            DailyVoteSettings votes) {}
+
     private BingoExecutionMode configuredExecutionMode;
     private volatile DailyVoteSettings dailyVoteSettings =
             DailyVoteSettings.from(new YamlConfiguration());
@@ -70,7 +80,8 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
 
     @Override
     public void load() {
-        taskPoolReady = false;
+        contentGeneration++;
+        taskGenerator = null;
         configuredExecutionMode = parseExecutionMode(CCConfig.BINGO_EXECUTION_MODE);
         File bingoDir = new File(plugin.getDataFolder(), "bingo");
         bingoDir.mkdirs();
@@ -122,9 +133,11 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
 
         // Defer pool/atlas initialization to the first tick, when advancements, recipes and the map
         // palette are all available.
+        long generation = contentGeneration;
         deferMapLoad(
                 () -> {
-                    taskPoolReady = applyContentConfiguration(config);
+                    if (generation != contentGeneration) return;
+                    installContent(readContent(config));
                     if (!remote) TaskImageAtlas.ensureLoaded();
                 });
     }
@@ -132,43 +145,50 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
     /** Reloads the Bingo language and objective sources after active matches have been reset. */
     public CompletionStage<Boolean> reloadContentConfiguration() {
         if (messageService == null) return CompletableFuture.completedFuture(true);
-        taskPoolReady = false;
-        CompletableFuture<Boolean> result = new CompletableFuture<>();
-        Bukkit.getScheduler()
-                .runTaskAsynchronously(
-                        plugin,
+        contentGeneration++;
+        taskGenerator = null;
+        long generation = contentGeneration;
+        MessageService service = messageService;
+        return CompletableFuture.supplyAsync(
                         () -> {
-                            try {
-                                YamlConfiguration config =
-                                        loadGlobalConfig(new File(plugin.getDataFolder(), "bingo"));
-                                result.complete(
-                                        config != null && applyContentConfiguration(config));
-                            } catch (RuntimeException failure) {
-                                plugin.getLogger()
-                                        .log(
-                                                Level.SEVERE,
-                                                LogText.formatGameLog(
-                                                        GameTypeEnum.Bingo,
-                                                        "-",
-                                                        MessageConfig.codeText(
-                                                                "bingo-manager.reload-content-configuration-1"),
-                                                        MessageConfig.codeText(
-                                                                "bingo-manager.reload-content-configuration-2"),
-                                                        MessageConfig.codeText(
-                                                                "bingo-manager.reload-content-configuration-3")),
-                                                failure);
-                                result.complete(false);
-                            }
+                            YamlConfiguration config =
+                                    loadGlobalConfig(new File(plugin.getDataFolder(), "bingo"));
+                            if (config == null) return null;
+                            service.reload(
+                                    config.getString("prefix", ""),
+                                    config.getString("locale", "zh_CN"));
+                            return readContent(config);
+                        },
+                        command -> Bukkit.getScheduler().runTaskAsynchronously(plugin, command))
+                .thenApplyAsync(
+                        content ->
+                                content != null
+                                        && generation == contentGeneration
+                                        && messageService == service
+                                        && installContent(content),
+                        command -> Bukkit.getScheduler().runTask(plugin, command))
+                .exceptionally(
+                        failure -> {
+                            plugin.getLogger()
+                                    .log(
+                                            Level.SEVERE,
+                                            LogText.formatGameLog(
+                                                    GameTypeEnum.Bingo,
+                                                    "-",
+                                                    MessageConfig.codeText(
+                                                            "bingo-manager.reload-content-configuration-1"),
+                                                    MessageConfig.codeText(
+                                                            "bingo-manager.reload-content-configuration-2"),
+                                                    MessageConfig.codeText(
+                                                            "bingo-manager.reload-content-configuration-3")),
+                                            failure);
+                            return false;
                         });
-        return result;
     }
 
-    private boolean applyContentConfiguration(@NotNull YamlConfiguration config) {
-        MessageService service = messageService;
-        if (service == null) return false;
-        service.reload(config.getString("prefix", ""), config.getString("locale", "zh_CN"));
-        TierlistLoader.load(plugin, config.getString("cards.tierlist", "default"));
-        TagFilterLoader.load(plugin, config);
+    private Content readContent(@NotNull YamlConfiguration config) {
+        var tiers = TierlistLoader.load(plugin, config.getString("cards.tierlist", "default"));
+        var filters = TagFilterLoader.load(plugin, config);
         String selected = config.getString("cards.selected", "default");
         TaskPoolSpec spec = TaskPoolLoader.load(plugin, selected);
         if (remoteExecutionConfigured()) {
@@ -181,13 +201,27 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
                                     + "; excluded="
                                     + (total - spec.entries().size()));
         }
-        TaskPoolSource.set(spec, selected);
-        TaskGenerator.setDifficultyWeights(readDifficultyWeights(config));
-        TaskGenerator.setKitFilter(BingoStarterKit::trivialises);
-        boolean ready = !spec.isEmpty();
-        if (ready) dailyVoteSettings = DailyVoteSettings.from(config);
-        taskPoolReady = ready;
-        return ready;
+        return new Content(
+                spec,
+                tiers,
+                filters,
+                readDifficultyWeights(config),
+                DailyVoteSettings.from(config));
+    }
+
+    /** Only the primary thread may resolve advancements against the Bukkit registry. */
+    private boolean installContent(Content content) {
+        var generator =
+                new TaskGenerator(
+                        content.pool().toPool(content.tiers()),
+                        content.filters(),
+                        content.weights(),
+                        TaskGenerator.craftingResults(),
+                        BingoStarterKit::trivialises);
+        if (generator.isEmpty()) return false;
+        dailyVoteSettings = content.votes();
+        taskGenerator = generator;
+        return true;
     }
 
     private void loadRemoteAreaConfigs(File areasFolder) {
@@ -215,7 +249,13 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
     }
 
     public boolean isTaskPoolReady() {
-        return taskPoolReady;
+        return taskGenerator != null;
+    }
+
+    public TaskGenerator taskGenerator() {
+        var current = taskGenerator;
+        if (current == null) throw new IllegalStateException("Bingo task pool is not ready");
+        return current;
     }
 
     public int dailyVoteSeconds() {
@@ -318,7 +358,8 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
 
     @Override
     public void unload() {
-        taskPoolReady = false;
+        contentGeneration++;
+        taskGenerator = null;
         configuredExecutionMode = null;
         stopOwnedAreas();
         for (Listener listener : globalListeners) {

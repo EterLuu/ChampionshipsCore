@@ -17,8 +17,9 @@ import java.util.List;
 
 /**
  * An ordered, serialisable list of {@link PoolEntrySpec} — the configurable representation of the
- * task catalog. {@link #toPool()} turns these specs back into a live {@link TaskPool} by resolving
- * advancements, materials and entities against the running server, skipping anything invalid.
+ * task catalog. {@link #toPool(Tierlist)} turns these specs back into a live {@link TaskPool} by
+ * resolving advancements, materials and entities against the running server, skipping anything
+ * invalid.
  */
 public final class TaskPoolSpec {
     private final List<PoolEntrySpec> entries;
@@ -39,9 +40,8 @@ public final class TaskPoolSpec {
      * Resolves every spec against the live server, skipping (with a warning) any unknown
      * identifier.
      */
-    public TaskPool toPool() {
+    public TaskPool toPool(Tierlist tierlist) {
         TaskPool.Builder b = TaskPool.builder();
-        Tierlist tierlist = TierlistSource.active();
         for (PoolEntrySpec e : entries) {
             // Difficulty comes from the active tier list; objectives the list doesn't rank fall
             // back to

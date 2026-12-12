@@ -1,12 +1,6 @@
 package ink.ziip.championshipscore.api.daily;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.game.bingo.task.AllOfTask;
-import ink.ziip.championshipscore.api.game.bingo.task.ItemTask;
-import ink.ziip.championshipscore.api.game.bingo.task.OneOfTask;
-import ink.ziip.championshipscore.api.game.bingo.task.TaskData;
-import ink.ziip.championshipscore.api.game.bingo.task.pool.TagFilters;
-import ink.ziip.championshipscore.api.game.bingo.task.pool.TaskPoolSource;
 import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
@@ -414,30 +408,15 @@ final class DailyBingoVoteController {
     }
 
     private void prepareGenesisOptions() {
-        LinkedHashSet<Material> candidates = new LinkedHashSet<>();
-        for (var entry : TaskPoolSource.pool().entries()) {
-            TaskData task = entry.task();
-            if (TagFilters.active().isExcluded(task)) continue;
-            switch (task) {
-                case ItemTask item -> candidates.add(item.itemType());
-                case OneOfTask one -> candidates.addAll(one.items());
-                case AllOfTask all -> candidates.addAll(all.items());
-                default -> {}
-            }
-        }
-        List<Material> source = new ArrayList<>(candidates);
+        var manager = plugin.getGameManager().getBingoManager();
+        List<Material> source = new ArrayList<>(manager.taskGenerator().genesisItems());
         for (UUID voter : voters) {
             java.util.Collections.shuffle(source);
             genesisOptions.put(
                     voter,
                     List.copyOf(
                             source.subList(
-                                    0,
-                                    Math.min(
-                                            plugin.getGameManager()
-                                                    .getBingoManager()
-                                                    .dailyGenesisOptions(),
-                                            source.size()))));
+                                    0, Math.min(manager.dailyGenesisOptions(), source.size()))));
         }
     }
 

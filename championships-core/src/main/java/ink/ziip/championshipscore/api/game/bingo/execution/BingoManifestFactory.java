@@ -61,7 +61,13 @@ public final class BingoManifestFactory {
             Set<UUID> spectators,
             boolean showIntroduction,
             BingoVariantRules variant) {
-        var plan = BingoRoundPlan.create(config, runMode, variant, teams);
+        var plan =
+                BingoRoundPlan.create(
+                        plugin.getGameManager().getBingoManager().taskGenerator(),
+                        config,
+                        runMode,
+                        variant,
+                        teams);
         var generated = plan.round();
         variant = generated.variant();
         long cardSeed = plan.seed();

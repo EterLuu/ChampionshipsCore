@@ -118,61 +118,6 @@ public final class BingoRound {
         }
     }
 
-    /**
-     * @param itemPoints points per claim rank (index 0 = first team to claim a cell), never null.
-     */
-    public BingoRound(
-            CardSize size,
-            long seed,
-            Set<TaskData.TaskType> includedTypes,
-            Set<String> extraExcludedTags,
-            Map<String, Integer> extraTagCaps,
-            List<ChampionshipTeam> teams,
-            int[] itemPoints,
-            int lineBonus,
-            int lineBonusMajorCount,
-            int lineBonusMinor) {
-        this(
-                size,
-                seed,
-                includedTypes,
-                extraExcludedTags,
-                extraTagCaps,
-                teams,
-                itemPoints,
-                lineBonus,
-                lineBonusMajorCount,
-                lineBonusMinor,
-                BingoVariantRules.FIXED_POINTS);
-    }
-
-    public BingoRound(
-            CardSize size,
-            long seed,
-            Set<TaskData.TaskType> includedTypes,
-            Set<String> extraExcludedTags,
-            Map<String, Integer> extraTagCaps,
-            List<ChampionshipTeam> teams,
-            int[] itemPoints,
-            int lineBonus,
-            int lineBonusMajorCount,
-            int lineBonusMinor,
-            BingoVariantRules variant) {
-        this(
-                size,
-                seed,
-                includedTypes,
-                extraExcludedTags,
-                extraTagCaps,
-                teams,
-                itemPoints,
-                lineBonus,
-                lineBonusMajorCount,
-                lineBonusMinor,
-                variant,
-                TaskGenerator::generateCardTasks);
-    }
-
     BingoRound(
             CardSize size,
             long seed,

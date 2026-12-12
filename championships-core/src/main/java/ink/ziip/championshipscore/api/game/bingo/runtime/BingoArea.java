@@ -295,7 +295,13 @@ public class BingoArea extends BaseMultiTeamGameInstance {
             return;
         }
 
-        var plan = BingoRoundPlan.create(getGameConfig(), getRunMode(), preparedVariant, gameTeams);
+        var plan =
+                BingoRoundPlan.create(
+                        plugin.getGameManager().getBingoManager().taskGenerator(),
+                        getGameConfig(),
+                        getRunMode(),
+                        preparedVariant,
+                        gameTeams);
         preparedVariant = BingoVariantRules.FIXED_POINTS;
         round = plan.round();
         activeVariant = round.variant();

@@ -4,7 +4,6 @@ import ink.ziip.championshipscore.api.game.bingo.card.CardSize;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.TagFilters;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.TaskPool;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.TaskPoolEntry;
-import ink.ziip.championshipscore.api.game.bingo.task.pool.TaskPoolSource;
 
 import org.bukkit.Bukkit;
 import org.bukkit.DyeColor;
@@ -12,7 +11,6 @@ import org.bukkit.Material;
 import org.bukkit.Statistic;
 import org.bukkit.inventory.CraftingRecipe;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.Recipe;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -24,13 +22,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
- * Generates the task list for a card from the active {@link TaskPoolSource}, filtered by included
- * task types and disabled dimensions, then sampled with a category-aware difficulty-weighted random
+ * Generates the task list for a card from the resolved {@link TaskPool}, filtered by included task
+ * types and disabled dimensions, then sampled with a category-aware difficulty-weighted random
  * selection. Category-aware means each generated card carries at most one task from any given
  * category, so a small family can't crowd out the rest of the tier.
  *
@@ -86,22 +83,46 @@ public final class TaskGenerator {
      * tier weights. Installed once at startup from the bingo config (default {@code [3,5,2,1,0]} =
      * EASY:MEDIUM:ADVANCED:HARD = 3:5:2:1, VERY_HARD excluded).
      */
-    private static volatile int[] difficultyWeights;
+    private final int[] difficultyWeights;
 
-    public static void setDifficultyWeights(int[] weights) {
-        difficultyWeights = (weights == null) ? null : weights.clone();
+    private final TagFilters tags;
+    private final List<TaskPoolEntry> candidates;
+    private final List<Material> genesisItems;
+    private final Set<Material> craftable;
+
+    /** Resolve server-owned content once per reload. No card may mutate another card's tasks. */
+    public TaskGenerator(
+            TaskPool pool,
+            TagFilters filters,
+            int[] weights,
+            Set<Material> craftable,
+            Predicate<TaskData> kitFilter) {
+        this.craftable = Set.copyOf(craftable);
+        this.difficultyWeights = weights == null ? null : weights.clone();
+        this.tags = filters.index(pool);
+        var items = new java.util.LinkedHashSet<Material>();
+        var allowed = new ArrayList<TaskPoolEntry>();
+        for (var entry : pool.entries()) {
+            var task = entry.task();
+            if (tags.isExcluded(task)) continue;
+            switch (task) {
+                case ItemTask item -> items.add(item.itemType());
+                case OneOfTask one -> items.addAll(one.items());
+                case AllOfTask all -> items.addAll(all.items());
+                default -> {}
+            }
+            if (!kitFilter.test(task)) allowed.add(entry);
+        }
+        genesisItems = List.copyOf(items);
+        candidates = List.copyOf(allowed);
     }
 
-    /**
-     * A predicate that reports whether a task would be trivialised by the starter kit (handed out
-     * at round start), so those objectives are kept off every card. Installed once at startup from
-     * {@link ink.ziip.championshipscore.api.game.bingo.mechanics.BingoStarterKit#trivialises}. Null
-     * = no kit filter.
-     */
-    private static volatile Predicate<TaskData> kitFilter;
+    public List<Material> genesisItems() {
+        return genesisItems;
+    }
 
-    public static void setKitFilter(Predicate<TaskData> filter) {
-        kitFilter = filter;
+    public boolean isEmpty() {
+        return candidates.isEmpty();
     }
 
     /**
@@ -119,24 +140,30 @@ public final class TaskGenerator {
      */
     private static final double ONE_OF_WEIGHT_FACTOR = 0.5;
 
-    /** Memoised craftability per material; populated lazily from the server's recipe registry. */
-    private static final Map<Material, Boolean> CRAFTABLE_CACHE = new ConcurrentHashMap<>();
+    /** Paper scans the entire recipe registry for every getRecipesFor call. Index it once. */
+    public static Set<Material> craftingResults() {
+        var materials = java.util.EnumSet.noneOf(Material.class);
+        var recipes = Bukkit.recipeIterator();
+        while (recipes.hasNext()) {
+            if (!(recipes.next() instanceof CraftingRecipe recipe)) continue;
+            ItemStack result = recipe.getResult();
+            if (!result.getType().isItem() || result.getType().isAir()) continue;
+            if (result.hasItemMeta()
+                    && result.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable damaged
+                    && damaged.getDamage() != 0) continue;
+            materials.add(result.getType());
+        }
+        return materials;
+    }
 
-    public static List<GameTask> generateCardTasks(GeneratorSettings settings) {
+    public List<GameTask> generateCardTasks(GeneratorSettings settings) {
         Random rng = settings.seed() == 0 ? new Random() : new Random(settings.seed());
 
-        TaskPool pool = TaskPoolSource.pool().filter(settings.includedTypes(), Set.of());
-        // Merge the static config tag layer with this round's dynamic dimension rules.
-        TagFilters filters =
-                TagFilters.active().merged(settings.extraExcludedTags(), settings.extraTagCaps());
-
-        List<TaskPoolEntry> entries = new ArrayList<>(pool.entries());
-        // Tag layer: drop any objective carrying an excluded tag (unobtainable, a disabled
-        // dimension, …).
-        entries.removeIf(e -> filters.isExcluded(e.task()));
-        // Starter-kit layer: drop any objective the kit would auto-complete at round start.
-        if (kitFilter != null) {
-            entries.removeIf(e -> kitFilter.test(e.task()));
+        TagFilters filters = tags.merged(settings.extraExcludedTags(), settings.extraTagCaps());
+        var entries = new ArrayList<TaskPoolEntry>(candidates.size());
+        for (var entry : candidates) {
+            if (settings.includedTypes().contains(entry.task().getType())
+                    && !filters.isExcluded(entry.task())) entries.add(entry);
         }
 
         int fullCardSize = settings.size().fullCardSize;
@@ -462,25 +489,13 @@ public final class TaskGenerator {
      * that item" task — but only when the item is actually craftable. The subject identity is
      * preserved, so this never reintroduces a collect/craft duplicate on one card.
      */
-    private static TaskData maybeCraftify(TaskData task, Random rng) {
+    private TaskData maybeCraftify(TaskData task, Random rng) {
         if (!(task instanceof ItemTask itemTask)) return task;
         if (rng.nextDouble() >= CRAFT_CONVERSION_CHANCE) return task;
-        if (!isCraftable(itemTask.itemType())) return task;
+        if (!craftable.contains(itemTask.itemType())) return task;
         return new StatisticTask(
                 new StatisticHandle(Statistic.CRAFT_ITEM, itemTask.itemType()),
                 itemTask.count(),
                 itemTask.dimension());
-    }
-
-    private static boolean isCraftable(Material material) {
-        return CRAFTABLE_CACHE.computeIfAbsent(
-                material,
-                m -> {
-                    if (!m.isItem()) return false;
-                    for (Recipe recipe : Bukkit.getRecipesFor(new ItemStack(m))) {
-                        if (recipe instanceof CraftingRecipe) return true;
-                    }
-                    return false;
-                });
     }
 }

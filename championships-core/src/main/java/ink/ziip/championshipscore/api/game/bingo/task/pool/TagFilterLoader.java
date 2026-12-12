@@ -24,8 +24,8 @@ import java.util.Set;
 /**
  * Loads the tag layer: one tag per {@code <dataFolder>/bingo/tags/<tag>.yml} file (a {@code values}
  * list of objective-id globs), plus the {@code filters} section of the bingo config (excluded tags
- * and per-tag caps). Installs the result into {@link TagFilters}. Bundled tag definitions are
- * written on first run.
+ * and per-tag caps). Returns the resolved {@link TagFilters}. Bundled tag definitions are written
+ * on first run.
  */
 public final class TagFilterLoader {
     private static final String DIR = "bingo/tags";
@@ -75,7 +75,6 @@ public final class TagFilterLoader {
         }
 
         TagFilters filters = TagFilters.build(tagToIds, excluded, caps);
-        TagFilters.set(filters);
         if (!tagToIds.isEmpty() || !excluded.isEmpty() || !caps.isEmpty()) {
             plugin.getLogger()
                     .info(
