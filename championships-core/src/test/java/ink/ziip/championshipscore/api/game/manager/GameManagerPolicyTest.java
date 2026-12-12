@@ -16,22 +16,18 @@ import java.util.List;
 
 class GameManagerPolicyTest {
     @Test
-    void lifecycleStagesControlStoppingSettlementAndSpectatorAccess() {
+    void lifecycleStagesControlStoppingAndSpectatorAccess() {
         record Policy(
-                GameStageEnum stage,
-                boolean stoppable,
-                boolean settles,
-                boolean spectator,
-                boolean administrator) {}
+                GameStageEnum stage, boolean stoppable, boolean spectator, boolean administrator) {}
         var policies =
                 List.of(
-                        new Policy(GameStageEnum.WAITING, false, false, false, true),
-                        new Policy(GameStageEnum.LOADING, true, false, false, true),
-                        new Policy(GameStageEnum.PREPARATION, true, false, true, true),
-                        new Policy(GameStageEnum.COUNTDOWN, true, false, true, true),
-                        new Policy(GameStageEnum.PROGRESS, true, true, true, true),
-                        new Policy(GameStageEnum.STOPPING, true, true, false, false),
-                        new Policy(GameStageEnum.END, false, false, false, false));
+                        new Policy(GameStageEnum.WAITING, false, false, true),
+                        new Policy(GameStageEnum.LOADING, true, false, true),
+                        new Policy(GameStageEnum.PREPARATION, true, true, true),
+                        new Policy(GameStageEnum.COUNTDOWN, true, true, true),
+                        new Policy(GameStageEnum.PROGRESS, true, true, true),
+                        new Policy(GameStageEnum.STOPPING, true, false, false),
+                        new Policy(GameStageEnum.END, false, false, false));
         assertEquals(
                 List.of(GameStageEnum.values()), policies.stream().map(Policy::stage).toList());
         for (var policy : policies) {
@@ -40,10 +36,6 @@ class GameManagerPolicyTest {
                     policy.stoppable(),
                     GameManager.isStoppableStage(policy.stage()),
                     stage + " stop");
-            assertEquals(
-                    policy.settles(),
-                    GameManager.settlesOnAdministrativeStop(policy.stage()),
-                    stage + " settle");
             assertEquals(
                     policy.spectator(),
                     GameManager.isSpectatingStageAllowed(policy.stage(), false),

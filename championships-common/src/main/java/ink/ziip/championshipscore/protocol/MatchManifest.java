@@ -72,6 +72,12 @@ public record MatchManifest(
         deck.validate(scoring, durationSeconds, teamById.keySet(), participants);
     }
 
+    public boolean requiresArrival(PlayerSnapshot player, boolean retained) {
+        return player.role() == ParticipantRole.PLAYER
+                && (player.requiredAtStart()
+                        || retained && (runMode.test() || runMode == MatchRunMode.DAILY));
+    }
+
     public Map<Integer, TeamSnapshot> teamsById() {
         Map<Integer, TeamSnapshot> result = new HashMap<>();
         teams.forEach(team -> result.put(team.id(), team));

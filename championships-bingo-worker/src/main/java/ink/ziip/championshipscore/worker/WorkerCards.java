@@ -23,7 +23,6 @@ final class WorkerCards {
     private final NamespacedKey cardKey;
     private final MatchManifest manifest;
     private final Map<Integer, TeamSnapshot> teams;
-    private final int spectatorCardSlot;
     private final BiFunction<Integer, UUID, MapRenderer> renderers;
     private final Function<World, MapView> maps;
     private final Map<Integer, MapView> cardViews = new HashMap<>();
@@ -35,13 +34,11 @@ final class WorkerCards {
     WorkerCards(
             NamespacedKey cardKey,
             MatchManifest manifest,
-            int spectatorCardSlot,
             BiFunction<Integer, UUID, MapRenderer> renderers,
             Function<World, MapView> maps) {
         this.cardKey = cardKey;
         this.manifest = manifest;
         this.teams = manifest.teamsById();
-        this.spectatorCardSlot = spectatorCardSlot;
         this.renderers = renderers;
         this.maps = maps;
     }
@@ -193,7 +190,7 @@ final class WorkerCards {
         return item(view, cardTitle(teamId), manifest.matchId() + ":" + teamId);
     }
 
-    private synchronized ItemStack spectatorCardItem() {
+    synchronized ItemStack spectatorCardItem() {
         if (spectatorCardView == null) return null;
         return item(
                 spectatorCardView,
@@ -221,28 +218,6 @@ final class WorkerCards {
                             .set(cardKey, PersistentDataType.STRING, binding);
                 });
         return card;
-    }
-
-    void ensureSpectatorCards(Player player) {
-        removeBoundCards(player);
-        ItemStack card = spectatorCardItem();
-        // Keep the read-only card in its configured dedicated slot. addItem() may choose the
-        // spectator
-        // controls slot (or any other hotbar slot), so repeated presentation refreshes could
-        // overwrite controls and appear to duplicate cards.
-        if (card != null) player.getInventory().setItem(spectatorCardSlot, card);
-        player.updateInventory();
-    }
-
-    private void removeBoundCards(Player player) {
-        if (boundCardTeam(player.getInventory().getItemInOffHand()) != null) {
-            player.getInventory().setItemInOffHand(null);
-        }
-        for (int slot = 0; slot < player.getInventory().getSize(); slot++) {
-            if (boundCardTeam(player.getInventory().getItem(slot)) != null) {
-                player.getInventory().setItem(slot, null);
-            }
-        }
     }
 
     private Component message(String key, String... replacements) {

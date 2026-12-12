@@ -80,8 +80,6 @@ public final class RemoteBingoSlots {
         instance.abortFromRemote();
         if (plugin.getDailyManager() != null) plugin.getDailyManager().abort(instance);
         instance.dispose();
-        if (instance.getExecutionContext().test() && plugin.getTestSessionManager() != null)
-            plugin.getTestSessionManager().failOwnedSession(instance.getExecutionContext());
     }
 
     void close() {

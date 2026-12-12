@@ -36,24 +36,16 @@ public class HotyCodyDuskyManager extends BaseGameInstanceManager<HotyCodyDuskyT
     }
 
     @Override
-    public boolean addArea(String name) {
-        return addArea(name, "");
-    }
-
-    @Override
-    public boolean addArea(String name, String world) {
+    protected boolean createAreaDraft(String name, String world) {
         if (areas.containsKey(name)) return false;
         var config = new HotyCodyDuskyConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
-        config.setAreaName(name);
-        config.bindConfiguredWorld("");
-        config.beginPrepareDraft();
+        if (!config.createDraft(plugin.getFolder(), "")) return false;
         areas.put(name, new HotyCodyDuskyTeamArea(plugin, config));
         return true;
     }
 
     @Override
-    public synchronized boolean loadAreaAfterRename(String name, String world) {
+    protected boolean loadAreaAfterRename(String name, String world) {
         if (areas.containsKey(name)) return false;
         var config = new HotyCodyDuskyConfig(plugin, name);
         config.initializeConfiguration(plugin.getFolder());

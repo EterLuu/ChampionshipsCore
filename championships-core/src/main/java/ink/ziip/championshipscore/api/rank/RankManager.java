@@ -340,8 +340,8 @@ public class RankManager extends BaseManager {
     }
 
     /** Runs database-sensitive administration after all score writes submitted before this call. */
-    public void runAfterPendingPointWrites(@NotNull Runnable task) {
-        enqueueRankTask(task);
+    public CompletionStage<Void> runAfterPendingPointWrites(@NotNull Runnable task) {
+        return rankTasks.submit(task);
     }
 
     /** Rewrites durable score transactions which could be retried after a map rename. */

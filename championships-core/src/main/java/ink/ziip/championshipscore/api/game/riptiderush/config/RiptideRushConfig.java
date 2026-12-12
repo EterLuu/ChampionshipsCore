@@ -42,9 +42,6 @@ public class RiptideRushConfig extends BaseGameConfig {
         return 28;
     }
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     @ConfigOption(path = "world-name")
     private String worldName;
 
@@ -312,7 +309,7 @@ public class RiptideRushConfig extends BaseGameConfig {
             throw new java.io.IOException(
                     MessageConfig.codeText("riptide-rush-config.save-building-2"));
         setTemplates(rows);
-        prepareDirty = true;
+        recordPrepareEdit();
         configuration.set("course.pool", pool);
         configuration.set("prepare.dirty", true);
         java.nio.file.Path pending = null;

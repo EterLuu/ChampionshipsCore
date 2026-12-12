@@ -11,11 +11,8 @@ public final class FrostbiteManager extends FrostbiteMapManager<FrostbiteConfig,
     }
 
     @Override
-    protected FrostbiteConfig readConfig(String name) {
-        var config = new FrostbiteConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
-        config.setAreaName(name);
-        return config;
+    protected FrostbiteConfig newConfig(String name) {
+        return new FrostbiteConfig(plugin, name);
     }
 
     @Override

@@ -19,27 +19,30 @@ public class TGTTOSManager extends BaseGameInstanceManager<TGTTOSTeamArea> {
                 () -> {
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "tgttos"),
-                            (name, file) -> {
-                                areas.put(
-                                        name,
-                                        new TGTTOSTeamArea(plugin, new TGTTOSConfig(plugin, name)));
-                            });
+                            (name, file) -> registerExisting(name));
                 });
     }
 
     @Override
-    public boolean addArea(String name) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
+        var config = new TGTTOSConfig(plugin, name);
+        if (!config.createDraft(plugin.getFolder(), "")) return false;
+        areas.put(name, new TGTTOSTeamArea(plugin, config));
+        return true;
+    }
 
-        TGTTOSConfig tgttosConfig = new TGTTOSConfig(plugin, name);
-        tgttosConfig.initializeConfiguration(plugin.getFolder());
-        tgttosConfig.setAreaName(name);
-        tgttosConfig.saveOptions();
+    @Override
+    protected boolean loadAreaAfterRename(String name, String worldName) {
+        return registerExisting(name);
+    }
 
-        TGTTOSTeamArea tgttosTeamArea =
-                areas.putIfAbsent(name, new TGTTOSTeamArea(plugin, tgttosConfig));
-
-        return tgttosTeamArea == null;
+    private synchronized boolean registerExisting(String name) {
+        if (areas.containsKey(name)) return false;
+        var config = new TGTTOSConfig(plugin, name);
+        if (!config.initializeConfigurationChecked(plugin.getFolder())) return false;
+        areas.put(name, new TGTTOSTeamArea(plugin, config));
+        return true;
     }
 
     @Override

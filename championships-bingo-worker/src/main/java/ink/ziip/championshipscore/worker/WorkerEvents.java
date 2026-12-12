@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.protocol.MatchMessages;
 
 import java.time.Clock;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.logging.Level;
 
@@ -18,6 +19,7 @@ final class WorkerEvents {
     private final MatchManifest manifest;
     private final DurableEventOutbox events;
     private long eventSeq;
+    private boolean sealed;
 
     WorkerEvents(MatchManifest manifest, DurableEventOutbox events) {
         this.manifest = manifest;
@@ -25,9 +27,11 @@ final class WorkerEvents {
     }
 
     synchronized void completion(WorkerBoard.Completion completion) {
+        if (sealed) return;
         var event =
                 MatchMessages.taskCompleted(
-                        completion.decision().observation(), ++eventSeq, Clock.systemUTC());
+                        completion.decision().observation(), eventSeq + 1, Clock.systemUTC());
+        eventSeq = event.seq();
         events.publishEvent(event)
                 .exceptionally(
                         error -> {
@@ -41,18 +45,33 @@ final class WorkerEvents {
                         });
     }
 
-    synchronized MatchEvent reserve(MatchEventType type, Map<String, String> attributes) {
-        return MatchMessages.event(
-                manifest.matchId(),
-                manifest.epoch(),
-                ++eventSeq,
-                type,
-                attributes,
-                Clock.systemUTC());
+    /** Freeze the sequence before waiting for all preceding events to reach disk. */
+    synchronized CompletionStage<MatchEvent> reserveRelease(boolean reuse) {
+        if (sealed) throw new IllegalStateException("Bingo release is already reserved");
+        var release =
+                reserve(MatchEventType.RELEASED, Map.of("worlds", reuse ? "reused" : "reset"));
+        sealed = true;
+        return events.staged(manifest.matchId(), manifest.epoch()).thenApply(ignored -> release);
+    }
+
+    private MatchEvent reserve(MatchEventType type, Map<String, String> attributes) {
+        var event =
+                MatchMessages.event(
+                        manifest.matchId(),
+                        manifest.epoch(),
+                        eventSeq + 1,
+                        type,
+                        attributes,
+                        Clock.systemUTC());
+        eventSeq = event.seq();
+        return event;
     }
 
     synchronized CompletionStage<MatchEvent> emit(
             MatchEventType type, Map<String, String> attributes) {
+        if (sealed)
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("Bingo event stream is sealed"));
         MatchEvent event = reserve(type, attributes);
         return events.publishEvent(event).thenApply(ignored -> event);
     }

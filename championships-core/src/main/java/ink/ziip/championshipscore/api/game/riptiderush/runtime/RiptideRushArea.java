@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.game.riptiderush.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.arena.ArenaChunkPreloader;
-import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
@@ -18,6 +17,7 @@ import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideMathRun;
 import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptidePassRun;
 import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideRaftBlocks;
 import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideRhythmRun;
+import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
@@ -39,6 +39,7 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -49,6 +50,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
@@ -56,7 +58,6 @@ import java.util.logging.Level;
 public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     private final RiptideNotices notices = new RiptideNotices();
     private final Map<UUID, Location> playerSpawnLocations = new ConcurrentHashMap<>();
-    private final Set<UUID> eliminatedPlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> raftShields = ConcurrentHashMap.newKeySet();
     private final RiptideRoundLedger roundLedger = new RiptideRoundLedger();
     private final Random random = new Random();
@@ -70,13 +71,12 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     private int completedSteps;
     private RiptideCoursePlan coursePlan;
     private long generationEpoch;
-    private int rosterSizeAtStart;
     private boolean boostAnnounced;
     private int announcedSpeedStage;
     private boolean finalSprintAnnounced;
     private boolean ending;
     private RiptideIntroductionRun introductionRun;
-    private CompletableFuture<Boolean> upcomingCourse;
+    private CourseReservation upcomingCourse;
     private final Set<ArenaChunkPreloader.ChunkTicket> courseTickets = new java.util.HashSet<>();
 
     @Override
@@ -96,25 +96,57 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public boolean tryStartGame(List<ChampionshipTeam> teams) {
-        return (upcomingCourse == null || isEventRun()) && super.tryStartGame(teams);
+    public boolean mayStart(@NotNull GameExecutionContext context) {
+        return upcomingCourse == null || upcomingCourse.readyFor(context);
     }
 
-    @Override
-    public boolean tryStartGame(List<ChampionshipTeam> teams, List<UUID> players) {
-        return (upcomingCourse == null || isEventRun()) && super.tryStartGame(teams, players);
+    /** The schedule holds this exact reservation until admission or cancellation. */
+    public final class CourseReservation implements AutoCloseable {
+        private final GameExecutionContext owner;
+        private final CompletableFuture<Boolean> ready = new CompletableFuture<>();
+
+        CourseReservation(GameExecutionContext owner) {
+            if (!owner.formalEvent() || owner.ownerSessionId() == null)
+                throw new IllegalArgumentException("A scheduled round is required");
+            this.owner = owner;
+        }
+
+        public CompletionStage<Boolean> readiness() {
+            return ready.minimalCompletionStage();
+        }
+
+        boolean readyFor(GameExecutionContext context) {
+            return owner.equals(context)
+                    && !ready.isCompletedExceptionally()
+                    && Boolean.TRUE.equals(ready.getNow(false));
+        }
+
+        @Override
+        public void close() {
+            if (upcomingCourse == this) cancelCourse();
+        }
     }
 
-    public CompletableFuture<Boolean> prepareUpcomingEventRound() {
-        if (getGameStageEnum() != GameStageEnum.WAITING)
-            return CompletableFuture.completedFuture(false);
-        if (upcomingCourse == null)
-            upcomingCourse = prepareCourse(() -> getGameStageEnum() == GameStageEnum.WAITING);
-        return upcomingCourse;
-    }
-
-    public void cancelUpcomingEventRound() {
-        if (upcomingCourse != null) cancelTasks();
+    public @Nullable CourseReservation prepareUpcomingEventRound(GameExecutionContext owner) {
+        if (isDisposed()
+                || !canSaveMap()
+                || !owner.equals(plugin.getScheduleManager().formalRound(GameTypeEnum.RiptideRush))
+                || !plugin.getPrepareSessionManager()
+                        .canStart(GameTypeEnum.RiptideRush, getGameConfig().getConfigName()))
+            return null;
+        var reservation = new CourseReservation(owner);
+        upcomingCourse = reservation;
+        prepareCourse(
+                        () ->
+                                upcomingCourse == reservation
+                                        && getGameStageEnum() == GameStageEnum.WAITING)
+                .whenComplete(
+                        (complete, failure) -> {
+                            if (upcomingCourse != reservation) return;
+                            if (failure == null) reservation.ready.complete(complete);
+                            else reservation.ready.completeExceptionally(failure);
+                        });
+        return reservation;
     }
 
     private RiptideIntroductionArena introductionArena() {
@@ -246,10 +278,18 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
 
     @Override
     protected void startFormalPreparation() {
-        CompletableFuture<Boolean> ready = upcomingCourse;
-        upcomingCourse = null;
-        if (ready == null)
+        CompletableFuture<Boolean> ready;
+        if (upcomingCourse == null) {
             ready = prepareCourse(() -> getGameStageEnum() == GameStageEnum.PREPARATION);
+        } else {
+            if (!upcomingCourse.readyFor(getExecutionContext())) {
+                failCurrentRun(
+                        new IllegalStateException("Riptide course belongs to another round"));
+                return;
+            }
+            ready = upcomingCourse.ready;
+            upcomingCourse = null;
+        }
         long epoch = generationEpoch;
         ready.whenComplete(
                 (built, error) -> {
@@ -293,7 +333,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             coursePlan =
                     RiptideCoursePlanner.plan(getGameConfig(), getGameConfig().nextCourseSeed());
             geometry = getGameConfig().resolveGeometry(coursePlan);
-            resolveGeneratedLevels();
             logGame(
                     Level.INFO,
                     MessageConfig.codeText("riptide-rush-area.start-formal-preparation-3"),
@@ -364,11 +403,11 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     }
 
     private void finishFormalPreparation() {
+        resolveGeneratedLevels();
         for (UUID uuid : gamePlayers) {
             Player player = Bukkit.getPlayer(uuid);
-            BaseGameInstance previous = plugin.getGameManager().getSpectatorManager().areaOf(uuid);
-            if (player != null && previous != null)
-                plugin.getGameManager().getSpectatorManager().resumeParticipant(player, previous);
+            if (player != null)
+                plugin.getGameManager().getSpectatorManager().resumeParticipant(player, this);
         }
         setParticipantMode(GameMode.ADVENTURE);
         resetParticipants();
@@ -394,16 +433,8 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     private void beginGameProgress() {
         passRun = new RiptidePassRun(geometry, coursePlan.levels(), getGameConfig());
         rhythmRun = new RiptideRhythmRun(geometry, coursePlan.levels());
-        // The persisted roster owns the round.  Do not derive starters from the currently online
-        // subset: a disconnected member must never make the game start with a reduced roster or
-        // trigger an online-count failure.  Entity lookups below are only for applying live Bukkit
-        // state to players who are present.
-        List<UUID> starters = List.copyOf(gamePlayers);
-        roundLedger.start(starters);
-        rosterSizeAtStart = starters.size();
+        captureStarters();
         notices.reset();
-        raftShields.clear();
-        raftShields.addAll(starters);
 
         math.start();
 
@@ -417,10 +448,28 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         eachGameTick(0L, this::tickCourse);
     }
 
+    /** Called once at the end of countdown, independently for each round. */
+    void captureStarters() {
+        roundLedger.start(
+                gamePlayers,
+                id -> {
+                    Player player = Bukkit.getPlayer(id);
+                    return player != null
+                            && player.isOnline()
+                            && !player.isDead()
+                            && isGameplayParticipant(player);
+                });
+        raftShields.clear();
+        for (UUID id : gamePlayers) {
+            if (roundLedger.out(id)) plugin.getVisibilityManager().release(id, visibilityOwner);
+            else raftShields.add(id);
+        }
+    }
+
     private void checkFallenPlayers() {
         if (getGameStageEnum() != GameStageEnum.PROGRESS || geometry == null) return;
         for (UUID uuid : List.copyOf(gamePlayers)) {
-            if (eliminatedPlayers.contains(uuid)
+            if (roundLedger.out(uuid)
                     || plugin.getGameManager().getSpectatorManager().isExcludedFromGameplay(uuid))
                 continue;
             Player player = Bukkit.getPlayer(uuid);
@@ -456,8 +505,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             checkFallenPlayers();
             tickCourseStep();
         } finally {
-            if (getGameStageEnum() == GameStageEnum.PROGRESS
-                    && shouldEndAfterElimination(rosterSizeAtStart, getSurvivedPlayerNums())) {
+            if (getGameStageEnum() == GameStageEnum.PROGRESS && roundLedger.exhausted()) {
                 // endGame performs a final position/math sample before flushing this same batch.
                 endGame();
             } else {
@@ -481,14 +529,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         if (waitingToDepart) {
             // Continue player checks and presentation while the raft remains stationary.
         } else if (passRun != null && passRun.active()) {
-            var players =
-                    gamePlayers.stream()
-                            .filter(id -> !eliminatedPlayers.contains(id))
-                            .map(Bukkit::getPlayer)
-                            .filter(Objects::nonNull)
-                            .filter(this::isGameplayParticipant)
-                            .toList();
-            var answers = passRun.tick(players);
+            var answers = passRun.tick(coursePlayers());
             var wrong = new ArrayList<UUID>();
             for (var answer : answers) {
                 if (!answer.correct()) wrong.add(answer.player());
@@ -521,17 +562,9 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         }
         if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
         if (!stops.dodging() && rhythmRun != null)
-            rhythmRun.tick(
-                    completedSteps,
-                    currentSpeed(),
-                    gamePlayers.stream()
-                            .filter(id -> !eliminatedPlayers.contains(id))
-                            .map(Bukkit::getPlayer)
-                            .filter(Objects::nonNull)
-                            .filter(this::isGameplayParticipant)
-                            .toList());
+            rhythmRun.tick(completedSteps, currentSpeed(), coursePlayers());
         for (UUID uuid : List.copyOf(gamePlayers)) {
-            if (eliminatedPlayers.contains(uuid)
+            if (roundLedger.out(uuid)
                     || plugin.getGameManager().getSpectatorManager().isExcludedFromGameplay(uuid))
                 continue;
             Player player = Bukkit.getPlayer(uuid);
@@ -590,9 +623,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             notices.expireTeamShields();
             for (UUID uuid : gamePlayers) {
                 Player player = Bukkit.getPlayer(uuid);
-                if (player != null
-                        && !eliminatedPlayers.contains(uuid)
-                        && isGameplayParticipant(player)) {
+                if (player != null && !roundLedger.out(uuid) && isGameplayParticipant(player)) {
                     player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1F, 1F);
                 }
             }
@@ -630,7 +661,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
 
     List<Player> coursePlayers() {
         return gamePlayers.stream()
-                .filter(uuid -> !eliminatedPlayers.contains(uuid))
+                .filter(uuid -> !roundLedger.out(uuid))
                 .map(Bukkit::getPlayer)
                 .filter(Objects::nonNull)
                 .filter(this::isGameplayParticipant)
@@ -646,7 +677,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                         || (introductionRun != null
                                 && introductionRun.isColorFloorParticipant(player)))
                 && isGameplayParticipant(player)
-                && !eliminatedPlayers.contains(player.getUniqueId());
+                && !roundLedger.out(player.getUniqueId());
     }
 
     private void refreshGameBar() {
@@ -654,7 +685,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         String title =
                 RiptideRushMessages.RIPTIDE_RUSH_BOSS_BAR
                         .replace("%alive%", String.valueOf(getSurvivedPlayerNums()))
-                        .replace("%total%", String.valueOf(gamePlayers.size()))
+                        .replace("%total%", String.valueOf(roundLedger.total(gamePlayers.size())))
                         .replace("%time%", CoreMessages.bossBarTime(getTimer()))
                         .replace(
                                 "%speed%",
@@ -665,8 +696,8 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     /** MONITOR only records; all feedback and elimination happen in the following course tick. */
     public void recordMathMovement(Player player, Location from, Location to) {
         if (!isGameplayParticipant(player)) return;
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || eliminatedPlayers.contains(player.getUniqueId())) return;
+        if (getGameStageEnum() != GameStageEnum.PROGRESS || roundLedger.out(player.getUniqueId()))
+            return;
         math.record(player, from, to);
     }
 
@@ -676,7 +707,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         List<UUID> eligible =
                 candidates.stream()
                         .filter(gamePlayers::contains)
-                        .filter(uuid -> !eliminatedPlayers.contains(uuid))
+                        .filter(uuid -> !roundLedger.out(uuid))
                         .filter(
                                 uuid ->
                                         !Objects.equals(
@@ -720,7 +751,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         List<UUID> newlyEliminated = eligible;
         if (newlyEliminated.isEmpty()) return;
         raftShields.removeAll(newlyEliminated);
-        eliminatedPlayers.addAll(newlyEliminated);
         roundLedger.eliminate(newlyEliminated);
         for (UUID uuid : newlyEliminated) {
             math.forget(uuid);
@@ -748,14 +778,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                         .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
             }
         }
-    }
-
-    static boolean shouldEndAfterElimination(int rosterSizeAtStart, int alive) {
-        // A round is scored independently.  The last survivor must keep
-        // racing until they finish or are actually eliminated; ending when
-        // alive == 1 would award a premature placement and cut off the
-        // survivor's round score.
-        return alive == 0;
     }
 
     @Override
@@ -806,7 +828,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     public void resetArea() {
         cancelTasks();
         playerSpawnLocations.clear();
-        eliminatedPlayers.clear();
         notices.reset();
         raftShields.clear();
         roundLedger.clear();
@@ -816,7 +837,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         geometry = null;
         movementBudget = 0D;
         completedSteps = 0;
-        rosterSizeAtStart = 0;
         boostAnnounced = false;
         announcedSpeedStage = 0;
         finalSprintAnnounced = false;
@@ -827,7 +847,10 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     @Override
     public java.util.concurrent.CompletableFuture<Boolean> abortAndReset() {
         if (!Bukkit.isPrimaryThread()) return super.abortAndReset();
-        if (upcomingCourse != null && !isTestRun() && !isFormalEventRun())
+        if (upcomingCourse != null
+                && !isFormalEventRun()
+                && upcomingCourse.owner.equals(
+                        plugin.getScheduleManager().formalRound(GameTypeEnum.RiptideRush)))
             plugin.getScheduleManager().endGameSchedule(GameTypeEnum.RiptideRush);
         return super.abortAndReset();
     }
@@ -836,10 +859,28 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     private RiptideRhythmRun rhythmRun;
     private RiptideCourseReveal courseReveal;
 
-    private void cancelTasks() {
-        if (upcomingCourse != null && !upcomingCourse.isDone()) upcomingCourse.complete(false);
+    private void cancelCourse() {
+        var pending = upcomingCourse;
         upcomingCourse = null;
-        ArenaChunkPreloader.release(plugin, courseTickets);
+        generationEpoch++;
+        try {
+            RiptideCourseGenerator.cancel(Bukkit.getWorld(getWorldName()));
+            if (courseReveal != null) {
+                courseReveal.close();
+                courseReveal = null;
+            }
+            ArenaChunkPreloader.release(plugin, courseTickets);
+        } finally {
+            if (pending != null) {
+                coursePlan = null;
+                geometry = null;
+                pending.ready.complete(false);
+            }
+        }
+    }
+
+    private void cancelTasks() {
+        cancelCourse();
         cancelIntroduction();
         if (passRun != null) {
             passRun.close();
@@ -849,12 +890,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             rhythmRun.close();
             rhythmRun = null;
         }
-        if (courseReveal != null) {
-            courseReveal.close();
-            courseReveal = null;
-        }
-        generationEpoch++;
-        RiptideCourseGenerator.cancel(Bukkit.getWorld(getWorldName()));
         stops.close();
         math.clear();
         fallChecks.clear();
@@ -989,10 +1024,9 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         Player player = event.getPlayer();
         if (notAreaPlayer(player)) return;
         GameStageEnum stage = getGameStageEnum();
-        if (stage == GameStageEnum.PROGRESS || eliminatedPlayers.contains(player.getUniqueId())) {
+        if (stage == GameStageEnum.PROGRESS || roundLedger.out(player.getUniqueId())) {
             // Reconnect is never an admission path, even if a quit callback was missed.
-            if (stage == GameStageEnum.PROGRESS
-                    && !eliminatedPlayers.contains(player.getUniqueId()))
+            if (stage == GameStageEnum.PROGRESS && !roundLedger.out(player.getUniqueId()))
                 eliminateBatch(
                         List.of(player.getUniqueId()),
                         RiptideRushMessages.RIPTIDE_RUSH_REASON_DISCONNECTED,
@@ -1008,7 +1042,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             player.setGameMode(GameMode.ADVENTURE);
         }
         if ((stage == GameStageEnum.PREPARATION || stage == GameStageEnum.COUNTDOWN)
-                && !eliminatedPlayers.contains(player.getUniqueId()))
+                && !roundLedger.out(player.getUniqueId()))
             plugin.getVisibilityManager()
                     .seeTeammates(
                             player.getUniqueId(),
@@ -1020,11 +1054,18 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     }
 
     public boolean isEliminated(@NotNull UUID uuid) {
-        return eliminatedPlayers.contains(uuid);
+        return gamePlayers.contains(uuid) && roundLedger.out(uuid);
+    }
+
+    @Override
+    public void removeRuntimePlayers(@NotNull Set<UUID> players) {
+        roundLedger.eliminate(players);
+        raftShields.removeAll(players);
+        super.removeRuntimePlayers(players);
     }
 
     public int getSurvivedPlayerNums() {
-        return gamePlayers.size() - eliminatedPlayers.size();
+        return roundLedger.remaining(gamePlayers.size());
     }
 
     public int getCourseProgressPercent() {

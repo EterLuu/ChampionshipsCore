@@ -31,7 +31,7 @@ public record PointSubmission(
         String timestamp = LogText.currentTimestamp();
         for (var row : rows) {
             if (!RankStandings.isScoringGame(row.game)) continue;
-            if (!context.writesSettlement() || context.ownerSessionId() == null)
+            if (!context.writesSettlement() || context.scoringRunId() == null)
                 throw new IllegalStateException("Missing scoring run");
             var team =
                     context.test()
@@ -43,7 +43,7 @@ public record PointSubmission(
             entries.add(
                     PlayerPointEntry.builder()
                             .transactionId(row.transactionId)
-                            .runId(context.ownerSessionId())
+                            .runId(context.scoringRunId())
                             .testRun(context.test())
                             .uuid(row.playerId)
                             .username(plugin.getPlayerManager().getPlayerName(row.playerId))

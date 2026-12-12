@@ -20,10 +20,6 @@ public final class ConquestConfig extends BaseGameConfig {
     private final String folderName = "frostbite-conquest/";
 
     @Setter
-    @ConfigOption(path = "name")
-    private String areaName;
-
-    @Setter
     @ConfigOption(path = "spectator-spawn", nullable = true)
     private Location spectatorSpawnPoint;
 

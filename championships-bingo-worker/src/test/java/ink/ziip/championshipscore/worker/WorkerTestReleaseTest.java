@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.protocol.MatchMessages;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Clock;
 import java.util.*;
@@ -43,6 +44,25 @@ class WorkerTestReleaseTest {
         assertTrue(f.flow.released());
         assertSame(result, f.release());
         assertEquals(1, f.events.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void noReleaseOrWorldResetCanPassAnUnstagedPriorEvent(boolean reuse) {
+        var f = new Fixture(reuse);
+        f.completeAll();
+        f.durable = new CompletableFuture<>();
+        var result = f.release();
+        assertFalse(result.isDone());
+        assertEquals(List.of("clear", "depart"), f.calls);
+        f.durable.completeExceptionally(new IllegalStateException("disk full"));
+        assertThrows(CompletionException.class, result::join);
+        assertTrue(f.events.isEmpty());
+        assertTrue(f.staged.isEmpty());
+        assertFalse(f.flow.released());
+        assertEquals(1, f.reserved);
+        assertThrows(CompletionException.class, f.release()::join);
+        assertEquals(1, f.reserved);
     }
 
     @Test
@@ -232,6 +252,7 @@ class WorkerTestReleaseTest {
         Runnable entityGuard;
         Step fail;
         int reserved;
+        CompletableFuture<Void> durable = CompletableFuture.completedFuture(null);
 
         Fixture(boolean reuse) {
             this.reuse = reuse;
@@ -290,14 +311,16 @@ class WorkerTestReleaseTest {
             return departed;
         }
 
-        public MatchEvent reserveEvent(boolean reuse) {
-            return MatchMessages.event(
-                    UUID.randomUUID(),
-                    1,
-                    ++reserved,
-                    MatchEventType.RELEASED,
-                    Map.of("worlds", reuse ? "reused" : "reset"),
-                    Clock.systemUTC());
+        public CompletionStage<MatchEvent> reserveEvent(boolean reuse) {
+            var event =
+                    MatchMessages.event(
+                            UUID.randomUUID(),
+                            1,
+                            ++reserved,
+                            MatchEventType.RELEASED,
+                            Map.of("worlds", reuse ? "reused" : "reset"),
+                            Clock.systemUTC());
+            return durable.thenApply(ignored -> event);
         }
 
         public Map<String, UUID> worldIds() {

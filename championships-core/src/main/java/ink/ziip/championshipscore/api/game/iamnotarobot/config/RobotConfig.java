@@ -17,10 +17,6 @@ public final class RobotConfig extends BaseGameConfig {
     private final String folderName = "iamnotarobot/areas/";
     private final String resourceName = "iamnotarobot/area.yml";
 
-    @Setter
-    @ConfigOption(path = "name")
-    private String areaName;
-
     @ConfigOption(path = "world-name")
     private String worldName;
 
@@ -69,9 +65,76 @@ public final class RobotConfig extends BaseGameConfig {
     @Override
     public boolean isPrepareReady() {
         return super.isPrepareReady()
-                && isPrepareWorldBuilt()
+                && isLaneLayoutReady()
                 && validSettings()
                 && getSpectatorSpawnPoint() != null;
+    }
+
+    @ConfigOption(path = "prepare.master-initializing", nullable = true)
+    private Boolean masterInitializing;
+
+    /** Largest layout that may need clearing after an interrupted copy operation. */
+    @ConfigOption(path = "prepare.pending-lanes", nullable = true)
+    private Integer pendingLanes;
+
+    public boolean isWorldLocked() {
+        return isPrepareWorldBuilt() || Boolean.TRUE.equals(masterInitializing);
+    }
+
+    public boolean isLaneLayoutReady() {
+        return isPrepareWorldBuilt() && pendingLanes == null;
+    }
+
+    public int lanesToClear() {
+        return pendingLanes == null ? lanes : Math.max(lanes, pendingLanes);
+    }
+
+    public boolean beginLaneReplication(int extent) {
+        pendingLanes = extent;
+        return markPrepareDirty();
+    }
+
+    /** The stamp and preset installer persist this only after the physical layout validates. */
+    public void recordLaneLayout(int count) {
+        lanes = count;
+        pendingLanes = null;
+    }
+
+    @Override
+    public boolean markPreparePublished() {
+        return pendingLanes == null && super.markPreparePublished();
+    }
+
+    @Override
+    protected void configureDraft() {
+        // Only the creation transaction can explicitly arm a new venue. Missing history is unsafe.
+        masterInitializing = false;
+    }
+
+    /**
+     * Persist the claim before the first block changes. An interrupted stamp must not be mistaken
+     * for a fresh draft after a restart, even if no floors have been built yet.
+     */
+    public boolean beginMasterInitialization() {
+        if (isPrepareWorldBuilt()
+                || !Boolean.FALSE.equals(masterInitializing)
+                || !Boolean.FALSE.equals(configuration.get("prepare.world-built"))
+                || !Boolean.FALSE.equals(configuration.get("prepare.published"))
+                || !Boolean.TRUE.equals(configuration.get("prepare.dirty"))
+                || !Integer.valueOf(0).equals(configuration.get("prepare.revision"))
+                || getPreparePublishedAt() != null) return false;
+        masterInitializing = true;
+        if (markPrepareDirty()) return true;
+        masterInitializing = false;
+        return false;
+    }
+
+    public boolean completeMasterInitialization() {
+        if (!Boolean.TRUE.equals(masterInitializing)) return false;
+        masterInitializing = null;
+        lanes = 1;
+        pendingLanes = 1;
+        return markPrepareWorldBuilt();
     }
 
     public static final int MAX_SECONDS = 15 * 60;

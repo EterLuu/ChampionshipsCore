@@ -10,7 +10,6 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.util.*;
 import java.util.concurrent.CompletionStage;
-import java.util.function.Consumer;
 import java.util.logging.Level;
 
 /** Main-thread settlement of one run. Asynchronous acknowledgements may only resume that run. */
@@ -29,7 +28,6 @@ final class GameSettlement {
     private volatile Phase phase = Phase.ACTIVE;
     private long generation;
     private BukkitTask display;
-    private Consumer<BaseGameInstance> testCompletion;
 
     GameSettlement(BaseGameInstance area, GameRun run) {
         this.area = area;
@@ -42,10 +40,6 @@ final class GameSettlement {
 
     boolean releasing() {
         return phase == Phase.RELEASING;
-    }
-
-    void onTestCompletion(Consumer<BaseGameInstance> listener) {
-        testCompletion = listener;
     }
 
     void begin() {
@@ -110,9 +104,7 @@ final class GameSettlement {
         area.logGame(
                 Level.SEVERE,
                 "Settlement",
-                "WAL rejected for run " + run.context.ownerSessionId() + ": " + failure);
-        if (run.context.test() && area.plugin.getTestSessionManager() != null)
-            area.plugin.getTestSessionManager().failOwnedSession(run.context);
+                "WAL rejected for run " + run.context.scoringRunId() + ": " + failure);
         run.finish(RunResult.FAILED);
         if (area.ownsRun(run)) release(false);
     }
@@ -145,52 +137,47 @@ final class GameSettlement {
             release(false);
             return;
         }
-        if (run.finish(RunResult.FINISHED) || !current(Phase.DISPLAYING)) return;
-        var game = area.getGameTypeEnum();
-        if (run.context.formalEvent() && FinaleGameRegistry.isRegistered(game)) {
-            area.plugin
-                    .getScheduleManager()
-                    .settleEventRound(game, List.of(area), false, () -> {}, DISPLAY_TICKS);
+        run.finish(RunResult.FINISHED);
+        if (!current(Phase.DISPLAYING)) return;
+        if (run.context.formalEvent()) {
+            var game = area.getGameTypeEnum();
+            var schedules = area.plugin.getScheduleManager();
+            if (FinaleGameRegistry.isRegistered(game))
+                schedules.settleEventRound(game, List.of(area), false, () -> {}, DISPLAY_TICKS);
+            // A late Worker or journal acknowledgement may outlive its round's shared display.
+            else if (!run.context.equals(schedules.formalRound(game))) release(false);
             return;
         }
-        display =
-                area.scheduler.runTaskLater(
-                        area.plugin,
-                        () -> {
-                            if (current(Phase.DISPLAYING)) release(false);
-                        },
-                        DISPLAY_TICKS);
+        try {
+            display =
+                    area.scheduler.runTaskLater(
+                            area.plugin,
+                            () -> {
+                                if (current(Phase.DISPLAYING)) release(false);
+                            },
+                            DISPLAY_TICKS);
+        } catch (RuntimeException schedulingFailure) {
+            area.plugin
+                    .getLogger()
+                    .log(Level.WARNING, "Unable to schedule result display", schedulingFailure);
+            release(false);
+        }
     }
 
     void release(boolean nextRound) {
         if (!pending() || !area.ownsRun(run)) return;
         phase = Phase.RELEASING;
         run.nextRound = nextRound;
-        var completion = testCompletion;
         close();
         try {
-            try {
-                area.onPostGameSettlement(nextRound);
-            } catch (RuntimeException failure) {
-                area.plugin
-                        .getLogger()
-                        .log(
-                                Level.SEVERE,
-                                "Post-game hook failed for " + area.getGameTypeEnum().name(),
-                                failure);
-            }
-            if (completion != null
-                    && run.stop == GameRun.Stop.NORMAL
-                    && run.succeeded()
-                    && area.ownsRun(run)) {
-                try {
-                    completion.accept(area);
-                } catch (RuntimeException failure) {
-                    area.plugin
-                            .getLogger()
-                            .log(Level.SEVERE, "TEST completion callback failed", failure);
-                }
-            }
+            area.onPostGameSettlement(nextRound);
+        } catch (RuntimeException failure) {
+            area.plugin
+                    .getLogger()
+                    .log(
+                            Level.SEVERE,
+                            "Post-game hook failed for " + area.getGameTypeEnum().name(),
+                            failure);
         } finally {
             if (area.ownsRun(run)) area.releaseRun(run);
         }
@@ -199,6 +186,5 @@ final class GameSettlement {
     void close() {
         if (display != null) display.cancel();
         display = null;
-        testCompletion = null;
     }
 }

@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.game.riptiderush.editor;
 
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
-import ink.ziip.championshipscore.api.game.instance.PlayerEffectSnapshot;
 import ink.ziip.championshipscore.api.game.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCoursePlan;
@@ -25,6 +24,7 @@ import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideFallCheck;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.RiptideRushMessages;
 import ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup;
+import ink.ziip.championshipscore.platform.bukkit.player.PlayerEffectSnapshot;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
@@ -504,13 +504,11 @@ public final class RiptideCourseTrial implements Listener {
                     if (platform != null) platform.restore();
                 },
                 () -> RiptideRaftBlocks.move(geometry, step, 0, trail()),
-                () -> {
-                    if (Bukkit.getPlayer(player.getUniqueId()) == player
-                            && manager.getSession(player) == session) restorePlayer(reason);
-                });
+                () -> restorePlayer(reason));
     }
 
     private void restorePlayer(String reason) {
+        if (!manager.currentConnection(player, session)) return;
         oldEffects.restore(player);
         inventory.restore(player.getInventory());
         player.resetTitle();
@@ -522,7 +520,7 @@ public final class RiptideCourseTrial implements Listener {
             player.teleport(returnTo);
             if (reason == null) return;
             CoreMessages.sendAdminInfo(player, reason);
-            if (session.getPlugin().isEnabled() && manager.getSession(player) == session)
+            if (session.getPlugin().isEnabled() && manager.currentConnection(player, session))
                 onComplete.run();
         }
     }

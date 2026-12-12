@@ -4,7 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.api.game.instance.GameRun;
 import ink.ziip.championshipscore.api.game.tntrun.runtime.TNTRunTeamArea;
 
 import org.junit.jupiter.api.Test;
@@ -25,7 +25,7 @@ class TestEventOrchestratorTest {
                                 new TestEventPlan.Round("battlebox", "map")));
         var orchestrator = new TestEventOrchestrator(plan, next::add, complete::incrementAndGet);
         UUID player = UUID.randomUUID();
-        List<BaseGameInstance> copies = new ArrayList<>();
+        List<GameRun> copies = new ArrayList<>();
         for (int i = 0; i < 8; i++) copies.add(instance(player, 10D));
         orchestrator.markRoundStarted(0, copies);
         for (int i = 0; i < 7; i++) {
@@ -65,9 +65,9 @@ class TestEventOrchestratorTest {
         assertThrows(IllegalStateException.class, () -> o.markRoundStarted(0, List.of(area)));
     }
 
-    private static BaseGameInstance instance(UUID player, double points) throws Exception {
+    private static GameRun instance(UUID player, double points) throws Exception {
         var area = allocate(TNTRunTeamArea.class);
         ink.ziip.championshipscore.api.game.instance.InstanceFixture.award(area, player, points);
-        return area;
+        return area.currentRun();
     }
 }

@@ -202,7 +202,7 @@ class DailyStatsManagerTest {
                         assertEquals(0, manager.stat(opponent, GameTypeEnum.LaserShowdown).wins());
                 }
                 CountDownLatch drained = new CountDownLatch(1);
-                manager.runAfterPendingWrites(drained::countDown);
+                manager.afterPendingWrites().thenRun(drained::countDown);
                 assertTrue(drained.await(3, TimeUnit.SECONDS));
                 assertEquals(5, writes.get());
                 assertEquals(4, saved.get().size());

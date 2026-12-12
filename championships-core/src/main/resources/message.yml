@@ -1071,7 +1071,7 @@ map-editor-step:
   checkpoint-deleted: "已删除第%order%个检查点。"
   checkpoint-reselect: 请先用WorldEdit重新选取检查点进入区域。
   checkpoint-adjusted-to: "已将检查点调整为第%order%个。"
-  world-in-use: 该世界已被其他地图使用，或相关地图仍在运行，暂时无法绑定。
+  world-in-use: 无法绑定世界。请检查地图是否允许更换世界、世界是否被占用、比赛是否仍在运行，以及地图配置能否写入。
   world-bound: "已绑定地图世界：&#fff566%world%&#ededed。"
   world-confirmed: 已确认游戏世界。
   go-to-editing-site: 请先通过末影珍珠前往目标编辑场地。
@@ -1308,6 +1308,8 @@ code-text:
   robot:
     name: '&b&lI am not a ROBOT'
     settings: '赛道数量须为 1–16，时限须为 1–900 秒。'
+    venue-state: '无法确认或保存主场地状态，已停止生成。请检查地图的建场记录、地形和文件写入权限。'
+    venue-floor: '赛道 (%arg1%, %arg2%, %arg3%) 缺少地板。请修复主场地或重新生成副本后重试。'
     capacity: '本次有 %arg1% 支队伍，仅选中 %arg2% 条赛道。每队需要独立赛道。'
     start: '&b请验证你是人类...开始！'
     timer: '&b人机验证 &7· &f剩余 %arg1% 秒'
@@ -1743,6 +1745,9 @@ code-text:
     build-steps-3: "§a已设置紫队出生点"
     build-steps-4: "§a已设置观战点"
   prepare-session-manager:
+    player-busy: "请先退出比赛或观赛，再进入地图编辑。"
+    map-busy: "该地图正在比赛、准备或保存中，请稍后再试。"
+    edited-during-save: "保存期间地图有新的修改，请重新校验并发布。"
     load-1: "存储"
     load-2: "无法创建会话目录 | %arg1%"
     get-start-failure-reason-1: "不存在或尚未加载"

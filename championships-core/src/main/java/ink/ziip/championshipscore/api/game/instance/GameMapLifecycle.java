@@ -247,7 +247,9 @@ final class GameMapLifecycle {
             return restoreMap(environment);
 
         if (instance.getGameConfig().isPrepareReady()) {
-            instance.getGameConfig().beginPrepareDraft();
+            // A lost template invalidates publication, not the history of the physical venue.
+            if (!instance.getGameConfig().markPrepareDirty())
+                return CompletableFuture.completedFuture(false);
             instance.logGame(
                     Level.SEVERE,
                     MessageConfig.codeText("base-game-instance.load-map-1"),

@@ -93,7 +93,6 @@ class WorkerCardsTest {
                     new WorkerCards(
                             new NamespacedKey("test", "bingo_card"),
                             manifest,
-                            4,
                             (team, player) -> {
                                 if (views.size() == failAt)
                                     throw new IllegalStateException("renderer failure");

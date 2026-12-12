@@ -54,18 +54,10 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
     }
 
     @Override
-    public boolean addArea(String name) {
-        return addArea(name, "");
-    }
-
-    @Override
-    public boolean addArea(String name, String worldName) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         RiptideRushConfig config = new RiptideRushConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
-        config.setAreaName(name);
-        config.bindConfiguredWorld("");
-        config.saveOptions();
+        if (!config.createDraft(plugin.getFolder(), "")) return false;
         areas.put(name, new RiptideRushArea(plugin, config, true, name));
         return true;
     }
@@ -76,8 +68,7 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
     }
 
     @Override
-    public synchronized boolean loadAreaAfterRename(
-            @NotNull String name, @NotNull String worldName) {
+    protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         RiptideRushConfig config = new RiptideRushConfig(plugin, name);
         config.initializeConfiguration(plugin.getFolder());

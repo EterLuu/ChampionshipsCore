@@ -62,14 +62,27 @@ public abstract class BaseConfigurationFile {
 
     /** Same initialization contract with an explicit success result for atomic runtime reloads. */
     public boolean initializeConfigurationChecked(Path pluginFolder) {
+        return initializeConfiguration(pluginFolder, false);
+    }
+
+    /** Parse the bundled document without exposing a half-created map on disk. */
+    protected final boolean initializeNewConfiguration(Path pluginFolder) {
+        return initializeConfiguration(pluginFolder, true);
+    }
+
+    private boolean initializeConfiguration(Path pluginFolder, boolean create) {
         try {
+            configurationPath = pluginFolder.resolve(getFileName());
+            if (create && !Files.notExists(configurationPath)) return false;
             loadDefaultOptions();
-            configurationPath = saveDefaultConfigurationFile(pluginFolder);
             configuration = new YamlConfiguration();
             configuration.options().indent(2);
-            configuration.load(configurationPath.toFile());
+            if (create) configuration.loadFromString(bundledDefaults.saveToString());
+            else configuration.load(saveDefaultConfigurationFile(pluginFolder).toFile());
             validateVersion(
-                    configuration.getInt("dont-edit-this.version", -1),
+                    configuration.get("dont-edit-this.version") instanceof Integer version
+                            ? version
+                            : -1,
                     getLatestVersion(),
                     getFileName());
             loadFileOptions();
@@ -100,7 +113,7 @@ public abstract class BaseConfigurationFile {
         if (configuration == null || configurationPath == null) {
             throw new IOException("Configuration is not initialized: " + getFileName());
         }
-        saveAtomically(configuration);
+        saveAtomically(configuration, true);
     }
 
     /** Restores both the parsed document and any static/custom runtime fields backed by it. */
@@ -151,8 +164,12 @@ public abstract class BaseConfigurationFile {
         return target;
     }
 
-    /** Save options */
-    public void saveOptions() {
+    /** True only after the complete document has replaced the previous file. */
+    public boolean saveOptions() {
+        return saveOptions(true);
+    }
+
+    protected final boolean saveOptions(boolean replace) {
         try {
             saveCustomOptions();
 
@@ -165,7 +182,8 @@ public abstract class BaseConfigurationFile {
                 }
             }
 
-            saveAtomically(configuration);
+            saveAtomically(configuration, replace);
+            return true;
         } catch (Exception exception) {
             plugin.getLogger()
                     .log(
@@ -178,6 +196,7 @@ public abstract class BaseConfigurationFile {
                                             "base-configuration-file.save-options-2",
                                             getFileName())),
                             exception);
+            return false;
         }
     }
 
@@ -185,7 +204,8 @@ public abstract class BaseConfigurationFile {
     protected void saveCustomOptions() {}
 
     /** Writes a complete configuration beside the target before replacing it. */
-    private void saveAtomically(@NotNull YamlConfiguration document) throws IOException {
+    private void saveAtomically(@NotNull YamlConfiguration document, boolean replace)
+            throws IOException {
         Path target = configurationPath;
         Path parent = target.toAbsolutePath().getParent();
         if (parent == null) throw new IOException("Configuration has no parent: " + target);
@@ -195,6 +215,11 @@ public abstract class BaseConfigurationFile {
         boolean moved = false;
         try {
             document.save(temporary.toFile());
+            if (!replace) {
+                Files.move(temporary, target);
+                moved = true;
+                return;
+            }
             try {
                 Files.move(
                         temporary,

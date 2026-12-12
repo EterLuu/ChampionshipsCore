@@ -1,7 +1,8 @@
-package ink.ziip.championshipscore.api.game.instance;
+package ink.ziip.championshipscore.platform.bukkit.player;
 
 import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 
 import java.util.List;
 
@@ -17,8 +18,19 @@ public final class PlayerEffectSnapshot {
     public void restore(Player player) {
         for (var effect : List.copyOf(player.getActivePotionEffects()))
             player.removePotionEffect(effect.getType());
+        restoreCaptured(player, null);
+    }
+
+    /** Undo only the effect owned by a temporary mode. Other effects continue unchanged. */
+    public void restore(Player player, PotionEffectType type) {
+        player.removePotionEffect(type);
+        restoreCaptured(player, type);
+    }
+
+    private void restoreCaptured(Player player, PotionEffectType type) {
         long elapsed = Math.max(0L, (System.nanoTime() - capturedAt) / 50_000_000L);
         for (var effect : effects) {
+            if (type != null && !effect.getType().equals(type)) continue;
             int ticks = remaining(effect.getDuration(), elapsed);
             if (ticks == 0) continue;
             player.addPotionEffect(

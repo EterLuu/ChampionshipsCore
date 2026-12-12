@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.api.game.laserbox.geometry.LaserBoxGeometry;
+import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.setup.SetupTarget;
 import ink.ziip.championshipscore.api.game.spatial.ReplicatedSpatialLayout;
@@ -89,17 +91,20 @@ class LaserBoxPrepareFlowTest {
                                 switch (m.getName()) {
                                     case "getWorld" -> world;
                                     case "getScheduler" -> scheduler;
+                                    case "getPlayer" -> player;
                                     default -> throw new AssertionError(m.getName());
                                 });
         field(Bukkit.class, "server").set(null, server);
         set(plugin, "server", server);
+        var id = java.util.UUID.randomUUID();
         player =
                 proxy(
                         Player.class,
                         (p, m, a) ->
                                 switch (m.getName()) {
                                     case "getWorld" -> world;
-                                    case "teleport" -> true;
+                                    case "getUniqueId" -> id;
+                                    case "isOnline", "teleport" -> true;
                                     default -> throw new AssertionError(m.getName());
                                 });
         worldEdit = allocate(RecordingWorldEdit.class);
@@ -113,7 +118,7 @@ class LaserBoxPrepareFlowTest {
         Files.createDirectories(directory.resolve("laserbox"));
         set(config, "configurationPath", directory.resolve("laserbox/map-a.yml"));
         config.bindConfiguredWorld("shared-world");
-        config.beginPrepareDraft();
+        assertTrue(config.markPrepareDirty());
         canSave = true;
         SetupTarget target =
                 proxy(
@@ -137,6 +142,12 @@ class LaserBoxPrepareFlowTest {
         session =
                 new PrepareSession(
                         plugin, GameTypeEnum.LaserBox, "map-a", target, new LaserBoxPrepareFlow());
+        var games = allocate(GameManager.class);
+        new ParticipantFixture(games);
+        set(plugin, "gameManager", games);
+        var editor = new PrepareSessionManager(plugin);
+        set(editor, "sessions", java.util.Map.of(id, session));
+        set(plugin, "prepareSessionManager", editor);
     }
 
     @AfterEach

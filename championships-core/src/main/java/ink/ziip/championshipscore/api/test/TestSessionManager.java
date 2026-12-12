@@ -2,15 +2,15 @@ package ink.ziip.championshipscore.api.test;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
+import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.api.game.instance.GameRun;
+import ink.ziip.championshipscore.api.game.instance.RunResult;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
-import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
-import ink.ziip.championshipscore.api.game.start.GameFlow;
 import ink.ziip.championshipscore.api.game.start.GameStartArguments;
 import ink.ziip.championshipscore.api.game.start.GameStartService;
-import ink.ziip.championshipscore.api.game.start.SettlementPolicy;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.test.auth.TestAuthGateway;
 import ink.ziip.championshipscore.api.test.auth.TestBotIdentityClient;
@@ -25,6 +25,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -57,11 +58,8 @@ public final class TestSessionManager extends BaseManager {
     private TestSession active;
     private List<ChampionshipTeam> transientTeams = List.of();
 
-    /**
-     * Runtime instances started by the current test session, retained even if roster indexes
-     * change.
-     */
-    private List<BaseGameInstance> ownedInstances = List.of();
+    /** Admitted runs survive asynchronous starts and rollback, even if their arenas are reused. */
+    private final Set<GameRun> ownedRuns = new LinkedHashSet<>();
 
     private TestEventOrchestrator eventOrchestrator;
     private Object materializationRequest;
@@ -76,7 +74,14 @@ public final class TestSessionManager extends BaseManager {
     private boolean cleanupCloseRequested;
     private CompletableFuture<Void> cleanupFuture = CompletableFuture.completedFuture(null);
     private org.bukkit.scheduler.BukkitTask webLeaseRenewalTask;
-    private CompletionStage<GameStartService.Result> pendingStart;
+
+    /** The batch outlives the orchestrator when a stop races an asynchronous admission. */
+    record PendingStart(
+            TestSession session,
+            int roundNumber,
+            CompletableFuture<GameStartService.Result> result) {}
+
+    private PendingStart pendingStart;
     private boolean loaded;
     private volatile boolean unloading;
 
@@ -857,8 +862,8 @@ public final class TestSessionManager extends BaseManager {
                                 seat.occupantType() == TestRoster.OccupantType.DEVELOPER
                                         && developer.getUniqueId().equals(seat.occupantUuid())))
             throw new IllegalStateException("a developer occupying a team seat cannot spectate");
-        for (BaseGameInstance instance : ownedInstances) {
-            if (instance != null && plugin.getGameManager().spectateArea(developer, instance))
+        for (var run : ownedRuns) {
+            if (run.isCurrent() && plugin.getGameManager().spectateArea(developer, run.area()))
                 return true;
         }
         return false;
@@ -867,8 +872,8 @@ public final class TestSessionManager extends BaseManager {
     /** Leaves through the normal GameManager/SpectatorManager release path. */
     public synchronized boolean leaveDeveloperSpectator(Player developer) {
         Objects.requireNonNull(developer, "developer");
-        if (!ownedInstances.contains(
-                plugin.getGameManager().getPlayerSpectatorStatus(developer.getUniqueId())))
+        var area = plugin.getGameManager().getPlayerSpectatorStatus(developer.getUniqueId());
+        if (area == null || area.isDisposed() || !ownedRuns.contains(area.currentRun()))
             return false;
         return plugin.getGameManager().leaveSpectating(developer);
     }
@@ -915,45 +920,23 @@ public final class TestSessionManager extends BaseManager {
             throw new IllegalStateException("test session is not ready");
         if (active.plan() == null) throw new IllegalStateException("test session has no game plan");
         requireOnlineRoster();
-        if (active.mode() == TestSessionMode.EVENT) {
-            if (active.eventPlan() == null)
-                throw new IllegalStateException("test session has no event plan");
-            TestSession session = active;
-            materializeTransientTeams();
-            session.start();
-            eventOrchestrator = new TestEventOrchestrator(this, session.eventPlan());
-            return startEventRound(eventOrchestrator, session, 0);
-        }
         TestSession session = active;
+        var plan = session.eventPlan();
+        if (session.mode() == TestSessionMode.EVENT) {
+            if (plan == null) throw new IllegalStateException("test session has no event plan");
+        } else {
+            var single = session.plan();
+            plan =
+                    new TestEventPlan(
+                            "single",
+                            List.of(
+                                    new TestEventPlan.Round(
+                                            single.target(), single.map(), single.variant())));
+        }
         materializeTransientTeams();
-        GameTypeEnum game = GameTypeEnum.fromCommand(session.plan().target());
-        if (game == null)
-            throw new IllegalArgumentException("unknown test game: " + session.plan().target());
-        GameStartArguments arguments =
-                new GameStartArguments(game, session.plan().map(), List.of(), ArenaSelection.all());
         session.start();
-        eventOrchestrator =
-                new TestEventOrchestrator(
-                        this,
-                        new TestEventPlan(
-                                "single",
-                                List.of(
-                                        new TestEventPlan.Round(
-                                                game.commandName(), session.plan().map()))));
-        TestEventOrchestrator orchestrator = eventOrchestrator;
-        CompletionStage<GameStartService.Result> result =
-                new GameStartService(plugin)
-                        .startManual(
-                                arguments,
-                                GameRunMode.TEST,
-                                transientTeams,
-                                session.plan().variant());
-        pendingStart = result;
-        result.whenComplete(
-                (outcome, failure) ->
-                        finishStart(
-                                session, orchestrator, 0, GameFlow.STANDALONE, outcome, failure));
-        return result;
+        eventOrchestrator = new TestEventOrchestrator(this, plan);
+        return startEventRound(eventOrchestrator, session, 0);
     }
 
     private void requireOnlineRoster() {
@@ -976,21 +959,52 @@ public final class TestSessionManager extends BaseManager {
         GameTypeEnum game = GameTypeEnum.fromCommand(round.game());
         GameStartArguments arguments =
                 new GameStartArguments(game, round.map(), List.of(), ArenaSelection.all());
-        CompletionStage<GameStartService.Result> result =
-                new GameStartService(plugin)
-                        .startManual(
-                                arguments, GameRunMode.TEST_EVENT, transientTeams, round.variant());
-        pendingStart = result;
+        if (!ownedRuns.isEmpty() || pendingStart != null && !pendingStart.result().isDone())
+            throw new IllegalStateException("previous test round is still active");
+        // Publish the gate before admission. A synchronous stop must see the in-flight batch.
+        var result = new CompletableFuture<GameStartService.Result>();
+        pendingStart = new PendingStart(session, index + 1, result);
         result.whenComplete(
-                (outcome, failure) ->
-                        finishStart(
-                                session,
-                                orchestrator,
-                                index,
-                                GameFlow.TEST_EVENT,
-                                outcome,
-                                failure));
-        return result;
+                (outcome, failure) -> finishStart(session, orchestrator, index, outcome, failure));
+        try {
+            new GameStartService(plugin)
+                    .startManual(arguments, modeFor(session), transientTeams, round.variant())
+                    .whenComplete(
+                            (outcome, failure) -> {
+                                if (failure == null) result.complete(outcome);
+                                else result.completeExceptionally(failure);
+                            });
+        } catch (RuntimeException failure) {
+            result.completeExceptionally(failure);
+        }
+        return result.copy();
+    }
+
+    private static GameRunMode modeFor(TestSession session) {
+        return session.mode() == TestSessionMode.EVENT ? GameRunMode.TEST_EVENT : GameRunMode.TEST;
+    }
+
+    /** Called at admission, while both the exact roster and run are still available. */
+    public synchronized void track(BaseGameInstance instance, Collection<ChampionshipTeam> teams) {
+        // A stop racing an asynchronous start still owns that start's rollback.
+        TestSession session = cleanupOwner != null ? cleanupOwner : active;
+        if (session == null
+                || pendingStart == null
+                || pendingStart.session() != session
+                || pendingStart.result().isDone()
+                || instance.isDisposed()
+                || instance.getRunMode() != modeFor(session)
+                || teams.isEmpty()
+                || teams.stream()
+                        .anyMatch(
+                                team -> transientTeams.stream().noneMatch(owned -> owned == team)))
+            throw new IllegalStateException("No matching test admission");
+        var context = instance.getExecutionContext();
+        instance.applyExecutionContext(
+                context.testRound(
+                        session.sessionId(), session.generation(), pendingStart.roundNumber()));
+        if (!ownedRuns.add(instance.currentRun()))
+            throw new IllegalStateException("Duplicate test admission");
     }
 
     /** A late or malformed start result cannot revive a stopped round or strand RUNNING state. */
@@ -998,7 +1012,6 @@ public final class TestSessionManager extends BaseManager {
             TestSession session,
             TestEventOrchestrator orchestrator,
             int index,
-            GameFlow flow,
             GameStartService.Result outcome,
             Throwable failure) {
         if (active != session
@@ -1006,19 +1019,23 @@ public final class TestSessionManager extends BaseManager {
                 || session.state() != TestSessionState.RUNNING) return;
         try {
             if (failure != null || outcome == null || !outcome.started()) {
-                session.fail();
-                cleanupTransientTeamsAfterFailedStart();
+                failSession(session);
                 return;
             }
-            List<BaseGameInstance> instances = applyOwnerContext(session, flow);
-            orchestrator.markRoundStarted(index, instances);
-            instances.forEach(
-                    instance ->
-                            instance.setTestCompletionListener(
-                                    finished -> orchestrator.onRoundComplete(index, finished)));
+            var admitted = List.copyOf(ownedRuns);
+            orchestrator.markRoundStarted(index, admitted);
+            for (var run : admitted)
+                run.result()
+                        .thenCompose(result -> awaitSuccessfulRelease(run, result))
+                        .whenComplete(
+                                (success, error) ->
+                                        finishRun(
+                                                orchestrator,
+                                                index,
+                                                run,
+                                                error == null && Boolean.TRUE.equals(success)));
         } catch (RuntimeException callbackFailure) {
-            session.fail();
-            cleanupTransientTeamsAfterFailedStart();
+            failSession(session);
             plugin.getLogger()
                     .log(
                             java.util.logging.Level.WARNING,
@@ -1027,75 +1044,47 @@ public final class TestSessionManager extends BaseManager {
         }
     }
 
-    CompletionStage<GameStartService.Result> startNextEventRound(
-            TestEventOrchestrator orchestrator, int index) {
-        synchronized (this) {
-            requireEnabled();
-            if (active == null) throw new IllegalStateException("no test session");
-            return startEventRound(orchestrator, active, index);
-        }
+    /** Successful tests keep the result display, then wait for local and Worker resources. */
+    private CompletionStage<Boolean> awaitSuccessfulRelease(GameRun run, RunResult outcome) {
+        if (outcome != RunResult.FINISHED) return CompletableFuture.completedFuture(false);
+        var restored = run.restoration();
+        if (!(run.area() instanceof RemoteBingoInstance)) return restored;
+        return restored.thenCombine(
+                plugin.getRemoteBingoManager().awaitTestResources(), (ok, ignored) -> ok);
     }
 
-    void scheduleNextEventRound(TestEventOrchestrator orchestrator, int index) {
-        if (plugin == null || !plugin.isEnabled()) return;
-        CompletionStage<Void> released =
-                plugin.getRemoteBingoManager() == null
-                        ? CompletableFuture.completedFuture(null)
-                        : plugin.getRemoteBingoManager().awaitTestResources();
-        released.whenComplete(
-                (ignored, releaseFailure) -> {
-                    if (releaseFailure != null) {
-                        synchronized (TestSessionManager.this) {
-                            if (eventOrchestrator == orchestrator && active != null) {
-                                active.fail();
-                                cleanupTransientTeamsAfterFailedStart();
-                            }
-                        }
-                        return;
-                    }
-                    if (!plugin.isEnabled()) return;
-                    try {
-                        plugin.getServer()
-                                .getScheduler()
-                                .runTaskLater(
-                                        plugin,
-                                        () -> {
-                                            try {
-                                                awaitNextRoundPlayers(
-                                                        orchestrator,
-                                                        index,
-                                                        System.nanoTime()
-                                                                + java.util.concurrent.TimeUnit
-                                                                        .SECONDS
-                                                                        .toNanos(
-                                                                                Math.max(
-                                                                                        60,
-                                                                                        ink.ziip
-                                                                                                .championshipscore
-                                                                                                .configuration
-                                                                                                .config
-                                                                                                .CCConfig
-                                                                                                .BINGO_ARRIVAL_TIMEOUT_SECONDS)));
-                                            } catch (RuntimeException failure) {
-                                                synchronized (TestSessionManager.this) {
-                                                    if (eventOrchestrator == orchestrator
-                                                            && active != null) {
-                                                        active.fail();
-                                                        cleanupTransientTeamsAfterFailedStart();
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        220L);
-                    } catch (RuntimeException schedulingFailure) {
-                        synchronized (TestSessionManager.this) {
-                            if (eventOrchestrator == orchestrator && active != null) {
-                                active.fail();
-                                cleanupTransientTeamsAfterFailedStart();
-                            }
-                        }
-                    }
-                });
+    private synchronized void finishRun(
+            TestEventOrchestrator orchestrator, int index, GameRun run, boolean success) {
+        if (eventOrchestrator != orchestrator || !ownedRuns.contains(run)) return;
+        if (!success) {
+            failSession(active);
+            return;
+        }
+        ownedRuns.remove(run);
+        orchestrator.onRoundComplete(index, run);
+    }
+
+    synchronized void scheduleNextEventRound(TestEventOrchestrator orchestrator, int index) {
+        if (eventOrchestrator != orchestrator || plugin == null || !plugin.isEnabled()) return;
+        try {
+            plugin.getServer()
+                    .getScheduler()
+                    .runTaskLater(
+                            plugin,
+                            () ->
+                                    awaitNextRoundPlayers(
+                                            orchestrator,
+                                            index,
+                                            System.nanoTime()
+                                                    + java.util.concurrent.TimeUnit.SECONDS.toNanos(
+                                                            Math.max(
+                                                                    60,
+                                                                    CCConfig
+                                                                            .BINGO_ARRIVAL_TIMEOUT_SECONDS))),
+                            220L);
+        } catch (RuntimeException schedulingFailure) {
+            failSession(active);
+        }
     }
 
     /** A full roster is required on every test round, including asynchronous proxy returns. */
@@ -1107,12 +1096,12 @@ public final class TestSessionManager extends BaseManager {
         if (plugin == null || !plugin.isEnabled()) return;
         try {
             if (isRosterReadyForNextRound()) {
-                startNextEventRound(orchestrator, index);
+                requireEnabled();
+                startEventRound(orchestrator, active, index);
                 return;
             }
             if (System.nanoTime() >= deadline) {
-                active.fail();
-                cleanupTransientTeamsAfterFailedStart();
+                failSession(active);
                 plugin.getLogger()
                         .warning("Test round did not regain all 64 authenticated connections");
                 return;
@@ -1124,8 +1113,7 @@ public final class TestSessionManager extends BaseManager {
                             () -> awaitNextRoundPlayers(orchestrator, index, deadline),
                             20L);
         } catch (RuntimeException failure) {
-            active.fail();
-            cleanupTransientTeamsAfterFailedStart();
+            failSession(active);
             plugin.getLogger()
                     .log(java.util.logging.Level.WARNING, "Test round admission failed", failure);
         }
@@ -1154,38 +1142,10 @@ public final class TestSessionManager extends BaseManager {
         }
     }
 
-    /** Marks a running test failed after its owned runtime instance is aborted remotely. */
-    public synchronized void failOwnedSession(GameExecutionContext context) {
-        if (context == null || context.ownerSessionId() == null || active == null) return;
-        if (!active.sessionId().equals(context.ownerSessionId())
-                || active.generation() != context.generation()
-                || active.state() != TestSessionState.RUNNING) return;
-        active.fail();
-        cleanupTransientTeamsAfterFailedStart();
-    }
-
-    private List<BaseGameInstance> applyOwnerContext(TestSession session, GameFlow flow) {
-        GameExecutionContext context =
-                new GameExecutionContext(
-                        session.mode() == TestSessionMode.EVENT
-                                ? GameRunMode.TEST_EVENT
-                                : GameRunMode.TEST,
-                        flow,
-                        SettlementPolicy.TEST,
-                        session.sessionId(),
-                        session.generation());
-        ownedInstances =
-                transientTeams.stream()
-                        .map(plugin.getGameManager()::getTeamCurrentArea)
-                        .filter(Objects::nonNull)
-                        .distinct()
-                        .toList();
-        ownedInstances.forEach(instance -> instance.applyExecutionContext(context));
-        return ownedInstances;
-    }
-
-    private void cleanupTransientTeamsAfterFailedStart() {
-        if (active != null) beginCleanup(active, false);
+    private void failSession(TestSession session) {
+        if (session == null || session != active) return;
+        session.fail();
+        beginCleanup(session, false);
     }
 
     /** Revoke admission immediately; retain ownership until all restores have finished. */
@@ -1220,6 +1180,7 @@ public final class TestSessionManager extends BaseManager {
             if (cleanupOwner == session && close) cleanupCloseRequested = true;
             return cleanupFuture;
         }
+        boolean retry = cleanupFuture.isCompletedExceptionally();
         cleanupOwner = session;
         cleanupCloseRequested = close;
         cleanupFuture = new CompletableFuture<>();
@@ -1238,143 +1199,22 @@ public final class TestSessionManager extends BaseManager {
                         ? CompletableFuture.completedFuture(null)
                         : (pendingStart == null
                                 ? CompletableFuture.completedFuture(null)
-                                : pendingStart);
+                                : pendingStart.result());
         start.handle((ignored, failure) -> null)
-                .thenCompose(
-                        ignored ->
-                                onServerThread(
-                                        () -> {
-                                            if (plugin != null)
-                                                identities.forEach(
-                                                        uuid -> {
-                                                            Player bot = Bukkit.getPlayer(uuid);
-                                                            if (bot != null)
-                                                                bot.kick(
-                                                                        net.kyori.adventure.text
-                                                                                .Component.text(
-                                                                                "Test session"
-                                                                                    + " stopped."));
-                                                        });
-                                            Set<BaseGameInstance> instances =
-                                                    new LinkedHashSet<>(ownedInstances);
-                                            if (plugin != null)
-                                                teams.stream()
-                                                        .map(
-                                                                plugin.getGameManager()
-                                                                        ::getTeamCurrentArea)
-                                                        .filter(Objects::nonNull)
-                                                        .forEach(instances::add);
-                                            List<CompletableFuture<Boolean>> restores =
-                                                    new ArrayList<>();
-                                            for (BaseGameInstance instance : instances) {
-                                                instance.setTestCompletionListener(null);
-                                                try {
-                                                    if (!(instance
-                                                                    instanceof
-                                                                    ink.ziip.championshipscore.api
-                                                                            .game.bingo.execution
-                                                                            .RemoteBingoInstance)
-                                                            && !instance.isDisposed())
-                                                        restores.add(instance.abortAndReset());
-                                                } catch (RuntimeException failure) {
-                                                    restores.add(
-                                                            CompletableFuture.failedFuture(
-                                                                    failure));
-                                                }
-                                            }
-                                            if (plugin != null
-                                                    && plugin.getRemoteBingoManager() != null)
-                                                restores.add(
-                                                        plugin.getRemoteBingoManager()
-                                                                .stopTestMatches()
-                                                                .toCompletableFuture());
-                                            return CompletableFuture.allOf(
-                                                            restores.toArray(
-                                                                    CompletableFuture[]::new))
-                                                    .thenApply(
-                                                            done -> {
-                                                                if (restores.stream()
-                                                                        .anyMatch(
-                                                                                future ->
-                                                                                        !Boolean
-                                                                                                .TRUE
-                                                                                                .equals(
-                                                                                                        future
-                                                                                                                .join())))
-                                                                    throw new CompletionException(
-                                                                            new IllegalStateException(
-                                                                                    "test arena"
-                                                                                        + " restore"
-                                                                                        + " failed"));
-                                                                return null;
-                                                            });
-                                        }))
+                .thenCompose(ignored -> onServerThread(() -> stopOwnedRuns(identities, retry)))
                 .thenCompose(
                         ignored -> {
-                            if (unloading || (plugin != null && !plugin.isEnabled())) {
-                                synchronized (TestSessionManager.this) {
-                                    if (cleanupOwner == session) {
-                                        transientTeams = List.of();
-                                        ownedInstances = List.of();
-                                        admittedBotUuids.removeAll(identities);
-                                        pendingStart = null;
-                                        cleanupOwner = null;
-                                        if (cleanupCloseRequested
-                                                && session.state() != TestSessionState.CLOSED)
-                                            session.close();
-                                    }
-                                }
-                                return CompletableFuture.completedFuture(null);
-                            }
+                            if (unloading || plugin == null || !plugin.isEnabled())
+                                return finishCleanup(session, teams, identities, false);
                             return onServerThread(
-                                    () -> {
-                                        synchronized (TestSessionManager.this) {
-                                            if (cleanupOwner != session)
-                                                return CompletableFuture.completedFuture(null);
-                                            if (plugin != null) {
-                                                plugin.getTeamManager().removeTransientTeams(teams);
-                                                if (teams.stream()
-                                                        .anyMatch(
-                                                                plugin.getTeamManager()
-                                                                        ::isTransientTeam))
-                                                    throw new IllegalStateException(
-                                                            "test teams were not completely"
-                                                                    + " released");
-                                                if (plugin.getPlayerManager() != null)
-                                                    identities.forEach(
-                                                            plugin.getPlayerManager()
-                                                                    ::removeEphemeralTestIdentity);
-                                            }
-                                            if (plugin != null) recoverOnlineDeveloperStates(false);
-                                            transientTeams = List.of();
-                                            ownedInstances = List.of();
-                                            admittedBotUuids.removeAll(identities);
-                                            pendingStart = null;
-                                            cleanupOwner = null;
-                                            if (cleanupCloseRequested
-                                                    && session.state() != TestSessionState.CLOSED)
-                                                session.close();
-                                            if (plugin != null)
-                                                session.roster().snapshot().stream()
-                                                        .filter(
-                                                                seat ->
-                                                                        seat.occupantType()
-                                                                                == TestRoster
-                                                                                        .OccupantType
-                                                                                        .DEVELOPER)
-                                                        .map(TestRoster.SeatSnapshot::occupantUuid)
-                                                        .map(Bukkit::getPlayer)
-                                                        .filter(Objects::nonNull)
-                                                        .forEach(this::refreshDailyLobby);
-                                        }
-                                        return CompletableFuture.completedFuture(null);
-                                    });
+                                    () -> finishCleanup(session, teams, identities, true));
                         })
                 .whenComplete(
                         (ignored, failure) -> {
                             if (failure == null) result.complete(null);
                             else {
-                                // Fail closed: a failed arena restore must not admit a new session.
+                                // A failed restore keeps this session's ownership until explicit
+                                // retry.
                                 result.completeExceptionally(failure);
                                 if (plugin != null)
                                     plugin.getLogger()
@@ -1386,6 +1226,67 @@ public final class TestSessionManager extends BaseManager {
                             }
                         });
         return result;
+    }
+
+    private CompletionStage<Void> stopOwnedRuns(Set<UUID> identities, boolean retry) {
+        if (plugin != null) {
+            for (UUID id : identities) {
+                Player bot = Bukkit.getPlayer(id);
+                if (bot != null)
+                    bot.kick(net.kyori.adventure.text.Component.text("Test session stopped."));
+            }
+        }
+        List<CompletableFuture<Boolean>> restores = new ArrayList<>();
+        for (var run : ownedRuns) {
+            try {
+                if (run.area() instanceof RemoteBingoInstance remote) {
+                    // Worker controls active matches. Core may still be displaying a finished one.
+                    if (run.isCurrent() && remote.isPostGamePending())
+                        remote.completePostGame(false);
+                } else restores.add(run.stopAndRestore(retry));
+            } catch (RuntimeException failure) {
+                restores.add(CompletableFuture.failedFuture(failure));
+            }
+        }
+        if (plugin != null && plugin.getRemoteBingoManager() != null)
+            restores.add(plugin.getRemoteBingoManager().stopTestMatches().toCompletableFuture());
+        return CompletableFuture.allOf(restores.toArray(CompletableFuture[]::new))
+                .thenRun(
+                        () -> {
+                            if (restores.stream()
+                                    .anyMatch(future -> !Boolean.TRUE.equals(future.join())))
+                                throw new IllegalStateException("test arena restore failed");
+                        });
+    }
+
+    private synchronized CompletionStage<Void> finishCleanup(
+            TestSession session,
+            List<ChampionshipTeam> teams,
+            Set<UUID> identities,
+            boolean serverAvailable) {
+        if (cleanupOwner != session) return CompletableFuture.completedFuture(null);
+        if (serverAvailable) {
+            plugin.getTeamManager().removeTransientTeams(teams);
+            if (teams.stream().anyMatch(plugin.getTeamManager()::isTransientTeam))
+                throw new IllegalStateException("test teams were not completely released");
+            if (plugin.getPlayerManager() != null)
+                identities.forEach(plugin.getPlayerManager()::removeEphemeralTestIdentity);
+            recoverOnlineDeveloperStates(false);
+        }
+        transientTeams = List.of();
+        ownedRuns.clear();
+        admittedBotUuids.removeAll(identities);
+        pendingStart = null;
+        cleanupOwner = null;
+        if (cleanupCloseRequested && session.state() != TestSessionState.CLOSED) session.close();
+        if (serverAvailable)
+            session.roster().snapshot().stream()
+                    .filter(seat -> seat.occupantType() == TestRoster.OccupantType.DEVELOPER)
+                    .map(TestRoster.SeatSnapshot::occupantUuid)
+                    .map(Bukkit::getPlayer)
+                    .filter(Objects::nonNull)
+                    .forEach(this::refreshDailyLobby);
+        return CompletableFuture.completedFuture(null);
     }
 
     private <T> CompletionStage<T> onServerThread(Supplier<CompletionStage<T>> operation) {
@@ -1451,8 +1352,7 @@ public final class TestSessionManager extends BaseManager {
         } catch (RuntimeException schedulingFailure) {
             if (materializationRequest == request) materializationRequest = null;
             if (active == session && session.state() == TestSessionState.READY) {
-                session.fail();
-                cleanupTransientTeamsAfterFailedStart();
+                failSession(session);
             }
             if (plugin != null)
                 plugin.getLogger()

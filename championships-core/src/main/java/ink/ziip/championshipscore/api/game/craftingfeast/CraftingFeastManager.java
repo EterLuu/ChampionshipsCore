@@ -50,20 +50,12 @@ public final class CraftingFeastManager extends BaseGameInstanceManager<Crafting
     }
 
     @Override
-    public boolean addArea(String name) {
-        return addArea(name, "");
-    }
-
-    @Override
-    public boolean addArea(String name, String worldName) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         String targetWorld = worldName == null ? "" : worldName.trim();
         if (!targetWorld.isEmpty() && !loadArenaWorld(targetWorld)) return false;
         CraftingFeastConfig config = new CraftingFeastConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
-        config.setAreaName(name);
-        config.bindConfiguredWorld(targetWorld);
-        config.beginPrepareDraft();
+        if (!config.createDraft(plugin.getFolder(), targetWorld)) return false;
         CraftingFeastArea area = new CraftingFeastArea(plugin, config);
         registerMapInstances(name, List.of(area));
         area.initialize();
@@ -71,7 +63,7 @@ public final class CraftingFeastManager extends BaseGameInstanceManager<Crafting
     }
 
     @Override
-    public synchronized boolean loadAreaAfterRename(String name, String worldName) {
+    protected boolean loadAreaAfterRename(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         loadDefinition(
                 name, new File(plugin.getDataFolder(), "craftingfeast/areas/" + name + ".yml"));

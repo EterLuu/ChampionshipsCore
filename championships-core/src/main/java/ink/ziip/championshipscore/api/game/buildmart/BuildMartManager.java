@@ -129,19 +129,10 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
     }
 
     @Override
-    public boolean addArea(String name) {
-        return false;
-    }
-
-    @Override
-    public boolean addArea(String name, String worldName) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         BuildMartConfig buildMartConfig = new BuildMartConfig(plugin, name);
-        buildMartConfig.initializeConfiguration(plugin.getFolder());
-        buildMartConfig.setAreaName(name);
-        buildMartConfig.setWorldName("");
-        buildMartConfig.useRowLayoutForDraft();
-        buildMartConfig.saveOptions();
+        if (!buildMartConfig.createDraft(plugin.getFolder(), "")) return false;
 
         BuildMartArea newArea = new BuildMartArea(plugin, buildMartConfig);
         BuildMartArea buildMartArea = areas.putIfAbsent(name, newArea);
@@ -155,7 +146,7 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
     }
 
     @Override
-    public synchronized boolean loadAreaAfterRename(String name, String worldName) {
+    protected boolean loadAreaAfterRename(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         BuildMartConfig config = new BuildMartConfig(plugin, name);
         config.initializeConfiguration(plugin.getFolder());

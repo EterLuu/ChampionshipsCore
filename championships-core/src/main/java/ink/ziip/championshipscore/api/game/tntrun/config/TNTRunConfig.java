@@ -36,9 +36,6 @@ public class TNTRunConfig extends BaseGameConfig {
         return 6;
     }
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     @ConfigOption(path = "timer")
     private int timer;
 

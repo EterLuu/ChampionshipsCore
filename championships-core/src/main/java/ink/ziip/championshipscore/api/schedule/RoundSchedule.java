@@ -3,6 +3,8 @@ package ink.ziip.championshipscore.api.schedule;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.api.game.instance.GameRun;
+import ink.ziip.championshipscore.api.game.instance.RunResult;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
@@ -274,40 +276,54 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
      * Admission can fail after the first slot. Nothing advances before the entire batch is sealed.
      */
     private final class Round {
-        final Set<BaseGameInstance> outstanding =
-                Collections.newSetFromMap(new IdentityHashMap<>());
-        final List<BaseGameInstance> completed = new ArrayList<>();
+        final Set<GameRun> outstanding = new LinkedHashSet<>();
+        final List<GameRun> completed = new ArrayList<>();
         boolean sealed;
         boolean failed;
         boolean admitted;
 
         List<BaseGameInstance> remaining() {
-            var slots = new ArrayList<>(outstanding);
-            slots.addAll(completed);
-            return slots;
+            return java.util.stream.Stream.concat(outstanding.stream(), completed.stream())
+                    .filter(GameRun::isCurrent)
+                    .map(GameRun::area)
+                    .toList();
         }
 
         void admit(BaseGameInstance instance) {
-            if (sealed || !outstanding.add(instance))
+            GameRun run = instance.currentRun();
+            if (sealed || !outstanding.add(run))
                 throw new IllegalStateException("Duplicate or late admission");
             admitted = true;
             long generation = scheduleGeneration;
-            instance.observeRun(
-                    outcome ->
-                            onMain(
-                                    generation,
-                                    () -> {
-                                        if (round != this || !outstanding.remove(instance)) return;
-                                        switch (outcome) {
-                                            case WITHDRAWN -> {}
-                                            case FINISHED -> {
-                                                completed.add(instance);
-                                                recordFinish(instance);
-                                            }
-                                            case ABORTED, FAILED -> failed = true;
-                                        }
-                                        check();
-                                    }));
+            run.result()
+                    .thenCompose(result -> awaitWithdrawal(run, result))
+                    .whenComplete(
+                            (result, failure) -> {
+                                var outcome = failure == null ? result : RunResult.FAILED;
+                                onMain(generation, () -> accept(run, outcome));
+                            });
+        }
+
+        private CompletionStage<RunResult> awaitWithdrawal(GameRun run, RunResult outcome) {
+            // A withdrawal skips scoring, but the slot must finish restoring before reuse.
+            if (outcome != RunResult.WITHDRAWN) return CompletableFuture.completedFuture(outcome);
+            return run.restoration()
+                    .thenApply(ok -> Boolean.TRUE.equals(ok) ? outcome : RunResult.FAILED);
+        }
+
+        void accept(GameRun run, RunResult outcome) {
+            if (round != this || !outstanding.remove(run)) return;
+            switch (outcome) {
+                case WITHDRAWN -> {}
+                case FINISHED -> {
+                    if (run.isCurrent()) {
+                        completed.add(run);
+                        recordFinish(run.area());
+                    } else failed = true;
+                }
+                case ABORTED, FAILED -> failed = true;
+            }
+            check();
         }
 
         void seal() {
@@ -318,14 +334,14 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
 
         void check() {
             if (!sealed || round != this) return;
-            if (failed) {
+            if (failed || completed.stream().anyMatch(run -> !run.isCurrent())) {
                 reject(
                         scheduleGeneration,
                         new IllegalStateException("An admitted instance failed"));
                 return;
             }
             if (!outstanding.isEmpty()) return;
-            nextRound(List.copyOf(completed));
+            nextRound(completed.stream().map(GameRun::area).toList());
             if (round == this) round = null;
         }
     }

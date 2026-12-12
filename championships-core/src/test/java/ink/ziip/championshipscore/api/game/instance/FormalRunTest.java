@@ -59,6 +59,10 @@ class FormalRunTest {
         void open(Area... copies) {
             enabled = true;
             areas = List.of(copies);
+            var schedules = (SM) scheduleManager;
+            schedules.owner =
+                    GameExecutionContext.formalRun(UUID.randomUUID(), schedules.scoringRun, 1);
+            areas.forEach(area -> area.applyExecutionContext(schedules.owner));
             startRound();
         }
 
@@ -70,12 +74,22 @@ class FormalRunTest {
     }
 
     static class SM extends ScheduleManager {
+        final UUID scoringRun = UUID.randomUUID();
+        GameExecutionContext owner;
+
         SM(ChampionshipsCore plugin) {
             super(plugin);
         }
 
         @Override
-        public void releaseSchedule(GameTypeEnum game) {}
+        public GameExecutionContext formalRound(GameTypeEnum game) {
+            return owner;
+        }
+
+        @Override
+        public void releaseSchedule(GameTypeEnum game) {
+            owner = null;
+        }
 
         int count;
 
@@ -127,7 +141,19 @@ class FormalRunTest {
 
         public void setParticipantMode(GameMode m) {}
 
-        public void resetArea() {}
+        CompletableFuture<Boolean> restore;
+
+        public void resetArea() {
+            if (restore == null) return;
+            try {
+                set(
+                        field(BaseGameInstance.class, "mapLifecycle").get(this),
+                        "activeMapOperation",
+                        restore);
+            } catch (ReflectiveOperationException failure) {
+                throw new AssertionError(failure);
+            }
+        }
 
         protected void announceGameEnd(String t, String s) {
             announcements++;
@@ -147,7 +173,6 @@ class FormalRunTest {
             gameTypeEnum = GAME;
             set(this, "gameStageEnum", GameStageEnum.WAITING);
             prepareRunMode(GameRunMode.EVENT);
-            applyExecutionContext(GameExecutionContext.formalRun(UUID.randomUUID()));
             transitionTo(GameStageEnum.LOADING);
             transitionTo(GameStageEnum.PREPARATION);
             transitionTo(GameStageEnum.COUNTDOWN);
@@ -162,10 +187,16 @@ class FormalRunTest {
 
     enum Scenario {
         WITHDRAW,
+        WITHDRAW_DELAYED,
+        WITHDRAW_FAILED,
+        GOAL_COUNTDOWN,
+        ROUND_COUNTDOWN,
         REJECTED,
         EXCEPTION,
         DELAYED,
         REOPENED,
+        LATE_FINISH,
+        LATE_FINISH_AFTER_REOPEN,
         EMPTY,
         PARTIAL_FAILURE
     }
@@ -222,17 +253,94 @@ class FormalRunTest {
         first.init(core);
         var second = allocate(Area.class);
         second.init(core);
-        var areas = new BattleBoxManager(core);
-        set(
-                areas,
-                "instancesByMap",
-                new ConcurrentHashMap<>(Map.of("test", List.of(first, second))));
+        class RegisteredMaps extends BattleBoxManager {
+            RegisteredMaps() {
+                super(core);
+                registerMapInstances("test", List.of(first, second));
+            }
+        }
+        var areas = new RegisteredMaps();
         set(gm, "areaManagers", Map.of(GAME, areas));
         assertThrows(IllegalStateException.class, () -> first.transitionTo(GameStageEnum.WAITING));
         if (scenario == Scenario.EMPTY) {
             round.open();
             assertFalse(round.isEnabled());
             assertEquals(0, sm.count);
+            return;
+        }
+        if (scenario == Scenario.LATE_FINISH || scenario == Scenario.LATE_FINISH_AFTER_REOPEN) {
+            round.open(first);
+            first.transitionTo(GameStageEnum.PROGRESS);
+            var oldRun = first.currentRun();
+            round.endSchedule();
+            boolean reopened = scenario == Scenario.LATE_FINISH_AFTER_REOPEN;
+            if (reopened) round.open(second);
+            first.beginPostGameSettlement();
+            first.finishRemoteGame(null);
+            assertEquals(RunResult.FINISHED, oldRun.result().join());
+            assertTrue(oldRun.restoration().isDone());
+            assertTrue(oldRun.restoration().join());
+            assertEquals(GameStageEnum.WAITING, first.getGameStageEnum());
+            assertEquals(reopened, round.isEnabled());
+            assertEquals(GameStageEnum.COUNTDOWN, second.getGameStageEnum());
+            assertEquals(0, sm.count);
+            assertEquals(0, rank.submitted);
+            return;
+        }
+        if (scenario == Scenario.WITHDRAW_DELAYED || scenario == Scenario.WITHDRAW_FAILED) {
+            round.open(first, second);
+            first.restore = new CompletableFuture<>();
+            var withdrawn = first.currentRun();
+            var stop = gm.stopGameInstance(first, "review").toCompletableFuture();
+            assertFalse(stop.isDone());
+            assertEquals(RunResult.WITHDRAWN, withdrawn.result().join());
+            assertFalse(withdrawn.restoration().isDone());
+            rank.result = CompletableFuture.completedFuture(true);
+            second.transitionTo(GameStageEnum.PROGRESS);
+            second.endGame();
+            assertEquals(0, sm.count);
+            if (scenario == Scenario.WITHDRAW_DELAYED) {
+                first.restore.complete(true);
+                assertEquals(GameManager.GameStopResult.PRE_START_ABORTED, stop.join());
+                assertEquals(1, sm.count);
+            } else {
+                first.restore.complete(false);
+                assertEquals(GameManager.GameStopResult.FAILED, stop.join());
+                assertFalse(round.isEnabled());
+                assertEquals(0, sm.count);
+            }
+            assertEquals(RunResult.WITHDRAWN, withdrawn.result().join());
+            assertEquals(1, rank.submitted);
+            return;
+        }
+        if (scenario == Scenario.GOAL_COUNTDOWN || scenario == Scenario.ROUND_COUNTDOWN) {
+            round.open(first);
+            assertFalse(first.currentRun().hasStarted());
+            first.transitionTo(GameStageEnum.PROGRESS);
+            if (scenario == Scenario.ROUND_COUNTDOWN) first.transitionTo(GameStageEnum.STOPPING);
+            first.transitionTo(GameStageEnum.COUNTDOWN);
+            assertTrue(first.currentRun().hasStarted());
+            rank.result = new CompletableFuture<>();
+            assertEquals(
+                    GameManager.GameStopResult.SETTLEMENT_STARTED,
+                    gm.stopGameInstance(first, "review").toCompletableFuture().join());
+            assertEquals(GameStageEnum.END, first.getGameStageEnum());
+            assertTrue(first.isPostGamePending());
+            assertEquals(1, rank.submitted);
+            assertEquals(
+                    GameManager.GameStopResult.NOT_ACTIVE,
+                    gm.stopGameInstance(first, "review").toCompletableFuture().join());
+            rank.result.complete(true);
+            assertEquals(1, events.size());
+            assertEquals(1, first.announcements);
+            assertEquals(1, sm.count);
+            assertEquals(
+                    GameManager.GameStopResult.NOT_ACTIVE,
+                    gm.stopGameInstance(first, "review").toCompletableFuture().join());
+            assertEquals(1, rank.submitted);
+            first.completePostGame(false);
+            assertEquals(GameStageEnum.WAITING, first.getGameStageEnum());
+            assertFalse(first.currentRun().hasStarted());
             return;
         }
         if (scenario == Scenario.WITHDRAW) {
@@ -260,7 +368,10 @@ class FormalRunTest {
             switch (scenario) {
                 case DELAYED -> {
                     assertTrue(events.isEmpty());
+                    var run = second.currentRun();
                     rank.result.complete(true);
+                    assertTrue(run.isCurrent());
+                    assertFalse(run.restoration().isDone());
                     second.settleLocalGame(null, () -> fail("duplicate result"));
                     assertEquals(1, events.size());
                     assertEquals(1, second.announcements);

@@ -399,7 +399,7 @@ public class GameManager extends BaseManager {
                             .stopMatch(
                                     remote.matchId(),
                                     "formal-event-force-end",
-                                    settlesOnAdministrativeStop(remote.getGameStageEnum()));
+                                    remote.currentRun().hasStarted());
             }
         }
         BaseGameInstanceManager<?> manager = areaManagers.get(gameTypeEnum);
@@ -407,10 +407,9 @@ public class GameManager extends BaseManager {
         for (BaseGameInstance instance : manager.getRuntimeInstances()) {
             if (instance.getRunMode() == GameRunMode.EVENT
                     && instance.getGameStageEnum() != GameStageEnum.WAITING) {
-                switch (instance.getGameStageEnum()) {
-                    case LOADING, PREPARATION, COUNTDOWN -> instance.abortAndReset();
-                    default -> instance.endGameFinally();
-                }
+                if (instance.currentRun().hasStarted() || instance.isPostGamePending())
+                    instance.endGameFinally();
+                else instance.abortAndReset();
             }
         }
     }
@@ -525,7 +524,7 @@ public class GameManager extends BaseManager {
         if (!isStoppableStage(stage))
             return CompletableFuture.completedFuture(GameStopResult.NOT_ACTIVE);
 
-        boolean settle = settlesOnAdministrativeStop(stage);
+        boolean settle = target.currentRun().hasStarted();
         if (target instanceof RemoteBingoInstance remote) {
             return plugin.getRemoteBingoManager()
                     .stopMatch(remote.matchId(), reason, settle)
@@ -579,10 +578,6 @@ public class GameManager extends BaseManager {
                 || stage == GameStageEnum.STOPPING;
     }
 
-    static boolean settlesOnAdministrativeStop(@NotNull GameStageEnum stage) {
-        return stage == GameStageEnum.PROGRESS || stage == GameStageEnum.STOPPING;
-    }
-
     boolean isRegisteredRuntimeInstance(@NotNull BaseGameInstance target) {
         if (target instanceof RemoteBingoInstance remote) return remoteBingo.owns(remote);
         BaseGameInstanceManager<? extends BaseGameInstance> manager =
@@ -599,6 +594,13 @@ public class GameManager extends BaseManager {
         return participants.teamArea(championshipTeam);
     }
 
+    /** Editor entry and delayed restores must respect every owner, including round holds. */
+    public boolean hasGameAssignment(@NotNull UUID id) {
+        return getBasePlayerArea(id) != null
+                || isWaitingForNextRound(id)
+                || getPlayerSpectatorStatus(id) != null;
+    }
+
     public boolean isWaitingForNextRound(@NotNull UUID uuid) {
         return participants.waitingArea(uuid) != null;
     }
@@ -606,6 +608,11 @@ public class GameManager extends BaseManager {
     @Nullable
     public BaseGameInstance getNextRoundHoldArea(@NotNull UUID uuid) {
         return participants.waitingArea(uuid);
+    }
+
+    @Nullable
+    public java.util.function.BooleanSupplier captureRoundHold(UUID id, BaseGameInstance area) {
+        return participants.captureHold(id, area);
     }
 
     /** A formal schedule cannot release a test event's reservations. */
@@ -643,8 +650,7 @@ public class GameManager extends BaseManager {
                 if (player != null) instance.prepareParticipantForNextRound(player);
             }
         }
-        if (!next || !instance.retainsParticipantSpectatorsForNextRound())
-            spectatorManager.onAreaReleased(instance);
+        spectatorManager.onAreaReleased(instance);
         for (UUID id : released) plugin.getVisibilityManager().reconcilePlayer(id);
     }
 
@@ -793,6 +799,7 @@ public class GameManager extends BaseManager {
     /** Shared command, menu and area-admission policy. */
     public boolean canJoinSpectatorArea(
             @NotNull Player player, @NotNull BaseGameInstance instance) {
+        if (plugin.getPrepareSessionManager().isEditing(player.getUniqueId())) return false;
         boolean administrator = player.hasPermission(MainCommand.ADMIN_PERMISSION);
         if (instance.isDisposed()
                 || !isSpectatingStageAllowed(instance.getGameStageEnum(), administrator))

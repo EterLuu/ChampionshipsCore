@@ -74,7 +74,11 @@ public final class BingoWorkerPlugin extends JavaPlugin {
                 throw new IllegalStateException("Unable to load all configured Bingo dimensions");
             }
             transport = new RedisMatchTransport(workerConfig.redis());
-            outbox = new DurableEventOutbox(transport, getDataFolder().toPath().resolve("outbox"));
+            outbox =
+                    new DurableEventOutbox(
+                            transport,
+                            getDataFolder().toPath().resolve("outbox"),
+                            this::stagingFailed);
             outbox.initialize();
             router = new PluginMessagePlayerRouter(this, workerConfig.proxyChannel());
             returnRouter = new WorkerReturnRouter(this, router, workerConfig.returnServer());
@@ -160,6 +164,19 @@ public final class BingoWorkerPlugin extends JavaPlugin {
                         });
     }
 
+    private void stagingFailed(ink.ziip.championshipscore.protocol.MatchEvent event) {
+        if (!isEnabled()) return;
+        scheduler.runGlobal(
+                () -> {
+                    if (!isEnabled() || registry == null) return;
+                    var session = registry.activeSession();
+                    if (session != null
+                            && session.matchId().equals(event.matchId())
+                            && session.epoch() == event.epoch())
+                        session.abort("event-staging-failed");
+                });
+    }
+
     private boolean loadWorlds() {
         boolean freshWorldRequired =
                 getServer().getWorld(workerConfig.overworld()) == null
@@ -224,26 +241,27 @@ public final class BingoWorkerPlugin extends JavaPlugin {
             registry.cancelPendingRespawns();
             registry.closeDeparture();
         }
-        org.bukkit.plugin.Plugin packetPlugin =
-                getServer().getPluginManager().getPlugin("packetevents");
-        if (packetPlugin != null && packetPlugin.isEnabled()) {
-            PlatformScheduler cleanup = new PlatformScheduler(packetPlugin);
-            if (visibility != null) visibility.close(cleanup);
-            var active = registry == null ? null : registry.activeSession();
-            if (active != null) active.clearTeams(cleanup);
-            for (Player player : getServer().getOnlinePlayers()) {
-                boolean spectator = registry != null && registry.isSpectator(player.getUniqueId());
-                if (spectator || player.getGameMode() == org.bukkit.GameMode.SPECTATOR)
-                    cleanup.runEntity(
-                            player,
-                            () -> {
-                                if (getServer().getPlayer(player.getUniqueId()) != player
-                                        || isEnabled()) return;
-                                ink.ziip.championshipscore.platform.bukkit.player
-                                        .SpectatorStateService.clear(player);
-                                player.setGameMode(org.bukkit.GameMode.ADVENTURE);
-                                player.getInventory().clear();
-                            });
+        var previous = registry;
+        if (previous != null) {
+            var manager = getServer().getPluginManager();
+            var packetPlugin = manager.getPlugin("packetevents");
+            if (packetPlugin != null && packetPlugin.isEnabled()) {
+                PlatformScheduler cleanup = new PlatformScheduler(packetPlugin);
+                if (visibility != null) visibility.close(cleanup);
+                var active = previous.activeSession();
+                if (active != null) {
+                    active.clearTeams(cleanup);
+                    active.spectators()
+                            .close(
+                                    cleanup,
+                                    role -> {
+                                        var installed = manager.getPlugin(getName());
+                                        return !isEnabled()
+                                                && (installed == null || installed == this)
+                                                && registry == previous
+                                                && previous.ownsState(active, role);
+                                    });
+                }
             }
         }
         if (playerPackets != null) playerPackets.close();

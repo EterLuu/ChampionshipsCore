@@ -4,7 +4,6 @@ import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectServ
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
 import ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
-import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
 import ink.ziip.championshipscore.protocol.BingoIntroductionMode;
@@ -127,7 +126,6 @@ final class WorkerMatchSession {
                 new WorkerCards(
                         new NamespacedKey(plugin, "bingo_card"),
                         manifest,
-                        spectators.cardSlot(),
                         (team, player) -> new WorkerCardMapRenderer(manifest, team, player, this),
                         Bukkit::createMap);
         this.scatter = new WorkerTeamScatterService(plugin);
@@ -206,13 +204,17 @@ final class WorkerMatchSession {
         teamProjection.clear(cleanup);
     }
 
-    void clearPlayer(Player player, boolean retained) {
+    void clearPlayer(Player player, PlayerSnapshot role, boolean retained) {
         sidebar.hide(player);
+        if (role.role() == ParticipantRole.SPECTATOR) {
+            spectators.depart(player, role, retained);
+            return;
+        }
         player.getInventory().clear();
         PlayerStateService.clearEffects(player);
         PlayerStateService.resetVitals(player);
         if (!retained) {
-            SpectatorStateService.clear(player);
+            spectators.clearMode(player);
             player.setGameMode(GameMode.ADVENTURE);
         }
     }
@@ -427,14 +429,7 @@ final class WorkerMatchSession {
         var world = worlds.prepare(manifest);
         if (world == null) return failPreparation("required-world-not-loaded");
         cards.createViews(world);
-        var retained =
-                roster().stream()
-                        .filter(
-                                p ->
-                                        p.role() == ParticipantRole.PLAYER
-                                                && onlinePlayer(p.uuid()) != null)
-                        .map(p -> p.uuid().toString())
-                        .collect(java.util.stream.Collectors.joining(","));
+        var retained = arrivals.retainOnlinePlayers();
         CompletionStage<MatchEvent> published;
         synchronized (this) {
             if (released || state() != MatchState.PREPARING) {
@@ -480,7 +475,7 @@ final class WorkerMatchSession {
                 return CompletableFuture.completedFuture(true);
             }
             if ((lifecycle.state() != MatchState.READY && lifecycle.state() != MatchState.ROUTING)
-                    || !arrivals.ready(manifest.participants())) {
+                    || !arrivals.ready()) {
                 return CompletableFuture.completedFuture(false);
             }
             // Formal and manual matches may have no players connected when Core commits.
@@ -714,10 +709,15 @@ final class WorkerMatchSession {
 
     CompletionStage<Boolean> addSpectator(
             UUID playerId, String username, double points, UUID commandId) {
+        var connection = onlinePlayer(playerId);
         synchronized (this) {
             if (lifecycle.state().terminal()) return CompletableFuture.completedFuture(false);
+            var previous = participant(playerId);
             if (released || !participants.addSpectator(playerId, username, points))
                 return CompletableFuture.completedFuture(false);
+            var next = participant(playerId);
+            if (connection != null && next != previous)
+                spectators.rebind(connection, previous, next);
         }
         returnRouter.cancel(playerId);
         updateSidebar();
@@ -746,7 +746,7 @@ final class WorkerMatchSession {
             Player player, PlayerSnapshot snapshot, boolean preserveInventory) {
         TeamSnapshot team = teams.get(snapshot.teamId());
         if (team == null) return;
-        SpectatorStateService.clear(player);
+        spectators.clearMode(player);
         if (!preserveInventory) {
             player.getInventory().clear();
             PlayerStateService.clearEffects(player);
@@ -769,24 +769,27 @@ final class WorkerMatchSession {
         progress.prepare(player, preserveInventory);
     }
 
-    synchronized Set<UUID> removeRoles(Set<UUID> ids, ParticipantRole role) {
+    synchronized Set<PlayerSnapshot> removeRoles(Set<UUID> ids, ParticipantRole role) {
         if (released) return Set.of();
         return participants.remove(ids, role);
     }
 
-    private void retirePlayer(UUID id) {
+    private void retirePlayer(PlayerSnapshot role) {
+        UUID id = role.uuid();
         teamProjection.remove(id);
         progress.blocks().forget(id);
         arrivals.forget(id);
         recovery.forget(id);
         travel.forget(id);
         releaseVisibilityForTarget(id);
-        departure.removed(id);
+        departure.removed(role);
     }
 
     CompletionStage<Boolean> removeSpectator(UUID playerId, UUID commandId) {
-        if (!removeRoles(Set.of(playerId), ParticipantRole.SPECTATOR).isEmpty()) {
-            retirePlayer(playerId);
+        if (released) return CompletableFuture.completedFuture(true);
+        var removed = removeRoles(Set.of(playerId), ParticipantRole.SPECTATOR);
+        if (!removed.isEmpty()) {
+            removed.forEach(this::retirePlayer);
             updateSidebar();
         }
         return events.emit(

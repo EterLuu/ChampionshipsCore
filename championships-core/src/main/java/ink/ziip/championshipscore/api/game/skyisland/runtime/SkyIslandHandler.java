@@ -66,6 +66,7 @@ public class SkyIslandHandler extends BaseListener {
 
             if (area.getGameStageEnum() != GameStageEnum.PROGRESS) {
                 event.setCancelled(true);
+                return;
             }
 
             if (event.getDamager() instanceof Creeper creeper) {

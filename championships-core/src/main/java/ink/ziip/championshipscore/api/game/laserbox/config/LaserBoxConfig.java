@@ -41,9 +41,6 @@ public final class LaserBoxConfig extends BaseGameConfig {
         return 5;
     }
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     @ConfigOption(path = "world-name", nullable = true)
     private String worldName;
 

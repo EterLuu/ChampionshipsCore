@@ -5,58 +5,68 @@ import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Immutable lifecycle/settlement context carried by a game instance. */
+/** Immutable identity of an admission. Its run mode determines gameplay and settlement policy. */
 public record GameExecutionContext(
         GameRunMode runMode,
-        GameFlow flow,
-        SettlementPolicy settlement,
         UUID ownerSessionId,
-        long generation) {
+        UUID scoringRunId,
+        long generation,
+        int roundNumber) {
     public GameExecutionContext {
         Objects.requireNonNull(runMode, "runMode");
-        Objects.requireNonNull(flow, "flow");
-        Objects.requireNonNull(settlement, "settlement");
+        if ((ownerSessionId == null) != (scoringRunId == null))
+            throw new IllegalArgumentException(
+                    "A session and its scoring registration must be bound together");
+        if (roundNumber < 1) throw new IllegalArgumentException("round must be positive");
         if (generation < 1) throw new IllegalArgumentException("generation must be positive");
     }
 
     public static GameExecutionContext forRunMode(GameRunMode mode) {
-        return switch (mode) {
-            case GAME ->
-                    new GameExecutionContext(
-                            mode, GameFlow.STANDALONE, SettlementPolicy.NORMAL, null, 1);
-            case EVENT ->
-                    new GameExecutionContext(
-                            mode, GameFlow.FORMAL_EVENT, SettlementPolicy.FORMAL_RANK, null, 1);
-            case DAILY ->
-                    new GameExecutionContext(
-                            mode, GameFlow.STANDALONE, SettlementPolicy.DAILY, null, 1);
-            case TEST ->
-                    new GameExecutionContext(
-                            mode, GameFlow.STANDALONE, SettlementPolicy.TEST, null, 1);
-            case TEST_EVENT ->
-                    new GameExecutionContext(
-                            mode, GameFlow.TEST_EVENT, SettlementPolicy.TEST, null, 1);
+        return new GameExecutionContext(mode, null, null, 1, 1);
+    }
+
+    /** Each launch owns its resources even when the tournament score entry is reused. */
+    public static GameExecutionContext formalRun(UUID sessionId, UUID runId, int roundNumber) {
+        return new GameExecutionContext(
+                GameRunMode.EVENT,
+                Objects.requireNonNull(sessionId),
+                Objects.requireNonNull(runId),
+                1,
+                roundNumber);
+    }
+
+    public GameExecutionContext testRound(UUID sessionId, long generation, int roundNumber) {
+        if (!test()) throw new IllegalStateException("Only test games may bind a test session");
+        return new GameExecutionContext(
+                runMode, Objects.requireNonNull(sessionId), sessionId, generation, roundNumber);
+    }
+
+    public GameFlow flow() {
+        return switch (runMode) {
+            case EVENT -> GameFlow.FORMAL_EVENT;
+            case TEST_EVENT -> GameFlow.TEST_EVENT;
+            case GAME, DAILY, TEST -> GameFlow.STANDALONE;
         };
     }
 
-    public static GameExecutionContext formalRun(UUID runId) {
-        return new GameExecutionContext(
-                GameRunMode.EVENT,
-                GameFlow.FORMAL_EVENT,
-                SettlementPolicy.FORMAL_RANK,
-                Objects.requireNonNull(runId),
-                1);
+    public SettlementPolicy settlement() {
+        return switch (runMode) {
+            case GAME -> SettlementPolicy.NORMAL;
+            case EVENT -> SettlementPolicy.FORMAL_RANK;
+            case DAILY -> SettlementPolicy.DAILY;
+            case TEST, TEST_EVENT -> SettlementPolicy.TEST;
+        };
     }
 
     public boolean formalEvent() {
-        return flow == GameFlow.FORMAL_EVENT;
+        return flow() == GameFlow.FORMAL_EVENT;
     }
 
     public boolean test() {
-        return settlement == SettlementPolicy.TEST;
+        return settlement() == SettlementPolicy.TEST;
     }
 
     public boolean writesSettlement() {
-        return settlement == SettlementPolicy.FORMAL_RANK || settlement == SettlementPolicy.TEST;
+        return settlement() == SettlementPolicy.FORMAL_RANK || test();
     }
 }

@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.api.test;
 
-import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.api.game.instance.GameRun;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -16,7 +16,7 @@ public final class TestEventOrchestrator {
     private final IntConsumer nextRound;
     private final Runnable complete;
     private final Map<UUID, Double> standings = new LinkedHashMap<>();
-    private final Set<BaseGameInstance> pending = new HashSet<>();
+    private final Set<GameRun> pending = new HashSet<>();
     private int currentRound = -1;
     private boolean roundComplete = true;
     private boolean cancelled;
@@ -45,27 +45,25 @@ public final class TestEventOrchestrator {
         return Map.copyOf(standings);
     }
 
-    synchronized void markRoundStarted(int index, Collection<BaseGameInstance> instances) {
+    synchronized void markRoundStarted(int index, Collection<GameRun> runs) {
         if (cancelled
                 || !roundComplete
                 || index != currentRound + 1
                 || index >= plan.rounds().size())
             throw new IllegalStateException("test event round order mismatch");
-        if (instances.isEmpty() || instances.stream().anyMatch(java.util.Objects::isNull))
+        if (runs.isEmpty() || runs.stream().anyMatch(java.util.Objects::isNull))
             throw new IllegalArgumentException("test round must own runtime instances");
         pending.clear();
-        pending.addAll(instances);
+        pending.addAll(runs);
         currentRound = index;
         roundComplete = false;
     }
 
-    void onRoundComplete(int round, BaseGameInstance instance) {
+    void onRoundComplete(int round, GameRun run) {
         int next;
         synchronized (this) {
-            if (cancelled || round != currentRound || roundComplete || !pending.remove(instance))
-                return;
-            instance.getPlayerPointsSnapshot()
-                    .forEach((uuid, value) -> standings.merge(uuid, value, Double::sum));
+            if (cancelled || round != currentRound || roundComplete || !pending.remove(run)) return;
+            run.points().forEach((uuid, value) -> standings.merge(uuid, value, Double::sum));
             if (!pending.isEmpty()) return;
             roundComplete = true;
             next = currentRound + 1;

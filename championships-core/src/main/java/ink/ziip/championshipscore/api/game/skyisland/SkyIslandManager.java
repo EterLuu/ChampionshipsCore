@@ -35,26 +35,17 @@ public class SkyIslandManager extends BaseGameInstanceManager<SkyIslandArea> {
     }
 
     @Override
-    public boolean addArea(String name) {
-        return false;
-    }
-
-    @Override
-    public boolean addArea(String name, String worldName) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         SkyIslandConfig config = new SkyIslandConfig(plugin, game, name);
-        config.initializeConfiguration(plugin.getFolder());
-        config.setAreaName(name);
-        config.bindConfiguredWorld("");
-        config.saveOptions();
+        if (!config.createDraft(plugin.getFolder(), "")) return false;
 
         register(config, true);
         return true;
     }
 
     @Override
-    public synchronized boolean loadAreaAfterRename(
-            @NotNull String name, @NotNull String worldName) {
+    protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         SkyIslandConfig config = new SkyIslandConfig(plugin, game, name);
         config.initializeConfiguration(plugin.getFolder());

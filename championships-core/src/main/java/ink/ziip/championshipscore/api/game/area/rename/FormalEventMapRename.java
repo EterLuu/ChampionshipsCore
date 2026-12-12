@@ -28,7 +28,12 @@ final class FormalEventMapRename {
 
         boolean changed = replaceRegistrations(config.getConfiguration(), game, oldName, newName);
         if (changed) {
-            config.saveRuntimeConfiguration();
+            try {
+                config.saveRuntimeConfiguration();
+            } catch (Exception failure) {
+                config.restoreRuntimeConfiguration(snapshot);
+                throw failure;
+            }
         }
         return new State(snapshot, changed);
     }

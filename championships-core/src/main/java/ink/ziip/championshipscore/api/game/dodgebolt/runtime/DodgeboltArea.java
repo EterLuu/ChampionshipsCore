@@ -45,7 +45,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
     private final NamespacedKey tokenKey;
     private final NamespacedKey tokenSideKey;
     private final Map<UUID, Flight> flights = new HashMap<>();
-    private final Set<UUID> tokenItems = new HashSet<>();
+    private final Map<UUID, DodgeboltSide> droppedTokens = new HashMap<>();
     private final Map<UUID, List<ItemStack>> stowedTokens = new HashMap<>();
     private DodgeboltRoster roster = DodgeboltRoster.empty();
     private final Map<UUID, Location> pauseLocations = new HashMap<>();
@@ -199,19 +199,30 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         }
     }
 
-    public boolean canPickUpToken(@NotNull Player player, @NotNull Item item) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || paused
-                || !isGameplayParticipant(player)
-                || !isAlive(player)) return false;
-        DodgeboltSide side = tokenSide(item.getItemStack());
-        return side != null
+    /** Ground ownership belongs to this round. The shared item tags only describe held arrows. */
+    @Nullable
+    DodgeboltSide droppedTokenSide(Item item) {
+        return droppedTokens.get(item.getUniqueId());
+    }
+
+    boolean canPickUpToken(Player player, DodgeboltSide side) {
+        return getGameStageEnum() == GameStageEnum.PROGRESS
+                && !paused
+                && isGameplayParticipant(player)
+                && isAlive(player)
                 && side == sideOf(player)
                 && contains(sideArea(side), player.getLocation());
     }
 
-    public void tokenPickedUp(@NotNull Item item) {
-        tokenItems.remove(item.getUniqueId());
+    void tokenPickedUp(Item item) {
+        droppedTokens.remove(item.getUniqueId());
+    }
+
+    void clearDroppedTokens() {
+        for (UUID id : Set.copyOf(droppedTokens.keySet())) {
+            droppedTokens.remove(id);
+            if (Bukkit.getEntity(id) instanceof Item item) item.remove();
+        }
     }
 
     public boolean canShoot(@NotNull Player player) {
@@ -482,7 +493,8 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         item.setPickupDelay(0);
         item.setUnlimitedLifetime(true);
         item.setVelocity(new Vector());
-        tokenItems.add(item.getUniqueId());
+        item.setPersistent(false);
+        droppedTokens.put(item.getUniqueId(), side);
     }
 
     private void preserveHeldTokens(Player player, @Nullable DodgeboltSide side) {
@@ -590,14 +602,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         platform.cancelShrinkWarning();
         for (Flight flight : flights.values()) flight.arrow.remove();
         flights.clear();
-        World world = getSpectatorSpawnLocation().getWorld();
-        if (world != null) {
-            for (UUID uuid : new HashSet<>(tokenItems)) {
-                Entity entity = world.getEntity(uuid);
-                if (entity != null) entity.remove();
-            }
-        }
-        tokenItems.clear();
+        clearDroppedTokens();
         stowedTokens.clear();
         for (Player player : participants()) {
             player.getInventory().remove(Material.ARROW);
@@ -888,6 +893,12 @@ public final class DodgeboltArea extends BasePairedGameInstance {
     @Override
     public void endGame() {
         stopMatch();
+    }
+
+    @Override
+    public void dispose() {
+        clearDroppedTokens();
+        super.dispose();
     }
 
     @Override

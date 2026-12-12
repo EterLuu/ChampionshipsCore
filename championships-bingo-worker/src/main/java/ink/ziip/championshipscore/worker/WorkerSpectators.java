@@ -2,14 +2,17 @@ package ink.ziip.championshipscore.worker;
 
 import ink.ziip.championshipscore.platform.bukkit.gui.InventoryItems;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.protocol.MatchManifest;
+import ink.ziip.championshipscore.protocol.ParticipantRole;
 import ink.ziip.championshipscore.protocol.PlayerSnapshot;
 import ink.ziip.championshipscore.shared.presentation.SpectatorControlsPresentation;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
@@ -18,33 +21,40 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.potion.PotionEffectType;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 
 final class WorkerSpectators {
     private static final float MIN_SPECTATOR_SPEED = 0.05F;
     private static final float MAX_SPECTATOR_SPEED = 1.0F;
 
     private final WorkerMatchSession session;
+    private final WorkerSpectatorCleanup cleanup;
     private final NamespacedKey spectatorControlKey;
     private final SpectatorControlsPresentation controls;
     private final boolean legacy;
+    private final Set<Integer> reserved;
 
     WorkerSpectators(
             WorkerMatchSession session, Plugin plugin, SpectatorControlsPresentation controls) {
         this.session = session;
+        this.cleanup = new WorkerSpectatorCleanup(session);
         this.spectatorControlKey = new NamespacedKey(plugin, "spectator_control");
         var presentation = session.manifest().runtimeRules().presentation();
         this.controls = controls;
+        reserved =
+                Set.of(
+                        controls.cardSlot(),
+                        controls.slots().get("teleport"),
+                        controls.slots().get("speed"));
         legacy =
                 !presentation
                         .messages()
                         .containsKey(SpectatorControlsPresentation.PREFIX + "version");
-    }
-
-    int cardSlot() {
-        return controls.cardSlot();
     }
 
     void applySpectatorState(Player player) {
@@ -54,9 +64,77 @@ final class WorkerSpectators {
                 || !session.connected(player, snapshot)) return;
         // Late viewers need their private sidebar before the periodic refresh.
         session.showSidebar(player, snapshot);
-        SpectatorStateService.apply(player, true);
-        applySpectatorControls(player);
-        if (session.roundPrepared()) session.cards().ensureSpectatorCards(player);
+        if (!applyMode(player, snapshot)) return;
+        var state = cleanup.claim(player, snapshot, true);
+        if (state == null) return;
+        applySpectatorControls(state);
+        if (session.roundPrepared()) {
+            var card = session.cards().spectatorCardItem();
+            if (card != null)
+                state.hotbar()
+                        .put(
+                                player.getInventory(),
+                                controls.cardSlot(),
+                                card,
+                                reserved,
+                                this::owned);
+            player.updateInventory();
+        }
+    }
+
+    boolean applyMode(Player player, PlayerSnapshot role) {
+        return role != null
+                && cleanup.apply(player, role, () -> SpectatorStateService.apply(player, true));
+    }
+
+    void clearMode(Player player) {
+        cleanup.claim(player, null, false);
+        SpectatorStateService.clear(player);
+    }
+
+    void handoffTo(WorkerSpectators next) {
+        cleanup.handoffTo(next.cleanup);
+    }
+
+    void rebind(Player player, PlayerSnapshot previous, PlayerSnapshot next) {
+        cleanup.rebind(player, previous, next);
+    }
+
+    void disconnected(Player player) {
+        var state = cleanup.claim(player, null, false);
+        if (state != null) restore(state);
+    }
+
+    void depart(Player player, PlayerSnapshot role, boolean retained) {
+        var state = cleanup.claim(player, role, retained);
+        if (state == null) return;
+        if (retained) state.hotbar().clear(player.getInventory(), this::owned);
+        else restore(state);
+    }
+
+    void close(PlatformScheduler scheduler, Predicate<PlayerSnapshot> current) {
+        cleanup.close(scheduler, current, this::restore);
+    }
+
+    private void restore(WorkerSpectatorCleanup.Applied state) {
+        Player player = state.player();
+        if (player.getGameMode() == GameMode.SPECTATOR) {
+            var original = state.original();
+            player.setGameMode(original.mode());
+            original.restoreFlags(player);
+            original.effects().restore(player, PotionEffectType.NIGHT_VISION);
+        }
+        if (state.role().role() == ParticipantRole.SPECTATOR)
+            state.hotbar().clear(player.getInventory(), this::owned);
+    }
+
+    private boolean owned(ItemStack item) {
+        return item.hasItemMeta()
+                && (item.getItemMeta()
+                                .getPersistentDataContainer()
+                                .has(spectatorControlKey, PersistentDataType.STRING)
+                        || Integer.valueOf(WorkerCards.SPECTATOR_CARD_TEAM)
+                                .equals(session.cards().boundCardTeam(item)));
     }
 
     boolean handleSpectatorControl(Player player, ItemStack control, boolean rightClick) {
@@ -76,12 +154,14 @@ final class WorkerSpectators {
             return true;
         }
         if (action.equals("speed")) {
+            var state = cleanup.claim(player, snapshot, true);
+            if (state == null) return false;
             float delta = rightClick ? -.05F : .05F;
             player.setFlySpeed(
                     Math.max(
                             MIN_SPECTATOR_SPEED,
                             Math.min(MAX_SPECTATOR_SPEED, player.getFlySpeed() + delta)));
-            applySpectatorControls(player);
+            applySpectatorControls(state);
 
             Component feedback =
                     InventoryItems.text(
@@ -111,8 +191,8 @@ final class WorkerSpectators {
                                 net.kyori.adventure.text.format.Style.Merge.Strategy.ALWAYS));
     }
 
-    private void applySpectatorControls(Player player) {
-
+    private void applySpectatorControls(WorkerSpectatorCleanup.Applied state) {
+        var player = state.player();
         var values = spectatorControlValues(session.manifest(), player);
         for (String action : SpectatorControlsPresentation.CONTROLS) {
             ItemStack item;
@@ -151,7 +231,13 @@ final class WorkerSpectators {
                                                 PersistentDataType.STRING,
                                                 action));
             }
-            player.getInventory().setItem(controls.slots().get(action), item);
+            state.hotbar()
+                    .put(
+                            player.getInventory(),
+                            controls.slots().get(action),
+                            item,
+                            reserved,
+                            this::owned);
         }
     }
 

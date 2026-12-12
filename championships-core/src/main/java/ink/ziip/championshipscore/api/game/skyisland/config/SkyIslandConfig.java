@@ -46,9 +46,6 @@ public class SkyIslandConfig extends BaseGameConfig {
         return 6;
     }
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     @ConfigOption(path = "timer")
     private int timer;
 

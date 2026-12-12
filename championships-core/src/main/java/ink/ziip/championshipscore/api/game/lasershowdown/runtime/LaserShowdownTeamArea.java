@@ -86,7 +86,6 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
                 new LaserShowdownHandler(plugin),
                 laserShowdownConfig);
 
-        getGameConfig().initializeConfiguration(plugin.getFolder());
         getGameHandler().setLaserShowdownTeamArea(this);
 
         getGameHandler().register();

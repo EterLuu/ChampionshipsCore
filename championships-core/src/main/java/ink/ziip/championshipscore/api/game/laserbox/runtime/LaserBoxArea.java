@@ -366,7 +366,10 @@ public final class LaserBoxArea extends BasePairedGameInstance {
 
     @Override
     protected void prepareArena() {
-        firstRoundGunSelectionWindow = loadout.firstRound();
+        var context = getExecutionContext();
+        var manager = plugin.getGameManager().manager(GameModule.LASER_BOX);
+        loadout.beginRound(manager.choicesFor(context));
+        firstRoundGunSelectionWindow = !context.formalEvent() || context.roundNumber() == 1;
     }
 
     @Override
@@ -1061,7 +1064,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     @Override
     public void resetArea() {
         cleanup();
-        if (!isRoundTransitionPending()) loadout.clearChoices();
+        loadout.endRound();
         round = null;
         timer = 0;
     }
@@ -1069,6 +1072,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     @Override
     public void dispose() {
         cleanup();
+        loadout.endRound();
         super.dispose();
     }
 

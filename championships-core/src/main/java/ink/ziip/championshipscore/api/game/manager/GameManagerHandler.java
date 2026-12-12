@@ -102,9 +102,8 @@ public class GameManagerHandler extends BaseListener {
         if (!plugin.isLoaded() || !player.isOnline() || plugin.getServer().getPlayer(id) != player)
             return false;
         var games = plugin.getGameManager();
-        return games.getBasePlayerArea(id) == null
-                && !games.isWaitingForNextRound(id)
-                && games.getPlayerSpectatorStatus(id) == null
+        return !games.hasGameAssignment(id)
+                && !plugin.getPrepareSessionManager().isEditing(id)
                 && !games.getSpectatorManager().isExcludedFromGameplay(id);
     }
 

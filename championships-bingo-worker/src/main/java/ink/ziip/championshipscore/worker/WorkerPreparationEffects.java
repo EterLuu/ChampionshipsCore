@@ -131,15 +131,16 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
                     if (snapshot.role() == ParticipantRole.SPECTATOR) {
                         session.spectators().applySpectatorState(player);
                     } else {
+                        session.spectators().clearMode(player);
                         player.getInventory().clear();
                         PlayerStateService.clearEffects(player);
                         player.setGameMode(GameMode.ADVENTURE);
                         player.setInvulnerable(false);
                         player.setFlying(false);
                         player.setAllowFlight(false);
+                        PlayerStateService.resetVitals(player);
+                        PlayerStateService.resetExperience(player);
                     }
-                    PlayerStateService.resetVitals(player);
-                    PlayerStateService.resetExperience(player);
                     if (destination != null) player.teleportAsync(destination);
                     player.sendMessage(preparationMessage);
                     session.showTitle(player, preparationTitle, preparationSubtitle, 1, 20, 1);

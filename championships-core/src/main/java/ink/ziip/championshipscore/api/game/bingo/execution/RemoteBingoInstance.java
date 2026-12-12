@@ -98,8 +98,9 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
 
     @Override
     protected void onPostGameSettlement(boolean nextEventRound) {
-        if (!nextEventRound && isFormalEventRun())
-            plugin.getRemoteBingoManager().releaseEventMatch(this);
+        if (!isFormalEventRun()) return;
+        if (nextEventRound) plugin.getRemoteBingoManager().retainEventRound(this);
+        else plugin.getRemoteBingoManager().releaseEventMatch(this);
     }
 
     @Override

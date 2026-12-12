@@ -278,14 +278,13 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
         return dailyVoteSettings.remixChance();
     }
 
-    public BingoConfig getRemoteConfig(String area) {
-        return remoteAreaConfigs.get(area);
+    public synchronized BingoConfig getRemoteConfig(String area) {
+        return renaming(area) ? null : remoteAreaConfigs.get(area);
     }
 
     @Override
-    public List<String> getAreaNameList() {
-        if (!remoteExecutionConfigured()) return super.getAreaNameList();
-        return new ArrayList<>(remoteAreaConfigs.keySet());
+    protected java.util.Set<String> registeredNames() {
+        return remoteExecutionConfigured() ? remoteAreaConfigs.keySet() : super.registeredNames();
     }
 
     private void loadAreas(File areasFolder) {
@@ -383,13 +382,11 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
     }
 
     @Override
-    public boolean addArea(String name) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name) || remoteAreaConfigs.containsKey(name)) return false;
 
         BingoConfig bingoConfig = new BingoConfig(plugin, name);
-        bingoConfig.initializeConfiguration(plugin.getFolder());
-        bingoConfig.setAreaName(name);
-        bingoConfig.saveOptions();
+        if (!bingoConfig.createDraft(plugin.getFolder(), null)) return false;
 
         if (remoteExecutionConfigured()) {
             return remoteAreaConfigs.putIfAbsent(name, bingoConfig) == null;
@@ -399,38 +396,31 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
     }
 
     @Override
-    public @Nullable BaseGameConfig getMapConfig(@NotNull String name) {
-        return remoteExecutionConfigured() ? remoteAreaConfigs.get(name) : super.getMapConfig(name);
+    protected @Nullable BaseGameConfig registeredConfig(@NotNull String name) {
+        return remoteExecutionConfigured()
+                ? remoteAreaConfigs.get(name)
+                : super.registeredConfig(name);
     }
 
     @Override
     public synchronized boolean canRenameArea(@NotNull String name) {
         return remoteExecutionConfigured()
-                ? remoteAreaConfigs.containsKey(name)
+                ? !renaming(name) && remoteAreaConfigs.containsKey(name)
                 : super.canRenameArea(name);
     }
 
     @Override
-    public synchronized boolean detachAreaForRename(@NotNull String name) {
-        if (!remoteExecutionConfigured()) return super.detachAreaForRename(name);
-        return remoteAreaConfigs.remove(name) != null;
+    protected void detachRegistration(@NotNull String name) {
+        if (remoteExecutionConfigured()) remoteAreaConfigs.remove(name);
+        else super.detachRegistration(name);
     }
 
     @Override
-    public synchronized boolean forceDetachAreaAfterFailedRename(@NotNull String name) {
-        if (!remoteExecutionConfigured()) return super.forceDetachAreaAfterFailedRename(name);
-        remoteAreaConfigs.remove(name);
-        return true;
-    }
-
-    @Override
-    public synchronized boolean loadAreaAfterRename(
-            @NotNull String name, @NotNull String worldName) {
-        if (!remoteExecutionConfigured()) return super.loadAreaAfterRename(name, worldName);
-        if (remoteAreaConfigs.containsKey(name)) return false;
+    protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
+        if (areas.containsKey(name) || remoteAreaConfigs.containsKey(name)) return false;
         BingoConfig config = new BingoConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
-        remoteAreaConfigs.put(name, config);
-        return true;
+        if (!config.initializeConfigurationChecked(plugin.getFolder())) return false;
+        if (remoteExecutionConfigured()) return remoteAreaConfigs.putIfAbsent(name, config) == null;
+        return areas.putIfAbsent(name, new BingoArea(plugin, config)) == null;
     }
 }

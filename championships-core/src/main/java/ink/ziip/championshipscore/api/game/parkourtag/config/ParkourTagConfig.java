@@ -31,9 +31,6 @@ public class ParkourTagConfig extends BaseGameConfig {
         return 8;
     }
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     /** Bound by the prepare flow before publication; blank in a new draft template. */
     @ConfigOption(path = "world-name", nullable = true)
     private String worldName;

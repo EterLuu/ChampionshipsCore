@@ -44,8 +44,6 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     public TGTTOSTeamArea(ChampionshipsCore plugin, TGTTOSConfig tgttosConfig) {
         super(plugin, GameTypeEnum.TGTTOS, new TGTTOSHandler(plugin), tgttosConfig);
 
-        getGameConfig().initializeConfiguration(plugin.getFolder());
-
         getGameHandler().setTgttosTeamArea(this);
         getGameHandler().register();
 

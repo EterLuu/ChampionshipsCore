@@ -11,7 +11,7 @@ import java.util.concurrent.CompletionStage;
 
 public final class RiptideRushScheduleManager extends RoundSchedule {
 
-    private RiptideRushArea upcomingArea;
+    private RiptideRushArea.CourseReservation reservation;
 
     @Override
     protected long resultDisplayTicks(boolean hasNextRound) {
@@ -20,18 +20,23 @@ public final class RiptideRushScheduleManager extends RoundSchedule {
 
     @Override
     protected CompletionStage<Boolean> prepareNextRound() {
-        upcomingArea = plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH).getArea(getArea());
-        return upcomingArea == null
+        var area = plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH).getArea(getArea());
+        var owner = scheduleManager.formalRound(gameTypeEnum);
+        reservation = area == null || owner == null ? null : area.prepareUpcomingEventRound(owner);
+        return reservation == null
                 ? CompletableFuture.completedFuture(false)
-                : upcomingArea.prepareUpcomingEventRound();
+                : reservation.readiness();
     }
 
     @Override
     public void endSchedule() {
-        RiptideRushArea pending = upcomingArea;
-        upcomingArea = null;
-        super.endSchedule();
-        if (pending != null) pending.cancelUpcomingEventRound();
+        var pending = reservation;
+        reservation = null;
+        try {
+            super.endSchedule();
+        } finally {
+            if (pending != null) pending.close();
+        }
     }
 
     public RiptideRushScheduleManager(ChampionshipsCore plugin) {

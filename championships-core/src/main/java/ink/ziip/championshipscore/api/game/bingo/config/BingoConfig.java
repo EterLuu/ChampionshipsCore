@@ -34,9 +34,6 @@ public class BingoConfig extends BaseGameConfig {
         return 5;
     }
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     /** Match duration in seconds. Default 12 minutes. */
     @ConfigOption(path = "timer")
     private int timer = 720;

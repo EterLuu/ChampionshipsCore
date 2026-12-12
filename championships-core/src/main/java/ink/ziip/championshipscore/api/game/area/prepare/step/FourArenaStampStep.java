@@ -102,7 +102,9 @@ public final class FourArenaStampStep extends PrepareStep {
                         config.getCopySize());
             ArenaPreparer.stampAdditionalCopies(session.getPlugin(), world, file, next, count);
             config.recordCopyLayout(next, size);
-            config.markPrepareWorldBuilt();
+            if (!config.markPrepareWorldBuilt())
+                return CoreMessages.formatAdminError(
+                        MapEditorMessages.MAP_EDITOR_SESSION_SAVE_FAILED);
         } catch (Exception failure) {
             return CoreMessages.formatAdminError(
                     MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATE_FAILED.replace(

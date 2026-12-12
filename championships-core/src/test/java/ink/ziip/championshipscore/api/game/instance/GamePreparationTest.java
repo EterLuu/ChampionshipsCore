@@ -55,10 +55,12 @@ class GamePreparationTest {
             assertEquals(20, task.period);
             f.ticks(task, 5);
             assertEquals(0, starts.get());
+            assertFalse(f.area.currentRun().hasStarted());
             assertEquals(List.of("5", "4", "3", "2", "1"), f.area.titles);
             task.tick.run();
             task.tick.run();
             assertEquals(1, starts.get());
+            assertTrue(f.area.currentRun().hasStarted());
             assertEquals(1, f.area.startAnnouncements);
             assertEquals(6, f.area.notes);
             assertTrue(task.cancelled);
@@ -458,6 +460,8 @@ class GamePreparationTest {
                     assertEquals(1, f.area.stops);
                 }
                 assertEquals(1, f.area.aborts);
+                assertEquals(RunResult.FAILED, f.area.currentRun().result().join());
+                assertTrue(f.area.currentRun().restoration().join());
                 assertFalse(f.area.isIntroductionPhase());
             }
         }

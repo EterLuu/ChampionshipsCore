@@ -38,18 +38,10 @@ public class DragonEggCarnivalManager extends BaseGameInstanceManager<DragonEggC
     }
 
     @Override
-    public boolean addArea(String name) {
-        return false;
-    }
-
-    @Override
-    public boolean addArea(String name, String worldName) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         DragonEggCarnivalConfig dragonEggCarnivalConfig = new DragonEggCarnivalConfig(plugin, name);
-        dragonEggCarnivalConfig.initializeConfiguration(plugin.getFolder());
-        dragonEggCarnivalConfig.setAreaName(name);
-        dragonEggCarnivalConfig.bindConfiguredWorld("");
-        dragonEggCarnivalConfig.saveOptions();
+        if (!dragonEggCarnivalConfig.createDraft(plugin.getFolder(), "")) return false;
 
         DragonEggCarnivalArea dragonEggCarnivalArea =
                 new DragonEggCarnivalArea(plugin, dragonEggCarnivalConfig, true, name);
@@ -59,8 +51,7 @@ public class DragonEggCarnivalManager extends BaseGameInstanceManager<DragonEggC
     }
 
     @Override
-    public synchronized boolean loadAreaAfterRename(
-            @NotNull String name, @NotNull String worldName) {
+    protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         DragonEggCarnivalConfig config = new DragonEggCarnivalConfig(plugin, name);
         config.initializeConfiguration(plugin.getFolder());

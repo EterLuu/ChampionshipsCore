@@ -20,9 +20,6 @@ public final class FrostbiteConfig extends FourArenaConfig {
     private final String resourceName = "frostbite-showdown/area.yml";
     private final String folderName = "frostbite-showdown/";
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     @ConfigOption(path = "world-name")
     private String worldName;
 

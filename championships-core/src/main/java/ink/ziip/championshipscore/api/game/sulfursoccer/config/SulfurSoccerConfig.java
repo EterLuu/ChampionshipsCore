@@ -26,9 +26,6 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
     private final String resourceName = "sulfursoccer/area.yml";
     private final String folderName = "sulfursoccer/";
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     @ConfigOption(path = "area-pos1", nullable = true)
     private Vector areaPos1;
 

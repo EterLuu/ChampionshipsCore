@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.game.area.rename;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -36,6 +37,32 @@ class MapRegistrationRenameTest {
         assertTrue(Files.isRegularFile(oldPath));
         assertFalse(Files.exists(newPath));
         assertEquals(original, Files.readString(oldPath));
+    }
+
+    @Test
+    void rollbackNeverReplacesAnIndependentlyCreatedSource() throws Exception {
+        var source = directory.resolve("old.yml");
+        var target = directory.resolve("new.yml");
+        Files.writeString(source, "name: old\n");
+        var move = MapConfigFileRename.rename(source, target, "new");
+        Files.writeString(source, "name: independent\n");
+        assertThrows(
+                java.nio.file.FileAlreadyExistsException.class,
+                () -> MapConfigFileRename.rollback(move));
+        assertEquals("name: independent\n", Files.readString(source));
+        assertTrue(Files.exists(target));
+    }
+
+    @Test
+    void invalidYamlIsNeverRewrittenAsAnEmptyRegistration() throws Exception {
+        var source = directory.resolve("old.yml");
+        var target = directory.resolve("new.yml");
+        Files.writeString(source, "broken: [");
+        assertThrows(
+                org.bukkit.configuration.InvalidConfigurationException.class,
+                () -> MapConfigFileRename.rename(source, target, "new"));
+        assertEquals("broken: [", Files.readString(source));
+        assertFalse(Files.exists(target));
     }
 
     @Test

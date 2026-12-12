@@ -6,12 +6,14 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.support.TestObjects;
 
+import org.bukkit.Server;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -41,16 +43,27 @@ class RobotManagerTest {
     void rejectsOtherVersionsBeforeLoadingWorldOrReplacingMap(@TempDir Path folder)
             throws Exception {
         var plugin = plugin(folder);
+        TestObjects.set(
+                plugin,
+                "server",
+                TestObjects.proxy(
+                        Server.class,
+                        (p, m, a) ->
+                                fail("Rejected maps must not look up worlds: " + m.getName())));
         var manager = new RobotManager(plugin);
         var file = folder.resolve(new RobotConfig(plugin, "verification").getFileName());
         Files.createDirectories(file.getParent());
-        for (int version :
-                new int[] {
-                    0, 1, 15, 18, RobotConfig.MAP_VERSION - 1, RobotConfig.MAP_VERSION + 1
-                }) {
+        var rejected = new ArrayList<>(List.of("", "20.5", "4294967316"));
+        for (int version = 0; version <= RobotConfig.MAP_VERSION + 1; version++)
+            if (version != RobotConfig.MAP_VERSION) rejected.add(Integer.toString(version));
+        for (String version : rejected) {
             String original =
-                    "dont-edit-this:\n  version: " + version + "\nworld-name: robot_verification\n";
+                    (version.isEmpty() ? "" : "dont-edit-this:\n  version: " + version + "\n")
+                            + "world-name: robot_verification\n";
             Files.writeString(file, original);
+            assertFalse(
+                    new RobotConfig(plugin, "verification").initializeConfigurationChecked(folder),
+                    version);
             assertFalse(manager.loadAreaAfterRename("verification", "robot_verification"));
             assertFalse(manager.addArea("verification", "robot_verification"));
             assertEquals(original, Files.readString(file));

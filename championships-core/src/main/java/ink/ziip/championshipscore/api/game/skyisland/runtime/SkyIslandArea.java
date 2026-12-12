@@ -36,12 +36,11 @@ import org.bukkit.inventory.PlayerInventory;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 public class SkyIslandArea extends BaseMultiTeamGameInstance {
-    private final Set<UUID> deathPlayer = new LinkedHashSet<>();
-    private final Map<ChampionshipTeam, Integer> teamDeathPlayers = new ConcurrentHashMap<>();
+    private final Set<UUID> eliminatedPlayers = new LinkedHashSet<>();
+    private boolean startersConfirmed;
     private final Map<ChampionshipTeam, Location> teamSpawnLocations = new HashMap<>();
     private final SkyBlockleMounts mounts = new SkyBlockleMounts(this);
 
@@ -50,7 +49,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     boolean eliminated(UUID uuid) {
-        return deathPlayer.contains(uuid);
+        return eliminatedPlayers.contains(uuid);
     }
 
     private boolean lastTeamEndCheckScheduled;
@@ -60,8 +59,8 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
     @Override
     public void resetArea() {
-        deathPlayer.clear();
-        teamDeathPlayers.clear();
+        eliminatedPlayers.clear();
+        startersConfirmed = false;
         teamSpawnLocations.clear();
         mounts.clear();
 
@@ -169,37 +168,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     protected void startGameProgress() {
-        int offlinePlayers = 0;
-        for (UUID uuid : gamePlayers) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player == null) {
-                deathPlayer.add(uuid);
-                offlinePlayers++;
-            }
-        }
-        addPointsToAllSurvivePlayers(
-                offlinePlayers * settings().scoring().playerEliminationSurvival());
-
-        for (UUID uuid : deathPlayer) {
-            ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(uuid);
-            if (championshipTeam != null) {
-                addTeamDeathPlayer(championshipTeam, false);
-                logGame(
-                        Level.INFO,
-                        MessageConfig.codeText("sky-island.start-game-progress-1"),
-                        MessageConfig.codeText(
-                                "sky-island.start-game-progress-2",
-                                playerManager.getPlayerName(uuid),
-                                uuid));
-            }
-        }
-
         setParticipantMode(GameMode.SURVIVAL);
-
-        resetParticipants();
-
-        giveItemToAllGamePlayers();
-
         startFinalCountdown(
                 5,
                 message(SkyIslandMessages.GAME_START_SOON_TITLE),
@@ -208,19 +177,44 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                 this::beginGameProgress);
     }
 
+    /**
+     * T0 is the only attendance cutoff. Mark all absences before scoring any of them so absent
+     * players cannot earn points from each other. No team elimination bonus is due before play.
+     */
     private void beginGameProgress() {
-        if (settings().rules().glassCage()) {
-            for (ChampionshipTeam championshipTeam : gameTeams) {
-                for (Player player : championshipTeam.getOnlinePlayers()) {
-                    if (!gamePlayers.contains(player.getUniqueId())) continue;
-                    clearGlassCages(player);
-                    break;
-                }
+        if (startersConfirmed || getGameStageEnum() != GameStageEnum.PROGRESS) return;
+        startersConfirmed = true;
+        for (UUID uuid : gamePlayers) {
+            if (isGameplayParticipant(uuid)) continue;
+            eliminatedPlayers.add(uuid);
+            logGame(
+                    Level.INFO,
+                    MessageConfig.codeText("sky-island.start-game-progress-1"),
+                    MessageConfig.codeText(
+                            "sky-island.start-game-progress-2",
+                            playerManager.getPlayerName(uuid),
+                            uuid));
+        }
+        if (!eliminatedPlayers.isEmpty()) {
+            awardSurvivors(
+                    eliminatedPlayers.size() * settings().scoring().playerEliminationSurvival());
+            for (ChampionshipTeam team : gameTeams) {
+                if (!Collections.disjoint(team.getMembers(), eliminatedPlayers))
+                    checkTeamElimination(team, false);
             }
         }
+        if (settings().rules().glassCage())
+            teamSpawnLocations.values().forEach(this::clearGlassCage);
+        scheduleEndIfOneTeamRemains();
+        if (!lastTeamEndCheckScheduled) startLiveRound();
+    }
+
+    void startLiveRound() {
+        resetParticipants();
+        equipStarters();
 
         int duration = settings().durationSeconds();
-        if (!roundClock()
+        roundClock()
                 .start(
                         duration,
                         seconds -> {
@@ -260,9 +254,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                                 damageAllPlayers();
                             }
                         },
-                        this::endGame)) return;
-
-        scheduleEndIfOneTeamRemains();
+                        this::endGame);
     }
 
     private String bossBarTitle() {
@@ -355,32 +347,34 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     protected void calculatePoints() {
-        for (UUID uuid : gamePlayers) {
-            if (!deathPlayer.contains(uuid)) {
-                addPlayerPoints(uuid, settings().scoring().survive());
-            }
-        }
-
+        awardSurvivors(settings().scoring().survive());
         audience().message(getTeamPointsRank());
     }
 
-    private void addTeamDeathPlayer(ChampionshipTeam championshipTeam, boolean addedPoints) {
-        int eliminated = teamDeathPlayers.merge(championshipTeam, 1, Integer::sum);
+    private boolean hasSurvivor(ChampionshipTeam team) {
+        for (UUID id : team.getMembers()) {
+            if (gamePlayers.contains(id) && !eliminated(id)) return true;
+        }
+        return false;
+    }
+
+    private void checkTeamElimination(ChampionshipTeam championshipTeam, boolean awardBonus) {
+        if (hasSurvivor(championshipTeam)) return;
         logGame(
                 Level.INFO,
                 MessageConfig.codeText("sky-island.add-team-death-player-1"),
                 MessageConfig.codeText(
                         "sky-island.add-team-death-player-2",
                         championshipTeam.getName(),
-                        eliminated));
-        if (eliminated != getParticipatingTeamSize(championshipTeam)) return;
+                        championshipTeam.getMembers().stream()
+                                .filter(eliminatedPlayers::contains)
+                                .count()));
         audience()
                 .message(
                         message(SkyIslandMessages.WHOLE_TEAM_WAS_KILLED)
                                 .replace("%team%", championshipTeam.getColoredName()));
         killTeamHappyGhast(championshipTeam);
-        if (addedPoints)
-            addPointsToAllSurvivePlayers(settings().scoring().teamEliminationSurvival());
+        if (awardBonus) awardSurvivors(settings().scoring().teamEliminationSurvival());
     }
 
     protected void addDeathPlayer(Player player) {
@@ -388,34 +382,17 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     private synchronized void addDeathPlayer(UUID uuid) {
-        if (!deathPlayer.add(uuid)) return;
+        if (!startersConfirmed || !eliminatedPlayers.add(uuid)) return;
         ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(uuid);
         if (championshipTeam != null) {
-            addTeamDeathPlayer(championshipTeam, true);
+            checkTeamElimination(championshipTeam, true);
         }
-        addPointsToAllSurvivePlayers(settings().scoring().playerEliminationSurvival());
+        awardSurvivors(settings().scoring().playerEliminationSurvival());
         scheduleEndIfOneTeamRemains();
     }
 
-    private int getParticipatingTeamSize(ChampionshipTeam team) {
-        int participants = 0;
-        for (UUID uuid : team.getMembers()) {
-            if (gamePlayers.contains(uuid)) participants++;
-        }
-        return participants;
-    }
-
     public int countSurvivingTeams() {
-        int survivingTeams = 0;
-        for (ChampionshipTeam team : gameTeams) {
-            for (UUID uuid : team.getMembers()) {
-                if (gamePlayers.contains(uuid) && !deathPlayer.contains(uuid)) {
-                    survivingTeams++;
-                    break;
-                }
-            }
-        }
-        return survivingTeams;
+        return (int) gameTeams.stream().filter(this::hasSurvivor).count();
     }
 
     /**
@@ -448,9 +425,10 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                 });
     }
 
-    private void addPointsToAllSurvivePlayers(int points) {
+    private void awardSurvivors(int points) {
+        if (!startersConfirmed || points == 0) return;
         for (UUID uuid : gamePlayers) {
-            if (!deathPlayer.contains(uuid)) {
+            if (!eliminated(uuid)) {
                 addPlayerPoints(uuid, points);
             }
         }
@@ -489,7 +467,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
             return;
         }
 
-        if (deathPlayer.contains(player.getUniqueId())) return;
+        if (eliminated(player.getUniqueId())) return;
 
         spawnTomb(player, event.getDrops());
 
@@ -566,7 +544,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
             return;
         }
 
-        if (deathPlayer.contains(player.getUniqueId())) return;
+        if (eliminated(player.getUniqueId())) return;
 
         audience()
                 .message(
@@ -592,7 +570,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
         if ((getGameStageEnum() == GameStageEnum.COUNTDOWN
                         || getGameStageEnum() == GameStageEnum.PROGRESS)
-                && !deathPlayer.contains(player.getUniqueId())) {
+                && !eliminated(player.getUniqueId())) {
             ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
             Location spawn = team == null ? null : teamSpawnLocations.get(team);
             if (spawn != null) {
@@ -665,7 +643,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     public int getSurvivedPlayerNums() {
-        return gamePlayers.size() - deathPlayer.size();
+        return (int) gamePlayers.stream().filter(id -> !eliminated(id)).count();
     }
 
     private void assignTeamSpawnPoints() {
@@ -713,7 +691,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
         int spawned = 0;
         for (Map.Entry<ChampionshipTeam, Location> entry : teamSpawnLocations.entrySet()) {
             ChampionshipTeam team = entry.getKey();
-            if (teamDeathPlayers.getOrDefault(team, 0) >= getParticipatingTeamSize(team)) {
+            if (!hasSurvivor(team)) {
                 continue;
             }
 
@@ -770,7 +748,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
         UUID playerId = player.getUniqueId();
         if (getGameStageEnum() != GameStageEnum.PROGRESS
                 || !gamePlayers.contains(playerId)
-                || deathPlayer.contains(playerId)) {
+                || eliminated(playerId)) {
             return false;
         }
 
@@ -793,26 +771,20 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
         for (UUID uuid : gamePlayers) {
             Player player = Bukkit.getPlayer(uuid);
 
-            if (player != null) {
-                if (!deathPlayer.contains(player.getUniqueId())) {
-                    int level = player.getFoodLevel() - 1;
-                    player.setFoodLevel(Math.max(level, 0));
-                }
-            }
+            if (player == null || eliminated(uuid) || !isGameplayParticipant(player)) continue;
+            player.setFoodLevel(Math.max(0, player.getFoodLevel() - 1));
         }
     }
 
-    private void clearGlassCages(Player player) {
-        com.sk89q.worldedit.world.World world = BukkitAdapter.adapt(player.getWorld());
+    void clearGlassCage(Location spawn) {
+        com.sk89q.worldedit.world.World world = BukkitAdapter.adapt(spawn.getWorld());
 
         try (EditSession editSession = WorldEdit.getInstance().newEditSession(world)) {
-            Location playerLocation = player.getLocation();
             int radius = 5;
             BlockVector3 pos1 =
-                    BukkitAdapter.asBlockVector(
-                            playerLocation.clone().add(-radius, -radius, -radius));
+                    BukkitAdapter.asBlockVector(spawn.clone().add(-radius, -radius, -radius));
             BlockVector3 pos2 =
-                    BukkitAdapter.asBlockVector(playerLocation.clone().add(radius, radius, radius));
+                    BukkitAdapter.asBlockVector(spawn.clone().add(radius, radius, radius));
 
             Region region = new CuboidRegion(pos1, pos2);
             Set<BaseBlock> baseBlocks = new HashSet<>();
@@ -823,15 +795,15 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
             plugin.getLogger()
                     .log(
                             java.util.logging.Level.WARNING,
-                            "Unable to clear sky island cage for " + player.getUniqueId(),
+                            "Unable to clear sky island cage at " + spawn,
                             failure);
         }
     }
 
-    private void giveItemToAllGamePlayers() {
+    private void equipStarters() {
         for (UUID uuid : gamePlayers) {
             Player player = Bukkit.getPlayer(uuid);
-            if (player != null) {
+            if (player != null && !eliminated(uuid) && isGameplayParticipant(player)) {
                 PlayerInventory inventory = player.getInventory();
                 ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(uuid);
                 if (championshipTeam != null) {

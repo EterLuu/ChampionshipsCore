@@ -1,4 +1,4 @@
-package ink.ziip.championshipscore.api.game.instance;
+package ink.ziip.championshipscore.platform.bukkit.player;
 
 import static org.junit.jupiter.api.Assertions.*;
 

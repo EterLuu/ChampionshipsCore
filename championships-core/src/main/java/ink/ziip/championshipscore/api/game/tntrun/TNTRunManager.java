@@ -49,18 +49,10 @@ public class TNTRunManager extends BaseGameInstanceManager<TNTRunTeamArea> {
     }
 
     @Override
-    public boolean addArea(String name) {
-        return false;
-    }
-
-    @Override
-    public boolean addArea(String name, String worldName) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         TNTRunConfig tntRunConfig = new TNTRunConfig(plugin, name);
-        tntRunConfig.initializeConfiguration(plugin.getFolder());
-        tntRunConfig.setAreaName(name);
-        tntRunConfig.bindConfiguredWorld("");
-        tntRunConfig.saveOptions();
+        if (!tntRunConfig.createDraft(plugin.getFolder(), "")) return false;
 
         TNTRunTeamArea tntRunArea = new TNTRunTeamArea(plugin, tntRunConfig, true, name);
         areas.put(name, tntRunArea);
@@ -69,8 +61,7 @@ public class TNTRunManager extends BaseGameInstanceManager<TNTRunTeamArea> {
     }
 
     @Override
-    public synchronized boolean loadAreaAfterRename(
-            @NotNull String name, @NotNull String worldName) {
+    protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         TNTRunConfig config = new TNTRunConfig(plugin, name);
         config.initializeConfiguration(plugin.getFolder());
