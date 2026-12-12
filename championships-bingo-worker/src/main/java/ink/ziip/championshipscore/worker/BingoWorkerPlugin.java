@@ -24,7 +24,6 @@ public final class BingoWorkerPlugin extends JavaPlugin {
     private DurableEventOutbox outbox;
     private RedisMatchConsumer consumer;
     private PluginMessagePlayerRouter router;
-    private WorkerReturnRouter returnRouter;
     private WorkerMatchRegistry registry;
     private PlatformScheduler scheduler;
     private WorkerChampionshipPlaceholder placeholder;
@@ -83,12 +82,15 @@ public final class BingoWorkerPlugin extends JavaPlugin {
                             journal);
             outbox.initialize();
             router = new PluginMessagePlayerRouter(this, workerConfig.proxyChannel());
-            returnRouter =
-                    new WorkerReturnRouter(
-                            this, router, workerConfig.returnServer(), transport::lobbyReady);
             registry =
                     new WorkerMatchRegistry(
-                            this, workerConfig, outbox, returnRouter, worlds, journal);
+                            this,
+                            workerConfig,
+                            outbox,
+                            router,
+                            transport::lobbyReady,
+                            worlds,
+                            journal);
             visibility = new WorkerVisibilityManager(this, registry);
             chat = new WorkerChatService(this, workerConfig, registry);
             if (getCommand("cc") != null)
@@ -261,7 +263,7 @@ public final class BingoWorkerPlugin extends JavaPlugin {
         // already been persisted by the durable outbox.
         if (registry != null) {
             registry.cancelPendingRespawns();
-            registry.closeDeparture();
+            registry.close();
         }
         var previous = registry;
         if (previous != null) {
@@ -292,7 +294,6 @@ public final class BingoWorkerPlugin extends JavaPlugin {
         placeholder = null;
         if (consumer != null) consumer.close();
         if (chat != null) chat.close();
-        if (returnRouter != null) returnRouter.close();
         if (router != null) router.close();
         if (scheduler != null) scheduler.cancelGlobalAndAsyncTasks();
         if (outbox != null) outbox.closeGracefully(Duration.ofSeconds(5));

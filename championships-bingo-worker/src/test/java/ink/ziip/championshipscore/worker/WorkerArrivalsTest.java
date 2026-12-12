@@ -62,14 +62,17 @@ class WorkerArrivalsTest {
                                 case "isEnabled" -> true;
                                 default -> throw new AssertionError(m.getName());
                             });
+    private final Set<UUID> revoked = new HashSet<>();
     private final WorkerReturnRouter router =
             new WorkerReturnRouter(
                     plugin,
                     new PluginMessagePlayerRouter(plugin, "BungeeCord"),
                     "core",
-                    () -> CompletableFuture.completedFuture(true));
+                    () -> CompletableFuture.completedFuture(true),
+                    revoked::contains);
     private boolean active = true;
     private int returns;
+    private int kicks;
     private final MatchStateMachine state = new MatchStateMachine();
     private final WorkerArrivals arrivals;
     private final WorkerMatchSession session;
@@ -150,6 +153,10 @@ class WorkerArrivalsTest {
                                     case "getUniqueId" -> id;
                                     case "getScheduler" -> entity;
                                     case "isOnline" -> true;
+                                    case "kick" -> {
+                                        kicks++;
+                                        yield null;
+                                    }
                                     case "sendPluginMessage" -> {
                                         returns++;
                                         yield null;
@@ -303,6 +310,79 @@ class WorkerArrivalsTest {
     }
 
     @Test
+    void aRevocationSupersedesAnInflightProbeAndQueuedProxyWrite() {
+        var probe = new CompletableFuture<Boolean>();
+        var queue =
+                new WorkerReturnRouter(
+                        plugin,
+                        new PluginMessagePlayerRouter(plugin, "BungeeCord"),
+                        "core",
+                        () -> probe,
+                        revoked::contains);
+        var work = new ArrayDeque<Runnable>();
+        connect(proxy(EntityScheduler.class, (p, m, a) -> work.add((Runnable) a[1])));
+        var left = queue.requestAndAwaitDeparture(id).toCompletableFuture();
+        queue.retryPending();
+        revoked.add(id);
+        probe.complete(true);
+        assertTrue(work.isEmpty());
+        queue.retryPending();
+        work.remove().run();
+        assertEquals(1, kicks);
+        assertFalse(left.isDone());
+        revoked.clear();
+        queue.retryPending();
+        revoked.add(id);
+        work.remove().run();
+        assertEquals(0, returns);
+        connected.set(null);
+        queue.retryPending();
+        assertTrue(left.isDone());
+    }
+
+    @Test
+    void disconnectRequiresTheCurrentConnectionRequestAndRevokedSeat() {
+        var work = new ArrayDeque<Runnable>();
+        var later = proxy(EntityScheduler.class, (p, m, a) -> work.add((Runnable) a[1]));
+        revoked.add(id);
+        connect(later);
+        router.requestAndAwaitDeparture(id);
+        router.retryPending();
+        connect(later);
+        work.remove().run();
+        router.retryPending();
+        router.requestAndAwaitDeparture(id);
+        work.remove().run();
+        router.retryPending();
+        revoked.clear();
+        work.remove().run();
+        assertEquals(0, kicks);
+        router.retryPending();
+        work.remove().run();
+        assertEquals(1, returns);
+    }
+
+    @Test
+    void rejectedDisconnectRetriesWhileThePlayerIsStillPresent() {
+        revoked.add(id);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        connect(
+                proxy(
+                        EntityScheduler.class,
+                        (p, m, a) -> {
+                            if (calls.incrementAndGet() == 1) return false;
+                            ((Runnable) a[1]).run();
+                            return true;
+                        }));
+        router.requestAndAwaitDeparture(id);
+        router.retryPending();
+        assertEquals(0, kicks);
+        router.retryPending();
+        assertEquals(1, kicks);
+        assertEquals(0, returns);
+    }
+
+    @Test
     void returnRequiresAFreshLobbyAndTheSameRequestEvenWhenReadyArrivesLate() {
         var probes = new ArrayList<CompletableFuture<Boolean>>();
         var queue =
@@ -314,7 +394,8 @@ class WorkerArrivalsTest {
                             var probe = new CompletableFuture<Boolean>();
                             probes.add(probe);
                             return probe;
-                        });
+                        },
+                        revoked::contains);
         var connection = connect();
         var retired = queue.request(id, () -> connected.get() == connection).toCompletableFuture();
         queue.retryPending();

@@ -5,6 +5,9 @@ import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
+import net.kyori.adventure.text.Component;
+
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.util.*;
@@ -21,6 +24,7 @@ final class WorkerReturnRouter implements AutoCloseable {
     private final PluginMessagePlayerRouter router;
     private final String returnServer;
     private final Supplier<CompletionStage<Boolean>> lobbyReady;
+    private final Predicate<UUID> disconnectOnReturn;
     private final Map<UUID, Request> pending = new ConcurrentHashMap<>();
     private final Map<UUID, CompletableFuture<Void>> departures = new ConcurrentHashMap<>();
     private final ScheduledTask retryTask;
@@ -33,12 +37,14 @@ final class WorkerReturnRouter implements AutoCloseable {
             Plugin plugin,
             PluginMessagePlayerRouter router,
             String returnServer,
-            Supplier<CompletionStage<Boolean>> lobbyReady) {
+            Supplier<CompletionStage<Boolean>> lobbyReady,
+            Predicate<UUID> disconnectOnReturn) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.router = Objects.requireNonNull(router, "router");
         this.returnServer = Objects.requireNonNull(returnServer).trim();
         if (this.returnServer.isEmpty()) throw new IllegalArgumentException("Empty return server");
         this.lobbyReady = Objects.requireNonNull(lobbyReady);
+        this.disconnectOnReturn = Objects.requireNonNull(disconnectOnReturn);
         this.scheduler = new PlatformScheduler(plugin);
         this.retryTask =
                 scheduler.runGlobalTimer(
@@ -80,11 +86,15 @@ final class WorkerReturnRouter implements AutoCloseable {
                     if (plugin.getServer().getPlayer(id) == null && departures.remove(id, future))
                         future.complete(null);
                 });
+        var batch = new HashMap<UUID, Request>();
         pending.forEach(
                 (id, request) -> {
                     var player = plugin.getServer().getPlayer(id);
-                    if ((player == null || !player.isOnline() || !request.current().getAsBoolean())
-                            && pending.remove(id, request)) request.retired().complete(null);
+                    if (player == null || !player.isOnline() || !request.current().getAsBoolean()) {
+                        if (pending.remove(id, request)) request.retired().complete(null);
+                    } else if (disconnectOnReturn.test(id)) {
+                        disconnect(player, id, request);
+                    } else batch.put(id, request);
                 });
         if (pending.isEmpty()) {
             warnAt = 0;
@@ -104,8 +114,7 @@ final class WorkerReturnRouter implements AutoCloseable {
                                     + " (check Core bootstrap, Redis and proxy routing)");
             warnAt = started + TimeUnit.MINUTES.toNanos(1);
         }
-        if (probing) return;
-        var batch = Map.copyOf(pending);
+        if (batch.isEmpty() || probing) return;
         probing = true;
         CompletableFuture.completedFuture(null)
                 .thenCompose(ignored -> lobbyReady.get())
@@ -136,18 +145,35 @@ final class WorkerReturnRouter implements AutoCloseable {
                         });
     }
 
-    private boolean current(UUID id, Request request, long started) {
-        return !closed
-                && pending.get(id) == request
+    /** Revoked seats cannot log into Core. Retry on retirement until actual departure. */
+    private void disconnect(Player player, UUID id, Request request) {
+        scheduler.runEntity(
+                player,
+                () -> {
+                    if (current(id, request)
+                            && plugin.getServer().getPlayer(id) == player
+                            && player.isOnline()
+                            && disconnectOnReturn.test(id)) {
+                        player.kick(Component.text("Test session released."));
+                    }
+                });
+    }
+
+    private boolean current(UUID id, Request request) {
+        return !closed && pending.get(id) == request && request.current().getAsBoolean();
+    }
+
+    private boolean canRoute(UUID id, Request request, long started) {
+        return current(id, request)
                 && System.nanoTime() - started < TimeUnit.SECONDS.toNanos(1)
-                && request.current().getAsBoolean();
+                && !disconnectOnReturn.test(id);
     }
 
     private void attempt(UUID id, Request request, long started) {
-        if (!current(id, request, started)) return;
+        if (!canRoute(id, request, started)) return;
         var player = plugin.getServer().getPlayer(id);
         if (player == null || !player.isOnline()) return;
-        router.route(player, returnServer, () -> current(id, request, started));
+        router.route(player, returnServer, () -> canRoute(id, request, started));
     }
 
     @Override

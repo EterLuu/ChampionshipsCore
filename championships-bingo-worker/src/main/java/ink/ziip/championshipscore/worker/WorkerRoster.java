@@ -7,14 +7,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Writes are serialized by the session. An equal snapshot is not the same admission. */
 final class WorkerRoster {
     private final Map<UUID, PlayerSnapshot> entries;
+    private final Set<UUID> revoked = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> spectatorRevisions = new java.util.HashMap<>();
 
     WorkerRoster(List<PlayerSnapshot> players) {
-        this(new java.util.concurrent.ConcurrentHashMap<>());
+        this(new ConcurrentHashMap<>());
         players.forEach(p -> entries.put(p.uuid(), p));
     }
 
@@ -36,6 +38,17 @@ final class WorkerRoster {
 
     Set<UUID> ids() {
         return Set.copyOf(entries.keySet());
+    }
+
+    /** A revoked test seat may still be in flight from the proxy. Replays never restore it. */
+    boolean revoke(Set<UUID> ids) {
+        if (!entries.keySet().containsAll(ids)) return false;
+        revoked.addAll(ids);
+        return true;
+    }
+
+    boolean revoked(UUID id) {
+        return revoked.contains(id);
     }
 
     boolean hasPlayers() {
