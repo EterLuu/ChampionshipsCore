@@ -6,11 +6,17 @@ import java.util.*;
 public final class AceRaceProgress {
     public record PlacementRange(int first, int last) {}
 
-    private record Progress(int laps, int nextPoint) {}
+    public record Lap(int number, long lapMillis, long raceMillis) {}
 
-    private static final Progress START = new Progress(0, 0);
+    private static final class Racer {
+        int nextPoint;
+        long raceStart;
+        Long lapStart;
+        final List<Long> laps = new ArrayList<>(3);
+    }
+
     private static final PlacementRange ABSENT = new PlacementRange(0, 0);
-    private final Map<UUID, Progress> racers = new HashMap<>();
+    private final Map<UUID, Racer> racers = new HashMap<>();
     private final Map<UUID, Integer> finishPlaces = new LinkedHashMap<>();
     private List<UUID> finishedOrder = List.of();
     private List<UUID> cachedRoster = List.of();
@@ -26,27 +32,62 @@ public final class AceRaceProgress {
     }
 
     public int nextPoint(UUID player) {
-        return racers.getOrDefault(player, START).nextPoint();
+        Racer racer = racers.get(player);
+        return racer == null ? 0 : racer.nextPoint;
     }
 
     public int completedLaps(UUID player) {
-        return racers.getOrDefault(player, START).laps();
+        Racer racer = racers.get(player);
+        return racer == null ? 0 : racer.laps.size();
     }
 
     public void reachPoint(UUID player, int nextPoint) {
-        Progress current = racers.getOrDefault(player, START);
-        update(player, new Progress(current.laps(), nextPoint));
+        Racer racer = racers.computeIfAbsent(player, ignored -> new Racer());
+        if (racer.nextPoint == nextPoint) return;
+        racer.nextPoint = nextPoint;
+        cachedPlacements = null;
     }
 
-    public int completeLap(UUID player) {
-        Progress current = racers.getOrDefault(player, START);
-        int laps = current.laps() + 1;
-        update(player, new Progress(laps, current.nextPoint()));
-        return laps;
+    public boolean lapRunning(UUID player) {
+        Racer racer = racers.get(player);
+        return racer != null && racer.lapStart != null;
     }
 
-    private void update(UUID player, Progress progress) {
-        if (!progress.equals(racers.put(player, progress))) cachedPlacements = null;
+    public void startLap(UUID player, long nowNanos) {
+        if (isFinished(player)) return;
+        Racer racer = racers.computeIfAbsent(player, ignored -> new Racer());
+        if (racer.lapStart != null) return;
+        if (racer.laps.isEmpty()) racer.raceStart = nowNanos;
+        racer.lapStart = nowNanos;
+    }
+
+    /** A turn counts toward the race time only. The next lap needs a new start crossing. */
+    public Lap completeLap(UUID player, long nowNanos) {
+        Racer racer = racers.get(player);
+        if (racer == null || racer.lapStart == null || isFinished(player))
+            throw new IllegalStateException("No active lap for " + player);
+        long lapMillis = elapsedMillis(racer.lapStart, nowNanos);
+        racer.lapStart = null;
+        racer.laps.add(lapMillis);
+        cachedPlacements = null;
+        return new Lap(racer.laps.size(), lapMillis, elapsedMillis(racer.raceStart, nowNanos));
+    }
+
+    public long currentLapSeconds(UUID player, long nowNanos) {
+        Racer racer = racers.get(player);
+        if (racer == null) return 0;
+        if (isFinished(player) && !racer.laps.isEmpty()) return racer.laps.getLast() / 1000L;
+        return racer.lapStart == null ? 0 : elapsedMillis(racer.lapStart, nowNanos) / 1000L;
+    }
+
+    public OptionalLong lapMillis(UUID player, int lap) {
+        Racer racer = racers.get(player);
+        if (racer == null || lap < 1 || lap > racer.laps.size()) return OptionalLong.empty();
+        return OptionalLong.of(racer.laps.get(lap - 1));
+    }
+
+    private static long elapsedMillis(long start, long end) {
+        return Math.max(0L, end - start) / 1_000_000L;
     }
 
     public boolean isFinished(UUID player) {
@@ -82,8 +123,7 @@ public final class AceRaceProgress {
             Integer place = finishPlaces.get(player);
             if (place != null) result.put(player, new PlacementRange(place, place));
             else {
-                Progress progress = racers.getOrDefault(player, START);
-                int reached = progress.laps() * pointCount + progress.nextPoint();
+                int reached = completedLaps(player) * pointCount + nextPoint(player);
                 groups.computeIfAbsent(reached, ignored -> new ArrayList<>()).add(player);
             }
         }

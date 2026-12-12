@@ -15,6 +15,7 @@ import ink.ziip.championshipscore.api.game.acerace.model.AceRaceProgress.Placeme
 import ink.ziip.championshipscore.api.game.acerace.model.AceRaceProgressPoint;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -82,19 +83,10 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     private final AceRaceEditorPreview mapEditPreview;
     private final AceRaceLaunchPads launchPads;
     private final AceRaceProgress raceProgress = new AceRaceProgress();
-    private final Map<UUID, Long> lapStartedNanos = new HashMap<>();
-
-    /** Completed lap durations in milliseconds, retained for the entire match for the sidebar. */
-    private final Map<UUID, List<Long>> lapDurationsMillis = new HashMap<>();
-
-    private final Map<UUID, Long> raceStartedNanos = new HashMap<>();
     private final Map<UUID, Location> latestRespawnLocations = new HashMap<>();
     private final Map<UUID, Set<Integer>> capturedRespawnPoints = new HashMap<>();
     private final Map<UUID, Integer> activeFallHeights = new HashMap<>();
     private final Map<UUID, Location> lastMoveLocations = new HashMap<>();
-
-    /** A player must leave the start line before a finish-line crossing can count for the race. */
-    private final Set<UUID> startLineArmed = new HashSet<>();
 
     private final Map<UUID, TrackFeatureContact> featureContacts = new HashMap<>();
     private final AceRacePresentation presentation;
@@ -238,14 +230,10 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         presentation.close();
         launchPads.stop();
         raceProgress.reset();
-        lapStartedNanos.clear();
-        lapDurationsMillis.clear();
-        raceStartedNanos.clear();
         latestRespawnLocations.clear();
         capturedRespawnPoints.clear();
         activeFallHeights.clear();
         lastMoveLocations.clear();
-        startLineArmed.clear();
         featureContacts.clear();
         progressTask = null;
     }
@@ -286,9 +274,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         Location start = getGameConfig().getStartSpawnPoint();
         raceProgress.reset();
         for (UUID uuid : gamePlayers) {
-            lapStartedNanos.remove(uuid);
-            lapDurationsMillis.put(uuid, new ArrayList<>());
-            raceStartedNanos.remove(uuid);
             latestRespawnLocations.put(uuid, start.clone());
             capturedRespawnPoints.put(uuid, new HashSet<>());
             activeFallHeights.put(uuid, getGameConfig().getStartFallY());
@@ -325,11 +310,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     }
 
     long currentLapElapsedSeconds(@NotNull UUID uuid, long nowNanos) {
-        List<Long> completed = lapDurationsMillis.get(uuid);
-        if (raceProgress.isFinished(uuid) && completed != null && !completed.isEmpty())
-            return completed.getLast() / 1_000L;
-        Long started = lapStartedNanos.get(uuid);
-        return started == null ? 0L : Math.max(0L, (nowNanos - started) / 1_000_000_000L);
+        return raceProgress.currentLapSeconds(uuid, nowNanos);
     }
 
     public void handlePlayerMove(@NotNull PlayerMoveEvent event) {
@@ -422,47 +403,26 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         AceRaceLine finishLine = getFinishLine();
         if (startLine == null || finishLine == null) return;
         UUID uuid = player.getUniqueId();
-        if (!startLineArmed.contains(uuid)) {
-            if (startLine.crossedAtOrAbove(previous, current)) {
-                startLineArmed.add(uuid);
-                long startedAt = System.nanoTime();
-                lapStartedNanos.put(uuid, startedAt);
-                raceStartedNanos.putIfAbsent(uuid, startedAt);
-            }
+        if (!raceProgress.lapRunning(uuid)) {
+            if (startLine.crossedAtOrAbove(previous, current))
+                raceProgress.startLap(uuid, System.nanoTime());
             return;
         }
         if (raceProgress.nextPoint(uuid) < course.progressPoints().size()
                 || !crossedFinishForward(finishLine, previous, current, startLine)) return;
 
-        int lap = raceProgress.completeLap(uuid);
-        long completedAt = System.nanoTime();
-        // The next lap starts only when the racer crosses the start line again. Do not carry the
-        // just-completed timestamp through the reset, otherwise time spent turning around at the
-        // line
-        // would be incorrectly added to the next lap.
-        Long lapStarted = lapStartedNanos.remove(uuid);
-        if (lapStarted != null) {
-            long durationMillis = Math.max(0L, (completedAt - lapStarted) / 1_000_000L);
-            lapDurationsMillis
-                    .computeIfAbsent(uuid, ignored -> new ArrayList<>())
-                    .add(durationMillis);
-            if (getRunMode() == ink.ziip.championshipscore.api.game.model.GameRunMode.DAILY) {
-                plugin.getDailyManager()
-                        .statsManager()
-                        .recordPlayerTime(
-                                this, uuid, DailyRecordType.ACERACE_FASTEST_LAP, durationMillis);
-            }
-        }
-        Long raceStarted = raceStartedNanos.get(uuid);
-        if (lap == 3
-                && getGameConfig().getLaps() == 3
-                && raceStarted != null
-                && getRunMode() == ink.ziip.championshipscore.api.game.model.GameRunMode.DAILY) {
-            long durationMillis = Math.max(0L, (completedAt - raceStarted) / 1_000_000L);
-            plugin.getDailyManager()
-                    .statsManager()
-                    .recordPlayerTime(
-                            this, uuid, DailyRecordType.ACERACE_FASTEST_THREE_LAPS, durationMillis);
+        var result = raceProgress.completeLap(uuid, System.nanoTime());
+        int lap = result.number();
+        if (getRunMode() == GameRunMode.DAILY) {
+            var stats = plugin.getDailyManager().statsManager();
+            stats.recordPlayerTime(
+                    this, uuid, DailyRecordType.ACERACE_FASTEST_LAP, result.lapMillis());
+            if (lap == 3 && getGameConfig().getLaps() == 3)
+                stats.recordPlayerTime(
+                        this,
+                        uuid,
+                        DailyRecordType.ACERACE_FASTEST_THREE_LAPS,
+                        result.raceMillis());
         }
         if (lap < getGameConfig().getLaps()) {
             resetLapProgress(player, current);
@@ -493,7 +453,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         Location start = getGameConfig().getStartSpawnPoint();
         if (start != null) latestRespawnLocations.put(uuid, start.clone());
         capturedRespawnPoints.computeIfAbsent(uuid, ignored -> new HashSet<>()).clear();
-        startLineArmed.remove(uuid);
         lastMoveLocations.put(uuid, movementBaseline.clone());
     }
 
@@ -957,22 +916,20 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
 
     /** Returns a completed lap duration in the same mm:ss format used by the live clocks. */
     public @NotNull String getLapDurationDisplay(@NotNull UUID uuid, int lap) {
-        if (lap < 1) return ScoreMessages.PLACEHOLDER_NONE;
-        List<Long> durations = lapDurationsMillis.get(uuid);
-        if (durations == null || lap > durations.size()) return ScoreMessages.PLACEHOLDER_NONE;
-        return DurationText.minutesSeconds(durations.get(lap - 1) / 1_000L);
+        return lapDisplay(uuid, lap, ScoreMessages.PLACEHOLDER_NONE);
+    }
+
+    private String lapDisplay(UUID uuid, int lap, String missing) {
+        var duration = raceProgress.lapMillis(uuid, lap);
+        return duration.isPresent()
+                ? DurationText.minutesSeconds(duration.getAsLong() / 1_000L)
+                : missing;
     }
 
     /** Returns the three fixed sidebar slots, preserving a dash until each lap is completed. */
     public @NotNull String getLapDurationsDisplay(@NotNull UUID uuid) {
-        List<Long> durations = lapDurationsMillis.get(uuid);
         List<String> slots = new ArrayList<>(3);
-        for (int index = 0; index < 3; index++) {
-            slots.add(
-                    durations != null && index < durations.size()
-                            ? DurationText.minutesSeconds(durations.get(index) / 1_000L)
-                            : "-");
-        }
+        for (int lap = 1; lap <= 3; lap++) slots.add(lapDisplay(uuid, lap, "-"));
         return String.join(" / ", slots);
     }
 
