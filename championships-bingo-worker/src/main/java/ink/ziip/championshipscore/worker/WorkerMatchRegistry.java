@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.worker;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
+import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlayerProgressChecks;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
@@ -28,6 +29,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
 
 /** Worker command dispatcher with match/epoch fencing and a single active-world ownership slot. */
 final class WorkerMatchRegistry {
@@ -52,13 +54,13 @@ final class WorkerMatchRegistry {
             Plugin plugin,
             WorkerConfig config,
             DurableEventOutbox events,
-            WorkerReturnRouter returnRouter,
+            PluginMessagePlayerRouter router,
+            Supplier<CompletionStage<Boolean>> lobbyReady,
             WorkerWorldController worlds,
             WorkerMatchJournal journal) {
         this.plugin = plugin;
         this.config = config;
         this.events = events;
-        this.returnRouter = returnRouter;
         this.worlds = worlds;
 
         this.scheduler = new PlatformScheduler(plugin);
@@ -71,6 +73,18 @@ final class WorkerMatchRegistry {
                 config.allowWorldReuseWithoutReset()
                         ? null
                         : new WorkerWorldResetCoordinator(plugin, config);
+        this.returnRouter =
+                new WorkerReturnRouter(
+                        plugin,
+                        router,
+                        config.returnServer(),
+                        lobbyReady,
+                        this::disconnectOnReturn);
+    }
+
+    private boolean disconnectOnReturn(UUID id) {
+        var session = active;
+        return session != null && session.disconnectOnReturn(id);
     }
 
     CompletionStage<DeliveryDisposition> handle(InboundDelivery<MatchInboundMessage> delivery) {
@@ -514,11 +528,12 @@ final class WorkerMatchRegistry {
         return CompletableFuture.completedFuture(true);
     }
 
-    synchronized void closeDeparture() {
+    synchronized void close() {
         commands.close();
         if (worldReset != null) worldReset.close();
         if (handoff != null) handoff.cancel();
         if (active != null) active.departure().close();
+        returnRouter.close();
     }
 
     synchronized boolean ownsState(WorkerMatchSession session, PlayerSnapshot role) {

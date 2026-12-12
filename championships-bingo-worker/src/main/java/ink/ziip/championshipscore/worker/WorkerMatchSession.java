@@ -609,18 +609,17 @@ final class WorkerMatchSession {
     }
 
     CompletionStage<Boolean> abort(String reason, Set<UUID> disconnectPlayers) {
-        if (!disconnectPlayers.isEmpty()
-                && (!testRun() || !participants.ids().containsAll(disconnectPlayers)))
-            return CompletableFuture.failedFuture(
-                    new IllegalArgumentException("invalid test disconnect roster"));
         boolean terminal;
         synchronized (this) {
+            if (!disconnectPlayers.isEmpty()
+                    && (!testRun() || !participants.revoke(disconnectPlayers)))
+                return CompletableFuture.failedFuture(
+                        new IllegalArgumentException("invalid test disconnect roster"));
             terminal = lifecycle.state().terminal();
             if (!terminal) lifecycle.transitionTo(MatchState.ABORTED);
         }
         if (terminal) {
             departure.release();
-            disconnectTestPlayers(disconnectPlayers);
             return CompletableFuture.completedFuture(true);
         }
         stopRound();
@@ -628,24 +627,11 @@ final class WorkerMatchSession {
         CompletionStage<MatchEvent> published =
                 events.emit(MatchEventType.ABORTED, Map.of("reason", reason));
         departure.release();
-        disconnectTestPlayers(disconnectPlayers);
         return published.thenApply(ignored -> true);
     }
 
-    /**
-     * Revoked Bot leases cannot return through Core; ordinary developers keep the normal router.
-     */
-    private void disconnectTestPlayers(Set<UUID> ids) {
-        for (UUID id : ids) {
-            Player player = plugin.getServer().getPlayer(id);
-            if (player != null)
-                scheduler.runEntity(
-                        player,
-                        () -> {
-                            if (lifecycle.state().terminal())
-                                player.kick(Component.text("Test session released."));
-                        });
-        }
+    boolean disconnectOnReturn(UUID id) {
+        return participants.revoked(id);
     }
 
     void playerLeft(Player player) {

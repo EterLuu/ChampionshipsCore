@@ -8,6 +8,7 @@ import static ink.ziip.championshipscore.worker.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
+import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.*;
 import ink.ziip.championshipscore.protocol.transport.DeliveryReceipt;
@@ -1042,6 +1043,38 @@ class WorkerMatchSessionTest {
         }
 
         @Test
+        void revokedSeatArrivingAfterAbortDisconnectsWithoutWaitingForCoreOrAnotherAbort()
+                throws Exception {
+            try (var f = new ReleaseFixture(directory)) {
+                f.present = false;
+                assertTrue(f.session.abort("test-stop", Set.of(f.id)).toCompletableFuture().join());
+                var release = f.release();
+                assertTrue(f.session.abort("replay").toCompletableFuture().join());
+                f.present = true;
+                f.router.request(f.id, () -> !f.session.owns(f.id));
+                f.retry();
+                assertEquals(0, f.probes);
+                assertNotNull(f.queued);
+                f.queued.run();
+                assertEquals(1, f.kicks);
+                assertFalse(release.isDone());
+                f.present = false;
+                f.confirmDeparture();
+                release.get(3, TimeUnit.SECONDS);
+            }
+        }
+
+        @Test
+        void ordinaryMatchesRejectEvenAnEnrolledDisconnectTarget() throws Exception {
+            try (var f = new ReleaseFixture(directory)) {
+                f.ordinary();
+                var result = f.session.abort("test-stop", Set.of(f.id)).toCompletableFuture();
+                assertThrows(CompletionException.class, result::join);
+                assertNull(f.queued);
+            }
+        }
+
+        @Test
         void disconnectInstructionCannotTargetAnUnknownParticipant() throws Exception {
             try (var f = new ReleaseFixture(directory)) {
                 var rejected =
@@ -1121,7 +1154,9 @@ class WorkerMatchSessionTest {
 
         boolean present = true;
         final WorkerMatchSession session = allocate(WorkerMatchSession.class);
-        final WorkerReturnRouter router = allocate(WorkerReturnRouter.class);
+        final WorkerReturnRouter router;
+        int kicks;
+        int probes;
         final DurableEventOutbox outbox;
 
         ReleaseFixture(Path directory) throws Exception {
@@ -1143,13 +1178,18 @@ class WorkerMatchSessionTest {
                                     switch (m.getName()) {
                                         case "getUniqueId" -> id;
                                         case "getScheduler" -> entity;
-                                        case "isOnline" -> false;
+                                        case "isOnline" -> present;
+                                        case "kick" -> {
+                                            kicks++;
+                                            yield null;
+                                        }
                                         default -> throw new AssertionError(m.getName());
                                     });
             var global =
                     proxy(
                             GlobalRegionScheduler.class,
                             (p, m, a) -> {
+                                if (m.getName().equals("runAtFixedRate")) return null;
                                 if (m.getName().equals("execute")) {
                                     ((Runnable) a[1]).run();
                                     return null;
@@ -1162,6 +1202,10 @@ class WorkerMatchSessionTest {
                             (p, m, a) ->
                                     switch (m.getName()) {
                                         case "getPlayer" -> present ? player : null;
+                                        case "getMessenger" ->
+                                                proxy(
+                                                        org.bukkit.plugin.messaging.Messenger.class,
+                                                        (x, y, z) -> null);
                                         case "getGlobalRegionScheduler" -> global;
                                         default -> throw new AssertionError(m.getName());
                                     });
@@ -1171,16 +1215,21 @@ class WorkerMatchSessionTest {
                             (p, m, a) ->
                                     switch (m.getName()) {
                                         case "getServer" -> server;
+                                        case "isEnabled" -> false;
                                         case "getLogger" ->
                                                 java.util.logging.Logger.getAnonymousLogger();
                                         default -> throw new AssertionError(m.getName());
                                     });
-            set(router, "plugin", plugin);
-            set(
-                    router,
-                    "pending",
-                    new ConcurrentHashMap<UUID, java.util.function.BooleanSupplier>());
-            set(router, "departures", new ConcurrentHashMap<UUID, CompletableFuture<Void>>());
+            router =
+                    new WorkerReturnRouter(
+                            plugin,
+                            new PluginMessagePlayerRouter(plugin, "BungeeCord"),
+                            "core",
+                            () -> {
+                                probes++;
+                                return CompletableFuture.completedFuture(false);
+                            },
+                            session::disconnectOnReturn);
             outbox =
                     new DurableEventOutbox(
                             e -> {
