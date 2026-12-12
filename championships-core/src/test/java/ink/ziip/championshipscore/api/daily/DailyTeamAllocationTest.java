@@ -35,9 +35,9 @@ class DailyTeamAllocationTest {
 
     @Test
     void doesNotCreateAnUnbalancedTwoVersusOneSoloMatch() {
-        assertEquals(List.of(1, 1, 1), sizes(DailyManager.allocate(solos(3), RULES)));
-        assertEquals(List.of(2, 2), sizes(DailyManager.allocate(solos(4), RULES)));
-        assertEquals(List.of(2, 2, 2), sizes(DailyManager.allocate(solos(6), RULES)));
+        assertEquals(List.of(1, 1, 1), sizes(DailyTeamAllocator.allocate(solos(3), RULES)));
+        assertEquals(List.of(2, 2), sizes(DailyTeamAllocator.allocate(solos(4), RULES)));
+        assertEquals(List.of(2, 2, 2), sizes(DailyTeamAllocator.allocate(solos(6), RULES)));
     }
 
     @Test
@@ -49,7 +49,7 @@ class DailyTeamAllocationTest {
         groups.add(group(party));
         groups.addAll(solos(3));
 
-        List<Set<UUID>> teams = DailyManager.allocate(groups, RULES);
+        List<Set<UUID>> teams = DailyTeamAllocator.allocate(groups, RULES);
         assertEquals(List.of(1, 2, 2), sizes(teams));
         assertTrue(teams.stream().anyMatch(team -> team.containsAll(party)));
     }
@@ -60,7 +60,7 @@ class DailyTeamAllocationTest {
         groups.add(group(sizedPlayers(3)));
         groups.add(group(sizedPlayers(3)));
 
-        List<Set<UUID>> teams = DailyManager.allocate(groups, RULES);
+        List<Set<UUID>> teams = DailyTeamAllocator.allocate(groups, RULES);
         assertEquals(List.of(3, 3), sizes(teams));
         assertTrue(
                 teams.stream()
@@ -81,7 +81,7 @@ class DailyTeamAllocationTest {
     @Test
     void refusesToCreateAWinBearingMatchFromOnlyOneQueueGroup() {
         assertTrue(
-                DailyManager.allocate(
+                DailyTeamAllocator.allocate(
                                 List.of(group(Set.of(UUID.randomUUID(), UUID.randomUUID()))), RULES)
                         .isEmpty());
     }
@@ -91,7 +91,7 @@ class DailyTeamAllocationTest {
         assertEquals(
                 List.of(1),
                 sizes(
-                        DailyManager.allocate(
+                        DailyTeamAllocator.allocate(
                                 List.of(group(Set.of(UUID.randomUUID()))), SOLO_RULES)));
     }
 
@@ -102,7 +102,7 @@ class DailyTeamAllocationTest {
         for (int count = 2; count <= 16; count++) {
             List<DailyQueue.Group> groups = solos(count);
             List<Set<UUID>> teams =
-                    DailyManager.allocate(groups, LASER_RULES, GameTypeEnum.LaserShowdown);
+                    DailyTeamAllocator.allocate(groups, LASER_RULES, GameTypeEnum.LaserShowdown);
             assertEquals(Collections.nCopies(count, 1), sizes(teams), "players=" + count);
             assertEquals(
                     count,
@@ -120,7 +120,7 @@ class DailyTeamAllocationTest {
         List<DailyQueue.Group> selected = queue.take(16);
         assertEquals(
                 List.of(1, 1, 1, 1),
-                sizes(DailyManager.allocate(selected, LASER_RULES, queue.game())));
+                sizes(DailyTeamAllocator.allocate(selected, LASER_RULES, queue.game())));
         assertEquals(0, queue.size());
         queue.restore(selected, LASER_RULES);
         assertEquals(party, queue.removePlayer(party.iterator().next()));
@@ -135,15 +135,19 @@ class DailyTeamAllocationTest {
         groups.addAll(solos(9));
         assertEquals(
                 List.of(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-                sizes(DailyManager.allocate(groups, LASER_RULES, GameTypeEnum.LaserShowdown)));
+                sizes(
+                        DailyTeamAllocator.allocate(
+                                groups, LASER_RULES, GameTypeEnum.LaserShowdown)));
         assertEquals(
-                List.of(2, 2), sizes(DailyManager.allocate(solos(4), RULES, GameTypeEnum.Bingo)));
+                List.of(2, 2),
+                sizes(DailyTeamAllocator.allocate(solos(4), RULES, GameTypeEnum.Bingo)));
         assertFalse(DailyManager.hasEnoughQueueGroups(GameTypeEnum.Bingo, 1));
         assertFalse(DailyManager.hasEnoughQueueGroups(GameTypeEnum.LaserShowdown, 0));
         assertTrue(
-                DailyManager.allocate(solos(1), LASER_RULES, GameTypeEnum.LaserShowdown).isEmpty());
+                DailyTeamAllocator.allocate(solos(1), LASER_RULES, GameTypeEnum.LaserShowdown)
+                        .isEmpty());
         assertTrue(
-                DailyManager.allocate(solos(17), LASER_RULES, GameTypeEnum.LaserShowdown)
+                DailyTeamAllocator.allocate(solos(17), LASER_RULES, GameTypeEnum.LaserShowdown)
                         .isEmpty());
     }
 
@@ -154,22 +158,22 @@ class DailyTeamAllocationTest {
         assertFalse(DailyManager.hasEnoughQueueGroups(GameTypeEnum.CraftingFeast, 1));
         assertTrue(DailyManager.hasEnoughQueueGroups(GameTypeEnum.CraftingFeast, 2));
         assertTrue(
-                DailyManager.allocate(
+                DailyTeamAllocator.allocate(
                                 List.of(group(sizedPlayers(4))), rules, GameTypeEnum.CraftingFeast)
                         .isEmpty());
         assertEquals(
                 List.of(1, 1),
-                sizes(DailyManager.allocate(solos(2), rules, GameTypeEnum.CraftingFeast)));
+                sizes(DailyTeamAllocator.allocate(solos(2), rules, GameTypeEnum.CraftingFeast)));
         assertEquals(
                 List.of(1, 1, 1),
-                sizes(DailyManager.allocate(solos(3), rules, GameTypeEnum.CraftingFeast)));
+                sizes(DailyTeamAllocator.allocate(solos(3), rules, GameTypeEnum.CraftingFeast)));
         assertEquals(
                 List.of(2, 2),
-                sizes(DailyManager.allocate(solos(4), rules, GameTypeEnum.CraftingFeast)));
+                sizes(DailyTeamAllocator.allocate(solos(4), rules, GameTypeEnum.CraftingFeast)));
         var party = sizedPlayers(3);
         var otherParty = sizedPlayers(2);
         var teams =
-                DailyManager.allocate(
+                DailyTeamAllocator.allocate(
                         List.of(group(party), group(otherParty)),
                         rules,
                         GameTypeEnum.CraftingFeast);
@@ -183,6 +187,26 @@ class DailyTeamAllocationTest {
         assertEquals("青队", DailyManager.teamNameForColor("CYAN"));
         assertEquals("淡蓝队", DailyManager.teamNameForColor("LIGHT_BLUE"));
         assertEquals("蓝队", DailyManager.teamNameForColor("blue"));
+    }
+
+    @Test
+    void reconstructedPlanPreservesTheRosterAndRejectsDuplicates() {
+        var a = sizedPlayers(4);
+        var b = sizedPlayers(3);
+        var c = sizedPlayers(2);
+        var groups =
+                List.of(
+                        group(a),
+                        group(b),
+                        group(c),
+                        group(sizedPlayers(2)),
+                        group(sizedPlayers(1)));
+        var teams = DailyTeamAllocator.allocate(groups, RULES);
+        assertEquals(List.of(4, 4, 4), sizes(teams));
+        for (var group : groups)
+            assertEquals(
+                    1, teams.stream().filter(team -> team.containsAll(group.players())).count());
+        assertTrue(DailyTeamAllocator.allocate(List.of(group(a), group(a)), RULES).isEmpty());
     }
 
     private static List<DailyQueue.Group> solos(int count) {
