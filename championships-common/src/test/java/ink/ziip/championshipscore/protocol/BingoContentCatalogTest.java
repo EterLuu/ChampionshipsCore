@@ -22,7 +22,13 @@ class BingoContentCatalogTest {
         assertTrue(
                 supports(
                         "event",
-                        Map.of("trigger", "kill_family", "subjects", "ENTITY_TYPE=UNDEAD")));
+                        Map.of(
+                                "trigger",
+                                "kill_family",
+                                "param",
+                                "UNDEAD",
+                                "subjects",
+                                "ENTITY_TYPE=UNDEAD")));
     }
 
     @Test
@@ -66,6 +72,41 @@ class BingoContentCatalogTest {
         assertFalse(supports("event", Map.of("trigger", "craft_unique", "count", "invalid")));
         assertTrue(supports("event", Map.of("trigger", "craft_unique", "count", "2")));
         assertTrue(supports("event", Map.of("trigger", "toot_goat_horn")));
+    }
+
+    @Test
+    void rejectsParametersAndSetsThatNoObserverCanSatisfy() {
+        assertFalse(supports("event", Map.of("trigger", "eat")));
+        assertFalse(supports("event", Map.of("trigger", "use", "param", "FURNACE")));
+        assertFalse(supports("event", Map.of("trigger", "wear_duration", "param", "IRON_HELMET")));
+        assertFalse(supports("event", Map.of("trigger", "toot_goat_horn", "param", "ANY")));
+        assertFalse(
+                supports(
+                        "event",
+                        Map.of(
+                                "trigger",
+                                "visit_biomes",
+                                "count",
+                                "2",
+                                "subjects",
+                                "BIOME=forest,BIOME=forest")));
+        assertFalse(
+                supports(
+                        "event",
+                        Map.of(
+                                "trigger",
+                                "unique_collect",
+                                "count",
+                                "2",
+                                "members",
+                                "APPLE,APPLE")));
+        assertFalse(
+                supports("event", Map.of("trigger", "eat_all", "count", "2", "members", "APPLE")));
+        assertFalse(supports("event", Map.of("trigger", "craft_unique", "count", "65")));
+        assertFalse(supports("event", Map.of("trigger", "reach_level", "param", "not-a-level")));
+        assertTrue(
+                supports("event", Map.of("trigger", "wear_duration", "param", "CARVED_PUMPKIN")));
+        assertTrue(supports("event", Map.of("trigger", "reach_level", "param", "10")));
     }
 
     private boolean supports(String type, Map<String, String> attributes) {

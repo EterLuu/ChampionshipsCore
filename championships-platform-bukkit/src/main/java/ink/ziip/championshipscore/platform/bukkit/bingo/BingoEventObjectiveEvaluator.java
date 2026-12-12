@@ -100,8 +100,13 @@ public final class BingoEventObjectiveEvaluator {
             case BREED_UNIQUE -> progress.distinctCount(playerId, "breed_unique") >= count;
             case LEASH_UNIQUE -> distinctLeashedSpecies(player) >= count;
             case COMPOST_UNIQUE -> progress.distinctCount(playerId, "compost_unique") >= count;
-            case KILL_FAMILY -> progress.count(playerId, "kill_family:" + param) >= count;
-            case KILL_UNIQUE -> progress.distinctCount(playerId, "kill_unique:" + param) >= count;
+            case KILL_FAMILY ->
+                    progress.count(playerId, "kill_family:" + param.toUpperCase(Locale.ROOT))
+                            >= count;
+            case KILL_UNIQUE ->
+                    progress.distinctCount(
+                                    playerId, "kill_unique:" + param.toUpperCase(Locale.ROOT))
+                            >= count;
             case VISIT_BIOMES ->
                     visitBiomesMet(player, playerId, param, count, rule.biomeKeys(), progress);
             case ADVANCEMENT_COUNT -> progress.count(playerId, "advancement_count") >= count;

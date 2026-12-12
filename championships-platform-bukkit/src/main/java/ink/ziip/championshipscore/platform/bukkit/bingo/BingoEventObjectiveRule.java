@@ -14,10 +14,13 @@ public record BingoEventObjectiveRule(
         Set<Material> members,
         Set<String> biomeKeys) {
     public BingoEventObjectiveRule {
-        trigger.validateCount(count);
         param = param == null ? "" : param;
         members = members == null ? Set.of() : Set.copyOf(members);
         biomeKeys = biomeKeys == null ? Set.of() : Set.copyOf(biomeKeys);
+        trigger.validate(
+                param,
+                count,
+                trigger == BingoEventTrigger.VISIT_BIOMES ? biomeKeys.size() : members.size());
     }
 
     public static BingoEventObjectiveRule compile(

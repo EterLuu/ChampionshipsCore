@@ -84,47 +84,39 @@ public final class BingoContentCatalog {
     }
 
     private boolean supportsEvent(Map<String, String> values) {
-        BingoEventTrigger trigger;
+        String param = values.getOrDefault("param", "");
         try {
-            trigger = BingoEventTrigger.parse(values.get("trigger"));
-            trigger.validateCount(Integer.parseInt(values.getOrDefault("count", "1")));
+            var trigger = BingoEventTrigger.parse(values.get("trigger"));
+            long choices =
+                    switch (trigger) {
+                        case EAT_ALL, UNIQUE_COLLECT, ALL_COLLECT ->
+                                distinct(values.get("members"), "");
+                        case VISIT_BIOMES -> distinct(values.get("subjects"), "BIOME=");
+                        default -> 0;
+                    };
+            trigger.validate(param, Integer.parseInt(values.getOrDefault("count", "1")), choices);
+            return switch (trigger) {
+                case EAT -> contains("materials", param);
+                case BREAK_ITEM ->
+                        Set.of("TOOL", "ARMOR").contains(param.toUpperCase(Locale.ROOT))
+                                || contains("materials", param);
+                case TAME, BREED, LEASH, SPY -> contains("entities", param);
+                case EFFECT -> contains("effects", param);
+                default -> true;
+            };
         } catch (IllegalArgumentException invalid) {
             return false;
         }
-        String param = values.getOrDefault("param", "");
-        if (param.isBlank() || Set.of("ANY", "*", "ALL").contains(param.toUpperCase(Locale.ROOT)))
-            return true;
-        return switch (trigger) {
-            case EAT, USE -> contains("materials", param);
-            case DRINK -> param.equals("WATER_BOTTLE") || contains("materials", param);
-            case BREAK_ITEM ->
-                    Set.of("TOOL", "ARMOR").contains(param) || contains("materials", param);
-            case PLACE -> param.equals("HANGING_SIGN") || contains("materials", param);
-            case WEAR, WEAR_DURATION ->
-                    Set.of(
-                                            "LEATHER",
-                                            "COPPER",
-                                            "CHAIN",
-                                            "CHAINMAIL",
-                                            "IRON",
-                                            "GOLDEN",
-                                            "DIAMOND",
-                                            "NETHERITE")
-                                    .contains(param)
-                            || contains("materials", param);
-            case TAME, BREED, LEASH, SPY -> contains("entities", param);
-            case NAME ->
-                    Set.of("SHEEP_JEB", "IRON_GOLEM_DINNERBONE", "GHAST_DINNERBONE").contains(param)
-                            || contains("entities", param);
-            case EFFECT -> contains("effects", param);
-            case DIE ->
-                    contains("damage-causes", param)
-                            || contains("entities", param)
-                            || contains("materials", param)
-                            || Set.of("FIREWORK", "FALLING_STALACTITE", "BERRY_BUSH")
-                                    .contains(param);
-            default -> true;
-        };
+    }
+
+    private static long distinct(String list, String prefix) {
+        if (list == null) return 0;
+        return Arrays.stream(list.split(","))
+                .filter(token -> token.startsWith(prefix))
+                .map(token -> normalize("", token.substring(prefix.length())))
+                .filter(value -> !value.isBlank())
+                .distinct()
+                .count();
     }
 
     private boolean optional(Map<String, String> values, String field, String registry) {
