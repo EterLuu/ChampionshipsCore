@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.player.ChampionshipPlayer;
@@ -16,13 +17,9 @@ import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
-import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.bukkit.*;
-import org.bukkit.boss.BarColor;
-import org.bukkit.boss.BarStyle;
-import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -39,17 +36,21 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 
 public abstract class BaseGameInstance {
-    private static final String GAME_TIMER_BOSS_BAR = "game-timer";
     protected final ChampionshipsCore plugin;
     protected final BukkitScheduler scheduler;
     protected final GameInstanceHandler gameInstanceHandler;
     protected final PlayerManager playerManager;
-    protected final Map<String, BossBar> bossBars = new ConcurrentHashMap<>();
+    protected final GameTimerBar timerBar = new GameTimerBar(this);
+    private final GameAudience audience = new GameAudience(this);
+
+    public GameAudience audience() {
+        return audience;
+    }
+
     private final ParticipantRecovery recovery = new ParticipantRecovery(this);
 
     public final ParticipantRecovery recovery() {
@@ -74,9 +75,6 @@ public abstract class BaseGameInstance {
      * Duration (seconds) of the optional rule-introduction phase preceding the normal preparation.
      */
     protected static final int INTRODUCTION_DURATION = 90;
-
-    /** Allocated when this instance first arms or starts preparation. */
-    private volatile GamePreparation preparation;
 
     final CountdownBlockDisappearance countdownBlockDisappearance;
     protected BaseListener gameHandler;
@@ -117,7 +115,7 @@ public abstract class BaseGameInstance {
             resetArea();
         } finally {
             clearRoster();
-            clearBossBars();
+            timerBar.clear();
         }
 
         // An asynchronous map restore owns the transition back to WAITING once its world is loaded.
@@ -180,7 +178,7 @@ public abstract class BaseGameInstance {
         cancelFinalCountdown();
         countdownBlockDisappearance.restore();
         run.settlement.close();
-        clearBossBars();
+        timerBar.clear();
         getGameHandler().unRegister();
         gameInstanceHandler.unRegister();
     }
@@ -206,7 +204,7 @@ public abstract class BaseGameInstance {
         if (isFormalEventRun())
             run.scores.recordStarters(
                     getParticipantUniqueIds(), id -> Bukkit.getPlayer(id) != null);
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
         startGamePreparation();
     }
 
@@ -231,21 +229,12 @@ public abstract class BaseGameInstance {
         return (arenaSelection == null ? ArenaSelection.all() : arenaSelection).resolve(arenaCount);
     }
 
-    public void resetPlayerHealthFoodEffectLevelInventory() {
-        setHealthForAllGamePlayers(20);
-        setFoodLevelForAllGamePlayers(20);
-        clearEffectsForAllGamePlayers();
-        cleanInventoryForAllGamePlayers();
-        changeLevelForAllGamePlayers(0);
-        for (UUID uuid : getParticipantUniqueIds()) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player == null) continue;
-            // The bulk methods above reset the common fields. These direct operations complete
-            // partial team starts and clear the exp bar, total exp, and transient hazards they do
-            // not cover.
-            PlayerStateService.resetExperience(player);
-            PlayerStateService.resetVitals(player);
-        }
+    protected void resetParticipants() {
+        recovery.resetParticipants();
+    }
+
+    protected void setParticipantMode(GameMode mode) {
+        recovery.setMode(mode);
     }
 
     public void addPlayerPoints(UUID uuid, double points) {
@@ -378,7 +367,7 @@ public abstract class BaseGameInstance {
     public void prepareRunMode(@NotNull GameRunMode mode) {
         if (getGameStageEnum() != GameStageEnum.WAITING || disposed)
             throw new IllegalStateException("Cannot admit an active or disposed slot");
-        run.cancelPhase();
+        run.retire();
         run = new GameRun(this, mode);
     }
 
@@ -424,95 +413,6 @@ public abstract class BaseGameInstance {
         return mapLifecycle.saveMap(environment);
     }
 
-    private BossBar createBossBar(String title, BarColor color, BarStyle style) {
-        return Bukkit.createBossBar(LegacyText.translateColorCodes(title), color, style);
-    }
-
-    public BossBar createBossBar(String name, String title, BarColor color, BarStyle style) {
-        BossBar bossBar = createBossBar(title, color, style);
-        if (bossBars.containsKey(name)) removeBossBar(name);
-
-        bossBars.put(name, bossBar);
-        return bossBar;
-    }
-
-    public void removeBossBar(String name) {
-        BossBar bossBar = bossBars.remove(name);
-        if (bossBar != null) {
-            bossBar.removeAll();
-        }
-    }
-
-    /** Removes every area-owned bar and all of its viewers. Safe to call repeatedly. */
-    public void clearBossBars() {
-        for (BossBar bossBar : new ArrayList<>(bossBars.values())) bossBar.removeAll();
-        bossBars.clear();
-        if (preparation != null) preparation.clearCountdownDuration();
-    }
-
-    protected final void removePlayerFromBossBars(Player player) {
-        for (BossBar bossBar : bossBars.values()) bossBar.removePlayer(player);
-    }
-
-    /**
-     * Updates the shared timer bar and synchronizes it to every participant and instance spectator.
-     */
-    protected void updateGameTimerBossBar(String title, int remainingSeconds, int durationSeconds) {
-        double progress = durationSeconds <= 0 ? 0D : remainingSeconds / (double) durationSeconds;
-        updateGameTimerBossBar(title, progress);
-    }
-
-    protected void updateGameTimerBossBar(
-            String title, int remainingSeconds, int durationSeconds, BarColor color) {
-        double progress = durationSeconds <= 0 ? 0D : remainingSeconds / (double) durationSeconds;
-        updateGameTimerBossBar(title, progress, color);
-    }
-
-    protected void updateGameTimerBossBar(String title, double progress, BarColor color) {
-        BossBar bossBar =
-                bossBars.computeIfAbsent(
-                        GAME_TIMER_BOSS_BAR,
-                        ignored ->
-                                createBossBar(
-                                        title,
-                                        color == null ? BarColor.YELLOW : color,
-                                        BarStyle.SOLID));
-        if (color != null && bossBar.getColor() != color) bossBar.setColor(color);
-        updateGameTimerBossBar(title, progress);
-    }
-
-    /**
-     * Variant for non-countdown clocks, where the caller supplies the semantic progress directly.
-     */
-    protected void updateGameTimerBossBar(String title, double progress) {
-        BossBar bossBar =
-                bossBars.computeIfAbsent(
-                        GAME_TIMER_BOSS_BAR,
-                        ignored -> createBossBar(title, BarColor.YELLOW, BarStyle.SOLID));
-        bossBar.setTitle(LegacyText.translateColorCodes(title));
-        bossBar.setProgress(Math.max(0D, Math.min(1D, progress)));
-
-        Set<Player> viewers = new LinkedHashSet<>();
-        for (UUID uuid : getParticipantUniqueIds()) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null) viewers.add(player);
-        }
-        viewers.addAll(getOnlineSpectators());
-        for (Map.Entry<String, BossBar> entry : bossBars.entrySet()) {
-            if (GAME_TIMER_BOSS_BAR.equals(entry.getKey())) continue;
-            for (Player viewer : viewers) entry.getValue().removePlayer(viewer);
-        }
-        for (Player current : new ArrayList<>(bossBar.getPlayers())) {
-            if (!viewers.contains(current)) bossBar.removePlayer(current);
-        }
-        for (Player viewer : viewers) bossBar.addPlayer(viewer);
-    }
-
-    protected void clearGameTimerBossBar() {
-        removeBossBar(GAME_TIMER_BOSS_BAR);
-        if (preparation != null) preparation.clearCountdownDuration();
-    }
-
     public Location getLobbyLocation() {
         return CCConfig.LOBBY_LOCATION;
     }
@@ -544,6 +444,12 @@ public abstract class BaseGameInstance {
         run.settlement.release(nextEventRound);
     }
 
+    /** Binds a deferred operation to this admission, even when the same arena is reused. */
+    public final java.util.function.BooleanSupplier currentRunGuard() {
+        GameRun captured = run;
+        return () -> ownsRun(captured);
+    }
+
     final boolean ownsRun(GameRun expected) {
         return !disposed && run == expected;
     }
@@ -553,18 +459,18 @@ public abstract class BaseGameInstance {
             if (releasing.nextRound)
                 plugin.getGameManager().getSpectatorManager().routes().hold(this);
             else {
-                for (UUID uuid : List.copyOf(getParticipantUniqueIds())) {
-                    Player player = Bukkit.getPlayer(uuid);
-                    if (player != null && player.isOnline()) recovery().returnToLobby(player);
-                }
+                recovery.returnParticipants();
+                if (!ownsRun(releasing)) return;
                 releaseAllSpectators();
             }
+            if (!ownsRun(releasing)) return;
             plugin.getGameManager().releaseInstanceParticipants(this);
+            if (!ownsRun(releasing)) return;
             resetGame();
             plugin.getDailyManager().onInstanceReturnedToLobby(this);
         } finally {
             if (run == releasing) {
-                releasing.cancelPhase();
+                releasing.retire();
                 run = new GameRun(this, GameRunMode.GAME);
             }
         }
@@ -574,7 +480,7 @@ public abstract class BaseGameInstance {
     protected void onPostGameSettlement(boolean nextEventRound) {}
 
     public boolean isIntroductionPhase() {
-        return preparation != null && preparation.isIntroductionActive();
+        return run.preparation.isIntroductionActive();
     }
 
     /** Whether participants should be held in place during the final five-second countdown. */
@@ -583,7 +489,7 @@ public abstract class BaseGameInstance {
     }
 
     public void setIntroductionEnabledForNextStart(boolean enabled) {
-        preparation().setIntroductionEnabled(enabled);
+        run.preparation.setIntroductionEnabled(enabled);
     }
 
     /**
@@ -596,12 +502,7 @@ public abstract class BaseGameInstance {
      * and {@code onComplete} runs immediately.
      */
     protected void startGameIntroduction(@NotNull Runnable onComplete) {
-        preparation().startIntroduction(onComplete);
-    }
-
-    private GamePreparation preparation() {
-        if (preparation == null) preparation = new GamePreparation(this);
-        return preparation;
+        run.preparation.startIntroduction(onComplete);
     }
 
     protected List<List<String>> getIntroductionRules() {
@@ -672,27 +573,14 @@ public abstract class BaseGameInstance {
     }
 
     void broadcastRuleSection(@NotNull List<String> lines) {
-        for (String line : lines) sendMessageToAllGamePlayers(LegacyText.translateColorCodes(line));
-        playSoundToAllGamePlayers(Sound.BLOCK_NOTE_BLOCK_PLING, 1, 1F);
-    }
-
-    /**
-     * Sends one title to this instance's participants and spectators with an exact stay duration.
-     */
-    void sendTimedTitleToAllGamePlayers(String title, String subtitle, int stayTicks) {
-        Set<UUID> viewers = new LinkedHashSet<>(getParticipantUniqueIds());
-        viewers.addAll(getSpectatorUniqueIds());
-        for (UUID uuid : viewers) {
-            ChampionshipPlayer championshipPlayer = playerManager.getPlayer(uuid);
-            if (championshipPlayer != null)
-                championshipPlayer.sendTitle(title, subtitle, stayTicks);
-        }
+        for (String line : lines) audience().message(LegacyText.translateColorCodes(line));
+        audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 1, 1F);
     }
 
     /** One durable chat line at preparation; later phase changes stay out of chat. */
     protected void announceGamePreparation(String message, String title, String subtitle) {
-        sendMessageToAllGamePlayers(message);
-        sendTitleToAllGamePlayers(title, subtitle);
+        audience().message(message);
+        audience().title(title, subtitle);
         logGame(
                 Level.INFO,
                 MessageConfig.codeText("base-game-instance.reset-game-1"),
@@ -700,7 +588,7 @@ public abstract class BaseGameInstance {
     }
 
     protected void showPreparationCountdown(int seconds) {
-        preparation().showCountdown(seconds);
+        run.preparation.showCountdown(seconds);
     }
 
     /** Runs the default five-second final countdown. */
@@ -719,49 +607,17 @@ public abstract class BaseGameInstance {
             String startTitle,
             String startSubtitle,
             @NotNull Runnable onStart) {
-        startFinalCountdown(countdownSeconds, gameTitle, startTitle, startSubtitle, true, onStart);
-    }
-
-    /** Runs a final countdown with optional per-second and start cues. */
-    protected void startFinalCountdown(
-            int countdownSeconds,
-            String gameTitle,
-            String startTitle,
-            String startSubtitle,
-            boolean playCountdownSound,
-            @NotNull Runnable onStart) {
-        startFinalCountdown(
+        run.preparation.countdown(
                 countdownSeconds,
                 gameTitle,
-                startTitle,
-                startSubtitle,
-                playCountdownSound,
-                true,
+                new GamePreparation.Start(startTitle, startSubtitle),
                 onStart);
     }
 
-    /**
-     * Runs a countdown that can hand off to another countdown without entering live progress.
-     * Selection windows use this so the formal start countdown remains the only transition into
-     * {@link GameStageEnum#PROGRESS}.
-     */
-    protected void startFinalCountdown(
-            int countdownSeconds,
-            String gameTitle,
-            String startTitle,
-            String startSubtitle,
-            boolean playCountdownSound,
-            boolean transitionToProgress,
-            @NotNull Runnable onStart) {
-        preparation()
-                .startCountdown(
-                        countdownSeconds,
-                        gameTitle,
-                        startTitle,
-                        startSubtitle,
-                        playCountdownSound,
-                        transitionToProgress,
-                        onStart);
+    /** A selection window stays in COUNTDOWN and has no start cues. */
+    protected final void startSelectionCountdown(
+            int seconds, String gameTitle, Runnable onComplete) {
+        run.preparation.countdown(seconds, gameTitle, null, onComplete);
     }
 
     /**
@@ -797,7 +653,7 @@ public abstract class BaseGameInstance {
     }
 
     public void cancelFinalCountdown() {
-        if (preparation != null) preparation.cancelCountdown();
+        run.preparation.cancelCountdown();
         countdownBlockDisappearance.cancel();
     }
 
@@ -813,17 +669,12 @@ public abstract class BaseGameInstance {
         return getFinalCountdownSubtitle(gameTitle);
     }
 
-    void playCountdownBit(Note note) {
-        playNoteToAllGamePlayers(Instrument.BIT, note);
-        for (Player spectator : getOnlineSpectators()) {
-            spectator.playNote(spectator.getLocation(), Instrument.BIT, note);
-        }
-    }
-
     protected void announceGameStart(String title, String subtitle) {
-        sendActionBarToAllGamePlayers(
-                GameMessages.GAME_START_ACTION_BAR.replace("%game%", gameTypeEnum.toString()));
-        sendTitleToAllGamePlayers(title, subtitle);
+        audience()
+                .actionBar(
+                        GameMessages.GAME_START_ACTION_BAR.replace(
+                                "%game%", gameTypeEnum.toString()));
+        audience().title(title, subtitle);
         logGame(
                 Level.INFO,
                 MessageConfig.codeText("base-game-instance.reset-game-1"),
@@ -831,7 +682,7 @@ public abstract class BaseGameInstance {
     }
 
     protected void announceGameEnd(String title, String subtitle) {
-        clearBossBars();
+        timerBar.clear();
         if (!isSettlementAllowed()) {
             logGame(
                     Level.INFO,
@@ -839,8 +690,10 @@ public abstract class BaseGameInstance {
                     MessageConfig.codeText("base-game-instance.announce-game-end-1"));
             return;
         }
-        sendActionBarToAllGamePlayers(
-                GameMessages.GAME_END_ACTION_BAR.replace("%game%", gameTypeEnum.toString()));
+        audience()
+                .actionBar(
+                        GameMessages.GAME_END_ACTION_BAR.replace(
+                                "%game%", gameTypeEnum.toString()));
         boolean hasNextRound =
                 isFormalEventRun()
                         && plugin.getScheduleManager() != null
@@ -849,7 +702,7 @@ public abstract class BaseGameInstance {
                 hasNextRound
                         ? GameMessages.GAME_ROUND_COMPLETE_TITLE
                         : GameMessages.GAME_ROUND_END_TITLE;
-        sendTitleToAllGamePlayers(completionTitle, subtitle);
+        audience().title(completionTitle, subtitle);
         logGame(
                 Level.INFO,
                 MessageConfig.codeText("base-game-instance.reset-game-1"),
@@ -872,7 +725,7 @@ public abstract class BaseGameInstance {
     }
 
     public void cancelIntroduction() {
-        if (preparation != null) preparation.cancelIntroduction();
+        run.preparation.cancelIntroduction();
     }
 
     /**
@@ -1062,10 +915,6 @@ public abstract class BaseGameInstance {
         // Optional game overlay cleanup only.
     }
 
-    public void removeAllSpectator() {
-        releaseAllSpectators();
-    }
-
     /**
      * Whether spectators of this area survive a disconnect and are restored on reconnect
      * (teleported back to the spectator spawn by {@link #handleSpectatorJoin}). Default {@code
@@ -1090,7 +939,7 @@ public abstract class BaseGameInstance {
     public void detachSpectator(@NotNull Player player) {
         UUID uuid = player.getUniqueId();
         if (!isSpectator(player)) return;
-        removePlayerFromBossBars(player);
+        timerBar.remove(player);
         clearSpectatorGameMode(player);
         player.setLevel(0);
     }
@@ -1127,9 +976,9 @@ public abstract class BaseGameInstance {
         }
         cancelIntroduction();
         cancelFinalCountdown();
-        clearBossBars();
-        removeAllSpectator();
-        removeAllPlayers();
+        timerBar.clear();
+        releaseAllSpectators();
+        recovery.returnParticipants();
         endGame();
     }
 
@@ -1170,7 +1019,7 @@ public abstract class BaseGameInstance {
 
     public void removeSpectator(@NotNull Player player) {
         if (!isSpectator(player)) return;
-        removePlayerFromBossBars(player);
+        timerBar.remove(player);
         recovery().teleportToLobby(player);
         clearSpectatorGameMode(player);
         plugin.getGameManager().getSpectatorManager().routes().clear(player.getUniqueId(), this);
@@ -1199,30 +1048,6 @@ public abstract class BaseGameInstance {
         }
 
         return list;
-    }
-
-    public void sendMessageToAllSpectators(String message) {
-        for (Player player : getOnlineSpectators()) {
-            player.sendMessage(message);
-        }
-    }
-
-    public void sendActionBarToAllSpectators(String message) {
-        for (ChampionshipPlayer championshipPlayer : getOnlineCCSpectators()) {
-            championshipPlayer.sendActionBar(message);
-        }
-    }
-
-    public void changeLevelToAllSpectators(int level) {
-        for (Player player : getOnlineSpectators()) {
-            player.setLevel(Math.abs(level));
-        }
-    }
-
-    public void sendTitleToAllSpectators(String title, String subTitle) {
-        for (ChampionshipPlayer championshipPlayer : getOnlineCCSpectators()) {
-            championshipPlayer.sendTitle(title, subTitle);
-        }
     }
 
     public void cleanDroppedItems() {
@@ -1305,8 +1130,6 @@ public abstract class BaseGameInstance {
 
     public abstract String getWorldName();
 
-    public abstract void removeAllPlayers();
-
     /** Stable snapshot of every participant assigned to the current run. */
     public abstract Collection<UUID> getParticipantUniqueIds();
 
@@ -1328,31 +1151,16 @@ public abstract class BaseGameInstance {
 
     protected abstract void startFormalPreparation();
 
-    public abstract void sendMessageToAllGamePlayers(String message);
-
-    public abstract void sendActionBarToAllGamePlayers(String message);
-
-    protected abstract Collection<Player> getOnlineParticipantSpectators();
-
-    public abstract void sendTitleToAllGamePlayers(String title, String subTitle);
-
-    public abstract void changeLevelForAllGamePlayers(int level);
-
-    public abstract void changeGameModelForAllGamePlayers(GameMode gameMode);
-
-    public abstract void setHealthForAllGamePlayers(double health);
-
-    public abstract void setFoodLevelForAllGamePlayers(int level);
-
-    public abstract void teleportAllPlayers(Location location);
-
-    public abstract void clearEffectsForAllGamePlayers();
-
-    public abstract void cleanInventoryForAllGamePlayers();
-
-    public abstract void playSoundToAllGamePlayers(Sound sound, float volume, float pitch);
-
-    public abstract void playNoteToAllGamePlayers(Instrument instrument, Note note);
+    public void teleportAllPlayers(Location location) {
+        int index = 0;
+        for (UUID id : getParticipantUniqueIds()) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null)
+                player.teleport(
+                        TeleportPositions.getCollisionSafeTeleportLocation(location, index));
+            index++;
+        }
+    }
 
     public abstract boolean notAreaPlayer(@NotNull Player player);
 

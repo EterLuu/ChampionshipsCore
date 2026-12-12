@@ -171,12 +171,12 @@ public class BattleBoxArea extends BasePairedGameInstance {
     @Override
     protected void startFormalPreparation() {
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
         if (match != null) {
             match.resetCenterWool();
         }
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         announceGamePreparation(
                 BattleBoxMessages.BATTLE_BOX_START_PREPARATION,
@@ -189,14 +189,14 @@ public class BattleBoxArea extends BasePairedGameInstance {
     protected void startGameProgress() {
         summonPotions();
 
-        changeGameModelForAllGamePlayers(GameMode.SURVIVAL);
+        setParticipantMode(GameMode.SURVIVAL);
         if (match != null) {
             teleportTeamToSpawn(match.getRight(), match.getRightSpawn());
             teleportTeamToSpawn(match.getLeft(), match.getLeftSpawn());
         }
-        changeGameModelForAllGamePlayers(GameMode.SURVIVAL);
+        setParticipantMode(GameMode.SURVIVAL);
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         giveItemToAllGamePlayers();
 
@@ -220,7 +220,7 @@ public class BattleBoxArea extends BasePairedGameInstance {
                 .start(
                         getGameConfig().getTimer(),
                         seconds -> {
-                            updateGameTimerBossBar(
+                            timerBar.show(
                                     BattleBoxMessages.BATTLE_BOX_ACTION_BAR_COUNT_DOWN.replace(
                                             "%time%", CoreMessages.bossBarTime(seconds)),
                                     seconds,
@@ -267,8 +267,8 @@ public class BattleBoxArea extends BasePairedGameInstance {
 
         beginPostGameSettlement();
 
-        resetPlayerHealthFoodEffectLevelInventory();
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        resetParticipants();
+        setParticipantMode(GameMode.ADVENTURE);
 
         finishGameSettlement(
                 () -> {
@@ -328,7 +328,7 @@ public class BattleBoxArea extends BasePairedGameInstance {
     private void messageMatch(BattleBoxMatch match, String message) {
         match.getRight().sendMessageToAll(message);
         match.getLeft().sendMessageToAll(message);
-        sendMessageToAllSpectators(message);
+        audience().spectatorMessage(message);
     }
 
     @Override
@@ -345,10 +345,15 @@ public class BattleBoxArea extends BasePairedGameInstance {
                     addPlayerPoints(killer.getUniqueId(), 15);
                     event.deathMessage(null);
                     killer.playSound(killer, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1, 1F);
-                    sendMessageToAllGamePlayers(
-                            BattleBoxMessages.BATTLE_BOX_KILL_PLAYER
-                                    .replace("%player%", CoreMessages.formatPlayerName(player))
-                                    .replace("%killer%", CoreMessages.formatPlayerName(killer)));
+                    audience()
+                            .message(
+                                    BattleBoxMessages.BATTLE_BOX_KILL_PLAYER
+                                            .replace(
+                                                    "%player%",
+                                                    CoreMessages.formatPlayerName(player))
+                                            .replace(
+                                                    "%killer%",
+                                                    CoreMessages.formatPlayerName(killer)));
                 }
             }
         }
@@ -372,9 +377,10 @@ public class BattleBoxArea extends BasePairedGameInstance {
         if (notAreaPlayer(player) || getGameStageEnum() != GameStageEnum.PROGRESS) return;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team != null) {
-            sendMessageToAllGamePlayers(
-                    BattleBoxMessages.BATTLE_BOX_PLAYER_LEAVE.replace(
-                            "%player%", CoreMessages.formatPlayerName(player)));
+            audience()
+                    .message(
+                            BattleBoxMessages.BATTLE_BOX_PLAYER_LEAVE.replace(
+                                    "%player%", CoreMessages.formatPlayerName(player)));
         }
     }
 

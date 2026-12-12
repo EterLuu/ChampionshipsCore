@@ -501,20 +501,23 @@ public class GameManager extends BaseManager {
      */
     public CompletionStage<GameStopResult> stopGameInstance(
             @NotNull BaseGameInstance target, @NotNull String reason) {
-        if (!Bukkit.isPrimaryThread()) {
-            CompletableFuture<GameStopResult> result = new CompletableFuture<>();
-            Bukkit.getScheduler()
-                    .runTask(
-                            plugin,
+        if (Bukkit.isPrimaryThread()) return stopOnServer(target, reason);
+        var current = target.currentRunGuard();
+        try {
+            return CompletableFuture.supplyAsync(
                             () ->
-                                    stopGameInstance(target, reason)
-                                            .whenComplete(
-                                                    (value, failure) -> {
-                                                        if (failure == null) result.complete(value);
-                                                        else result.completeExceptionally(failure);
-                                                    }));
-            return result;
+                                    current.getAsBoolean()
+                                            ? stopOnServer(target, reason)
+                                            : CompletableFuture.completedFuture(
+                                                    GameStopResult.NOT_ACTIVE),
+                            action -> Bukkit.getScheduler().runTask(plugin, action))
+                    .thenCompose(stage -> stage);
+        } catch (RuntimeException rejected) {
+            return CompletableFuture.failedFuture(rejected);
         }
+    }
+
+    private CompletionStage<GameStopResult> stopOnServer(BaseGameInstance target, String reason) {
         if (!isRegisteredRuntimeInstance(target))
             return CompletableFuture.completedFuture(GameStopResult.NOT_REGISTERED);
 

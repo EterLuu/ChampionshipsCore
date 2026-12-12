@@ -83,7 +83,7 @@ public class SkyIslandHandler extends BaseListener {
                     message =
                             message.replace("%player%", CoreMessages.formatPlayerName(player))
                                     .replace("%killer%", CoreMessages.formatPlayerName(spawner));
-                    area.sendMessageToAllGamePlayers(message);
+                    area.audience().message(message);
 
                     if (!playerTeam.equals(assailantTeam)) {
                         area.addPlayerPoints(spawner.getUniqueId(), area.getKillPoints());
@@ -343,7 +343,7 @@ public class SkyIslandHandler extends BaseListener {
                                                 "%killer%",
                                                 CoreMessages.formatPlayerName(assailantUuid));
 
-                        area.sendMessageToAllGamePlayers(message);
+                        area.audience().message(message);
                         area.addPlayerPoints(assailantUuid, area.getKillPoints());
 
                         area.addDeathPlayer(player);
@@ -353,7 +353,7 @@ public class SkyIslandHandler extends BaseListener {
 
                         message =
                                 message.replace("%player%", CoreMessages.formatPlayerName(player));
-                        area.sendMessageToAllGamePlayers(message);
+                        area.audience().message(message);
                         area.addDeathPlayer(player);
                     }
                     ChampionshipsCore championshipsCore = ChampionshipsCore.getInstance();
@@ -395,9 +395,11 @@ public class SkyIslandHandler extends BaseListener {
             }
 
             if (area.getGameStageEnum() == GameStageEnum.PROGRESS) {
-                area.sendMessageToAllGamePlayers(
-                        area.message(SkyIslandMessages.PLAYER_CREATE_PORTAL)
-                                .replace("%player%", CoreMessages.formatPlayerName(player)));
+                area.audience()
+                        .message(
+                                area.message(SkyIslandMessages.PLAYER_CREATE_PORTAL)
+                                        .replace(
+                                                "%player%", CoreMessages.formatPlayerName(player)));
             }
         }
 

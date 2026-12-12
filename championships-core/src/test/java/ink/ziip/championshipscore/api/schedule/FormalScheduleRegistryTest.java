@@ -99,6 +99,35 @@ class FormalScheduleRegistryTest {
                         .isCompletedExceptionally());
     }
 
+    @Test
+    void rejectedRosterCompletionUnlocksTheNextChange() throws Exception {
+        var plugin = allocate(ChampionshipsCore.class);
+        var scheduler =
+                proxy(
+                        BukkitScheduler.class,
+                        (p, m, a) -> {
+                            throw new IllegalStateException("not accepting callbacks");
+                        });
+        set(plugin, "server", proxy(Server.class, (p, m, a) -> scheduler));
+        var manager =
+                new ScheduleManager(plugin) {
+                    @Override
+                    public boolean isFinaleRunning(GameTypeEnum game) {
+                        return false;
+                    }
+                };
+        var changing = new java.util.concurrent.CompletableFuture<Boolean>();
+        var result = manager.changeIdleEvent(() -> changing).toCompletableFuture();
+        changing.complete(true);
+        assertTrue(result.isCompletedExceptionally());
+        assertFalse(manager.hasRunningFormalEvent());
+        var retry = new java.util.concurrent.CompletableFuture<Boolean>();
+        manager.changeIdleEvent(() -> retry);
+        assertTrue(manager.hasRunningFormalEvent());
+        retry.complete(false);
+        assertFalse(manager.hasRunningFormalEvent());
+    }
+
     private static final class RecordingSchedule implements FormalSchedule {
         public int getSubRound() {
             return 0;

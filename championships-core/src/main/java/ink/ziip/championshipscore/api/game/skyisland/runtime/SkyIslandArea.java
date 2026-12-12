@@ -153,12 +153,12 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     @Override
     protected void startFormalPreparation() {
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
         assignTeamSpawnPoints();
         teleportAllPlayersToAssignedTeamSpawns();
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         announceGamePreparation(
                 message(SkyIslandMessages.START_PREPARATION),
@@ -194,9 +194,9 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
             }
         }
 
-        changeGameModelForAllGamePlayers(GameMode.SURVIVAL);
+        setParticipantMode(GameMode.SURVIVAL);
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         giveItemToAllGamePlayers();
 
@@ -225,7 +225,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                         duration,
                         seconds -> {
                             border = settings().rules().boundary().at(seconds);
-                            updateGameTimerBossBar(bossBarTitle(), seconds, duration);
+                            timerBar.show(bossBarTitle(), seconds, duration);
 
                             if (seconds == 0) return;
 
@@ -235,13 +235,15 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                                     settings().rules().spawnHappyGhastAtRemainingSeconds();
                             if (spawnHappyGhastTime != null && seconds == spawnHappyGhastTime) {
                                 if (spawnTeamHappyGhasts() > 0) {
-                                    sendMessageToAllGamePlayers(
-                                            message(SkyIslandMessages.HAPPY_GHAST_SPAWNED));
-                                    sendActionBarToAllGamePlayers(
-                                            message(
-                                                    SkyIslandMessages
-                                                            .HAPPY_GHAST_SPAWNED_ACTION_BAR));
-                                    playSoundToAllGamePlayers(Sound.BLOCK_BELL_USE, 1, 1.2F);
+                                    audience()
+                                            .message(
+                                                    message(SkyIslandMessages.HAPPY_GHAST_SPAWNED));
+                                    audience()
+                                            .actionBar(
+                                                    message(
+                                                            SkyIslandMessages
+                                                                    .HAPPY_GHAST_SPAWNED_ACTION_BAR));
+                                    audience().participantSound(Sound.BLOCK_BELL_USE, 1, 1.2F);
                                 }
                             }
 
@@ -249,10 +251,8 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                             if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
                             if (seconds
                                     == settings().rules().disableHealthRegainAtRemainingSeconds()) {
-                                sendMessageToAllGamePlayers(
-                                        message(SkyIslandMessages.DEDUCT_FOOD_LEVEL));
-                                sendActionBarToAllGamePlayers(
-                                        message(SkyIslandMessages.DEDUCT_FOOD_LEVEL));
+                                audience().message(message(SkyIslandMessages.DEDUCT_FOOD_LEVEL));
+                                audience().actionBar(message(SkyIslandMessages.DEDUCT_FOOD_LEVEL));
                             }
 
                             if (seconds
@@ -291,7 +291,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
     private boolean warn(int seconds, String template) {
         if (seconds <= 0 || seconds > 10) return false;
-        sendActionBarToAllGamePlayers(message(template).replace("%time%", String.valueOf(seconds)));
+        audience().actionBar(message(template).replace("%time%", String.valueOf(seconds)));
         return true;
     }
 
@@ -303,10 +303,11 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                             border.begins()
                                     ? SkyIslandMessages.BOARD_SHRINK
                                     : SkyIslandMessages.STOP_BOARD_SHRINK);
-            sendMessageToAllGamePlayers(announcement);
-            sendActionBarToAllGamePlayers(announcement);
-            playSoundToAllGamePlayers(
-                    border.begins() ? Sound.BLOCK_ANVIL_USE : Sound.BLOCK_BELL_USE, 1, 12F);
+            audience().message(announcement);
+            audience().actionBar(announcement);
+            audience()
+                    .participantSound(
+                            border.begins() ? Sound.BLOCK_ANVIL_USE : Sound.BLOCK_BELL_USE, 1, 12F);
         }
         var bounds = border.bounds();
         Location center = mapGeometry().getBoundaryCenter();
@@ -341,9 +342,9 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
         beginPostGameSettlement();
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         finishGameSettlement(
                 () -> {
@@ -360,7 +361,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
             }
         }
 
-        sendMessageToAllGamePlayers(getTeamPointsRank());
+        audience().message(getTeamPointsRank());
     }
 
     private void addTeamDeathPlayer(ChampionshipTeam championshipTeam, boolean addedPoints) {
@@ -373,9 +374,10 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                         championshipTeam.getName(),
                         eliminated));
         if (eliminated != getParticipatingTeamSize(championshipTeam)) return;
-        sendMessageToAllGamePlayers(
-                message(SkyIslandMessages.WHOLE_TEAM_WAS_KILLED)
-                        .replace("%team%", championshipTeam.getColoredName()));
+        audience()
+                .message(
+                        message(SkyIslandMessages.WHOLE_TEAM_WAS_KILLED)
+                                .replace("%team%", championshipTeam.getColoredName()));
         killTeamHappyGhast(championshipTeam);
         if (addedPoints)
             addPointsToAllSurvivePlayers(settings().scoring().teamEliminationSurvival());
@@ -525,7 +527,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                 message =
                         message.replace("%player%", CoreMessages.formatPlayerName(player))
                                 .replace("%killer%", CoreMessages.formatPlayerName(assailantUuid));
-                sendMessageToAllGamePlayers(message);
+                audience().message(message);
                 return;
             }
 
@@ -533,7 +535,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                     message.replace("%player%", CoreMessages.formatPlayerName(player))
                             .replace("%killer%", CoreMessages.formatPlayerName(assailantUuid));
 
-            sendMessageToAllGamePlayers(message);
+            audience().message(message);
 
             addPlayerPoints(assailantUuid, settings().scoring().kill());
         } else {
@@ -548,7 +550,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
             }
 
             message = message.replace("%player%", CoreMessages.formatPlayerName(player));
-            sendMessageToAllGamePlayers(message);
+            audience().message(message);
         }
     }
 
@@ -566,9 +568,10 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
         if (deathPlayer.contains(player.getUniqueId())) return;
 
-        sendMessageToAllGamePlayers(
-                message(SkyIslandMessages.PLAYER_LEAVE)
-                        .replace("%player%", CoreMessages.formatPlayerName(player)));
+        audience()
+                .message(
+                        message(SkyIslandMessages.PLAYER_LEAVE)
+                                .replace("%player%", CoreMessages.formatPlayerName(player)));
         addDeathPlayer(player);
     }
 

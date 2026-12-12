@@ -123,11 +123,9 @@ class FormalRunTest {
             super(null, null);
         }
 
-        public void removeAllPlayers() {}
+        public void resetParticipants() {}
 
-        public void resetPlayerHealthFoodEffectLevelInventory() {}
-
-        public void changeGameModelForAllGamePlayers(GameMode m) {}
+        public void setParticipantMode(GameMode m) {}
 
         public void resetArea() {}
 
@@ -158,7 +156,7 @@ class FormalRunTest {
             set(this, "gameConfig", allocate(BattleBoxConfig.class));
             set(this, "mapLifecycle", new GameMapLifecycle(this));
             set(this, "countdownBlockDisappearance", new CountdownBlockDisappearance(core, this));
-            set(this, "bossBars", new HashMap<>());
+            set(this, "timerBar", new GameTimerBar(this));
         }
     }
 

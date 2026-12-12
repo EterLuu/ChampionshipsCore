@@ -140,7 +140,7 @@ public class ScheduleManager extends BaseManager {
     }
 
     private EventUndo pendingUndo;
-    private CompletableFuture<?> pendingChange;
+    private volatile CompletableFuture<?> pendingChange;
 
     private final RoundPresentation presentation = new RoundPresentation();
 
@@ -176,8 +176,12 @@ public class ScheduleManager extends BaseManager {
 
     @Override
     public void unload() {
-        if (pendingChange != null) pendingChange.cancel(false);
-        pendingChange = null;
+        CompletableFuture<?> retiring;
+        synchronized (this) {
+            retiring = pendingChange;
+            pendingChange = null;
+        }
+        if (retiring != null) retiring.cancel(false);
         if (pendingUndo != null) pendingUndo.cancel();
         pendingUndo = null;
         roundSettlements.values().forEach(EventRoundSettlement::cancel);
@@ -233,20 +237,28 @@ public class ScheduleManager extends BaseManager {
                     .whenComplete(
                             (value, failure) -> {
                                 if (result.isDone()) return;
-                                scheduler.runTask(
-                                        plugin,
-                                        () -> {
-                                            if (pendingChange != result) return;
-                                            pendingChange = null;
-                                            if (failure == null) result.complete(value);
-                                            else result.completeExceptionally(failure);
-                                        });
+                                try {
+                                    scheduler.runTask(
+                                            plugin, () -> finishChange(result, value, failure));
+                                } catch (RuntimeException rejected) {
+                                    // No Bukkit access on the completion thread. Never leave
+                                    // admission blocked.
+                                    finishChange(result, null, rejected);
+                                }
                             });
         } catch (RuntimeException failure) {
-            pendingChange = null;
-            result.completeExceptionally(failure);
+            finishChange(result, null, failure);
         }
         return result.minimalCompletionStage();
+    }
+
+    private <T> void finishChange(CompletableFuture<T> expected, T value, Throwable failure) {
+        synchronized (this) {
+            if (pendingChange != expected) return;
+            pendingChange = null;
+        }
+        if (failure == null) expected.complete(value);
+        else expected.completeExceptionally(failure);
     }
 
     public CompletionStage<Void> resetRound() {
@@ -371,27 +383,40 @@ public class ScheduleManager extends BaseManager {
         cancelRoundSettlement(gameType);
         EventRoundSettlement settlement = new EventRoundSettlement(instances);
         roundSettlements.put(gameType, settlement);
-        settlement.attach(
-                scheduler.runTaskLater(
-                        plugin,
-                        () -> {
-                            if (!roundSettlements.remove(gameType, settlement)) return;
-                            try {
-                                if (!settlement.complete(
-                                        hasNextRound && isFormalEventRunning(gameType),
-                                        afterSettlement))
-                                    abortFormalEvent(
-                                            gameType, "Arena was replaced during settlement");
-                            } catch (RuntimeException failure) {
-                                plugin.getLogger()
-                                        .log(
-                                                Level.SEVERE,
-                                                "Round settlement failed for " + gameType.name(),
-                                                failure);
-                                abortFormalEvent(gameType, "Round settlement failed");
-                            }
-                        },
-                        Math.max(0L, resultDisplayTicks)));
+        try {
+            settlement.attach(
+                    scheduler.runTaskLater(
+                            plugin,
+                            () -> {
+                                if (!roundSettlements.remove(gameType, settlement)) return;
+                                try {
+                                    if (!settlement.complete(
+                                            hasNextRound && isFormalEventRunning(gameType),
+                                            afterSettlement))
+                                        abortFormalEvent(
+                                                gameType, "Arena was replaced during settlement");
+                                } catch (RuntimeException failure) {
+                                    plugin.getLogger()
+                                            .log(
+                                                    Level.SEVERE,
+                                                    "Round settlement failed for "
+                                                            + gameType.name(),
+                                                    failure);
+                                    abortFormalEvent(gameType, "Round settlement failed");
+                                }
+                            },
+                            Math.max(0L, resultDisplayTicks)));
+        } catch (RuntimeException rejected) {
+            if (roundSettlements.remove(gameType, settlement)) {
+                try {
+                    settlement.complete(false, () -> {});
+                } catch (RuntimeException cleanup) {
+                    if (cleanup != rejected) rejected.addSuppressed(cleanup);
+                }
+                abortFormalEvent(gameType, "Cannot schedule result display");
+            }
+            throw rejected;
+        }
 
         // Every copy has submitted its rows. The last round already refreshes in the broadcast.
         if (hasNextRound) {

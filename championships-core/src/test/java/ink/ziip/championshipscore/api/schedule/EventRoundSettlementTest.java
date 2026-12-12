@@ -98,6 +98,47 @@ class EventRoundSettlementTest {
         assertFalse(other.held);
     }
 
+    @Test
+    void rejectedResultWindowReleasesEveryArenaAndAbortsOnce() throws Exception {
+        var plugin = allocate(ChampionshipsCore.class);
+        var scheduler =
+                proxy(
+                        org.bukkit.scheduler.BukkitScheduler.class,
+                        (self, m, a) -> {
+                            throw new IllegalStateException("rejected");
+                        });
+        set(plugin, "server", proxy(org.bukkit.Server.class, (self, m, a) -> scheduler));
+        var aborts = new AtomicInteger();
+        var manager =
+                new ScheduleManager(plugin) {
+                    @Override
+                    public boolean abortFormalEvent(
+                            ink.ziip.championshipscore.api.game.model.GameTypeEnum game,
+                            String reason) {
+                        aborts.incrementAndGet();
+                        return true;
+                    }
+                };
+        Area first = area(), second = area();
+        assertThrows(
+                IllegalStateException.class,
+                () ->
+                        manager.settleEventRound(
+                                ink.ziip.championshipscore.api.game.model.GameTypeEnum
+                                        .ParkourWarrior,
+                                List.of(first, second),
+                                true,
+                                () -> fail("unexpected advance"),
+                                40));
+        assertEquals(1, first.resets);
+        assertEquals(1, second.resets);
+        assertFalse(first.held || second.held);
+        assertEquals(1, aborts.get());
+        assertTrue(
+                ((Map<?, ?>) field(ScheduleManager.class, "roundSettlements").get(manager))
+                        .isEmpty());
+    }
+
     private static Area area() throws Exception {
         Area area = allocate(Area.class);
         var plugin = allocate(ChampionshipsCore.class);

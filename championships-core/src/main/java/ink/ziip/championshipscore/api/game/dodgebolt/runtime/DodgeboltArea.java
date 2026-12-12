@@ -171,8 +171,8 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         addRoundPlayers(leftChampionshipTeam);
 
         restoreParticipantCollisions();
-        resetPlayerHealthFoodEffectLevelInventory();
-        changeGameModelForAllGamePlayers(GameMode.SURVIVAL);
+        resetParticipants();
+        setParticipantMode(GameMode.SURVIVAL);
         teleportTeamsToRoundSpawns();
         giveBowsToAlivePlayers();
         updateScoreBar();
@@ -308,12 +308,13 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         player.getInventory().clear();
         teleportToSpectatorArea(player);
         eliminationsThisRound++;
-        sendMessageToAllGamePlayers(
-                (arrowHit
-                                ? DodgeboltMessages.DODGEBOLT_HIT
-                                : DodgeboltMessages.DODGEBOLT_ELIMINATED)
-                        .replace("%player%", CoreMessages.formatPlayerName(player)));
-        playSoundToAllGamePlayers(Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.9F, 1.2F);
+        audience()
+                .message(
+                        (arrowHit
+                                        ? DodgeboltMessages.DODGEBOLT_HIT
+                                        : DodgeboltMessages.DODGEBOLT_ELIMINATED)
+                                .replace("%player%", CoreMessages.formatPlayerName(player)));
+        audience().participantSound(Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.9F, 1.2F);
 
         if (roundWon()) {
             finishRound(
@@ -352,8 +353,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
                 disconnected == null
                         ? MessageConfig.codeText("dodgebolt-area.pause-match-1")
                         : CoreMessages.formatPlayerName(disconnected);
-        sendMessageToAllGamePlayers(
-                DodgeboltMessages.DODGEBOLT_PAUSED.replace("%player%", playerName));
+        audience().message(DodgeboltMessages.DODGEBOLT_PAUSED.replace("%player%", playerName));
         sendPauseTitle(disconnected);
         updateScoreBar();
         return true;
@@ -364,9 +364,11 @@ public final class DodgeboltArea extends BasePairedGameInstance {
                 disconnected == null
                         ? MessageConfig.codeText("dodgebolt-area.pause-match-1")
                         : CoreMessages.formatPlayerName(disconnected);
-        sendTitleToAllGamePlayers(
-                DodgeboltMessages.DODGEBOLT_PAUSED_TITLE,
-                DodgeboltMessages.DODGEBOLT_PAUSED_SUBTITLE.replace("%player%", playerName));
+        audience()
+                .title(
+                        DodgeboltMessages.DODGEBOLT_PAUSED_TITLE,
+                        DodgeboltMessages.DODGEBOLT_PAUSED_SUBTITLE.replace(
+                                "%player%", playerName));
     }
 
     public boolean resumeMatch() {
@@ -387,10 +389,11 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         }
         paused = false;
         pauseLocations.clear();
-        sendMessageToAllGamePlayers(DodgeboltMessages.DODGEBOLT_RESUMED);
-        sendTitleToAllGamePlayers(
-                DodgeboltMessages.DODGEBOLT_RESUMED_TITLE,
-                DodgeboltMessages.DODGEBOLT_RESUMED_SUBTITLE);
+        audience().message(DodgeboltMessages.DODGEBOLT_RESUMED);
+        audience()
+                .title(
+                        DodgeboltMessages.DODGEBOLT_RESUMED_TITLE,
+                        DodgeboltMessages.DODGEBOLT_RESUMED_SUBTITLE);
         updateScoreBar();
         return true;
     }
@@ -402,7 +405,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         cancelRoundTasks();
         paused = false;
         transitionTo(GameStageEnum.STOPPING);
-        sendMessageToAllGamePlayers(DodgeboltMessages.DODGEBOLT_ROUND_RESTARTED);
+        audience().message(DodgeboltMessages.DODGEBOLT_ROUND_RESTARTED);
         scheduleRoundTransition(() -> prepareRound(5), 20L);
         return true;
     }
@@ -432,18 +435,24 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         if (winner == DodgeboltSide.RIGHT) rightWins++;
         else leftWins++;
         ChampionshipTeam winningTeam = teamOf(winner);
-        sendMessageToAllGamePlayers(
-                DodgeboltMessages.DODGEBOLT_ROUND_WIN
-                        .replace("%round%", String.valueOf(roundNumber))
-                        .replace("%team%", winningTeam == null ? "-" : winningTeam.getColoredName())
-                        .replace("%right_wins%", String.valueOf(rightWins))
-                        .replace("%left_wins%", String.valueOf(leftWins)));
-        sendTitleToAllGamePlayers(
-                DodgeboltMessages.DODGEBOLT_ROUND_WIN_TITLE,
-                DodgeboltMessages.DODGEBOLT_ROUND_WIN_SUBTITLE
-                        .replace("%team%", winningTeam == null ? "-" : winningTeam.getColoredName())
-                        .replace("%right_wins%", String.valueOf(rightWins))
-                        .replace("%left_wins%", String.valueOf(leftWins)));
+        audience()
+                .message(
+                        DodgeboltMessages.DODGEBOLT_ROUND_WIN
+                                .replace("%round%", String.valueOf(roundNumber))
+                                .replace(
+                                        "%team%",
+                                        winningTeam == null ? "-" : winningTeam.getColoredName())
+                                .replace("%right_wins%", String.valueOf(rightWins))
+                                .replace("%left_wins%", String.valueOf(leftWins)));
+        audience()
+                .title(
+                        DodgeboltMessages.DODGEBOLT_ROUND_WIN_TITLE,
+                        DodgeboltMessages.DODGEBOLT_ROUND_WIN_SUBTITLE
+                                .replace(
+                                        "%team%",
+                                        winningTeam == null ? "-" : winningTeam.getColoredName())
+                                .replace("%right_wins%", String.valueOf(rightWins))
+                                .replace("%left_wins%", String.valueOf(leftWins)));
 
         if (rightWins >= WINS_TO_CHAMPION || leftWins >= WINS_TO_CHAMPION) {
             champion = rightWins >= WINS_TO_CHAMPION ? rightChampionshipTeam : leftChampionshipTeam;
@@ -456,7 +465,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         roundNumber++;
         int countdownSeconds = Math.max(1, getGameConfig().getRoundRestartDelay()) + 5;
         prepareRound(countdownSeconds);
-        updateGameTimerBossBar(
+        timerBar.show(
                 DodgeboltMessages.DODGEBOLT_NEXT_ROUND
                         .replace("%round%", String.valueOf(roundNumber))
                         .replace("%time%", CoreMessages.bossBarTime(countdownSeconds)),
@@ -489,8 +498,8 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         // chat/fireworks.
 
         restoreParticipantCollisions();
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-        resetPlayerHealthFoodEffectLevelInventory();
+        setParticipantMode(GameMode.ADVENTURE);
+        resetParticipants();
 
         finishGameSettlement(
                 () -> {
@@ -603,10 +612,11 @@ public final class DodgeboltArea extends BasePairedGameInstance {
     }
 
     private void sendShrinkWarningActionBar(int seconds) {
-        sendActionBarToAllGamePlayers(
-                DodgeboltMessages.DODGEBOLT_SHRINK_WARNING.replace(
-                        "%time%", String.valueOf(seconds)));
-        playSoundToAllGamePlayers(Sound.BLOCK_ANVIL_USE, 0.9F, 1.0F);
+        audience()
+                .actionBar(
+                        DodgeboltMessages.DODGEBOLT_SHRINK_WARNING.replace(
+                                "%time%", String.valueOf(seconds)));
+        audience().participantSound(Sound.BLOCK_ANVIL_USE, 0.9F, 1.0F);
     }
 
     private void completeShrinkWarning() {
@@ -631,15 +641,21 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         int layersRemoved = shrinkQueue.completeCurrent();
         layersRemoved = Math.min(layersRemoved, getGameConfig().getMaxShrinkLevels() - shrinkLevel);
         shrinkLevel += Math.max(0, layersRemoved);
-        sendActionBarToAllGamePlayers(
-                DodgeboltMessages.DODGEBOLT_SHRINK
-                        .replace("%level%", String.valueOf(shrinkLevel))
-                        .replace("%max%", String.valueOf(getGameConfig().getMaxShrinkLevels())));
-        sendMessageToAllGamePlayers(
-                DodgeboltMessages.DODGEBOLT_SHRINK
-                        .replace("%level%", String.valueOf(shrinkLevel))
-                        .replace("%max%", String.valueOf(getGameConfig().getMaxShrinkLevels())));
-        playSoundToAllGamePlayers(Sound.BLOCK_ANVIL_USE, 1.0F, 0.8F);
+        audience()
+                .actionBar(
+                        DodgeboltMessages.DODGEBOLT_SHRINK
+                                .replace("%level%", String.valueOf(shrinkLevel))
+                                .replace(
+                                        "%max%",
+                                        String.valueOf(getGameConfig().getMaxShrinkLevels())));
+        audience()
+                .message(
+                        DodgeboltMessages.DODGEBOLT_SHRINK
+                                .replace("%level%", String.valueOf(shrinkLevel))
+                                .replace(
+                                        "%max%",
+                                        String.valueOf(getGameConfig().getMaxShrinkLevels())));
+        audience().participantSound(Sound.BLOCK_ANVIL_USE, 1.0F, 0.8F);
         updateScoreBar();
         if (shrinkQueue.isEmpty() || shrinkLevel >= getGameConfig().getMaxShrinkLevels()) {
             cancelShrinkWarning();
@@ -970,7 +986,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
                 paused
                         ? DodgeboltMessages.DODGEBOLT_STATE_PAUSED
                         : DodgeboltMessages.DODGEBOLT_STATE_LIVE;
-        updateGameTimerBossBar(
+        timerBar.show(
                 DodgeboltMessages.DODGEBOLT_SCORE_BAR
                         .replace("%round%", String.valueOf(roundNumber))
                         .replace(

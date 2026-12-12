@@ -81,9 +81,11 @@ public class DragonEggCarnivalHandler extends BaseListener {
         dragonEggCarnivalArea.teleportPlayerToSpawnLocation(player);
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team != null) {
-            dragonEggCarnivalArea.sendMessageToAllGamePlayers(
-                    DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_OUT_OF_BORDER.replace(
-                            "%player%", CoreMessages.formatPlayerName(player)));
+            dragonEggCarnivalArea
+                    .audience()
+                    .message(
+                            DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_OUT_OF_BORDER.replace(
+                                    "%player%", CoreMessages.formatPlayerName(player)));
         }
     }
 

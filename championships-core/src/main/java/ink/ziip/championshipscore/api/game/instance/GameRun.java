@@ -17,6 +17,7 @@ final class GameRun {
 
     volatile GameExecutionContext context;
     final GameSettlement settlement;
+    final GamePreparation preparation;
     final RoundClock clock;
     final RoundTasks tasks;
     final RunScores scores = new RunScores();
@@ -26,10 +27,17 @@ final class GameRun {
     private RunResult result;
 
     GameRun(BaseGameInstance area, GameRunMode mode) {
+        preparation = new GamePreparation(area, this);
         clock = new RoundClock(area, this);
         tasks = new RoundTasks(area, this);
         settlement = new GameSettlement(area, this);
         context = GameExecutionContext.forRunMode(mode);
+    }
+
+    void retire() {
+        cancelPhase();
+        preparation.cancelIntroduction();
+        preparation.cancelCountdown();
     }
 
     void cancelPhase() {

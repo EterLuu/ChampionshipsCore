@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.api.team;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.player.ChampionshipPlayer;
 import ink.ziip.championshipscore.api.team.entry.TeamMemberEntry;
-import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
@@ -205,63 +204,6 @@ public class ChampionshipTeam {
     public void teleportAllPlayers(Location location) {
         for (Player player : getOnlinePlayers()) {
             player.teleport(location);
-        }
-    }
-
-    public void changeLevelForAll(int level) {
-        for (Player player : getOnlinePlayers()) {
-            player.setLevel(level);
-        }
-    }
-
-    public void setGameModeForAllPlayers(GameMode gameMode) {
-        for (Player player : getOnlinePlayers()) {
-            // Lifecycle transitions are already driven from the server thread. Applying the mode
-            // synchronously keeps it ordered with the inventory clear and teleport in the same
-            // phase.
-            if (Bukkit.isPrimaryThread()) {
-                player.setGameMode(gameMode);
-            } else {
-                ChampionshipsCore championshipsCore = ChampionshipsCore.getInstance();
-                championshipsCore
-                        .getServer()
-                        .getScheduler()
-                        .runTask(
-                                championshipsCore,
-                                () -> {
-                                    if (player.isOnline()) player.setGameMode(gameMode);
-                                });
-            }
-        }
-    }
-
-    public void setHealthForAllPlayers(double health) {
-        for (Player player : getOnlinePlayers()) {
-            player.setHealth(health);
-        }
-    }
-
-    public void setFoodLevelForAllPlayers(int level) {
-        for (Player player : getOnlinePlayers()) {
-            player.setFoodLevel(level);
-        }
-    }
-
-    public void clearEffectsForAllPlayers() {
-        for (Player player : getOnlinePlayers()) {
-            PlayerStateService.clearEffects(player);
-        }
-    }
-
-    public void cleanInventoryForAllPlayers() {
-        for (Player player : getOnlinePlayers()) {
-            player.getInventory().clear();
-        }
-    }
-
-    public void playSoundToAllPlayers(Sound sound, float volume, float pitch) {
-        for (Player player : getOnlinePlayers()) {
-            player.playSound(player.getLocation(), sound, volume, pitch);
         }
     }
 

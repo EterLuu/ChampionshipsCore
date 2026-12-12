@@ -485,6 +485,19 @@ class ParkourWarriorMovementTest {
 
     private static final class Area extends ParkourWarriorTeamArea {
         final List<String> audience = new ArrayList<>();
+        private final ink.ziip.championshipscore.api.game.instance.GameAudience sink =
+                new ink.ziip.championshipscore.api.game.instance.GameAudience(this) {
+                    @Override
+                    public void spectatorMessage(String message) {
+                        Area.this.audience.add(message);
+                    }
+                };
+
+        @Override
+        public ink.ziip.championshipscore.api.game.instance.GameAudience audience() {
+            return sink;
+        }
+
         int backTools;
         int ends;
         Runnable onFinishVisibility = () -> {};
@@ -501,11 +514,6 @@ class ParkourWarriorMovementTest {
 
         @Override
         protected void logGame(Level level, String event, String message) {}
-
-        @Override
-        public void sendMessageToAllSpectators(String message) {
-            audience.add(message);
-        }
 
         @Override
         public void giveBackToolToPlayer(Player player) {

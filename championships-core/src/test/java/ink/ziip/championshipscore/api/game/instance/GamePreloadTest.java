@@ -61,7 +61,7 @@ class GamePreloadTest {
         }
 
         @Override
-        public void resetPlayerHealthFoodEffectLevelInventory() {}
+        public void resetParticipants() {}
 
         @Override
         protected void prepareArena() {

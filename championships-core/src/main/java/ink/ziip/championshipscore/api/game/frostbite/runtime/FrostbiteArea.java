@@ -198,8 +198,8 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
             roundSpawns = Map.copyOf(spawns);
             tick = 0;
             ending = false;
-            resetPlayerHealthFoodEffectLevelInventory();
-            changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+            resetParticipants();
+            setParticipantMode(GameMode.ADVENTURE);
             for (UUID id : round.seats().keySet()) {
                 Player player = Bukkit.getPlayer(id);
                 if (player == null) {
@@ -248,7 +248,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                 .start(
                         getGameConfig().getTimer(),
                         remaining -> {
-                            updateGameTimerBossBar(
+                            timerBar.show(
                                     FrostbiteMessages.FROSTBITE_BOSS_BAR.replace(
                                             "%time%", CoreMessages.bossBarTime(remaining)),
                                     remaining,
@@ -417,10 +417,11 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                 killerPlayer == null
                         ? CoreMessages.formatPlayerName(killer)
                         : CoreMessages.formatPlayerName(killerPlayer);
-        sendMessageToAllGamePlayers(
-                FrostbiteMessages.FROSTBITE_KILL
-                        .replace("%killer%", killerName)
-                        .replace("%victim%", victimName));
+        audience()
+                .message(
+                        FrostbiteMessages.FROSTBITE_KILL
+                                .replace("%killer%", killerName)
+                                .replace("%victim%", victimName));
         if (killerPlayer != null)
             killerPlayer.playSound(
                     killerPlayer.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1F, 1.2F);
@@ -608,10 +609,11 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                             FrostbiteMessages.FROSTBITE_FREEZE_SUCCESS.replace(
                                     "%player%", CoreMessages.formatPlayerName(victim))));
         }
-        sendMessageToAllGamePlayers(
-                FrostbiteMessages.FROSTBITE_FREEZE
-                        .replace("%attacker%", CoreMessages.formatPlayerName(attacker))
-                        .replace("%victim%", CoreMessages.formatPlayerName(victim)));
+        audience()
+                .message(
+                        FrostbiteMessages.FROSTBITE_FREEZE
+                                .replace("%attacker%", CoreMessages.formatPlayerName(attacker))
+                                .replace("%victim%", CoreMessages.formatPlayerName(victim)));
         return true;
     }
 
@@ -1134,14 +1136,14 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         }
         beginPostGameSettlement();
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-        resetPlayerHealthFoodEffectLevelInventory();
+        setParticipantMode(GameMode.ADVENTURE);
+        resetParticipants();
         finishGameSettlement(
                 () -> {
                     announceGameEnd(
                             FrostbiteMessages.FROSTBITE_END_TITLE,
                             FrostbiteMessages.FROSTBITE_END_SUBTITLE);
-                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                    audience().message(getTeamPointsRank());
                 });
     }
 
@@ -1305,15 +1307,6 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         }
         World world = Bukkit.getWorld(getWorldName());
         return world == null ? CCConfig.LOBBY_LOCATION : world.getSpawnLocation();
-    }
-
-    @Override
-    protected Collection<Player> getOnlineParticipantSpectators() {
-        return gamePlayers.stream()
-                .map(Bukkit::getPlayer)
-                .filter(Objects::nonNull)
-                .filter(p -> p.getGameMode() == GameMode.SPECTATOR)
-                .toList();
     }
 
     public int getPlayerKills(UUID id) {

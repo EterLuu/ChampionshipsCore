@@ -255,8 +255,8 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     protected void startFormalPreparation() {
         Location start = getGameConfig().getStartSpawnPoint();
         teleportAllPlayers(start);
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-        resetPlayerHealthFoodEffectLevelInventory();
+        setParticipantMode(GameMode.ADVENTURE);
+        resetParticipants();
         announceGamePreparation(
                 AceRaceMessages.ACE_RACE_START_PREPARATION,
                 AceRaceMessages.ACE_RACE_START_PREPARATION_TITLE,
@@ -291,7 +291,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         // The preparation countdown owns the shared timer bar. Ace Race needs a personal lap
         // stopwatch in the same bar, so replace it with one bar per viewer before the live timer
         // starts.
-        clearGameTimerBossBar();
+        timerBar.clear();
         roundClock()
                 .start(
                         getGameConfig().getTimer(),
@@ -425,7 +425,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
                             .replace("%player%", CoreMessages.formatPlayerName(player))
                             .replace("%lap%", String.valueOf(lap))
                             .replace("%total%", String.valueOf(getGameConfig().getLaps()));
-            sendMessageToAllGamePlayers(message);
+            audience().message(message);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1F);
             return;
         }
@@ -833,10 +833,11 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
                                         - (place - 1) * getGameConfig().getPlacementDecrement())
                         + getGameConfig().getPlacementBonus(place);
         addPlayerPoints(uuid, points);
-        sendMessageToAllGamePlayers(
-                AceRaceMessages.ACE_RACE_FINISHED
-                        .replace("%player%", CoreMessages.formatPlayerName(player))
-                        .replace("%place%", String.valueOf(place)));
+        audience()
+                .message(
+                        AceRaceMessages.ACE_RACE_FINISHED
+                                .replace("%player%", CoreMessages.formatPlayerName(player))
+                                .replace("%place%", String.valueOf(place)));
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.4F);
         player.removePotionEffect(PotionEffectType.SPEED);
         player.removePotionEffect(PotionEffectType.DOLPHINS_GRACE);
@@ -937,19 +938,19 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         roundClock().cancel();
         launchPads.stop();
         presentation.close();
-        cleanInventoryForAllGamePlayers();
+        recovery().clearInventories();
 
         beginPostGameSettlement();
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-        resetPlayerHealthFoodEffectLevelInventory();
+        setParticipantMode(GameMode.ADVENTURE);
+        resetParticipants();
 
         finishGameSettlement(
                 () -> {
                     announceGameEnd(
                             AceRaceMessages.ACE_RACE_GAME_END_TITLE,
                             AceRaceMessages.ACE_RACE_GAME_END_SUBTITLE);
-                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                    audience().message(getTeamPointsRank());
                 });
     }
 

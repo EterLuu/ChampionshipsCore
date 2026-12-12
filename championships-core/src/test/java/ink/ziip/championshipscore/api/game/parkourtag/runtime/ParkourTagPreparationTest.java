@@ -242,10 +242,10 @@ class ParkourTagPreparationTest {
         }
 
         @Override
-        public void changeGameModelForAllGamePlayers(GameMode mode) {}
+        public void setParticipantMode(GameMode mode) {}
 
         @Override
-        public void resetPlayerHealthFoodEffectLevelInventory() {}
+        public void resetParticipants() {}
 
         @Override
         protected void announceGamePreparation(String message, String title, String subtitle) {}

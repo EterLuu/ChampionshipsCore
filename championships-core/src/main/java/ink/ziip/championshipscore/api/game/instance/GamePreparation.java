@@ -24,9 +24,12 @@ final class GamePreparation {
     private volatile Run introduction;
     private Run countdown;
     private long revision;
-    private int countdownDuration;
+    private final GameRun owner;
 
-    GamePreparation(BaseGameInstance instance) {
+    record Start(String title, String subtitle) {}
+
+    GamePreparation(BaseGameInstance instance, GameRun owner) {
+        this.owner = owner;
         this.instance = instance;
     }
 
@@ -38,15 +41,9 @@ final class GamePreparation {
         introductionEnabled = enabled;
     }
 
-    void clearCountdownDuration() {
-        countdownDuration = 0;
-    }
-
     void showCountdown(int seconds) {
         int remaining = Math.max(0, seconds);
-        if (countdownDuration <= 0 || remaining > countdownDuration)
-            countdownDuration = Math.max(1, remaining);
-        instance.updateGameTimerBossBar(
+        instance.timerBar.preparation(
                 MessageTemplate.render(
                         GameMessages.GAME_PREPARATION_COUNT_DOWN,
                         Map.of(
@@ -54,8 +51,7 @@ final class GamePreparation {
                                 instance.getGameTypeEnum().toString(),
                                 "%time%",
                                 CoreMessages.bossBarTime(remaining))),
-                remaining,
-                countdownDuration);
+                remaining);
     }
 
     void startIntroduction(Runnable onComplete) {
@@ -89,12 +85,13 @@ final class GamePreparation {
             instance.teleportIntroductionParticipants(spawn);
             if (!currentIntroduction(run)) return;
             if (!interactive)
-                instance.sendTimedTitleToAllGamePlayers(
-                        MessageTemplate.render(
-                                GameMessages.GAME_INTRODUCTION_TITLE,
-                                Map.of("%game%", instance.getGameTypeEnum().toString())),
-                        "",
-                        100);
+                instance.audience()
+                        .title(
+                                MessageTemplate.render(
+                                        GameMessages.GAME_INTRODUCTION_TITLE,
+                                        Map.of("%game%", instance.getGameTypeEnum().toString())),
+                                "",
+                                100);
             schedule(run, () -> tickIntroduction(run, rules, interactive, onComplete));
         } catch (Throwable error) {
             fail(run, error);
@@ -130,21 +127,14 @@ final class GamePreparation {
             instance.onIntroductionStopped();
             if (!belongsToCurrentRun(run)
                     || instance.getGameStageEnum() != GameStageEnum.PREPARATION) return;
-            instance.clearGameTimerBossBar();
+            instance.timerBar.clear();
             onComplete.run();
         } catch (Throwable error) {
             fail(run, error);
         }
     }
 
-    void startCountdown(
-            int seconds,
-            String gameTitle,
-            String startTitle,
-            String startSubtitle,
-            boolean sound,
-            boolean transitionToProgress,
-            Runnable onStart) {
+    void countdown(int seconds, String gameTitle, Start start, Runnable onStart) {
         long cancellation = cancelIntroduction();
         if (revision != cancellation) return;
         cancelCountdown();
@@ -156,8 +146,8 @@ final class GamePreparation {
         Run run = new Run(instance.captureGameGeneration(), revision, Math.max(0, seconds));
         countdown = run;
         try {
-            instance.clearGameTimerBossBar();
-            instance.changeLevelForAllGamePlayers(0);
+            instance.timerBar.clear();
+            instance.audience().resetLevels();
             instance.transitionTo(GameStageEnum.COUNTDOWN);
             if (!currentCountdown(run)) return;
             instance.countdownBlockDisappearance.start(run.remaining);
@@ -166,51 +156,35 @@ final class GamePreparation {
                     MessageConfig.codeText("base-game-instance.reset-game-1"),
                     MessageConfig.codeText(
                             "base-game-instance.start-final-countdown-1", run.remaining));
-            schedule(
-                    run,
-                    () ->
-                            tickCountdown(
-                                    run,
-                                    gameTitle,
-                                    startTitle,
-                                    startSubtitle,
-                                    sound,
-                                    transitionToProgress,
-                                    onStart));
+            schedule(run, () -> tickCountdown(run, gameTitle, start, onStart));
         } catch (Throwable error) {
             fail(run, error);
         }
     }
 
-    private void tickCountdown(
-            Run run,
-            String gameTitle,
-            String startTitle,
-            String startSubtitle,
-            boolean sound,
-            boolean transitionToProgress,
-            Runnable onStart) {
+    private void tickCountdown(Run run, String gameTitle, Start start, Runnable onStart) {
         if (!currentCountdown(run)) return;
         try {
             if (run.remaining > 0) {
-                instance.sendTitleToAllGamePlayers(
-                        instance.getFinalCountdownTitle(run.remaining),
-                        instance.getFinalCountdownSubtitle(gameTitle, run.remaining));
+                instance.audience()
+                        .title(
+                                instance.getFinalCountdownTitle(run.remaining),
+                                instance.getFinalCountdownSubtitle(gameTitle, run.remaining));
                 if (!currentCountdown(run)) return;
-                if (sound) instance.playCountdownBit(LOW_NOTE);
+                if (start != null) instance.audience().countdownNote(LOW_NOTE);
                 run.remaining--;
                 return;
             }
             countdown = null;
             run.stop();
-            if (transitionToProgress) instance.transitionTo(GameStageEnum.PROGRESS);
+            if (start != null) instance.transitionTo(GameStageEnum.PROGRESS);
             if (!belongsToCurrentRun(run)) return;
             onStart.run();
-            if (transitionToProgress
+            if (start != null
                     && belongsToCurrentRun(run)
                     && instance.getGameStageEnum() == GameStageEnum.PROGRESS) {
-                instance.announceGameStart(startTitle, startSubtitle);
-                if (sound && belongsToCurrentRun(run)) instance.playCountdownBit(HIGH_NOTE);
+                instance.announceGameStart(start.title(), start.subtitle());
+                if (belongsToCurrentRun(run)) instance.audience().countdownNote(HIGH_NOTE);
             }
         } catch (Throwable error) {
             fail(run, error);
@@ -264,7 +238,7 @@ final class GamePreparation {
     }
 
     private boolean available() {
-        return !instance.isDisposed() && instance.plugin.isLoaded() && instance.plugin.isEnabled();
+        return instance.ownsRun(owner) && instance.plugin.isLoaded() && instance.plugin.isEnabled();
     }
 
     private void schedule(Run run, Runnable tick) {

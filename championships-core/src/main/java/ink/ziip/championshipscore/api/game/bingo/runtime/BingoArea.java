@@ -248,9 +248,9 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     protected void startFormalPreparation() {
 
         teleportAllPlayers(getSpectatorSpawnLocation());
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         announceGamePreparation(
                 BingoMessages.BINGO_START_PREPARATION,
@@ -320,8 +320,8 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                         ? List.of()
                         : BingoPermanentEffects.parse(getGameConfig().getPermanentEffects());
 
-        resetPlayerHealthFoodEffectLevelInventory();
-        changeGameModelForAllGamePlayers(GameMode.SURVIVAL);
+        resetParticipants();
+        setParticipantMode(GameMode.SURVIVAL);
 
         List<Player> players = new ArrayList<>();
         for (UUID uuid : gamePlayers) {
@@ -404,7 +404,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                 () -> {
                     setBingoPvP(true);
                     pvpEnabled = true;
-                    sendActionBarToAllGamePlayers(BingoMessages.BINGO_PVP_STARTED);
+                    audience().actionBar(BingoMessages.BINGO_PVP_STARTED);
                 });
 
         if (!roundClock()
@@ -427,11 +427,12 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                                             "%grace%",
                                                             CoreMessages.bossBarTime(
                                                                     graceRemaining));
-                            updateGameTimerBossBar(timerTitle, seconds, activeDuration);
+                            timerBar.show(timerTitle, seconds, activeDuration);
                             if (!pvpEnabled && graceRemaining >= 1 && graceRemaining <= 10) {
-                                sendActionBarToAllGamePlayers(
-                                        BingoMessages.BINGO_PVP_START_COUNT_DOWN.replace(
-                                                "%time%", String.valueOf(graceRemaining)));
+                                audience()
+                                        .actionBar(
+                                                BingoMessages.BINGO_PVP_START_COUNT_DOWN.replace(
+                                                        "%time%", String.valueOf(graceRemaining)));
                             }
                             if (seconds == 0) return;
 
@@ -484,7 +485,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                                     throw new IllegalStateException(
                                                             "Unexpected remix");
                                         };
-                                sendMessageToAllGamePlayers(MessageConfig.codeText(key));
+                                audience().message(MessageConfig.codeText(key));
                             }
                             if (change.end() != null) endGame();
                         });
@@ -917,26 +918,27 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                             type));
             forceCardMapRedraw();
             if (winner != null) {
-                sendMessageToAllGamePlayers(
-                        BingoMessages.BINGO_GAME_WINNER
-                                .replace("%team%", winner.getColoredName())
-                                .replace("%points%", String.valueOf(round.score(winner))));
+                audience()
+                        .message(
+                                BingoMessages.BINGO_GAME_WINNER
+                                        .replace("%team%", winner.getColoredName())
+                                        .replace("%points%", String.valueOf(round.score(winner))));
             }
         }
 
-        cleanInventoryForAllGamePlayers();
+        recovery().clearInventories();
 
         beginPostGameSettlement();
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-        resetPlayerHealthFoodEffectLevelInventory();
+        setParticipantMode(GameMode.ADVENTURE);
+        resetParticipants();
 
         finishGameSettlement(
                 () -> {
                     announceGameEnd(
                             BingoMessages.BINGO_GAME_END_TITLE,
                             BingoMessages.BINGO_GAME_END_SUBTITLE);
-                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                    audience().message(getTeamPointsRank());
                 });
     }
 

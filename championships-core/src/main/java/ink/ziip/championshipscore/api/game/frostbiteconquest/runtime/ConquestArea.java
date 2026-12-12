@@ -144,8 +144,8 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
             works.closePit();
             floorPlan.prepare(core, ConquestFloorPlan.Bounds.from(getGameConfig(), core));
             tick = 0;
-            resetPlayerHealthFoodEffectLevelInventory();
-            changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+            resetParticipants();
+            setParticipantMode(GameMode.ADVENTURE);
             for (UUID id : gamePlayers) {
                 Player p = Bukkit.getPlayer(id);
                 round.connect(id, p != null, 0);
@@ -600,7 +600,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
                 phase,
                 tick == phase.startTick && (phase != Phase.OVERTIME || !prior),
                 previousActions);
-        updateGameTimerBossBar(
+        timerBar.show(
                 MessageConfig.codeText(
                         "conquest.boss-clock",
                         MessageConfig.codeText(phase.boss),
@@ -739,7 +739,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     private void updateActions(Phase phase, boolean started, Map<Integer, String> previous) {
         String action = "";
         if (started && phase.chat != null) {
-            sendMessageToAllGamePlayers("§b" + MessageConfig.codeText(phase.chat));
+            audience().message("§b" + MessageConfig.codeText(phase.chat));
             action = "§b" + MessageConfig.codeText(phase.action);
         } else {
             int seconds = nextEventSeconds();
@@ -756,7 +756,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
                     || !capture.isEmpty()
                     || previous.containsKey(seat.team)) sendStatus(player, seat, action, capture);
         }
-        if (!action.isEmpty()) sendActionBarToAllSpectators(action);
+        if (!action.isEmpty()) audience().spectatorActionBar(action);
     }
 
     private void sendStatus(Player player, ConquestRound.Seat seat, String phase, String capture) {
@@ -913,7 +913,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
                     announceGameEnd(
                             MessageConfig.codeText("conquest.title"),
                             MessageConfig.codeText("conquest.end"));
-                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                    audience().message(getTeamPointsRank());
                 });
     }
 

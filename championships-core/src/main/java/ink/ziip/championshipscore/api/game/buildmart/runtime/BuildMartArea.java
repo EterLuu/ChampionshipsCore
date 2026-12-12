@@ -259,7 +259,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
     /** Normal preparation: seat assignment, runs after the rule-introduction phase. */
     @Override
     protected void startFormalPreparation() {
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
+        setParticipantMode(GameMode.ADVENTURE);
 
         // Assign seats before the countdown so every participant starts, waits, and begins from
         // their
@@ -267,7 +267,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         assignTeamSeats();
         teleportTeamsToBases();
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
 
         announceGamePreparation(
                 BuildMartMessages.BUILD_MART_START_PREPARATION,
@@ -289,9 +289,9 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             return;
         }
 
-        resetPlayerHealthFoodEffectLevelInventory();
+        resetParticipants();
         giveStartingEquipment();
-        changeGameModelForAllGamePlayers(GameMode.SURVIVAL);
+        setParticipantMode(GameMode.SURVIVAL);
 
         // Build the live per-team state from the seats assigned during formal preparation.
         materialDisplays.clear();
@@ -370,8 +370,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                                     && elapsedSeconds % FIREWORK_REFILL_INTERVAL_SECONDS == 0) {
                                 refillFireworks();
                             }
-                            updateGameTimerBossBar(
-                                    bossBarTitle(), seconds, getGameConfig().getTimer());
+                            timerBar.show(bossBarTitle(), seconds, getGameConfig().getTimer());
                         },
                         this::endGame);
     }
@@ -862,7 +861,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                         .replace("%blueprint%", blueprint.getDisplayName())
                         .replace("%stars%", String.valueOf(blueprint.getStars()))
                         .replace("%points%", String.valueOf(points));
-        sendMessageToAllGamePlayers(completion);
+        audience().message(completion);
         for (Player player : team.getOnlinePlayers()) {
             CoreMessages.sendActionBar(player, completion);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.5F);
@@ -900,9 +899,9 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             ReferenceBuilder.paste(next, display);
         }
         if (announce) {
-            sendMessageToAllGamePlayers(BuildMartMessages.BUILD_MART_GOLDEN_REFRESHED);
-            sendActionBarToAllGamePlayers(BuildMartMessages.BUILD_MART_GOLDEN_REFRESHED);
-            playSoundToAllGamePlayers(Sound.BLOCK_NOTE_BLOCK_BELL, 1F, 1F);
+            audience().message(BuildMartMessages.BUILD_MART_GOLDEN_REFRESHED);
+            audience().actionBar(BuildMartMessages.BUILD_MART_GOLDEN_REFRESHED);
+            audience().participantSound(Sound.BLOCK_NOTE_BLOCK_BELL, 1F, 1F);
         }
     }
 
@@ -927,8 +926,8 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             ReferenceBuilder.clear(currentGolden, display);
         }
         if (anyUnfinished) {
-            sendMessageToAllGamePlayers(BuildMartMessages.BUILD_MART_GOLDEN_EXPIRED);
-            sendActionBarToAllGamePlayers(BuildMartMessages.BUILD_MART_GOLDEN_EXPIRED);
+            audience().message(BuildMartMessages.BUILD_MART_GOLDEN_EXPIRED);
+            audience().actionBar(BuildMartMessages.BUILD_MART_GOLDEN_EXPIRED);
         }
         currentGolden = null;
     }
@@ -951,7 +950,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                         .replace("%team%", team.getColoredName())
                         .replace("%blueprint%", blueprint.getDisplayName())
                         .replace("%points%", String.valueOf(points));
-        sendMessageToAllGamePlayers(completion);
+        audience().message(completion);
         for (Player player : team.getOnlinePlayers()) {
             CoreMessages.sendActionBar(player, completion);
             player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1F, 1F);
@@ -1112,8 +1111,10 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                     ranking.get(i).getTeam(), BuildMartScorer.AWARD_POINTS[i]);
         }
         if (!ranking.isEmpty()) {
-            sendMessageToAllGamePlayers(
-                    awardMessage.replace("%team%", ranking.get(0).getTeam().getColoredName()));
+            audience()
+                    .message(
+                            awardMessage.replace(
+                                    "%team%", ranking.get(0).getTeam().getColoredName()));
         }
     }
 
@@ -1179,12 +1180,12 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         getGameHandler().clearCooldowns();
         disableFlightForAllGamePlayers();
 
-        cleanInventoryForAllGamePlayers();
+        recovery().clearInventories();
 
         beginPostGameSettlement();
 
-        changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-        resetPlayerHealthFoodEffectLevelInventory();
+        setParticipantMode(GameMode.ADVENTURE);
+        resetParticipants();
 
         if (isSettlementAllowed()) {
             settleEndGame();
@@ -1195,7 +1196,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                     announceGameEnd(
                             BuildMartMessages.BUILD_MART_GAME_END_TITLE,
                             BuildMartMessages.BUILD_MART_GAME_END_SUBTITLE);
-                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                    audience().message(getTeamPointsRank());
                 });
     }
 

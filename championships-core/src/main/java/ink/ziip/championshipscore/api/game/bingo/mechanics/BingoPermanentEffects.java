@@ -17,8 +17,8 @@ import java.util.List;
 /**
  * Permanent potion effects granted to every bingo participant for the whole round: applied at round
  * start, kept alive for the round's duration, and cleared at round end by the shared {@code
- * resetPlayerHealthFoodEffectLevelInventory()} (the same reset that clears the starter kit - there
- * is no explicit {@code remove}, mirroring {@link BingoStarterKit}).
+ * resetParticipants()} (the same reset that clears the starter kit - there is no explicit {@code
+ * remove}, mirroring {@link BingoStarterKit}).
  *
  * <p>"Permanent" here means self-healing rather than fire-and-forget: vanilla clears potion effects
  * on death, {@link BingoArea#refreshVitals} strips them on reconnect, and a player may temporarily

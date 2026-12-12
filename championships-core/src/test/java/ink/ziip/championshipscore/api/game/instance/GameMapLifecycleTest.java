@@ -598,9 +598,6 @@ class GameMapLifecycleTest {
         public void resetArea() {}
 
         @Override
-        public void removeAllPlayers() {}
-
-        @Override
         public Collection<UUID> getParticipantUniqueIds() {
             return List.of();
         }
@@ -609,45 +606,10 @@ class GameMapLifecycleTest {
         protected void startFormalPreparation() {}
 
         @Override
-        public void sendMessageToAllGamePlayers(String message) {}
-
-        @Override
-        public void sendActionBarToAllGamePlayers(String message) {}
-
-        @Override
-        protected Collection<Player> getOnlineParticipantSpectators() {
-            return List.of();
-        }
-
-        @Override
-        public void sendTitleToAllGamePlayers(String title, String subtitle) {}
-
-        @Override
-        public void changeLevelForAllGamePlayers(int level) {}
-
-        @Override
-        public void changeGameModelForAllGamePlayers(GameMode mode) {}
-
-        @Override
-        public void setHealthForAllGamePlayers(double health) {}
-
-        @Override
-        public void setFoodLevelForAllGamePlayers(int level) {}
+        public void setParticipantMode(GameMode mode) {}
 
         @Override
         public void teleportAllPlayers(Location location) {}
-
-        @Override
-        public void clearEffectsForAllGamePlayers() {}
-
-        @Override
-        public void cleanInventoryForAllGamePlayers() {}
-
-        @Override
-        public void playSoundToAllGamePlayers(Sound sound, float volume, float pitch) {}
-
-        @Override
-        public void playNoteToAllGamePlayers(Instrument instrument, Note note) {}
 
         @Override
         public boolean notAreaPlayer(Player player) {
