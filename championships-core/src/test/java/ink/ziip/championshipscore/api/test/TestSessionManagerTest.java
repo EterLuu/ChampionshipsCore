@@ -253,9 +253,31 @@ class TestSessionManagerTest {
                                 now.plusSeconds(60)),
                         now);
 
-        assertFalse(manager.isReservedTestIdentity("ordinary", expected));
-        assertTrue(manager.observePreLogin("testbot0", expected, now).accepted());
-        assertTrue(manager.isReservedTestIdentity("testbot0", expected));
+        assertFalse(session.identities().isReserved("ordinary", expected));
+        var preLogin = manager.observePreLogin("testbot0", expected, now);
+        assertTrue(preLogin.accepted());
+        var binding = preLogin.binding();
+        assertTrue(manager.ownsLogin(binding));
+        assertFalse(
+                manager.ownsLogin(
+                        new TestIdentityRegistry.BindingSnapshot(
+                                UUID.randomUUID(),
+                                binding.generation(),
+                                binding.username(),
+                                expected,
+                                expected,
+                                binding.expiresAt(),
+                                binding.state())));
+        assertFalse(
+                manager.ownsLogin(
+                        new TestIdentityRegistry.BindingSnapshot(
+                                binding.sessionId(),
+                                binding.generation() + 1,
+                                binding.username(),
+                                expected,
+                                expected,
+                                binding.expiresAt(),
+                                binding.state())));
         assertFalse(manager.isAuthenticatedTestIdentity("testbot0", expected));
         manager.confirmAuthMeLogin("testbot0", expected, now);
         assertTrue(manager.isAuthenticatedTestIdentity("testbot0", expected));

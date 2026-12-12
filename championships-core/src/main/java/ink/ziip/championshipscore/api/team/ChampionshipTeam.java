@@ -131,7 +131,11 @@ public class ChampionshipTeam {
                 .map(
                         uuid ->
                                 new TeamMemberEntry(
-                                        0, uuid, memberNames.getOrDefault(uuid, "unknown"), id))
+                                        0,
+                                        uuid,
+                                        memberNames.getOrDefault(uuid, "unknown"),
+                                        id,
+                                        isSubstitute(uuid)))
                 .sorted(
                         Comparator.comparing(
                                 TeamMemberEntry::getUsername, String.CASE_INSENSITIVE_ORDER))

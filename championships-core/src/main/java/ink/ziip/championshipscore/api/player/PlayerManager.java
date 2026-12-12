@@ -36,8 +36,6 @@ public class PlayerManager extends BaseManager {
     private final Map<UUID, ChampionshipPlayer> cachedPlayers = new ConcurrentHashMap<>();
     private final Map<String, UUID> cachedPlayerUUID = new ConcurrentHashMap<>();
     private final Map<UUID, String> cachedPlayerName = new ConcurrentHashMap<>();
-    private final Map<UUID, PlayerIdentityMigrationResult> pendingIdentityMigrations =
-            new ConcurrentHashMap<>();
     private final Object[] identityLocks =
             java.util.stream.Stream.generate(Object::new).limit(64).toArray();
     private final Set<UUID> ephemeralTestIdentities = ConcurrentHashMap.newKeySet();
@@ -75,7 +73,6 @@ public class PlayerManager extends BaseManager {
         cachedPlayers.clear();
         cachedPlayerUUID.clear();
         cachedPlayerName.clear();
-        pendingIdentityMigrations.clear();
         ephemeralTestIdentities.clear();
     }
 
@@ -88,15 +85,12 @@ public class PlayerManager extends BaseManager {
         addPlayer(uuid);
     }
 
-    public void updatePlayer(@NotNull Player player) {
-        String username = player.getName();
-        UUID uuid = player.getUniqueId();
-        PlayerIdentityMigrationResult migration = pendingIdentityMigrations.remove(uuid);
-        if (migration == null || !migration.username().equalsIgnoreCase(username)) {
-            migration = prepareIdentity(username, uuid);
-            pendingIdentityMigrations.remove(uuid, migration);
-        }
-
+    /** Publish the identity verified during asynchronous pre-login. No database I/O on join. */
+    public void acceptIdentity(@NotNull PlayerIdentityMigrationResult migration) {
+        if (!migration.successful() || migration.currentUuid() == null)
+            throw new IllegalArgumentException("Unverified player identity");
+        String username = migration.username();
+        UUID uuid = migration.currentUuid();
         cacheIdentity(username, uuid, migration.previousUuids());
         addPlayer(uuid);
         plugin.getTeamManager().applyIdentityMigration(migration);
@@ -307,7 +301,6 @@ public class PlayerManager extends BaseManager {
             @NotNull String username, @NotNull UUID currentUuid) {
         PlayerIdentityMigrationResult modeFailure = validateOnlineUuid(username, currentUuid);
         if (modeFailure != null) {
-            pendingIdentityMigrations.put(currentUuid, modeFailure);
             plugin.getLogger()
                     .severe(
                             LogText.formatModuleLog(
@@ -326,7 +319,6 @@ public class PlayerManager extends BaseManager {
                 identityLocks[Math.floorMod(normalizedName.hashCode(), identityLocks.length)];
         synchronized (identityLock) {
             result = playerDao.synchronizeIdentity(username, currentUuid);
-            pendingIdentityMigrations.put(currentUuid, result);
         }
 
         if (!result.successful()) {
@@ -340,18 +332,6 @@ public class PlayerManager extends BaseManager {
                                             username,
                                             currentUuid,
                                             result.failureReason())));
-        } else if (result.hasTeamConflict()) {
-            plugin.getLogger()
-                    .warning(
-                            LogText.formatModuleLog(
-                                    "Player",
-                                    "IdentitySync",
-                                    MessageConfig.codeText(
-                                            "player-manager.prepare-identity-3",
-                                            username,
-                                            currentUuid,
-                                            result.previousUuids(),
-                                            result.conflictingTeamIds())));
         } else if (result.changed()) {
             plugin.getLogger()
                     .info(
@@ -363,7 +343,9 @@ public class PlayerManager extends BaseManager {
                                             username,
                                             result.previousUuids(),
                                             currentUuid,
-                                            result.resolvedTeamId(),
+                                            result.membership() == null
+                                                    ? null
+                                                    : result.membership().teamId(),
                                             result.migratedPointRows())));
         }
         return result;
@@ -385,7 +367,6 @@ public class PlayerManager extends BaseManager {
                             PlayerUuidLookupException.Reason.INVALID_USERNAME,
                             "Invalid Minecraft username: " + name));
         }
-        String normalizedName = normalizeName(name);
         Player online =
                 Bukkit.getOnlinePlayers().stream()
                         .filter(player -> player.getName().equalsIgnoreCase(name))
@@ -417,15 +398,14 @@ public class PlayerManager extends BaseManager {
                                     throw selectedIdentityChanged(name);
                                 PlayerIdentityMigrationResult migration =
                                         playerDao.synchronizeIdentity(name, uuid);
-                                if (!migration.successful() || migration.hasTeamConflict()) {
+                                if (!migration.successful()) {
                                     throw new PlayerUuidLookupException(
                                             PlayerUuidLookupException.Reason.IDENTITY_CONFLICT,
                                             migration.failureReason() == null
                                                     ? "Core identity conflict for " + name
                                                     : migration.failureReason());
                                 }
-                                cachedPlayerUUID.put(normalizedName, uuid);
-                                cachedPlayerName.put(uuid, name);
+                                cacheIdentity(name, uuid, migration.previousUuids());
                                 if (migration.changed()) {
                                     plugin.getRedisManager()
                                             .publishDatabaseChange(
@@ -551,7 +531,9 @@ public class PlayerManager extends BaseManager {
                 cachedPlayerUUID.remove(normalizeName(previousName), previousUuid);
             cachedPlayers.remove(previousUuid);
         }
-        cachedPlayerName.put(currentUuid, username);
+        String oldName = cachedPlayerName.put(currentUuid, username);
+        if (oldName != null && !oldName.equalsIgnoreCase(username))
+            cachedPlayerUUID.remove(normalizeName(oldName), currentUuid);
     }
 
     private static String normalizeName(@NotNull String username) {
