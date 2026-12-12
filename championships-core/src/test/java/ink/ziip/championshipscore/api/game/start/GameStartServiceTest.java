@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.acerace.AceRaceManager;
 import ink.ziip.championshipscore.api.game.acerace.config.AceRaceConfig;
-import ink.ziip.championshipscore.api.game.acerace.model.AceRaceCourse;
 import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.bingo.BingoManager;
@@ -462,6 +461,7 @@ class GameStartServiceTest {
                             (p, m, a) ->
                                     switch (m.getName()) {
                                         case "getPlayer" -> online.get(a[0]);
+                                        case "getWorld" -> null;
                                         case "isPrimaryThread" -> false;
                                         case "getScheduler" -> scheduler;
                                         default ->
@@ -470,6 +470,7 @@ class GameStartServiceTest {
                                     }));
 
             ChampionshipsCore plugin = allocate(ChampionshipsCore.class);
+            set(plugin, "server", serverField.get(null));
             instanceField.set(null, plugin);
             GameManager manager = allocate(GameManager.class);
             set(manager, "plugin", plugin);
@@ -505,7 +506,6 @@ class GameStartServiceTest {
                         case AceRace -> allocate(AceRaceArea.class);
                         default -> throw new AssertionError(game);
                     };
-            if (game == GameTypeEnum.AceRace) set(area, "course", AceRaceCourse.EMPTY);
             set(area, "plugin", plugin);
             set(area, "scheduler", scheduler);
             set(area, "gameConfig", config);

@@ -2,19 +2,19 @@ package ink.ziip.championshipscore.api.game.parkourwarrior.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.api.game.instance.multiteam.RaceCompletion;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.parkourwarrior.config.ParkourCourseLoader;
 import ink.ziip.championshipscore.api.game.parkourwarrior.config.ParkourWarriorConfig;
 import ink.ziip.championshipscore.api.game.parkourwarrior.model.CCSelection;
 import ink.ziip.championshipscore.api.game.parkourwarrior.model.PKWCheckPointTypeEnum;
 import ink.ziip.championshipscore.api.game.parkourwarrior.model.PKWCheckpoint;
-import ink.ziip.championshipscore.api.game.parkourwarrior.model.PKWFinalCheckPointTypeEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.ParkourWarriorMessages;
-import ink.ziip.championshipscore.configuration.location.LocationConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
@@ -22,14 +22,12 @@ import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 import net.kyori.adventure.text.format.TextDecoration;
 
 import org.bukkit.*;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
 import java.math.BigDecimal;
@@ -38,13 +36,9 @@ import java.util.*;
 import java.util.Map;
 
 public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
-    private final Map<UUID, Location> playerSpawnLocations = new HashMap<>();
-    private final Map<UUID, PKWCheckpoint> playerLastCheckpoint = new HashMap<>();
-    private final Map<UUID, Map<PKWCheckpoint, Integer>> playerCheckpointProgress = new HashMap<>();
-    private final Set<UUID> finishedPlayers = new HashSet<>();
-    private final List<PKWCheckpoint> checkpoints = new ArrayList<>();
+    private final Map<UUID, ParkourRunner> runners = new java.util.concurrent.ConcurrentHashMap<>();
+    private List<PKWCheckpoint> checkpoints = List.of();
     private final Map<ChampionshipTeam, Double> gamePointsMultiplier = new HashMap<>();
-    private final Map<UUID, Double> playerFinalPointMultiplier = new HashMap<>();
     private final String visibilityOwner = "game:parkour-warrior:" + UUID.randomUUID();
     private final int copyIndex;
     private final CheckpointSound checkpointSound;
@@ -103,8 +97,6 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         getGameHandler().setParkourWarriorTeamArea(this);
         getGameHandler().register();
 
-        loadCheckpoints();
-
         transitionTo(GameStageEnum.WAITING);
     }
 
@@ -113,111 +105,38 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         return copyIndex;
     }
 
-    public void loadCheckpoints() {
-        checkpoints.clear();
-        if (getSpectatorSpawnLocation() == null) return;
-
-        ConfigurationSection section = getGameConfig().getCheckpoints();
-
-        if (section == null) return;
-
-        List<String> checkpointNames = new ArrayList<>(section.getKeys(false));
-        Map<String, Integer> fallbackOrder = new HashMap<>();
-        for (int i = 0; i < checkpointNames.size(); i++)
-            fallbackOrder.put(checkpointNames.get(i), i + 1);
-        checkpointNames.sort(
-                Comparator.comparingInt(
-                        name ->
-                                section.getConfigurationSection(name) == null
-                                        ? fallbackOrder.getOrDefault(name, Integer.MAX_VALUE)
-                                        : section.getConfigurationSection(name)
-                                                .getInt("order", fallbackOrder.get(name))));
-        for (String checkpointName : checkpointNames) {
-            ConfigurationSection checkpointSection =
-                    section.getConfigurationSection(checkpointName);
-            List<CCSelection> subCheckpoints = new ArrayList<>();
-
-            if (checkpointSection != null) {
-                for (String subCheckpoint :
-                        Objects.requireNonNull(
-                                        checkpointSection.getConfigurationSection(
-                                                "sub-checkpoints"))
-                                .getKeys(false)) {
-                    Vector pos1 =
-                            checkpointSection.getVector(
-                                    "sub-checkpoints." + subCheckpoint + ".pos1");
-                    Vector pos2 =
-                            checkpointSection.getVector(
-                                    "sub-checkpoints." + subCheckpoint + ".pos2");
-
-                    subCheckpoints.add(
-                            new CCSelection(pos1, pos2, getSpectatorSpawnLocation().getWorld()));
-                }
-
-                PKWCheckPointTypeEnum pkwCheckPointType =
-                        PKWCheckPointTypeEnum.valueOf(checkpointSection.getString("type"));
-
-                PKWFinalCheckPointTypeEnum pkwFinalCheckPointType = null;
-                String configuredType = checkpointSection.getString("final-check-point-type");
-                if (configuredType != null) {
-                    try {
-                        pkwFinalCheckPointType = PKWFinalCheckPointTypeEnum.valueOf(configuredType);
-                    } catch (IllegalArgumentException invalid) {
-                        throw new IllegalArgumentException(
-                                "Invalid "
-                                        + checkpointSection.getCurrentPath()
-                                        + ".final-check-point-type: "
-                                        + configuredType,
-                                invalid);
-                    }
-                }
-
-                String name = checkpointSection.getString("name");
-
-                PKWCheckpoint checkpoint =
-                        new PKWCheckpoint(
-                                checkpointSection,
-                                name,
-                                checkpointName,
-                                pkwCheckPointType,
-                                subCheckpoints,
-                                new CCSelection(
-                                        checkpointSection.getVector("enter.pos1"),
-                                        checkpointSection.getVector("enter.pos2"),
-                                        getSpectatorSpawnLocation().getWorld()),
-                                LocationConfig.readLocation(
-                                        checkpointSection.getConfigurationSection("spawn")),
-                                pkwFinalCheckPointType == null
-                                        ? PKWFinalCheckPointTypeEnum.none
-                                        : pkwFinalCheckPointType);
-
-                this.checkpoints.add(checkpoint);
-            }
-        }
+    @Override
+    protected Collection<Location> getStartPreloadLocations() {
+        checkpoints = ParkourCourseLoader.load(getGameConfig());
+        List<Location> destinations = new ArrayList<>();
+        var start = getGameConfig().getPlayerSpawnPoint();
+        if (start != null) destinations.add(start);
+        for (var checkpoint : checkpoints)
+            if (checkpoint.getSpawn() != null) destinations.add(checkpoint.getSpawn());
+        return destinations;
     }
 
     public synchronized void handlePlayerMove(Player player) {
         if (!canAdvance(player)) return;
         UUID uuid = player.getUniqueId();
-        Map<PKWCheckpoint, Integer> progress = playerCheckpointProgress.get(uuid);
-        // Only preparation initializes progress. A stale call must not create a new runner.
-        if (progress == null) return;
+        var runner = runners.get(uuid);
+        if (runner == null) return;
 
         Location location = player.getLocation();
-        PKWCheckpoint current = playerLastCheckpoint.get(uuid);
+        var current = runner.current();
         for (PKWCheckpoint checkpoint : checkpoints) {
             if (checkpoint == current || !checkpoint.getEnter().isInside(location)) continue;
-            Integer completed = progress.get(checkpoint);
+            Integer completed = runner.reached(checkpoint);
             if (completed != null && completed == checkpoint.getSubCheckpoints().size() - 1) return;
-            enterCheckpoint(player, checkpoint, progress);
+            enterCheckpoint(player, checkpoint, runner);
             return;
         }
         if (current == null) return;
-        int completed = progress.getOrDefault(current, -1);
+        int completed = runner.reached(current);
         List<CCSelection> sections = current.getSubCheckpoints();
         for (int index = completed + 1; index < sections.size(); index++) {
             if (!sections.get(index).isInside(location)) continue;
-            advanceCheckpoint(player, current, index, progress);
+            advanceCheckpoint(player, current, index, runner);
             return;
         }
     }
@@ -226,15 +145,11 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         return !isDisposed()
                 && getGameStageEnum() == GameStageEnum.PROGRESS
                 && isGameplayParticipant(player)
-                && !finishedPlayers.contains(player.getUniqueId());
+                && !isFinishedPlayer(player.getUniqueId());
     }
 
-    private void enterCheckpoint(
-            Player player, PKWCheckpoint checkpoint, Map<PKWCheckpoint, Integer> progress) {
-        progress.put(checkpoint, -1);
-        playerLastCheckpoint.put(player.getUniqueId(), checkpoint);
-        playerSpawnLocations.put(
-                player.getUniqueId(), checkpoint.getEnter().getLocation(checkpointYaw(checkpoint)));
+    private void enterCheckpoint(Player player, PKWCheckpoint checkpoint, ParkourRunner runner) {
+        runner.enter(checkpoint, checkpoint.getEnter().getLocation(checkpointYaw(checkpoint)));
         announceCheckpoint(
                 player,
                 checkpoint,
@@ -247,14 +162,10 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
     }
 
     private void advanceCheckpoint(
-            Player player,
-            PKWCheckpoint checkpoint,
-            int index,
-            Map<PKWCheckpoint, Integer> progress) {
+            Player player, PKWCheckpoint checkpoint, int index, ParkourRunner runner) {
         UUID uuid = player.getUniqueId();
-        progress.put(checkpoint, index);
-        playerSpawnLocations.put(
-                uuid,
+        runner.advance(
+                index,
                 checkpoint.getSubCheckpoints().get(index).getLocation(checkpointYaw(checkpoint)));
         recordDailyProgress(uuid, false);
         checkpointSound.play(player, false);
@@ -269,7 +180,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
             return;
         }
         if (checkpoint.getType() == PKWCheckPointTypeEnum.sub) {
-            playerSpawnLocations.put(uuid, checkpoint.getSpawn());
+            runner.returnToBranch(false);
             teleportPlayerToSpawnPoint(player, false);
         }
         announceCheckpoint(
@@ -310,98 +221,54 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         plugin.getDailyManager()
                 .statsManager()
                 .recordParkourWarriorProgress(
-                        this, uuid, countStars(uuid), finished, durationMillis);
+                        this, uuid, getPlayerProgress(uuid).stars(), finished, durationMillis);
     }
 
     private void finishRun(Player player, PKWCheckpoint checkpoint) {
         UUID uuid = player.getUniqueId();
         // Mark completion before spectator transitions or messages can cause another callback.
-        if (!finishedPlayers.add(uuid)) return;
+        var runner = runners.get(uuid);
+        if (runner == null || !runner.finish(checkpoint)) return;
         recordDailyProgress(uuid, true);
-        ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
-        plugin.getGameManager()
-                .getSpectatorManager()
-                .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
-        hideAndShowPlayer(player);
-        if (getRunMode() == GameRunMode.DAILY) {
-            playerFinalPointMultiplier.put(
-                    uuid, dailyFinalPointMultiplier(checkpoint.getFinalCheckPointType()));
-        } else {
+        if (getRunMode() != GameRunMode.DAILY) {
+            var team = plugin.getTeamManager().getTeamByPlayer(player);
             if (team != null)
                 gamePointsMultiplier.merge(
                         team, checkpoint.getPointMultiplier(getGameConfig()), Double::sum);
         }
+        plugin.getGameManager()
+                .getSpectatorManager()
+                .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
+        hideAndShowPlayer(player);
         announceCheckpoint(
                 player,
                 checkpoint,
                 ParkourWarriorMessages.PARKOUR_WARRIOR_END_CHECKPOINT_COMPLETED,
                 -1);
         checkpointSound.play(player, true);
-        if (getGameStageEnum() == GameStageEnum.PROGRESS && allRequiredPlayersFinished()) endGame();
+        checkCompletion();
     }
 
-    private boolean allRequiredPlayersFinished() {
-        if (getGamePlayers().isEmpty()) return false;
-        // Formal runs retain the full roster; disconnected DAILY runners cannot hold the match
-        // open.
-        return getGamePlayers().stream()
-                .allMatch(
-                        uuid ->
-                                finishedPlayers.contains(uuid)
-                                        || (getRunMode() == GameRunMode.DAILY
-                                                && Bukkit.getPlayer(uuid) == null));
+    @Override
+    protected void checkCompletion() {
+        if (RaceCompletion.ready(this, this::isFinishedPlayer)) endGame();
     }
 
-    public int getPlayerCheckpoints(UUID uuid, PKWCheckPointTypeEnum type, String checkpointName) {
-        int count = 0;
-
-        Map<PKWCheckpoint, Integer> singlePlayerCheckpointProgress =
-                playerCheckpointProgress.get(uuid);
-        if (singlePlayerCheckpointProgress == null) return 0;
-        for (Map.Entry<PKWCheckpoint, Integer> entry : singlePlayerCheckpointProgress.entrySet()) {
-            PKWCheckPointTypeEnum checkpointType = entry.getKey().getType();
-            if (checkpointType == PKWCheckPointTypeEnum.main
-                    && type == PKWCheckPointTypeEnum.main) {
-                int subCheckpointIndex = entry.getValue();
-                if (subCheckpointIndex == entry.getKey().getSubCheckpoints().size() - 1) {
-                    count++;
-                }
-            } else if (checkpointType == PKWCheckPointTypeEnum.sub
-                    && type == PKWCheckPointTypeEnum.sub
-                    && entry.getKey().getOriginName().equals(checkpointName)) {
-                return entry.getValue() + 1;
-            }
-        }
-
-        return count;
+    @Override
+    protected void onRuntimePlayerRemoved(
+            UUID id, @org.jetbrains.annotations.Nullable Player player) {
+        runners.remove(id);
+        plugin.getVisibilityManager().release(id, visibilityOwner);
     }
 
-    public int getPlayerSubCheckpoints(UUID uuid, PKWCheckPointTypeEnum type, int startIndex) {
-        int count = 0;
-
-        Map<PKWCheckpoint, Integer> singlePlayerCheckpointProgress =
-                playerCheckpointProgress.get(uuid);
-        if (singlePlayerCheckpointProgress == null) return 0;
-        for (Map.Entry<PKWCheckpoint, Integer> entry : singlePlayerCheckpointProgress.entrySet()) {
-            PKWCheckPointTypeEnum checkpointType = entry.getKey().getType();
-            if (checkpointType == PKWCheckPointTypeEnum.main
-                    && type == PKWCheckPointTypeEnum.main) {
-                int subCheckpointIndex = entry.getValue();
-                count += subCheckpointIndex + 1;
-            } else if (checkpointType == PKWCheckPointTypeEnum.sub
-                    && type == PKWCheckPointTypeEnum.sub) {
-                int subCheckpointIndex = entry.getValue();
-                if (subCheckpointIndex >= startIndex) {
-                    count++;
-                }
-            }
-        }
-
-        return count;
+    public ParkourTally getPlayerProgress(UUID id) {
+        var runner = runners.get(id);
+        return runner == null ? ParkourTally.EMPTY : runner.tally();
     }
 
-    public boolean isFinishedPlayer(@NotNull UUID uuid) {
-        return finishedPlayers.contains(uuid);
+    public boolean isFinishedPlayer(@NotNull UUID id) {
+        var runner = runners.get(id);
+        return runner != null && runner.finished();
     }
 
     static boolean shouldRestoreFinishedPlayerAsSpectator(GameStageEnum stage, boolean finished) {
@@ -411,15 +278,11 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
     public synchronized void backToMainSpawnPoint(Player player) {
         if (!canAdvance(player)) return;
         UUID uuid = player.getUniqueId();
-        PKWCheckpoint pkwCheckpoint = playerLastCheckpoint.get(uuid);
-        if (pkwCheckpoint == null) return;
-
-        Location location = pkwCheckpoint.getSpawn();
-        playerSpawnLocations.put(uuid, location);
-        playerLastCheckpoint.put(uuid, null);
-
+        var runner = runners.get(uuid);
+        if (runner == null || runner.current() == null) return;
+        runner.returnToBranch(true);
         player.getInventory().remove(Material.BARRIER);
-        player.teleport(location);
+        player.teleport(runner.spawn());
     }
 
     public void giveBackToolToPlayer(Player player) {
@@ -435,112 +298,29 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
     }
 
     public void calculatePoints() {
-        Map<UUID, Integer> player2Stars = new HashMap<>();
-        Map<UUID, Integer> player3Stars = new HashMap<>();
-        Map<UUID, Integer> player4Stars = new HashMap<>();
-        Map<UUID, Integer> player5Stars = new HashMap<>();
-
-        for (UUID uuid : getGamePlayers()) {
-            Map<PKWCheckpoint, Integer> singlePlayerCheckpointProgress =
-                    playerCheckpointProgress.getOrDefault(uuid, Map.of());
-            for (Map.Entry<PKWCheckpoint, Integer> entry :
-                    singlePlayerCheckpointProgress.entrySet()) {
-                PKWCheckPointTypeEnum checkpointType = entry.getKey().getType();
-                if (checkpointType == PKWCheckPointTypeEnum.main) {
-                    player2Stars.put(
-                            uuid, player2Stars.getOrDefault(uuid, 0) + entry.getValue() + 1);
-                } else if (checkpointType == PKWCheckPointTypeEnum.sub) {
-                    int subCheckpointIndex = entry.getValue();
-                    if (subCheckpointIndex == 0) {
-                        player3Stars.put(uuid, player3Stars.getOrDefault(uuid, 0) + 1);
-                    } else if (subCheckpointIndex == 1) {
-                        player3Stars.put(uuid, player3Stars.getOrDefault(uuid, 0) + 1);
-                        player4Stars.put(uuid, player4Stars.getOrDefault(uuid, 0) + 1);
-                    } else if (subCheckpointIndex == 2) {
-                        player3Stars.put(uuid, player3Stars.getOrDefault(uuid, 0) + 1);
-                        player4Stars.put(uuid, player4Stars.getOrDefault(uuid, 0) + 1);
-                        player5Stars.put(uuid, player5Stars.getOrDefault(uuid, 0) + 1);
-                    }
-                }
-            }
-        }
-
-        for (UUID uuid : getGamePlayers()) {
-            int finalPoints;
-            int ascend = getGameConfig().getPointsGradient();
-            int points2 = player2Stars.getOrDefault(uuid, 0);
-            int points3 = player3Stars.getOrDefault(uuid, 0);
-            int points4 = player4Stars.getOrDefault(uuid, 0);
-            int points5 = player5Stars.getOrDefault(uuid, 0);
-            finalPoints =
-                    points2 * getGameConfig().getPoints2()
-                            + ascend * acc(points3 == 0 ? 0 : (points3 - 1))
-                            + (points3 == 0 ? 0 : getGameConfig().getPoints3()) * points3
-                            + ascend * acc(points4 == 0 ? 0 : (points4 - 1))
-                            + (points4 == 0 ? 0 : getGameConfig().getPoints4()) * points4
-                            + ascend * acc(points5 == 0 ? 0 : (points5 - 1))
-                            + (points5 == 0 ? 0 : getGameConfig().getPoints5()) * points5;
-
-            if (finalPoints == 0) continue;
-
-            ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(uuid);
-            if (championshipTeam != null) {
-                double multiplier =
-                        getRunMode() == GameRunMode.DAILY
-                                ? playerFinalPointMultiplier.getOrDefault(uuid, 1d)
-                                        * dailyCompletionMultiplier(
-                                                finishedPlayers.contains(uuid), timedOut)
-                                : gamePointsMultiplier.getOrDefault(championshipTeam, 0d) + 1;
-
-                BigDecimal finalPointsBD =
-                        BigDecimal.valueOf(finalPoints * multiplier)
-                                .setScale(2, RoundingMode.HALF_UP);
-
-                addPlayerPoints(uuid, finalPointsBD.doubleValue());
-            }
+        for (UUID id : getGamePlayers()) {
+            var runner = runners.get(id);
+            if (runner == null) continue;
+            long points = runner.tally().points(getGameConfig());
+            if (points == 0) continue;
+            var team = plugin.getTeamManager().getTeamByPlayer(id);
+            if (team == null) continue;
+            double multiplier =
+                    getRunMode() == GameRunMode.DAILY
+                            ? runner.dailyMultiplier(timedOut)
+                            : 1 + gamePointsMultiplier.getOrDefault(team, 0d);
+            addPlayerPoints(
+                    id,
+                    BigDecimal.valueOf(points)
+                            .multiply(BigDecimal.valueOf(multiplier))
+                            .setScale(2, RoundingMode.HALF_UP)
+                            .doubleValue());
         }
     }
 
-    private int acc(int num) {
-        int sum = 0;
-        for (int i = 1; i <= num; i++) {
-            sum += i;
-        }
-        return sum;
-    }
-
-    static double dailyFinalPointMultiplier(PKWFinalCheckPointTypeEnum difficulty) {
-        if (difficulty == null) return 1D;
-        return switch (difficulty) {
-            case normal -> 1.5D;
-            case hard -> 2.5D;
-            case none, easy -> 1D;
-        };
-    }
-
-    static double dailyCompletionMultiplier(boolean finished, boolean timedOut) {
-        return timedOut && !finished ? 0.5D : 1D;
-    }
-
-    /**
-     * Star total from live checkpoint progress; the same 2/3/4/5-star weights as settlement
-     * scoring.
-     */
-    private long countStars(UUID uuid) {
-        Map<PKWCheckpoint, Integer> progress = playerCheckpointProgress.get(uuid);
-        if (progress == null) return 0L;
-        long stars = 0L;
-        for (Map.Entry<PKWCheckpoint, Integer> entry : progress.entrySet()) {
-            if (entry.getKey().getType() == PKWCheckPointTypeEnum.main) {
-                stars += 2L * (entry.getValue() + 1);
-            } else if (entry.getKey().getType() == PKWCheckPointTypeEnum.sub) {
-                int subCheckpointIndex = entry.getValue();
-                if (subCheckpointIndex >= 0) stars += 3L;
-                if (subCheckpointIndex >= 1) stars += 4L;
-                if (subCheckpointIndex >= 2) stars += 5L;
-            }
-        }
-        return stars;
+    private Location spawn(UUID id) {
+        var runner = runners.get(id);
+        return runner == null ? getGameConfig().getPlayerSpawnPoint() : runner.spawn();
     }
 
     @Override
@@ -557,14 +337,9 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
 
     @Override
     protected void startFormalPreparation() {
-        finishedPlayers.clear();
-        playerFinalPointMultiplier.clear();
-
-        for (UUID uuid : getGamePlayers()) {
-            playerLastCheckpoint.put(uuid, null);
-            playerSpawnLocations.put(uuid, getGameConfig().getPlayerSpawnPoint());
-            playerCheckpointProgress.put(uuid, new HashMap<>());
-        }
+        runners.clear();
+        for (UUID id : getGamePlayers())
+            runners.put(id, new ParkourRunner(getGameConfig().getPlayerSpawnPoint()));
 
         teleportAllPlayers(getGameConfig().getPlayerSpawnPoint());
         setParticipantMode(GameMode.ADVENTURE);
@@ -680,7 +455,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
 
     public void hideAndShowPlayer(Player player) {
         UUID uuid = player.getUniqueId();
-        boolean activeRunner = getGamePlayers().contains(uuid) && !finishedPlayers.contains(uuid);
+        boolean activeRunner = getGamePlayers().contains(uuid) && !isFinishedPlayer(uuid);
         if (activeRunner) hideOnlinePlayers(player);
         else showOnlinePlayers(player);
         plugin.getVisibilityManager().reconcilePlayer(uuid);
@@ -731,9 +506,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
     }
 
     public void teleportPlayerToSpawnPoint(Player player, boolean broadcast) {
-        player.teleport(
-                playerSpawnLocations.getOrDefault(
-                        player.getUniqueId(), getGameConfig().getPlayerSpawnPoint()));
+        player.teleport(spawn(player.getUniqueId()));
         if (broadcast) {
             String name = CoreMessages.formatPlayerName(player);
             audience()
@@ -749,12 +522,9 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
     @Override
     public void resetArea() {
         plugin.getVisibilityManager().releaseAll(getGamePlayers(), visibilityOwner);
-        playerCheckpointProgress.clear();
-        playerLastCheckpoint.clear();
-        playerSpawnLocations.clear();
-        finishedPlayers.clear();
+        runners.clear();
+        checkpoints = List.of();
         gamePointsMultiplier.clear();
-        playerFinalPointMultiplier.clear();
         timedOut = false;
         progressStartNanos = 0L;
     }
@@ -785,8 +555,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         Player player = event.getPlayer();
         if (notAreaPlayer(player)) return;
         GameStageEnum stage = getGameStageEnum();
-        if (shouldRestoreFinishedPlayerAsSpectator(
-                stage, finishedPlayers.contains(player.getUniqueId()))) {
+        if (shouldRestoreFinishedPlayerAsSpectator(stage, isFinishedPlayer(player.getUniqueId()))) {
             plugin.getGameManager()
                     .getSpectatorManager()
                     .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
@@ -796,9 +565,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         if (stage == GameStageEnum.PREPARATION
                 || stage == GameStageEnum.COUNTDOWN
                 || stage == GameStageEnum.PROGRESS) {
-            player.teleport(
-                    playerSpawnLocations.getOrDefault(
-                            player.getUniqueId(), getGameConfig().getPlayerSpawnPoint()));
+            player.teleport(spawn(player.getUniqueId()));
             player.setGameMode(GameMode.ADVENTURE);
             player.setFlying(false);
             player.setAllowFlight(false);

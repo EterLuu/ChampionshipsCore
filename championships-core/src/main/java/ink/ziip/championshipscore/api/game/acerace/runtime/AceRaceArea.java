@@ -15,6 +15,7 @@ import ink.ziip.championshipscore.api.game.acerace.model.AceRaceProgress.Placeme
 import ink.ziip.championshipscore.api.game.acerace.model.AceRaceProgressPoint;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.api.game.instance.multiteam.RaceCompletion;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -54,7 +55,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -80,12 +80,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     private final AceRaceEditorPreview mapEditPreview;
     private final AceRaceLaunchPads launchPads;
     private final AceRaceProgress raceProgress = new AceRaceProgress();
-    private final Map<UUID, Location> latestRespawnLocations = new HashMap<>();
-    private final Map<UUID, Set<Integer>> capturedRespawnPoints = new HashMap<>();
-    private final Map<UUID, Integer> activeFallHeights = new HashMap<>();
-    private final Map<UUID, Location> lastMoveLocations = new HashMap<>();
-
-    private final Map<UUID, TrackFeatureContact> featureContacts = new HashMap<>();
+    private final Map<UUID, AceRaceTrackState> tracks = new HashMap<>();
     private final AceRacePresentation presentation;
     private final int copyIndex;
 
@@ -111,7 +106,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
                                         && player.getWorld() == Bukkit.getWorld(getWorldName())
                                         && isGameplayParticipant(player)
                                         && !raceProgress.isFinished(player.getUniqueId()),
-                        featureContacts::remove);
+                        this::clearTrackContact);
         this.mapEditPreview = new AceRaceEditorPreview(plugin, this, this::previewCourse);
         getGameHandler().setAceRaceArea(this);
         getGameHandler().register();
@@ -125,14 +120,16 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     }
 
     public void loadCoursePoints() {
-        course =
-                AceRaceCourseLoader.load(
-                        getGameConfig(),
-                        getWorldName(),
-                        plugin.getServer(),
-                        (action, detail) ->
-                                logGame(java.util.logging.Level.WARNING, action, detail));
+        course = readCourse();
         mapEditPreview.refresh();
+    }
+
+    private AceRaceCourse readCourse() {
+        return AceRaceCourseLoader.load(
+                getGameConfig(),
+                getWorldName(),
+                plugin.getServer(),
+                (action, detail) -> logGame(java.util.logging.Level.WARNING, action, detail));
     }
 
     public List<AceRaceProgressPoint> getProgressPoints() {
@@ -209,6 +206,8 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
 
     @Override
     protected Collection<Location> getStartPreloadLocations() {
+        // The editor refreshes the primary preview only. Freeze the current course for this run.
+        course = readCourse();
         List<Location> locations = new ArrayList<>();
         if (getGameConfig().getStartSpawnPoint() != null)
             locations.add(getGameConfig().getStartSpawnPoint());
@@ -225,11 +224,12 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         presentation.close();
         launchPads.stop();
         raceProgress.reset();
-        latestRespawnLocations.clear();
-        capturedRespawnPoints.clear();
-        activeFallHeights.clear();
-        lastMoveLocations.clear();
-        featureContacts.clear();
+        tracks.clear();
+    }
+
+    private void clearTrackContact(UUID id) {
+        var state = tracks.get(id);
+        if (state != null) state.clearContact();
     }
 
     @Override
@@ -268,10 +268,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         Location start = getGameConfig().getStartSpawnPoint();
         raceProgress.reset();
         for (UUID uuid : gamePlayers) {
-            latestRespawnLocations.put(uuid, start.clone());
-            capturedRespawnPoints.put(uuid, new HashSet<>());
-            activeFallHeights.put(uuid, getGameConfig().getStartFallY());
-            lastMoveLocations.put(uuid, start.clone());
+            tracks.put(uuid, new AceRaceTrackState(start, getGameConfig().getStartFallY()));
         }
         startFinalCountdown(
                 GameTypeEnum.AceRace.toString(),
@@ -314,8 +311,9 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         UUID uuid = player.getUniqueId();
         Location current = event.getTo();
         if (current == null) return;
-        Location previous = lastMoveLocations.put(uuid, current.clone());
-        if (previous == null) previous = current;
+        var track = tracks.get(uuid);
+        if (track == null) return;
+        Location previous = track.move(current);
         handleEnvironmentalEffects(player);
         // Apply stations before fall recovery as well: a fast jump into a water ring may cross the
         // station before the next movement event that would otherwise refresh its short effect.
@@ -341,7 +339,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
                 || raceProgress.isFinished(uuid)
                 || !launchPads.hasPending(uuid)) return;
         launchPads.cancelPending(uuid);
-        featureContacts.remove(uuid);
+        clearTrackContact(uuid);
     }
 
     private void handleProgressPoint(
@@ -360,7 +358,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
 
     private void advanceProgressPoint(@NotNull Player player, int progressIndex) {
         AceRaceProgressPoint progressPoint = course.progressPoints().get(progressIndex);
-        activeFallHeights.put(player.getUniqueId(), progressPoint.fallY());
+        tracks.get(player.getUniqueId()).fallY = progressPoint.fallY();
         raceProgress.reachPoint(player.getUniqueId(), progressIndex + 1);
         applyProgressPointEquipment(player, progressPoint.equipment());
         announceProgressPointEquipment(player, progressPoint.equipment());
@@ -370,8 +368,9 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     private void handleRespawnPoints(
             @NotNull Player player, @NotNull Location previous, @NotNull Location current) {
         UUID uuid = player.getUniqueId();
-        Set<Integer> captured =
-                capturedRespawnPoints.computeIfAbsent(uuid, ignored -> new HashSet<>());
+        var track = tracks.get(uuid);
+        if (track == null) return;
+        Set<Integer> captured = track.captured;
         for (int index : course.crossedRespawns(previous, current, captured)) {
             AceRaceCourse.RespawnMarker marker = course.respawns().get(index);
             int boundProgressPoint = marker.binding();
@@ -386,7 +385,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
             if (boundProgressPoint != expected - 1) continue;
 
             captured.add(index);
-            latestRespawnLocations.put(uuid, marker.point().destination());
+            track.respawn = marker.point().destination();
         }
     }
 
@@ -441,12 +440,12 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         launchPads.cancelPlayer(uuid);
         player.removePotionEffect(PotionEffectType.SPEED);
         handleEnvironmentalEffects(player);
-        activeFallHeights.put(uuid, getGameConfig().getStartFallY());
         applyProgressPointEquipment(player, AceRaceEquipment.NONE);
-        Location start = getGameConfig().getStartSpawnPoint();
-        if (start != null) latestRespawnLocations.put(uuid, start.clone());
-        capturedRespawnPoints.computeIfAbsent(uuid, ignored -> new HashSet<>()).clear();
-        lastMoveLocations.put(uuid, movementBaseline.clone());
+        tracks.get(uuid)
+                .reset(
+                        getGameConfig().getStartSpawnPoint(),
+                        getGameConfig().getStartFallY(),
+                        movementBaseline);
     }
 
     private boolean crossedFinishForward(
@@ -477,14 +476,12 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         UUID uuid = player.getUniqueId();
         Block block = findTrackFeatureBlock(player.getLocation());
         if (block == null) {
-            featureContacts.remove(uuid);
+            clearTrackContact(uuid);
             launchPads.cancelPending(uuid);
             return;
         }
         Material material = block.getType();
-        TrackFeatureContact featureContact = TrackFeatureContact.from(block);
-        if (featureContact.equals(featureContacts.put(player.getUniqueId(), featureContact)))
-            return;
+        if (!tracks.get(uuid).enter(block)) return;
         if (!AceRaceLaunchPads.isLaunchPad(material)) launchPads.cancelPending(uuid);
 
         switch (material) {
@@ -616,9 +613,8 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
 
     /** Each progress segment owns the threshold at which fall recovery becomes active. */
     private boolean hasReachedActiveFallHeight(@NotNull Player player) {
-        return player.getLocation().getY()
-                <= activeFallHeights.getOrDefault(
-                        player.getUniqueId(), getGameConfig().getStartFallY());
+        var track = tracks.get(player.getUniqueId());
+        return track != null && player.getLocation().getY() <= track.fallY;
     }
 
     private void giveTeamArmor() {
@@ -807,20 +803,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         return false;
     }
 
-    private record TrackFeatureContact(
-            @NotNull UUID worldId, @NotNull Material material, int x, int y, int z) {
-        private static @NotNull TrackFeatureContact from(@NotNull Block block) {
-            Material material = block.getType();
-            if (AceRaceLaunchPads.isLaunchPad(material)) {
-                // Adjacent wool blocks form one pad. Keep it active until the player leaves the pad
-                // so crossing a block boundary during takeoff cannot launch the player twice.
-                return new TrackFeatureContact(block.getWorld().getUID(), material, 0, 0, 0);
-            }
-            return new TrackFeatureContact(
-                    block.getWorld().getUID(), material, block.getX(), block.getY(), block.getZ());
-        }
-    }
-
     private void finishPlayer(@NotNull Player player) {
         UUID uuid = player.getUniqueId();
         if (raceProgress.isFinished(uuid)) return;
@@ -846,26 +828,21 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         plugin.getGameManager()
                 .getSpectatorManager()
                 .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
-        // Formal matches retain the complete roster. DAILY runs treat a disconnected racer as
-        // unable
-        // to finish, so that UUID must not keep the remaining racers in PROGRESS.
-        Collection<UUID> requiredParticipants =
-                getRunMode() == ink.ziip.championshipscore.api.game.model.GameRunMode.DAILY
-                        ? gamePlayers.stream()
-                                .filter(participantId -> Bukkit.getPlayer(participantId) != null)
-                                .toList()
-                        : gamePlayers;
-        if (allParticipantsFinished(requiredParticipants, raceProgress.finishedPlayers()))
-            endGame();
+        checkCompletion();
     }
 
-    /**
-     * Uses roster membership rather than equal list sizes so duplicate or already-removed entries
-     * cannot delay the end.
-     */
-    static boolean allParticipantsFinished(
-            @NotNull Collection<UUID> participants, @NotNull Collection<UUID> finished) {
-        return !participants.isEmpty() && finished.containsAll(participants);
+    @Override
+    protected void checkCompletion() {
+        if (RaceCompletion.ready(this, raceProgress::isFinished)) endGame();
+    }
+
+    @Override
+    protected void onRuntimePlayerRemoved(
+            UUID id, @org.jetbrains.annotations.Nullable Player player) {
+        launchPads.cancelPlayer(id);
+        tracks.remove(id);
+        raceProgress.leave(id);
+        presentation.leave(id, player);
     }
 
     public void returnToLatestRespawnPoint(@NotNull Player player) {
@@ -873,13 +850,11 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         if (getGameStageEnum() != GameStageEnum.PROGRESS
                 || raceProgress.isFinished(player.getUniqueId())) return;
         launchPads.cancelPlayer(player.getUniqueId());
-        Location destination =
-                latestRespawnLocations.getOrDefault(
-                        player.getUniqueId(), getGameConfig().getStartSpawnPoint());
-        if (destination == null) return;
-        player.teleport(destination);
+        var track = tracks.get(player.getUniqueId());
+        if (track == null || track.respawn == null) return;
+        player.teleport(track.respawn);
         player.setFallDistance(0F);
-        lastMoveLocations.put(player.getUniqueId(), destination.clone());
+        track.move(track.respawn);
         CoreMessages.sendActionBar(player, AceRaceMessages.ACE_RACE_RETURNED_TO_RESPAWN_POINT);
     }
 

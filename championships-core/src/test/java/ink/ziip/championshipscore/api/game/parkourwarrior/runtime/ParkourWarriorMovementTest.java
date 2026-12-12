@@ -16,6 +16,7 @@ import ink.ziip.championshipscore.api.game.parkourwarrior.model.*;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
+import ink.ziip.championshipscore.api.visibility.PlayerVisibilityManager;
 
 import org.bukkit.*;
 import org.bukkit.entity.Player;
@@ -39,13 +40,10 @@ class ParkourWarriorMovementTest {
     @Test
     void missingPreparationCannotCreateProgressOrThrow() throws Exception {
         try (var f = new Fixture(directory)) {
-            ((Map<?, ?>)
-                            field(ParkourWarriorTeamArea.class, "playerCheckpointProgress")
-                                    .get(f.area))
-                    .clear();
+            ((Map<?, ?>) field(ParkourWarriorTeamArea.class, "runners").get(f.area)).clear();
             f.move(0);
             f.area.backToMainSpawnPoint(f.runner.player);
-            assertTrue(f.progress.isEmpty());
+            assertNull(f.progress.current());
             assertTrue(f.runner.messages.isEmpty());
             assertEquals(0, f.area.backTools);
         }
@@ -67,17 +65,15 @@ class ParkourWarriorMovementTest {
         try (var f = new Fixture(directory)) {
             f.move(0);
             f.move(0);
-            assertEquals(-1, f.progress.get(f.main));
+            assertEquals(-1, f.progress.reached(f.main));
             assertEquals(1, f.runner.messages.size());
             f.move(1);
             f.move(1);
-            assertEquals(0, f.progress.get(f.main));
+            assertEquals(0, f.progress.reached(f.main));
             f.move(2);
             f.move(2);
-            assertEquals(
-                    1, f.area.getPlayerCheckpoints(f.runner.id, PKWCheckPointTypeEnum.main, ""));
-            assertEquals(
-                    2, f.area.getPlayerSubCheckpoints(f.runner.id, PKWCheckPointTypeEnum.main, 0));
+            assertEquals(1, f.area.getPlayerProgress(f.runner.id).completedMain());
+            assertEquals(2, f.area.getPlayerProgress(f.runner.id).mainSections());
             assertEquals(f.runner.messages, f.area.audience);
             assertEquals(4, f.runner.messages.size());
             assertTrue(
@@ -90,6 +86,42 @@ class ParkourWarriorMovementTest {
     }
 
     @Test
+    void starsAndScoresUseTheSameMixedRouteAndIncreaseEachDifficultyIndependently()
+            throws Exception {
+        try (var f = new Fixture(directory)) {
+            var config = f.area.getGameConfig();
+            config.setPoints3(20);
+            config.setPoints4(30);
+            config.setPoints5(40);
+            config.setPointsGradient(5);
+            f.checkpoints.add(f.checkpoint("second", "second", PKWCheckPointTypeEnum.sub, 30, 3));
+            f.checkpoints.add(f.checkpoint("third", "third", PKWCheckPointTypeEnum.sub, 40, 3));
+            f.move(0);
+            f.move(2);
+            f.move(10);
+            f.move(13);
+            var before = f.area.getPlayerProgress(f.runner.id);
+            assertEquals(16, before.stars());
+            f.move(30);
+            f.move(32);
+            f.move(40);
+            f.move(41);
+            var tally = f.area.getPlayerProgress(f.runner.id);
+            assertEquals(26, tally.stars());
+            assertEquals(20 + (20 + 25 + 30) + (30 + 35) + 40, tally.points(config));
+            assertEquals(2, tally.mainSections());
+            assertEquals(3, tally.threeStar());
+            assertEquals(2, tally.fourStar());
+            assertEquals(1, tally.fiveStar());
+            assertEquals(1, tally.branch("third"));
+            assertEquals(0, before.branch("third"));
+            assertThrows(UnsupportedOperationException.class, () -> before.branches().clear());
+            f.area.calculatePoints();
+            assertEquals(200D, f.area.getPlayerPointsSnapshot().get(f.runner.id));
+        }
+    }
+
+    @Test
     void subCheckpointCompletionReturnsToBranchSpawnOnlyOnce() throws Exception {
         try (var f = new Fixture(directory)) {
             f.move(10);
@@ -98,15 +130,13 @@ class ParkourWarriorMovementTest {
             f.move(12);
             f.move(13);
             f.move(13);
-            assertEquals(
-                    3,
-                    f.area.getPlayerCheckpoints(f.runner.id, PKWCheckPointTypeEnum.sub, "branch"));
+            assertEquals(3, f.area.getPlayerProgress(f.runner.id).branch("branch"));
             assertEquals(List.of(f.branch.getSpawn()), f.runner.teleports);
             int messages = f.runner.messages.size();
             f.move(0);
             f.move(10);
             assertEquals(messages + 1, f.runner.messages.size());
-            assertEquals(2, f.progress.get(f.branch));
+            assertEquals(2, f.progress.reached(f.branch));
         }
     }
 
@@ -118,11 +148,13 @@ class ParkourWarriorMovementTest {
             f.area.backToMainSpawnPoint(f.runner.player);
             f.area.backToMainSpawnPoint(f.runner.player);
             assertEquals(List.of(f.branch.getSpawn()), f.runner.teleports);
-            assertEquals(0, f.progress.get(f.branch));
+            assertEquals(0, f.progress.reached(f.branch));
             f.move(11);
-            assertEquals(0, f.progress.get(f.branch));
+            assertEquals(0, f.progress.reached(f.branch));
+            assertEquals(3, f.area.getPlayerProgress(f.runner.id).stars());
             f.move(10);
-            assertEquals(-1, f.progress.get(f.branch));
+            assertEquals(0, f.area.getPlayerProgress(f.runner.id).stars());
+            assertEquals(-1, f.progress.reached(f.branch));
             assertEquals(2, f.area.backTools);
         }
     }
@@ -133,13 +165,13 @@ class ParkourWarriorMovementTest {
             f.main.getSubCheckpoints().set(0, f.branch.getEnter());
             f.move(0);
             f.move(10);
-            assertEquals(-1, f.progress.get(f.main));
-            assertEquals(-1, f.progress.get(f.branch));
+            assertEquals(-1, f.progress.reached(f.main));
+            assertEquals(-1, f.progress.reached(f.branch));
             f.branch.getSubCheckpoints().set(1, f.branch.getSubCheckpoints().getFirst());
             f.move(11);
-            assertEquals(0, f.progress.get(f.branch));
+            assertEquals(0, f.progress.reached(f.branch));
             f.move(11);
-            assertEquals(1, f.progress.get(f.branch));
+            assertEquals(1, f.progress.reached(f.branch));
         }
     }
 
@@ -152,8 +184,8 @@ class ParkourWarriorMovementTest {
             f.move(0);
             f.move(30);
             f.move(31);
-            assertEquals(-1, f.progress.get(f.main));
-            assertEquals(0, f.progress.get(second));
+            assertEquals(-1, f.progress.reached(f.main));
+            assertEquals(0, f.progress.reached(second));
         }
     }
 
@@ -162,11 +194,11 @@ class ParkourWarriorMovementTest {
         try (var f = new Fixture(directory)) {
             f.runner.location = new Location(world(), 0, 0, 0);
             f.area.handlePlayerMove(f.runner.player);
-            assertTrue(f.progress.isEmpty());
+            assertNull(f.progress.current());
             f.move(0);
             f.runner.location = new Location(world(), 1, 0, 0);
             f.area.handlePlayerMove(f.runner.player);
-            assertEquals(-1, f.progress.get(f.main));
+            assertEquals(-1, f.progress.reached(f.main));
         }
     }
 
@@ -180,7 +212,7 @@ class ParkourWarriorMovementTest {
             set(f.area, "gameStageEnum", stage);
             f.move(11);
             f.area.backToMainSpawnPoint(f.runner.player);
-            assertEquals(-1, f.progress.get(f.branch));
+            assertEquals(-1, f.progress.reached(f.branch));
             assertTrue(f.runner.teleports.isEmpty());
         }
     }
@@ -192,13 +224,13 @@ class ParkourWarriorMovementTest {
             f.runner.mode = GameMode.SPECTATOR;
             f.move(11);
             f.area.backToMainSpawnPoint(f.runner.player);
-            assertEquals(-1, f.progress.get(f.branch));
+            assertEquals(-1, f.progress.reached(f.branch));
             assertTrue(f.runner.teleports.isEmpty());
             f.runner.mode = GameMode.ADVENTURE;
             f.area.getGamePlayers().clear();
             f.move(11);
             f.area.backToMainSpawnPoint(f.runner.player);
-            assertEquals(-1, f.progress.get(f.branch));
+            assertEquals(-1, f.progress.reached(f.branch));
             assertTrue(f.runner.teleports.isEmpty());
         }
     }
@@ -249,6 +281,35 @@ class ParkourWarriorMovementTest {
     }
 
     @Test
+    void lastUnfinishedDailyRunnerExpiringEndsTheRaceAndReleasesOnlyTheirVisibility()
+            throws Exception {
+        try (var f = new Fixture(directory)) {
+            gameMode(f.area, GameRunMode.DAILY);
+            var other = new Runner();
+            f.present.put(other.id, other.player);
+            f.area.getGamePlayers().add(other.id);
+            var visibility = new PlayerVisibilityManager(f.plugin);
+            set(f.plugin, "visibilityManager", visibility);
+            String owner =
+                    field(ParkourWarriorTeamArea.class, "visibilityOwner").get(f.area).toString();
+            var defaultState = visibility.getState(other.id);
+            visibility.seeTeammates(other.id, owner, "race");
+            f.move(20);
+            f.move(21);
+            assertEquals(0, f.area.ends);
+            f.present.clear();
+            f.area.removeRuntimePlayers(Set.of(other.id));
+            assertAll(
+                    () -> assertEquals(defaultState, visibility.getState(other.id)),
+                    () -> assertEquals(1, f.area.ends));
+            visibility.seeSelf(other.id, "new run", "test");
+            f.area.removeRuntimePlayers(Set.of(other.id));
+            assertEquals(1, f.area.ends);
+            assertEquals("new run", visibility.getState(other.id).owner());
+        }
+    }
+
+    @Test
     void formalRunEndsOnceWhenItsWholeRosterFinishes() throws Exception {
         try (var f = new Fixture(directory)) {
             f.move(20);
@@ -266,7 +327,7 @@ class ParkourWarriorMovementTest {
             f.area.dispose();
             f.move(11);
             f.area.backToMainSpawnPoint(f.runner.player);
-            assertEquals(-1, f.progress.get(f.branch));
+            assertEquals(-1, f.progress.reached(f.branch));
             assertTrue(f.runner.teleports.isEmpty());
         }
     }
@@ -331,11 +392,12 @@ class ParkourWarriorMovementTest {
         final GameManager manager = allocate(GameManager.class);
         final Teams teams = allocate(Teams.class);
         final Runner runner = new Runner();
+        final Map<UUID, Player> present = new HashMap<>();
         final World world = world();
         final SpectatorManager spectators;
         final Area area;
         final List<PKWCheckpoint> checkpoints;
-        final Map<PKWCheckpoint, Integer> progress = new HashMap<>();
+        final ParkourRunner progress = new ParkourRunner(new Location(world, -100, 0, 0));
         final PKWCheckpoint main;
         final PKWCheckpoint branch;
 
@@ -365,7 +427,9 @@ class ParkourWarriorMovementTest {
                                         case "getPluginManager" -> plugins;
                                         case "isPrimaryThread" -> true;
                                         case "getPlayer" ->
-                                                runner.id.equals(a[0]) ? runner.player : null;
+                                                runner.id.equals(a[0])
+                                                        ? runner.player
+                                                        : present.get(a[0]);
                                         default -> throw new AssertionError(m.getName());
                                     });
             set(plugin, "server", server);
@@ -406,13 +470,10 @@ class ParkourWarriorMovementTest {
             area.getGamePlayers().add(runner.id);
             ink.ziip.championshipscore.support.TestObjects.set(
                     area, "gameStageEnum", GameStageEnum.PROGRESS);
-            ((Map<UUID, Map<PKWCheckpoint, Integer>>)
-                            field(ParkourWarriorTeamArea.class, "playerCheckpointProgress")
-                                    .get(area))
+            ((Map<UUID, ParkourRunner>) field(ParkourWarriorTeamArea.class, "runners").get(area))
                     .put(runner.id, progress);
-            checkpoints =
-                    (List<PKWCheckpoint>)
-                            field(ParkourWarriorTeamArea.class, "checkpoints").get(area);
+            checkpoints = new ArrayList<>();
+            set(area, "checkpoints", checkpoints);
             main = checkpoint("main", "main", PKWCheckPointTypeEnum.main, 0, 2);
             branch = checkpoint("branch", "branch", PKWCheckPointTypeEnum.sub, 10, 3);
             checkpoints.addAll(
@@ -427,7 +488,6 @@ class ParkourWarriorMovementTest {
             List<CCSelection> sections = new ArrayList<>();
             for (int i = 1; i <= count; i++) sections.add(selection(x + i));
             return new PKWCheckpoint(
-                    null,
                     name,
                     key,
                     type,

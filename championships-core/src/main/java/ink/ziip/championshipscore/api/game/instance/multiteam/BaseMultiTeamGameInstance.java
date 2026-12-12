@@ -153,9 +153,12 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
 
     /** Permanent exit is distinct from disconnect. Revoke the whole group before any callbacks. */
     public final void removeRuntimePlayers(@NotNull Set<UUID> players) {
+        var current = currentRun();
         List<UUID> leaving = gamePlayers.stream().filter(players::contains).toList();
+        if (leaving.isEmpty()) return;
         gamePlayers.removeAll(players);
         for (UUID id : leaving) {
+            if (!current.isCurrent()) return;
             Player player = Bukkit.getPlayer(id);
             try {
                 onRuntimePlayerRemoved(id, player);
@@ -166,7 +169,7 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
                                 "Could not clear game state for " + id,
                                 failure);
             }
-            if (player == null) continue;
+            if (player == null || !current.isCurrent() || Bukkit.getPlayer(id) != player) continue;
             try {
                 timerBar.remove(player);
                 recovery().returnToLobby(player);
@@ -178,7 +181,11 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
                                 failure);
             }
         }
+        if (current.isCurrent() && !gamePlayers.isEmpty()) checkCompletion();
     }
+
+    /** Re-evaluate early finishes after the entire group has left. */
+    protected void checkCompletion() {}
 
     /** Release game-owned data even when the participant expired offline. */
     protected void onRuntimePlayerRemoved(UUID id, @Nullable Player player) {}
