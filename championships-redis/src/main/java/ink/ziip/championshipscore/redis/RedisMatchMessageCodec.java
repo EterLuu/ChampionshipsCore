@@ -39,7 +39,14 @@ public final class RedisMatchMessageCodec {
                 switch (kind) {
                     case "manifest" -> decodeManifest(metadataMessageId, payload);
                     case "command" -> new MatchInboundMessage.Command(codec.decodeCommand(payload));
-                    case "event" -> new MatchInboundMessage.Event(codec.decodeEvent(payload));
+                    case "event" -> {
+                        var event = codec.decodeEvent(payload);
+                        if (event.seq() != number(fields, "seq")
+                                || !event.type().name().equals(required(fields, "eventType")))
+                            throw new IllegalArgumentException(
+                                    "Redis event metadata does not match payload");
+                        yield new MatchInboundMessage.Event(required(fields, "workerId"), event);
+                    }
                     default ->
                             throw new IllegalArgumentException(
                                     "Unknown match message kind " + kind);

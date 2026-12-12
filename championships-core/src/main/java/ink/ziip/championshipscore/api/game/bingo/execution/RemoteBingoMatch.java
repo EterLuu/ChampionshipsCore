@@ -288,6 +288,10 @@ final class RemoteBingoMatch {
         return inbox.receive(event, this::dispatch);
     }
 
+    boolean failedCommit() {
+        return inbox.failedCommit();
+    }
+
     private void dispatch(Delivery delivery) {
         var event = delivery.event();
         boolean terminal;

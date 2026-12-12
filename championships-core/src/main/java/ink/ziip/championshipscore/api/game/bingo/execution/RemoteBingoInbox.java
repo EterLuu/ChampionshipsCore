@@ -45,6 +45,8 @@ final class RemoteBingoInbox {
             if (event.seq() != committed + 1) return CompletableFuture.completedFuture(false);
             if (current != null)
                 return current.event.messageId().equals(event.messageId())
+                                && current.event.type() == event.type()
+                                && current.event.attributes().equals(event.attributes())
                         ? current.result()
                         : CompletableFuture.completedFuture(false);
             current = pending = new Delivery(event);
@@ -78,6 +80,20 @@ final class RemoteBingoInbox {
         attempt(delivery, write, active, 0);
     }
 
+    synchronized boolean failedCommit() {
+        return current != null && current.persisting && current.result.isCompletedExceptionally();
+    }
+
+    private static boolean retryable(Throwable failure) {
+        while (failure instanceof java.util.concurrent.CompletionException
+                && failure.getCause() != null) failure = failure.getCause();
+        // A connection can be replaced. Retrying an ownership or sequence conflict cannot
+        // make this operation valid and would block the shared event stream forever.
+        return failure instanceof java.sql.SQLException
+                && (!(failure instanceof java.sql.SQLNonTransientException)
+                        || failure instanceof java.sql.SQLNonTransientConnectionException);
+    }
+
     private void attempt(
             Delivery delivery,
             Supplier<CompletionStage<Void>> write,
@@ -93,7 +109,13 @@ final class RemoteBingoInbox {
                                     current = null;
                                 }
                                 delivery.result.complete(true);
-                            } else if (!active.getAsBoolean()) {
+                            } else if (!active.getAsBoolean() || !retryable(failure)) {
+                                // Retain the failed operation. This match must recover from the
+                                // durable ledger; it must not reapply gameplay on redelivery.
+                                LOG.log(
+                                        Level.SEVERE,
+                                        "Bingo inbox commit stopped " + delivery.event.messageId(),
+                                        failure);
                                 delivery.result.completeExceptionally(failure);
                             } else {
                                 if (failures == 0 || failures % 12 == 0)
