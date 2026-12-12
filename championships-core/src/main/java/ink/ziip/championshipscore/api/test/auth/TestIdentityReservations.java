@@ -73,7 +73,11 @@ public final class TestIdentityReservations {
     }
 
     public synchronized boolean contains(String username, UUID observedUuid) {
-        return containsName(username) || uuids.contains(observedUuid);
+        return containsName(username) || containsUuid(observedUuid);
+    }
+
+    public synchronized boolean containsUuid(UUID uuid) {
+        return uuids.contains(uuid);
     }
 
     public synchronized boolean containsName(String username) {

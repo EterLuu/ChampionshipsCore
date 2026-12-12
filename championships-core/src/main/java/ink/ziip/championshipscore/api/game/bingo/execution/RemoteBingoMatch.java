@@ -703,31 +703,8 @@ final class RemoteBingoMatch {
     }
 
     MatchCommand abortCommand(String reason) {
-        var attributes = new java.util.HashMap<String, String>();
-        attributes.put("reason", reason);
-        attributes.put("workerId", manifest.workerId());
-        if (manifest.runMode().test()) {
-            String bots =
-                    manifest.participants().stream()
-                            .filter(
-                                    player ->
-                                            plugin.getPlayerManager()
-                                                            .isEphemeralTestIdentity(player.uuid())
-                                                    && (plugin.getTestSessionManager() == null
-                                                            || !plugin.getTestSessionManager()
-                                                                    .hasUsableReconnectLease(
-                                                                            player.username(),
-                                                                            player.uuid())))
-                            .map(player -> player.uuid().toString())
-                            .collect(java.util.stream.Collectors.joining(","));
-            attributes.put("disconnectPlayers", bots);
-        }
-        return MatchMessages.command(
-                manifest.matchId(),
-                manifest.epoch(),
-                MatchCommandType.ABORT,
-                attributes,
-                Clock.systemUTC());
+        return RemoteBingoReservation.from(manifest)
+                .abortCommand(reason, plugin.getTestSessionManager());
     }
 
     MatchCommand forceEndCommand(String reason) {

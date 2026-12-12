@@ -152,13 +152,6 @@ public class PlayerManager extends BaseManager {
     }
 
     /**
-     * Trusted Core classification used when instructing Worker to close revoked Bot connections.
-     */
-    public boolean isEphemeralTestIdentity(@NotNull UUID uuid) {
-        return ephemeralTestIdentities.contains(uuid);
-    }
-
-    /**
      * Checks the durable and in-memory identity surfaces before a test lease is admitted. Database
      * failures are propagated so the caller can fail closed instead of reserving a production
      * identity while the database is unavailable.

@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.database.bingo;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoReservation;
 import ink.ziip.championshipscore.database.ConnectionSource;
 import ink.ziip.championshipscore.protocol.BinaryProtocolCodec;
 import ink.ziip.championshipscore.protocol.MatchEvent;
@@ -36,9 +37,6 @@ public final class RemoteBingoStore {
         this.connections = connections;
         this.instanceId = instanceId;
     }
-
-    public record Outstanding(
-            UUID matchId, long epoch, String workerId, MatchState state, long lastEventSeq) {}
 
     /** Replace failed connections, but never retry an ownership or sequence conflict. */
     public static boolean canRetryCommit(Throwable failure) {
@@ -103,29 +101,45 @@ public final class RemoteBingoStore {
     }
 
     /** Recovery must also see terminal games that the Worker has yet to release. */
-    public List<Outstanding> outstandingMatches() throws SQLException {
+    public List<RemoteBingoReservation> outstandingMatches() throws SQLException {
         String sql =
                 """
-                SELECT matchId, epoch, workerId, state, lastEventSeq FROM remote_bingo_matches
+                SELECT matchId, epoch, workerId, manifest FROM remote_bingo_matches
                 WHERE ownerInstance=CAST(? AS BINARY) AND workerReleased=FALSE
                 ORDER BY updatedAt, matchId, epoch
                 """;
-        List<Outstanding> result = new ArrayList<>();
+        List<RemoteBingoReservation> result = new ArrayList<>();
         try (var connection = connections.open();
                 var select = connection.prepareStatement(sql)) {
             select.setString(1, ownerInstance());
             try (var rows = select.executeQuery()) {
-                while (rows.next())
-                    result.add(
-                            new Outstanding(
-                                    UUID.fromString(rows.getString(1)),
-                                    rows.getLong(2),
-                                    rows.getString(3),
-                                    MatchState.valueOf(rows.getString(4)),
-                                    rows.getLong(5)));
+                while (rows.next()) {
+                    var key =
+                            new RemoteBingoReservation.Key(
+                                    UUID.fromString(rows.getString(1)), rows.getLong(2));
+                    result.add(reservation(key, rows.getString(3), rows.getBytes(4)));
+                }
             }
         }
         return List.copyOf(result);
+    }
+
+    private RemoteBingoReservation reservation(
+            RemoteBingoReservation.Key key, String workerId, byte[] bytes) {
+        // Never infer a disconnect mask from another match or an unreadable legacy roster.
+        // The SQL owner and key are sufficient to request a normal release.
+        try {
+            var decoded = RemoteBingoReservation.from(codec.decodeManifest(bytes));
+            if (decoded.key().equals(key) && decoded.workerId().equals(workerId)) return decoded;
+        } catch (IllegalArgumentException invalid) {
+            // The owning row can outlive the protocol version of its manifest.
+        }
+        java.util.logging.Logger.getLogger(RemoteBingoStore.class.getName())
+                .warning(
+                        "Unusable Bingo manifest for "
+                                + key
+                                + ", recovering without disconnect instructions");
+        return new RemoteBingoReservation(key, workerId, List.of());
     }
 
     public void updateState(UUID matchId, long epoch, MatchState state) throws SQLException {

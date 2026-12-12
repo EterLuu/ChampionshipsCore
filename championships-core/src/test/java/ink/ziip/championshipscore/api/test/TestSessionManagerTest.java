@@ -107,8 +107,12 @@ class TestSessionManagerTest {
                 ink.ziip.championshipscore.api.test.auth.TestAuthGateway.PreLoginStatus
                         .NOT_TEST_IDENTITY,
                 restarted.observePreLogin("ordinary", UUID.randomUUID(), now).status());
+        assertTrue(restarted.requiresTestDisconnect("testbot0", id));
+        assertTrue(restarted.requiresTestDisconnect("renamed", id));
+        assertFalse(restarted.requiresTestDisconnect("testbot0", UUID.randomUUID()));
         restarted.createSession(TestSessionMode.SINGLE_GAME, roster());
         restarted.registerLease("testbot0", id, now.plusSeconds(600), now);
+        assertFalse(restarted.requiresTestDisconnect("testbot0", id));
         assertFalse(restarted.observePreLogin("testbot0", UUID.randomUUID(), now).accepted());
         assertTrue(restarted.observePreLogin("testbot0", id, now).accepted());
         assertFalse(restarted.isAuthenticatedTestIdentity("testbot0", id));

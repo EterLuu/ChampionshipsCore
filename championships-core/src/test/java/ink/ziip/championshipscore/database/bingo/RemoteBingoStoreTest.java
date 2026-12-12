@@ -4,8 +4,8 @@ import static ink.ziip.championshipscore.support.TestObjects.proxy;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoReservation;
 import ink.ziip.championshipscore.database.DatabaseMigrationController;
-import ink.ziip.championshipscore.database.bingo.RemoteBingoStore.Outstanding;
 import ink.ziip.championshipscore.protocol.*;
 
 import org.junit.jupiter.api.AfterEach;
@@ -104,13 +104,15 @@ class RemoteBingoStoreTest {
         migration.body().apply(admin);
         assertRow(1, MatchState.FINISHED, 7, true);
         assertRow(3, MatchState.ABORTED, 0, true);
-        var running = new Outstanding(id, 2, "worker", MatchState.RUNNING, 3);
+        assertRow(2, MatchState.RUNNING, 3, false);
+        var running = RemoteBingoReservation.from(manifest(2, "worker"));
         assertEquals(List.of(running), store.outstandingMatches());
         store.create(manifest(4, "worker"));
         store.updateState(id, 4, MatchState.FINISHED);
         migration.body().apply(admin);
+        assertRow(4, MatchState.FINISHED, 0, false);
         assertEquals(
-                List.of(running, new Outstanding(id, 4, "worker", MatchState.FINISHED, 0)),
+                List.of(running, RemoteBingoReservation.from(manifest(4, "worker"))),
                 store.outstandingMatches());
     }
 
@@ -135,8 +137,9 @@ class RemoteBingoStoreTest {
         assertThrows(
                 SQLNonTransientException.class, () -> store.updateState(id, 2, MatchState.ABORTED));
         assertFalse(foreign.reconcileRelease(event(2, MatchEventType.RELEASED)));
+        assertRow(1, MatchState.READY, 1, false);
         assertEquals(
-                List.of(new Outstanding(id, 1, "worker", MatchState.READY, 1)),
+                List.of(RemoteBingoReservation.from(manifest(1, "worker"))),
                 store.outstandingMatches());
     }
 
@@ -197,8 +200,9 @@ class RemoteBingoStoreTest {
         assertThrows(
                 SQLNonTransientException.class,
                 () -> store.recordProcessed(released, MatchState.RUNNING));
+        assertRow(1, MatchState.FINISHED, 2, false);
         assertEquals(
-                List.of(new Outstanding(id, 1, "worker", MatchState.FINISHED, 2)),
+                List.of(RemoteBingoReservation.from(manifest(1, "worker"))),
                 store.outstandingMatches());
         assertTrue(store.recordProcessed(released, MatchState.ABORTED));
         assertFalse(store.recordProcessed(released, MatchState.ABORTED));
@@ -349,14 +353,46 @@ class RemoteBingoStoreTest {
                 Clock.systemUTC());
     }
 
+    @Test
+    void recoveryReadsOnlyTestRostersBoundToTheExactSqlReservation() throws Exception {
+        var player =
+                new PlayerSnapshot(UUID.randomUUID(), "testbot", ParticipantRole.SPECTATOR, null);
+        var players = List.of(player);
+        for (var mode : MatchRunMode.values()) {
+            var epoch = mode.ordinal() + 1L;
+            var snapshot = manifest(epoch, "worker", mode, players);
+            store.create(snapshot);
+            var record =
+                    store.outstandingMatches().stream()
+                            .filter(r -> r.key().epoch() == epoch)
+                            .findFirst()
+                            .orElseThrow();
+            assertEquals(mode.test() ? players : List.of(), record.testParticipants());
+            assertEquals(RemoteBingoReservation.from(snapshot), record);
+            assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> record.testParticipants().add(player));
+        }
+        // Copying a different row's manifest cannot authorize a disconnect.
+        sql.execute("UPDATE remote_bingo_matches SET epoch=epoch+10 WHERE workerId='worker'");
+        assertEquals(MatchRunMode.values().length, store.outstandingMatches().size());
+        assertTrue(
+                store.outstandingMatches().stream().allMatch(r -> r.testParticipants().isEmpty()));
+    }
+
     private MatchManifest manifest(long epoch, String worker) {
+        return manifest(epoch, worker, MatchRunMode.EVENT, List.of());
+    }
+
+    private MatchManifest manifest(
+            long epoch, String worker, MatchRunMode mode, List<PlayerSnapshot> participants) {
         return new MatchManifest(
                 ProtocolVersion.CURRENT,
                 id,
                 epoch,
                 1,
                 worker,
-                MatchRunMode.EVENT,
+                mode,
                 60,
                 1,
                 "test",
@@ -375,6 +411,6 @@ class RemoteBingoStoreTest {
                                 new BingoTaskSpec(
                                         0, "stone", "item", Map.of("material", "STONE")))),
                 List.of(),
-                List.of());
+                participants);
     }
 }
