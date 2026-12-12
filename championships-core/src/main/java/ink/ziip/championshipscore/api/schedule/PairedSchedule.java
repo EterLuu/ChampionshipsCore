@@ -3,12 +3,14 @@ package ink.ziip.championshipscore.api.schedule;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
-import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagRotation;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import java.util.*;
 import java.util.concurrent.*;
@@ -34,8 +36,13 @@ final class PairedSchedule extends RoundSchedule {
                 FormalPairingScheduler.roundRobin(
                         draw, FormalPairingScheduler.seededRounds(draw.size()));
         if (seeded.isEmpty()) return reject("Invalid paired roster: " + gameTypeEnum.name());
-        if (gameTypeEnum == GameTypeEnum.ParkourTag)
-            plugin.getGameManager().manager(GameModule.PARKOUR_TAG).resetEventState();
+        if (gameTypeEnum == GameTypeEnum.ParkourTag) {
+            for (var team : draw)
+                if (!ParkourTagRotation.covers(
+                        team, plan.maps().size(), CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES))
+                    return reject(
+                            MessageConfig.codeText("parkour-tag-area.no-chaser", team.getName()));
+        }
         teams = List.copyOf(draw);
         rounds.addAll(seeded);
         rounds.forEach(pairs -> FormalPairingScheduler.rememberOpponents(pairs, opponents));
@@ -105,10 +112,6 @@ final class PairedSchedule extends RoundSchedule {
 
     @Override
     public void endSchedule() {
-        if (gameTypeEnum == GameTypeEnum.LaserBox)
-            plugin.getGameManager()
-                    .manager(GameModule.LASER_BOX)
-                    .releaseChoices(scheduleManager.sessionId(gameTypeEnum));
         super.endSchedule();
         rounds.clear();
         standings.clear();

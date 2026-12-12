@@ -10,17 +10,16 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.laser.model.LaserGun;
+import ink.ziip.championshipscore.api.game.laser.runtime.LaserChoices;
 import ink.ziip.championshipscore.api.game.laserbox.LaserBoxManager;
 import ink.ziip.championshipscore.api.game.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
-import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.schedule.FormalPairingScheduler;
-import ink.ziip.championshipscore.api.schedule.ScheduleManager;
+import ink.ziip.championshipscore.api.schedule.FormalRoundFixture;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
@@ -44,26 +43,16 @@ import java.util.logging.Logger;
 
 @ExtendWith(ConfigurationStateExtension.class)
 class LaserBoxEventStartTest {
+    private static LaserChoices choices(LaserBoxArea area) throws Exception {
+        return (LaserChoices) field(LaserBoxLoadout.class, "choices").get(area.loadout());
+    }
+
     @Test
     void fourTeamsKeepTheirLatestChoicesAcrossCopiesOnlyForThisEvent() throws Exception {
         withFixture(
                 fixture -> {
                     var plugin = fixture.plugin;
-                    var manager = fixture.manager.manager(GameModule.LASER_BOX);
-                    var owner = UUID.randomUUID();
-                    var scoring = UUID.randomUUID();
-                    var active =
-                            new java.util.concurrent.atomic.AtomicReference<GameExecutionContext>();
-                    set(
-                            plugin,
-                            "scheduleManager",
-                            new ScheduleManager(plugin) {
-                                @Override
-                                public GameExecutionContext formalRound(GameTypeEnum game) {
-                                    assertEquals(GameTypeEnum.LaserBox, game);
-                                    return active.get();
-                                }
-                            });
+                    var series = new FormalRoundFixture(plugin, GameTypeEnum.LaserBox);
                     List<ChampionshipTeam> teams =
                             List.of(
                                     new TestTeam(1),
@@ -75,8 +64,7 @@ class LaserBoxEventStartTest {
                     var choices = new HashMap<UUID, LaserGun>();
                     var visits = new ArrayList<Integer>();
                     for (int index = 0; index < rounds.size(); index++) {
-                        var context = GameExecutionContext.formalRun(owner, scoring, index + 1);
-                        active.set(context);
+                        var context = series.round(index + 1);
                         for (int copy = 0; copy < 2; copy++) {
                             var area = fixture.copies.get(copy);
                             var pair = rounds.get(index).get(copy);
@@ -87,10 +75,7 @@ class LaserBoxEventStartTest {
                                     index == 0,
                                     field(LaserBoxArea.class, "firstRoundGunSelectionWindow")
                                             .getBoolean(area));
-                            var shared =
-                                    (LaserBoxChoices)
-                                            field(LaserBoxLoadout.class, "choices")
-                                                    .get(area.loadout());
+                            var shared = choices(area);
                             for (var team : List.of(pair.getTeamOne(), pair.getTeamTwo())) {
                                 if (team == teams.get(2)) visits.add(copy);
                                 UUID id = team.getMembers().iterator().next();
@@ -107,23 +92,26 @@ class LaserBoxEventStartTest {
                     }
                     assertEquals(List.of(1, 0, 1), visits);
                     UUID id = teams.get(2).getMembers().iterator().next();
+                    var slot = fixture.copies.getFirst();
                     for (var mode :
                             List.of(GameRunMode.GAME, GameRunMode.TEST_EVENT, GameRunMode.DAILY)) {
-                        var context = GameExecutionContext.forRunMode(mode);
-                        assertEquals(LaserGun.RIFLE, manager.choicesFor(context).selected(id));
-                        manager.choicesFor(context).select(id, LaserGun.MACHINE);
-                        assertEquals(LaserGun.RIFLE, manager.choicesFor(context).selected(id));
+                        slot.prepareRunMode(mode);
+                        slot.prepareArena();
+                        var local = choices(slot);
+                        assertEquals(LaserGun.RIFLE, local.selected(id));
+                        local.select(id, LaserGun.MACHINE);
+                        slot.loadout().endRound();
                     }
-                    var previous = active.get();
-                    manager.releaseChoices(owner);
-                    assertNull(field(LaserBoxManager.class, "event").get(manager));
-                    active.set(GameExecutionContext.formalRun(UUID.randomUUID(), scoring, 1));
-                    var current = manager.choicesFor(active.get());
-                    assertEquals(LaserGun.RIFLE, current.selected(id));
-                    current.select(id, LaserGun.SHOTGUN);
-                    manager.releaseChoices(owner);
-                    assertThrows(IllegalStateException.class, () -> manager.choicesFor(previous));
-                    assertEquals(LaserGun.SHOTGUN, manager.choicesFor(active.get()).selected(id));
+                    var previous = series.round(3);
+                    var reopened = series.reopen();
+                    slot.prepareRunMode(GameRunMode.EVENT);
+                    slot.applyExecutionContext(previous);
+                    assertThrows(IllegalStateException.class, slot::prepareArena);
+                    slot.applyExecutionContext(reopened);
+                    slot.prepareArena();
+                    assertEquals(LaserGun.RIFLE, choices(slot).selected(id));
+                    assertEquals(previous.scoringRunId(), reopened.scoringRunId());
+                    assertNotEquals(previous.ownerSessionId(), reopened.ownerSessionId());
                 });
     }
 

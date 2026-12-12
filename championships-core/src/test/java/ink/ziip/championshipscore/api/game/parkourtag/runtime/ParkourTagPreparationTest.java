@@ -9,7 +9,6 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.game.parkourtag.ParkourTagManager;
 import ink.ziip.championshipscore.api.game.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.api.game.parkourtag.geometry.ParkourTagGeometry;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -53,7 +52,7 @@ class ParkourTagPreparationTest {
         for (int used : new int[] {0, 3, 4}) {
             Fixture fixture = fixture();
             UUID uuid = new UUID(1, 1);
-            for (int i = 0; i < used; i++) fixture.manager.addChaserTimes(uuid);
+            for (int i = 0; i < used; i++) fixture.match.getRotation().record(uuid);
             List<String> messages = new ArrayList<>();
             Player player =
                     (Player)
@@ -78,7 +77,7 @@ class ParkourTagPreparationTest {
             assertFalse(messages.getFirst().contains("%times%"));
             fixture.tick.get().run();
             assertEquals(1, messages.size());
-            assertEquals(used, fixture.manager.getChaserTimes(uuid));
+            assertEquals(4 - used, fixture.match.getRotation().remaining(uuid));
             assertNull(fixture.match.getRightAreaChaser());
         }
     }
@@ -160,20 +159,12 @@ class ParkourTagPreparationTest {
             TestTeam right,
             TestTeam left,
             ParkourTagMatch match,
-            ParkourTagManager manager,
             AtomicReference<Runnable> tick,
             AtomicBoolean cancelled) {}
 
     private static Fixture fixture() throws Exception {
         var plugin = allocate(ChampionshipsCore.class);
-        var manager = new ParkourTagManager(null);
         var gameManager = allocate(GameManager.class);
-        set(
-                gameManager,
-                "areaManagers",
-                java.util.Map.of(
-                        ink.ziip.championshipscore.api.game.model.GameTypeEnum.ParkourTag,
-                        manager));
         set(plugin, "gameManager", gameManager);
         var area = allocate(TestArea.class);
         set(area, "plugin", plugin);
@@ -222,9 +213,11 @@ class ParkourTagPreparationTest {
         set(area, "gameConfig", config);
         var right = new TestTeam(1);
         var left = new TestTeam(2);
-        var match = new ParkourTagMatch(0, right, left, ParkourTagGeometry.from(config));
+        var match =
+                new ParkourTagMatch(
+                        0, right, left, ParkourTagGeometry.from(config), new ParkourTagRotation(4));
         set(area, "match", match);
-        return new Fixture(area, right, left, match, manager, tick, cancelled);
+        return new Fixture(area, right, left, match, tick, cancelled);
     }
 
     private static final class TestArea extends ParkourTagArea {

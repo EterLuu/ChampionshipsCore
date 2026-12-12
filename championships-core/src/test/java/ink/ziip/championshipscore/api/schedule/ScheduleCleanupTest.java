@@ -5,9 +5,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.game.laserbox.LaserBoxManager;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
-import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 
 import org.bukkit.Server;
@@ -71,6 +69,7 @@ class ScheduleCleanupTest {
     private static final class Fixture {
         final GameTypeEnum game;
         final Object manager;
+        final ScheduleManager schedule;
         final Game games;
         final AtomicInteger cancellations = new AtomicInteger();
 
@@ -95,22 +94,19 @@ class ScheduleCleanupTest {
             games.getSpectatorManager().routes().hold(area);
             games.participants = new ArrayList<>();
             set(plugin, "gameManager", games);
-            var schedule = new ScheduleManager(plugin);
+            schedule = new ScheduleManager(plugin);
             set(plugin, "scheduleManager", schedule);
             var schedules = FormalScheduleRegistry.create(plugin);
             set(schedule, "schedules", schedules);
             manager = schedules.get(game);
-            if (game == GameTypeEnum.LaserBox) {
-                var maps = new LaserBoxManager(plugin);
-                set(games, "areaManagers", Map.of(game, maps));
-                set(manager, "subRound", 1);
-                var registration =
-                        new ScheduleManager.Registration(
-                                CompletableFuture.completedFuture(UUID.randomUUID()));
-                set(schedule, "registrations", new HashMap<>(Map.of(game, registration)));
-                maps.choicesFor(schedule.formalRound(game));
-                assertNotNull(field(LaserBoxManager.class, "event").get(maps));
-            }
+            set(manager, "subRound", 1);
+            var registration =
+                    new ScheduleManager.Registration(
+                            CompletableFuture.completedFuture(UUID.randomUUID()));
+            set(schedule, "registrations", new HashMap<>(Map.of(game, registration)));
+            var owner = schedule.formalRound(game);
+            assertNotNull(
+                    schedule.roundHistory(game, owner, StringBuilder.class, StringBuilder::new));
             BukkitTask task =
                     proxy(
                             BukkitTask.class,
@@ -126,10 +122,7 @@ class ScheduleCleanupTest {
             assertEquals(List.of(game), games.participants);
             assertEquals(List.of(game), games.spectators);
             assertEquals(1, cancellations.get());
-            if (game == GameTypeEnum.LaserBox)
-                assertNull(
-                        field(LaserBoxManager.class, "event")
-                                .get(games.manager(GameModule.LASER_BOX)));
+            assertNull(schedule.formalRound(game));
             assertFalse((boolean) manager.getClass().getMethod("isEnabled").invoke(manager));
         }
     }

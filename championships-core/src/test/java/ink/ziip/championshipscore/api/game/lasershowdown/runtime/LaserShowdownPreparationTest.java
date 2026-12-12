@@ -10,11 +10,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.GameInstanceHandler;
 import ink.ziip.championshipscore.api.game.laser.model.LaserGun;
+import ink.ziip.championshipscore.api.game.laser.runtime.LaserChoices;
 import ink.ziip.championshipscore.api.game.lasershowdown.config.LaserShowdownConfig;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
+import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
+import ink.ziip.championshipscore.api.schedule.FormalRoundFixture;
 
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -39,13 +43,19 @@ class LaserShowdownPreparationTest {
         var area = allocate(TestArea.class);
         set(area, "gameStageEnum", GameStageEnum.PREPARATION);
         set(area, "arenaSelection", ArenaSelection.all());
-        set(area, "areaLocations", new ArrayList<>(List.of(new ArrayList<>())));
+        set(
+                area,
+                "areaLocations",
+                new ArrayList<>(List.of(new ArrayList<>(List.of(new Location(null, 0, 0, 0))))));
         set(area, "gameTeams", List.of());
         set(area, "gamePlayers", List.of());
         set(area, "playerRespawnLocations", new HashMap<>());
         set(area, "playerSpawnLocation", new HashMap<>());
-        Map<UUID, LaserGun> guns = new HashMap<>();
-        set(area, "selectedGuns", guns);
+        var id = UUID.randomUUID();
+        var plugin = allocate(ChampionshipsCore.class);
+        set(area, "plugin", plugin);
+        set(area, "gameTypeEnum", GameTypeEnum.LaserShowdown);
+        var series = new FormalRoundFixture(plugin, GameTypeEnum.LaserShowdown);
 
         area.startGamePreparation();
         assertEquals(15, area.countdownSeconds);
@@ -54,13 +64,37 @@ class LaserShowdownPreparationTest {
         assertEquals(1, area.equipmentResets);
         assertEquals(1, area.modeChanges);
 
-        guns.put(UUID.randomUUID(), LaserGun.SMG);
-        area.fixtureStage(GameStageEnum.PREPARATION);
-        area.startGamePreparation();
-        assertEquals(5, area.countdownSeconds);
-        assertFalse(field(area.getClass(), "firstRoundGunSelectionWindow").getBoolean(area));
-        assertEquals(2, area.equipmentResets);
-        assertEquals(LaserGun.SMG, guns.values().iterator().next());
+        choices(area).select(id, LaserGun.SMG);
+        for (var mode :
+                List.of(
+                        GameRunMode.GAME,
+                        GameRunMode.TEST,
+                        GameRunMode.TEST_EVENT,
+                        GameRunMode.DAILY)) {
+            area.fixtureStage(GameStageEnum.WAITING);
+            area.prepareRunMode(mode);
+            area.fixtureStage(GameStageEnum.PREPARATION);
+            area.startGamePreparation();
+            assertEquals(15, area.countdownSeconds);
+            assertEquals(LaserGun.RIFLE, choices(area).selected(id));
+            choices(area).select(id, LaserGun.SMG);
+        }
+
+        for (int round : List.of(1, 2, 3, 1)) {
+            area.fixtureStage(GameStageEnum.WAITING);
+            area.prepareRunMode(GameRunMode.EVENT);
+            area.applyExecutionContext(round == 1 ? series.reopen() : series.round(round));
+            area.fixtureStage(GameStageEnum.PREPARATION);
+            area.startGamePreparation();
+            assertEquals(round == 1 ? 15 : 5, area.countdownSeconds);
+            assertEquals(round == 1 ? LaserGun.RIFLE : LaserGun.SMG, choices(area).selected(id));
+            choices(area).select(id, LaserGun.SMG);
+        }
+        assertEquals(9, area.equipmentResets);
+    }
+
+    private static LaserChoices choices(TestArea area) throws Exception {
+        return (LaserChoices) field(area.getClass(), "choices").get(area);
     }
 
     @Test

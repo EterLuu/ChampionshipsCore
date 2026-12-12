@@ -4,23 +4,15 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.api.game.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagArea;
-import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.configuration.config.CCConfig;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
-    private final Map<UUID, Integer> chaserTimes = new ConcurrentHashMap<>();
-    private final Map<ChampionshipTeam, Long> enderEyeUsedTimes = new ConcurrentHashMap<>();
-
     public ParkourTagManager(ChampionshipsCore championshipsCore) {
         super(championshipsCore);
     }
@@ -81,42 +73,5 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
         config.initializeConfiguration(plugin.getFolder());
         createInstances(name, config);
         return true;
-    }
-
-    public void addChaserTimes(UUID uuid) {
-        chaserTimes.put(uuid, chaserTimes.getOrDefault(uuid, 0) + 1);
-    }
-
-    /** Starts a new event with independent chaser quotas and Ender Eye cooldowns. */
-    public void resetEventState() {
-        chaserTimes.clear();
-        enderEyeUsedTimes.clear();
-    }
-
-    public UUID getTeamChaser(ChampionshipTeam team) {
-        for (UUID uuid : team.getMembers()) {
-            if (chaserTimes.getOrDefault(uuid, 0) < CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES) {
-                return uuid;
-            }
-        }
-
-        return UUID.fromString("00000000-0000-0000-0000-000000000000");
-    }
-
-    public void setEnderEyeUsedTimes(ChampionshipTeam championshipTeam) {
-        enderEyeUsedTimes.put(championshipTeam, System.currentTimeMillis());
-    }
-
-    public boolean canUseEnderEye(ChampionshipTeam championshipTeam) {
-        return (System.currentTimeMillis() - enderEyeUsedTimes.getOrDefault(championshipTeam, 0L))
-                > 10000L;
-    }
-
-    public boolean canBeChaser(UUID uuid) {
-        return chaserTimes.getOrDefault(uuid, 0) < CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES;
-    }
-
-    public int getChaserTimes(UUID uuid) {
-        return chaserTimes.getOrDefault(uuid, 0);
     }
 }

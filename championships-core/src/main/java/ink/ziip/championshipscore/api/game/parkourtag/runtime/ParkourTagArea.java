@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.api.game.parkourtag.runtime;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.RoundTasks;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
-import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.parkourtag.ParkourTagManager;
@@ -115,7 +114,11 @@ public class ParkourTagArea extends BasePairedGameInstance {
                     MessageConfig.codeText("parkour-tag-area.try-start-game-3"));
             return false;
         }
-        match = new ParkourTagMatch(copyIndex, right, left, geometry);
+        var rotation =
+                roundHistory(
+                        ParkourTagRotation.class,
+                        () -> new ParkourTagRotation(CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES));
+        match = new ParkourTagMatch(copyIndex, right, left, geometry, rotation);
         matchWinner = null;
         return super.tryStartGame(right, left);
     }
@@ -218,7 +221,12 @@ public class ParkourTagArea extends BasePairedGameInstance {
 
     protected void startGameProgress() {
         if (match != null) {
-            assignChasers(match);
+            try {
+                assignChasers(match);
+            } catch (IllegalStateException failure) {
+                failCurrentRun(failure);
+                return;
+            }
             spawnMatch(match);
         }
 
@@ -270,35 +278,21 @@ public class ParkourTagArea extends BasePairedGameInstance {
                 : CoreMessages.formatPlayerNameOnly(playerManager.getPlayerName(uuid));
     }
 
-    /**
-     * Assigns each team's chaser for a match (honouring a prep-time choice), rotating via the
-     * manager.
-     */
     private void assignChasers(ParkourTagMatch match) {
-        ParkourTagManager manager = plugin.getGameManager().manager(GameModule.PARKOUR_TAG);
-
-        if (match.getRightAreaChaser() == null) {
-            match.setRightAreaChaser(manager.getTeamChaser(match.getRight()));
-            match.getRight()
-                    .sendMessageToAll(
-                            chaserAnnouncement(
-                                    match.getRightAreaChaser(),
-                                    CoreMessages.formatPlayerName(match.getRightAreaChaser())));
-        }
-        if (match.getLeftAreaChaser() == null) {
-            match.setLeftAreaChaser(manager.getTeamChaser(match.getLeft()));
-            match.getLeft()
-                    .sendMessageToAll(
-                            chaserAnnouncement(
-                                    match.getLeftAreaChaser(),
-                                    CoreMessages.formatPlayerName(match.getLeftAreaChaser())));
-        }
-
-        manager.addChaserTimes(match.getRightAreaChaser());
-        manager.addChaserTimes(match.getLeftAreaChaser());
+        boolean automaticRight = match.getRightAreaChaser() == null;
+        boolean automaticLeft = match.getLeftAreaChaser() == null;
+        match.assignChasers();
+        if (automaticRight) announceChaser(match.getRight(), match.getRightAreaChaser());
+        if (automaticLeft) announceChaser(match.getLeft(), match.getLeftAreaChaser());
 
         setSurviveTimeToZero(match, match.getRight(), match.getRightAreaChaser());
         setSurviveTimeToZero(match, match.getLeft(), match.getLeftAreaChaser());
+    }
+
+    private void announceChaser(ChampionshipTeam team, UUID id) {
+        team.sendMessageToAll(
+                chaserAnnouncement(
+                        CoreMessages.formatPlayerName(id), match.getRotation().remaining(id)));
     }
 
     /** Teleports a match's chasers and escapees into their cages. */
@@ -682,12 +676,14 @@ public class ParkourTagArea extends BasePairedGameInstance {
      * choice.
      */
     public void chooseChaser(@NotNull Player player) {
-        if (getGameStageEnum() != GameStageEnum.PREPARATION || isIntroductionPhase()) return;
+        if (getGameStageEnum() != GameStageEnum.PREPARATION
+                || isIntroductionPhase()
+                || !isGameplayParticipant(player)) return;
         UUID uuid = player.getUniqueId();
         ParkourTagMatch match = matchOf(player);
         if (match == null) return;
-        ParkourTagManager manager = plugin.getGameManager().manager(GameModule.PARKOUR_TAG);
-        if (!manager.canBeChaser(uuid)) {
+        int remaining = match.getRotation().remaining(uuid);
+        if (remaining == 0) {
             player.sendMessage(
                     LegacyText.translateColorCodes(
                             ParkourTagMessages.PARKOUR_TAG_BECOME_CHASER_FAILED));
@@ -695,7 +691,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
         }
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(uuid);
         if (team == null) return;
-        String message = chaserAnnouncement(uuid, CoreMessages.formatPlayerName(player));
+        String message = chaserAnnouncement(CoreMessages.formatPlayerName(player), remaining - 1);
         if (team.equals(match.getRight())) {
             match.setRightAreaChaser(uuid);
             match.getRight().sendMessageToAll(message);
@@ -706,11 +702,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
     }
 
     private void remindChaserSelection(Player player) {
-        int remaining =
-                CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES
-                        - plugin.getGameManager()
-                                .manager(GameModule.PARKOUR_TAG)
-                                .getChaserTimes(player.getUniqueId());
+        int remaining = match.getRotation().remaining(player.getUniqueId());
         String message =
                 remaining <= 0
                         ? ParkourTagMessages.PARKOUR_TAG_BECOME_CHASER_FAILED
@@ -721,15 +713,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
         player.sendMessage(LegacyText.translateColorCodes(message));
     }
 
-    private String chaserAnnouncement(UUID uuid, String playerName) {
-        int remaining =
-                Math.max(
-                        0,
-                        CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES
-                                - plugin.getGameManager()
-                                        .manager(GameModule.PARKOUR_TAG)
-                                        .getChaserTimes(uuid)
-                                - 1);
+    private String chaserAnnouncement(String playerName, int remaining) {
         String message =
                 remaining == 0
                         ? ParkourTagMessages.PARKOUR_TAG_BECOME_CHASER_LAST
@@ -747,7 +731,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
         if (match == null) return;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team == null) return;
-        if (!plugin.getGameManager().manager(GameModule.PARKOUR_TAG).canUseEnderEye(team)) {
+        if (!match.getRotation().reveal(team, System.nanoTime())) {
             player.sendMessage(ParkourTagMessages.PARKOUR_TAG_KITS_USE_ENDER_EYE_FAILED);
             return;
         }
@@ -767,7 +751,6 @@ public class ParkourTagArea extends BasePairedGameInstance {
             }
         }
         if (chaser != null) revealChaser(chaser);
-        plugin.getGameManager().manager(GameModule.PARKOUR_TAG).setEnderEyeUsedTimes(team);
     }
 
     /** Resolves player-vs-player damage. Returns true if the event should be cancelled. */

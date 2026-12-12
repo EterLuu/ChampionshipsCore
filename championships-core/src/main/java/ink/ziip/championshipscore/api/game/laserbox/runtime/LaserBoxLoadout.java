@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.api.game.laser.presentation.LaserEquipmentItem
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserGunItems;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserGunMenu;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserZoom;
+import ink.ziip.championshipscore.api.game.laser.runtime.LaserChoices;
 import ink.ziip.championshipscore.api.game.laser.runtime.LaserWeaponSelection;
 
 import org.bukkit.*;
@@ -31,7 +32,7 @@ final class LaserBoxLoadout {
     private static final int GUN_SELECTOR_SLOT = 8;
     private static final int AMMO_SLOT = 4;
     private static final String GUN_SELECTOR_TYPE = "gun-selector";
-    private LaserBoxChoices choices;
+    private LaserChoices choices;
 
     /** Players currently receiving LaserBox's movement speed effect. */
     private final Set<UUID> movementSpeed = new HashSet<>();
@@ -47,7 +48,7 @@ final class LaserBoxLoadout {
         this.itemKey = itemKey;
     }
 
-    void beginRound(LaserBoxChoices selections) {
+    void beginRound(LaserChoices selections) {
         choices = selections;
     }
 

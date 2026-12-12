@@ -1,20 +1,25 @@
-package ink.ziip.championshipscore.api.game.laserbox.runtime;
+package ink.ziip.championshipscore.api.game.laser.runtime;
 
 import ink.ziip.championshipscore.api.game.laser.model.LaserGun;
+import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
 /** Shared by all pairings of one formal event. Slot-local lives and menus never enter this map. */
-public final class LaserBoxChoices {
+public final class LaserChoices {
     private final Map<UUID, LaserGun> choices = new HashMap<>();
 
-    LaserGun selected(UUID player) {
+    public static boolean showInitialMenu(GameExecutionContext context) {
+        return !context.formalEvent() || context.roundNumber() == 1;
+    }
+
+    public LaserGun selected(UUID player) {
         return choices.getOrDefault(player, LaserGun.RIFLE);
     }
 
-    void select(UUID player, LaserGun choice) {
+    public void select(UUID player, LaserGun choice) {
         choices.put(player, choice);
     }
 }
