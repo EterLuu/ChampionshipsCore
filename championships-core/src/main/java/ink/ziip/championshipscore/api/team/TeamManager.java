@@ -202,7 +202,7 @@ public class TeamManager extends BaseManager {
             @NotNull List<TeamImportEntry> teams, boolean resetScores) {
         synchronized (cachedTeams) {
             if (cachedTeams.values().stream()
-                    .anyMatch(team -> plugin.getGameManager().getTeamCurrenArea(team) != null))
+                    .anyMatch(team -> plugin.getGameManager().getTeamCurrentArea(team) != null))
                 return CompletableFuture.completedFuture(false);
         }
         LifecycleTasks.Token token;
@@ -357,7 +357,7 @@ public class TeamManager extends BaseManager {
                                 if (metadataMatches) continue;
                                 // Running games retain their exact team object until the next
                                 // reconciliation.
-                                if (plugin.getGameManager().getTeamCurrenArea(cached) != null)
+                                if (plugin.getGameManager().getTeamCurrentArea(cached) != null)
                                     continue;
                                 cachedTeams.remove(cached.getName(), cached);
                                 changedMembers.addAll(cached.getMembers());
@@ -531,7 +531,7 @@ public class TeamManager extends BaseManager {
         if (championshipTeam == null)
             return CompletableFuture.completedFuture(TeamDeletionResult.NOT_FOUND);
 
-        if (plugin.getGameManager().getTeamCurrenArea(championshipTeam) != null)
+        if (plugin.getGameManager().getTeamCurrentArea(championshipTeam) != null)
             return CompletableFuture.completedFuture(TeamDeletionResult.ACTIVE);
         if (pendingMemberTeamIds.contains(championshipTeam.getId()))
             return CompletableFuture.completedFuture(TeamDeletionResult.ACTIVE);
@@ -1032,9 +1032,9 @@ public class TeamManager extends BaseManager {
             return CompletableFuture.completedFuture(MemberMoveResult.SAME_TEAM);
         if (targetTeam.getMembers().size() >= CCConfig.TEAM_MAX_MEMBERS)
             return CompletableFuture.completedFuture(MemberMoveResult.TARGET_FULL);
-        if (plugin.getGameManager().getTeamCurrenArea(targetTeam) != null
+        if (plugin.getGameManager().getTeamCurrentArea(targetTeam) != null
                 || currentTeam != null
-                        && plugin.getGameManager().getTeamCurrenArea(currentTeam) != null)
+                        && plugin.getGameManager().getTeamCurrentArea(currentTeam) != null)
             return CompletableFuture.completedFuture(MemberMoveResult.TEAM_ACTIVE);
 
         Set<Integer> teamIds =

@@ -117,12 +117,11 @@ class DailyTeamAllocationTest {
         DailyQueue queue = new DailyQueue(GameTypeEnum.LaserShowdown);
         assertTrue(queue.add(UUID.randomUUID(), party, LASER_RULES));
         assertTrue(DailyManager.hasEnoughQueueGroups(queue.game(), queue.groupCount()));
-        List<DailyQueue.Group> selected = queue.take(16);
+        List<DailyQueue.Group> selected = queue.select(16);
         assertEquals(
                 List.of(1, 1, 1, 1),
                 sizes(DailyTeamAllocator.allocate(selected, LASER_RULES, queue.game())));
-        assertEquals(0, queue.size());
-        queue.restore(selected, LASER_RULES);
+        assertEquals(4, queue.size());
         assertEquals(party, queue.removePlayer(party.iterator().next()));
         assertEquals(0, queue.size());
     }

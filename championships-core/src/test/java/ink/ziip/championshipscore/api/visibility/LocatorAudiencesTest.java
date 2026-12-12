@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.hotycodydusky.runtime.HotyCodyDuskyTeamArea;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.api.team.TeamManager;
@@ -34,9 +35,8 @@ class LocatorAudiencesTest {
             var second = allocate(AceRaceArea.class);
             set(first, "gameTypeEnum", game);
             set(second, "gameTypeEnum", game);
-            f.areas.put(f.a, first);
-            f.areas.put(f.b, first);
-            f.areas.put(f.c, second);
+            f.areas.claim(first, f.a, f.b);
+            f.areas.claim(second, f.c);
             var result = f.visibility.locatorAudiences();
             assertTrue(result.isEmpty());
             f.areas.clear();
@@ -50,7 +50,7 @@ class LocatorAudiencesTest {
             var fish = allocate(HotyCodyDuskyTeamArea.class);
             Map<UUID, Integer> allocation = new HashMap<>(Map.of(f.a, 0, f.b, 0, f.c, 1, f.d, 1));
             set(fish, "playerArenas", allocation);
-            for (UUID id : f.ids) f.areas.put(id, fish);
+            f.areas.claim(fish, f.ids.toArray(UUID[]::new));
             assertEquals(Set.of(f.b), f.visibility.locatorAudiences().get(f.a));
             assertEquals(Set.of(f.d), f.visibility.locatorAudiences().get(f.c));
             allocation.put(f.b, 1);
@@ -64,9 +64,8 @@ class LocatorAudiencesTest {
         try (var f = new Fixture()) {
             var first = f.fish();
             var second = allocate(AceRaceArea.class);
-            f.areas.put(f.a, first);
-            f.areas.put(f.b, first);
-            f.areas.put(f.c, second);
+            f.areas.claim(first, f.a, f.b);
+            f.areas.claim(second, f.c);
             f.spectating.put(f.d, first);
             f.spectating.put(f.b, first);
             f.modes.put(f.b, GameMode.SPECTATOR);
@@ -83,7 +82,7 @@ class LocatorAudiencesTest {
     void gameplayVisibilityAndDailySessionRulesAreKept() throws Exception {
         try (var f = new Fixture()) {
             var area = f.fish();
-            for (UUID id : f.ids) f.areas.put(id, area);
+            f.areas.claim(area, f.ids.toArray(UUID[]::new));
             f.visibility.seeSelf(f.a, "game", "hidden");
             assertTrue(f.visibility.locatorAudiences().get(f.a).isEmpty());
             f.visibility.seePlayers(f.a, Set.of(f.b), "game", "visible list");
@@ -108,8 +107,8 @@ class LocatorAudiencesTest {
         final List<UUID> ids = List.of(a, b, c, d);
         final Map<UUID, Player> players = new HashMap<>();
         final Map<UUID, GameMode> modes = new HashMap<>();
-        final Map<UUID, BaseGameInstance> areas = new ConcurrentHashMap<>(),
-                spectating = new ConcurrentHashMap<>();
+        final ParticipantFixture areas;
+        final Map<UUID, BaseGameInstance> spectating = new ConcurrentHashMap<>();
         final PlayerVisibilityManager visibility;
 
         Fixture() throws Exception {
@@ -140,7 +139,7 @@ class LocatorAudiencesTest {
                                             }));
             var plugin = allocate(ChampionshipsCore.class);
             var games = allocate(GameManager.class);
-            set(games, "playerStatus", areas);
+            areas = new ParticipantFixture(games);
             set(games, "playerSpectatorStatus", spectating);
             var spectators = allocate(SpectatorManager.class);
             set(spectators, "gameManager", games);

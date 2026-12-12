@@ -21,19 +21,6 @@ import java.util.*;
 
 class GameManagerRoundTransitionTest {
     @Test
-    void testEventCannotReuseAFormalEventRoundHold() {
-        assertTrue(GameManager.canReuseRoundTransitionHold(GameRunMode.EVENT, GameRunMode.EVENT));
-        assertTrue(
-                GameManager.canReuseRoundTransitionHold(
-                        GameRunMode.TEST_EVENT, GameRunMode.TEST_EVENT));
-        assertFalse(
-                GameManager.canReuseRoundTransitionHold(GameRunMode.TEST_EVENT, GameRunMode.EVENT));
-        assertFalse(
-                GameManager.canReuseRoundTransitionHold(GameRunMode.EVENT, GameRunMode.TEST_EVENT));
-        assertFalse(GameManager.canReuseRoundTransitionHold(GameRunMode.GAME, GameRunMode.EVENT));
-    }
-
-    @Test
     void endingScheduleReleasesOfflineRoundHoldsWithoutTouchingOtherGames() throws Exception {
 
         var manager = allocate(GameManager.class);
@@ -46,25 +33,30 @@ class GameManagerRoundTransitionTest {
         var spectators = new SpectatorManager(plugin, manager);
         set(GameManager.class, manager, "spectatorManager", spectators);
         set(SpectatorManager.class, spectators, "loaded", true);
-        set(GameManager.class, manager, "playerStatus", new HashMap<>());
+        var registry = new ParticipantRegistry();
+        set(GameManager.class, manager, "participants", registry);
         set(GameManager.class, manager, "playerSpectatorStatus", new HashMap<>());
         var riptide = allocate(RiptideRushArea.class);
         var other = allocate(RiptideRushArea.class);
         set(BaseGameInstance.class, riptide, "gameTypeEnum", GameTypeEnum.RiptideRush);
         set(BaseGameInstance.class, other, "gameTypeEnum", GameTypeEnum.TNTRun);
-        var holdType =
-                Arrays.stream(GameManager.class.getDeclaredClasses())
-                        .filter(c -> c.getSimpleName().equals("RoundTransitionHold"))
-                        .findFirst()
-                        .orElseThrow();
-        var constructor =
-                holdType.getDeclaredConstructor(BaseGameInstance.class, GameRunMode.class);
-        constructor.setAccessible(true);
-        UUID participant = UUID.randomUUID(), otherParticipant = UUID.randomUUID();
-        Map<UUID, Object> holds = new HashMap<>();
-        holds.put(participant, constructor.newInstance(riptide, GameRunMode.EVENT));
-        holds.put(otherParticipant, constructor.newInstance(other, GameRunMode.EVENT));
-        set(GameManager.class, manager, "roundTransitionHolds", holds);
+        UUID participant = UUID.randomUUID(),
+                otherParticipant = UUID.randomUUID(),
+                testId = UUID.randomUUID();
+        for (var area : List.of(riptide, other)) {
+            set(BaseGameInstance.class, area, "runMode", GameRunMode.EVENT);
+            registry.release(
+                    registry.claim(
+                            area,
+                            List.of(),
+                            List.of(area == riptide ? participant : otherParticipant),
+                            false),
+                    ParticipantRegistry.Exit.NEXT_ROUND);
+        }
+        set(BaseGameInstance.class, riptide, "runMode", GameRunMode.TEST_EVENT);
+        registry.release(
+                registry.claim(riptide, List.of(), List.of(testId), false),
+                ParticipantRegistry.Exit.NEXT_ROUND);
         var sessionType =
                 Arrays.stream(SpectatorManager.class.getDeclaredClasses())
                         .filter(c -> c.getSimpleName().equals("SpectatorSession"))
@@ -103,6 +95,7 @@ class GameManagerRoundTransitionTest {
             assertTrue(spectators.isGameSpectator(otherParticipant));
             assertTrue(originalPhysics.isEmpty());
             assertTrue(manager.isWaitingForNextRound(otherParticipant));
+            assertTrue(manager.isWaitingForNextRound(testId));
             assertDoesNotThrow(() -> manager.releaseRoundTransitionHolds(GameTypeEnum.RiptideRush));
         } finally {
             serverField.set(null, previous);

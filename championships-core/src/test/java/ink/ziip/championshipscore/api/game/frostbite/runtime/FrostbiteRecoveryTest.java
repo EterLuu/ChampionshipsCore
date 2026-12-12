@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.arena.GamePickup;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
@@ -143,7 +144,7 @@ class FrostbiteRecoveryTest {
         final FrostbiteRound round = new FrostbiteRound(teams, 0);
         final FrostbiteArea area = allocate(FrostbiteArea.class);
         final ChampionshipsCore plugin = allocate(ChampionshipsCore.class);
-        final Map<UUID, FrostbiteArea> owners = new HashMap<>();
+        final ParticipantFixture owners;
         final Map<UUID, FrostbiteArea> external = new HashMap<>();
         final Player player;
         GameMode mode = GameMode.ADVENTURE;
@@ -182,7 +183,7 @@ class FrostbiteRecoveryTest {
             set(plugin, "loaded", true);
             var manager = allocate(GameManager.class);
             set(plugin, "gameManager", manager);
-            set(manager, "playerStatus", owners);
+            owners = new ParticipantFixture(manager);
             set(manager, "playerSpectatorStatus", external);
             var spectators = new SpectatorManager(plugin, manager);
             set(spectators, "loaded", true);
@@ -192,7 +193,7 @@ class FrostbiteRecoveryTest {
             set(area, "runMode", GameRunMode.GAME);
             set(area, "gamePlayers", List.of(id, other));
             set(area, "round", round);
-            owners.put(id, area);
+            owners.claim(area, id);
             for (String name :
                     List.of(
                             "freezeLocations",

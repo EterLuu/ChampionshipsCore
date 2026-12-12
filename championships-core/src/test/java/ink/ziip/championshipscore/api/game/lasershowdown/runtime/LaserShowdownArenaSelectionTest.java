@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.lasershowdown.config.LaserShowdownConfig;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
@@ -37,13 +38,9 @@ class LaserShowdownArenaSelectionTest {
             var game = allocate(GameManager.class);
             set(game, "plugin", plugin);
             set(plugin, "gameManager", game);
-            for (String name :
-                    List.of(
-                            "playerStatus",
-                            "teamStatus",
-                            "playerSpectatorStatus",
-                            "roundTransitionHolds",
-                            "spectatorTransitionHolds")) set(game, name, new ConcurrentHashMap<>());
+            new ParticipantFixture(game);
+            for (String name : List.of("playerSpectatorStatus", "spectatorTransitionHolds"))
+                set(game, name, new ConcurrentHashMap<>());
             set(game, "spectatorManager", new SpectatorManager(plugin, game));
             var area = allocate(LaserShowdownTeamArea.class);
             set(area, "plugin", plugin);
@@ -89,7 +86,7 @@ class LaserShowdownArenaSelectionTest {
             set(area, "playerRespawnLocations", new HashMap<>());
             set(area, "playerRespawnTick", new HashMap<>());
             set(area, "playerLives", new HashMap<>());
-            set(game, "playerStatus", new ConcurrentHashMap<>(Map.of(id, area)));
+            new ParticipantFixture(game).claim(area, id);
             Server server =
                     proxy(
                             Server.class,

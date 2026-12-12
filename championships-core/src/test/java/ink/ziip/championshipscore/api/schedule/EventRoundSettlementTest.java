@@ -86,8 +86,7 @@ class EventRoundSettlementTest {
         Area area = allocate(Area.class);
         var plugin = allocate(ChampionshipsCore.class);
         set(plugin, "gameManager", allocate(Game.class));
-        var daily = allocate(DailyManager.class);
-        set(daily, "sessionByInstance", new IdentityHashMap<>());
+        var daily = new DailyManager(plugin, null);
         set(plugin, "dailyManager", daily);
         set(area, "plugin", plugin);
         set(area, "gameStageEnum", GameStageEnum.END);
@@ -126,14 +125,13 @@ class EventRoundSettlementTest {
         }
 
         @Override
-        public void holdParticipantsForNextRound(BaseGameInstance area, Collection<UUID> players) {
-            ((Area) area).held = true;
-        }
-
-        @Override
         public void holdSpectatorsForNextRound(BaseGameInstance area) {}
 
         @Override
-        public void releaseInstanceParticipants(BaseGameInstance area) {}
+        public void releaseInstanceParticipants(BaseGameInstance area) {
+            if (area.isRoundTransitionPending()) {
+                ((Area) area).held = true;
+            }
+        }
     }
 }

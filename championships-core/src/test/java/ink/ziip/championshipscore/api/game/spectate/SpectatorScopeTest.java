@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideRushArea;
 
@@ -39,9 +40,8 @@ class SpectatorScopeTest {
             server.set(null, proxy(Server.class, Map.of("getPlayer", nativeSpectator)));
             var plugin = allocate(ChampionshipsCore.class);
             var games = allocate(GameManager.class);
-            Map<UUID, BaseGameInstance> players = new HashMap<>();
+            var players = new ParticipantFixture(games);
             Map<UUID, BaseGameInstance> observers = new HashMap<>();
-            set(games, "playerStatus", players);
             set(games, "playerSpectatorStatus", observers);
             var spectators = new SpectatorManager(plugin, games);
             set(spectators, "loaded", true);
@@ -50,7 +50,7 @@ class SpectatorScopeTest {
             assertFalse(spectators.isGameSpectator(id));
             assertTrue(spectators.isExcludedFromGameplay(id));
             for (boolean onRoster : new boolean[] {false, true}) {
-                if (onRoster) players.put(id, area);
+                if (onRoster) players.claim(area, id);
                 spectators.onGameModeChange(
                         new PlayerGameModeChangeEvent(nativeSpectator, GameMode.SPECTATOR));
                 assertNull(spectators.areaOf(id));

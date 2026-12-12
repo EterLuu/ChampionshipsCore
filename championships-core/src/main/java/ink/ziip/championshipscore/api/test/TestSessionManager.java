@@ -1176,7 +1176,7 @@ public final class TestSessionManager extends BaseManager {
                         session.generation());
         ownedInstances =
                 transientTeams.stream()
-                        .map(plugin.getGameManager()::getTeamCurrenArea)
+                        .map(plugin.getGameManager()::getTeamCurrentArea)
                         .filter(Objects::nonNull)
                         .distinct()
                         .toList();
@@ -1261,7 +1261,7 @@ public final class TestSessionManager extends BaseManager {
                                                 teams.stream()
                                                         .map(
                                                                 plugin.getGameManager()
-                                                                        ::getTeamCurrenArea)
+                                                                        ::getTeamCurrentArea)
                                                         .filter(Objects::nonNull)
                                                         .forEach(instances::add);
                                             List<CompletableFuture<Boolean>> restores =

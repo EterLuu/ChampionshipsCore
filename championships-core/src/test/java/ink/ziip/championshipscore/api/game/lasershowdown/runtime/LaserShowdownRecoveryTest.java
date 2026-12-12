@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.api.game.laser.model.LaserGun;
 import ink.ziip.championshipscore.api.game.laser.runtime.LaserWeaponSelection;
 import ink.ziip.championshipscore.api.game.laser.runtime.LaserWeaponState;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 
@@ -192,10 +193,7 @@ class LaserShowdownRecoveryTest {
             set(area, "plugin", plugin);
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
             set(area, "gamePlayers", List.of(id));
-            set(
-                    manager,
-                    "playerStatus",
-                    new java.util.concurrent.ConcurrentHashMap<>(Map.of(id, area)));
+            new ParticipantFixture(manager).claim(area, id);
             set(area, "playerRespawnTick", waiting);
             set(area, "playerProtectionUntil", protection);
             set(area, "playerLaserHealth", health);

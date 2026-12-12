@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.api.game.tntrun.runtime.TNTRunTeamArea;
@@ -91,7 +92,7 @@ class ParticipantCallbacksTest {
         final Object oldServer = field(Bukkit.class, "server").get(null);
         final TNTRunTeamArea area = allocate(TNTRunTeamArea.class);
         final ChampionshipsCore plugin = allocate(ChampionshipsCore.class);
-        final Map<UUID, BaseGameInstance> owners = new HashMap<>();
+        final ParticipantFixture owners;
         final UUID id = UUID.randomUUID();
         final List<Runnable> queue = new ArrayList<>();
         final Player player;
@@ -120,7 +121,7 @@ class ParticipantCallbacksTest {
                                         throw new AssertionError(m.getName());
                                     }));
             var manager = allocate(GameManager.class);
-            set(manager, "playerStatus", owners);
+            owners = new ParticipantFixture(manager);
             set(manager, "playerSpectatorStatus", new HashMap<>());
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
             set(plugin, "loaded", true);
@@ -128,7 +129,7 @@ class ParticipantCallbacksTest {
             set(area, "plugin", plugin);
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
             set(area, "gamePlayers", new ArrayList<>(List.of(id)));
-            owners.put(id, area);
+            owners.claim(area, id);
             set(
                     area,
                     "scheduler",

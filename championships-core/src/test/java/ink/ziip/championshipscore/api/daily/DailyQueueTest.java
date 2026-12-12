@@ -16,21 +16,18 @@ class DailyQueueTest {
     private final DailyRules rules = new DailyRules(2, 8, 4, 2, 5);
 
     @Test
-    void partyIsAlwaysRemovedAndRestoredAtomically() {
+    void leavingAndRejoiningInvalidatesOldSelection() {
         DailyQueue queue = new DailyQueue(GameTypeEnum.Bingo);
         UUID group = UUID.randomUUID();
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
         assertTrue(queue.add(group, Set.of(first, second), rules));
 
+        var selected = queue.select(2);
         assertEquals(Set.of(first, second), queue.removePlayer(first));
         assertEquals(0, queue.size());
-
-        queue.restore(
-                List.of(
-                        new DailyQueue.Group(
-                                group, new java.util.LinkedHashSet<>(Set.of(first, second)))),
-                rules);
+        assertTrue(queue.add(group, Set.of(first, second), rules));
+        assertFalse(queue.commit(selected));
         assertEquals(2, queue.size());
     }
 
@@ -56,8 +53,11 @@ class DailyQueueTest {
             assertTrue(queue.add(player, Set.of(player), rules));
         }
 
-        List<DailyQueue.Group> firstMatch = queue.take(2);
-        List<DailyQueue.Group> secondMatch = queue.take(2);
+        List<DailyQueue.Group> firstMatch = queue.select(2);
+        assertEquals(firstMatch, queue.select(2));
+        assertTrue(queue.commit(firstMatch));
+        List<DailyQueue.Group> secondMatch = queue.select(2);
+        assertTrue(queue.commit(secondMatch));
 
         assertEquals(2, firstMatch.size());
         assertEquals(2, secondMatch.size());

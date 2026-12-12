@@ -778,9 +778,15 @@ public abstract class BaseGameInstance {
             plugin.getScheduleManager().onEventInstanceReady(this);
             return;
         }
+        long generation = captureGameGeneration();
         postGameRoutingTask =
                 scheduler.runTaskLater(
-                        plugin, () -> completePostGame(false), POST_GAME_RESULT_DISPLAY_TICKS);
+                        plugin,
+                        () -> {
+                            if (generation == captureGameGeneration() && !disposed)
+                                completePostGame(false);
+                        },
+                        POST_GAME_RESULT_DISPLAY_TICKS);
     }
 
     /** Releases one finished run only after its visible result phase. */
@@ -807,12 +813,10 @@ public abstract class BaseGameInstance {
             }
         }
 
-        List<UUID> participantIds = List.copyOf(getParticipantUniqueIds());
         if (nextEventRound) {
-            plugin.getGameManager().holdParticipantsForNextRound(this, participantIds);
             plugin.getGameManager().holdSpectatorsForNextRound(this);
         } else {
-            for (UUID uuid : participantIds) {
+            for (UUID uuid : List.copyOf(getParticipantUniqueIds())) {
                 Player player = Bukkit.getPlayer(uuid);
                 if (player != null && player.isOnline()) sanitizeParticipantForLobby(player, true);
             }

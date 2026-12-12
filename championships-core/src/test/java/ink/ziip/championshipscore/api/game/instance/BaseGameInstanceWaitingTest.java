@@ -135,8 +135,7 @@ class BaseGameInstanceWaitingTest {
                                                     : null));
             set(plugin, "loaded", true);
             set(plugin, "gameManager", manager);
-            var daily = allocate(DailyManager.class);
-            set(daily, "sessionByInstance", new IdentityHashMap<>());
+            var daily = new DailyManager(plugin, null);
             set(plugin, "dailyManager", daily);
             set(area, "plugin", plugin);
             set(area, "gameStageEnum", GameStageEnum.END);
@@ -198,13 +197,14 @@ class BaseGameInstanceWaitingTest {
             return owner;
         }
 
-        public void holdParticipantsForNextRound(BaseGameInstance area, Collection<UUID> ids) {
-            held = true;
-            for (UUID id : ids) area.prepareParticipantForNextRound(Bukkit.getPlayer(id));
-        }
-
         public void holdSpectatorsForNextRound(BaseGameInstance area) {}
 
-        public void releaseInstanceParticipants(BaseGameInstance area) {}
+        public void releaseInstanceParticipants(BaseGameInstance area) {
+            if (area.isRoundTransitionPending()) {
+                held = true;
+                for (UUID id : area.getParticipantUniqueIds())
+                    area.prepareParticipantForNextRound(Bukkit.getPlayer(id));
+            }
+        }
     }
 }

@@ -34,18 +34,16 @@ class PairedStartAdmissionTest {
                 f -> {
                     f.slots.getFirst().setGameStageEnum(GameStageEnum.PROGRESS);
                     var unrelated = new TestTeam(99);
-                    bindings(f.manager, "teamStatus").put(unrelated, f.slots.getFirst());
-                    bindings(f.manager, "playerStatus")
-                            .put(unrelated.getMembers().iterator().next(), f.slots.getFirst());
+                    f.registry.claim(
+                            f.slots.getFirst(), List.of(unrelated), unrelated.getMembers());
                     var result = start(f, f.pairs, ArenaSelection.all());
                     assertEquals(f.slots.subList(1, 4), result);
-                    assertSame(
-                            f.slots.getFirst(), bindings(f.manager, "teamStatus").get(unrelated));
+                    assertSame(f.slots.getFirst(), f.manager.getTeamCurrentArea(unrelated));
                     for (int i = 0; i < 3; i++) {
                         var pair = f.pairs.get(i);
                         var slot = f.slots.get(i + 1);
-                        assertSame(slot, bindings(f.manager, "teamStatus").get(pair.getTeamOne()));
-                        assertSame(slot, bindings(f.manager, "teamStatus").get(pair.getTeamTwo()));
+                        assertSame(slot, f.manager.getTeamCurrentArea(pair.getTeamOne()));
+                        assertSame(slot, f.manager.getTeamCurrentArea(pair.getTeamTwo()));
                     }
                 });
     }
@@ -58,7 +56,7 @@ class PairedStartAdmissionTest {
                         var unrelated = new TestTeam(99);
                         var busy = f.slots.getLast();
                         busy.setGameStageEnum(GameStageEnum.PROGRESS);
-                        bindings(f.manager, "teamStatus").put(unrelated, busy);
+                        f.registry.claim(busy, List.of(unrelated), unrelated.getMembers());
                         f.slots.get(1).reject = true;
                         f.slots.get(1).throwing = throwing;
                         if (throwing)
@@ -70,8 +68,12 @@ class PairedStartAdmissionTest {
                         assertEquals(1, f.slots.get(1).aborts);
                         assertEquals(0, f.slots.get(2).attempts);
                         assertEquals(0, busy.aborts);
-                        assertEquals(Map.of(unrelated, busy), bindings(f.manager, "teamStatus"));
-                        assertTrue(bindings(f.manager, "playerStatus").isEmpty());
+                        assertSame(busy, f.manager.getTeamCurrentArea(unrelated));
+                        assertSame(
+                                busy,
+                                f.manager.getBasePlayerArea(
+                                        unrelated.getMembers().iterator().next()));
+                        assertReleased(f);
                         for (var slot : f.slots)
                             assertNull(field(slot.getClass(), "coordinatedStartGate").get(slot));
                     });
@@ -97,7 +99,7 @@ class PairedStartAdmissionTest {
                                     List.of(f.pairs.getFirst(), f.pairs.getFirst()),
                                     ArenaSelection.all()));
                     assertTrue(f.slots.stream().allMatch(s -> s.attempts == 0));
-                    assertTrue(bindings(f.manager, "teamStatus").isEmpty());
+                    assertReleased(f);
                 });
     }
 
@@ -106,7 +108,11 @@ class PairedStartAdmissionTest {
                 GameTypeEnum.ParkourTag, "map", pairs, selection, true, GameRunMode.EVENT);
     }
 
-    private record Fixture(GameManager manager, List<Slot> slots, List<TwoVTwoVector> pairs) {}
+    private record Fixture(
+            GameManager manager,
+            ParticipantFixture registry,
+            List<Slot> slots,
+            List<TwoVTwoVector> pairs) {}
 
     private interface Action {
         void run(Fixture f) throws Exception;
@@ -135,13 +141,8 @@ class PairedStartAdmissionTest {
             var manager = allocate(GameManager.class);
             set(manager, "plugin", plugin);
             set(manager, "enabledGames", Set.of(GameTypeEnum.ParkourTag));
-            for (String name :
-                    List.of(
-                            "teamStatus",
-                            "playerStatus",
-                            "playerSpectatorStatus",
-                            "roundTransitionHolds",
-                            "spectatorTransitionHolds"))
+            var registry = new ParticipantFixture(manager);
+            for (String name : List.of("playerSpectatorStatus", "spectatorTransitionHolds"))
                 set(manager, name, new ConcurrentHashMap<>());
             set(plugin, "gameManager", manager);
             set(plugin, "visibilityManager", new PlayerVisibilityManager(plugin));
@@ -175,7 +176,7 @@ class PairedStartAdmissionTest {
                             new TwoVTwoVector(new TestTeam(1), new TestTeam(2)),
                             new TwoVTwoVector(new TestTeam(3), new TestTeam(4)),
                             new TwoVTwoVector(new TestTeam(5), new TestTeam(6)));
-            action.run(new Fixture(manager, slots, pairs));
+            action.run(new Fixture(manager, registry, slots, pairs));
         } finally {
             serverField.set(null, previous);
         }
@@ -220,8 +221,11 @@ class PairedStartAdmissionTest {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map<Object, Object> bindings(Object target, String name) throws Exception {
-        return (Map<Object, Object>) field(target.getClass(), name).get(target);
+    private static void assertReleased(Fixture f) {
+        for (var pair : f.pairs)
+            for (var team : List.of(pair.getTeamOne(), pair.getTeamTwo())) {
+                assertNull(f.manager.getTeamCurrentArea(team));
+                for (var id : team.getMembers()) assertNull(f.manager.getBasePlayerArea(id));
+            }
     }
 }

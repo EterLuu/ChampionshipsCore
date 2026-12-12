@@ -54,7 +54,7 @@ class TeamManagerMemberIdentityTest {
         }
 
         @Override
-        public BaseGameInstance getTeamCurrenArea(ChampionshipTeam team) {
+        public BaseGameInstance getTeamCurrentArea(ChampionshipTeam team) {
             return null;
         }
 

@@ -2,12 +2,9 @@ package ink.ziip.championshipscore.api.daily;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
-import ink.ziip.championshipscore.api.daily.adapter.AceRaceDailyGameAdapter;
 import ink.ziip.championshipscore.api.daily.adapter.BingoDailyGameAdapter;
-import ink.ziip.championshipscore.api.daily.adapter.CraftingFeastDailyGameAdapter;
 import ink.ziip.championshipscore.api.daily.adapter.DragonEggCarnivalDailyGameAdapter;
-import ink.ziip.championshipscore.api.daily.adapter.LaserShowdownDailyGameAdapter;
-import ink.ziip.championshipscore.api.daily.adapter.ParkourWarriorDailyGameAdapter;
+import ink.ziip.championshipscore.api.daily.adapter.MultiTeamDailyGameAdapter;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
@@ -64,18 +61,9 @@ public final class DailyManager extends BaseManager {
     private final Map<GameTypeEnum, DailyGameAdapter> adapters = new EnumMap<>(GameTypeEnum.class);
     private final Map<GameTypeEnum, DailyQueue> queues = new EnumMap<>(GameTypeEnum.class);
     private final Map<UUID, GameTypeEnum> queueByPlayer = new ConcurrentHashMap<>();
-    private final Map<UUID, DailySession> sessionByPlayer = new ConcurrentHashMap<>();
-    private final Map<BaseGameInstance, DailySession> sessionByInstance = new ConcurrentHashMap<>();
-
-    /** Absolute expiry for a participant who disconnected while their DAILY match stayed active. */
-    private final Map<UUID, Long> disconnectedPlayers = new ConcurrentHashMap<>();
-
-    /** Starts when every remaining participant in an instance is offline. */
-    private final Map<BaseGameInstance, Long> allPlayersOfflineSince = new ConcurrentHashMap<>();
-
+    private final DailySessionRegistry sessions = new DailySessionRegistry();
     private final Map<GameTypeEnum, PendingDailyStart> pendingStarts =
             new EnumMap<>(GameTypeEnum.class);
-    private final Set<BaseGameInstance> settlingInstances = ConcurrentHashMap.newKeySet();
     private final Map<UUID, DailyPlayerSnapshot> snapshots = new ConcurrentHashMap<>();
     private final Map<GameTypeEnum, BossBar> waitingBars = new EnumMap<>(GameTypeEnum.class);
     private final DailyPartyManager partyManager = new DailyPartyManager(this);
@@ -95,7 +83,11 @@ public final class DailyManager extends BaseManager {
             DailyQueue queue,
             DailyRules rules,
             List<DailyQueue.Group> selected,
-            List<ChampionshipTeam> teams) {}
+            List<ChampionshipTeam> teams) {
+        boolean contains(UUID player) {
+            return selected.stream().anyMatch(group -> group.players().contains(player));
+        }
+    }
 
     public DailyManager(ChampionshipsCore plugin, DailyStatsManager statsManager) {
         super(plugin);
@@ -115,12 +107,12 @@ public final class DailyManager extends BaseManager {
         serverMode = ServerMode.parse(CCConfig.MODE);
         for (DailyGameAdapter adapter :
                 List.of(
-                        new CraftingFeastDailyGameAdapter(plugin),
+                        new MultiTeamDailyGameAdapter(plugin, GameTypeEnum.CraftingFeast),
                         new BingoDailyGameAdapter(plugin),
-                        new AceRaceDailyGameAdapter(plugin),
+                        new MultiTeamDailyGameAdapter(plugin, GameTypeEnum.AceRace),
                         new DragonEggCarnivalDailyGameAdapter(plugin),
-                        new ParkourWarriorDailyGameAdapter(plugin),
-                        new LaserShowdownDailyGameAdapter(plugin))) {
+                        new MultiTeamDailyGameAdapter(plugin, GameTypeEnum.ParkourWarrior),
+                        new MultiTeamDailyGameAdapter(plugin, GameTypeEnum.LaserShowdown))) {
             adapters.put(adapter.game(), adapter);
         }
         for (GameTypeEnum game : enabledGames()) queues.put(game, new DailyQueue(game));
@@ -134,17 +126,12 @@ public final class DailyManager extends BaseManager {
     public void unload() {
         if (tickTask != null) tickTask.cancel();
         tickTask = null;
-        bingoVote.cancel();
+        cancelPendingStarts();
         closeOpenMenus();
         listener.unRegister();
-        for (DailySession session : Set.copyOf(sessionByInstance.values())) cleanup(session);
-        for (PendingDailyStart pending : List.copyOf(pendingStarts.values()))
-            pending.teams().forEach(plugin.getTeamManager()::removeTransientTeam);
-        pendingStarts.clear();
+        for (DailySession session : sessions.active()) cleanup(session);
         queues.clear();
         queueByPlayer.clear();
-        disconnectedPlayers.clear();
-        allPlayersOfflineSince.clear();
         snapshots.clear();
         partyManager.clear();
         isolationService.clear();
@@ -278,7 +265,7 @@ public final class DailyManager extends BaseManager {
             return;
         }
         if (reopenBingoVote(player)) return;
-        if (sessionByPlayer.containsKey(player.getUniqueId())
+        if (sessions.get(player.getUniqueId()) != null
                 || plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) != null
                 || plugin.getGameManager().getPlayerSpectatorStatus(player.getUniqueId()) != null
                 || plugin.getGameManager().isWaitingForNextRound(player.getUniqueId())) {
@@ -368,7 +355,7 @@ public final class DailyManager extends BaseManager {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null
                     || testOwnsPlayer(uuid)
-                    || sessionByPlayer.containsKey(uuid)
+                    || sessions.get(uuid) != null
                     || plugin.getGameManager().getBasePlayerArea(uuid) != null
                     || plugin.getGameManager().isWaitingForNextRound(uuid)) {
                 message(requester, DailyMessages.DAILY_PARTY_MEMBER_UNAVAILABLE);
@@ -390,7 +377,10 @@ public final class DailyManager extends BaseManager {
         }
 
         DailyQueue previous = previousGame == null ? null : queues.get(previousGame);
-        if (previous != null) previous.removePlayer(requester.getUniqueId());
+        if (previous != null) {
+            cancelPendingGroup(previousGame, requester.getUniqueId());
+            previous.removePlayer(requester.getUniqueId());
+        }
         for (UUID uuid : joining) queueByPlayer.remove(uuid);
 
         if (!target.add(groupId, joining, targetRules)) {
@@ -427,6 +417,7 @@ public final class DailyManager extends BaseManager {
     public synchronized boolean leaveQueue(UUID player, boolean notify) {
         GameTypeEnum game = queueByPlayer.get(player);
         if (game == null) return false;
+        cancelPendingGroup(game, player);
         DailyQueue queue = queues.get(game);
         Set<UUID> removed = queue == null ? Set.of(player) : queue.removePlayer(player);
         if (removed.isEmpty()) removed = Set.of(player);
@@ -447,7 +438,7 @@ public final class DailyManager extends BaseManager {
     /** Leaves either matchmaking or the live free-play session; Parties are always indivisible. */
     public synchronized boolean leavePlay(@NotNull UUID requester) {
         if (isQueued(requester)) return leaveQueue(requester, true);
-        DailySession session = sessionByPlayer.get(requester);
+        DailySession session = sessions.get(requester);
         if (session == null) return false;
         Set<UUID> leaving = leaveGroup(session, requester);
         return detachActivePlayers(session, leaving, true);
@@ -456,8 +447,8 @@ public final class DailyManager extends BaseManager {
     /** Applies a leave request originating on the remote Bingo worker. */
     public synchronized @NotNull Set<UUID> leaveActiveFromRemote(
             @NotNull RemoteBingoInstance instance, @NotNull UUID requester) {
-        DailySession session = sessionByInstance.get(instance);
-        if (session == null) return Set.of();
+        DailySession session = sessions.get(instance);
+        if (session == null || sessions.get(requester) != session) return Set.of();
         Set<UUID> leaving = leaveGroup(session, requester);
         return detachActivePlayers(session, leaving, false) ? leaving : Set.of();
     }
@@ -465,25 +456,21 @@ public final class DailyManager extends BaseManager {
     private Set<UUID> leaveGroup(DailySession session, UUID requester) {
         DailyParty party = partyManager.getParty(requester);
         Set<UUID> candidates = party == null ? Set.of(requester) : party.members();
-        Set<UUID> leaving = new LinkedHashSet<>();
-        for (UUID candidate : candidates)
-            if (session.players().contains(candidate)) leaving.add(candidate);
+        Set<UUID> leaving = new LinkedHashSet<>(candidates);
+        leaving.retainAll(session.players());
         return Set.copyOf(leaving);
     }
 
     private boolean detachActivePlayers(
             DailySession session, Set<UUID> leaving, boolean notifyRemote) {
-        if (leaving.isEmpty()) return false;
-        session.removePlayers(leaving);
+        if (!sessions.detach(session, leaving)) return false;
         for (ChampionshipTeam team : session.teams())
             plugin.getTeamManager().removeTransientMembers(team, leaving);
         if (session.instance() instanceof BaseMultiTeamGameInstance multiTeam)
             multiTeam.removeRuntimePlayers(leaving);
         plugin.getGameManager().releaseInstancePlayers(session.instance(), leaving);
         for (UUID uuid : leaving) {
-            sessionByPlayer.remove(uuid, session);
-            disconnectedPlayers.remove(uuid);
-            isolationService.detach(uuid);
+            isolationService.detach(uuid, session);
             Player online = Bukkit.getPlayer(uuid);
             if (online != null) syncLobbyItem(online);
         }
@@ -495,12 +482,26 @@ public final class DailyManager extends BaseManager {
                         Integer.toString(leaving.size())));
         rebuildSnapshots();
 
-        if (!session.isEmpty()) allPlayersOfflineSince.remove(session.instance());
-
         if (session.instance() instanceof RemoteBingoInstance remote) {
             if (notifyRemote) plugin.getRemoteBingoManager().removeDailyPlayers(remote, leaving);
         } else if (session.isEmpty()) {
-            session.instance().endGameFinally();
+            // No player remains to receive a result, including during a partial start.
+            session.instance()
+                    .abortAndReset()
+                    .whenComplete(
+                            (restored, failure) ->
+                                    onMain(
+                                            () -> {
+                                                if (failure != null
+                                                        || !Boolean.TRUE.equals(restored))
+                                                    plugin.getLogger()
+                                                            .log(
+                                                                    java.util.logging.Level.SEVERE,
+                                                                    "DAILY arena reset failed: "
+                                                                            + session.matchId(),
+                                                                    failure);
+                                                cleanup(session);
+                                            }));
         }
         return true;
     }
@@ -512,15 +513,30 @@ public final class DailyManager extends BaseManager {
     }
 
     public void handleQuit(UUID player) {
-        DailySession session = sessionByPlayer.get(player);
-        if (session != null && !(session.instance() instanceof RemoteBingoInstance))
-            disconnectedPlayers.put(player, System.currentTimeMillis());
+        DailySession session = sessions.get(player);
+        if (session != null) {
+            if (session.instance() instanceof RemoteBingoInstance) return;
+            session.disconnect(player, System.currentTimeMillis());
+        } else if (plugin.getGameManager().getBasePlayerArea(player)
+                instanceof RemoteBingoInstance) {
+            // The worker owns presence from reservation through the return transfer.
+            return;
+        }
         if (partyManager.getParty(player) == null) leaveQueue(player, false);
-        Bukkit.getScheduler().runTask(plugin, () -> partyManager.handleOffline(player));
+        else
+            Bukkit.getScheduler()
+                    .runTask(
+                            plugin,
+                            () -> {
+                                if (Bukkit.getPlayer(player) == null)
+                                    partyManager.handleOffline(player);
+                            });
     }
 
     public void handleJoin(UUID player) {
-        disconnectedPlayers.remove(player);
+        DailySession session = sessions.get(player);
+        if (session != null && !(session.instance() instanceof RemoteBingoInstance))
+            session.reconnect(player);
         Bukkit.getScheduler()
                 .runTask(
                         plugin,
@@ -555,38 +571,37 @@ public final class DailyManager extends BaseManager {
     }
 
     public boolean isGameRunning(@NotNull GameTypeEnum game) {
-        return sessionByInstance.values().stream().anyMatch(session -> session.game() == game);
+        return sessions.active().stream().anyMatch(session -> session.game() == game);
     }
 
     public int activeSessionCount(@NotNull GameTypeEnum game) {
-        return (int)
-                sessionByInstance.values().stream()
-                        .filter(session -> session.game() == game)
-                        .count();
+        return (int) sessions.active().stream().filter(session -> session.game() == game).count();
     }
 
     public int availableSlotCount(@NotNull GameTypeEnum game) {
         DailyGameAdapter adapter = adapters.get(game);
-        return adapter == null ? 0 : Math.max(0, adapter.availableSlots());
+        return adapter == null || pendingStarts.containsKey(game)
+                ? 0
+                : Math.max(0, adapter.availableSlots());
     }
 
     public @Nullable DailySession activeSession(@NotNull GameTypeEnum game) {
-        return sessionByInstance.values().stream()
+        return sessions.active().stream()
                 .filter(session -> session.game() == game)
                 .min(Comparator.comparingLong(DailySession::startedAtMillis))
                 .orElse(null);
     }
 
     public @Nullable DailySession session(UUID player) {
-        return sessionByPlayer.get(player);
+        return sessions.get(player);
     }
 
     public @Nullable DailySession session(BaseGameInstance instance) {
-        return sessionByInstance.get(instance);
+        return sessions.get(instance);
     }
 
     public void attachSpectator(BaseGameInstance instance, UUID player) {
-        DailySession session = sessionByInstance.get(instance);
+        DailySession session = sessions.get(instance);
         if (session != null) isolationService.attach(player, session.matchId());
     }
 
@@ -622,7 +637,7 @@ public final class DailyManager extends BaseManager {
                 && !testOwnsPlayer(player)
                 && Bukkit.getPlayer(player) != null
                 && !isQueued(player)
-                && sessionByPlayer.get(player) == null
+                && sessions.get(player) == null
                 && plugin.getGameManager().getBasePlayerArea(player) == null
                 && plugin.getGameManager().getPlayerSpectatorStatus(player) == null
                 && !plugin.getGameManager().isWaitingForNextRound(player);
@@ -635,7 +650,7 @@ public final class DailyManager extends BaseManager {
         if (testOwnsPlayer(player)) return PartyUnavailableReason.IN_GAME;
         if (partyManager.getParty(player) != null) return PartyUnavailableReason.IN_PARTY;
         if (isQueued(player)) return PartyUnavailableReason.QUEUED;
-        if (sessionByPlayer.get(player) != null
+        if (sessions.get(player) != null
                 || plugin.getGameManager().getBasePlayerArea(player) != null)
             return PartyUnavailableReason.IN_GAME;
         if (plugin.getGameManager().getPlayerSpectatorStatus(player) != null)
@@ -671,7 +686,7 @@ public final class DailyManager extends BaseManager {
         UUID uuid = player.getUniqueId();
         return isDailyLobby()
                 && !testOwnsPlayer(uuid)
-                && sessionByPlayer.get(uuid) == null
+                && sessions.get(uuid) == null
                 && plugin.getGameManager().getBasePlayerArea(uuid) == null
                 && plugin.getGameManager().getPlayerSpectatorStatus(uuid) == null
                 && !plugin.getGameManager().isWaitingForNextRound(uuid);
@@ -723,18 +738,14 @@ public final class DailyManager extends BaseManager {
     }
 
     boolean isPartyInSession(@NotNull DailyParty party) {
-        return party.members().stream().anyMatch(sessionByPlayer::containsKey);
+        return party.members().stream().anyMatch(id -> sessions.get(id) != null);
     }
 
     private void tick() {
         for (DailyQueue queue : List.copyOf(queues.values())) tick(queue);
-        for (BaseGameInstance instance : Set.copyOf(sessionByInstance.keySet())) {
-            processDisconnectedPlayers(instance);
-            if (instance.getGameStageEnum() == GameStageEnum.WAITING) {
-                DailySession session = sessionByInstance.get(instance);
-                if (session != null) cleanup(session);
-                settlingInstances.remove(instance);
-            }
+        for (DailySession session : sessions.active()) {
+            if (session.instance().getGameStageEnum() == GameStageEnum.WAITING) cleanup(session);
+            else processDisconnectedPlayers(session);
         }
         rebuildSnapshots();
         for (Player player : Bukkit.getOnlinePlayers()) syncLobbyIdentity(player);
@@ -742,104 +753,34 @@ public final class DailyManager extends BaseManager {
     }
 
     /** Applies the 60-second reconnect grace period to active DAILY participants. */
-    private void processDisconnectedPlayers(@NotNull BaseGameInstance instance) {
-        DailySession session = sessionByInstance.get(instance);
-        if (session == null
-                || session.isEmpty()
-                || instance.getGameStageEnum() == GameStageEnum.END
-                || instance.getGameStageEnum() == GameStageEnum.WAITING
-                || settlingInstances.contains(instance)) {
-            allPlayersOfflineSince.remove(instance);
-            return;
-        }
-
+    private void processDisconnectedPlayers(DailySession session) {
+        var instance = session.instance();
+        if (session.isEmpty()
+                || session.settling()
+                || instance.getGameStageEnum() == GameStageEnum.END) return;
+        long now = System.currentTimeMillis();
         if (instance instanceof RemoteBingoInstance remote) {
-            processRemoteDisconnectedPlayers(remote, session);
+            if (session.abandoned(
+                    plugin.getRemoteBingoManager().allRemoteParticipantsOffline(remote), now))
+                plugin.getRemoteBingoManager().abortDailyDisconnected(remote);
             return;
         }
-
-        long now = System.currentTimeMillis();
         Set<UUID> players = session.players();
-        Set<UUID> offline =
-                players.stream()
-                        .filter(
-                                uuid -> {
-                                    Player player = Bukkit.getPlayer(uuid);
-                                    return player == null || !player.isOnline();
-                                })
-                        .collect(java.util.stream.Collectors.toSet());
-
-        if (offline.size() == players.size()) {
-            long since = allPlayersOfflineSince.computeIfAbsent(instance, ignored -> now);
-            if (now - since >= DISCONNECT_GRACE_MILLIS) abortAbandonedSession(session);
-            return;
+        Set<UUID> offline = new LinkedHashSet<>();
+        for (UUID id : players) {
+            Player player = Bukkit.getPlayer(id);
+            if (player == null || !player.isOnline()) offline.add(id);
         }
-        allPlayersOfflineSince.remove(instance);
-
-        Set<UUID> expired = new LinkedHashSet<>();
-        for (UUID uuid : offline) {
-            Long disconnectedAt = disconnectedPlayers.get(uuid);
-            if (disconnectedAt != null && now - disconnectedAt >= DISCONNECT_GRACE_MILLIS)
-                expired.add(uuid);
+        if (session.abandoned(offline.size() == players.size(), now)) {
+            detachActivePlayers(session, players, false);
+        } else if (offline.size() < players.size()) {
+            Set<UUID> expired = session.expired(offline, now);
+            if (!expired.isEmpty()) detachActivePlayers(session, expired, true);
         }
-        if (!expired.isEmpty()) detachActivePlayers(session, expired, true);
-    }
-
-    /** Uses the worker heartbeat for remote Bingo; Core never hosts these players locally. */
-    private void processRemoteDisconnectedPlayers(
-            @NotNull RemoteBingoInstance instance, @NotNull DailySession session) {
-        if (!plugin.getRemoteBingoManager().allRemoteParticipantsOffline(instance)) {
-            allPlayersOfflineSince.remove(instance);
-            return;
-        }
-
-        long now = System.currentTimeMillis();
-        long since = allPlayersOfflineSince.computeIfAbsent(instance, ignored -> now);
-        if (now - since >= DISCONNECT_GRACE_MILLIS) abortAbandonedSession(session);
-    }
-
-    /** Aborts a DAILY instance whose complete roster failed to reconnect in time. */
-    private void abortAbandonedSession(@NotNull DailySession session) {
-        allPlayersOfflineSince.remove(session.instance());
-        if (session.instance() instanceof RemoteBingoInstance remote) {
-            // Publish the worker ABORT command and release Core ownership immediately on failure.
-            plugin.getRemoteBingoManager().abortDailyDisconnected(remote);
-            return;
-        }
-
-        // Do not use the normal leave path here: endGameFinally() alone still permits a
-        // game-specific
-        // end handler to publish a result. abortAndReset() suppresses settlement and restores the
-        // instance without awarding DAILY statistics.
-        Set<UUID> leaving = session.players();
-        session.removePlayers(leaving);
-        for (ChampionshipTeam team : session.teams())
-            plugin.getTeamManager().removeTransientMembers(team, leaving);
-        if (session.instance() instanceof BaseMultiTeamGameInstance multiTeam)
-            multiTeam.removeRuntimePlayers(leaving);
-        plugin.getGameManager().releaseInstancePlayers(session.instance(), leaving);
-        for (UUID uuid : leaving) {
-            sessionByPlayer.remove(uuid, session);
-            disconnectedPlayers.remove(uuid);
-            isolationService.detach(uuid);
-        }
-        rebuildSnapshots();
-        session.instance()
-                .abortAndReset()
-                .whenComplete(
-                        (ignored, failure) ->
-                                Bukkit.getScheduler()
-                                        .runTask(
-                                                plugin,
-                                                () -> {
-                                                    DailySession pending =
-                                                            sessionByInstance.get(
-                                                                    session.instance());
-                                                    if (pending != null) cleanup(pending);
-                                                }));
     }
 
     private void tick(DailyQueue queue) {
+        if (pendingStarts.containsKey(queue.game())) return;
         for (UUID uuid : queue.players()) {
             if (Bukkit.getPlayer(uuid) == null
                     || plugin.getGameManager().getBasePlayerArea(uuid) != null
@@ -896,16 +837,14 @@ public final class DailyManager extends BaseManager {
     }
 
     private void start(DailyQueue queue, DailyRules rules) {
-        List<DailyQueue.Group> selected = queue.take(rules.maxPlayers());
+        List<DailyQueue.Group> selected = queue.select(rules.maxPlayers());
         int playerCount = selected.stream().mapToInt(group -> group.players().size()).sum();
         if (playerCount < rules.minPlayers()
                 || !hasEnoughQueueGroups(queue.game(), selected.size())) {
-            queue.restore(selected, rules);
             return;
         }
         List<Set<UUID>> allocations = DailyTeamAllocator.allocate(selected, rules, queue.game());
         if (allocations.isEmpty()) {
-            queue.restore(selected, rules);
             broadcast(queue.players(), DailyMessages.DAILY_QUEUE_COMPOSITION_FAILED);
             return;
         }
@@ -935,8 +874,7 @@ public final class DailyManager extends BaseManager {
                                         allocations.get(index)));
             }
         } catch (RuntimeException exception) {
-            teams.forEach(plugin.getTeamManager()::removeTransientTeam);
-            queue.restore(selected, rules);
+            plugin.getTeamManager().removeTransientTeams(teams);
             plugin.getLogger()
                     .warning(
                             LogText.formatModuleLog(
@@ -950,17 +888,57 @@ public final class DailyManager extends BaseManager {
         PendingDailyStart pending =
                 new PendingDailyStart(queue, rules, List.copyOf(selected), List.copyOf(teams));
         if (adapter == null || pendingStarts.putIfAbsent(queue.game(), pending) != null) {
-            teams.forEach(plugin.getTeamManager()::removeTransientTeam);
-            queue.restore(selected, rules);
+            plugin.getTeamManager().removeTransientTeams(teams);
             return;
         }
-        adapter.start(teams)
-                .whenComplete(
-                        (started, failure) ->
-                                Bukkit.getScheduler()
-                                        .runTask(
-                                                plugin,
-                                                () -> finishStart(pending, started, failure)));
+        try {
+            adapter.start(pending.teams())
+                    .whenComplete(
+                            (started, failure) ->
+                                    onMain(() -> finishStart(pending, started, failure)));
+        } catch (RuntimeException failure) {
+            finishStart(pending, null, failure);
+        }
+    }
+
+    private void onMain(Runnable action) {
+        if (Bukkit.isPrimaryThread()) action.run();
+        else if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, action);
+    }
+
+    public boolean isPendingBingoStart(List<ChampionshipTeam> teams) {
+        var pending = pendingStarts.get(GameTypeEnum.Bingo);
+        return pending != null && pending.teams() == teams;
+    }
+
+    private void cancelPendingGroup(GameTypeEnum game, UUID player) {
+        var pending = pendingStarts.get(game);
+        if (pending != null && pending.contains(player)) cancelStart(pending);
+    }
+
+    private void cancelPendingStarts() {
+        for (var pending : List.copyOf(pendingStarts.values())) cancelStart(pending);
+    }
+
+    private void cancelStart(PendingDailyStart pending) {
+        var game = pending.queue().game();
+        pendingStarts.remove(game);
+        if (game == GameTypeEnum.Bingo) bingoVote.cancel();
+        rollbackStart(pending);
+    }
+
+    private void rollbackStart(PendingDailyStart pending) {
+        // Transient team identity is unique to this attempt, including on the same map.
+        var instance = plugin.getGameManager().getActiveTeamInstance(pending.teams().getFirst());
+        try {
+            if (instance instanceof RemoteBingoInstance remote)
+                plugin.getRemoteBingoManager()
+                        .stopMatch(remote.matchId(), "daily-start-cancelled", false);
+            else if (instance != null && instance.getRunMode() == GameRunMode.DAILY)
+                instance.abortAndReset();
+        } finally {
+            plugin.getTeamManager().removeTransientTeams(pending.teams());
+        }
     }
 
     /**
@@ -986,7 +964,8 @@ public final class DailyManager extends BaseManager {
             @NotNull PendingDailyStart pending,
             @Nullable DailyGameAdapter.StartResult started,
             @Nullable Throwable failure) {
-        if (!pendingStarts.remove(pending.queue().game(), pending)) return;
+        if (pendingStarts.get(pending.queue().game()) != pending) return;
+        pendingStarts.remove(pending.queue().game());
         DailyQueue queue = pending.queue();
         DailyRules rules = pending.rules();
         List<ChampionshipTeam> teams = pending.teams();
@@ -1002,10 +981,19 @@ public final class DailyManager extends BaseManager {
                                             "daily-manager.finish-start-2", queue.game())),
                             failure);
         }
-        if (started == null || started.instance() == null) {
-            teams.forEach(plugin.getTeamManager()::removeTransientTeam);
-            if (queues.get(queue.game()) == queue) {
-                queue.restore(selected, rules);
+        if (failure != null
+                || started == null
+                || started.instance() == null
+                || started.instance().getRunMode() != GameRunMode.DAILY
+                || teams.stream()
+                        .anyMatch(
+                                team ->
+                                        plugin.getGameManager().getActiveTeamInstance(team)
+                                                != started.instance())
+                || queues.get(queue.game()) != queue
+                || !isDailyLobby()) {
+            rollbackStart(pending);
+            if (queues.get(queue.game()) == queue && isDailyLobby()) {
                 queue.countdown(5);
                 broadcast(queue.players(), DailyMessages.DAILY_QUEUE_NO_ARENA);
             }
@@ -1023,11 +1011,18 @@ public final class DailyManager extends BaseManager {
                         teams,
                         players,
                         System.currentTimeMillis());
-        sessionByInstance.put(started.instance(), session);
+        if (!sessions.register(session)) {
+            rollbackStart(pending);
+            return;
+        }
+        if (!queue.commit(selected)) {
+            sessions.release(session);
+            rollbackStart(pending);
+            return;
+        }
         isolationService.register(session);
         for (UUID player : players) {
-            queueByPlayer.remove(player);
-            sessionByPlayer.put(player, session);
+            queueByPlayer.remove(player, queue.game());
             Player online = Bukkit.getPlayer(player);
             if (online != null) syncLobbyItem(online);
         }
@@ -1046,49 +1041,22 @@ public final class DailyManager extends BaseManager {
     /** Receives the normal game end event; formal/GAME instances are ignored. */
     public void finish(@NotNull BaseGameInstance instance) {
         if (instance.getRunMode() != GameRunMode.DAILY) return;
-        DailySession session = sessionByInstance.get(instance);
+        DailySession session = sessions.get(instance);
         if (session == null) return;
-        if (!settlingInstances.add(instance)) return;
+        if (!session.startSettlement()) return;
         statsManager.recordMatch(session, instance.getPlayerPointsSnapshot());
-        scheduleLobbyResync(instance, session);
-    }
-
-    /**
-     * Safety net after the result-display window (~10s). Normally the 1s tick notices the instance
-     * back in WAITING, cleans the session and re-gives the lobby menu; if that window is ever
-     * missed, players would stand in the lobby without their menu until relogging. Each pass just
-     * retries the same idempotent steps, so harmless when the normal path already ran.
-     */
-    private void scheduleLobbyResync(
-            @NotNull BaseGameInstance instance, @NotNull DailySession session) {
-        Set<UUID> players = Set.copyOf(session.players());
-        for (long delayTicks : new long[] {320L, 420L}) {
-            Bukkit.getScheduler()
-                    .runTaskLater(
-                            plugin,
-                            () -> {
-                                DailySession pending = sessionByInstance.get(instance);
-                                if (pending != null
-                                        && instance.getGameStageEnum() == GameStageEnum.WAITING)
-                                    cleanup(pending);
-                                for (UUID uuid : players) {
-                                    Player player = Bukkit.getPlayer(uuid);
-                                    if (player != null) syncLobbyItem(player);
-                                }
-                            },
-                            delayTicks);
-        }
     }
 
     /** Releases a DAILY reservation that failed before it could emit the normal end event. */
     public synchronized void abort(@NotNull BaseGameInstance instance) {
-        DailySession session = sessionByInstance.get(instance);
+        DailySession session = sessions.get(instance);
         if (session == null) return;
         broadcast(session.players(), DailyMessages.DAILY_MATCH_ABORTED);
         cleanup(session);
     }
 
     private void cleanup(DailySession session) {
+        if (!sessions.release(session)) return;
         Set<UUID> players = session.players();
         plugin.getLogger()
                 .info(
@@ -1097,13 +1065,6 @@ public final class DailyManager extends BaseManager {
                                 MessageConfig.codeText("daily-manager.cleanup-1"),
                                 "game=" + session.game() + " players=" + players.size()));
         isolationService.unregister(session);
-        sessionByInstance.remove(session.instance(), session);
-        settlingInstances.remove(session.instance());
-        allPlayersOfflineSince.remove(session.instance());
-        for (UUID uuid : players) {
-            sessionByPlayer.remove(uuid, session);
-            disconnectedPlayers.remove(uuid);
-        }
         plugin.getTeamManager().removeTransientTeams(session.teams());
         rebuildSnapshots();
         for (UUID uuid : players) {
@@ -1117,11 +1078,12 @@ public final class DailyManager extends BaseManager {
      * tick.
      */
     public void onInstanceReturnedToLobby(@NotNull BaseGameInstance instance) {
-        DailySession session = sessionByInstance.get(instance);
+        DailySession session = sessions.get(instance);
         if (session != null) cleanup(session);
     }
 
     private void clearQueues(String reason) {
+        cancelPendingStarts();
         Set<UUID> players = new HashSet<>(queueByPlayer.keySet());
         for (UUID player : List.copyOf(players)) leaveQueue(player, false);
         broadcast(players, reason);
@@ -1148,7 +1110,7 @@ public final class DailyManager extends BaseManager {
         boolean neutralLobbyIdentity =
                 isDailyLobby()
                         && !testOwnsPlayer(player.getUniqueId())
-                        && sessionByPlayer.get(player.getUniqueId()) == null
+                        && sessions.get(player.getUniqueId()) == null
                         && plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) == null;
         if (neutralLobbyIdentity) plugin.getTeamManager().applyDailyLobbyIdentity(player);
         else plugin.getTeamManager().clearDailyLobbyIdentity(player);
@@ -1161,7 +1123,7 @@ public final class DailyManager extends BaseManager {
 
     private void rebuildSnapshots() {
         Set<UUID> known = new HashSet<>(queueByPlayer.keySet());
-        known.addAll(sessionByPlayer.keySet());
+        known.addAll(sessions.players());
         for (Player player : Bukkit.getOnlinePlayers()) known.add(player.getUniqueId());
         for (UUID uuid : known) snapshots.put(uuid, buildSnapshot(uuid));
         snapshots.keySet().removeIf(uuid -> !known.contains(uuid));
@@ -1172,7 +1134,7 @@ public final class DailyManager extends BaseManager {
         UUID leaderId = party == null ? uuid : party.leader();
         OfflinePlayer leader = Bukkit.getOfflinePlayer(leaderId);
         String leaderName = leader.getName() == null ? leaderId.toString() : leader.getName();
-        DailySession session = sessionByPlayer.get(uuid);
+        DailySession session = sessions.get(uuid);
         GameTypeEnum queued = queueByPlayer.get(uuid);
         int size = party == null ? 1 : party.size();
         String selected =

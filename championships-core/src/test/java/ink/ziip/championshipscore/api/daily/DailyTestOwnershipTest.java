@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.model.ServerMode;
 import ink.ziip.championshipscore.api.team.TeamManager;
@@ -80,15 +81,14 @@ class DailyTestOwnershipTest {
             teams.applied = new ArrayList<>();
             teams.cleared = new ArrayList<>();
             var games = allocate(GameManager.class);
-            for (String name :
-                    List.of("playerStatus", "playerSpectatorStatus", "roundTransitionHolds"))
-                set(games, name, new HashMap<>());
+            new ParticipantFixture(games);
+            set(games, "playerSpectatorStatus", new HashMap<>());
             set(plugin, "gameManager", games);
             set(plugin, "teamManager", teams);
             set(plugin, "testSessionManager", tests);
             set(daily, "plugin", plugin);
             set(daily, "serverMode", ServerMode.DAILY);
-            set(daily, "sessionByPlayer", new HashMap<>());
+            set(daily, "sessions", new DailySessionRegistry());
             set(daily, "queueByPlayer", new HashMap<>());
             set(daily, "partyManager", new DailyPartyManager(daily));
             var server =
