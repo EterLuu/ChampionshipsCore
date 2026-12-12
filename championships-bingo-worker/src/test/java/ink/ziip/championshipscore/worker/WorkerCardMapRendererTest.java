@@ -248,7 +248,15 @@ class WorkerCardMapRendererTest {
                 1,
                 "config",
                 new BingoScoringRules(3, List.of(60, 50, 40, 30, 20), 50, 2, 20, rules),
-                new BingoRuntimeRules(5, 100, 10, 0, List.of()),
+                new BingoRuntimeRules(
+                        new BingoStartRules(5, 5, 100, 0, 10, 0, List.of()),
+                        false,
+                        45,
+                        List.of(),
+                        BingoIntroductionMode.ADVENTURE,
+                        null,
+                        null,
+                        new BingoPresentation(java.util.Map.of())),
                 BingoDeck.shared(tasks),
                 List.of(
                         new TeamSnapshot(1, "Red", "red", "#ff0000", List.of(player(1).uuid())),

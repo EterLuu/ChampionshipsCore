@@ -294,14 +294,15 @@ public final class BinaryProtocolCodec {
 
     private static void writeRuntimeRules(DataOutputStream out, BingoRuntimeRules rules)
             throws IOException {
-        out.writeInt(rules.preparationSeconds());
-        out.writeInt(rules.finalCountdownSeconds());
-        out.writeInt(rules.scatterRadius());
-        out.writeInt(rules.scatterJitter());
-        out.writeInt(rules.scatterMaxTries());
-        out.writeInt(rules.pvpGraceSeconds());
-        out.writeInt(rules.permanentEffects().size());
-        for (String effect : rules.permanentEffects()) writeString(out, effect);
+        var start = rules.start();
+        out.writeInt(start.preparationSeconds());
+        out.writeInt(start.finalCountdownSeconds());
+        out.writeInt(start.scatterRadius());
+        out.writeInt(start.scatterJitter());
+        out.writeInt(start.scatterMaxTries());
+        out.writeInt(start.pvpGraceSeconds());
+        out.writeInt(start.permanentEffects().size());
+        for (String effect : start.permanentEffects()) writeString(out, effect);
         out.writeBoolean(rules.showIntroduction());
         out.writeInt(rules.introductionSeconds());
         out.writeInt(rules.introductionRules().size());
@@ -340,13 +341,14 @@ public final class BinaryProtocolCodec {
         BingoLocationSnapshot introductionSpawn = readLocation(in);
         BingoLocationSnapshot spectatorSpawn = readLocation(in);
         return new BingoRuntimeRules(
-                preparationSeconds,
-                finalCountdownSeconds,
-                scatterRadius,
-                scatterJitter,
-                scatterMaxTries,
-                pvpGrace,
-                effects,
+                new BingoStartRules(
+                        preparationSeconds,
+                        finalCountdownSeconds,
+                        scatterRadius,
+                        scatterJitter,
+                        scatterMaxTries,
+                        pvpGrace,
+                        effects),
                 showIntroduction,
                 introductionSeconds,
                 rules,

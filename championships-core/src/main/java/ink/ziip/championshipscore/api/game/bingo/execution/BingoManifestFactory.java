@@ -90,15 +90,9 @@ public final class BingoManifestFactory {
         boolean daily = runMode == GameRunMode.DAILY;
         BingoRuntimeRules runtimeRules =
                 new BingoRuntimeRules(
-                        config.getPrepareTime(),
-                        5,
-                        daily ? 180 : config.getScatterRadius(),
-                        daily ? 32 : 0,
-                        daily ? 40 : config.getScatterMaxTries(),
-                        180,
-                        daily ? List.of() : config.getPermanentEffects(),
+                        config.startRules(runMode),
                         showIntroduction,
-                        45,
+                        BingoConfig.INTRODUCTION_SECONDS,
                         plugin.getConfigurationManager()
                                 .introductions()
                                 .sections(GameTypeEnum.Bingo),

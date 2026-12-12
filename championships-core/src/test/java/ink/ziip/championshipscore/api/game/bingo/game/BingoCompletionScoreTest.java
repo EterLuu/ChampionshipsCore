@@ -479,7 +479,15 @@ class BingoCompletionScoreTest {
                             42,
                             "config",
                             rules,
-                            new BingoRuntimeRules(10, 6, 32, 180, List.of()),
+                            new BingoRuntimeRules(
+                                    new BingoStartRules(10, 5, 6, 0, 32, 180, List.of()),
+                                    false,
+                                    45,
+                                    List.of(),
+                                    BingoIntroductionMode.ADVENTURE,
+                                    null,
+                                    null,
+                                    new BingoPresentation(java.util.Map.of())),
                             BingoManifestFactory.freezeDeck(
                                     round,
                                     List.of(red, blue),

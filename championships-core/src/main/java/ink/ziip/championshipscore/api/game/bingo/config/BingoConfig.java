@@ -3,7 +3,9 @@ package ink.ziip.championshipscore.api.game.bingo.config;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.bingo.mechanics.BingoPermanentEffects;
 import ink.ziip.championshipscore.api.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.configuration.ConfigOption;
+import ink.ziip.championshipscore.protocol.BingoStartRules;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -14,14 +16,11 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 
-/**
- * Per-area bingo configuration. World/spawn geometry mirrors the other CC games (a pre-built static
- * arena world copied from {@code plugin/maps/bingo}); the scoring fields make the points rules
- * tunable per area.
- */
+/** Per-area settings for generated Bingo dimensions, placement and scoring. */
 @Getter
 @Setter
 public class BingoConfig extends BaseGameConfig {
+    public static final int INTRODUCTION_SECONDS = 45;
     private final String resourceName = "bingo/areas/area.yml";
     private final String folderName = "bingo/areas/";
 
@@ -42,7 +41,7 @@ public class BingoConfig extends BaseGameConfig {
     @ConfigOption(path = "prepare-time")
     private int prepareTime = 10;
 
-    /** Card width (3 or 5). A 5-wide card has 12 lines (5 rows + 5 cols + 2 diagonals). */
+    /** Card width (3, 4 or 5). A 5-wide card has 12 lines (5 rows + 5 cols + 2 diagonals). */
     @ConfigOption(path = "card-width")
     private int cardWidth = 5;
 
@@ -62,15 +61,11 @@ public class BingoConfig extends BaseGameConfig {
     @ConfigOption(path = "spectator-spawn-point", nullable = true)
     private Location spectatorSpawnPoint;
 
-    /**
-     * Radius (blocks) of the disc around the world spawn that players are randomly placed within at
-     * round start. Each player lands at a uniformly random point in the disc (safe top-of-surface
-     * spot only); at small radii players may overlap, which is intended.
-     */
+    /** Local disc or ring radius in blocks. The Worker assigns teams within world bounds. */
     @ConfigOption(path = "scatter-radius")
     private int scatterRadius = 6;
 
-    /** Ring jitter for DAILY manifests; local championship Bingo scatters within a disc. */
+    /** Local radial jitter in blocks. Zero selects a disc instead of a ring. */
     @ConfigOption(path = "scatter-jitter")
     private int scatterJitter = 0;
 
@@ -115,6 +110,18 @@ public class BingoConfig extends BaseGameConfig {
      */
     @ConfigOption(path = "line-bonus-minor")
     private int lineBonusMinor = 25;
+
+    public BingoStartRules startRules(GameRunMode mode) {
+        boolean daily = mode == GameRunMode.DAILY;
+        return new BingoStartRules(
+                prepareTime,
+                5,
+                daily ? 180 : scatterRadius,
+                daily ? 32 : scatterJitter,
+                daily ? 40 : scatterMaxTries,
+                180,
+                daily ? List.of() : permanentEffects);
+    }
 
     /** Resolved points-per-rank as a primitive array, never empty. */
     public int[] pointsArray() {

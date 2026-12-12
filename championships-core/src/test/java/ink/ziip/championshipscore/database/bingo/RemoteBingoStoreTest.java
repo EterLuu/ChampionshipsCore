@@ -362,14 +362,13 @@ class RemoteBingoStoreTest {
                 "test",
                 new BingoScoringRules(1, List.of(1), 0, 0, 0),
                 new BingoRuntimeRules(
-                        90,
-                        100,
-                        10,
-                        130,
-                        List.of(),
+                        new BingoStartRules(90, 5, 100, 0, 10, 130, List.of()),
                         false,
                         45,
                         List.of(),
+                        BingoIntroductionMode.ADVENTURE,
+                        null,
+                        null,
                         new BingoPresentation(Map.of())),
                 BingoDeck.shared(
                         List.of(
