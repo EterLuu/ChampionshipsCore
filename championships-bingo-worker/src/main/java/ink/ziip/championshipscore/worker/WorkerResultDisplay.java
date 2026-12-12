@@ -3,11 +3,46 @@ package ink.ziip.championshipscore.worker;
 import static ink.ziip.championshipscore.worker.WorkerPresentationService.teamColor;
 
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.protocol.MatchState;
+import ink.ziip.championshipscore.protocol.ParticipantRole;
+import ink.ziip.championshipscore.protocol.PlayerSnapshot;
+import ink.ziip.championshipscore.protocol.TeamSnapshot;
 
 import net.kyori.adventure.text.Component;
 
+import org.bukkit.Sound;
+
 final class WorkerResultDisplay {
     private WorkerResultDisplay() {}
+
+    static void completion(
+            WorkerMatchSession session, PlayerSnapshot player, Component taskName, int points) {
+        TeamSnapshot team = session.manifest().teamsById().get(player.teamId());
+        Component playerName = Component.text(player.username(), teamColor(team));
+        Component completion =
+                session.message("bingo.task-completed", "%points%", Integer.toString(points))
+                        .replaceText(
+                                builder -> builder.matchLiteral("%player%").replacement(playerName))
+                        .replaceText(
+                                builder -> builder.matchLiteral("%task%").replacement(taskName));
+        session.forEachOnlineParticipant(
+                (audience, participant) -> {
+                    // A region may run this callback after the last claim ended play. Chat
+                    // still belongs to that admission. The result screen owns transient cues.
+                    MatchState phase = session.state();
+                    if (phase != MatchState.RUNNING
+                            && phase != MatchState.SETTLING
+                            && phase != MatchState.FINISHED) return;
+                    audience.sendMessage(completion);
+                    if (phase == MatchState.RUNNING
+                            && participant.role() == ParticipantRole.PLAYER
+                            && player.teamId().equals(participant.teamId())) {
+                        audience.sendActionBar(completion);
+                        audience.playSound(
+                                audience.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.5F);
+                    }
+                });
+    }
 
     static void show(WorkerMatchSession session, WorkerOutcome outcome) {
         var result = outcome.result();

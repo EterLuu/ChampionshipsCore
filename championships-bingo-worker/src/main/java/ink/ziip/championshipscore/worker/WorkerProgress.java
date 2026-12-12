@@ -1,8 +1,6 @@
 package ink.ziip.championshipscore.worker;
 
-import static ink.ziip.championshipscore.worker.WorkerPresentationService.teamColor;
 
-import ink.ziip.championshipscore.bingo.engine.ScoringDecision;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoBlockActions;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
@@ -10,12 +8,8 @@ import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.MatchState;
 import ink.ziip.championshipscore.protocol.ParticipantRole;
 import ink.ziip.championshipscore.protocol.PlayerSnapshot;
-import ink.ziip.championshipscore.protocol.TeamSnapshot;
-
-import net.kyori.adventure.text.Component;
 
 import org.bukkit.GameMode;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
 
@@ -155,7 +149,12 @@ final class WorkerProgress {
         var decision = completion.decision();
         var player = check.member();
         try {
-            announce(player, completion.taskName(), decision);
+            WorkerResultDisplay.completion(
+                    session,
+                    player,
+                    completion.taskName(),
+                    decision.cellPoints() + decision.linePointsPerMember());
+            session.requestSidebarUpdate();
         } finally {
             if (completion.end() != null) {
                 String reason =
@@ -167,35 +166,6 @@ final class WorkerProgress {
                 scheduler.runGlobal(() -> session.finish(reason));
             }
         }
-    }
-
-    private void announce(PlayerSnapshot player, Component taskName, ScoringDecision decision) {
-        Component completion =
-                session.message(
-                        "bingo.task-completed",
-                        "%points%",
-                        Integer.toString(decision.cellPoints() + decision.linePointsPerMember()));
-        TeamSnapshot team = session.manifest().teamsById().get(player.teamId());
-        Component playerName = Component.text(player.username(), teamColor(team));
-        completion =
-                completion
-                        .replaceText(
-                                builder -> builder.matchLiteral("%player%").replacement(playerName))
-                        .replaceText(
-                                builder -> builder.matchLiteral("%task%").replacement(taskName));
-        Component finalCompletion = completion;
-        session.forEachOnlineParticipant(
-                (audience, participant) -> {
-                    if (session.state() != MatchState.RUNNING) return;
-                    audience.sendMessage(finalCompletion);
-                    if (participant.role() == ParticipantRole.PLAYER
-                            && player.teamId().equals(participant.teamId())) {
-                        audience.sendActionBar(finalCompletion);
-                        audience.playSound(
-                                audience.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.5F);
-                    }
-                });
-        session.requestSidebarUpdate();
     }
 
     void advanceRemix() {

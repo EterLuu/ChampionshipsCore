@@ -1,0 +1,88 @@
+package ink.ziip.championshipscore.worker;
+
+import static ink.ziip.championshipscore.worker.support.TestObjects.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
+import ink.ziip.championshipscore.protocol.*;
+import ink.ziip.championshipscore.worker.support.WorkerPresentationFixture;
+
+import io.papermc.paper.threadedregions.scheduler.EntityScheduler;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+
+import org.bukkit.Server;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+import org.junit.jupiter.api.Test;
+
+import java.util.*;
+
+class WorkerResultDisplayTest {
+    @Test
+    void lastClaimSurvivesSettlementWithoutOverwritingTheEndBar() throws Exception {
+        var manifest =
+                WorkerPresentationFixture.manifest(
+                        3,
+                        BingoRemix.NONE,
+                        Map.of("bingo.task-completed", "%player% %task% +%points%"));
+        var source = manifest.participants().getFirst();
+        var session = allocate(WorkerMatchSession.class);
+        var lifecycle = new MatchStateMachine();
+        var state = field(MatchStateMachine.class, "state");
+        var deliveries = new ArrayDeque<Runnable>();
+        var chat = new ArrayList<String>();
+        var entity =
+                proxy(
+                        EntityScheduler.class,
+                        (p, method, args) -> {
+                            assertEquals("execute", method.getName());
+                            deliveries.add((Runnable) args[1]);
+                            return true;
+                        });
+        var player =
+                proxy(
+                        Player.class,
+                        (p, m, a) ->
+                                switch (m.getName()) {
+                                    case "getUniqueId" -> source.uuid();
+                                    case "getScheduler" -> entity;
+                                    case "isOnline" -> true;
+                                    case "sendMessage" -> {
+                                        chat.add(
+                                                PlainTextComponentSerializer.plainText()
+                                                        .serialize((Component) a[0]));
+                                        yield null;
+                                    }
+                                    default -> throw new AssertionError(m.getName());
+                                });
+        var server = proxy(Server.class, (p, m, a) -> source.uuid().equals(a[0]) ? player : null);
+        var plugin = proxy(Plugin.class, (p, m, a) -> server);
+        set(session, "plugin", plugin);
+        set(session, "manifest", manifest);
+        set(session, "participants", new WorkerRoster(manifest.participants()));
+        set(session, "lifecycle", lifecycle);
+        set(session, "scheduler", new PlatformScheduler(plugin));
+
+        for (var phase : List.of(MatchState.SETTLING, MatchState.FINISHED, MatchState.ABORTED)) {
+            state.set(lifecycle, MatchState.RUNNING);
+            WorkerResultDisplay.completion(session, source, Component.text("Done"), 1);
+            assertEquals(1, deliveries.size());
+            state.set(lifecycle, phase);
+            deliveries.remove().run();
+            assertEquals(
+                    phase == MatchState.ABORTED ? List.of() : List.of("One Done +1"),
+                    chat,
+                    phase.name());
+            chat.clear();
+        }
+        state.set(lifecycle, MatchState.RUNNING);
+        WorkerResultDisplay.completion(session, source, Component.text("Late"), 1);
+        set(session, "released", true);
+        state.set(lifecycle, MatchState.FINISHED);
+        deliveries.remove().run();
+        assertTrue(chat.isEmpty());
+    }
+}
