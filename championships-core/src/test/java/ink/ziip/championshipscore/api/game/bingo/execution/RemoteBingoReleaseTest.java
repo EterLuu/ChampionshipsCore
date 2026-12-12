@@ -381,6 +381,84 @@ class RemoteBingoReleaseTest {
         return match;
     }
 
+    private static class Publisher
+            implements ink.ziip.championshipscore.protocol.transport.MatchCommandPublisher {
+        final List<MatchCommand> commands = new ArrayList<>();
+        final CompletableFuture<ink.ziip.championshipscore.protocol.transport.DeliveryReceipt>
+                manifest = new CompletableFuture<>();
+        final CompletableFuture<ink.ziip.championshipscore.protocol.transport.DeliveryReceipt>
+                prepare = new CompletableFuture<>();
+        int sent;
+
+        @Override
+        public CompletionStage<ink.ziip.championshipscore.protocol.transport.DeliveryReceipt>
+                publishManifest(MatchManifest value) {
+            sent++;
+            return manifest;
+        }
+
+        @Override
+        public CompletionStage<ink.ziip.championshipscore.protocol.transport.DeliveryReceipt>
+                publishCommand(MatchCommand value) {
+            commands.add(value);
+            return prepare;
+        }
+
+        @Override
+        public void close() {}
+    }
+
+    @Test
+    void cancelledReservationNeverIssuesPrepareRegardlessOfWhichCallbackIsLate() throws Exception {
+        for (String step : List.of("insert", "manifest", "manifest-failed", "retired", "publish")) {
+            var match = match(MatchRunMode.TEST, false);
+            var publisher = new Publisher();
+            set(match, "commands", publisher);
+            var saved = new CompletableFuture<Void>();
+            var cancelled = new CompletableFuture<Void>();
+            var started =
+                    match.open(
+                                    saved,
+                                    () -> {
+                                        if (step.equals("retired"))
+                                            throw new CancellationException("retired generation");
+                                    })
+                            .toCompletableFuture();
+            if (!step.equals("insert")) saved.complete(null);
+            if (step.equals("manifest-failed"))
+                publisher.manifest.completeExceptionally(new IllegalStateException("offline"));
+            if (step.equals("retired") || step.equals("publish")) publisher.manifest.complete(null);
+            if (step.equals("publish")) {
+                assertEquals(MatchState.PREPARING, match.state());
+                publisher.prepare.completeExceptionally(new IllegalStateException("unknown"));
+                assertTrue(started.isCompletedExceptionally());
+                assertFalse(
+                        match.cancelUnsent(
+                                () -> fail("a lost PREPARE receipt still owns the slot")));
+                assertEquals(1, publisher.commands.size());
+                assertFalse(match.resourcesReleased());
+                continue;
+            }
+            assertTrue(
+                    match.cancelUnsent(
+                            () -> {
+                                assertTrue(saved.isDone());
+                                return cancelled;
+                            }));
+            assertTrue(started.isDone());
+            assertEquals(MatchState.ABORTED, match.state());
+            assertFalse(match.markAbortRequested());
+            assertFalse(match.releaseDue(System.currentTimeMillis() + 9999999));
+            saved.complete(null);
+            publisher.manifest.complete(null);
+            assertEquals(step.equals("insert") ? 0 : 1, publisher.sent);
+            assertTrue(publisher.commands.isEmpty());
+            assertFalse(match.resourcesReleased());
+            cancelled.complete(null);
+            assertTrue(match.resourcesReleased());
+        }
+    }
+
     private static class Journal extends ink.ziip.championshipscore.api.rank.RankManager {
         private Journal() {
             super(null);
