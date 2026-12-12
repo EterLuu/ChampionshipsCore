@@ -18,15 +18,12 @@ import ink.ziip.championshipscore.protocol.transport.PlayerRoutingGateway;
 import ink.ziip.championshipscore.protocol.transport.RouteReceipt;
 
 import java.time.Clock;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 
 /** Core-side authoritative replay and lifecycle for one remote execution. */
 final class RemoteBingoMatch {
@@ -46,11 +43,7 @@ final class RemoteBingoMatch {
     private final RemoteBingoSeats seats;
     private CompletableFuture<Boolean> publishing;
     private CompletionStage<Boolean> settlement;
-    private final Set<UUID> addedSpectators = new HashSet<>();
-    private final Set<UUID> removedSpectators = new HashSet<>();
-
-    private final Map<UUID, SpectatorCommand> spectatorAddAcks = new ConcurrentHashMap<>();
-    private final Map<UUID, SpectatorCommand> spectatorRemoveAcks = new ConcurrentHashMap<>();
+    private final RemoteBingoSpectators spectators;
 
     private final CompletableFuture<Void> reservation = new CompletableFuture<>();
     private final CompletableFuture<Boolean> admission = new CompletableFuture<>();
@@ -60,7 +53,6 @@ final class RemoteBingoMatch {
     private boolean abortRequested;
     private long lastReleaseRequest;
     private long routingSince;
-    private MatchCommand pendingSpectatorLeave;
     private boolean releaseAcknowledged;
     private UUID successor;
     private long successorEpoch;
@@ -76,7 +68,6 @@ final class RemoteBingoMatch {
     private final RemoteBingoInbox inbox = new RemoteBingoInbox();
     private final java.util.function.BiFunction<MatchEvent, RemoteBingoMatch, CompletionStage<Void>>
             commit;
-    private long spectatorRevision;
     private long lastActivityMillis = System.currentTimeMillis();
 
     /** Latest worker heartbeat online count; -1 means no valid heartbeat has arrived yet. */
@@ -99,6 +90,9 @@ final class RemoteBingoMatch {
         seats = new RemoteBingoSeats(manifest);
         this.instance = instance;
         this.commands = commands;
+        this.spectators =
+                new RemoteBingoSpectators(
+                        manifest, command -> this.commands.publishCommand(command));
         this.router = router;
         this.workerServer = workerServer;
         this.scoring = new RemoteBingoScoring(plugin, instance, manifest);
@@ -352,9 +346,8 @@ final class RemoteBingoMatch {
         return switch (event.type()) {
             case READY -> onReady(event);
             case PLAYER_ARRIVED -> onPlayerArrived(event);
-            case SPECTATOR_ADDED -> completed(() -> acknowledgeSpectator(event, spectatorAddAcks));
-            case SPECTATOR_REMOVED ->
-                    completed(() -> acknowledgeSpectator(event, spectatorRemoveAcks));
+            case SPECTATOR_ADDED, SPECTATOR_REMOVED ->
+                    completed(() -> spectators.acknowledge(event));
             case STARTED -> completed(this::markStarted);
             case TASK_COMPLETED -> completed(() -> applyCompletion(event));
             case FINISHED -> finish(event);
@@ -407,6 +400,7 @@ final class RemoteBingoMatch {
                 }
             lifecycle.transitionTo(MatchState.ROUTING);
         }
+        spectators.ready();
         var routes =
                 manifest.participants().stream()
                         .filter(seats::route)
@@ -479,6 +473,7 @@ final class RemoteBingoMatch {
         return !state().terminal()
                 && state() != MatchState.SETTLING
                 && !route.expiredAt(System.currentTimeMillis())
+                && !spectators.dynamic(route.playerId())
                 && roleOf(route.playerId()) == route.role();
     }
 
@@ -513,7 +508,7 @@ final class RemoteBingoMatch {
                 return CompletableFuture.completedFuture(
                         ParticipantRole.PLAYER.name().equals(reported) && seats.withdrawn(playerId)
                                 || ParticipantRole.SPECTATOR.name().equals(reported)
-                                        && removedSpectators.contains(playerId));
+                                        && spectators.removed(playerId));
             if (lifecycle.state() != MatchState.ROUTING)
                 return CompletableFuture.completedFuture(
                         lifecycle.state() == MatchState.COUNTDOWN
@@ -604,30 +599,14 @@ final class RemoteBingoMatch {
     private CompletionStage<Boolean> onPlayerLeft(MatchEvent event) {
         if ("spectator-leave".equals(event.attributes().get("intent"))) {
             UUID id = UUID.fromString(required(event, "playerId"));
-            synchronized (this) {
-                if (roleOf(id) != ParticipantRole.SPECTATOR && !removedSpectators.contains(id))
-                    return CompletableFuture.completedFuture(true);
-                forgetSpectator(id);
-            }
-
-            plugin.getGameManager().getSpectatorManager().routes().clear(id, instance);
-            // Clear Core ownership before the Worker returns the viewer. Waiting for its
-            // SPECTATOR_REMOVED acknowledgement here would block the same ordered event stream.
-            if (pendingSpectatorLeave == null) {
-                pendingSpectatorLeave =
-                        spectatorCommand(
-                                manifest.matchId(),
-                                manifest.epoch(),
-                                MatchCommandType.REMOVE_SPECTATOR,
-                                nextSpectatorRevision(),
-                                Map.of("playerId", id.toString()));
-            }
-            return commands.publishCommand(pendingSpectatorLeave)
-                    .thenApply(
-                            ignored -> {
-                                pendingSpectatorLeave = null;
-                                return true;
-                            });
+            return spectators.leave(
+                    event,
+                    id,
+                    () ->
+                            plugin.getGameManager()
+                                    .getSpectatorManager()
+                                    .routes()
+                                    .clear(id, instance));
         }
         if (!"voluntary".equals(event.attributes().get("intent")))
             return CompletableFuture.completedFuture(true);
@@ -683,7 +662,7 @@ final class RemoteBingoMatch {
         synchronized (this) {
             if (state() != MatchState.SETTLING) return false;
             lifecycle.transitionTo(accepted ? MatchState.FINISHED : MatchState.ABORTED);
-            completeSpectatorAcks(false);
+            spectators.close();
         }
         try {
             if (!accepted) {
@@ -710,7 +689,7 @@ final class RemoteBingoMatch {
             delivery = inbox.applying();
             publication = publishing;
             publishing = null;
-            completeSpectatorAcks(false);
+            spectators.close();
         }
         if (delivery != null) drain(delivery);
         if (publication != null) publication.complete(true);
@@ -721,13 +700,6 @@ final class RemoteBingoMatch {
 
     void abortLocally() {
         abort();
-    }
-
-    private void completeSpectatorAcks(boolean value) {
-        spectatorAddAcks.values().forEach(command -> command.acknowledged().complete(value));
-        spectatorRemoveAcks.values().forEach(command -> command.acknowledged().complete(value));
-        spectatorAddAcks.clear();
-        spectatorRemoveAcks.clear();
     }
 
     MatchCommand abortCommand(String reason) {
@@ -777,130 +749,48 @@ final class RemoteBingoMatch {
             String username,
             double points,
             java.util.function.BooleanSupplier current) {
-        synchronized (this) {
-            if (lifecycle.state().terminal()) return CompletableFuture.completedFuture(false);
-            removedSpectators.remove(playerId);
-            addedSpectators.add(playerId);
-        }
-        MatchCommand add =
-                spectatorCommand(
-                        manifest.matchId(),
-                        manifest.epoch(),
-                        MatchCommandType.ADD_SPECTATOR,
-                        nextSpectatorRevision(),
-                        Map.of(
-                                "playerId",
-                                playerId.toString(),
-                                "username",
-                                username,
-                                "points",
-                                Double.toString(points)));
-        var pending = new SpectatorCommand(add.messageId(), new CompletableFuture<>());
-        replaceSpectatorCommand(spectatorAddAcks, playerId, pending);
-        return commands.publishCommand(add)
-                .thenCompose(ignored -> pending.acknowledged().orTimeout(10, TimeUnit.SECONDS))
-                .thenCompose(
-                        accepted -> {
-                            if (!accepted
-                                    || spectatorAddAcks.get(playerId) != pending
-                                    || roleOf(playerId) != ParticipantRole.SPECTATOR
-                                    || !current.getAsBoolean())
-                                return CompletableFuture.completedFuture(false);
-                            return router.route(
-                                            new PlayerRoute(
-                                                    playerId,
-                                                    manifest.matchId(),
-                                                    manifest.epoch(),
-                                                    workerServer,
-                                                    ParticipantRole.SPECTATOR,
-                                                    System.currentTimeMillis() + 120_000L),
-                                            current)
-                                    .thenApply(RouteReceipt::accepted);
-                        })
-                .whenComplete((ignored, failure) -> spectatorAddAcks.remove(playerId, pending));
+        if (seats.active(playerId) || state().terminal() || state() == MatchState.SETTLING)
+            return CompletableFuture.completedFuture(false);
+        return spectators.add(
+                playerId,
+                username,
+                points,
+                active -> {
+                    if (!current.getAsBoolean()) return CompletableFuture.completedFuture(false);
+                    var route =
+                            new PlayerRoute(
+                                    playerId,
+                                    manifest.matchId(),
+                                    manifest.epoch(),
+                                    workerServer,
+                                    ParticipantRole.SPECTATOR,
+                                    System.currentTimeMillis() + 120_000L);
+                    return router.route(
+                                    route, () -> active.getAsBoolean() && current.getAsBoolean())
+                            .thenApply(RouteReceipt::accepted);
+                });
     }
 
     CompletionStage<Boolean> removeSpectator(UUID playerId) {
-        synchronized (this) {
-            boolean frozenSpectator =
-                    manifest.participants().stream()
-                            .anyMatch(
-                                    player ->
-                                            player.uuid().equals(playerId)
-                                                    && player.role() == ParticipantRole.SPECTATOR);
-            if (!frozenSpectator && !addedSpectators.contains(playerId)) {
-                return CompletableFuture.completedFuture(true);
-            }
-            forgetSpectator(playerId);
-            if (lifecycle.state().terminal()) return CompletableFuture.completedFuture(true);
-        }
-        MatchCommand remove =
-                spectatorCommand(
-                        manifest.matchId(),
-                        manifest.epoch(),
-                        MatchCommandType.REMOVE_SPECTATOR,
-                        nextSpectatorRevision(),
-                        Map.of("playerId", playerId.toString()));
-        var pending = new SpectatorCommand(remove.messageId(), new CompletableFuture<>());
-        replaceSpectatorCommand(spectatorRemoveAcks, playerId, pending);
-        return commands.publishCommand(remove)
-                .thenCompose(ignored -> pending.acknowledged().orTimeout(10, TimeUnit.SECONDS))
-                .whenComplete((ignored, failure) -> spectatorRemoveAcks.remove(playerId, pending));
+        return spectators.remove(playerId);
     }
 
-    private synchronized void forgetSpectator(UUID playerId) {
-        removedSpectators.add(playerId);
-        addedSpectators.remove(playerId);
-        var superseded = spectatorAddAcks.remove(playerId);
-        if (superseded != null) superseded.acknowledged().complete(false);
+    synchronized boolean canReconnect() {
+        if (releasing() || resourcesReleased()) return false;
+        return switch (state()) {
+            case READY, ROUTING, COUNTDOWN, RUNNING -> true;
+            case FINISHED -> manifest.runMode().formalEvent();
+            default -> false;
+        };
     }
 
-    private synchronized long nextSpectatorRevision() {
-        return ++spectatorRevision;
+    boolean isDynamicSpectator(UUID id) {
+        return spectators.dynamic(id);
     }
 
-    static MatchCommand spectatorCommand(
-            UUID matchId,
-            long epoch,
-            MatchCommandType type,
-            long revision,
-            Map<String, String> attributes) {
-        var request = new java.util.HashMap<>(attributes);
-        request.put("revision", Long.toString(revision));
-        return MatchMessages.command(matchId, epoch, type, request, Clock.systemUTC());
-    }
-
-    private static void replaceSpectatorCommand(
-            Map<UUID, SpectatorCommand> commands, UUID playerId, SpectatorCommand command) {
-        var previous = commands.put(playerId, command);
-        if (previous != null) previous.acknowledged().complete(false);
-    }
-
-    static boolean acknowledgeSpectator(MatchEvent event, Map<UUID, SpectatorCommand> commands) {
-        UUID playerId = UUID.fromString(required(event, "playerId"));
-        SpectatorCommand current = commands.get(playerId);
-        if (current != null && current.id().toString().equals(event.attributes().get("commandId")))
-            current.acknowledged().complete(true);
-        return true;
-    }
-
-    record SpectatorCommand(UUID id, CompletableFuture<Boolean> acknowledged) {}
-
-    synchronized boolean isDynamicSpectator(UUID id) {
-        return addedSpectators.contains(id);
-    }
-
-    synchronized ParticipantRole roleOf(UUID playerId) {
-        if (addedSpectators.contains(playerId)) return ParticipantRole.SPECTATOR;
-        if (removedSpectators.contains(playerId)) return null;
-        ParticipantRole frozen =
-                manifest.participants().stream()
-                        .filter(player -> player.uuid().equals(playerId))
-                        .map(player -> player.role())
-                        .findFirst()
-                        .orElse(null);
-        if (frozen == ParticipantRole.PLAYER && !seats.active(playerId)) return null;
-        return frozen;
+    ParticipantRole roleOf(UUID id) {
+        if (seats.active(id)) return ParticipantRole.PLAYER;
+        return spectators.spectator(id) ? ParticipantRole.SPECTATOR : null;
     }
 
     synchronized boolean heartbeatExpired(long nowMillis, long timeoutMillis) {

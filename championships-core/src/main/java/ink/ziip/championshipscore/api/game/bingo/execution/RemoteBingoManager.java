@@ -13,6 +13,8 @@ import ink.ziip.championshipscore.protocol.MatchEvent;
 import ink.ziip.championshipscore.protocol.MatchEventType;
 import ink.ziip.championshipscore.protocol.MatchManifest;
 import ink.ziip.championshipscore.protocol.MatchState;
+import ink.ziip.championshipscore.protocol.ParticipantRole;
+import ink.ziip.championshipscore.protocol.PlayerRoute;
 import ink.ziip.championshipscore.protocol.transport.DeliveryDisposition;
 import ink.ziip.championshipscore.protocol.transport.MatchInboundMessage;
 import ink.ziip.championshipscore.redis.RedisMatchTransport;
@@ -679,27 +681,17 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
     public void routeReconnect(Player player, RemoteBingoInstance instance) {
         RemoteBingoMatch match = matches.get(instance.matchId());
         if (match == null
-                || (match.state().terminal()
-                        && !(match.manifest().runMode().formalEvent()
-                                && match.state() == MatchState.FINISHED))
+                || match.instance() != instance
+                || !match.canReconnect()
                 || router == null) {
             instance.recovery().clearForTransfer(player);
             return;
         }
-        if (match.state() == MatchState.CREATED || match.state() == MatchState.PREPARING) {
-            // The worker cannot admit anyone before READY, so keep reconnects in Core while its
-            // worlds and card views are still being prepared.
-            instance.recovery().clearForTransfer(player);
-            return;
-        }
-        // READY is already safe for admission. Route immediately instead of relying only on the
-        // onReady roster snapshot: a late player can join after that snapshot but before ROUTING.
-        ink.ziip.championshipscore.protocol.ParticipantRole role =
-                match.roleOf(player.getUniqueId());
-        if (role == null) return;
         UUID id = player.getUniqueId();
+        var role = match.roleOf(id);
+        if (role == null) return;
         var admission =
-                role == ink.ziip.championshipscore.protocol.ParticipantRole.SPECTATOR
+                role == ParticipantRole.SPECTATOR
                         ? plugin.getGameManager()
                                 .getSpectatorManager()
                                 .captureExternalAdmission(id, instance)
@@ -710,19 +702,23 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
             return;
         }
         router.route(
-                new ink.ziip.championshipscore.protocol.PlayerRoute(
+                new PlayerRoute(
                         id,
                         match.manifest().matchId(),
                         match.manifest().epoch(),
                         CCConfig.BINGO_WORKER_SERVER,
                         role,
                         System.currentTimeMillis() + 120_000L),
-                admission);
+                () ->
+                        matches.get(instance.matchId()) == match
+                                && match.canReconnect()
+                                && match.roleOf(id) == role
+                                && admission.getAsBoolean());
     }
 
     public void addSpectator(Player player, RemoteBingoInstance instance) {
         RemoteBingoMatch match = matches.get(instance.matchId());
-        if (match == null || match.state().terminal()) {
+        if (match == null || match.instance() != instance || match.state().terminal()) {
             plugin.getGameManager()
                     .getSpectatorManager()
                     .routes()
@@ -738,10 +734,18 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                 plugin.getGameManager()
                         .getSpectatorManager()
                         .captureExternalAdmission(id, instance);
-        match.addSpectator(id, player.getName(), points, admission)
+        match.addSpectator(
+                        id,
+                        player.getName(),
+                        points,
+                        () ->
+                                plugin.getServer().getPlayer(id) == player
+                                        && admission.getAsBoolean())
                 .whenComplete(
                         (accepted, failure) -> {
-                            if (Boolean.TRUE.equals(accepted) || !admission.getAsBoolean()) return;
+                            if (Boolean.TRUE.equals(accepted)
+                                    || shutdownStarted
+                                    || !plugin.isEnabled()) return;
                             if (failure != null)
                                 plugin.getLogger()
                                         .log(
@@ -750,7 +754,10 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                                                 failure);
                             scheduler.runGlobal(
                                     () -> {
-                                        if (!admission.getAsBoolean()) return;
+                                        if (matches.get(instance.matchId()) != match
+                                                || !admission.getAsBoolean()
+                                                || plugin.getServer().getPlayer(id) != player)
+                                            return;
                                         plugin.getGameManager()
                                                 .getSpectatorManager()
                                                 .routes()
@@ -762,7 +769,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
 
     public void removeSpectator(UUID playerId, RemoteBingoInstance instance) {
         RemoteBingoMatch match = matches.get(instance.matchId());
-        if (match == null) return;
+        if (match == null || match.instance() != instance) return;
         match.removeSpectator(playerId)
                 .exceptionally(
                         failure -> {
@@ -795,7 +802,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
     /** Aborts a DAILY match after its complete roster exceeded Core's reconnect grace period. */
     public void abortDailyDisconnected(@NotNull RemoteBingoInstance instance) {
         RemoteBingoMatch match = matches.get(instance.matchId());
-        if (match == null || match.state().terminal()) {
+        if (match == null || match.instance() != instance || match.state().terminal()) {
             plugin.getGameManager().remoteBingo().abort(instance);
             return;
         }

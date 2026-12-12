@@ -87,8 +87,6 @@ class RemoteBingoReleaseTest {
         set(match, "plugin", plugin);
         set(match, "instance", arena);
         set(match, "workerServer", "worker");
-        set(match, "removedSpectators", new HashSet<UUID>());
-        set(match, "addedSpectators", new HashSet<UUID>());
         set(match, "seats", new RemoteBingoSeats(match.manifest()));
         set(
                 match,
@@ -148,8 +146,8 @@ class RemoteBingoReleaseTest {
         var other = UUID.randomUUID();
         var arena = allocate(RemoteBingoInstance.class);
         set(match, "instance", arena);
-        set(match, "addedSpectators", new HashSet<>(Set.of(viewer, other)));
-        set(match, "removedSpectators", new HashSet<UUID>());
+        match.addSpectator(viewer, "viewer", 0, () -> true);
+        match.addSpectator(other, "other", 0, () -> true);
         var plugin = allocate(ink.ziip.championshipscore.ChampionshipsCore.class);
         var manager = allocate(ink.ziip.championshipscore.api.game.manager.GameManager.class);
         set(plugin, "gameManager", manager);
@@ -189,7 +187,13 @@ class RemoteBingoReleaseTest {
                         1,
                         1,
                         MatchEventType.PLAYER_LEFT,
-                        Map.of("playerId", viewer.toString(), "intent", "spectator-leave"),
+                        Map.of(
+                                "playerId",
+                                viewer.toString(),
+                                "intent",
+                                "spectator-leave",
+                                "revision",
+                                "1"),
                         Clock.systemUTC());
         var server = field(org.bukkit.Bukkit.class, "server");
         Object previous = server.get(null);
@@ -212,47 +216,127 @@ class RemoteBingoReleaseTest {
     }
 
     @Test
-    void leavingAndReenteringSameMatchCreatesNewCommandIdentities() {
-        UUID matchId = UUID.randomUUID();
-        Map<String, String> attrs = Map.of("playerId", UUID.randomUUID().toString());
-        for (var type :
-                List.of(MatchCommandType.ADD_SPECTATOR, MatchCommandType.REMOVE_SPECTATOR)) {
-            var first = RemoteBingoMatch.spectatorCommand(matchId, 1, type, 1, attrs);
-            var latest = RemoteBingoMatch.spectatorCommand(matchId, 1, type, 2, attrs);
-            assertNotEquals(first.messageId(), latest.messageId());
-            assertNotEquals(
-                    first.attributes().get("revision"), latest.attributes().get("revision"));
-            assertEquals(attrs.get("playerId"), latest.attributes().get("playerId"));
+    void onlyTheLatestViewerOperationIsPublishedAfterReadyAndMayRoute() throws Exception {
+        var published = new ArrayList<MatchCommand>();
+        var viewers =
+                new RemoteBingoSpectators(
+                        match(MatchRunMode.GAME, false).manifest(),
+                        command -> {
+                            published.add(command);
+                            return new CompletableFuture<>(); // an event can arrive before the
+                                                              // Redis receipt
+                        });
+        UUID id = UUID.randomUUID();
+        var stale = viewers.add(id, "viewer", 1, ignored -> fail("routed superseded add"));
+        var remove = viewers.remove(id);
+        var latest =
+                viewers.add(
+                        id,
+                        "viewer",
+                        1,
+                        current -> CompletableFuture.completedFuture(current.getAsBoolean()));
+        assertTrue(published.isEmpty());
+        viewers.ready();
+        assertEquals(1, published.size());
+        assertFalse(stale.toCompletableFuture().join());
+        assertFalse(remove.toCompletableFuture().join());
+        var command = published.getFirst();
+        assertEquals("3", command.attributes().get("revision"));
+        assertEquals(MatchCommandType.ADD_SPECTATOR, command.type());
+        for (var fields :
+                List.of(
+                        Map.of(
+                                "playerId",
+                                id.toString(),
+                                "commandId",
+                                UUID.randomUUID().toString()),
+                        Map.of("playerId", id.toString()))) {
+            assertTrue(
+                    viewers.acknowledge(
+                            MatchMessages.event(
+                                    command.matchId(),
+                                    1,
+                                    1,
+                                    MatchEventType.SPECTATOR_ADDED,
+                                    fields,
+                                    Clock.systemUTC())));
+            assertFalse(latest.toCompletableFuture().isDone());
         }
+        var fields = Map.of("playerId", id.toString(), "commandId", command.messageId().toString());
+        assertTrue(
+                viewers.acknowledge(
+                        MatchMessages.event(
+                                command.matchId(),
+                                1,
+                                2,
+                                MatchEventType.SPECTATOR_REMOVED,
+                                fields,
+                                Clock.systemUTC())));
+        assertFalse(latest.toCompletableFuture().isDone());
+        assertTrue(
+                viewers.acknowledge(
+                        MatchMessages.event(
+                                command.matchId(),
+                                1,
+                                3,
+                                MatchEventType.SPECTATOR_ADDED,
+                                fields,
+                                Clock.systemUTC())));
+        assertTrue(latest.toCompletableFuture().join());
     }
 
     @Test
-    void staleOrUncorrelatedWorkerReplyCannotAcknowledgeANewerSpectatorRequest() {
+    void oldLeaveAndDelayedAckCannotAffectReentryEvenIfRemovalWasNotConfirmed() throws Exception {
+        var published = new ArrayList<MatchCommand>();
+        var viewers =
+                new RemoteBingoSpectators(
+                        match(MatchRunMode.GAME, false).manifest(),
+                        command -> {
+                            published.add(command);
+                            return published.size() == 2
+                                    ? CompletableFuture.failedFuture(
+                                            new IllegalStateException("offline"))
+                                    : CompletableFuture.completedFuture(null);
+                        });
         UUID id = UUID.randomUUID();
-        UUID previous = UUID.randomUUID();
-        UUID latest = UUID.randomUUID();
-        UUID match = UUID.randomUUID();
-        var pending = new RemoteBingoMatch.SpectatorCommand(latest, new CompletableFuture<>());
-        for (var fields :
-                List.of(
-                        Map.of("playerId", id.toString(), "commandId", previous.toString()),
-                        Map.of("playerId", id.toString()))) {
-            var reply =
-                    MatchMessages.event(
-                            match, 1, 1, MatchEventType.SPECTATOR_ADDED, fields, Clock.systemUTC());
-            assertTrue(RemoteBingoMatch.acknowledgeSpectator(reply, Map.of(id, pending)));
-            assertFalse(pending.acknowledged().isDone());
-        }
-        var reply =
+        viewers.ready();
+        var first = viewers.add(id, "viewer", 1, ignored -> fail("unexpected transfer"));
+        var add = published.getFirst();
+        var leave =
                 MatchMessages.event(
-                        match,
+                        add.matchId(),
+                        1,
+                        1,
+                        MatchEventType.PLAYER_LEFT,
+                        Map.of(
+                                "playerId",
+                                id.toString(),
+                                "intent",
+                                "spectator-leave",
+                                "revision",
+                                "1"),
+                        Clock.systemUTC());
+        assertThrows(
+                CompletionException.class,
+                () -> viewers.leave(leave, id, () -> {}).toCompletableFuture().join());
+        assertFalse(first.toCompletableFuture().join());
+        var latest = viewers.add(id, "viewer", 1, ignored -> fail("unexpected transfer"));
+        assertNotEquals(add.messageId(), published.getLast().messageId());
+        assertTrue(
+                viewers.leave(leave, id, () -> fail("stale cleanup")).toCompletableFuture().join());
+        assertEquals(3, published.size());
+        assertTrue(viewers.dynamic(id));
+        viewers.acknowledge(
+                MatchMessages.event(
+                        add.matchId(),
                         1,
                         2,
                         MatchEventType.SPECTATOR_ADDED,
-                        Map.of("playerId", id.toString(), "commandId", latest.toString()),
-                        Clock.systemUTC());
-        assertTrue(RemoteBingoMatch.acknowledgeSpectator(reply, Map.of(id, pending)));
-        assertTrue(pending.acknowledged().join());
+                        Map.of("playerId", id.toString(), "commandId", add.messageId().toString()),
+                        Clock.systemUTC()));
+        assertFalse(latest.toCompletableFuture().isDone());
+        viewers.close();
+        assertFalse(latest.toCompletableFuture().join());
     }
 
     @Test

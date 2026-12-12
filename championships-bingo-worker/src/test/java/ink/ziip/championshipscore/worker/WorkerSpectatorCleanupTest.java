@@ -343,7 +343,12 @@ class WorkerSpectatorCleanupTest {
         assertSame(
                 original,
                 session.removeRoles(Set.of(id), ParticipantRole.SPECTATOR).iterator().next());
-        new WorkerRoster(roles).addSpectator(id, "viewer", 0);
+        new WorkerRoster(roles)
+                .changeSpectator(
+                        id,
+                        1,
+                        new PlayerSnapshot(
+                                id, "viewer", ParticipantRole.SPECTATOR, null, false, 0));
         var next = roles.get(id);
         assertFalse(cleanup.apply(player, next, () -> fail("rebind must be explicit")));
         cleanup.rebind(player, null, next);
@@ -422,12 +427,30 @@ class WorkerSpectatorCleanupTest {
     void repeatedAddKeepsCurrentSeatButRemovalAndRejoinCreateANewOne() {
         var roster = new WorkerRoster(roles);
         var id = UUID.randomUUID();
-        assertTrue(roster.addSpectator(id, "person", 4));
-        var role = roster.get(id);
-        assertTrue(roster.addSpectator(id, "person", 4));
-        assertSame(role, roster.get(id));
-        roster.remove(Set.of(id), ParticipantRole.SPECTATOR);
-        assertTrue(roster.addSpectator(id, "person", 4));
-        assertNotSame(role, roster.get(id));
+        var viewer = new PlayerSnapshot(id, "person", ParticipantRole.SPECTATOR, null, false, 4);
+        assertTrue(roster.changeSpectator(id, 1, viewer));
+        var same = new PlayerSnapshot(id, "person", ParticipantRole.SPECTATOR, null, false, 4);
+        assertFalse(roster.changeSpectator(id, 1, same));
+        assertSame(viewer, roster.get(id));
+        assertTrue(roster.changeSpectator(id, 2, null));
+        assertTrue(roster.changeSpectator(id, 3, same));
+        assertFalse(roster.changeSpectator(id, 2, null));
+        assertSame(same, roster.get(id));
+    }
+
+    @Test
+    void invalidOrConflictingSpectatorChangesCannotAdvanceTheRevision() {
+        var id = UUID.randomUUID();
+        var member = new PlayerSnapshot(id, "runner", ParticipantRole.PLAYER, 1);
+        var roster = new WorkerRoster(java.util.List.of(member));
+        assertThrows(IllegalArgumentException.class, () -> roster.changeSpectator(id, 2, null));
+        assertEquals(0, roster.spectatorRevision(id));
+        assertSame(member, roster.get(id));
+        roster.remove(Set.of(id), ParticipantRole.PLAYER);
+        assertThrows(IllegalArgumentException.class, () -> roster.changeSpectator(id, 3, member));
+        assertTrue(
+                roster.changeSpectator(
+                        id, 1, new PlayerSnapshot(id, "viewer", ParticipantRole.SPECTATOR, null)));
+        assertEquals(1, roster.spectatorRevision(id));
     }
 }
