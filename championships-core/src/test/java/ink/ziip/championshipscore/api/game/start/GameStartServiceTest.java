@@ -150,7 +150,8 @@ class GameStartServiceTest {
                                                 || game == GameTypeEnum.CraftingFeast)
                                         ? List.of(2, 0)
                                         : List.of(2),
-                                f.area.getSelectedArenaIndices(4));
+                                f.manager.selection.resolve(4));
+                    assertEquals(List.of(0, 1, 2, 3), f.area.getSelectedArenaIndices(4));
                 });
     }
 
@@ -669,6 +670,7 @@ class GameStartServiceTest {
             var plugin = allocate(ChampionshipsCore.class);
             set(plugin, "server", server);
             var manager = allocate(RecordingManager.class);
+            set(manager, "admission", manager.recording());
             set(manager, "plugin", plugin);
             set(manager, "enabledGames", Set.of(game));
             new ParticipantFixture(manager);
@@ -779,6 +781,73 @@ class GameStartServiceTest {
         }
     }
 
+    @Test
+    void rejectedDetachedSlotAndFailedStartCannotLeaveSelectionOrOwnership() throws Exception {
+        withFixture(
+                GameTypeEnum.LaserShowdown,
+                f -> {
+                    var game = GameTypeEnum.LaserShowdown;
+                    var slot = allocate(RejectingArena.class);
+                    set(slot, "gameStageEnum", GameStageEnum.WAITING);
+                    set(slot, "gameTypeEnum", game);
+                    set(slot, "plugin", f.plugin);
+                    set(slot, "gameConfig", f.area.getGameConfig());
+                    var starts = new GameAdmission(f.manager) {};
+                    var selection = ArenaSelection.parse("3");
+                    assertFalse(
+                            starts.startMulti(
+                                    game, slot, true, GameRunMode.TEST, f.teams, selection));
+                    assertEquals(0, slot.calls);
+                    assertEquals(List.of(0, 1, 2, 3), slot.getSelectedArenaIndices(4));
+                    var maps = new Maps(f.plugin);
+                    maps.register(slot);
+                    set(f.manager, "areaManagers", Map.of(game, maps));
+                    assertFalse(
+                            starts.startMulti(
+                                    game, slot, true, GameRunMode.TEST, f.teams, selection));
+                    assertEquals(1, slot.calls);
+                    assertEquals(GameRunMode.GAME, slot.getRunMode());
+                    assertEquals(List.of(0, 1, 2, 3), slot.getSelectedArenaIndices(4));
+                    slot.throwing = true;
+                    assertThrows(
+                            IllegalStateException.class,
+                            () ->
+                                    starts.startMulti(
+                                            game,
+                                            slot,
+                                            true,
+                                            GameRunMode.TEST,
+                                            f.teams,
+                                            selection));
+                    assertEquals(2, slot.calls);
+                    assertEquals(GameRunMode.GAME, slot.getRunMode());
+                    assertEquals(List.of(0, 1, 2, 3), slot.getSelectedArenaIndices(4));
+                    for (var team : f.teams) assertNull(f.manager.getTeamCurrentArea(team));
+                });
+    }
+
+    private static final class RejectingArena extends LaserShowdownTeamArea {
+        private RejectingArena() {
+            super(null, null);
+        }
+
+        @Override
+        public int getArenaCount() {
+            return 4;
+        }
+
+        int calls;
+        boolean throwing;
+
+        @Override
+        public boolean tryStartGame(List<ChampionshipTeam> teams) {
+            calls++;
+            assertEquals(List.of(2), getSelectedArenaIndices(4));
+            if (throwing) throw new IllegalStateException("failed start");
+            return false;
+        }
+    }
+
     private static final class RecordingSchedule extends ScheduleManager {
         boolean running;
         int dispatches;
@@ -805,6 +874,7 @@ class GameStartServiceTest {
         List<ChampionshipTeam> requested;
         GameRunMode mode;
         boolean failBingo;
+        ArenaSelection selection;
 
         private RecordingManager() {
             super(null);
@@ -817,60 +887,69 @@ class GameStartServiceTest {
             return true;
         }
 
-        @Override
-        public boolean joinMultiTeamInstanceForTeams(
-                GameTypeEnum g,
-                BaseMultiTeamGameInstance area,
-                boolean intro,
-                GameRunMode mode,
-                List<ChampionshipTeam> teams) {
-            return record(area.getGameConfig().getConfigName(), teams, mode);
-        }
+        GameAdmission recording() {
+            return new GameAdmission(this) {
+                @Override
+                public boolean startMulti(
+                        GameTypeEnum g,
+                        BaseMultiTeamGameInstance area,
+                        boolean intro,
+                        GameRunMode mode,
+                        List<ChampionshipTeam> teams,
+                        ArenaSelection selection) {
+                    RecordingManager.this.selection = selection;
+                    return record(area.getGameConfig().getConfigName(), teams, mode);
+                }
 
-        @Override
-        public List<BasePairedGameInstance> joinPairedInstances(
-                GameTypeEnum g,
-                String map,
-                List<TwoVTwoVector> pairs,
-                ArenaSelection selection,
-                boolean intro,
-                GameRunMode mode) {
-            record(
-                    map,
-                    pairs.stream()
-                            .flatMap(
-                                    p -> java.util.stream.Stream.of(p.getTeamOne(), p.getTeamTwo()))
-                            .toList(),
-                    mode);
-            return List.of();
-        }
+                @Override
+                public List<BasePairedGameInstance> startPaired(
+                        GameTypeEnum g,
+                        String map,
+                        List<TwoVTwoVector> pairs,
+                        ArenaSelection selection,
+                        boolean intro,
+                        GameRunMode mode) {
+                    record(
+                            map,
+                            pairs.stream()
+                                    .flatMap(
+                                            p ->
+                                                    java.util.stream.Stream.of(
+                                                            p.getTeamOne(), p.getTeamTwo()))
+                                    .toList(),
+                            mode);
+                    return List.of();
+                }
 
-        @Override
-        public boolean startFinale(
-                GameTypeEnum game,
-                String map,
-                ChampionshipTeam right,
-                ChampionshipTeam left,
-                ChampionshipTeam seed,
-                boolean intro,
-                boolean force,
-                GameRunMode mode) {
-            return record(map, List.of(right, left), mode);
-        }
+                @Override
+                public boolean startFinale(
+                        GameTypeEnum game,
+                        String map,
+                        ChampionshipTeam right,
+                        ChampionshipTeam left,
+                        ChampionshipTeam seed,
+                        boolean intro,
+                        boolean force,
+                        GameRunMode mode) {
+                    return record(map, List.of(right, left), mode);
+                }
 
-        @Override
-        public CompletionStage<Boolean> joinBingoForTeams(
-                String map, boolean intro, GameRunMode mode, List<ChampionshipTeam> teams) {
-            record(map, teams, mode);
-            return failBingo
-                    ? CompletableFuture.failedFuture(new IllegalStateException("worker down"))
-                    : CompletableFuture.completedFuture(true);
-        }
+                @Override
+                public CompletionStage<Boolean> startBingo(
+                        String map, boolean intro, GameRunMode mode, List<ChampionshipTeam> teams) {
+                    record(map, teams, mode);
+                    return failBingo
+                            ? CompletableFuture.failedFuture(
+                                    new IllegalStateException("worker down"))
+                            : CompletableFuture.completedFuture(true);
+                }
 
-        @Override
-        public boolean canStartBingoForTeams(
-                String map, boolean intro, GameRunMode mode, List<ChampionshipTeam> teams) {
-            return true;
+                @Override
+                public boolean canStartBingo(
+                        String map, boolean intro, GameRunMode mode, List<ChampionshipTeam> teams) {
+                    return true;
+                }
+            };
         }
     }
 

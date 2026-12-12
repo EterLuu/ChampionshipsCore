@@ -1304,7 +1304,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
             return;
         }
         player.getInventory().clear();
-        teleportToLobby(player);
+        recovery().teleportToLobby(player);
         player.setGameMode(GameMode.ADVENTURE);
     }
 

@@ -39,7 +39,14 @@ public record MultiTeamDailyGameAdapter(ChampionshipsCore plugin, GameTypeEnum g
                         .thenComparingInt(BaseMultiTeamGameInstance::getCopyIndex);
         for (var instance : candidates().sorted(order).toList()) {
             if (plugin.getGameManager()
-                    .joinMultiTeamInstanceForTeams(game, instance, false, GameRunMode.DAILY, teams))
+                    .admission()
+                    .startMulti(
+                            game,
+                            instance,
+                            false,
+                            GameRunMode.DAILY,
+                            teams,
+                            ink.ziip.championshipscore.api.game.start.ArenaSelection.all()))
                 return CompletableFuture.completedFuture(
                         new StartResult(instance.getGameConfig().getConfigName(), instance));
         }

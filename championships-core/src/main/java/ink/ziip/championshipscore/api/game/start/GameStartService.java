@@ -4,7 +4,6 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
-import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -35,7 +34,8 @@ public final class GameStartService {
         List<ChampionshipTeam> teams = resolveTeamSelection(arguments);
         String failure =
                 plugin.getGameManager()
-                        .validateStartTeams(arguments.game(), teams, introduction, mode);
+                        .admission()
+                        .validateTeams(arguments.game(), teams, introduction, mode);
         if (failure != null) throw new IllegalArgumentException(failure);
         return teams;
     }
@@ -102,7 +102,8 @@ public final class GameStartService {
                 GameStartRules.validateTeamCount(arguments.game(), teams.size());
                 String failure =
                         plugin.getGameManager()
-                                .validateStartTeams(arguments.game(), teams, false, runMode);
+                                .admission()
+                                .validateTeams(arguments.game(), teams, false, runMode);
                 if (failure != null) throw new IllegalArgumentException(failure);
             }
             var manager = plugin.getGameManager().getAreaManager(game);
@@ -156,9 +157,11 @@ public final class GameStartService {
                                                 ink.ziip.championshipscore.protocol
                                                         .BingoVariantRules.FIXED_POINTS)
                                 ? plugin.getGameManager()
-                                        .joinBingoForTeams(map, false, runMode, teams)
+                                        .admission()
+                                        .startBingo(map, false, runMode, teams)
                                 : plugin.getGameManager()
-                                        .joinBingoForTeams(map, false, runMode, teams, variant);
+                                        .admission()
+                                        .startBingo(map, false, runMode, teams, variant);
                 return bingoStart.handle(
                         (started, failure) ->
                                 new Result(
@@ -181,7 +184,8 @@ public final class GameStartService {
                                 .toList();
                 started =
                         plugin.getGameManager()
-                                        .joinPairedInstances(
+                                        .admission()
+                                        .startPaired(
                                                 game,
                                                 map,
                                                 pairs,
@@ -193,6 +197,7 @@ public final class GameStartService {
                 arguments.arenas().resolve(1);
                 started =
                         plugin.getGameManager()
+                                .admission()
                                 .startFinale(
                                         game,
                                         map,
@@ -214,13 +219,10 @@ public final class GameStartService {
                         GameStartRules.internalArenas(game)
                                 ? arguments.arenas()
                                 : ArenaSelection.all();
-                selection.resolve(SubArenaSupport.count(selected));
-                selected.prepareArenaSelection(selection);
                 started =
                         plugin.getGameManager()
-                                .joinMultiTeamInstanceForTeams(game, multi, false, runMode, teams);
-                if (!started && selected.getGameStageEnum() == GameStageEnum.WAITING)
-                    selected.prepareArenaSelection(ArenaSelection.all());
+                                .admission()
+                                .startMulti(game, multi, false, runMode, teams, selection);
             }
             return CompletableFuture.completedFuture(
                     new Result(
@@ -257,7 +259,9 @@ public final class GameStartService {
                     MessageConfig.codeText("game-start-service.start-manual-5", map));
         if (game == GameTypeEnum.Bingo) {
             arenas.resolve(1);
-            if (!plugin.getGameManager().canStartBingoForTeams(map, true, GameRunMode.EVENT, teams))
+            if (!plugin.getGameManager()
+                    .admission()
+                    .canStartBingo(map, true, GameRunMode.EVENT, teams))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText("game-start-service.validate-map-1"));
         } else {

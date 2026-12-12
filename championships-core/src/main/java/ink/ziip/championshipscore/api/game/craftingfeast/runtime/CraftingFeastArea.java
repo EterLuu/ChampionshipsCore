@@ -249,18 +249,18 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public boolean restoreSharedPreGameParticipant(Player player) {
+    protected boolean restoreIntroductionParticipant(Player player) {
         if (managesRecipeBook(player)) recipeBook.enter(player);
-        if (lessonRunning() && isGameplayParticipant(player)) {
-            lesson.admit(player);
-            return true;
-        }
-        boolean restored = super.restoreSharedPreGameParticipant(player);
-        if (restored && managesRecipeBook(player)) {
-            FeastRestaurant restaurant = restaurant(player.getUniqueId());
-            if (restaurant != null) wearUniform(player, restaurant.team);
-        }
-        return restored;
+        if (!lessonRunning() || !isGameplayParticipant(player)) return false;
+        lesson.admit(player);
+        return true;
+    }
+
+    @Override
+    protected void afterPreGameRestore(Player player) {
+        if (!managesRecipeBook(player)) return;
+        FeastRestaurant restaurant = restaurant(player.getUniqueId());
+        if (restaurant != null) wearUniform(player, restaurant.team);
     }
 
     @Override
@@ -625,12 +625,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     @Override
     public void handlePlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        if (restorePostGameParticipant(player)) return;
-        if (lessonRunning() && isGameplayParticipant(player)) {
-            lesson.admit(player);
-            return;
-        }
-        if (restoreSharedPreGameParticipant(player)) return;
+        if (managesRecipeBook(player)) recipeBook.enter(player);
         if (isManagedSpectator(player)) {
             handleSpectatorJoin(event);
             return;

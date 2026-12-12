@@ -281,7 +281,7 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
         for (UUID uuid : gamePlayers) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
-                sanitizeParticipantForLobby(player, true);
+                recovery().returnToLobby(player);
             }
         }
     }
@@ -292,7 +292,7 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
                 removePlayerFromBossBars(player);
-                sanitizeParticipantForLobby(player, true);
+                recovery().returnToLobby(player);
             }
         }
         gamePlayers.removeAll(players);

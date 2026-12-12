@@ -50,7 +50,9 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
         if (selected.isEmpty()) return false;
         maps = roundMaps(gameTypeEnum, selected);
         return gameTypeEnum != GameTypeEnum.Bingo
-                || plugin.getGameManager().canStartBingo(maps.getFirst(), true, GameRunMode.EVENT);
+                || plugin.getGameManager()
+                        .admission()
+                        .canStartBingo(maps.getFirst(), true, GameRunMode.EVENT);
     }
 
     static List<String> roundMaps(GameTypeEnum game, List<String> selected) {
@@ -233,7 +235,9 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
     }
 
     protected CompletionStage<Boolean> openRound() {
-        return plugin.getGameManager().startEventRound(gameTypeEnum, getArea(), subRound == 1);
+        return plugin.getGameManager()
+                .admission()
+                .startEventRound(gameTypeEnum, getArea(), subRound == 1);
     }
 
     private void reject(long generation, Throwable error) {

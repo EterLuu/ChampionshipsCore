@@ -65,6 +65,7 @@ final class FinaleDirectStartSubCommand extends BaseFinaleStartSubCommand {
         }
         boolean started =
                 plugin.getGameManager()
+                        .admission()
                         .startFinale(
                                 definition.gameType(),
                                 args[0],

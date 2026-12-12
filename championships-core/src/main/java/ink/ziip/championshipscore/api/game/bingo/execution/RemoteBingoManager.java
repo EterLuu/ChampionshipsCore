@@ -864,13 +864,13 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                         && !(match.manifest().runMode().formalEvent()
                                 && match.state() == MatchState.FINISHED))
                 || router == null) {
-            instance.sanitizeParticipantForLobby(player, false);
+            instance.recovery().clearForTransfer(player);
             return;
         }
         if (match.state() == MatchState.PREPARING) {
             // The worker cannot admit anyone before READY, so keep reconnects in Core while its
             // worlds and card views are still being prepared.
-            instance.sanitizeParticipantForLobby(player, false);
+            instance.recovery().clearForTransfer(player);
             return;
         }
         // READY is already safe for admission. Route immediately instead of relying only on the

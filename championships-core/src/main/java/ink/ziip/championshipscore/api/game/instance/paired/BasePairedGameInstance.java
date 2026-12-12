@@ -210,11 +210,11 @@ public abstract class BasePairedGameInstance extends BaseGameInstance {
     public void removeAllPlayers() {
         if (rightChampionshipTeam != null) {
             for (Player player : rightChampionshipTeam.getOnlinePlayers())
-                sanitizeParticipantForLobby(player, true);
+                recovery().returnToLobby(player);
         }
         if (leftChampionshipTeam != null) {
             for (Player player : leftChampionshipTeam.getOnlinePlayers())
-                sanitizeParticipantForLobby(player, true);
+                recovery().returnToLobby(player);
         }
     }
 

@@ -62,8 +62,8 @@ public final class BingoDailyGameAdapter implements DailyGameAdapter {
                                 if (!request.active())
                                     return CompletableFuture.completedFuture(null);
                                 return plugin.getGameManager()
-                                        .joinBingoForTeams(
-                                                map, false, GameRunMode.DAILY, teams, variant)
+                                        .admission()
+                                        .startBingo(map, false, GameRunMode.DAILY, teams, variant)
                                         .thenApply(
                                                 accepted -> {
                                                     if (!accepted || !request.active()) return null;

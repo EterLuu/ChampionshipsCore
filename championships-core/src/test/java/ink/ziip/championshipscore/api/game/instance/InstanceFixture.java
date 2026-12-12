@@ -13,6 +13,7 @@ public final class InstanceFixture {
 
     public static void initialize(BaseGameInstance area) throws ReflectiveOperationException {
         set(area, "run", new GameRun(area, GameRunMode.GAME));
+        set(area, "recovery", new ParticipantRecovery(area));
         set(area, "preload", new GamePreload(area));
         set(area, "bossBars", new HashMap<>());
     }

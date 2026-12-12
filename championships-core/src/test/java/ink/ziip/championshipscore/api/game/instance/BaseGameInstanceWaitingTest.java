@@ -41,11 +41,11 @@ class BaseGameInstanceWaitingTest {
     @Test
     void resultReconnectKeepsArenaPositionAndRestoresWrongWorldToArena() throws Exception {
         try (var f = new Fixture()) {
-            assertTrue(f.area.restorePostGameParticipant(f.player));
+            assertTrue(f.area.recovery().rejoin(f.player));
             assertFalse(f.area.lobbyTeleport);
             assertEquals(0, f.teleports);
             f.playerWorld = world("lobby");
-            assertTrue(f.area.restorePostGameParticipant(f.player));
+            assertTrue(f.area.recovery().rejoin(f.player));
             assertSame(f.arena, f.playerWorld);
             assertEquals(1, f.teleports);
             assertFalse(f.area.lobbyTeleport);
@@ -66,10 +66,40 @@ class BaseGameInstanceWaitingTest {
                     case "unloaded" -> set(f.plugin, "loaded", false);
                 }
                 int sanitized = f.area.sanitizations, moved = f.teleports;
-                assertFalse(f.area.restorePostGameParticipant(f.player), stale);
+                assertFalse(f.area.recovery().rejoin(f.player), stale);
                 assertEquals(sanitized, f.area.sanitizations, stale);
                 assertEquals(moved, f.teleports, stale);
             }
+        }
+    }
+
+    @Test
+    void loadingRestoresOnlyTheCurrentConnectionAndDoesNotTeleportToLobby() throws Exception {
+        try (var f = new Fixture()) {
+            set(f.area, "gameStageEnum", GameStageEnum.LOADING);
+            assertTrue(f.area.recovery().rejoin(f.player));
+            assertEquals(1, f.modeChanges);
+            assertEquals(0, f.teleports);
+            f.connected = false;
+            assertFalse(f.area.recovery().rejoin(f.player));
+            f.connected = true;
+            f.manager.owner = null;
+            assertFalse(f.area.recovery().rejoin(f.player));
+            assertEquals(1, f.modeChanges);
+            assertEquals(0, f.teleports);
+        }
+    }
+
+    @Test
+    void introductionAppliesTheArenaModeOnlyToOnlineParticipants() throws Exception {
+        try (var f = new Fixture()) {
+            f.area.recovery().introduce();
+            assertEquals(org.bukkit.GameMode.ADVENTURE, f.lastMode);
+            assertEquals(1, f.modeChanges);
+            f.connected = false;
+            f.area.recovery().introduce();
+            assertEquals(1, f.modeChanges);
+            assertEquals(0, f.teleports);
         }
     }
 
@@ -107,8 +137,9 @@ class BaseGameInstanceWaitingTest {
         final Area area = allocate(Area.class);
         final Manager manager = allocate(Manager.class);
         World playerWorld = arena;
-        int teleports;
+        int teleports, modeChanges;
         boolean connected = true;
+        org.bukkit.GameMode lastMode;
         final Player player =
                 proxy(
                         Player.class,
@@ -116,6 +147,11 @@ class BaseGameInstanceWaitingTest {
                                 switch (m.getName()) {
                                     case "getUniqueId" -> id;
                                     case "isOnline" -> connected;
+                                    case "setGameMode" -> {
+                                        modeChanges++;
+                                        lastMode = (org.bukkit.GameMode) a[0];
+                                        yield null;
+                                    }
                                     case "getWorld" -> playerWorld;
                                     case "teleport" -> {
                                         playerWorld = ((Location) a[0]).getWorld();
@@ -140,6 +176,16 @@ class BaseGameInstanceWaitingTest {
             var daily = new DailyManager(plugin, null);
             set(plugin, "dailyManager", daily);
             set(area, "plugin", plugin);
+            set(
+                    area,
+                    "recovery",
+                    new ParticipantRecovery(area) {
+                        @Override
+                        void clear(Player player, boolean teleport) {
+                            area.sanitizations++;
+                            area.lobbyTeleport |= teleport;
+                        }
+                    });
             set(area, "gameStageEnum", GameStageEnum.END);
             ink.ziip.championshipscore.api.game.instance.InstanceFixture.enableReset(area);
             area.openResults();
@@ -162,6 +208,11 @@ class BaseGameInstanceWaitingTest {
         boolean lobbyTeleport;
         int resets, spectatorReleases, sanitizations;
 
+        @Override
+        protected org.bukkit.GameMode participantIntroductionMode() {
+            return org.bukkit.GameMode.ADVENTURE;
+        }
+
         void openResults() {
             beginPostGameSettlement();
         }
@@ -176,11 +227,6 @@ class BaseGameInstanceWaitingTest {
 
         public Location getSpectatorSpawnLocation() {
             return destination;
-        }
-
-        public void sanitizeParticipantForLobby(Player player, boolean teleport) {
-            sanitizations++;
-            lobbyTeleport |= teleport;
         }
 
         public void releaseAllSpectators() {

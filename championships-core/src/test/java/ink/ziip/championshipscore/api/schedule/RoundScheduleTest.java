@@ -142,6 +142,7 @@ class RoundScheduleTest {
             set(plugin, "server", server);
             var game = allocate(AsyncGame.class);
             game.starts = new ArrayList<>();
+            set(game, "admission", game.recording());
             set(plugin, "gameManager", game);
             var owner = new Owner(plugin);
             set(plugin, "scheduleManager", owner);
@@ -172,11 +173,16 @@ class RoundScheduleTest {
             super(null);
         }
 
-        @Override
-        public CompletionStage<Boolean> startEventRound(GameTypeEnum g, String map, boolean intro) {
-            var result = new CompletableFuture<Boolean>();
-            starts.add(result);
-            return result;
+        ink.ziip.championshipscore.api.game.manager.GameAdmission recording() {
+            return new ink.ziip.championshipscore.api.game.manager.GameAdmission(this) {
+                @Override
+                public CompletionStage<Boolean> startEventRound(
+                        GameTypeEnum g, String map, boolean intro) {
+                    var result = new CompletableFuture<Boolean>();
+                    starts.add(result);
+                    return result;
+                }
+            };
         }
 
         @Override
@@ -285,6 +291,7 @@ class RoundScheduleTest {
             set(plugin, "server", server);
             game = allocate(AsyncGame.class);
             game.starts = new ArrayList<>();
+            set(game, "admission", game.recording());
             set(plugin, "gameManager", game);
             set(plugin, "scheduleManager", new Owner(plugin));
             ScheduleMessageConfig.NEXT_ROUND_SOON = List.of("Next round");

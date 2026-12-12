@@ -119,7 +119,8 @@ final class PairedSchedule extends RoundSchedule {
     protected CompletionStage<Boolean> openRound() {
         var started =
                 plugin.getGameManager()
-                        .joinPairedInstances(
+                        .admission()
+                        .startPaired(
                                 gameTypeEnum,
                                 map,
                                 rounds.get(subRound - 1),
