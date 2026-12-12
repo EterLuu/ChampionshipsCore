@@ -42,6 +42,10 @@ class PairedStartAdmissionTest {
                     for (int i = 0; i < 3; i++) {
                         var pair = f.pairs.get(i);
                         var slot = f.slots.get(i + 1);
+                        assertNotNull(slot.getExecutionContext().ownerSessionId());
+                        assertEquals(
+                                f.slots.get(1).getExecutionContext().ownerSessionId(),
+                                slot.getExecutionContext().ownerSessionId());
                         assertSame(slot, f.manager.getTeamCurrentArea(pair.getTeamOne()));
                         assertSame(slot, f.manager.getTeamCurrentArea(pair.getTeamTwo()));
                     }
@@ -145,6 +149,7 @@ class PairedStartAdmissionTest {
             for (String name : List.of("playerSpectatorStatus", "spectatorTransitionHolds"))
                 set(manager, name, new ConcurrentHashMap<>());
             set(plugin, "gameManager", manager);
+            ParticipantFixture.registerEvent(plugin, GameTypeEnum.ParkourTag);
             set(plugin, "visibilityManager", new PlayerVisibilityManager(plugin));
             var teams = allocate(TeamManager.class);
             set(teams, "cachedTeams", new ConcurrentHashMap<>());

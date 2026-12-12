@@ -228,6 +228,12 @@ public final class EventMessages {
     @ConfigOption(path = "event.reset.done")
     public static String EVENT_RESET_DONE;
 
+    @ConfigOption(path = "event.change-busy")
+    public static String EVENT_CHANGE_BUSY;
+
+    @ConfigOption(path = "event.reset.failed")
+    public static String EVENT_RESET_FAILED;
+
     @ConfigOption(path = "event.stop.unavailable")
     public static String EVENT_STOP_UNAVAILABLE;
 

@@ -76,8 +76,8 @@ public final class TeamTestSubCommand extends BaseSubCommand {
             return true;
         }
 
-        plugin.getTeamManager()
-                .replaceFormalTeams(teams, true)
+        plugin.getScheduleManager()
+                .changeIdleEvent(() -> plugin.getTeamManager().replaceFormalTeams(teams, true))
                 .whenComplete(
                         (replaced, failure) -> {
                             Runnable response =

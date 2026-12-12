@@ -16,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.*;
 
 public final class EventTeamImportSubCommand extends BaseSubCommand {
     public EventTeamImportSubCommand() {
@@ -36,77 +37,34 @@ public final class EventTeamImportSubCommand extends BaseSubCommand {
             return true;
         }
         CoreMessages.sendAdminInfo(sender, EventMessages.EVENT_IMPORT_VALIDATING);
-        Bukkit.getScheduler()
-                .runTaskAsynchronously(
-                        plugin,
-                        () -> {
-                            try (var client = EventCommandSupport.webClient()) {
-                                EventTeamImport imported = client.fetchTeamImport(args[0]);
-                                List<TeamImportEntry> teams =
-                                        EventCommandSupport.validateImport(imported);
-                                // Re-importing the same event is roster-only; a different (or
-                                // first) event starts a fresh score epoch.
-                                boolean resetScores =
-                                        EventCommandSupport.resetsScores(
-                                                new EventStateStore(plugin).load(),
-                                                imported.event());
-                                plugin.getTeamManager()
-                                        .replaceFormalTeams(teams, resetScores)
-                                        .whenComplete(
-                                                (replaced, failure) -> {
-                                                    if (failure != null
-                                                            || !Boolean.TRUE.equals(replaced)) {
-                                                        error(
-                                                                sender,
-                                                                failure == null
-                                                                        ? EventMessages
-                                                                                .EVENT_IMPORT_DATABASE_FAILED
-                                                                        : failure.getMessage());
-                                                        return;
-                                                    }
-                                                    try {
-                                                        // Team import is an auxiliary operation. If
-                                                        // a
-                                                        // formal event is already running, keep its
-                                                        // authoritative game/scoring state intact
-                                                        // and
-                                                        // only refresh the roster.
-                                                        if (!plugin.getScheduleManager()
-                                                                .hasRunningFormalEvent()) {
-                                                            new EventStateStore(plugin)
-                                                                    .save(imported.event());
-                                                            plugin.getRankManager()
-                                                                    .reloadActiveEventScoring();
-                                                        }
-                                                    } catch (Exception stateFailure) {
-                                                        plugin.getLogger()
-                                                                .warning(
-                                                                        "Teams imported but active"
-                                                                            + " event state could"
-                                                                            + " not be saved: "
-                                                                                + stateFailure
-                                                                                        .getMessage());
-                                                        error(
-                                                                sender,
-                                                                EventMessages
-                                                                        .EVENT_IMPORT_STATE_SAVE_FAILED);
-                                                        return;
-                                                    }
-                                                    success(
-                                                            sender,
-                                                            EventCommandSupport.importCompleted(
-                                                                    imported.event().title(),
-                                                                    teams,
-                                                                    resetScores));
-                                                });
-                            } catch (Exception failure) {
-                                plugin.getLogger()
-                                        .log(
-                                                java.util.logging.Level.WARNING,
-                                                "Unable to import cc-web event teams",
-                                                failure);
-                                error(sender, failure.getMessage());
+        String eventId = args[0];
+        plugin.getScheduleManager()
+                .changeIdleEvent(() -> importEvent(eventId))
+                .whenComplete(
+                        (message, failure) -> {
+                            if (!plugin.isLoaded()) return;
+                            if (failure == null) {
+                                CoreMessages.sendAdminSuccess(sender, message);
+                                return;
                             }
+                            Throwable error =
+                                    failure instanceof CompletionException
+                                                    && failure.getCause() != null
+                                            ? failure.getCause()
+                                            : failure;
+                            plugin.getLogger()
+                                    .log(
+                                            java.util.logging.Level.WARNING,
+                                            "Unable to import cc-web event teams",
+                                            error);
+                            String detail = error.getMessage();
+                            CoreMessages.sendAdminError(
+                                    sender,
+                                    EventMessages.EVENT_IMPORT_FAILED.replace(
+                                            "%detail%",
+                                            detail == null || detail.isBlank()
+                                                    ? EventMessages.EVENT_UNKNOWN_ERROR
+                                                    : detail));
                         });
         return true;
     }
@@ -121,20 +79,58 @@ public final class EventTeamImportSubCommand extends BaseSubCommand {
         return Collections.emptyList();
     }
 
-    private void success(CommandSender sender, String message) {
-        Bukkit.getScheduler().runTask(plugin, () -> CoreMessages.sendAdminSuccess(sender, message));
+    private CompletionStage<String> importEvent(String eventId) {
+        Executor background = action -> Bukkit.getScheduler().runTaskAsynchronously(plugin, action);
+        Executor main = action -> Bukkit.getScheduler().runTask(plugin, action);
+        return CompletableFuture.supplyAsync(
+                        () -> {
+                            try (var client = EventCommandSupport.webClient()) {
+                                var imported = client.fetchTeamImport(eventId);
+                                List<TeamImportEntry> teams =
+                                        EventCommandSupport.validateImport(imported);
+                                boolean reset =
+                                        EventCommandSupport.resetsScores(
+                                                new EventStateStore(plugin).load(),
+                                                imported.event());
+                                return new ImportPlan(imported, teams, reset);
+                            } catch (Exception failure) {
+                                throw new CompletionException(failure);
+                            }
+                        },
+                        background)
+                .thenComposeAsync(
+                        plan -> {
+                            if (!plugin.isLoaded())
+                                return CompletableFuture.failedFuture(new CancellationException());
+                            return plugin.getTeamManager()
+                                    .replaceFormalTeams(plan.teams(), plan.resetScores())
+                                    .thenApplyAsync(
+                                            replaced -> {
+                                                if (!Boolean.TRUE.equals(replaced))
+                                                    throw new IllegalStateException(
+                                                            EventMessages
+                                                                    .EVENT_IMPORT_DATABASE_FAILED);
+                                                try {
+                                                    new EventStateStore(plugin)
+                                                            .save(plan.imported().event());
+                                                    plugin.getRankManager()
+                                                            .reloadActiveEventScoring();
+                                                } catch (Exception stateFailure) {
+                                                    throw new IllegalStateException(
+                                                            EventMessages
+                                                                    .EVENT_IMPORT_STATE_SAVE_FAILED,
+                                                            stateFailure);
+                                                }
+                                                return EventCommandSupport.importCompleted(
+                                                        plan.imported().event().title(),
+                                                        plan.teams(),
+                                                        plan.resetScores());
+                                            },
+                                            background);
+                        },
+                        main);
     }
 
-    private void error(CommandSender sender, String message) {
-        String detail =
-                message == null || message.isBlank() ? EventMessages.EVENT_UNKNOWN_ERROR : message;
-        Bukkit.getScheduler()
-                .runTask(
-                        plugin,
-                        () ->
-                                CoreMessages.sendAdminError(
-                                        sender,
-                                        EventMessages.EVENT_IMPORT_FAILED.replace(
-                                                "%detail%", detail)));
-    }
+    private record ImportPlan(
+            EventTeamImport imported, List<TeamImportEntry> teams, boolean resetScores) {}
 }

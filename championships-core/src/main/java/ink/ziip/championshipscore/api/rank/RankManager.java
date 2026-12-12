@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.event.EventStateStore;
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.rank.entry.GameStatusEntry;
 import ink.ziip.championshipscore.api.rank.entry.PlayerPointEntry;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -244,20 +245,33 @@ public class RankManager extends BaseManager {
         return Map.copyOf(refreshed);
     }
 
-    public void addGameOrder(GameTypeEnum gameTypeEnum, int order) {
-        if (!isScoringGame(gameTypeEnum)) return;
-        enqueueRankTask(
+    /** A restart before undo/reset continues the registered game, including all of its copies. */
+    public CompletableFuture<UUID> openScoringRun(GameTypeEnum game) {
+        if (!isScoringGame(game)) throw new IllegalArgumentException("Non-scoring game: " + game);
+        return rankTasks.supply(
                 () -> {
-                    if (rankDao.getGameStatusOrder(gameTypeEnum).isPresent()) return;
-
-                    GameStatusEntry gameStatusEntry =
+                    var registered =
+                            rankDao.getGameStatusList()
+                                    .orElseThrow(
+                                            () ->
+                                                    new IllegalStateException(
+                                                            "Unable to query registered games"));
+                    int order = 1;
+                    for (var status : registered) {
+                        if (status.getGame() == game) return status.getRunId();
+                        if (isScoringGame(status.getGame()))
+                            order = Math.max(order, status.getOrder() + 1);
+                    }
+                    UUID id = UUID.randomUUID();
+                    rankDao.addGameStatus(
                             GameStatusEntry.builder()
-                                    .game(gameTypeEnum)
+                                    .game(game)
+                                    .runId(id)
                                     .order(order)
                                     .time(LogText.currentTimestamp())
-                                    .build();
-                    rankDao.addGameStatus(gameStatusEntry);
+                                    .build());
                     publishRankChange("game-order-added");
+                    return id;
                 });
     }
 
@@ -267,11 +281,18 @@ public class RankManager extends BaseManager {
         return order;
     }
 
-    public void resetGameOrder() {
-        enqueueRankTask(
+    public CompletionStage<Void> resetGameOrder() {
+        return rankTasks.submit(
                 () -> {
+                    flushScoreJournal();
                     rankDao.resetGameStatus();
-                    rankTasks.token().publish(() -> rankings = rankings.withOrder(Map.of()));
+                    rankTasks
+                            .token()
+                            .publish(
+                                    () -> {
+                                        rankings = Rankings.EMPTY;
+                                        latestRankingSummary = null;
+                                    });
                     publishRankChange("game-order-reset");
                 });
     }
@@ -296,7 +317,7 @@ public class RankManager extends BaseManager {
     public CompletionStage<Void> undoGame(GameStatusEntry target) {
         return rankTasks.submit(
                 () -> {
-                    var pending = pendingPointTransactions.pendingForUndo(target.getGame());
+                    var pending = pendingPointTransactions.pendingForUndo(target);
                     rankDao.undoGame(target, pending);
                     var token = rankTasks.token();
                     token.check();
@@ -317,70 +338,19 @@ public class RankManager extends BaseManager {
                 });
     }
 
-    public void addPlayerPoints(
-            UUID uuid,
-            ChampionshipTeam rival,
-            GameTypeEnum gameTypeEnum,
-            String area,
-            double points) {
-        addPlayerPointsWithTransaction(
-                        UUID.randomUUID(), uuid, rival, gameTypeEnum, area, "scc", points)
-                .exceptionally(
-                        failure -> {
-                            plugin.getLogger()
-                                    .log(
-                                            java.util.logging.Level.SEVERE,
-                                            LogText.formatModuleLog(
-                                                    "Rank",
-                                                    MessageConfig.codeText(
-                                                            "rank-manager.add-player-points-1"),
-                                                    MessageConfig.codeText(
-                                                            "rank-manager.add-player-points-2",
-                                                            uuid)),
-                                            failure);
-                            return false;
-                        });
-    }
-
-    /**
-     * Idempotent score entry point for remote game replay. Callers derive {@code transactionId}
-     * from match/epoch/sequence/player/award-kind and may safely retry the same write after Redis
-     * redelivery.
-     */
-    public CompletionStage<Boolean> addPlayerPointsWithTransaction(
-            @NotNull UUID transactionId,
-            @NotNull UUID uuid,
-            ChampionshipTeam rival,
-            @NotNull GameTypeEnum gameTypeEnum,
-            @NotNull String area,
-            @NotNull String round,
-            double points) {
-        return addPlayerPointsBatch(
-                List.of(
-                        new PointSubmission(
-                                transactionId, uuid, rival, gameTypeEnum, area, round, points)));
-    }
-
-    /**
-     * Freezes identity and team ownership on the server thread, then stages and writes in rank
-     * order.
-     */
+    /** The run identity is captured on admission and must never come from a later ranking query. */
     public CompletionStage<Boolean> addPlayerPointsBatch(
-            @NotNull Collection<PointSubmission> submissions) {
-        return addPlayerPointsBatch(submissions, false);
-    }
-
-    /**
-     * Stages point writes for a real or isolated test settlement. Test teams are transient and are
-     * therefore excluded by the formal-team lookup unless the caller explicitly opts in.
-     */
-    public CompletionStage<Boolean> addPlayerPointsBatch(
-            @NotNull Collection<PointSubmission> submissions, boolean allowTransientTeams) {
+            @NotNull Collection<PointSubmission> submissions,
+            @NotNull GameExecutionContext context) {
+        if (submissions.stream().noneMatch(submission -> isScoringGame(submission.game())))
+            return CompletableFuture.completedFuture(true);
+        if (!context.writesSettlement() || context.ownerSessionId() == null)
+            return CompletableFuture.failedFuture(new IllegalStateException("Missing scoring run"));
         List<FrozenPointSubmission> frozen = new ArrayList<>();
         for (PointSubmission submission : submissions) {
             if (!isScoringGame(submission.game())) continue;
             ChampionshipTeam team =
-                    allowTransientTeams
+                    context.test()
                             ? plugin.getTeamManager().getTeamByPlayer(submission.playerId())
                             : plugin.getTeamManager().getFormalTeamByPlayer(submission.playerId());
             if (team == null) {
@@ -423,6 +393,8 @@ public class RankManager extends BaseManager {
                                     entries.add(
                                             PlayerPointEntry.builder()
                                                     .transactionId(submission.transactionId())
+                                                    .runId(context.ownerSessionId())
+                                                    .testRun(context.test())
                                                     .uuid(submission.playerId())
                                                     .username(submission.playerName())
                                                     .teamId(submission.teamId())
@@ -491,7 +463,21 @@ public class RankManager extends BaseManager {
 
     /** Builds the complete current formal-event score table after all pending point writes. */
     public CompletionStage<ChampionshipArchiveSnapshot> createChampionshipArchiveSnapshot() {
-        return refreshFromDatabase().thenApply(ignored -> buildChampionshipArchiveSnapshot());
+        return rankTasks.supply(
+                () -> {
+                    flushScoreJournal();
+                    refreshRankingsNow();
+                    return buildChampionshipArchiveSnapshot();
+                });
+    }
+
+    private void flushScoreJournal() {
+        var pending = pendingPointTransactions.verifiedSnapshot();
+        if (pending.isEmpty()) return;
+        commitPointTransactions(pending);
+        if (!pendingPointTransactions.verifiedSnapshot().isEmpty())
+            throw new IllegalStateException(
+                    "Pending score transactions have not been acknowledged");
     }
 
     private ChampionshipArchiveSnapshot buildChampionshipArchiveSnapshot() {

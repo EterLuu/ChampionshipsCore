@@ -182,7 +182,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 
 `plugins/ChampionshipsCore/test/lease-nonces.tsv` 保存已消费 nonce，`identity-reservations.tsv` 保存测试名称和历史 UUID。两份文件属于测试身份状态，重启、重载和 stop 都会保留。准备阶段 Bot 掉线会撤销 READY，重新连接必须再次通过 AuthMe；开发者替换席位后也要重新签发 Bot lease。开赛后名册冻结。
 
-测试会话使用 transient 队伍和独立 ownership，但数据库、Redis namespace、世界、测试结果、Rank 和事件写入当前部署的数据域。生产调试开启时，管理员必须把测试 Bot、地图、调试时间窗和正式赛程资源冲突纳入排班；Core 会话结束仍由统一释放流程清理身份和临时队伍。远程 Bingo 的 `stop --confirm` 会等待 Worker `RELEASED`；Worker 只有一个自然世界 slot，正式 Bingo 或上一场测试未释放时不能启动下一场。
+测试会话使用 transient 队伍和独立 ownership，但数据库、Redis namespace、世界、测试结果、Rank 和事件写入当前部署的数据域。测试积分按测试会话 UUID 单独标记，不参与正式排名、撤销与归档。生产调试开启时，管理员必须把测试 Bot、地图、调试时间窗和正式赛程资源冲突纳入排班；Core 会话结束仍由统一释放流程清理身份和临时队伍。远程 Bingo 的 `stop --confirm` 会等待 Worker `RELEASED`；Worker 只有一个自然世界 slot，正式 Bingo 或上一场测试未释放时不能启动下一场。
 
 主大厅世界和 Bingo 三维度不能删除或重命名。删除必须显式附加 `confirm`，且不会破坏仍被 ChampionshipsCore 地图配置引用的世界。重命名未加载世界时需给出其原环境；世界名只允许字母、数字、下划线和连字符；`create` 默认使用 `normal` 环境。普通小游戏世界使用虚空生成器，Bingo 的 `bingo`、`bingo_nether` 和 `bingo_the_end` 三个世界则使用原版地形。
 
@@ -239,7 +239,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc finale sulfursoccer start <场地> [队伍1 队伍2]` | 启动硫方足球决赛；未指定队伍时按总榜选择前二 |
 | `/cc finale <游戏> cancel` | 取消决赛准备，或强制结束正在进行的正式决赛 |
 | `/cc event stop <游戏>` | 显式停止该项目的赛程任务和运行实例 |
-| `/cc event reset --confirm` | 重置正式比赛轮次和游戏顺序 |
-| `/cc event undo --confirm` | 停止最近登记的正式比赛并撤销该项目全部轮次成绩，等待场地释放和数据库提交后反馈结果 |
+| `/cc event reset --confirm` | 空闲时重置正式比赛轮次和游戏顺序。旧登记的积分保留在数据库，不再进入新榜或归档 |
+| `/cc event undo --confirm` | 停止最近登记的正式比赛并撤销该次登记下全部轮次成绩，等待场地释放和数据库提交后反馈结果 |
 
 正式赛程支持全部已启用游戏。斗战方框、跑酷追击和激光方盒需要偶数支队伍和足够的场地副本；激光方盒同轮需要 `队伍数 / 2` 个空闲副本，最多九轮。三种 1v1 匹配项目的前半程使用随机后的循环赛抽签，轮数为总轮数向上取整的一半；从下一轮开始，每轮结束后按截至上一轮的累计胜负（胜 1 分、平 0.5 分）重新生成强强、弱弱配对，并通过历史对手记录避免重复交手。去到另一边会依次使用已加载地图；其他游戏按各自赛程管理器选择地图和轮数。

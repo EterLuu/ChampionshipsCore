@@ -41,6 +41,7 @@ import ink.ziip.championshipscore.api.game.skywars.SkyWarsManager;
 import ink.ziip.championshipscore.api.game.spectate.SpectateMenu;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
+import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.game.start.GameStartRules;
 import ink.ziip.championshipscore.api.game.start.SubArenaSupport;
 import ink.ziip.championshipscore.api.game.sulfursoccer.SulfurSoccerManager;
@@ -1173,6 +1174,7 @@ public class GameManager extends BaseManager {
             @NotNull GameRunMode runMode,
             boolean showIntroduction,
             @NotNull List<ChampionshipTeam> teams) {
+        if (!registrationReady(GameTypeEnum.Bingo, runMode)) return false;
         if (remoteBingoInstances.containsKey(instance.matchId())
                 || !canReserveRemoteBingo(runMode, showIntroduction, teams)) return false;
         if (!instance.reserve(teams, runMode)) return false;
@@ -1290,6 +1292,12 @@ public class GameManager extends BaseManager {
                 .start(game, map, pairs, arenaSelection, introduction, mode);
     }
 
+    boolean registrationReady(GameTypeEnum game, GameRunMode mode) {
+        return mode != GameRunMode.EVENT
+                || FinaleGameRegistry.isRegistered(game)
+                || plugin.getScheduleManager().scoringRun(game) != null;
+    }
+
     /** All single-slot starts share admission, ownership publication and rollback. */
     private boolean startLocal(
             BaseGameInstance instance,
@@ -1298,6 +1306,7 @@ public class GameManager extends BaseManager {
             Collection<ChampionshipTeam> teams,
             java.util.function.BooleanSupplier start) {
         GameTypeEnum game = instance.getGameTypeEnum();
+        if (!registrationReady(game, mode)) return false;
         if (mode == GameRunMode.EVENT
                 && plugin.getScheduleManager() != null
                 && GameStartRules.internalArenas(game)) {
@@ -1347,6 +1356,11 @@ public class GameManager extends BaseManager {
     /** Use the actual admitted roster, including partial finales and explicit subsets. */
     ParticipantRegistry.Admission claimStart(
             BaseGameInstance instance, Collection<ChampionshipTeam> teams, boolean introduction) {
+        if (instance.getRunMode() == GameRunMode.EVENT
+                && !FinaleGameRegistry.isRegistered(instance.getGameTypeEnum()))
+            instance.applyExecutionContext(
+                    GameExecutionContext.formalRun(
+                            plugin.getScheduleManager().scoringRun(instance.getGameTypeEnum())));
         var roster = List.copyOf(instance.getParticipantUniqueIds());
         var admission = participants.claim(instance, teams, roster, introduction);
         try {

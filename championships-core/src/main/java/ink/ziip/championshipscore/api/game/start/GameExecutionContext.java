@@ -39,6 +39,15 @@ public record GameExecutionContext(
         };
     }
 
+    public static GameExecutionContext formalRun(UUID runId) {
+        return new GameExecutionContext(
+                GameRunMode.EVENT,
+                GameFlow.FORMAL_EVENT,
+                SettlementPolicy.FORMAL_RANK,
+                Objects.requireNonNull(runId),
+                1);
+    }
+
     public boolean formalEvent() {
         return flow == GameFlow.FORMAL_EVENT;
     }

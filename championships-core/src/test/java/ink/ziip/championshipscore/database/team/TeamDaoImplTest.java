@@ -53,7 +53,9 @@ class TeamDaoImplTest {
         Jdbc jdbc = new Jdbc(List.of(new TeamDaoImpl.ExistingTeam(4, "红队", "red")));
         assertTrue(jdbc.dao().replaceAllTeams(List.of(RED, BLUE), true));
 
-        assertTrue(jdbc.sql.contains("UPDATE `player_points` SET `valid`=0 WHERE `valid`=1"));
+        assertTrue(
+                jdbc.sql.contains(
+                        "UPDATE `player_points` SET `valid`=0 WHERE `valid`=1 AND `testRun`=0"));
         assertTrue(jdbc.sql.contains("DELETE FROM `game_status`"));
         assertTrue(jdbc.sql.contains("DELETE FROM `teams`"));
         assertEquals(2, count(jdbc, "INSERT INTO `teams`"));

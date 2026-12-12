@@ -14,6 +14,8 @@ import java.util.UUID;
 public class PlayerPointEntry {
     private int id;
     private UUID transactionId;
+    private UUID runId;
+    private boolean testRun;
     private UUID uuid;
     private String username;
     private int teamId;

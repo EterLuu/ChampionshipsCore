@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -41,9 +40,11 @@ public class RankDaoImpl implements RankDao {
                 PreparedStatement statement =
                         connection.prepareStatement(
                                 """
-                                SELECT `id`, `uuid`, `username`, `teamId`, `team`, `rivalId`, `rival`, `game`, `area`, `round`, `points`, `time`, `valid`
+                                SELECT `id`, `runId`, `uuid`, `username`, `teamId`, `team`, `rivalId`, `rival`, `game`, `area`, `round`, `points`, `time`, `valid`
                                 FROM `player_points`
-                                WHERE `valid`=1
+                                WHERE `valid`=1 AND `testRun`=0
+                                  AND EXISTS (SELECT 1 FROM game_status s
+                                              WHERE s.runId=player_points.runId AND s.game=player_points.game)
                                 """);
                 ResultSet resultSet = statement.executeQuery()) {
             List<PlayerPointEntry> entries = new ArrayList<>();
@@ -60,6 +61,7 @@ public class RankDaoImpl implements RankDao {
     private static PlayerPointEntry readPlayerPoint(ResultSet resultSet) throws SQLException {
         return PlayerPointEntry.builder()
                 .id(resultSet.getInt("id"))
+                .runId(UUID.fromString(resultSet.getString("runId")))
                 .uuid(UUID.fromString(resultSet.getString("uuid")))
                 .username(resultSet.getString("username"))
                 .teamId(resultSet.getInt("teamId"))
@@ -86,8 +88,9 @@ public class RankDaoImpl implements RankDao {
         try (PreparedStatement statement =
                 connection.prepareStatement(
                         """
-                        INSERT INTO `player_points` (`transactionId`, `uuid`, `username`, `teamId`, `team`, `rivalId`, `rival`, `game`, `area`, `round`, `points`, `time`)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                        INSERT INTO `player_points` (`transactionId`, `uuid`, `username`, `teamId`, `team`, `rivalId`, `rival`, `game`, `area`, `round`, `points`, `time`, `runId`, `testRun`, `valid`)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, IF(? OR EXISTS(
+                              SELECT 1 FROM game_status WHERE runId=? AND game=?),1,0))
                         ON DUPLICATE KEY UPDATE `transactionId`=VALUES(`transactionId`);
                         """)) {
             for (PlayerPointEntry entry : playerPointEntries) {
@@ -103,6 +106,11 @@ public class RankDaoImpl implements RankDao {
                 statement.setString(10, entry.getRound());
                 statement.setDouble(11, entry.getPoints());
                 statement.setString(12, entry.getTime());
+                statement.setString(13, entry.getRunId().toString());
+                statement.setBoolean(14, entry.isTestRun());
+                statement.setBoolean(15, entry.isTestRun());
+                statement.setString(16, entry.getRunId().toString());
+                statement.setString(17, entry.getGame().name());
                 statement.addBatch();
             }
             statement.executeBatch();
@@ -152,7 +160,7 @@ public class RankDaoImpl implements RankDao {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
-                            SELECT `id`, `time`, `game`, `order`
+                            SELECT `id`, `time`, `game`, `order`, `runId`
                             FROM `game_status`
                             """)) {
 
@@ -164,6 +172,7 @@ public class RankDaoImpl implements RankDao {
                             GameStatusEntry.builder()
                                     .id(resultSet.getInt("id"))
                                     .time(resultSet.getString("time"))
+                                    .runId(UUID.fromString(resultSet.getString("runId")))
                                     .game(GameTypeEnum.valueOf(resultSet.getString("game")))
                                     .order(resultSet.getInt("order"))
                                     .build();
@@ -178,30 +187,16 @@ public class RankDaoImpl implements RankDao {
     }
 
     @Override
-    public OptionalInt getGameStatusOrder(GameTypeEnum game) {
-        try (Connection connection = connections.open();
-                PreparedStatement statement =
-                        connection.prepareStatement(
-                                "SELECT `order` FROM `game_status` WHERE `game`=?")) {
-            statement.setString(1, game.name());
-            try (ResultSet result = statement.executeQuery()) {
-                return result.next() ? OptionalInt.of(result.getInt("order")) : OptionalInt.empty();
-            }
-        } catch (SQLException failure) {
-            throw new IllegalStateException("Unable to query game order", failure);
-        }
-    }
-
-    @Override
     public void addGameStatus(GameStatusEntry entry) {
         try (Connection connection = connections.open();
                 PreparedStatement statement =
                         connection.prepareStatement(
-                                "INSERT INTO `game_status` (`time`, `game`, `order`) VALUES"
-                                        + " (?,?,?)")) {
+                                "INSERT INTO `game_status` (`time`, `game`, `order`, `runId`)"
+                                        + " VALUES (?,?,?,?)")) {
             statement.setString(1, entry.getTime());
             statement.setString(2, entry.getGame().name());
             statement.setInt(3, entry.getOrder());
+            statement.setString(4, entry.getRunId().toString());
             if (statement.executeUpdate() != 1)
                 throw new SQLException("Game order was not inserted");
         } catch (SQLException failure) {
@@ -229,20 +224,30 @@ public class RankDaoImpl implements RankDao {
     @Override
     public void undoGame(GameStatusEntry target, List<PlayerPointEntry> pending) {
         GameTypeEnum game = target.getGame();
-        if (pending.stream().anyMatch(entry -> entry.getGame() != game))
-            throw new IllegalArgumentException("Undo contains another game's points");
+        UUID runId = Objects.requireNonNull(target.getRunId());
+        if (pending.stream()
+                .anyMatch(
+                        entry ->
+                                entry.getGame() != game
+                                        || entry.isTestRun()
+                                        || !runId.equals(entry.getRunId())))
+            throw new IllegalArgumentException("Undo contains another run's points");
         try (Connection connection = connections.open()) {
             connection.setAutoCommit(false);
             try {
                 try (PreparedStatement status =
                                 connection.prepareStatement(
-                                        "DELETE FROM `game_status` WHERE `game`=? AND `id`=?");
+                                        "DELETE FROM `game_status` WHERE `game`=? AND `id`=? AND"
+                                                + " `runId`=?");
                         PreparedStatement points =
                                 connection.prepareStatement(
-                                        "UPDATE `player_points` SET `valid`=0 WHERE `game`=?")) {
+                                        "UPDATE `player_points` SET `valid`=0 WHERE `game`=? AND"
+                                                + " `runId`=? AND `testRun`=0")) {
                     status.setString(1, game.name());
                     status.setInt(2, target.getId());
+                    status.setString(3, runId.toString());
                     points.setString(1, game.name());
+                    points.setString(2, runId.toString());
                     if (status.executeUpdate() != 1)
                         throw new SQLException("Game status changed before undo");
                     // Consume pending transaction IDs in the same commit as invalidation.

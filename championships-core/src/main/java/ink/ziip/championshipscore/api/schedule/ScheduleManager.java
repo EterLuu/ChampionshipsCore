@@ -76,6 +76,9 @@ public class ScheduleManager extends BaseManager {
                     GameTypeEnum, ink.ziip.championshipscore.api.game.start.EventStartSelection>
             startSelections = new java.util.EnumMap<>(GameTypeEnum.class);
 
+    private final Map<GameTypeEnum, CompletableFuture<UUID>> scoringRuns =
+            new EnumMap<>(GameTypeEnum.class);
+
     public java.util.List<ChampionshipTeam> participatingTeams(GameTypeEnum game) {
         var selected = startSelections.get(game);
         return selected == null
@@ -103,6 +106,7 @@ public class ScheduleManager extends BaseManager {
     /** Releases every schedule-owned hold after its listeners and clocks have stopped. */
     public void releaseSchedule(GameTypeEnum game) {
         cancelRoundSettlement(game);
+        scoringRuns.remove(game);
         if (game == GameTypeEnum.Bingo && plugin.getRemoteBingoManager() != null)
             plugin.getRemoteBingoManager().releaseFinishedEventMatches();
         clearStartSelection(game);
@@ -184,6 +188,7 @@ public class ScheduleManager extends BaseManager {
     private BukkitTask sulfurSoccerTransitionTask;
     private GameTypeEnum pendingFinaleRequest;
     private EventUndo pendingUndo;
+    private CompletableFuture<?> pendingChange;
     private long finaleRequestGeneration;
     private BossBar roundPreparationBar;
     private final Map<GameTypeEnum, Set<BaseGameInstance>> pendingEventInstances =
@@ -253,6 +258,8 @@ public class ScheduleManager extends BaseManager {
 
     @Override
     public void unload() {
+        if (pendingChange != null) pendingChange.cancel(false);
+        pendingChange = null;
         if (pendingUndo != null) pendingUndo.cancel();
         pendingUndo = null;
         roundSettlements.values().forEach(EventRoundSettlement::cancel);
@@ -265,18 +272,78 @@ public class ScheduleManager extends BaseManager {
         dragonEggCarnivalTransitionTask = null;
         pendingFinaleRequest = null;
         startSelections.clear();
+        scoringRuns.clear();
         finaleRequestGeneration++;
         clearRoundPreparationCountdown();
         schedules.values().forEach(FormalSchedule::unload);
         schedules = Map.of();
     }
 
-    public void addRound(GameTypeEnum gameTypeEnum) {
-        plugin.getRankManager().addGameOrder(gameTypeEnum, plugin.getRankManager().getRound() + 1);
+    public void addRound(GameTypeEnum game) {
+        var registration = plugin.getRankManager().openScoringRun(game);
+        scoringRuns.put(game, registration);
+        registration.whenComplete(
+                (id, failure) -> {
+                    if (failure == null || !plugin.isLoaded()) return;
+                    plugin.getLogger()
+                            .log(
+                                    java.util.logging.Level.SEVERE,
+                                    "Cannot register game: " + game,
+                                    failure);
+                    scheduler.runTask(
+                            plugin,
+                            () -> {
+                                if (scoringRuns.get(game) == registration)
+                                    abortFormalEvent(game, "Scoring run registration failed");
+                            });
+                });
     }
 
-    public void resetRound() {
-        plugin.getRankManager().resetGameOrder();
+    /**
+     * Never wait for database I/O on the server thread. A failed or late registration blocks
+     * admission.
+     */
+    public @Nullable UUID scoringRun(GameTypeEnum game) {
+        var registration = scoringRuns.get(game);
+        return registration == null || registration.isCompletedExceptionally()
+                ? null
+                : registration.getNow(null);
+    }
+
+    /**
+     * Serialize roster replacement and reset with start, undo and finale admission on the main
+     * thread.
+     */
+    public <T> CompletionStage<T> changeIdleEvent(
+            java.util.function.Supplier<CompletionStage<T>> change) {
+        if (hasRunningFormalEvent() || !scoringRuns.isEmpty())
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException(EventMessages.EVENT_CHANGE_BUSY));
+        CompletableFuture<T> result = new CompletableFuture<>();
+        pendingChange = result;
+        try {
+            change.get()
+                    .whenComplete(
+                            (value, failure) -> {
+                                if (result.isDone()) return;
+                                scheduler.runTask(
+                                        plugin,
+                                        () -> {
+                                            if (pendingChange != result) return;
+                                            pendingChange = null;
+                                            if (failure == null) result.complete(value);
+                                            else result.completeExceptionally(failure);
+                                        });
+                            });
+        } catch (RuntimeException failure) {
+            pendingChange = null;
+            result.completeExceptionally(failure);
+        }
+        return result.minimalCompletionStage();
+    }
+
+    public CompletionStage<Void> resetRound() {
+        return changeIdleEvent(plugin.getRankManager()::resetGameOrder);
     }
 
     /**
@@ -301,7 +368,7 @@ public class ScheduleManager extends BaseManager {
             stopFormalEvent(gameTypeEnum);
             return EventAction.STOPPED;
         }
-        if (pendingUndo != null) return EventAction.UNAVAILABLE;
+        if (pendingChange != null || pendingUndo != null) return EventAction.UNAVAILABLE;
         FormalSchedule schedule = schedules.get(gameTypeEnum);
         if (schedule == null) return EventAction.UNSUPPORTED;
         return schedule.startGame() ? EventAction.STARTED : EventAction.UNAVAILABLE;
@@ -346,6 +413,7 @@ public class ScheduleManager extends BaseManager {
     }
 
     public boolean hasRunningFormalEvent() {
+        if (pendingChange != null || pendingUndo != null) return true;
         for (GameTypeEnum game : GameTypeEnum.values()) {
             if (supportsFormalEvent(game) && isFormalEventRunning(game)) return true;
         }
@@ -556,7 +624,7 @@ public class ScheduleManager extends BaseManager {
 
     /** Resolve the latest database row, stop only its formal arenas, then invalidate scores. */
     public CompletionStage<Optional<GameTypeEnum>> undoLatestGame() {
-        if (pendingUndo != null || pendingFinaleRequest != null)
+        if (pendingChange != null || pendingUndo != null || pendingFinaleRequest != null)
             return CompletableFuture.failedFuture(
                     new IllegalStateException("Another event operation is pending"));
         var rank = plugin.getRankManager();
@@ -611,7 +679,7 @@ public class ScheduleManager extends BaseManager {
                             "%game%", gameType.name()));
             return;
         }
-        if (pendingUndo != null || isAnyFinaleRunning()) {
+        if (pendingChange != null || pendingUndo != null || isAnyFinaleRunning()) {
             CoreMessages.sendAdminError(requester, EventMessages.SCHEDULE_FINALE_OTHER_RUNNING);
             return;
         }

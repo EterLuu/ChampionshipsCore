@@ -210,6 +210,7 @@ class LaserBoxEventStartTest {
             for (String name : List.of("playerSpectatorStatus", "spectatorTransitionHolds"))
                 set(manager, name, new ConcurrentHashMap<>());
             set(plugin, "gameManager", manager);
+            ParticipantFixture.registerEvent(plugin, GameTypeEnum.LaserBox);
             set(plugin, "visibilityManager", new PlayerVisibilityManager(plugin));
             TeamManager teams = allocate(TeamManager.class);
             set(teams, "cachedTeams", new ConcurrentHashMap<>());

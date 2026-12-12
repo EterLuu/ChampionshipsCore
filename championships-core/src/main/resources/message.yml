@@ -120,8 +120,10 @@ event:
     summarizing: 正在汇总团队与个人逐游戏积分。
     completed: "赛事“%event%”积分已导出：%teams%支队伍，%players%名玩家；文件：%file%&#ededed"
     failed: "积分导出失败：%detail%&#ededed"
+  change-busy: 当前有正式比赛或赛事变更尚未结束。
   reset:
     done: 正式比赛轮次已重置。
+    failed: 未能确认重置结果，请检查正式赛程是否已结束并查看服务器日志。
   stop:
     unavailable: 该游戏没有可停止的正式赛程。
   stopped: "已停止正式比赛赛程：&#fff566%game%&#ededed。"

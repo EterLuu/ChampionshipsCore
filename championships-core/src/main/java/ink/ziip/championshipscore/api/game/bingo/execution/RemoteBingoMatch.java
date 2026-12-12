@@ -647,7 +647,7 @@ final class RemoteBingoMatch {
             }
         }
         return plugin.getRankManager()
-                .addPlayerPointsBatch(submissions, manifest.runMode().test())
+                .addPlayerPointsBatch(submissions, instance.getExecutionContext())
                 .thenCompose(
                         staged ->
                                 staged

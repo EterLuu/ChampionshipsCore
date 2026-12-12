@@ -31,8 +31,24 @@ public final class EventResetSubCommand extends BaseSubCommand {
             sendUsage(sender);
             return true;
         }
-        plugin.getScheduleManager().resetRound();
-        CoreMessages.sendAdminSuccess(sender, EventMessages.EVENT_RESET_DONE);
+        plugin.getScheduleManager()
+                .resetRound()
+                .whenComplete(
+                        (ignored, failure) -> {
+                            if (!plugin.isLoaded()) return;
+                            if (failure == null)
+                                CoreMessages.sendAdminSuccess(
+                                        sender, EventMessages.EVENT_RESET_DONE);
+                            else {
+                                plugin.getLogger()
+                                        .log(
+                                                java.util.logging.Level.SEVERE,
+                                                "Event reset failed",
+                                                failure);
+                                CoreMessages.sendAdminError(
+                                        sender, EventMessages.EVENT_RESET_FAILED);
+                            }
+                        });
         return true;
     }
 

@@ -399,7 +399,8 @@ public class TeamDaoImpl implements TeamDao {
                 if (resetScores) {
                     // A different event starts a fresh score epoch: keep the audit rows, but
                     // prevent a previous championship from contributing to this one.
-                    reset.executeUpdate("UPDATE `player_points` SET `valid`=0 WHERE `valid`=1");
+                    reset.executeUpdate(
+                            "UPDATE `player_points` SET `valid`=0 WHERE `valid`=1 AND `testRun`=0");
                     reset.executeUpdate("DELETE FROM `game_status`");
                     reset.executeUpdate("DELETE FROM `team_members`");
                     reset.executeUpdate("DELETE FROM `teams`");

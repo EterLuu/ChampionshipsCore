@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.rank;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.rank.entry.GameStatusEntry;
 import ink.ziip.championshipscore.api.rank.entry.PlayerPointEntry;
 
 import org.junit.jupiter.api.Test;
@@ -16,9 +17,16 @@ class PendingPointTransactionStoreTest {
     @TempDir Path directory;
     private final Logger logger = Logger.getLogger("point-store-test");
 
+    private final UUID runId = UUID.randomUUID();
+
+    private GameStatusEntry target(GameTypeEnum game) {
+        return GameStatusEntry.builder().game(game).runId(runId).build();
+    }
+
     private PlayerPointEntry entry(UUID transaction, double points) {
         return PlayerPointEntry.builder()
                 .transactionId(transaction)
+                .runId(runId)
                 .uuid(UUID.randomUUID())
                 .username("Player")
                 .teamId(1)
@@ -63,10 +71,11 @@ class PendingPointTransactionStoreTest {
                 store.snapshotForRetry().isEmpty(),
                 "Do not send an undurable batch to the database");
         assertThrows(
-                IllegalStateException.class, () -> store.pendingForUndo(GameTypeEnum.RiptideRush));
+                IllegalStateException.class,
+                () -> store.pendingForUndo(target(GameTypeEnum.RiptideRush)));
         Files.delete(parent);
-        assertEquals(List.of(original), store.pendingForUndo(GameTypeEnum.RiptideRush));
-        assertTrue(store.pendingForUndo(GameTypeEnum.Bingo).isEmpty());
+        assertEquals(List.of(original), store.pendingForUndo(target(GameTypeEnum.RiptideRush)));
+        assertTrue(store.pendingForUndo(target(GameTypeEnum.Bingo)).isEmpty());
         assertEquals(List.of(original), store.snapshotForRetry());
         assertTrue(store.stageAll(List.of(entry(original.getTransactionId(), 999))));
         var recovered = new PendingPointTransactionStore(file, logger).load();
@@ -82,6 +91,38 @@ class PendingPointTransactionStoreTest {
                 IllegalArgumentException.class,
                 () -> store.stageAll(List.of(entry(UUID.randomUUID(), 4), entry(null, 70))));
         assertTrue(store.snapshotForRetry().isEmpty());
+    }
+
+    @Test
+    void legacyJournalIsRewrittenOnceAndCannotFollowANewRegistration() throws Exception {
+        Path file = directory.resolve("pending.yml");
+        var original = entry(UUID.randomUUID(), 42);
+        assertTrue(new PendingPointTransactionStore(file, logger).stage(original));
+        Files.write(
+                file,
+                Files.readAllLines(file).stream()
+                        .filter(line -> !line.contains("run-id:") && !line.contains("test-run:"))
+                        .toList());
+        var store = new PendingPointTransactionStore(file, logger);
+        var migrated = store.load().getFirst();
+        assertEquals(GameStatusEntry.legacyRunId("RiptideRush"), migrated.getRunId());
+        assertTrue(Files.readString(file).contains(migrated.getRunId().toString()));
+        assertTrue(store.pendingForUndo(target(GameTypeEnum.RiptideRush)).isEmpty());
+        assertTrue(store.renameArea(GameTypeEnum.RiptideRush, "raft", "other"));
+        var restarted = new PendingPointTransactionStore(file, logger).load().getFirst();
+        assertEquals(migrated.getRunId(), restarted.getRunId());
+        assertEquals(original.getTransactionId(), restarted.getTransactionId());
+    }
+
+    @Test
+    void malformedJournalCannotBeSilentlyDiscarded() throws Exception {
+        var file = directory.resolve("pending.yml");
+        var invalid = "transactions: [";
+        Files.writeString(file, invalid);
+        assertThrows(
+                IllegalStateException.class,
+                () -> new PendingPointTransactionStore(file, logger).load());
+        assertEquals(invalid, Files.readString(file));
     }
 
     @Test
