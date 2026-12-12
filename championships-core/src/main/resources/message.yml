@@ -2592,7 +2592,6 @@ code-text:
   player-manager:
     prepare-identity-1: "玩家=%arg1% 当前UUID=%arg2% 模式校验失败=%arg3%"
     prepare-identity-2: "玩家=%arg1% 旧UUID=%arg2% 新UUID=%arg3% 队伍=%arg4% 迁移积分记录=%arg5%"
-    prepare-identity-3: "玩家=%arg1% 当前UUID=%arg2% 旧UUID=%arg3% 队伍冲突=%arg4%，未自动选择队伍"
     prepare-identity-4: "玩家=%arg1% 当前UUID=%arg2% 同步失败=%arg3%"
   pending-point-transaction-store:
     load-1: "暂存事务"
@@ -2996,6 +2995,7 @@ code-text:
     get-player-list-1: "查询玩家列表"
     remove-unknown-1: "清理未获准玩家数据"
     synchronize-identity-1: "同步玩家 UUID"
+    identity-conflict: "玩家 %arg1% 的姓名与已有 UUID 或队伍归属冲突，请核对身份并显式迁移。"
     migrate-name-change-1: "审批改名迁移"
     migrate-name-change-2: "没有找到旧名称对应的 UUID"
     migrate-identities-1: "批量迁移玩家身份"

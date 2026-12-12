@@ -88,7 +88,6 @@ class PlayerManagerTest {
                                         (UUID) a[1],
                                         Set.of(),
                                         null,
-                                        Set.of(),
                                         0,
                                         false,
                                         true,
@@ -111,6 +110,17 @@ class PlayerManagerTest {
         @Override
         public void close() throws Exception {
             field(Bukkit.class, "server").set(null, previous);
+        }
+    }
+
+    @Test
+    void aVerifiedRenameEvictsTheOldLookupForTheSameUuid() throws Exception {
+        try (var f = new Fixture()) {
+            var uuid = UUID.randomUUID();
+            f.players.cacheKnownIdentity("Previous", uuid);
+            f.players.cacheKnownIdentity("Renamed", uuid);
+            assertEquals(java.util.Map.of("renamed", uuid), f.ids);
+            assertEquals("Renamed", f.names.get(uuid));
         }
     }
 

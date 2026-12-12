@@ -577,8 +577,12 @@ public final class TestSessionManager extends BaseManager {
                 || reservations.containsName(username);
     }
 
-    public synchronized boolean isReservedTestIdentity(String username, UUID observedUuid) {
-        return active != null && active.identities().isReserved(username, observedUuid);
+    public synchronized boolean ownsLogin(TestIdentityRegistry.BindingSnapshot binding) {
+        return isEnabled()
+                && active != null
+                && active.sessionId().equals(binding.sessionId())
+                && active.isCurrent(binding.generation())
+                && active.identities().isReserved(binding.username(), binding.observedUuid());
     }
 
     public synchronized boolean isAuthenticatedTestIdentity(String username, UUID observedUuid) {

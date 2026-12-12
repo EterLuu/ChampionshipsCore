@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.player.PlayerManager;
+import ink.ziip.championshipscore.api.player.entry.PlayerIdentityMigrationResult;
 import ink.ziip.championshipscore.api.player.identity.PlayerUuidLookupException;
 import ink.ziip.championshipscore.api.team.entry.TeamMemberEntry;
 import ink.ziip.championshipscore.api.visibility.PlayerVisibilityManager;
@@ -208,6 +209,35 @@ class TeamManagerMemberIdentityTest {
 
     private static <T> T await(CompletionStage<T> result) throws Exception {
         return result.toCompletableFuture().get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void reconnectKeepsTheSubstituteRoleAndAStaleLoginCannotRewriteAnActiveTeam() throws Exception {
+        try (var f = new Fixture()) {
+            var id = UUID.randomUUID();
+            var team = f.team(4, "red", Map.of(id, "Original"));
+            var membership = new PlayerIdentityMigrationResult.Membership(4, true);
+            f.manager.applyIdentityMigration(
+                    new PlayerIdentityMigrationResult(
+                            "Renamed", id, Set.of(), membership, 0, true, true, null));
+            assertTrue(team.isSubstitute(id));
+            assertTrue(team.getTeamMemberEntries().getFirst().isSubstitute());
+            assertEquals(Set.of("Renamed"), f.entries.get(4));
+            f.games.area = allocate(AceRaceArea.class);
+            f.games.busy = team;
+            f.manager.applyIdentityMigration(
+                    new PlayerIdentityMigrationResult(
+                            "Renamed",
+                            UUID.randomUUID(),
+                            Set.of(id),
+                            membership,
+                            0,
+                            true,
+                            true,
+                            null));
+            assertEquals(Set.of(id), team.getMembers());
+            assertTrue(team.isSubstitute(id));
+        }
     }
 
     @Test

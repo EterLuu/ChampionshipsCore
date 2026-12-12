@@ -26,7 +26,7 @@ public interface PlayerDao {
     @NotNull
     List<PlayerEntry> getPlayerList();
 
-    /** Reconciles every same-name persistent identity with the UUID received during login. */
+    /** Synchronizes a verified UUID. A name owned by a different UUID rejects the transaction. */
     @NotNull
     PlayerIdentityMigrationResult synchronizeIdentity(
             @NotNull String name, @NotNull UUID currentUuid);

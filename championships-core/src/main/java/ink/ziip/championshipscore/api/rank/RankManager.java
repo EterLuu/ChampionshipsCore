@@ -309,15 +309,11 @@ public class RankManager extends BaseManager {
                                 team -> {
                                     Map<UUID, String> names = new HashMap<>();
                                     Set<UUID> substitutes = new HashSet<>();
-                                    for (UUID member : team.getMembers()) {
-                                        if (team.isSubstitute(member)) substitutes.add(member);
+                                    for (var member : team.getTeamMemberEntries()) {
+                                        names.put(member.getUuid(), member.getUsername());
+                                        if (member.isSubstitute())
+                                            substitutes.add(member.getUuid());
                                     }
-                                    team.getTeamMemberEntries()
-                                            .forEach(
-                                                    member ->
-                                                            names.put(
-                                                                    member.getUuid(),
-                                                                    member.getUsername()));
                                     return new ChampionshipArchiveBuilder.ArchiveTeam(
                                             team.getId(), team.getName(), names, substitutes);
                                 })

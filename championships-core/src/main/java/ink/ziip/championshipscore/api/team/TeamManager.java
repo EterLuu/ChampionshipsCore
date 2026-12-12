@@ -715,19 +715,10 @@ public class TeamManager extends BaseManager {
         if (!migration.successful()) return;
 
         synchronized (cachedTeams) {
-            Set<UUID> aliases = new HashSet<>(migration.previousUuids());
-            aliases.add(migration.currentUuid());
-            for (ChampionshipTeam team : cachedTeams.values()) {
-                for (UUID alias : aliases) {
-                    team.deleteMember(alias);
-                }
-                team.getTeam().removeEntry(migration.username());
-            }
-
-            if (migration.hasTeamConflict() || migration.resolvedTeamId() == null) return;
-
-            ChampionshipTeam resolvedTeam = getTeamById(migration.resolvedTeamId());
-            if (resolvedTeam == null) {
+            var membership = migration.membership();
+            ChampionshipTeam resolved =
+                    membership == null ? null : getTeamById(membership.teamId());
+            if (membership != null && resolved == null) {
                 plugin.getLogger()
                         .warning(
                                 LogText.formatModuleLog(
@@ -736,11 +727,41 @@ public class TeamManager extends BaseManager {
                                         MessageConfig.codeText(
                                                 "team-manager.apply-identity-migration-1",
                                                 migration.username(),
-                                                migration.resolvedTeamId())));
+                                                membership.teamId())));
                 return;
             }
-            resolvedTeam.addMember(migration.currentUuid(), migration.username());
-            resolvedTeam.getTeam().addEntry(migration.username());
+            Set<UUID> aliases = new HashSet<>(migration.previousUuids());
+            aliases.add(migration.currentUuid());
+            var affected =
+                    cachedTeams.values().stream()
+                            .filter(
+                                    team ->
+                                            team == resolved
+                                                    || aliases.stream()
+                                                            .anyMatch(team::isTeamMember))
+                            .toList();
+            // A pre-login result can arrive after an event or a member mutation has started.
+            // Reconciliation will apply any changes once these teams are released.
+            if (affected.stream()
+                    .anyMatch(
+                            team ->
+                                    isMutationPending(team)
+                                            || plugin.getGameManager().isTeamInUse(team))) return;
+            for (var team : affected) {
+                for (var member : team.getTeamMemberEntries()) {
+                    if (!aliases.contains(member.getUuid())) continue;
+                    if (team == resolved
+                            && member.getUuid().equals(migration.currentUuid())
+                            && member.getUsername().equals(migration.username())) continue;
+                    team.deleteMember(member.getUuid());
+                    team.getTeam().removeEntry(member.getUsername());
+                }
+            }
+            if (resolved == null) return;
+            resolved.addMember(
+                    migration.currentUuid(), migration.username(), membership.substitute());
+            if (!transientTeamByPlayer.containsKey(migration.currentUuid()))
+                resolved.getTeam().addEntry(migration.username());
         }
 
         Player player = Bukkit.getPlayer(migration.currentUuid());
