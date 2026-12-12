@@ -32,7 +32,12 @@ class WorkerArrivalsTest {
     private final Map<UUID, PlayerSnapshot> roster = new HashMap<>(Map.of(id, role));
     private final AtomicReference<Player> connected = new AtomicReference<>();
     private final GlobalRegionScheduler global =
-            proxy(GlobalRegionScheduler.class, (p, m, a) -> null);
+            proxy(
+                    GlobalRegionScheduler.class,
+                    (p, m, a) -> {
+                        if (m.getName().equals("execute")) ((Runnable) a[1]).run();
+                        return null;
+                    });
     private final Server server =
             proxy(
                     Server.class,
@@ -59,7 +64,10 @@ class WorkerArrivalsTest {
                             });
     private final WorkerReturnRouter router =
             new WorkerReturnRouter(
-                    plugin, new PluginMessagePlayerRouter(plugin, "BungeeCord"), "core");
+                    plugin,
+                    new PluginMessagePlayerRouter(plugin, "BungeeCord"),
+                    "core",
+                    () -> CompletableFuture.completedFuture(true));
     private boolean active = true;
     private int returns;
     private final MatchStateMachine state = new MatchStateMachine();
@@ -203,6 +211,7 @@ class WorkerArrivalsTest {
             int before = returns;
             arrivals.admitRetained(router);
             arrivals.admit(player, role, router);
+            router.retryPending();
             assertEquals(before + 1, returns);
             assertEquals(2, calls.get());
             assertFalse(arrivals.ready());
@@ -215,6 +224,7 @@ class WorkerArrivalsTest {
         assertFalse(placement.isDone());
         assertFalse(arrivals.ready());
         placement.complete(false);
+        router.retryPending();
         assertEquals(1, returns);
         assertFalse(arrivals.ready());
     }
@@ -239,6 +249,7 @@ class WorkerArrivalsTest {
         var player = connect();
         var placement = arrivals.begin(player, role, router);
         assertTrue(placement.completeExceptionally(new TimeoutException()));
+        router.retryPending();
         assertEquals(1, returns);
         assertFalse(placement.complete(true));
         arrivals.admitRetained(router);
@@ -289,5 +300,49 @@ class WorkerArrivalsTest {
             receipt.complete(new DeliveryReceipt(event.messageId(), "events", "1-0", 1));
             outbox.closeGracefully(java.time.Duration.ofSeconds(2));
         }
+    }
+
+    @Test
+    void returnRequiresAFreshLobbyAndTheSameRequestEvenWhenReadyArrivesLate() {
+        var probes = new ArrayList<CompletableFuture<Boolean>>();
+        var queue =
+                new WorkerReturnRouter(
+                        plugin,
+                        new PluginMessagePlayerRouter(plugin, "BungeeCord"),
+                        "core",
+                        () -> {
+                            var probe = new CompletableFuture<Boolean>();
+                            probes.add(probe);
+                            return probe;
+                        });
+        var connection = connect();
+        var retired = queue.request(id, () -> connected.get() == connection).toCompletableFuture();
+        queue.retryPending();
+        queue.retryPending();
+        assertEquals(1, probes.size());
+        probes.getFirst().complete(false);
+        queue.retryPending();
+        probes.getLast().completeExceptionally(new IllegalStateException("Redis offline"));
+        assertEquals(0, returns);
+        assertFalse(retired.isDone());
+        queue.retryPending();
+        connect();
+        probes.getLast().complete(true);
+        assertEquals(0, returns);
+        var left = queue.requestAndAwaitDeparture(id).toCompletableFuture();
+        assertTrue(retired.isDone());
+        queue.retryPending();
+        queue.cancel(id);
+        probes.getLast().complete(true);
+        assertEquals(0, returns);
+        assertFalse(left.isDone());
+        queue.requestAndAwaitDeparture(id);
+        queue.retryPending();
+        probes.getLast().complete(true);
+        assertEquals(1, returns);
+        assertFalse(left.isDone());
+        connected.set(null);
+        queue.retryPending();
+        assertTrue(left.isDone());
     }
 }

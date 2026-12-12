@@ -1228,10 +1228,8 @@ class WorkerMatchSessionTest {
             receipt.complete(new DeliveryReceipt(event.messageId(), "events", "1-0", 1));
         }
 
-        void retry() throws Exception {
-            var m = WorkerReturnRouter.class.getDeclaredMethod("retryPending");
-            m.setAccessible(true);
-            m.invoke(router);
+        void retry() {
+            router.retryPending();
         }
 
         @Override

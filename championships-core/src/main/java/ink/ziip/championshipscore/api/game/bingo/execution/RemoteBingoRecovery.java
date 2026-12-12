@@ -2,12 +2,16 @@ package ink.ziip.championshipscore.api.game.bingo.execution;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.database.bingo.RemoteBingoStore;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.MatchCommandType;
 import ink.ziip.championshipscore.protocol.MatchEvent;
 import ink.ziip.championshipscore.protocol.MatchMessages;
 import ink.ziip.championshipscore.protocol.transport.DeliveryDisposition;
 import ink.ziip.championshipscore.protocol.transport.MatchInboundMessage;
 import ink.ziip.championshipscore.redis.RedisMatchConsumer;
+import ink.ziip.championshipscore.redis.RedisMatchTransport;
+
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
 import java.sql.SQLException;
 import java.time.Clock;
@@ -25,6 +29,10 @@ final class RemoteBingoRecovery implements AutoCloseable {
     private final Map<UUID, RemoteBingoStore.Outstanding> orphans = new ConcurrentHashMap<>();
     private final Set<UUID> sending = ConcurrentHashMap.newKeySet();
     private RedisMatchConsumer consumer;
+    private final Map<String, RedisMatchTransport> lobbies = new HashMap<>();
+    private ScheduledTask renewal;
+    private boolean pulsePending;
+    private boolean pulseFailed;
     private volatile boolean closed;
 
     RemoteBingoRecovery(ChampionshipsCore plugin, RemoteBingoStore store) {
@@ -105,6 +113,67 @@ final class RemoteBingoRecovery implements AutoCloseable {
                         });
     }
 
+    /**
+     * Advertise only after the login listener is active. Old Workers can still be returning a
+     * roster.
+     */
+    synchronized void openLobby(String workerId) {
+        if (closed || renewal != null) return;
+        var redis = plugin.getRedisManager();
+        lobbies.put(workerId, redis.matchTransport(workerId));
+        for (var record : orphans.values())
+            lobbies.computeIfAbsent(record.workerId(), redis::matchTransport);
+        renewal = new PlatformScheduler(plugin).runGlobalTimer(() -> pulse(workerId), 1L, 20L);
+    }
+
+    private synchronized void pulse(String workerId) {
+        if (closed || renewal == null || pulsePending || !plugin.isBootstrapReady()) return;
+        lobbies.keySet().removeIf(id -> !id.equals(workerId) && available(id));
+        pulsePending = true;
+        try {
+            CompletableFuture.allOf(
+                            lobbies.values().stream()
+                                    .map(t -> t.advertiseLobby().toCompletableFuture())
+                                    .toArray(CompletableFuture[]::new))
+                    .whenComplete((ignored, failure) -> pulseFinished(failure));
+        } catch (RuntimeException failure) {
+            pulseFinished(failure);
+        }
+    }
+
+    private synchronized void pulseFinished(Throwable failure) {
+        pulsePending = false;
+        if (closed || renewal == null) return;
+        if (failure != null && !pulseFailed)
+            plugin.getLogger().log(Level.WARNING, "Cannot signal Bingo lobby readiness", failure);
+        if (failure == null && pulseFailed)
+            plugin.getLogger().info("Bingo lobby readiness restored");
+        pulseFailed = failure != null;
+    }
+
+    synchronized void withdrawLobby() {
+        if (renewal == null) return;
+        renewal.cancel();
+        renewal = null;
+        for (var target : lobbies.values()) {
+            try {
+                target.withdrawLobby()
+                        .exceptionally(
+                                failure -> {
+                                    plugin.getLogger()
+                                            .log(
+                                                    Level.WARNING,
+                                                    "Bingo lobby readiness will expire",
+                                                    failure);
+                                    return null;
+                                });
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(Level.WARNING, "Bingo lobby readiness will expire", failure);
+            }
+        }
+        lobbies.clear();
+    }
+
     boolean available(String workerId) {
         return !closed && orphans.values().stream().noneMatch(o -> o.workerId().equals(workerId));
     }
@@ -143,6 +212,7 @@ final class RemoteBingoRecovery implements AutoCloseable {
     @Override
     public synchronized void close() {
         closed = true;
+        withdrawLobby();
         if (consumer != null) plugin.getRedisManager().releaseMatchConsumer(consumer);
         consumer = null;
     }

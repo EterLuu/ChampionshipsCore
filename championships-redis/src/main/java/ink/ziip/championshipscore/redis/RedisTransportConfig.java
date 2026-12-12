@@ -29,6 +29,10 @@ public record RedisTransportConfig(
         return namespace + ":bingo:commands:" + workerId;
     }
 
+    public String lobbyKey() {
+        return namespace + ":bingo:lobby:" + workerId;
+    }
+
     public String eventStream() {
         return namespace + ":bingo:events";
     }

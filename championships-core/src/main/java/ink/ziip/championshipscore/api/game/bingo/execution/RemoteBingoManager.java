@@ -115,6 +115,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                                             transport =
                                                     plugin.getRedisManager()
                                                             .matchTransport(configuredWorkerId);
+                                            generation.openLobby(configuredWorkerId);
                                             ready = true;
                                             plugin.getGameManager()
                                                     .getBingoExecutionRouter()
@@ -807,6 +808,11 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
             return;
         }
         failMatch(match, "daily-all-players-disconnected", null);
+    }
+
+    public void withdrawLobby() {
+        var generation = recovery;
+        if (generation != null) generation.withdrawLobby();
     }
 
     @Override

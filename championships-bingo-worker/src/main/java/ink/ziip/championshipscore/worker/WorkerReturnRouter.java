@@ -5,109 +5,130 @@ import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
-import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.BooleanSupplier;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.*;
 
-/**
- * Worker-only return queue. A successful plugin-message write is not a proxy transfer
- * acknowledgement, so requests stay queued until the player actually leaves this backend.
- */
+/** A proxy write is a request. Only absence from the backend confirms terminal departure. */
 final class WorkerReturnRouter implements AutoCloseable {
-    private static final long RETRY_PERIOD_TICKS = 40L;
+    private record Request(BooleanSupplier current, CompletableFuture<Void> retired) {}
 
+    private static final long RETRY_PERIOD_TICKS = 20L;
     private final Plugin plugin;
+    private final PlatformScheduler scheduler;
     private final PluginMessagePlayerRouter router;
     private final String returnServer;
-    private final Map<UUID, BooleanSupplier> pending = new ConcurrentHashMap<>();
-    private final java.util.Map<UUID, java.util.concurrent.CompletableFuture<Void>> departures =
-            new ConcurrentHashMap<>();
+    private final Supplier<CompletionStage<Boolean>> lobbyReady;
+    private final Map<UUID, Request> pending = new ConcurrentHashMap<>();
+    private final Map<UUID, CompletableFuture<Void>> departures = new ConcurrentHashMap<>();
     private final ScheduledTask retryTask;
+    private volatile boolean closed;
+    private volatile boolean probing;
 
-    WorkerReturnRouter(Plugin plugin, PluginMessagePlayerRouter router, String returnServer) {
+    WorkerReturnRouter(
+            Plugin plugin,
+            PluginMessagePlayerRouter router,
+            String returnServer,
+            Supplier<CompletionStage<Boolean>> lobbyReady) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.router = Objects.requireNonNull(router, "router");
-        this.returnServer = requireServer(returnServer);
+        this.returnServer = Objects.requireNonNull(returnServer).trim();
+        if (this.returnServer.isEmpty()) throw new IllegalArgumentException("Empty return server");
+        this.lobbyReady = Objects.requireNonNull(lobbyReady);
+        this.scheduler = new PlatformScheduler(plugin);
         this.retryTask =
-                new PlatformScheduler(plugin)
-                        .runGlobalTimer(this::retryPending, RETRY_PERIOD_TICKS, RETRY_PERIOD_TICKS);
+                scheduler.runGlobalTimer(
+                        this::retryPending, RETRY_PERIOD_TICKS, RETRY_PERIOD_TICKS);
     }
 
-    void request(Player player) {
-        Objects.requireNonNull(player, "player");
-        request(player.getUniqueId());
-    }
-
-    void request(UUID playerId) {
-        request(playerId, () -> true);
-    }
-
-    void request(UUID playerId, BooleanSupplier current) {
-        Objects.requireNonNull(playerId, "playerId");
-        if (!current.getAsBoolean()) return;
-        pending.put(playerId, current);
-        attempt(playerId);
-    }
-
-    void cancel(UUID playerId) {
-        pending.remove(playerId);
-    }
-
-    java.util.concurrent.CompletionStage<Void> requestAndAwaitDeparture(UUID playerId) {
-        var future =
-                departures.computeIfAbsent(
-                        playerId, ignored -> new java.util.concurrent.CompletableFuture<>());
-        request(playerId);
-        return future;
-    }
-
-    private void retryPending() {
-        for (UUID playerId : Set.copyOf(pending.keySet())) attempt(playerId);
-        for (UUID playerId : Set.copyOf(departures.keySet())) {
-            if (plugin.getServer().getPlayer(playerId) == null) {
-                var complete = departures.remove(playerId);
-                if (complete != null) complete.complete(null);
-            }
+    /** The request retires on disconnect or replacement, including a newer admission. */
+    CompletionStage<Void> request(UUID id, BooleanSupplier current) {
+        if (!current.getAsBoolean()) return CompletableFuture.completedFuture(null);
+        var request = new Request(current, new CompletableFuture<>());
+        Request old;
+        synchronized (this) {
+            if (closed)
+                return CompletableFuture.failedFuture(new IllegalStateException("Router closed"));
+            old = pending.put(id, request);
         }
+        if (old != null) old.retired().complete(null);
+        return request.retired().minimalCompletionStage();
     }
 
-    private void attempt(UUID playerId) {
-        BooleanSupplier current = pending.get(playerId);
-        if (current == null) return;
-        Player player = plugin.getServer().getPlayer(playerId);
-        if (player == null || !player.isOnline() || !current.getAsBoolean()) {
-            pending.remove(playerId, current);
-            return;
-        }
-        router.route(
-                        player,
-                        returnServer,
-                        () -> pending.get(playerId) == current && current.getAsBoolean())
-                .exceptionally(failure -> null);
+    void cancel(UUID id) {
+        var previous = pending.remove(id);
+        if (previous != null) previous.retired().complete(null);
+    }
+
+    synchronized CompletionStage<Void> requestAndAwaitDeparture(UUID id) {
+        if (closed)
+            return CompletableFuture.failedFuture(new IllegalStateException("Router closed"));
+        var future = departures.computeIfAbsent(id, ignored -> new CompletableFuture<>());
+        request(id, () -> true);
+        return future.minimalCompletionStage();
+    }
+
+    /** One read per batch. Resolve disconnects even while the lobby or Redis is offline. */
+    void retryPending() {
+        if (closed) return;
+        departures.forEach(
+                (id, future) -> {
+                    if (plugin.getServer().getPlayer(id) == null && departures.remove(id, future))
+                        future.complete(null);
+                });
+        pending.forEach(
+                (id, request) -> {
+                    var player = plugin.getServer().getPlayer(id);
+                    if ((player == null || !player.isOnline() || !request.current().getAsBoolean())
+                            && pending.remove(id, request)) request.retired().complete(null);
+                });
+        if (probing || pending.isEmpty()) return;
+        var batch = Map.copyOf(pending);
+        long started = System.nanoTime();
+        probing = true;
+        CompletableFuture.completedFuture(null)
+                .thenCompose(ignored -> lobbyReady.get())
+                .orTimeout(1, TimeUnit.SECONDS)
+                .thenCompose(
+                        ready -> {
+                            if (!Boolean.TRUE.equals(ready) || closed)
+                                return CompletableFuture.completedFuture(null);
+                            return scheduler.supplyGlobal(
+                                    () -> {
+                                        batch.forEach(
+                                                (id, request) -> attempt(id, request, started));
+                                        return null;
+                                    });
+                        })
+                .whenComplete((ignored, failure) -> probing = false);
+    }
+
+    private boolean current(UUID id, Request request, long started) {
+        return !closed
+                && pending.get(id) == request
+                && System.nanoTime() - started < TimeUnit.SECONDS.toNanos(1)
+                && request.current().getAsBoolean();
+    }
+
+    private void attempt(UUID id, Request request, long started) {
+        if (!current(id, request, started)) return;
+        var player = plugin.getServer().getPlayer(id);
+        if (player == null || !player.isOnline()) return;
+        router.route(player, returnServer, () -> current(id, request, started));
     }
 
     @Override
     public void close() {
+        synchronized (this) {
+            closed = true;
+        }
         retryTask.cancel();
+        var failure = new IllegalStateException("Worker return router closed");
+        pending.values().forEach(request -> request.retired().completeExceptionally(failure));
         pending.clear();
-        departures
-                .values()
-                .forEach(
-                        f ->
-                                f.completeExceptionally(
-                                        new IllegalStateException("Worker return router closed")));
+        departures.values().forEach(future -> future.completeExceptionally(failure));
         departures.clear();
-    }
-
-    private static String requireServer(String server) {
-        String value = Objects.requireNonNull(server, "returnServer").trim();
-        if (value.isEmpty()) throw new IllegalArgumentException("returnServer must not be blank");
-        return value;
     }
 }
