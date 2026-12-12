@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 
 /** Presentation and player operations for the session-owned preparation flow. */
@@ -69,7 +70,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
     }
 
     @Override
-    public void introduction(java.util.function.BooleanSupplier current) {
+    public void introduction(BooleanSupplier current) {
         forEachPreparationPlayer(
                 current,
                 (player, snapshot) -> {
@@ -89,7 +90,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
     }
 
     @Override
-    public void introductionTick(int elapsedSeconds, java.util.function.BooleanSupplier current) {
+    public void introductionTick(int elapsedSeconds, BooleanSupplier current) {
         int duration = manifest.runtimeRules().introductionSeconds();
         int section =
                 WorkerPresentationService.sectionAt(
@@ -120,7 +121,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
     }
 
     @Override
-    public void preparation(java.util.function.BooleanSupplier current) {
+    public void preparation(BooleanSupplier current) {
         Component preparationMessage = message("bingo.start-preparation");
         Component preparationTitle = message("bingo.start-preparation-title");
         Component preparationSubtitle = message("bingo.start-preparation-subtitle");
@@ -148,7 +149,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
     }
 
     @Override
-    public void preparationTick(int remaining, java.util.function.BooleanSupplier current) {
+    public void preparationTick(int remaining, BooleanSupplier current) {
         Component preparation =
                 message(
                         "game.preparation-countdown",
@@ -162,7 +163,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
     }
 
     @Override
-    public CompletionStage<Void> prepare(java.util.function.BooleanSupplier current) {
+    public CompletionStage<Void> findTeamSpawns() {
         String scatterWorld =
                 manifest.scoring().variant().remix() == BingoRemix.NETHER
                         ? config.nether()
@@ -179,56 +180,46 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
                         .map(PlayerSnapshot::teamId)
                         .distinct()
                         .toList();
-        CompletableFuture<Void> locations =
-                scatter.prepareAsync(
-                        world, playingTeams, manifest.runtimeRules().start().scatterMaxTries());
-        session.markRoundPrepared();
-        List<CompletableFuture<Void>> preparations = new ArrayList<>();
-        preparations.add(locations);
+        return scatter.prepareAsync(
+                world, playingTeams, manifest.runtimeRules().start().scatterMaxTries());
+    }
+
+    @Override
+    public CompletionStage<Void> scatter(BooleanSupplier current) {
+        session.requestSidebarUpdate();
+        // Snapshot the connections after the search. Players who rejoined during it must
+        // receive their kit and take part in the same placement as the rest of the roster.
+        List<CompletableFuture<Void>> placements = new ArrayList<>();
         for (PlayerSnapshot snapshot : session.roster()) {
-            Player player = plugin.getServer().getPlayer(snapshot.uuid());
+            Player player = session.onlinePlayer(snapshot.uuid());
             if (player == null) continue;
-            if (snapshot.role() == ParticipantRole.SPECTATOR) {
-                preparations.add(
-                        scheduler.runEntityFuture(
-                                player,
-                                () -> {
-                                    if (session.currentPreparationPlayer(current, player, snapshot))
-                                        session.spectators().applySpectatorState(player);
-                                }));
-            } else {
-                preparations.add(
-                        scheduler.runEntityFuture(
-                                player,
-                                () -> {
-                                    if (session.currentPreparationPlayer(
-                                            current, player, snapshot)) {
-                                        session.recovery().prepareOnce(player, snapshot);
-                                    }
-                                }));
-            }
+            BooleanSupplier connected =
+                    () -> session.currentPreparationPlayer(current, player, snapshot);
+            placements.add(
+                    scheduler
+                            .supplyEntity(player, () -> place(player, snapshot, connected))
+                            .thenCompose(
+                                    result ->
+                                            result == null
+                                                    ? CompletableFuture.completedFuture(null)
+                                                    : result));
         }
-        return CompletableFuture.allOf(preparations.toArray(CompletableFuture[]::new));
+        return CompletableFuture.allOf(placements.toArray(CompletableFuture[]::new));
+    }
+
+    private CompletableFuture<Void> place(
+            Player player, PlayerSnapshot snapshot, BooleanSupplier connected) {
+        if (!connected.getAsBoolean()) return CompletableFuture.completedFuture(null);
+        if (snapshot.role() == ParticipantRole.SPECTATOR) {
+            session.spectators().applySpectatorState(player);
+            return CompletableFuture.completedFuture(null);
+        }
+        session.recovery().prepareOnce(player, snapshot);
+        return scatter.teleportAsync(player, snapshot.teamId(), connected);
     }
 
     @Override
-    public CompletionStage<Void> scatter(java.util.function.BooleanSupplier current) {
-        List<CompletableFuture<Void>> teleports = new ArrayList<>();
-        for (PlayerSnapshot snapshot : session.roster()) {
-            if (snapshot.role() != ParticipantRole.PLAYER) continue;
-            Player player = plugin.getServer().getPlayer(snapshot.uuid());
-            if (player != null)
-                teleports.add(
-                        scatter.teleportAsync(
-                                player,
-                                snapshot.teamId(),
-                                () -> session.currentPreparationPlayer(current, player, snapshot)));
-        }
-        return CompletableFuture.allOf(teleports.toArray(CompletableFuture[]::new));
-    }
-
-    @Override
-    public void countdown(int remaining, java.util.function.BooleanSupplier current) {
+    public void countdown(int remaining, BooleanSupplier current) {
         Component title =
                 message("game.start-countdown-title", "%time%", Integer.toString(remaining));
         Component subtitle = message("game.start-countdown-subtitle", "%game%", session.gameName());
@@ -259,8 +250,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
     }
 
     private void forEachPreparationPlayer(
-            java.util.function.BooleanSupplier current,
-            java.util.function.BiConsumer<Player, PlayerSnapshot> action) {
+            BooleanSupplier current, java.util.function.BiConsumer<Player, PlayerSnapshot> action) {
         session.forEachOnlineParticipant(
                 (player, snapshot) -> {
                     if (session.currentPreparationPlayer(current, player, snapshot))

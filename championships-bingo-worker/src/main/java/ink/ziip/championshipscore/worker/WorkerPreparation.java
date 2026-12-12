@@ -24,7 +24,7 @@ final class WorkerPreparation implements AutoCloseable {
 
         void preparationTick(int remaining, BooleanSupplier current);
 
-        CompletionStage<Void> prepare(BooleanSupplier current);
+        CompletionStage<Void> findTeamSpawns();
 
         CompletionStage<Void> scatter(BooleanSupplier current);
 
@@ -40,7 +40,8 @@ final class WorkerPreparation implements AutoCloseable {
     private enum Phase {
         INTRODUCTION,
         PREPARATION,
-        SCATTER,
+        FINDING_SPAWNS,
+        PLACING,
         COUNTDOWN
     }
 
@@ -79,6 +80,13 @@ final class WorkerPreparation implements AutoCloseable {
         return run != null && run.phase == Phase.INTRODUCTION;
     }
 
+    // A returning connection waits at spawn while terrain is being resolved. Only the
+    // global continuation may release the roster for placement.
+    boolean readyForPlacement() {
+        Run run = active;
+        return run != null && (run.phase == Phase.PLACING || run.phase == Phase.COUNTDOWN);
+    }
+
     private boolean valid(Run run) {
         return active == run && !closed && host.valid();
     }
@@ -111,20 +119,20 @@ final class WorkerPreparation implements AutoCloseable {
             return;
         }
         host.hideTimer();
-        run.phase = Phase.SCATTER;
+        run.phase = Phase.FINDING_SPAWNS;
+        await(run, "team-scatter-prepare-failed", host::findTeamSpawns, () -> scatter(run));
+    }
+
+    private void scatter(Run run) {
+        run.phase = Phase.PLACING;
         await(
                 run,
-                "team-scatter-prepare-failed",
-                () -> host.prepare(current(run)),
-                () ->
-                        await(
-                                run,
-                                "team-scatter-teleport-failed",
-                                () -> host.scatter(current(run)),
-                                () -> {
-                                    run.phase = Phase.COUNTDOWN;
-                                    countdown(run, countdownSeconds);
-                                }));
+                "team-scatter-teleport-failed",
+                () -> host.scatter(current(run)),
+                () -> {
+                    run.phase = Phase.COUNTDOWN;
+                    countdown(run, countdownSeconds);
+                });
     }
 
     private void countdown(Run run, int remaining) {

@@ -50,6 +50,25 @@ class WorkerPreparationTest {
     }
 
     @Test
+    void connectionsWaitAtSpawnUntilAllDestinationsHaveBeenAccepted() {
+        var f = new Fixture();
+        f.flow.start(false);
+        assertFalse(f.flow.readyForPlacement());
+        f.tick();
+        f.tick();
+        assertFalse(f.flow.readyForPlacement());
+        f.prepared.complete(null);
+        assertFalse(f.flow.readyForPlacement());
+        f.flush();
+        assertTrue(f.flow.readyForPlacement());
+        f.scattered.complete(null);
+        f.flush();
+        assertTrue(f.flow.readyForPlacement());
+        f.flow.close();
+        assertFalse(f.flow.readyForPlacement());
+    }
+
+    @Test
     void duplicateStartDoesNotQueueASecondIntroduction() {
         Fixture f = new Fixture();
         f.flow.start(true);
@@ -119,6 +138,7 @@ class WorkerPreparationTest {
                                     : "team-scatter-prepare-failed"),
                     f.failures);
             assertFalse(f.events.contains("start"));
+            assertFalse(f.flow.readyForPlacement());
         }
     }
 
@@ -148,6 +168,7 @@ class WorkerPreparationTest {
                                     : "team-scatter-prepare-failed"),
                     f.failures);
             assertFalse(f.events.contains("start"));
+            assertFalse(f.flow.readyForPlacement());
         }
     }
 
@@ -294,7 +315,7 @@ class WorkerPreparationTest {
         }
 
         @Override
-        public CompletionStage<Void> prepare(BooleanSupplier current) {
+        public CompletionStage<Void> findTeamSpawns() {
             if (throwPrepare) throw new IllegalStateException("prepare");
             events.add("resources");
             return prepared;

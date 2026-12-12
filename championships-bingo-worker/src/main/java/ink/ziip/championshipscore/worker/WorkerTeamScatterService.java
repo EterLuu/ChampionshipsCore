@@ -10,6 +10,7 @@ import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,7 +38,8 @@ final class WorkerTeamScatterService {
     private final Runnable cancelSearch;
     private final Map<Integer, CompletableFuture<Location>> destinations =
             new ConcurrentHashMap<>();
-    private final Map<Player, CompletableFuture<Void>> teleports = new ConcurrentHashMap<>();
+    // A UUID is a seat, but only this exact connection can share in-flight work.
+    private final Map<Player, CompletableFuture<Void>> teleports = new IdentityHashMap<>();
     private final Set<UUID> placedPlayers = ConcurrentHashMap.newKeySet();
     private volatile boolean cancelled;
 
@@ -54,64 +56,41 @@ final class WorkerTeamScatterService {
                                 area.maxZ(),
                                 maxTries);
         cancelSearch = safeLocations::cancelPending;
-        teleport =
-                (player, location, current) ->
-                        scheduler
-                                .supplyEntity(
-                                        player,
-                                        () -> {
-                                            if (cancelled
-                                                    || !current.getAsBoolean()
-                                                    || !player.isOnline()
-                                                    || plugin.getServer()
-                                                                    .getPlayer(player.getUniqueId())
-                                                            != player)
-                                                return CompletableFuture.completedFuture(false);
-                                            return player.teleportAsync(location.clone())
-                                                    .thenCompose(
-                                                            success -> {
-                                                                if (cancelled
-                                                                        || !current.getAsBoolean()
-                                                                        || !Boolean.TRUE.equals(
-                                                                                success))
-                                                                    return CompletableFuture
-                                                                            .completedFuture(false);
-                                                                placedPlayers.add(
-                                                                        player.getUniqueId());
-                                                                return scheduler
-                                                                        .runEntityFuture(
-                                                                                player,
-                                                                                () -> {
-                                                                                    if (cancelled
-                                                                                            || !current
-                                                                                                    .getAsBoolean())
-                                                                                        return;
-                                                                                    player
-                                                                                            .setFallDistance(
-                                                                                                    0F);
-                                                                                    player
-                                                                                            .setFireTicks(
-                                                                                                    0);
-                                                                                })
-                                                                        .thenApply(ignored -> true);
-                                                            });
-                                        })
-                                .thenCompose(
-                                        result ->
-                                                result == null
-                                                        ? CompletableFuture.completedFuture(false)
-                                                        : result);
+        teleport = (player, location, current) -> move(scheduler, player, location, current);
+    }
+
+    private static CompletableFuture<Boolean> move(
+            PlatformScheduler scheduler,
+            Player player,
+            Location location,
+            BooleanSupplier current) {
+        return scheduler
+                .supplyEntity(
+                        player,
+                        () -> current.getAsBoolean() ? player.teleportAsync(location) : null)
+                .thenCompose(
+                        result ->
+                                result == null ? CompletableFuture.completedFuture(false) : result)
+                .thenCompose(
+                        success -> {
+                            if (!Boolean.TRUE.equals(success) || !current.getAsBoolean())
+                                return CompletableFuture.completedFuture(false);
+                            return scheduler.supplyEntity(
+                                    player,
+                                    () -> {
+                                        if (!current.getAsBoolean()) return false;
+                                        player.setFallDistance(0F);
+                                        player.setFireTicks(0);
+                                        return true;
+                                    });
+                        });
     }
 
     WorkerTeamScatterService(
             LocationSearch search,
             BiFunction<Player, Location, CompletableFuture<Boolean>> teleport) {
         this.search = search;
-        this.teleport =
-                (player, location, current) ->
-                        current.getAsBoolean()
-                                ? teleport.apply(player, location)
-                                : CompletableFuture.completedFuture(false);
+        this.teleport = (player, location, current) -> teleport.apply(player, location);
         this.cancelSearch = () -> {};
     }
 
@@ -174,31 +153,44 @@ final class WorkerTeamScatterService {
         if (destination == null)
             return CompletableFuture.failedFuture(
                     new IllegalStateException("No Bingo scatter destination for team " + teamId));
-        // A reconnect uses a new Player entity. Concurrent requests for the same entity share a
-        // teleport.
-        return teleports.computeIfAbsent(
-                player,
-                ignored ->
-                        destination.thenCompose(
-                                location -> {
-                                    if (cancelled)
-                                        return CompletableFuture.failedFuture(
-                                                new CancellationException());
-                                    return teleport.apply(player, location.clone(), current)
-                                            .thenAccept(
-                                                    success -> {
-                                                        if (!Boolean.TRUE.equals(success)) {
-                                                            if (player.isOnline())
-                                                                throw new IllegalStateException(
-                                                                        "Bingo team teleport was"
-                                                                                + " rejected: "
-                                                                                + player
-                                                                                        .getUniqueId());
-                                                            return;
-                                                        }
-                                                        placedPlayers.add(player.getUniqueId());
-                                                    });
-                                }));
+        var completion = new CompletableFuture<Void>();
+        synchronized (teleports) {
+            if (cancelled) return CompletableFuture.failedFuture(new CancellationException());
+            var previous = teleports.putIfAbsent(player, completion);
+            if (previous != null) return previous;
+        }
+        BooleanSupplier connected = () -> !cancelled && current.getAsBoolean() && player.isOnline();
+        destination
+                .thenCompose(
+                        location ->
+                                connected.getAsBoolean()
+                                        ? teleport.apply(player, location.clone(), connected)
+                                        : CompletableFuture.completedFuture(false))
+                .handle(
+                        (success, failure) -> {
+                            // A retired connection no longer participates in the roster barrier.
+                            // Only a failed placement of a current player can abort the round.
+                            if (!connected.getAsBoolean()) return null;
+                            if (failure != null)
+                                throw new java.util.concurrent.CompletionException(failure);
+                            if (!Boolean.TRUE.equals(success))
+                                throw new IllegalStateException(
+                                        "Bingo team teleport was rejected: "
+                                                + player.getUniqueId());
+                            synchronized (teleports) {
+                                if (!cancelled) placedPlayers.add(player.getUniqueId());
+                            }
+                            return null;
+                        })
+                .whenComplete(
+                        (unused, failure) -> {
+                            synchronized (teleports) {
+                                teleports.remove(player);
+                            }
+                            if (failure == null) completion.complete(null);
+                            else completion.completeExceptionally(failure);
+                        });
+        return completion;
     }
 
     boolean hasPlacedPlayer(UUID playerId) {
@@ -206,7 +198,13 @@ final class WorkerTeamScatterService {
     }
 
     void cancelPending() {
-        cancelled = true;
+        List<CompletableFuture<Void>> pending;
+        synchronized (teleports) {
+            cancelled = true;
+            pending = List.copyOf(teleports.values());
+            teleports.clear();
+        }
+        pending.forEach(future -> future.cancel(false));
         cancelSearch.run();
         destinations
                 .values()
