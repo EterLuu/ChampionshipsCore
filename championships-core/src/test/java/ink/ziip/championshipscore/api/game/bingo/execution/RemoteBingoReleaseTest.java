@@ -348,17 +348,6 @@ class RemoteBingoReleaseTest {
                                                 0, "stone", "item", Map.of("material", "STONE")))),
                         List.of(),
                         List.of());
-        var match = allocate(RemoteBingoMatch.class);
-        set(match, "manifest", manifest);
-        set(match, "inbox", new RemoteBingoInbox());
-        set(
-                match,
-                "commit",
-                (java.util.function.BiFunction<
-                                MatchEvent,
-                                RemoteBingoMatch,
-                                java.util.concurrent.CompletionStage<Void>>)
-                        (e, m) -> CompletableFuture.completedFuture(null));
         var plugin = allocate(ink.ziip.championshipscore.ChampionshipsCore.class);
         var scheduler = globalScheduler(submit);
         set(
@@ -370,18 +359,105 @@ class RemoteBingoReleaseTest {
                                 method.getName().equals("getGlobalRegionScheduler")
                                         ? scheduler
                                         : null));
+        var arena = allocate(RemoteBingoInstance.class);
+        set(arena, "plugin", plugin);
+        set(arena, "gameTeams", List.of());
         set(
-                match,
-                "scheduler",
-                new ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler(plugin));
-        var state = new MatchStateMachine();
-        if (terminal) state.transitionTo(MatchState.ABORTED);
-        set(match, "lifecycle", state);
-        set(match, "resourcesReleased", new CompletableFuture<Void>());
-        set(match, "terminal", new CompletableFuture<Void>());
-        set(match, "spectatorAddAcks", new HashMap<>());
-        set(match, "spectatorRemoveAcks", new HashMap<>());
+                arena,
+                "gameStageEnum",
+                ink.ziip.championshipscore.api.game.model.GameStageEnum.WAITING);
+        set(arena, "run", allocate(ink.ziip.championshipscore.api.game.instance.GameRun.class));
+        var match =
+                new RemoteBingoMatch(
+                        plugin,
+                        manifest,
+                        arena,
+                        null,
+                        null,
+                        "worker",
+                        null,
+                        (event, owner) -> CompletableFuture.completedFuture(null));
+        if (terminal) match.abortLocally();
         return match;
+    }
+
+    private static class Journal extends ink.ziip.championshipscore.api.rank.RankManager {
+        private Journal() {
+            super(null);
+        }
+
+        int attempts;
+        CompletableFuture<Boolean> accepted;
+
+        @Override
+        public CompletionStage<Boolean> addPlayerPointsBatch(
+                Collection<ink.ziip.championshipscore.api.rank.PointSubmission> rows,
+                ink.ziip.championshipscore.api.game.start.GameExecutionContext context) {
+            attempts++;
+            return accepted;
+        }
+    }
+
+    @Test
+    void
+            delayedOrRejectedJournalSubmissionHasOneTerminalDecisionAndCannotBeTimedOutAsAnOfflineWorker()
+                    throws Exception {
+        for (String response : List.of("durable", "rejected", "invalid", "bad-hash")) {
+            var match = match(MatchRunMode.EVENT, false);
+            var journal = allocate(Journal.class);
+            journal.accepted = new CompletableFuture<>();
+            set(field(RemoteBingoMatch.class, "plugin").get(match), "rankManager", journal);
+            var lifecycle =
+                    (MatchStateMachine) field(RemoteBingoMatch.class, "lifecycle").get(match);
+            for (var state :
+                    List.of(
+                            MatchState.PREPARING,
+                            MatchState.READY,
+                            MatchState.ROUTING,
+                            MatchState.COUNTDOWN,
+                            MatchState.RUNNING)) lifecycle.transitionTo(state);
+            var manifest = match.manifest();
+            var result =
+                    new ink.ziip.championshipscore.bingo.engine.BingoScoringEngine(manifest)
+                            .result();
+            var event =
+                    MatchMessages.event(
+                            manifest.matchId(),
+                            manifest.epoch(),
+                            1,
+                            MatchEventType.FINISHED,
+                            Map.of(
+                                    "resultHash",
+                                    response.equals("bad-hash") ? "invalid" : result.resultHash(),
+                                    "lastCompletionSeq",
+                                    "0"),
+                            Clock.systemUTC());
+            var applied = match.apply(event).toCompletableFuture();
+            var duplicate = match.apply(event).toCompletableFuture();
+            if (!response.equals("bad-hash")) {
+                assertEquals(MatchState.SETTLING, match.state());
+                assertFalse(match.heartbeatExpired(System.currentTimeMillis() + 999999, 1));
+                assertFalse(match.terminalFuture().isDone());
+                assertFalse(applied.isDone());
+                assertFalse(duplicate.isDone());
+                if (response.equals("invalid"))
+                    journal.accepted.completeExceptionally(
+                            new IllegalStateException("invalid batch"));
+                else journal.accepted.complete(response.equals("durable"));
+            }
+            assertTrue(applied.get(2, TimeUnit.SECONDS));
+            assertTrue(duplicate.get(2, TimeUnit.SECONDS));
+            assertEquals(response.equals("bad-hash") ? 0 : 1, journal.attempts);
+            assertTrue(match.terminalFuture().isDone());
+            assertFalse(match.resourcesReleased());
+            assertEquals(
+                    response.equals("durable") ? MatchState.FINISHED : MatchState.ABORTED,
+                    match.state());
+            assertTrue(
+                    match.apply(event(match, 2, MatchEventType.RELEASED, "reset"))
+                            .toCompletableFuture()
+                            .join());
+        }
     }
 
     private static void finishRound(RemoteBingoMatch match) throws Exception {
@@ -626,6 +702,33 @@ class RemoteBingoReleaseTest {
         assertEquals(
                 List.of(MatchCommandType.START_COMMIT),
                 published.stream().map(MatchCommand::type).toList());
+    }
+
+    @Test
+    void aStalledProxyReceiptDoesNotBlockArrivalsOrTheOrderedStream() throws Exception {
+        var player = UUID.randomUUID();
+        var published = new ArrayList<MatchCommand>();
+        var match = daily(List.of(player), published, new ArrayDeque<>(), new ArrayList<>());
+        var stalled =
+                new CompletableFuture<ink.ziip.championshipscore.protocol.transport.RouteReceipt>();
+        set(
+                match,
+                "router",
+                (ink.ziip.championshipscore.protocol.transport.PlayerRoutingGateway)
+                        route -> stalled);
+        assertTrue(
+                match.apply(dailyEvent(match, 1, MatchEventType.READY, player))
+                        .toCompletableFuture()
+                        .get(1, TimeUnit.SECONDS));
+        assertEquals(List.of(player), match.pendingArrivalPlayers());
+        assertTrue(
+                match.apply(dailyEvent(match, 2, MatchEventType.PLAYER_ARRIVED, player))
+                        .toCompletableFuture()
+                        .join());
+        assertEquals(MatchState.COUNTDOWN, match.state());
+        stalled.completeExceptionally(new IllegalStateException("late reply"));
+        assertEquals(1, published.size());
+        assertEquals(MatchState.COUNTDOWN, match.state());
     }
 
     @Test

@@ -122,7 +122,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                                                         .log(
                                                                 Level.SEVERE,
                                                                 "Remote Bingo transport did not"
-                                                                    + " become ready",
+                                                                        + " become ready",
                                                                 failure);
                                                 closeResources();
                                                 return;
@@ -142,7 +142,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                                             plugin.getLogger()
                                                     .info(
                                                             "Remote Bingo control plane ready;"
-                                                                + " worker="
+                                                                    + " worker="
                                                                     + configuredWorkerId);
                                         });
                             });
@@ -556,14 +556,20 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                                 return;
                             }
                             if (shutdownStarted || !plugin.isEnabled()) return;
-                            if (event.type() == MatchEventType.PREPARE_FAILED
-                                    || event.type() == MatchEventType.FAILED
-                                    || event.type() == MatchEventType.ABORTED)
+                            if (match.state() == MatchState.ABORTED
+                                    && (event.type() == MatchEventType.PREPARE_FAILED
+                                            || event.type() == MatchEventType.FAILED
+                                            || event.type() == MatchEventType.ABORTED
+                                            || event.type() == MatchEventType.FINISHED)) {
                                 scheduler.runGlobal(
-                                        () ->
-                                                plugin.getGameManager()
-                                                        .remoteBingo()
-                                                        .abort(match.instance()));
+                                        () -> {
+                                            if (event.type() == MatchEventType.FINISHED)
+                                                requestRelease(match, "settlement-rejected");
+                                            plugin.getGameManager()
+                                                    .remoteBingo()
+                                                    .abort(match.instance());
+                                        });
+                            }
                         });
     }
 

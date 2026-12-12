@@ -18,6 +18,8 @@ final class ScoreJournal {
     private final RankDao dao;
     private final LifecycleTasks tasks;
     private final Runnable changed;
+    private final Set<CompletableFuture<Boolean>> awaitingDisk =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final java.util.logging.Logger logger;
 
     ScoreJournal(
@@ -63,7 +65,11 @@ final class ScoreJournal {
                                                 MessageConfig.codeText(
                                                         "rank-manager.add-player-points-batch-2",
                                                         entries.size())));
-                                durable.complete(false);
+                                // stageAll retained the frozen rows. Reporting failure here would
+                                // abort a round whose scores can still be paid on the next retry.
+                                awaitingDisk.add(durable);
+                                durable.whenComplete(
+                                        (ignored, failure) -> awaitingDisk.remove(durable));
                                 return;
                             }
                             token.check();
@@ -87,7 +93,15 @@ final class ScoreJournal {
     }
 
     void retry() {
-        commit(store.snapshotForRetry());
+        var rows = store.snapshotForRetry();
+        if (!rows.isEmpty()) confirmStaged();
+        commit(rows);
+    }
+
+    /** Each successful save atomically covers every batch waiting on the ranking executor. */
+    private void confirmStaged() {
+        tasks.token().check();
+        for (var receipt : awaitingDisk) receipt.complete(true);
     }
 
     private void commit(List<PlayerPointEntry> entries) {
@@ -104,7 +118,9 @@ final class ScoreJournal {
     }
 
     void flush() {
-        commit(store.verifiedSnapshot());
+        var rows = store.verifiedSnapshot();
+        confirmStaged();
+        commit(rows);
         if (!store.verifiedSnapshot().isEmpty())
             throw new IllegalStateException(
                     "Pending score transactions have not been acknowledged");
@@ -112,6 +128,7 @@ final class ScoreJournal {
 
     void undo(GameStatusEntry target) {
         var pending = store.pendingForUndo(target);
+        confirmStaged();
         dao.undoGame(target, pending);
         acknowledge(pending);
     }

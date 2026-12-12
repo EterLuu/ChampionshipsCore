@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.game.bingo.execution;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInbox.Delivery;
-import ink.ziip.championshipscore.api.rank.PointSubmission;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.MatchCommand;
 import ink.ziip.championshipscore.protocol.MatchCommandType;
@@ -19,7 +18,6 @@ import ink.ziip.championshipscore.protocol.transport.PlayerRoutingGateway;
 import ink.ziip.championshipscore.protocol.transport.RouteReceipt;
 
 import java.time.Clock;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -32,10 +30,8 @@ import java.util.concurrent.TimeUnit;
 
 /** Core-side authoritative replay and lifecycle for one remote execution. */
 final class RemoteBingoMatch {
-    /** Keep a full Event roster from opening all proxy backend handshakes in one tick. */
-    private static final int ROUTE_BATCH_SIZE = 1;
-
-    private static final long ROUTE_BATCH_DELAY_TICKS = 10L;
+    /** Space out test bot connections without holding the ordered Worker event stream. */
+    private static final long TEST_ROUTE_DELAY_TICKS = 10L;
 
     private final ChampionshipsCore plugin;
     private final MatchManifest manifest;
@@ -49,6 +45,7 @@ final class RemoteBingoMatch {
     private final MatchStateMachine lifecycle = new MatchStateMachine();
     private final RemoteBingoSeats seats;
     private CompletableFuture<Boolean> publishing;
+    private CompletionStage<Boolean> settlement;
     private final Set<UUID> addedSpectators = new HashSet<>();
     private final Set<UUID> removedSpectators = new HashSet<>();
 
@@ -317,20 +314,14 @@ final class RemoteBingoMatch {
                 }
             lifecycle.transitionTo(MatchState.ROUTING);
         }
-        long expires = System.currentTimeMillis() + 120_000L;
-        List<ink.ziip.championshipscore.protocol.PlayerSnapshot> routedParticipants =
+        var routes =
                 manifest.participants().stream()
+                        .filter(seats::route)
                         .filter(
                                 player ->
-                                        seats.route(player)
-                                                && roleOf(player.uuid()) == player.role()
-                                                && (player.requiredAtStart()
-                                                        || plugin.getServer()
-                                                                        .getPlayer(player.uuid())
-                                                                != null))
-                        .toList();
-        List<PlayerRoute> routes =
-                routedParticipants.stream()
+                                        player.requiredAtStart()
+                                                || plugin.getServer().getPlayer(player.uuid())
+                                                        != null)
                         .map(
                                 player ->
                                         new PlayerRoute(
@@ -339,121 +330,63 @@ final class RemoteBingoMatch {
                                                 manifest.epoch(),
                                                 workerServer,
                                                 player.role(),
-                                                expires))
+                                                routingSince + 120_000L))
                         .toList();
-        CompletionStage<List<RouteReceipt>> routing =
-                manifest.runMode().test()
-                        ? routeParticipantsInBatches(routes)
-                        : routeParticipantsAtOnce(routes);
-        // A proxy receipt only describes a dispatch attempt. PLAYER_ARRIVED owns readiness.
-        // A failed route stays pending until reconnect or the original routing deadline.
-        return routing.thenCompose(ignored -> flushRemovalsAndCommit());
+        dispatchRoutes(routes, 0);
+        // Only PLAYER_ARRIVED satisfies a required seat. A proxy write may fail or never reply.
+        return flushRemovalsAndCommit();
     }
 
-    private CompletionStage<List<RouteReceipt>> routeParticipantsInBatches(
-            List<PlayerRoute> routes) {
-        CompletableFuture<List<RouteReceipt>> result = new CompletableFuture<>();
-        routeParticipantBatch(routes, 0, new ArrayList<>(), result);
-        return result;
-    }
-
-    private CompletionStage<RouteReceipt> routeIfCurrent(PlayerRoute route) {
-        var skipped = new RouteReceipt(route.playerId(), route.serverName(), false, "unavailable");
-        try {
-            return router.route(
-                            route,
-                            () -> !state().terminal() && roleOf(route.playerId()) == route.role())
-                    .exceptionally(failure -> skipped);
-        } catch (RuntimeException failure) {
-            return CompletableFuture.completedFuture(skipped);
-        }
-    }
-
-    private CompletionStage<List<RouteReceipt>> routeParticipantsAtOnce(List<PlayerRoute> routes) {
-        var stages =
-                routes.stream().map(route -> routeIfCurrent(route).toCompletableFuture()).toList();
-        return CompletableFuture.allOf(stages.toArray(CompletableFuture[]::new))
-                .thenApply(ignored -> stages.stream().map(CompletableFuture::join).toList());
-    }
-
-    private void routeParticipantBatch(
-            List<PlayerRoute> routes,
-            int offset,
-            List<RouteReceipt> receipts,
-            CompletableFuture<List<RouteReceipt>> result) {
-        if (result.isDone()) return;
-        if (offset >= routes.size()) {
-            result.complete(List.copyOf(receipts));
-            return;
-        }
-        int end = Math.min(routes.size(), offset + ROUTE_BATCH_SIZE);
-        List<CompletableFuture<RouteReceipt>> batch = new ArrayList<>(end - offset);
-        for (int index = offset; index < end; index++) {
-            PlayerRoute route = routes.get(index);
-            int sequence = index + 1;
-            logTestRoute("dispatch", route, sequence, routes.size(), "");
+    private void dispatchRoutes(List<PlayerRoute> routes, int start) {
+        for (int i = start; i < routes.size(); i++) {
+            var route = routes.get(i);
+            if (state().terminal() || route.expiredAt(System.currentTimeMillis())) return;
+            if (!routeCurrent(route)) continue;
+            int next = i + 1;
+            logTestRoute("dispatch", route, next, routes.size(), "");
             try {
-                CompletableFuture<RouteReceipt> routed =
-                        routeIfCurrent(route).toCompletableFuture();
-                routed.whenComplete(
-                        (receipt, failure) -> {
-                            if (failure != null) {
-                                logTestRoute(
-                                        "route-failed",
-                                        route,
-                                        sequence,
-                                        routes.size(),
-                                        failure.getClass().getSimpleName());
-                            } else {
-                                logTestRoute(
-                                        "route-receipt",
-                                        route,
-                                        sequence,
-                                        routes.size(),
-                                        "accepted="
-                                                + receipt.accepted()
-                                                + " detail="
-                                                + receipt.detail());
-                            }
-                        });
-                batch.add(routed);
+                router.route(route, () -> routeCurrent(route))
+                        .whenComplete(
+                                (receipt, error) -> {
+                                    if (error != null)
+                                        logTestRoute(
+                                                "route-failed",
+                                                route,
+                                                next,
+                                                routes.size(),
+                                                error.getClass().getSimpleName());
+                                    else
+                                        logTestRoute(
+                                                "route-receipt",
+                                                route,
+                                                next,
+                                                routes.size(),
+                                                "accepted="
+                                                        + receipt.accepted()
+                                                        + " detail="
+                                                        + receipt.detail());
+                                });
             } catch (RuntimeException failure) {
-                result.completeExceptionally(failure);
+                logTestRoute(
+                        "route-failed",
+                        route,
+                        next,
+                        routes.size(),
+                        failure.getClass().getSimpleName());
+            }
+            if (manifest.runMode().test() && next < routes.size()) {
+                scheduler.runGlobalLater(
+                        () -> dispatchRoutes(routes, next), TEST_ROUTE_DELAY_TICKS);
                 return;
             }
         }
-        CompletableFuture.allOf(batch.toArray(CompletableFuture[]::new))
-                .whenComplete(
-                        (ignored, failure) -> {
-                            if (failure != null) {
-                                result.completeExceptionally(failure);
-                                return;
-                            }
-                            batch.forEach(future -> receipts.add(future.join()));
-                            if (end >= routes.size()) {
-                                result.complete(List.copyOf(receipts));
-                            } else {
-                                if (manifest.runMode().test()) {
-                                    plugin.getLogger()
-                                            .info(
-                                                    "TEST_ROUTE match="
-                                                            + manifest.matchId()
-                                                            + " epoch="
-                                                            + manifest.epoch()
-                                                            + " stage=next-batch-wait nextSeq="
-                                                            + (end + 1)
-                                                            + "/"
-                                                            + routes.size()
-                                                            + " delayTicks="
-                                                            + ROUTE_BATCH_DELAY_TICKS
-                                                            + " atMs="
-                                                            + System.currentTimeMillis());
-                                }
-                                scheduler.runGlobalLater(
-                                        () -> routeParticipantBatch(routes, end, receipts, result),
-                                        ROUTE_BATCH_DELAY_TICKS);
-                            }
-                        });
+    }
+
+    private synchronized boolean routeCurrent(PlayerRoute route) {
+        return !state().terminal()
+                && state() != MatchState.SETTLING
+                && !route.expiredAt(System.currentTimeMillis())
+                && roleOf(route.playerId()) == route.role();
     }
 
     private CompletionStage<Boolean> onPlayerArrived(MatchEvent event) {
@@ -629,29 +562,51 @@ final class RemoteBingoMatch {
     }
 
     private synchronized CompletionStage<Boolean> finish(MatchEvent event) {
-        if (lifecycle.state() != MatchState.RUNNING && lifecycle.state() != MatchState.SETTLING)
+        if (state() != MatchState.RUNNING && state() != MatchState.SETTLING)
             return CompletableFuture.completedFuture(false);
-        List<PointSubmission> submissions = scoring.seal(event);
-        lifecycle.transitionTo(MatchState.SETTLING);
-        return plugin.getRankManager()
-                .addPlayerPointsBatch(submissions, instance.getExecutionContext())
-                .thenCompose(
-                        staged ->
-                                staged
-                                        ? scheduler.supplyGlobal(this::finishAccepted)
-                                        : CompletableFuture.completedFuture(false));
+        if (settlement == null) {
+            lifecycle.transitionTo(MatchState.SETTLING);
+            // Freeze and submit once. A failed continuation may be redelivered after WAL success.
+            settlement =
+                    CompletableFuture.completedFuture(null)
+                            .thenCompose(
+                                    ignored ->
+                                            plugin.getRankManager()
+                                                    .addPlayerPointsBatch(
+                                                            scoring.seal(event),
+                                                            instance.getExecutionContext()));
+        }
+        return settlement
+                .handle(
+                        (accepted, failure) ->
+                                scheduler.supplyGlobal(
+                                        () ->
+                                                finishOnGlobal(
+                                                        Boolean.TRUE.equals(accepted), failure)))
+                .thenCompose(stage -> stage);
     }
 
-    private boolean finishAccepted() {
+    private boolean finishOnGlobal(boolean accepted, Throwable failure) {
         synchronized (this) {
-            if (lifecycle.state() != MatchState.SETTLING) return false;
-            lifecycle.transitionTo(MatchState.FINISHED);
+            if (state() != MatchState.SETTLING) return false;
+            lifecycle.transitionTo(accepted ? MatchState.FINISHED : MatchState.ABORTED);
             completeSpectatorAcks(false);
         }
-        scoring.recordDailyWinner();
-        instance.completeFromRemote();
-        terminal.complete(null);
-        return true;
+        try {
+            if (!accepted) {
+                java.util.logging.Logger.getLogger(RemoteBingoMatch.class.getName())
+                        .log(
+                                java.util.logging.Level.SEVERE,
+                                "Bingo settlement rejected for " + manifest.matchId(),
+                                failure);
+                return true;
+            }
+            scoring.recordDailyWinner();
+            instance.completeFromRemote();
+            return true;
+        } finally {
+            terminal.complete(null);
+        }
     }
 
     private boolean abort() {
