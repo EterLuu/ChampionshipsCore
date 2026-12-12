@@ -157,16 +157,6 @@ public record PotionTask(Form form, String effect, int count, Dimension dimensio
     }
 
     @Override
-    public TaskData setRequiredAmount(int newAmount) {
-        return new PotionTask(form, effect, newAmount, dimension);
-    }
-
-    @Override
-    public boolean isTaskEqual(TaskData other) {
-        return other instanceof PotionTask p && form == p.form && effect.equals(p.effect);
-    }
-
-    @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof PotionTask p)) return false;

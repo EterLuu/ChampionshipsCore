@@ -251,16 +251,6 @@ public record OneOfTask(
     }
 
     @Override
-    public TaskData setRequiredAmount(int newAmount) {
-        return new OneOfTask(items, display, name, newAmount, dimension);
-    }
-
-    @Override
-    public boolean isTaskEqual(TaskData other) {
-        return other instanceof OneOfTask set && items.equals(set.items);
-    }
-
-    @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;

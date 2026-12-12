@@ -117,16 +117,6 @@ public record AllOfTask(
     }
 
     @Override
-    public TaskData setRequiredAmount(int newAmount) {
-        return new AllOfTask(items, display, label, newAmount, dimension);
-    }
-
-    @Override
-    public boolean isTaskEqual(TaskData other) {
-        return other instanceof AllOfTask set && items.equals(set.items);
-    }
-
-    @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;

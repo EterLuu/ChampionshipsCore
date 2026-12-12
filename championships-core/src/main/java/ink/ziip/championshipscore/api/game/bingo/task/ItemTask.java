@@ -67,11 +67,6 @@ public record ItemTask(Material itemType, int count, Dimension dimension) implem
     }
 
     @Override
-    public TaskData setRequiredAmount(int newAmount) {
-        return new ItemTask(itemType, newAmount, dimension);
-    }
-
-    @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
@@ -82,10 +77,5 @@ public record ItemTask(Material itemType, int count, Dimension dimension) implem
     @Override
     public int hashCode() {
         return Objects.hashCode(itemType);
-    }
-
-    @Override
-    public boolean isTaskEqual(TaskData other) {
-        return other instanceof ItemTask itemTask && itemType.equals(itemTask.itemType);
     }
 }
