@@ -549,20 +549,6 @@ public record EventTask(
     }
 
     @Override
-    public TaskData setRequiredAmount(int newAmount) {
-        return new EventTask(trigger, param, newAmount, dimension, members, iconOverride, subjects);
-    }
-
-    @Override
-    public boolean isTaskEqual(TaskData other) {
-        return other instanceof EventTask e
-                && trigger.equals(e.trigger)
-                && param.equals(e.param)
-                && count == e.count
-                && subjects.equals(e.subjects);
-    }
-
-    @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;

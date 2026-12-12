@@ -135,10 +135,6 @@ public record StatisticHandle(
         return TRANSLATION_KEYS.getOrDefault(statistic, statistic.name());
     }
 
-    public boolean hasMaterial() {
-        return itemType != null;
-    }
-
     public boolean hasEntity() {
         return entityType != null;
     }

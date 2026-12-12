@@ -114,7 +114,6 @@ task:
   presentation:
     item-name: "&e%name%"
     advancement-name: "&a[%name%]"
-    advancement-description: "&3%description%"
     statistic-name: "&d*%statistic%: %count%*"
     subject-statistic-name: "&d*%statistic% %subject%: %count%*"
     kill-name: "&d*%statistic%(%subject%)*"

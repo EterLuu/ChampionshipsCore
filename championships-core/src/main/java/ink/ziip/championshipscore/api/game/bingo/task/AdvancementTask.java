@@ -51,20 +51,6 @@ public record AdvancementTask(Advancement advancement, Dimension dimension) impl
         return new Component[] {MessageService.global().component("task.advancement")};
     }
 
-    // Advancement descriptions can contain newlines, so they only go to chat, never item
-    // names/lore.
-    @Override
-    public Component getChatDescription() {
-        var msg = MessageService.global();
-        Component description =
-                advancement == null
-                        ? msg.component("task.unknown_advancement")
-                        : BingoComponents.advancementDescription(advancement);
-        return msg.rich(
-                "task.presentation.advancement-description",
-                Map.of("%description%", description.color(null)));
-    }
-
     @Override
     public boolean shouldItemGlow() {
         return true;
@@ -135,11 +121,6 @@ public record AdvancementTask(Advancement advancement, Dimension dimension) impl
     }
 
     @Override
-    public TaskData setRequiredAmount(int newAmount) {
-        return this;
-    }
-
-    @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
@@ -151,10 +132,5 @@ public record AdvancementTask(Advancement advancement, Dimension dimension) impl
     @Override
     public int hashCode() {
         return advancement == null ? 0 : advancement.key().hashCode();
-    }
-
-    @Override
-    public boolean isTaskEqual(TaskData other) {
-        return this.equals(other);
     }
 }

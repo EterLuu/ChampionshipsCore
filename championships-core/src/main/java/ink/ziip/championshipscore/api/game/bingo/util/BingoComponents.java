@@ -25,10 +25,6 @@ public final class BingoComponents {
         return Component.translatable(advancementKey(advancement) + ".title");
     }
 
-    public static Component advancementDescription(@NotNull Advancement advancement) {
-        return Component.translatable(advancementKey(advancement) + ".description");
-    }
-
     public static Component statistic(StatisticHandle statistic, Component... with) {
         return Component.translatable(statisticKey(statistic), with);
     }
