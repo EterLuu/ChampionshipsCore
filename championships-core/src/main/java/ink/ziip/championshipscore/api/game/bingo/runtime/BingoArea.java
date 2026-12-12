@@ -539,16 +539,17 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     }
 
     private boolean canObserve(Player player) {
-        return isGameplayParticipant(player)
+        return player != null
+                && round != null
+                && getGameStageEnum() == GameStageEnum.PROGRESS
+                && Bukkit.getPlayer(player.getUniqueId()) == player
+                && isGameplayParticipant(player)
                 && (arrivals == null || !arrivals.pending(player.getUniqueId()));
     }
 
     /** Inventory changes settle next tick; duplicate events retain the first scheduled check. */
     void requestProgressCheck(Player player) {
-        if (player == null
-                || round == null
-                || getGameStageEnum() != GameStageEnum.PROGRESS
-                || !canObserve(player)) return;
+        if (!canObserve(player)) return;
         BingoRound requestedRound = round;
         var layout = requestedRound.layoutProgress();
         long generation = captureGameGeneration();
@@ -560,89 +561,76 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                         round == requestedRound
                                 && requestedRound.layoutProgress() == layout
                                 && isCurrentParticipantConnection(generation, player)
-                                && getGameStageEnum() == GameStageEnum.PROGRESS
                                 && canObserve(player),
                 () -> checkPlayerProgress(player));
     }
 
-    /**
-     * Item + statistic progress check for one player; called every tracker tick and on inventory
-     * events.
-     */
+    private record Observation(ChampionshipTeam team, long tick) {}
+
+    private @Nullable Observation observe(Player player) {
+        if (!canObserve(player)) return null;
+        long tick = roundTicks();
+        if (tick >= activeDuration * 20L) return null;
+        var team = plugin.getTeamManager().getTeamByPlayer(player);
+        return team == null ? null : new Observation(team, tick);
+    }
+
     public void checkPlayerProgress(Player player) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || round == null || player == null) return;
-        if (!canObserve(player)) return;
-        ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
-        if (team == null) return;
-
-        long gameTick = roundTicks();
-        if (gameTick >= activeDuration * 20L) return;
-
-        for (var done : round.tryCompleteItems(player, team, gameTick)) {
+        var check = observe(player);
+        if (check == null) return;
+        for (var done : round.tryCompleteItems(player, check.team(), check.tick()))
             announceCompletion(player, done);
-        }
-        for (BingoRound.CompletionResult done :
-                round.tryCompleteStatistics(player, team, gameTick)) {
+        for (var done : round.tryCompleteStatistics(player, check.team(), check.tick()))
             announceCompletion(player, done);
-        }
-        for (BingoRound.CompletionResult done :
-                round.tryCompletePollableEvents(player, team, gameTick)) {
-            announceCompletion(player, done);
-        }
+        pollEvents(player, check);
     }
 
-    /** Routes a discrete EventTask signal through the same authoritative completion path. */
-    public void onEventSignal(Player player, String trigger, String param) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || round == null || player == null) return;
-        if (!canObserve(player)) return;
-        ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
-        if (team == null) return;
-        long gameTick = roundTicks();
-        if (gameTick >= activeDuration * 20L) return;
-        round.tryCompleteEventSignal(player, team, trigger, param == null ? "" : param, gameTick)
-                .ifPresent(task -> announceCompletion(player, task));
+    private void pollEvents(Player player, Observation check) {
+        for (var done : round.tryCompletePollableEvents(player, check.team(), check.tick()))
+            announceCompletion(player, done);
     }
 
-    public void recordEventDistinct(Player player, String bucket, String value) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || round == null || player == null) return;
-        if (!canObserve(player)) return;
+    void onEventSignal(Player player, String trigger, String param) {
+        var check = observe(player);
+        if (check != null)
+            round.tryCompleteEventSignal(
+                            player, check.team(), trigger, param == null ? "" : param, check.tick())
+                    .ifPresent(task -> announceCompletion(player, task));
+    }
+
+    void recordEventDistinct(Player player, String bucket, String value) {
+        var check = observe(player);
+        if (check == null) return;
         round.eventTracker().recordDistinct(player, bucket, value);
-        checkPlayerProgress(player);
+        pollEvents(player, check);
     }
 
-    public void recordRidingMovement(
+    void recordRidingMovement(
             Player player,
             org.bukkit.Statistic statistic,
             double centimeters,
             BingoRidingTravel.Source source) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || round == null || player == null) return;
-        if (!canObserve(player)) return;
-        round.recordRidingMovement(player, statistic, centimeters, source);
-        checkPlayerProgress(player);
-    }
-
-    public void recordEventCount(Player player, String bucket) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || round == null || player == null) return;
-        if (!canObserve(player)) return;
-        round.eventTracker().increment(player, bucket);
-        checkPlayerProgress(player);
-    }
-
-    /** Advancement progress check; called from the advancement-done event via the handler. */
-    public void onAdvancement(Player player, Advancement advancement) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || round == null || player == null) return;
-        if (!canObserve(player)) return;
-        ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
-        if (team == null) return;
-        long gameTick = roundTicks();
-        if (gameTick >= activeDuration * 20L) return;
-        round.eventTracker().recordAdvancement(player.getUniqueId(), advancement);
-        round.tryCompleteAdvancement(player, team, advancement, gameTick)
-                .ifPresent(task -> announceCompletion(player, task));
-        for (BingoRound.CompletionResult done :
-                round.tryCompletePollableEvents(player, team, gameTick)) {
+        var check = observe(player);
+        if (check == null) return;
+        for (var done :
+                round.riding(player, check.team(), statistic, centimeters, source, check.tick()))
             announceCompletion(player, done);
-        }
+    }
+
+    void recordEventCount(Player player, String bucket) {
+        var check = observe(player);
+        if (check == null) return;
+        round.eventTracker().increment(player, bucket);
+        pollEvents(player, check);
+    }
+
+    void onAdvancement(Player player, Advancement advancement) {
+        var check = observe(player);
+        if (check == null) return;
+        round.eventTracker().recordAdvancement(player.getUniqueId(), advancement);
+        round.tryCompleteAdvancement(player, check.team(), advancement, check.tick())
+                .ifPresent(task -> announceCompletion(player, task));
+        pollEvents(player, check);
     }
 
     /**

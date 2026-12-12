@@ -440,6 +440,45 @@ class WorkerObjectivesTest {
     }
 
     @Test
+    void unavailableOreVariantDoesNotEraseTheOtherMinedCount() {
+        var objectives =
+                new WorkerObjectives(
+                        List.of(
+                                new BingoTaskSpec(
+                                        0,
+                                        "mine:IRON_ORE",
+                                        "statistic",
+                                        Map.of(
+                                                "statistic",
+                                                "MINE_BLOCK",
+                                                "material",
+                                                "IRON_ORE",
+                                                "target",
+                                                "2"))));
+        var id = UUID.randomUUID();
+        var mined = new AtomicInteger(3);
+        Player player =
+                proxy(
+                        Player.class,
+                        (method, args) ->
+                                switch (method.getName()) {
+                                    case "getUniqueId" -> id;
+                                    case "getStatistic" -> {
+                                        if (args[1] == Material.DEEPSLATE_IRON_ORE)
+                                            throw new IllegalArgumentException(
+                                                    "secondary statistic unavailable");
+                                        yield mined.get();
+                                    }
+                                    default -> throw new AssertionError(method.getName());
+                                });
+        objectives.captureBaselines(player);
+        mined.incrementAndGet();
+        assertEquals(List.of(), objectives.matching(player, cell -> true));
+        mined.incrementAndGet();
+        assertEquals(List.of(0), objectives.matching(player, cell -> true));
+    }
+
+    @Test
     void horseMovementCompensatesStaleStatisticsWithoutAddingBothSources() {
         WorkerObjectives objectives =
                 new WorkerObjectives(
@@ -451,17 +490,19 @@ class WorkerObjectivesTest {
                                         Map.of("statistic", "HORSE_ONE_CM", "target", "20000"))));
         Player player = playerWithStatistic(100);
         objectives.captureBaselines(player);
-        objectives.recordRidingMovement(
+        objectives.riding(
                 player,
                 org.bukkit.Statistic.HORSE_ONE_CM,
                 19999,
-                ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel.Source.PLAYER);
+                ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel.Source.PLAYER,
+                cell -> true);
         assertEquals(java.util.List.of(), objectives.matching(player, cell -> true));
-        objectives.recordRidingMovement(
+        objectives.riding(
                 player,
                 org.bukkit.Statistic.HORSE_ONE_CM,
                 1,
-                ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel.Source.PLAYER);
+                ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel.Source.PLAYER,
+                cell -> true);
         assertEquals(java.util.List.of(9), objectives.matching(player, cell -> true));
         assertEquals(java.util.List.of(), objectives.matching(player, cell -> false));
         objectives =
@@ -501,9 +542,12 @@ class WorkerObjectivesTest {
                                                         "10000"))));
                 Player player = playerWithStatistic(123);
                 objectives.captureBaselines(player);
-                objectives.recordRidingMovement(player, statistic, 9999, source);
+                assertEquals(
+                        List.of(),
+                        objectives.riding(player, statistic, 9999, source, cell -> true));
                 assertEquals(java.util.List.of(), objectives.matching(player, cell -> true));
-                objectives.recordRidingMovement(player, statistic, 1, source);
+                assertEquals(
+                        List.of(0), objectives.riding(player, statistic, 1, source, cell -> true));
                 assertEquals(
                         java.util.List.of(0),
                         objectives.matching(player, cell -> true),

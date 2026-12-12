@@ -31,6 +31,13 @@ public record StatisticTask(StatisticHandle statistic, int count, Dimension dime
         this.dimension = dimension == null ? Dimension.OVERWORLD : dimension;
     }
 
+    /** The card counts ten-block units, while the native travel counter uses centimetres. */
+    public int threshold() {
+        return StatisticCategories.of(statistic.statisticType()) == StatisticCategory.TRAVEL
+                ? Math.multiplyExact(count, 1000)
+                : count;
+    }
+
     @Override
     public TaskType getType() {
         return TaskType.STATISTIC;

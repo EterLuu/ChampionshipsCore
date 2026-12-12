@@ -17,6 +17,7 @@ import ink.ziip.championshipscore.api.game.bingo.task.TaskGenerator;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.Dimension;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
 import ink.ziip.championshipscore.protocol.*;
 
 import org.bukkit.Material;
@@ -115,6 +116,31 @@ class BingoCompletionScoreTest {
     }
 
     @Test
+    void ridingChecksOnlyTheCurrentStatisticAndKeepsTheTenBlockThreshold() {
+        var f = new Fixture(CardSize.X3, BingoMode.POINTS, BingoRemix.NONE);
+        var tasks = f.round.card().getTasks();
+        var riding = new StatisticTask(new StatisticHandle(Statistic.HORSE_ONE_CM), 2);
+        assertEquals(2000, riding.threshold());
+        assertEquals(64000, new StatisticTask(riding.statistic(), Integer.MAX_VALUE).threshold());
+        tasks.get(0).data = riding;
+        tasks.get(1).data = new StatisticTask(new StatisticHandle(Statistic.JUMP), 1);
+        var player = statisticPlayer(RED, 0);
+        f.round.ensureLayoutBaselines(player);
+        var moved = statisticPlayer(RED, 9);
+        var source = BingoRidingTravel.Source.PLAYER;
+        assertTrue(f.round.riding(moved, f.red, Statistic.BOAT_ONE_CM, 10000, source, 1).isEmpty());
+        assertTrue(
+                f.round.riding(moved, f.red, Statistic.HORSE_ONE_CM, 1999.5, source, 2).isEmpty());
+        f.round.ensureLayoutBaselines(moved);
+        var matched = f.round.riding(moved, f.red, Statistic.HORSE_ONE_CM, 0.5, source, 3);
+        assertEquals(1, matched.size());
+        assertSame(tasks.get(0), matched.getFirst().task());
+        assertEquals(3, matched.getFirst().observedGameTick());
+        assertTrue(f.round.riding(moved, f.red, Statistic.HORSE_ONE_CM, 1, source, 4).isEmpty());
+        assertSame(tasks.get(1), f.round.tryCompleteStatistics(moved, f.red, 5).getFirst().task());
+    }
+
+    @Test
     void aSingleStatisticScanReturnsIndependentDecisionsForEveryCompletedCell() {
         var f = new Fixture(CardSize.X3, BingoMode.POINTS, BingoRemix.NONE);
         f.complete(RED, 0, 1).orElseThrow();
@@ -123,6 +149,16 @@ class BingoCompletionScoreTest {
                 new StatisticTask(new StatisticHandle(Statistic.JUMP), 2);
         f.round.card().getTasks().get(3).data =
                 new StatisticTask(new StatisticHandle(Statistic.DEATHS), 1);
+        for (var member : List.of(RED, BLUE))
+            f.round.ensureLayoutBaselines(
+                    proxy(
+                            Player.class,
+                            (p, m, a) ->
+                                    switch (m.getName()) {
+                                        case "getUniqueId" -> member;
+                                        case "getStatistic" -> 0;
+                                        default -> throw new AssertionError(m.getName());
+                                    }));
         assertEquals(1, f.round.tryCompleteStatistics(statisticPlayer(BLUE, 0), f.blue, 3).size());
         var batch = f.round.tryCompleteStatistics(statisticPlayer(RED, 2), f.red, 4);
         assertEquals(

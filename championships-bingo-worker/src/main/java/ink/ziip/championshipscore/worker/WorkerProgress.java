@@ -118,10 +118,19 @@ final class WorkerProgress {
             org.bukkit.Statistic statistic,
             double centimeters,
             BingoRidingTravel.Source source) {
-        record(
-                capture(player),
-                objectives ->
-                        objectives.recordRidingMovement(player, statistic, centimeters, source));
+        var check = capture(player);
+        if (!current(check)) return;
+        // Statistics and distance are owned by this layout only. A late match is rechecked
+        // against the live layout and player under the session lock before accepting the cell.
+        for (int cell :
+                check.objectives()
+                        .riding(
+                                player,
+                                statistic,
+                                centimeters,
+                                source,
+                                index -> board.canAttempt(check.member().teamId(), index)))
+            acceptCompletion(check, cell);
     }
 
     private void record(Check check, java.util.function.Consumer<WorkerObjectives> update) {

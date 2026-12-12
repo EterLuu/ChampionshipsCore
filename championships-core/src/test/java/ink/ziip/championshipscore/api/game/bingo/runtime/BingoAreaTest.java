@@ -31,6 +31,15 @@ import java.util.*;
 import java.util.function.Consumer;
 
 class BingoAreaTest {
+    @Test
+    void ridingObservationUsesOnlyTheRoutedPlayerMoveHook() throws Exception {
+        var move = org.bukkit.event.player.PlayerMoveEvent.class;
+        var hook = BingoHandler.class.getMethod("handleRoutedPlayerMoveHigh", move);
+        assertEquals(BingoHandler.class, hook.getDeclaringClass());
+        for (var method : BingoHandler.class.getDeclaredMethods())
+            if (Arrays.asList(method.getParameterTypes()).contains(move))
+                assertFalse(method.isAnnotationPresent(org.bukkit.event.EventHandler.class));
+    }
 
     @Test
     void preparationOwnsTheConfiguredWaitAndRetiredTicksCannotScatterTheNextRun() throws Exception {
@@ -114,8 +123,41 @@ class BingoAreaTest {
         return round;
     }
 
+    @Test
+    void preparationSuppressesOnlyOurOwnAdvancementMessages() throws Exception {
+        try (var f = new Fixture()) {
+            var handler = allocate(BingoHandler.class);
+            handler.setBingoArea(f.area);
+            set(f.area, "gameStageEnum", GameStageEnum.PREPARATION);
+            var advancement = proxy(org.bukkit.advancement.Advancement.class, (p, m, a) -> null);
+            var message = net.kyori.adventure.text.Component.text("other arena");
+            var id = UUID.randomUUID();
+            var outsider = proxy(Player.class, (p, m, a) -> id);
+            var other =
+                    new org.bukkit.event.player.PlayerAdvancementDoneEvent(
+                            outsider, advancement, message);
+            handler.onAdvancement(other);
+            assertSame(message, other.message());
+            var ours =
+                    new org.bukkit.event.player.PlayerAdvancementDoneEvent(
+                            f.player, advancement, message);
+            handler.onAdvancement(ours);
+            assertNull(ours.message());
+        }
+    }
+
     @Nested
     class ProgressChecks {
+        @Test
+        void aReplacedPlayerCannotReserveAnInventoryCheckForTheCurrentConnection()
+                throws Exception {
+            try (var f = new Fixture()) {
+                var stale = proxy(Player.class, (p, m, a) -> f.id);
+                f.area.requestProgressCheck(stale);
+                assertTrue(f.tasks.isEmpty());
+            }
+        }
+
         @Test
         void inventoryEventsCoalesceAndObsoleteRunsDoNotConsumeTheNewCheck() throws Exception {
             try (var f = new Fixture()) {

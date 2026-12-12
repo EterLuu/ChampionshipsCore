@@ -360,8 +360,8 @@ public class BingoHandler extends BaseListener {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onRidingMove(org.bukkit.event.player.PlayerMoveEvent event) {
+    @Override
+    public void handleRoutedPlayerMoveHigh(org.bukkit.event.player.PlayerMoveEvent event) {
         if (!running()) return;
         double centimeters = BingoRidingTravel.distance(event);
         if (centimeters > 0)
@@ -402,40 +402,20 @@ public class BingoHandler extends BaseListener {
 
     @EventHandler
     public void onAdvancement(PlayerAdvancementDoneEvent event) {
-        // Silence the vanilla "made the advancement" chat broadcast for anything earned outside a
-        // running
-        // round (e.g. the kit-granted advancements at round start). The bingo world's
-        // SHOW_ADVANCEMENT_MESSAGES gamerule already suppresses this; null the message too as a
-        // fallback.
-        if (!running()) {
-            event.message(null);
-            return;
-        }
         Player player = event.getPlayer();
-        if (!bingoArea.notAreaPlayer(player)) {
-            bingoArea.onAdvancement(player, event.getAdvancement());
-        }
+        if (bingoArea == null || bingoArea.notAreaPlayer(player)) return;
+        if (running()) bingoArea.onAdvancement(player, event.getAdvancement());
+        else event.message(null);
     }
 
-    // Kit-granted advancements (Suit Up, Getting an Upgrade, Sky's the Limit) would pop an
-    // on-screen
-    // toast at round start when the kit is handed out, and again on the first inventory change
-    // during
-    // play (the kit items remain, so the next inventory_changed re-grants them). The chat broadcast
-    // is
-    // suppressed via the SHOW_ADVANCEMENT_MESSAGES gamerule; the toast needs the criterion grant
-    // itself
-    // cancelled. These advancements are also kept off the card by BingoStarterKit#trivialises, so
-    // cancelling their grant affects no card task.
+    // Suppress only kit advancements already excluded by BingoStarterKit.
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onCriterionGrant(PlayerAdvancementCriterionGrantEvent event) {
         if (bingoArea == null) return;
         Player player = event.getPlayer();
         if (bingoArea.notAreaPlayer(player)) return;
         GameStageEnum stage = bingoArea.getGameStageEnum();
-        // PREPARATION covers the kit hand-out at round start; PROGRESS covers the first inventory
-        // change
-        // re-granting kit advancements during play.
+        // The first inventory change can re-grant kit advancements after preparation.
         if (stage != GameStageEnum.PREPARATION && stage != GameStageEnum.PROGRESS) return;
         NamespacedKey key = event.getAdvancement().getKey();
         if (key != null && BingoStarterKit.conflictingAdvancementKeys().contains(key.getKey())) {
