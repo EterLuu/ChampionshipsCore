@@ -2,10 +2,10 @@ package ink.ziip.championshipscore.api.schedule;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
-import ink.ziip.championshipscore.api.finale.FinaleRoster;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
@@ -29,6 +29,12 @@ final class FinaleStart {
     private final boolean forcePartialRoster;
     private BukkitTask clock;
     private String map;
+    private EventRoster roster;
+
+    @Nullable
+    EventRoster roster() {
+        return roster;
+    }
 
     boolean usesMap(String name) {
         return name.equalsIgnoreCase(map);
@@ -52,6 +58,13 @@ final class FinaleStart {
     void select(
             String requestedArea, ChampionshipTeam requestedRight, ChampionshipTeam requestedLeft) {
         try {
+            if (requestedRight != null && requestedLeft != null) {
+                roster = new EventRoster(List.of(requestedRight, requestedLeft));
+                if (!checkFinalists(requestedRight, requestedLeft)) {
+                    cancel();
+                    return;
+                }
+            }
             plugin.getRankManager()
                     .freshTeamLeaderboard()
                     .whenComplete(
@@ -133,7 +146,8 @@ final class FinaleStart {
         if (finalists == null) return;
         var right = finalists.right();
         var left = finalists.left();
-        if (!checkFinaleAttendance(game, right, left, requester, forcePartialRoster)) return;
+        if (roster == null) roster = new EventRoster(List.of(right, left));
+        if (!checkFinalists(right, left)) return;
         double r = pointsOf(board, right), l = pointsOf(board, left);
         var higherSeed = r >= l ? right : left;
         switch (game) {
@@ -223,9 +237,7 @@ final class FinaleStart {
                                                                         .DRAGON_EGG_CARNIVAL_POINTS));
                                         }
                                         if (seconds-- != 0) return;
-                                        if (!checkFinaleAttendance(
-                                                game, right, left, requester, forcePartialRoster))
-                                            return;
+                                        if (!checkFinalists(right, left)) return;
                                         boolean started =
                                                 finaleArea(game, area) == instance
                                                         && plugin.getGameManager()
@@ -314,13 +326,19 @@ final class FinaleStart {
         return new Finalists(right, left);
     }
 
-    private boolean checkFinaleAttendance(
-            GameTypeEnum game,
-            ChampionshipTeam right,
-            ChampionshipTeam left,
-            CommandSender requester,
-            boolean partial) {
-        String failure = FinaleRoster.capture(game, right, left, partial).failure();
+    private boolean checkFinalists(ChampionshipTeam right, ChampionshipTeam left) {
+        var teams = plugin.getTeamManager();
+        if (!roster.unchanged()
+                || teams.getTeam(right.getName()) != right
+                || teams.getTeam(left.getName()) != left) {
+            CoreMessages.sendAdminError(
+                    requester, EventMessages.SCHEDULE_FINALE_AUTO_FINALISTS_UNAVAILABLE);
+            return false;
+        }
+        String failure =
+                plugin.getGameManager()
+                        .admission()
+                        .validateEventFinalists(game, right, left, forcePartialRoster);
         if (failure == null) return true;
         CoreMessages.sendAdminError(requester, failure);
         return false;

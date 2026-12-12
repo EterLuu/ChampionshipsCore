@@ -30,7 +30,7 @@ final class PairedSchedule extends RoundSchedule {
     @Override
     protected boolean prepareSchedule(EventStartSelection plan) {
         failure = null;
-        List<ChampionshipTeam> draw = new ArrayList<>(plan.teams());
+        List<ChampionshipTeam> draw = new ArrayList<>(plan.roster().teams());
         Collections.shuffle(draw);
         var seeded =
                 FormalPairingScheduler.roundRobin(

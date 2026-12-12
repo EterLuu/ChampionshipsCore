@@ -204,6 +204,8 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
         Round opening = new Round();
         round = opening;
         try {
+            if (!selection.roster().unchanged())
+                throw new IllegalStateException("Registered players changed before the round");
             openRound()
                     .whenComplete(
                             (started, error) ->

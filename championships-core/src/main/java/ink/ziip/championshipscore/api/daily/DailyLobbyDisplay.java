@@ -116,9 +116,7 @@ public final class DailyLobbyDisplay {
         }
         if (daily.reopenBingoVote(player)) return;
         if (daily.session(player.getUniqueId()) != null
-                || plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) != null
-                || plugin.getGameManager().getPlayerSpectatorStatus(player.getUniqueId()) != null
-                || plugin.getGameManager().isWaitingForNextRound(player.getUniqueId())) {
+                || plugin.getGameManager().hasGameAssignment(player.getUniqueId())) {
             daily.message(player, DailyMessages.DAILY_ALREADY_PLAYING);
             return;
         }

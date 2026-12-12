@@ -4,7 +4,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.player.entry.PlayerIdentityMigrationResult;
 import ink.ziip.championshipscore.api.player.identity.PlayerUuidLookupException;
-import ink.ziip.championshipscore.api.team.entry.TeamEntry;
+import ink.ziip.championshipscore.api.team.entry.FormalTeamSnapshot;
 import ink.ziip.championshipscore.api.team.entry.TeamImportEntry;
 import ink.ziip.championshipscore.api.team.entry.TeamMemberEntry;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
@@ -46,6 +46,7 @@ public class TeamManager extends BaseManager {
         INVALID_PLAYER_NAME,
         TEAM_NOT_FOUND,
         TEAM_FULL,
+        TEAM_ACTIVE,
         OPERATION_IN_PROGRESS,
         PLAYER_NOT_FOUND,
         PROFILE_SERVICE_UNAVAILABLE,
@@ -64,8 +65,7 @@ public class TeamManager extends BaseManager {
     private final ConcurrentHashMap<UUID, ChampionshipTeam> transientTeamByPlayer =
             new ConcurrentHashMap<>();
 
-    // ChampionshipTeam equality is display-name based. DAILY deliberately reuses colour names such
-    // as "red team" between matches, so this registry must distinguish the actual runtime objects.
+    // DAILY and TEST own the exact team instance, even when several runs use the same colour.
     private final Set<ChampionshipTeam> transientTeams = newTransientTeamRegistry();
     private volatile boolean replacingRoster;
     private final Set<String> pendingTeamNames = ConcurrentHashMap.newKeySet();
@@ -80,14 +80,6 @@ public class TeamManager extends BaseManager {
     private final NativeTeamOverlay transientNativeTeams;
     private final NativeTeamOverlay dailyLobbyNativeTeam;
     private final Scoreboard scoreboard;
-
-    private record FormalTeamSnapshot(
-            int id,
-            String name,
-            String colorName,
-            String colorCode,
-            Map<UUID, String> members,
-            Set<UUID> substitutes) {}
 
     static Set<ChampionshipTeam> newTransientTeamRegistry() {
         return Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
@@ -214,11 +206,7 @@ public class TeamManager extends BaseManager {
                     || !pendingTeamNames.isEmpty()
                     || !pendingTeamDeletions.isEmpty()
                     || !pendingMemberTeamIds.isEmpty()
-                    || cachedTeams.values().stream()
-                            .anyMatch(
-                                    team ->
-                                            plugin.getGameManager().getTeamCurrentArea(team)
-                                                    != null))
+                    || cachedTeams.values().stream().anyMatch(plugin.getGameManager()::isTeamInUse))
                 return CompletableFuture.completedFuture(false);
             replacingRoster = true;
         }
@@ -284,126 +272,45 @@ public class TeamManager extends BaseManager {
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
         }
-        CompletableFuture<List<FormalTeamSnapshot>> query = token.future();
-        dispatchAsync(
-                token,
-                query,
-                () -> {
-                    try {
-                        List<FormalTeamSnapshot> snapshots = new ArrayList<>();
-                        List<TeamEntry> entries =
-                                teamDaoImpl
-                                        .getTeamListIfAvailable()
-                                        .orElseThrow(
-                                                () ->
-                                                        new IllegalStateException(
-                                                                "Unable to query formal team"
-                                                                        + " list"));
-                        for (TeamEntry entry : entries) {
-                            token.check();
-                            Map<UUID, String> members = new LinkedHashMap<>();
-                            Set<UUID> substitutes = new HashSet<>();
-                            Set<TeamMemberEntry> queriedMembers =
-                                    teamDaoImpl
-                                            .getTeamMembersIfAvailable(entry.getId())
-                                            .orElseThrow(
-                                                    () ->
-                                                            new IllegalStateException(
-                                                                    "Unable to query members for"
-                                                                            + " team "
-                                                                            + entry.getId()));
-                            for (TeamMemberEntry member : queriedMembers) {
-                                members.put(member.getUuid(), member.getUsername());
-                                if (member.isSubstitute()) substitutes.add(member.getUuid());
-                            }
-                            snapshots.add(
-                                    new FormalTeamSnapshot(
-                                            entry.getId(),
-                                            entry.getName(),
-                                            entry.getColorName(),
-                                            entry.getColorCode(),
-                                            Map.copyOf(members),
-                                            Set.copyOf(substitutes)));
-                        }
-                        query.complete(List.copyOf(snapshots));
-                    } catch (RuntimeException failure) {
-                        query.completeExceptionally(failure);
-                    }
-                });
-        return query.thenCompose(snapshots -> applyFormalTeamSnapshots(token, snapshots));
+        return token.supply(teamDaoImpl::readRoster)
+                .thenCompose(
+                        snapshots ->
+                                token.dispatch(
+                                        task -> scheduler.runTask(plugin, task),
+                                        () -> applyFormalTeamSnapshots(snapshots)));
     }
 
-    private CompletionStage<Void> applyFormalTeamSnapshots(
-            LifecycleTasks.Token token, List<FormalTeamSnapshot> snapshots) {
-        CompletableFuture<Void> applied = token.future();
-        Runnable apply =
-                () -> {
-                    try {
-                        token.check();
-                        Set<UUID> changedMembers = new HashSet<>();
-                        synchronized (cachedTeams) {
-                            Map<Integer, FormalTeamSnapshot> snapshotById = new HashMap<>();
-                            for (FormalTeamSnapshot snapshot : snapshots)
-                                snapshotById.put(snapshot.id(), snapshot);
-
-                            for (ChampionshipTeam cached : List.copyOf(cachedTeams.values())) {
-                                if (pendingMemberTeamIds.contains(cached.getId())
-                                        || pendingTeamDeletions.contains(cached.getId())) continue;
-                                FormalTeamSnapshot snapshot = snapshotById.get(cached.getId());
-                                boolean metadataMatches =
-                                        snapshot != null
-                                                && cached.getName().equals(snapshot.name())
-                                                && cached.getColorName()
-                                                        .equals(snapshot.colorName())
-                                                && cached.getColorCode()
-                                                        .equals(snapshot.colorCode())
-                                                && cached.getMembers()
-                                                        .equals(snapshot.members().keySet())
-                                                && snapshot.members().keySet().stream()
-                                                        .allMatch(
-                                                                uuid ->
-                                                                        cached.isSubstitute(uuid)
-                                                                                == snapshot.substitutes()
-                                                                                        .contains(
-                                                                                                uuid));
-                                if (metadataMatches) continue;
-                                // Running games retain their exact team object until the next
-                                // reconciliation.
-                                if (plugin.getGameManager().getTeamCurrentArea(cached) != null)
-                                    continue;
-                                cachedTeams.remove(cached.getName(), cached);
-                                changedMembers.addAll(cached.getMembers());
-                                unregister(cached.getTeam());
-                            }
-
-                            for (FormalTeamSnapshot snapshot : snapshots) {
-                                if (pendingTeamDeletions.contains(snapshot.id())
-                                        || pendingTeamNames.contains(
-                                                snapshot.name().toLowerCase(Locale.ROOT))) continue;
-                                ChampionshipTeam team = getTeamById(snapshot.id());
-                                if (team == null) {
-                                    team = createFormalTeam(snapshot);
-                                    cachedTeams.put(snapshot.name(), team);
-                                    changedMembers.addAll(snapshot.members().keySet());
-                                }
-                                if (!pendingMemberTeamIds.contains(team.getId()))
-                                    reconcileFormalMembers(
-                                            team,
-                                            snapshot.members(),
-                                            snapshot.substitutes(),
-                                            changedMembers);
-                            }
-                        }
-                        for (UUID playerId : changedMembers)
-                            plugin.getVisibilityManager().reconcilePlayer(playerId);
-                        applied.complete(null);
-                    } catch (RuntimeException failure) {
-                        applied.completeExceptionally(failure);
-                    }
-                };
-        if (Bukkit.isPrimaryThread()) apply.run();
-        else dispatchMain(token, applied, apply);
-        return applied;
+    private void applyFormalTeamSnapshots(List<FormalTeamSnapshot> snapshots) {
+        Set<UUID> changedMembers = new HashSet<>();
+        synchronized (cachedTeams) {
+            var update =
+                    FormalRosterUpdate.plan(
+                            cachedTeams.values(),
+                            snapshots,
+                            team ->
+                                    pendingMemberTeamIds.contains(team.getId())
+                                            || pendingTeamDeletions.contains(team.getId())
+                                            || plugin.getGameManager().isTeamInUse(team),
+                            pendingTeamNames,
+                            pendingTeamColors);
+            for (var old : update.remove()) {
+                cachedTeams.remove(old.getName(), old);
+                changedMembers.addAll(old.getMembers());
+                unregister(old.getTeam());
+            }
+            for (var snapshot : update.apply()) {
+                ChampionshipTeam team = getTeamById(snapshot.id());
+                if (team == null) {
+                    cachedTeams.put(snapshot.name(), createFormalTeam(snapshot));
+                    changedMembers.addAll(snapshot.members().keySet());
+                } else {
+                    reconcileFormalMembers(
+                            team, snapshot.members(), snapshot.substitutes(), changedMembers);
+                }
+            }
+        }
+        for (UUID playerId : changedMembers)
+            plugin.getVisibilityManager().reconcilePlayer(playerId);
     }
 
     private void dispatchAsync(
@@ -543,7 +450,7 @@ public class TeamManager extends BaseManager {
         if (championshipTeam == null)
             return CompletableFuture.completedFuture(TeamDeletionResult.NOT_FOUND);
 
-        if (plugin.getGameManager().getTeamCurrentArea(championshipTeam) != null)
+        if (plugin.getGameManager().isTeamInUse(championshipTeam))
             return CompletableFuture.completedFuture(TeamDeletionResult.ACTIVE);
         if (replacingRoster || pendingMemberTeamIds.contains(championshipTeam.getId()))
             return CompletableFuture.completedFuture(TeamDeletionResult.ACTIVE);
@@ -870,6 +777,8 @@ public class TeamManager extends BaseManager {
         String normalizedName = username.toLowerCase(Locale.ROOT);
         if (targetTeam == null || getTeam(targetTeam.getName()) != targetTeam)
             return CompletableFuture.completedFuture(MemberAddResult.TEAM_NOT_FOUND);
+        if (plugin.getGameManager().isTeamInUse(targetTeam))
+            return CompletableFuture.completedFuture(MemberAddResult.TEAM_ACTIVE);
         if (targetTeam.getMembers().size() >= CCConfig.TEAM_MAX_MEMBERS)
             return CompletableFuture.completedFuture(MemberAddResult.TEAM_FULL);
         if (!reserveMemberMutation(normalizedName, Set.of(targetTeam.getId())))
@@ -1044,9 +953,8 @@ public class TeamManager extends BaseManager {
             return CompletableFuture.completedFuture(MemberMoveResult.SAME_TEAM);
         if (targetTeam.getMembers().size() >= CCConfig.TEAM_MAX_MEMBERS)
             return CompletableFuture.completedFuture(MemberMoveResult.TARGET_FULL);
-        if (plugin.getGameManager().getTeamCurrentArea(targetTeam) != null
-                || currentTeam != null
-                        && plugin.getGameManager().getTeamCurrentArea(currentTeam) != null)
+        if (plugin.getGameManager().isTeamInUse(targetTeam)
+                || currentTeam != null && plugin.getGameManager().isTeamInUse(currentTeam))
             return CompletableFuture.completedFuture(MemberMoveResult.TEAM_ACTIVE);
 
         Set<Integer> teamIds =
@@ -1147,7 +1055,8 @@ public class TeamManager extends BaseManager {
             return CompletableFuture.failedFuture(failure);
         }
 
-        if (getTeam(championshipTeam.getName()) != championshipTeam)
+        if (getTeam(championshipTeam.getName()) != championshipTeam
+                || plugin.getGameManager().isTeamInUse(championshipTeam))
             return CompletableFuture.completedFuture(false);
         TeamMemberEntry member =
                 championshipTeam.getTeamMemberEntries().stream()

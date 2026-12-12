@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.TeamMessages;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
@@ -1180,6 +1181,7 @@ public final class TeamManagementMenu implements Listener {
             case INVALID_PLAYER_NAME -> TeamMessages.TEAM_GUI_ADD_MEMBER_INVALID_PLAYER_NAME;
             case TEAM_NOT_FOUND -> TeamMessages.TEAM_GUI_ADD_MEMBER_TEAM_NOT_FOUND;
             case TEAM_FULL -> TeamMessages.TEAM_GUI_ADD_MEMBER_TEAM_FULL;
+            case TEAM_ACTIVE -> MessageConfig.codeText("team-manager.roster-in-use");
             case OPERATION_IN_PROGRESS -> TeamMessages.TEAM_GUI_ADD_MEMBER_OPERATION_IN_PROGRESS;
             case PLAYER_NOT_FOUND -> TeamMessages.TEAM_GUI_ADD_MEMBER_PLAYER_NOT_REGISTERED;
             case PROFILE_SERVICE_UNAVAILABLE ->

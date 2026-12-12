@@ -378,6 +378,14 @@ class RoundScheduleTest {
             set(plugin, "scheduleManager", new Owner(plugin));
             ScheduleMessageConfig.NEXT_ROUND_SOON = List.of("Next round");
             schedule = new Preparing(plugin);
+            set(
+                    schedule,
+                    "selection",
+                    new EventStartSelection(
+                            GameTypeEnum.RiptideRush,
+                            List.of("trial", "trial", "trial"),
+                            List.of(),
+                            ArenaSelection.all()));
         }
 
         void tick(int seconds) {

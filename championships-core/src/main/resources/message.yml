@@ -2673,6 +2673,7 @@ code-text:
   riptide-rush-schedule-manager:
     start-game-1: "激流勇进正式比赛未启动：没有可用地图"
   team-manager:
+    roster-in-use: "队伍已被比赛选中，请在比赛结束后调整成员。"
     info-header: "&r========%arg1%%arg2%&r========"
     info-member: "%arg1%"
     remove-transient-teams-1: "临时队伍清理"
@@ -3016,13 +3017,9 @@ code-text:
   team-dao-impl:
     get-team-list-if-available-1: "查询队伍列表"
     add-team-1: "新增队伍"
-    delete-team-1: "删除队伍"
     delete-team-cascade-1: "事务删除队伍"
-    get-team-members-if-available-1: "查询队伍成员"
     get-team-members-1: "按名称查询队伍成员"
-    delete-team-members-1: "清空队伍成员"
-    delete-team-member-1: "删除队伍成员"
-    delete-team-members-2: "按名称删除队伍成员"
+    delete-team-members-2: "按队伍编号和 UUID 删除成员"
     add-team-member-1: "新增队伍成员"
     move-team-member-1: "迁移队伍成员"
     move-team-member-2: "队伍成员迁移未插入唯一记录"

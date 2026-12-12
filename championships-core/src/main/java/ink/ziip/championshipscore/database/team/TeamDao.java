@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.database.team;
 
-import ink.ziip.championshipscore.api.team.entry.TeamEntry;
+import ink.ziip.championshipscore.api.team.entry.FormalTeamSnapshot;
 import ink.ziip.championshipscore.api.team.entry.TeamImportEntry;
 import ink.ziip.championshipscore.api.team.entry.TeamMemberEntry;
 
@@ -12,23 +12,16 @@ import java.util.Set;
 import java.util.UUID;
 
 public interface TeamDao {
-    List<TeamEntry> getTeamList();
+    /** An empty roster is valid. Query failures must never clear the live cache. */
+    List<FormalTeamSnapshot> readRoster();
 
     int addTeam(@NotNull String name, @NotNull String colorName, @NotNull String colorCode);
-
-    void deleteTeam(int teamId);
 
     /** Atomically deletes members and their owning team. */
     boolean deleteTeamCascade(int teamId);
 
-    Set<TeamMemberEntry> getTeamMembers(int teamId);
-
     @Nullable
     Set<TeamMemberEntry> getTeamMembers(@NotNull String username);
-
-    void deleteTeamMembers(int teamId);
-
-    void deleteTeamMember(UUID uuid);
 
     boolean deleteTeamMember(int teamId, @NotNull UUID uuid);
 

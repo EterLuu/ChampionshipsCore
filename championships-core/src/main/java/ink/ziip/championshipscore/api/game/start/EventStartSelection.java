@@ -8,13 +8,21 @@ import java.util.Objects;
 
 /** Immutable, validated start plan. Each entry is the registration name used for that round. */
 public record EventStartSelection(
-        GameTypeEnum game, List<String> maps, List<ChampionshipTeam> teams, ArenaSelection arenas) {
+        GameTypeEnum game, List<String> maps, EventRoster roster, ArenaSelection arenas) {
+    public EventStartSelection(
+            GameTypeEnum game,
+            List<String> maps,
+            List<ChampionshipTeam> teams,
+            ArenaSelection arenas) {
+        this(game, maps, new EventRoster(teams), arenas);
+    }
+
     public EventStartSelection {
         Objects.requireNonNull(game);
         Objects.requireNonNull(arenas);
         maps = List.copyOf(maps);
         if (maps.isEmpty()) throw new IllegalArgumentException("No rounds for " + game.name());
-        teams = List.copyOf(teams);
+        Objects.requireNonNull(roster);
     }
 
     public boolean usesMap(String name) {

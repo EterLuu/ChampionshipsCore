@@ -145,6 +145,7 @@ class LaserBoxPrepareFlowTest {
         var games = allocate(GameManager.class);
         new ParticipantFixture(games);
         set(plugin, "gameManager", games);
+        set(games, "plugin", plugin);
         var editor = new PrepareSessionManager(plugin);
         set(editor, "sessions", java.util.Map.of(id, session));
         set(plugin, "prepareSessionManager", editor);

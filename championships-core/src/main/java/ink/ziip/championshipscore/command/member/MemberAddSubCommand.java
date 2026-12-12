@@ -78,6 +78,7 @@ public class MemberAddSubCommand extends BaseSubCommand {
             case INVALID_PLAYER_NAME -> AdminMessages.REASON_INVALID_PLAYER_NAME;
             case TEAM_NOT_FOUND -> AdminMessages.REASON_TEAM_DOES_NOT_EXIST;
             case TEAM_FULL -> AdminMessages.REASON_TEAM_FULL;
+            case TEAM_ACTIVE -> MessageConfig.codeText("team-manager.roster-in-use");
             case OPERATION_IN_PROGRESS -> AdminMessages.REASON_OPERATION_IN_PROGRESS;
             case PLAYER_NOT_FOUND -> AdminMessages.REASON_PLAYER_NOT_REGISTERED;
             case PROFILE_SERVICE_UNAVAILABLE -> AdminMessages.REASON_PROFILE_SERVICE_UNAVAILABLE;

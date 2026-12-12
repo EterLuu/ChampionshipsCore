@@ -521,11 +521,22 @@ public class GameManager extends BaseManager {
         return participants.teamArea(championshipTeam);
     }
 
-    /** Editor entry and delayed restores must respect every owner, including round holds. */
-    public boolean hasGameAssignment(@NotNull UUID id) {
+    public boolean isTeamInUse(ChampionshipTeam team) {
+        var schedules = plugin.getScheduleManager();
+        return getTeamCurrentArea(team) != null
+                || schedules != null && schedules.reservesTeam(team, null);
+    }
+
+    /** A pending event protects seats without making a player appear in an arena. */
+    public boolean hasParticipantAssignment(@NotNull UUID id) {
+        var schedules = plugin.getScheduleManager();
         return getBasePlayerArea(id) != null
                 || isWaitingForNextRound(id)
-                || getPlayerSpectatorStatus(id) != null;
+                || schedules != null && schedules.reservesPlayer(id, null);
+    }
+
+    public boolean hasGameAssignment(@NotNull UUID id) {
+        return hasParticipantAssignment(id) || getPlayerSpectatorStatus(id) != null;
     }
 
     public boolean isWaitingForNextRound(@NotNull UUID uuid) {
