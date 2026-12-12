@@ -84,9 +84,15 @@ public record EventTask(
                         ? Set.of()
                         : Collections.unmodifiableSet(new LinkedHashSet<>(subjects));
         var resolved = BingoEventTrigger.parse(trigger);
-        resolved.validateCount(count);
         trigger = resolved.key();
         param = param == null ? "" : param;
+        long choices =
+                resolved == BingoEventTrigger.VISIT_BIOMES
+                        ? subjects.stream()
+                                .filter(subject -> subject.kind() == EventSubject.Kind.BIOME)
+                                .count()
+                        : members.size();
+        resolved.validate(param, count, choices);
     }
 
     /** Convenience for non-set triggers (no member family, no subject set, no icon override). */

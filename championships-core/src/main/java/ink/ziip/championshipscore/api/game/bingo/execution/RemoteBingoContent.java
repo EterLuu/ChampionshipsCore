@@ -101,6 +101,8 @@ public final class RemoteBingoContent {
                                                 "ENTITY_TYPE";
                                         default -> "MATERIAL";
                                     };
+                            if (subjectKind.equals("MATERIAL"))
+                                attributes.put("members", String.join(",", entry.members()));
                             attributes.put(
                                     "subjects",
                                     entry.members().stream()

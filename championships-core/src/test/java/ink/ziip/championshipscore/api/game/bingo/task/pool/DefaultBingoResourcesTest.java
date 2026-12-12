@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoContent;
 import ink.ziip.championshipscore.api.game.bingo.task.CardDisplayInfo;
+import ink.ziip.championshipscore.api.game.bingo.task.EventSubject;
 import ink.ziip.championshipscore.api.game.bingo.task.EventTask;
 import ink.ziip.championshipscore.api.game.bingo.task.OneOfTask;
 import ink.ziip.championshipscore.protocol.BingoContentCatalog;
@@ -258,7 +259,14 @@ class DefaultBingoResourcesTest {
         assertEquals(entries, RemoteBingoContent.filter(new TaskPoolSpec(entries)).entries());
         assertEquals(
                 Material.POPLAR_SAPLING,
-                new EventTask("visit_biomes", "DAPPLED_FOREST", 1, Dimension.OVERWORLD)
+                new EventTask(
+                                "visit_biomes",
+                                "DAPPLED_FOREST",
+                                1,
+                                Dimension.OVERWORLD,
+                                Set.of(),
+                                null,
+                                Set.of(EventSubject.biome("DAPPLED_FOREST")))
                         .getDisplayMaterial(CardDisplayInfo.DEFAULT));
     }
 
