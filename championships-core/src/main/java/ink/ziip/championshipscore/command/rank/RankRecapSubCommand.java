@@ -31,7 +31,7 @@ public class RankRecapSubCommand extends BaseSubCommand {
             return true;
         }
         if (sender instanceof Player player)
-            plugin.getRankManager().sendLatestRankingSummary(player);
+            plugin.getRankManager().presentation().sendLatestRankingSummary(player);
         else sender.sendMessage(plugin.getRankManager().getTeamRankString());
         return true;
     }

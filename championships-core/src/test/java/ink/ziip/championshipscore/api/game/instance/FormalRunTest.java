@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.api.game.battlebox.runtime.BattleBoxArea;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.model.*;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
+import ink.ziip.championshipscore.api.rank.PointSubmission;
 import ink.ziip.championshipscore.api.rank.RankManager;
 import ink.ziip.championshipscore.api.schedule.RoundSchedule;
 import ink.ziip.championshipscore.api.schedule.ScheduleManager;
@@ -100,6 +101,12 @@ class FormalRunTest {
 
         CompletableFuture<Boolean> result;
         int submitted;
+        CompletableFuture<List<Map.Entry<ChampionshipTeam, Double>>> board;
+
+        @Override
+        public CompletionStage<List<Map.Entry<ChampionshipTeam, Double>>> freshTeamLeaderboard() {
+            return board = new CompletableFuture<>();
+        }
 
         public CompletionStage<Boolean> addPlayerPointsBatch(
                 Collection<PointSubmission> s, GameExecutionContext ctx) {
@@ -312,43 +319,24 @@ class FormalRunTest {
         set(core, "scheduleManager", sm);
         set(core, "rankManager", rank);
         set(gm, "areaManagers", Map.of());
-        var dao =
-                proxy(
-                        ink.ziip.championshipscore.database.rank.RankDao.class,
-                        (p, m, a) -> {
-                            if (m.getName().equals("getGameStatusList")) return Optional.empty();
-                            throw new AssertionError("unexpected method " + m);
-                        });
-        var logger = java.util.logging.Logger.getAnonymousLogger();
-        set(core, "logger", logger);
-        var journal =
-                field(RankManager.class, "pendingPointTransactions")
-                        .getType()
-                        .getDeclaredConstructor(
-                                java.nio.file.Path.class, java.util.logging.Logger.class);
-        journal.setAccessible(true);
-        set(
-                rank,
-                "pendingPointTransactions",
-                journal.newInstance(java.nio.file.Path.of("unused"), logger));
-        set(rank, "rankDao", dao);
-        set(rank, "plugin", core);
-        set(sm, "plugin", core);
         set(gm, "enabledGames", EnumSet.allOf(GameTypeEnum.class));
-        try (var tasks =
-                new ink.ziip.championshipscore.util.concurrent.LifecycleTasks("review", 8)) {
-            tasks.start();
-            set(rank, "rankTasks", tasks);
-            sm.requestFinale(
-                    GameTypeEnum.Dodgebolt,
-                    null,
-                    null,
-                    null,
-                    proxy(org.bukkit.command.CommandSender.class, (p, m, a) -> null),
-                    false);
-            tasks.submit(() -> {}).join();
-            queued.forEach(Runnable::run);
-            assertFalse(sm.isFinaleRunning(GameTypeEnum.Dodgebolt));
+        var sender = proxy(org.bukkit.command.CommandSender.class, (p, m, a) -> null);
+        for (var game :
+                List.of(
+                        GameTypeEnum.Dodgebolt,
+                        GameTypeEnum.DragonEggCarnival,
+                        GameTypeEnum.SulfurSoccer)) {
+            sm.requestFinale(game, null, null, null, sender, false);
+            assertTrue(sm.isFinaleRunning(game));
+            rank.board.completeExceptionally(new IllegalStateException("rank query failed"));
+            var oldCallback = queued.removeFirst();
+            assertTrue(sm.stopFormalEvent(game));
+            sm.requestFinale(game, null, null, null, sender, false);
+            oldCallback.run();
+            assertTrue(sm.isFinaleRunning(game));
+            rank.board.completeExceptionally(new IllegalStateException("rank query failed"));
+            queued.removeFirst().run();
+            assertFalse(sm.isFinaleRunning(game));
         }
     }
 }

@@ -21,21 +21,22 @@ class RankManagerTest {
     private static final UUID STAYER = UUID.fromString("00000000-0000-4000-8000-00000000000c");
     private static final UUID BLUE = UUID.fromString("00000000-0000-4000-8000-00000000000d");
 
-    private static final RankManager.ArchiveTeam RED_TEAM =
-            new RankManager.ArchiveTeam(
+    private static final ChampionshipArchiveBuilder.ArchiveTeam RED_TEAM =
+            new ChampionshipArchiveBuilder.ArchiveTeam(
                     1, "红队", Map.of(SUBSTITUTE, "SubPlayer", STAYER, "Stayer"), Set.of(SUBSTITUTE));
-    private static final RankManager.ArchiveTeam BLUE_TEAM =
-            new RankManager.ArchiveTeam(2, "蓝队", Map.of(BLUE, "BluePlayer"), Set.of());
+    private static final ChampionshipArchiveBuilder.ArchiveTeam BLUE_TEAM =
+            new ChampionshipArchiveBuilder.ArchiveTeam(
+                    2, "蓝队", Map.of(BLUE, "BluePlayer"), Set.of());
 
     @Test
     void resolvesOneBasedConfiguredRoundsAndRejectsOutOfRangeRounds() {
         List<Double> multipliers = List.of(0.75D, 1D, 2.25D);
 
-        assertEquals(0D, RankManager.configuredPointMultiple(0, multipliers));
-        assertEquals(0.75D, RankManager.configuredPointMultiple(1, multipliers));
-        assertEquals(1D, RankManager.configuredPointMultiple(2, multipliers));
-        assertEquals(2.25D, RankManager.configuredPointMultiple(3, multipliers));
-        assertEquals(0D, RankManager.configuredPointMultiple(4, multipliers));
+        assertEquals(0D, RankStandings.configuredPointMultiple(0, multipliers));
+        assertEquals(0.75D, RankStandings.configuredPointMultiple(1, multipliers));
+        assertEquals(1D, RankStandings.configuredPointMultiple(2, multipliers));
+        assertEquals(2.25D, RankStandings.configuredPointMultiple(3, multipliers));
+        assertEquals(0D, RankStandings.configuredPointMultiple(4, multipliers));
     }
 
     @Test
@@ -185,8 +186,8 @@ class RankManagerTest {
             Map<GameTypeEnum, Integer> order,
             List<PlayerPointEntry> entries,
             List<String> warnings,
-            RankManager.ArchiveWeighting weighting) {
-        return RankManager.buildChampionshipArchiveSnapshot(
+            ChampionshipArchiveBuilder.ArchiveWeighting weighting) {
+        return ChampionshipArchiveBuilder.build(
                 order, List.of(RED_TEAM, BLUE_TEAM), entries, weighting, warnings::add);
     }
 

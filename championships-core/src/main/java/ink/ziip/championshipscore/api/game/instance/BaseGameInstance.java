@@ -14,7 +14,7 @@ import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.player.ChampionshipPlayer;
 import ink.ziip.championshipscore.api.player.PlayerManager;
-import ink.ziip.championshipscore.api.rank.RankManager.PointSubmission;
+import ink.ziip.championshipscore.api.rank.PointSubmission;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;

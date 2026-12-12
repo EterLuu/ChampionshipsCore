@@ -275,7 +275,9 @@ public class PlayerListener extends BaseListener {
                             plugin,
                             () -> {
                                 if (player.isOnline())
-                                    plugin.getRankManager().replayRecentRankingSummary(player);
+                                    plugin.getRankManager()
+                                            .presentation()
+                                            .replayRecentRankingSummary(player);
                             },
                             40L);
         }
