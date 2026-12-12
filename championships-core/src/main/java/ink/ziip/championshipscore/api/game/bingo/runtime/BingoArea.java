@@ -538,7 +538,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                         });
     }
 
-    private boolean canObserve(Player player) {
+    boolean canObserve(Player player) {
         return player != null
                 && round != null
                 && getGameStageEnum() == GameStageEnum.PROGRESS
