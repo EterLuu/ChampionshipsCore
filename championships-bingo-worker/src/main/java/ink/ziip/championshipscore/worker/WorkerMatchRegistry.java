@@ -692,6 +692,7 @@ final class WorkerMatchRegistry {
     }
 
     synchronized void closeDeparture() {
+        if (worldReset != null) worldReset.close();
         if (handoff != null) handoff.cancel();
         if (active != null) active.departure().close();
     }
