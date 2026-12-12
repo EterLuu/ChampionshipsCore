@@ -48,6 +48,7 @@ final class WorkerMatchRegistry {
     private final Map<UUID, MatchManifest> manifests = new HashMap<>();
     private final PlayerProgressChecks progressChecks;
     private volatile WorkerMatchSession active;
+    private volatile WorkerRoundHandoff handoff;
     private BingoPresentation latestPresentation;
     private boolean latestDaily;
     private boolean worldSlotConsumed;
@@ -121,16 +122,10 @@ final class WorkerMatchRegistry {
     }
 
     private CompletionStage<Boolean> dispatch(MatchCommand command) {
-        if (command.type() == ink.ziip.championshipscore.protocol.MatchCommandType.ABORT
-                && handoffManifest != null
-                && (command.matchId().equals(handoffManifest.matchId())
-                                && command.epoch() == handoffManifest.epoch()
-                        || active != null
-                                && command.matchId().equals(active.matchId())
-                                && command.epoch() == active.epoch())) {
-            handoffCancelled = true;
-            return roundHandoff;
-        }
+        var transfer = handoff;
+        if (transfer != null
+                && command.type() == ink.ziip.championshipscore.protocol.MatchCommandType.ABORT
+                && transfer.matches(command)) return transfer.cancel();
         return switch (command.type()) {
             case PREPARE -> prepare(command);
             case START_COMMIT -> withActive(command, WorkerMatchSession::startCommit);
@@ -165,8 +160,7 @@ final class WorkerMatchRegistry {
                             session ->
                                     session.removeSpectator(
                                             UUID.fromString(command.attributes().get("playerId")),
-                                            command.messageId(),
-                                            () -> active == session));
+                                            command.messageId()));
             case REMOVE_PARTICIPANTS ->
                     withActive(
                             command,
@@ -179,13 +173,8 @@ final class WorkerMatchRegistry {
         };
     }
 
-    private CompletionStage<Boolean> roundHandoff;
-    private MatchManifest handoffManifest;
-    private boolean handoffCancelled;
-
     private synchronized CompletionStage<Boolean> prepare(MatchCommand command) {
-        if (roundHandoff != null && !roundHandoff.toCompletableFuture().isDone())
-            return CompletableFuture.completedFuture(false);
+        if (handoff != null) return CompletableFuture.completedFuture(false);
         MatchManifest manifest = manifests.get(command.matchId());
         if (manifest == null || manifest.epoch() != command.epoch()) {
             return CompletableFuture.completedFuture(false);
@@ -198,41 +187,42 @@ final class WorkerMatchRegistry {
             if (active.awaitingEventSettlement()) {
                 if (!active.canContinueEvent(manifest, command))
                     return CompletableFuture.completedFuture(false);
-                WorkerMatchSession previous = active;
-                handoffManifest = manifest;
-                handoffCancelled = false;
-                roundHandoff =
-                        previous.retireForNextRound()
-                                .thenCompose(
-                                        ignored ->
-                                                scheduler.supplyGlobal(
-                                                        () -> {
-                                                            synchronized (this) {
-                                                                handoffManifest = null;
-                                                                if (active != previous
-                                                                        || handoffCancelled) {
-                                                                    previous
-                                                                            .releaseCancelledHandoff();
-                                                                    return CompletableFuture
-                                                                            .completedFuture(true);
-                                                                }
-                                                                return activate(
-                                                                        manifest, command, true);
-                                                            }
-                                                        }))
-                                .thenCompose(stage -> stage);
-                return roundHandoff;
+                var transfer = new WorkerRoundHandoff(active, createSession(manifest, command));
+                handoff = transfer;
+                return transfer.start(scheduler, failure -> commit(transfer, failure));
             }
             if (!active.readyForReplacement()) return CompletableFuture.completedFuture(false);
-            active.closeTestRelease();
+            active.departure().close();
         }
-        return activate(manifest, command, false);
+        return activate(createSession(manifest, command), false);
     }
 
-    private CompletionStage<Boolean> activate(
-            MatchManifest manifest, MatchCommand command, boolean continuation) {
-        progressChecks.clear();
-        WorkerMatchSession next =
+    private synchronized CompletionStage<Boolean> commit(
+            WorkerRoundHandoff transfer, Throwable failure) {
+        if (handoff != transfer || active != transfer.previous())
+            return CompletableFuture.completedFuture(false);
+        try {
+            if (failure == null && !transfer.cancelled()) return activate(transfer.next(), true);
+            var release = transfer.previous().departure().release();
+            if (failure == null) return release.thenApply(ignored -> true);
+            plugin.getLogger()
+                    .log(
+                            java.util.logging.Level.SEVERE,
+                            "Bingo round cleanup failed, returning roster",
+                            failure);
+            var rejected =
+                    transfer.next()
+                            .emit(
+                                    MatchEventType.PREPARE_FAILED,
+                                    Map.of("reason", "round-cleanup-failed"));
+            return release.thenCombine(rejected, (ignored, event) -> true);
+        } finally {
+            handoff = null;
+        }
+    }
+
+    private WorkerMatchSession createSession(MatchManifest manifest, MatchCommand command) {
+        var next =
                 new WorkerMatchSession(
                         plugin,
                         config,
@@ -241,15 +231,25 @@ final class WorkerMatchRegistry {
                         returnRouter,
                         worlds,
                         nativeTeams,
-                        worldReset == null ? () -> {} : worldReset::request);
-        next.testReleaseJournal(testReleases);
+                        worldReset == null ? () -> {} : worldReset::request,
+                        testReleases,
+                        this::activeSession);
         next.awaitCoreSettlement("true".equals(command.attributes().get("coreSettlement")));
+        return next;
+    }
+
+    private CompletionStage<Boolean> activate(WorkerMatchSession next, boolean continuation) {
+        progressChecks.clear();
         active = next;
-        if (worldSlotConsumed && !continuation && !config.allowWorldReuseWithoutReset()) {
-            return active.rejectPreparation("world-slot-requires-reset");
-        }
+        if (worldSlotConsumed && !continuation && !config.allowWorldReuseWithoutReset())
+            return next.rejectPreparation("world-slot-requires-reset");
         worldSlotConsumed = true;
-        return active.prepare();
+        try {
+            return next.prepare();
+        } catch (RuntimeException failure) {
+            next.abort("preparation-exception");
+            throw failure;
+        }
     }
 
     private boolean disabledTest(MatchCommand command) {
@@ -346,6 +346,10 @@ final class WorkerMatchRegistry {
         WorkerMatchSession session;
         synchronized (this) {
             session = active;
+            if (handoff != null && handoff.next().owns(player.getUniqueId())) {
+                returnRouter.cancel(player.getUniqueId());
+                return;
+            }
         }
         if (session != null && session.owns(player.getUniqueId())) {
             returnRouter.cancel(player.getUniqueId());
@@ -379,16 +383,26 @@ final class WorkerMatchRegistry {
                     });
             return;
         }
+        var id = player.getUniqueId();
+        java.util.function.BooleanSupplier unclaimed =
+                () -> {
+                    var owner = active;
+                    var transfer = handoff;
+                    return plugin.getServer().getPlayer(id) == player
+                            && (owner == null || !owner.owns(id))
+                            && (transfer == null || !transfer.next().owns(id));
+                };
         scheduler.runEntity(
                 player,
                 () -> {
+                    if (!unclaimed.getAsBoolean()) return;
                     ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService.clear(
                             player);
                     player.setGameMode(org.bukkit.GameMode.ADVENTURE);
                 });
         // A proxy may reconnect a player to their last server. The worker is never a lobby: anyone
         // without live match ownership is immediately returned to Core, including after settlement.
-        returnRouter.request(player);
+        returnRouter.request(id, unclaimed);
     }
 
     void onQuit(Player player) {
@@ -638,8 +652,12 @@ final class WorkerMatchRegistry {
     }
 
     boolean isSpectator(UUID playerId) {
+        var transfer = handoff;
         var session = active;
-        return session != null && session.isManagedSpectator(playerId);
+        return session != null && session.isManagedSpectator(playerId)
+                || transfer != null
+                        && transfer.retain(playerId)
+                        && transfer.next().isSpectator(playerId);
     }
 
     private boolean isNativeSpectator(UUID playerId) {
@@ -660,10 +678,12 @@ final class WorkerMatchRegistry {
     }
 
     boolean isProtectedParticipant(UUID playerId) {
+        var transfer = handoff;
         var session = active;
-        return session != null
-                && (session.isProtectedParticipant(playerId)
-                        || session.owns(playerId) && isNativeSpectator(playerId));
+        return transfer != null && transfer.retain(playerId)
+                || session != null
+                        && (session.isProtectedParticipant(playerId)
+                                || session.owns(playerId) && isNativeSpectator(playerId));
     }
 
     boolean isEventWaitingPlayer(UUID playerId) {
@@ -737,10 +757,8 @@ final class WorkerMatchRegistry {
 
     CompletionStage<Boolean> shutdown() {
         progressChecks.close();
-        if (handoffManifest != null) {
-            handoffCancelled = true;
-            return roundHandoff;
-        }
+        var transfer = handoff;
+        if (transfer != null) return transfer.cancel();
         WorkerMatchSession session;
         synchronized (this) {
             session = active;
@@ -750,17 +768,17 @@ final class WorkerMatchRegistry {
                 if (!session.state().terminal() || session.showingResults())
                     return session.abort("worker-shutdown");
             } finally {
-                session.closeTestRelease();
+                session.departure().close();
             }
         }
         return CompletableFuture.completedFuture(true);
     }
 
-    void closeTestRelease() {
+    void closeDeparture() {
         WorkerMatchSession session;
         synchronized (this) {
             session = active;
         }
-        if (session != null) session.closeTestRelease();
+        if (session != null) session.departure().close();
     }
 }
