@@ -83,7 +83,8 @@ FAWE 的 Bukkit 与 Core API 使用同一版本。Core 的插件描述未声明 
 
 5. 再次启动，确认没有依赖或数据库连接错误。数据库连接成功后插件自动创建表。拥有 `cc.admin` 权限的玩家执行 `/cc team`，能打开队伍管理菜单即可检查基础加载；普通玩家需授予 `cc.player`。
 6. 创建队伍并添加已上线的玩家，执行 `/cc map edit <游戏>`，按 [地图编辑指南](docs/02-games/03-map-editing.md) 绑定世界、设置必需步骤、校验并发布。
-7. 退出编辑后，用 `/cc game start <游戏> <地图> <队伍...>` 测试一局，通过 `/cc rank playerboard` 和 `/cc rank teamboard` 检查结果。选择语义见 [比赛启动指南](docs/02-games/02-game-start.md)。
+7. 退出编辑后，用 `/cc game start <游戏> <地图> <队伍...>` 测试一局。核对局内结果、退场和场地恢复，正式榜应保持不变。
+8. 需要验证正式积分时，在隔离环境选用普通计分项目，执行 `/cc event start <游戏> <地图> <队伍...>`。等待赛程结束与写入完成，用 `/cc rank playerboard` 和 `/cc rank teamboard` 核对增量。选择语义见[比赛启动指南](docs/02-games/02-game-start.md)。
 
 ## 构建与安装
 
@@ -126,10 +127,11 @@ Core 的配置位于 `plugins/ChampionshipsCore/`：
 | --- | --- |
 | `config.yml` | 数据库、身份、游戏开关、队伍、大厅、赛事和跨服选项 |
 | `enabled-games` | 使用 [游戏指南](docs/02-games/01-games.md)中的配置名称；空列表关闭所有游戏 |
-| `formal-events.<游戏>.maps` | 正式赛地图注册名与顺序；空列表从已注册地图选择 |
+| `formal-events.<游戏>.maps` | 正式赛地图注册名与顺序。烫手鳕鱼须配置地图池，其他项目见[轮次规则](docs/04-development/14-game-integration.md#游戏接入表) |
 | `mode` / `daily.*` | `CHAMPIONSHIP` 或 `DAILY` 大厅及自由匹配设置 |
 | `weighted-score.*` | 游戏归一化权重和按轮次配置的倍率 |
 | `message.yml` / `schedule-message.yml` / `gui.yml` | 消息、赛程文案和菜单 |
+| `rules.yml` | 每个注册游戏独立的目标、玩法、计分和提示，详见[介绍格式](docs/04-development/14-game-integration.md#游戏介绍的统一格式) |
 | `scoreboards.yml` | 大厅、游戏、地图编辑与状态侧栏 |
 | 各游戏目录 | 地图定义、蓝图、任务及其他游戏专属资源 |
 
@@ -146,10 +148,12 @@ Core 的配置位于 `plugins/ChampionshipsCore/`：
 - [积分、观战与展示](docs/02-games/05-presentation.md)
 - [无人测试设计](docs/06-unattended-testing/01-game-test-research.md)、[测试矩阵](docs/06-unattended-testing/02-game-test-matrix.md)
 - [Bingo 跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md)、[容量验证](docs/05-validation/03-bingo-performance-validation.md)
-- [开发指南](docs/04-development/01-development.md)、[旁观契约](docs/04-development/03-spectator-visibility-contract.md)
+- [开发指南](docs/04-development/01-development.md)、[游戏接入表](docs/04-development/14-game-integration.md#游戏接入表)、[比赛生命周期](docs/04-development/15-match-lifecycle.md)
+- [数据一致性与交付](docs/04-development/16-data-and-delivery.md)、[界面与资源](docs/04-development/17-presentation-resources.md)、[旁观契约](docs/04-development/03-spectator-visibility-contract.md)
+- [测试组织](docs/04-development/02-testing.md)、[多场并发与计分回归](docs/05-validation/06-lifecycle-regression.md)
 
 ## 参与开发与许可证
 
-贡献前阅读 [开发指南](docs/04-development/01-development.md)。提交时说明问题、影响模块和验证结果；共享功能需要同时检查 Core 与 Worker。
+贡献前按[任务入口](docs/04-development/01-development.md#按任务选择入口)找到对应契约。提交前检查[评审清单](docs/04-development/16-data-and-delivery.md#合并前的评审清单)，说明问题、影响模块、兼容与迁移范围、验证结果和遗漏场景。共享功能需要同时检查 Core 与 Worker。
 
 项目使用 [MIT License](LICENSE)。Bingo 任务机制与图像资源参考上游 [MineBingo](https://gitee.com/chancelethay/minebingo)；任务图像的来源记录见 [SOURCES.md](championships-core/src/main/resources/bingo/taskimages/SOURCES.md)。

@@ -20,9 +20,10 @@
 | common | 协议编解码、不可变快照、状态机与确定性 ID |
 | bingo-engine | 计分、排名、重放和结果哈希 |
 | platform-bukkit | 共享状态、文本、调度和任务机制 |
-| redis | 消息编解码、消费组起点、重投次数和死信。传入 `-Dtest.redis.uri=redis://127.0.0.1:6379` 可在独立 Redis 测试实例运行集成用例，CI 已启用 |
-| 正式赛积分迁移 | 在隔离 MariaDB 设置 `-Dtest.mariadb.scoring.uri=jdbc:mariadb://…` 和同一对测试凭据。测试用户须能创建和删除 `ccrun_` 前缀的临时数据库 | 重复迁移、历史分与测试分隔离、断线重试、重复投递、撤销后重放、同届换人、跨届导入事务回滚和同项目重开 |
-| Core 身份并发 | 在已初始化的隔离 MariaDB 数据库上设置 `-Dtest.mariadb.uri=jdbc:mariadb://…`、`CC_TEST_DB_USER`、`CC_TEST_DB_PASSWORD` | 同时提交不同身份及同一身份的首次登录，检查去重和重复登录的幂等性 |
+| redis | 消息编解码、消费组起点、重投次数和死信 |
+| Core 正式赛积分 | 迁移、历史与测试成绩隔离、重复投递、撤销后重放、跨届导入回滚和重开 |
+| Core 日常战绩 | 整批写入、部分重放、提交应答丢失、快照发布与排行榜 |
+| Core 身份并发 | 首次登录去重、同名冲突、原行改名、UUID 迁移和替补转队 |
 | Worker | manifest 接入、观察、停止、outbox 和世界生命周期 |
 | Core | 游戏、地图、DAILY、赛程、持久化与管理入口 |
 | auth-bridge / auth-proxy | 签名、账号事件、准入、身份解析、维护与故障回退 |
@@ -49,6 +50,27 @@ JUnit 报告中的数量是执行次数，参数化方法按每种游戏或输�
 
 逐项审查清单、统计和单次测试日志放在 `/tmp`。移动或重命名测试类后执行 clean test，避免旧测试 class 和旧报告混入结果。只修改测试和文档不需要投放更新包或重启服务器。
 
+## 隔离数据库与消息服务
+
+以下集成测试会创建、更新和删除数据。使用独立临时服务，不能指向线上数据库、Redis 或共享开发数据。测试数据库的两个 JDBC 地址都从系统属性读取，用户名和密码只通过环境变量 `CC_TEST_DB_USER`、`CC_TEST_DB_PASSWORD` 注入。不要把密码写入命令、日志或仓库。
+
+| Maven 参数 | 前置条件 | 主要验证点 |
+| --- | --- | --- |
+| `-Dtest.mariadb.uri` | 已按 Core 当前 schema 初始化的隔离库，含身份唯一键 | `PlayerIdentityConcurrencyTest` 并发建档、同名冲突、替补与迁移 |
+| `-Dtest.mariadb.scoring.uri` | 测试账号可在独立实例创建和删除 `ccrun_` 前缀的临时数据库 | `ScoreRunIntegrationTest` 计分迁移及重放，`DailyMatchWriterTest` 多表原子性、回滚及重试 |
+| `-Dtest.redis.uri` | 独立 Redis 测试实例 | 消费组、重投、确认和死信 |
+
+下例假设已经设置凭据，`CC_IDENTITY_JDBC`、`CC_SCORING_JDBC` 和 `CC_REDIS_URI` 为本地示例变量。两个 JDBC 地址可以指向同一台隔离实例，地址使用 `jdbc:mariadb://` 格式。需要交付时将 `clean test` 换成 `clean package`。
+
+```bash
+mvn -B -ntp clean test \
+  -Dtest.mariadb.uri="$CC_IDENTITY_JDBC" \
+  -Dtest.mariadb.scoring.uri="$CC_SCORING_JDBC" \
+  -Dtest.redis.uri="$CC_REDIS_URI"
+```
+
+参数缺失会导致部分集成用例跳过。按模块检查 Surefire 报告与跳过原因，核对上述测试实际执行。异常退出后只清理能确认属于本次测试的临时库和进程。业务回归的数据库查询与判定见[隔离回归](../05-validation/06-lifecycle-regression.md#核对数据库)。
+
 ## 原生服与协议客户端
 
 需要验证 Paper/Folia、BungeeCord、AuthMe、UUID、传送、重生、旁观或游戏结算时，使用 `championships-test-harness` 连接测试服或已明确开启调试入口的生产服。Harness 的 `resident + idle` 适合先建立 64 Bot 长驻基线，游戏动作再按 [无人测试游戏矩阵](../06-unattended-testing/02-game-test-matrix.md) 添加 profile。
@@ -59,7 +81,7 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm test
 ```
 
-运行前确认数据库、Redis namespace、世界、身份域和正式赛程的使用边界。Core 先创建测试 session 并执行 `lease`，Harness 再连接；测试完成后由 Core 的 `stop --confirm` 和 Worker 的释放流程清理。报告同时查看客户端状态、Core roster、游戏阶段、数据库/Redis 写入和世界状态。
+运行前确认数据库、Redis namespace、世界、身份域和正式赛程的使用边界。使用自动化测试会话时，Core 先创建测试 session 并执行 `lease`，Harness 再连接；测试完成后由 Core 的 `stop --confirm` 和 Worker 的释放流程清理。报告同时查看客户端状态、Core roster、游戏阶段、数据库/Redis 写入和世界状态。
 
 ## 隔离和断言
 
@@ -69,20 +91,20 @@ npm test
 
 ## 运行
 
-从仓库根目录执行模块及 reactor 依赖测试：
+从仓库根目录执行模块及 reactor 依赖测试。
 
 ```bash
 mvn -B -ntp -pl championships-core,championships-bingo-worker -am test
 ```
 
-只定位一项回归时指定测试类，并允许 reactor 上游没有同名测试：
+只定位一项回归时指定测试类，并允许 reactor 上游没有同名测试。
 
 ```bash
 mvn -B -ntp -pl championships-core -am test \
   -Dtest=GameStartServiceTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-全面整理、移动测试或修改公共夹具后运行全部模块的干净测试与静态检查：
+全面整理、移动测试或修改公共夹具后运行全部模块的干净测试与静态检查。
 
 ```bash
 mvn -B -ntp clean test

@@ -3,7 +3,8 @@
 
 Verifies, using only the Python standard library:
 
-* every relative Markdown link resolves to an existing file;
+* relative Markdown links resolve to files and local heading fragments;
+* Markdown tables have consistent column counts;
 * repo-relative file paths quoted in documentation exist;
 * referenced Java class names still have a source file;
 * dotted configuration keys quoted in documentation appear in code/resources;
@@ -19,7 +20,9 @@ from __future__ import annotations
 import os
 import re
 import sys
+import unicodedata
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(ROOT, "docs")
@@ -88,6 +91,7 @@ TYPE_SUFFIXES = (
 
 # Identifiers that come from dependencies or other repositories.
 EXTERNAL_IDENTIFIERS = {
+    "AsyncChatEvent",
     "AuthBridge",
     "AuthProxy",
     "ChampionshipsAuthBridge",
@@ -96,6 +100,7 @@ EXTERNAL_IDENTIFIERS = {
     "FastBoard",
     "OfflinePlayer",
     "PhaseTracker",
+    "PlayerMoveEvent",
     "Context",
 }
 
@@ -151,28 +156,92 @@ def link_target(raw):
 
 
 def is_external(target):
-    return target.startswith(("http://", "https://", "mailto:", "#", "ftp://", "tel:"))
+    return target.startswith(("http://", "https://", "mailto:", "ftp://", "tel:"))
 
 
 def resolve(base_file, target):
-    path = target.split("#", 1)[0]
+    path = unquote(target.partition("#")[0])
     if not path:
-        return None
+        return base_file
     if path.startswith("/"):
         return os.path.normpath(path)
     return os.path.normpath(os.path.join(os.path.dirname(base_file), path))
 
 
-def check_links(documents):
+def prose_lines(text):
+    """Yield numbered documentation lines outside fenced examples."""
+    fence = ""
+    for number, line in enumerate(text.splitlines(), 1):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if marker:
+            run, rest = marker.groups()
+            if not fence:
+                fence = run
+            elif run.startswith(fence) and not rest.strip():
+                fence = ""
+        elif not fence:
+            yield number, line
+
+
+def check_tables(documents):
+    """Check pipe-delimited rows, ignoring escaped pipes in command syntax."""
     problems = []
     for path, text in documents:
-        for match in LINK_RE.finditer(text):
-            target = link_target(match.group(1))
-            if not target or is_external(target):
+        expected = 0
+        previous = 0
+        for number, line in prose_lines(text):
+            line = line.strip()
+            if not line.startswith("|") or not line.endswith("|"):
                 continue
-            dest = resolve(path, target)
-            if dest and not os.path.exists(dest):
-                problems.append(f"{os.path.relpath(path, ROOT)}: broken link -> {target}")
+            columns = len(re.findall(r"(?<!\\)\|", line)) - 1
+            if previous != number - 1 or not expected:
+                expected = columns
+            elif columns != expected:
+                problems.append(
+                    f"{os.path.relpath(path, ROOT)}:{number}: expected {expected} table columns, "
+                    f"found {columns}"
+                )
+            previous = number
+    return problems
+
+
+def heading_anchors(text):
+    """Generate slugs for the ATX headings used by the repository, including duplicates."""
+    anchors = set()
+    for _, line in prose_lines(text):
+        heading = re.match(r"^ {0,3}#{1,6}\s+(.+)$", line)
+        if not heading:
+            continue
+        title = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", heading[1])
+        title = re.sub(r"\s+#+\s*$", "", title).strip().lower()
+        slug = "".join(
+            char for char in title if char in " _-" or unicodedata.category(char)[0] in "LNM"
+        ).replace(" ", "-")
+        anchor = slug
+        suffix = 0
+        while anchor in anchors:
+            suffix += 1
+            anchor = f"{slug}-{suffix}"
+        anchors.add(anchor)
+    return anchors
+
+
+def check_links(documents):
+    problems = []
+    anchors = {path: heading_anchors(text) for path, text in documents}
+    for path, text in documents:
+        for number, line in prose_lines(text):
+            for match in LINK_RE.finditer(SPAN_RE.sub("", line)):
+                target = link_target(match.group(1))
+                if not target or is_external(target):
+                    continue
+                dest = resolve(path, target)
+                fragment = unquote(target.partition("#")[2])
+                source = f"{os.path.relpath(path, ROOT)}:{number}"
+                if not os.path.exists(dest):
+                    problems.append(f"{source}: broken link -> {target}")
+                elif fragment and dest in anchors and fragment not in anchors[dest]:
+                    problems.append(f"{source}: missing heading -> {target}")
     return problems
 
 
@@ -187,48 +256,47 @@ def repo_path_of(span):
     return None
 
 
+def inline_spans(documents, pattern=SPAN_RE):
+    for path, text in documents:
+        for number, line in prose_lines(text):
+            for span in pattern.findall(line):
+                yield f"{os.path.relpath(path, ROOT)}:{number}", span.strip()
+
+
 def check_paths(documents):
     problems = []
-    for path, text in documents:
-        for span in SPAN_RE.findall(text):
-            span = span.strip()
-            if " " in span or not any(ext in span for ext in FILE_EXTS):
-                continue
-            if "/" not in span:
-                continue
-            candidate = repo_path_of(span)
-            if candidate and not os.path.exists(candidate):
-                problems.append(f"{os.path.relpath(path, ROOT)}: missing path -> {span}")
+    for source, span in inline_spans(documents):
+        if " " in span or "/" not in span or not any(ext in span for ext in FILE_EXTS):
+            continue
+        candidate = repo_path_of(span)
+        if candidate and not os.path.exists(candidate):
+            problems.append(f"{source}: missing path -> {span}")
     return problems
 
 
 def check_identifiers(documents, java_classes):
     problems = []
-    for path, text in documents:
-        for name in CAMEL_RE.findall(text):
-            if name in java_classes or name in EXTERNAL_IDENTIFIERS:
-                continue
-            if not name.endswith(TYPE_SUFFIXES):
-                continue
-            problems.append(f"{os.path.relpath(path, ROOT)}: unknown type -> {name}")
+    for source, name in inline_spans(documents, CAMEL_RE):
+        if name in java_classes or name in EXTERNAL_IDENTIFIERS:
+            continue
+        if name.endswith(TYPE_SUFFIXES):
+            problems.append(f"{source}: unknown type -> {name}")
     return problems
 
 
 def check_config_keys(documents, blob):
     problems = []
-    for path, text in documents:
-        for key in SPAN_RE.findall(text):
-            key = key.strip()
-            if not KEY_RE.match(key):
-                continue
-            if key.endswith(
-                (".toml", ".md", ".yml", ".yaml", ".json", ".java", ".properties", ".sh", ".py")
-            ):
-                continue
-            last = key.split(".")[-1]
-            if key in blob or last in blob:
-                continue
-            problems.append(f"{os.path.relpath(path, ROOT)}: unknown config key -> {key}")
+    for source, key in inline_spans(documents):
+        if not KEY_RE.match(key):
+            continue
+        if key.endswith(
+            (".toml", ".md", ".yml", ".yaml", ".json", ".java", ".properties", ".sh", ".py")
+        ):
+            continue
+        last = key.split(".")[-1]
+        if key in blob or last in blob:
+            continue
+        problems.append(f"{source}: unknown config key -> {key}")
     return problems
 
 
@@ -288,6 +356,7 @@ def main():
 
     problems = []
     problems += check_links(documents)
+    problems += check_tables(documents)
     problems += check_paths(documents)
     problems += check_identifiers(documents, java_classes)
     problems += check_config_keys(documents, blob)

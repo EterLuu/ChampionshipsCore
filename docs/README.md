@@ -52,8 +52,19 @@ docs/
 | 4.3 | [旁观契约](04-development/03-spectator-visibility-contract.md) | 角色、实体显隐、完整 Tab、线程与生命周期 |
 | 4.4 | [UUID 契约](04-development/04-player-uuid-contract.md) | 登录身份、离线录入、冲突与迁移 |
 | 4.5 | [地图改名契约](04-development/05-map-rename-contract.md) | 数据库与资产事务 |
-| 4.6 | [比赛生命周期与重构计划](04-development/06-refactoring.md) | 状态归属、撤销边界与后续验收 |
-| 4.7 | [比赛准入与资源回收](04-development/13-admission-and-cleanup.md) | 本地开局、Worker 队伍、地图版本及隔离验证 |
+| 4.14 | [游戏接入与地图开发](04-development/14-game-integration.md) | 注册表、启动类型、21 项轮次与分区、游戏介绍、DAILY |
+| 4.15 | [比赛生命周期与并发准则](04-development/15-match-lifecycle.md) | 受理、准入、恢复、跨轮、停赛、撤销与异步线程 |
+| 4.16 | [数据一致性与交付准则](04-development/16-data-and-delivery.md) | 正式计分、日常战绩、身份、迁移、评审与回退 |
+| 4.17 | [界面、语言与展示资源](04-development/17-presentation-resources.md) | 配置、GUI、编辑器、占位符、跨服呈现 |
+
+### 历史设计与迁移记录
+
+以下记录用于追溯旧数据、迁移决策和各阶段的验证范围。日常开发按上表中的现行契约执行，运行版本和验收状态以当次发布记录为准。
+
+- [06 计分登记与撤销](04-development/06-refactoring.md) · [07 比赛运行、赛程与结算](04-development/07-deep-refactoring.md)
+- [08 场地与远程会话](04-development/08-runtime-ownership.md) · [09 交接与准入](04-development/09-match-handoff.md)
+- [10 时钟、进度与卡片](04-development/10-round-clock-and-progress.md) · [11 空岛拆分与游戏介绍](04-development/11-sky-islands-and-introductions.md)
+- [12 阶段任务与远端结果](04-development/12-phase-tasks-and-worker-results.md) · [13 准入与回收](04-development/13-admission-and-cleanup.md)
 
 ## 5. 检查与验证（05-validation）
 
@@ -64,6 +75,7 @@ docs/
 | 5.3 | [Bingo 容量验证](05-validation/03-bingo-performance-validation.md) | 压力模型、指标与端到端验收 |
 | 5.4 | [BuildMart 蓝图验证](05-validation/04-buildmart-blueprint-validation.md) | 材料、完成判定、支撑与六面遮挡 |
 | 5.5 | [Riptide 编辑性能](05-validation/05-riptide-editor-performance.md) | 展示校验、完整规划、缓存与采样 |
+| 5.6 | [比赛生命周期隔离回归](05-validation/06-lifecycle-regression.md) | 五客户端并发、名单保护、轮间占用、重连与计分增量 |
 
 ## 6. 无人测试（06-unattended-testing）
 
