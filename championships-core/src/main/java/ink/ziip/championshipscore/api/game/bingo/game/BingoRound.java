@@ -26,6 +26,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.bingo.engine.BingoBoard;
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
 import ink.ziip.championshipscore.bingo.engine.PlayerAward;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoBlockActions;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveEvaluator;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveRule;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
@@ -65,7 +66,7 @@ public final class BingoRound {
     private final CardSize size;
     private final long seed;
     private final BingoBoard board;
-    private Object layoutToken = new Object();
+    private LayoutProgress layoutProgress = new LayoutProgress();
     private final BingoVariantRules variant;
     private final boolean locksTasks;
 
@@ -90,11 +91,15 @@ public final class BingoRound {
 
     private final Map<UUID, ItemStack> playerMapItems = new HashMap<>();
 
-    /** statistic baselines: player -> (statistic -> value at the moment tracking began). */
-    private final Map<UUID, Map<StatisticHandle, Integer>> statBaselines = new HashMap<>();
+    public static final class LayoutProgress {
+        private final Map<UUID, Map<StatisticHandle, Integer>> statBaselines = new HashMap<>();
+        private final BingoRidingTravel ridingTravel = new BingoRidingTravel();
+        private final BingoBlockActions blocks = new BingoBlockActions();
 
-    /** Shared riding compensation for stale vanilla statistics. */
-    private final BingoRidingTravel ridingTravel = new BingoRidingTravel();
+        public BingoBlockActions blocks() {
+            return blocks;
+        }
+    }
 
     /** Per-round state for cumulative/distinct EventTask objectives. */
     private final EventProgressTracker eventTracker = new EventProgressTracker();
@@ -437,7 +442,7 @@ public final class BingoRound {
             double centimeters,
             BingoRidingTravel.Source source) {
         if (player == null || !Double.isFinite(centimeters) || centimeters <= 0.0D) return;
-        ridingTravel.record(player.getUniqueId(), statistic, centimeters, source);
+        layoutProgress.ridingTravel.record(player.getUniqueId(), statistic, centimeters, source);
     }
 
     /** True once every cell on the board has been claimed by at least one team. */
@@ -497,7 +502,8 @@ public final class BingoRound {
         }
 
         Map<StatisticHandle, Integer> baselines =
-                statBaselines.computeIfAbsent(player.getUniqueId(), k -> new HashMap<>());
+                layoutProgress.statBaselines.computeIfAbsent(
+                        player.getUniqueId(), k -> new HashMap<>());
         for (GameTask task : contentCardOf(player.getUniqueId(), team).getTasks()) {
             if (task.data.getType() == TaskData.TaskType.STATISTIC) {
                 StatisticHandle h = ((StatisticTask) task.data).statistic();
@@ -514,7 +520,8 @@ public final class BingoRound {
      */
     public void ensureStatBaselines(Player player) {
         Map<StatisticHandle, Integer> baselines =
-                statBaselines.computeIfAbsent(player.getUniqueId(), k -> new HashMap<>());
+                layoutProgress.statBaselines.computeIfAbsent(
+                        player.getUniqueId(), k -> new HashMap<>());
         ChampionshipTeam team = playerTeams.get(player.getUniqueId());
         List<GameTask> tasks =
                 team == null
@@ -582,7 +589,7 @@ public final class BingoRound {
     }
 
     private int baseline(UUID playerId, StatisticHandle h) {
-        Map<StatisticHandle, Integer> map = statBaselines.get(playerId);
+        Map<StatisticHandle, Integer> map = layoutProgress.statBaselines.get(playerId);
         return map == null ? 0 : map.getOrDefault(h, 0);
     }
 
@@ -706,7 +713,8 @@ public final class BingoRound {
 
     private int statisticDelta(Player player, StatisticHandle handle) {
         int vanillaDelta = readStatistic(player, handle) - baseline(player.getUniqueId(), handle);
-        return ridingTravel.delta(player.getUniqueId(), handle.statisticType(), vanillaDelta);
+        return layoutProgress.ridingTravel.delta(
+                player.getUniqueId(), handle.statisticType(), vanillaDelta);
     }
 
     /** Checks every state/tracked EventTask for the player's team. */
@@ -805,8 +813,8 @@ public final class BingoRound {
         return scoring.hasWon(scoringTeamId(team));
     }
 
-    public Object layoutToken() {
-        return layoutToken;
+    public LayoutProgress layoutProgress() {
+        return layoutProgress;
     }
 
     public BingoBoard.Change advanceRemix() {
@@ -817,12 +825,10 @@ public final class BingoRound {
             case BLIND -> cells.get(change.cells().getFirst()).setHidden(false);
             case FINALE -> cells.get(change.cells().getFirst()).setLocked(true);
             case VARIATION -> {
-                layoutToken = new Object();
+                layoutProgress = new LayoutProgress();
                 var batch = variationBatch(change.revision() - 1);
                 for (int i = 0; i < change.cells().size(); i++)
                     cells.get(change.cells().get(i)).data = batch.get(i).data;
-                statBaselines.clear();
-                ridingTravel.clear();
             }
             default -> throw new IllegalStateException("Unexpected remix: " + variant.remix());
         }

@@ -29,7 +29,7 @@ import java.util.function.Consumer;
 class BingoAreaTest {
     private static BingoRound newRound() throws Exception {
         var round = allocate(BingoRound.class);
-        set(round, "layoutToken", new Object());
+        set(round, "layoutProgress", new BingoRound.LayoutProgress());
         return round;
     }
 
@@ -58,7 +58,7 @@ class BingoAreaTest {
                 var round = newRound();
                 set(f.area, "round", round);
                 f.area.requestProgressCheck(f.player);
-                set(round, "layoutToken", new Object());
+                set(round, "layoutProgress", new BingoRound.LayoutProgress());
                 f.area.requestProgressCheck(f.player);
                 assertEquals(2, f.tasks.size());
                 f.tasks.getFirst().run();

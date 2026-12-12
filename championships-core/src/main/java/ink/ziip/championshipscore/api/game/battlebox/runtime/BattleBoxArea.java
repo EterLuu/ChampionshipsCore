@@ -48,8 +48,6 @@ import java.util.logging.Level;
  * time.
  */
 public class BattleBoxArea extends BasePairedGameInstance {
-    @Getter private int timer;
-    private BukkitTask startGameProgressTask;
     private BukkitTask woolCheckerTask;
 
     @Getter private final int copyIndex;
@@ -167,7 +165,6 @@ public class BattleBoxArea extends BasePairedGameInstance {
         matchWinner = null;
         playerWeaponKit.clear();
 
-        startGameProgressTask = null;
         woolCheckerTask = null;
     }
 
@@ -223,25 +220,22 @@ public class BattleBoxArea extends BasePairedGameInstance {
     }
 
     private void beginGameProgress() {
-        startGameProgressTask =
-                startRemainingTimer(
+        if (!roundClock()
+                .start(
                         getGameConfig().getTimer(),
                         seconds -> {
-                            timer = seconds;
                             updateGameTimerBossBar(
                                     BattleBoxMessages.BATTLE_BOX_ACTION_BAR_COUNT_DOWN.replace(
-                                            "%time%", CoreMessages.bossBarTime(timer)),
-                                    timer,
+                                            "%time%", CoreMessages.bossBarTime(seconds)),
+                                    seconds,
                                     getGameConfig().getTimer());
                         },
-                        this::endGame);
+                        this::endGame)) return;
 
         woolCheckerTask =
                 scheduler.runTaskTimer(
                         plugin,
                         () -> {
-                            if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
-
                             if (match == null || match.isFinished()) return;
                             if (match.countWool().complete()) {
                                 finishMatch();
@@ -275,7 +269,7 @@ public class BattleBoxArea extends BasePairedGameInstance {
         if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
             return;
 
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
+        roundClock().cancel();
         if (woolCheckerTask != null) woolCheckerTask.cancel();
 
         if (isSettlementAllowed() && match != null) calculatePoints(match);

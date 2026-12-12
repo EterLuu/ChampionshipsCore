@@ -54,9 +54,6 @@ import java.util.logging.Level;
  * two-team run.
  */
 public class ParkourTagArea extends BasePairedGameInstance {
-    @Getter private int timer;
-    private BukkitTask startGamePreparationTask;
-    private BukkitTask startGameProgressTask;
 
     @Getter private final int copyIndex;
     private ParkourTagMatch match;
@@ -176,23 +173,19 @@ public class ParkourTagArea extends BasePairedGameInstance {
     }
 
     private int elapsed() {
-        return getGameConfig().getTimer() - timer;
+        return getGameConfig().getTimer() - getTimer();
     }
 
     @Override
     public void resetArea() {
-        cancelChaserSelection();
         clearParkourTagGlows();
         cleanDroppedItems();
         match = null;
         matchWinner = null;
-
-        startGameProgressTask = null;
     }
 
     @Override
     public void dispose() {
-        cancelChaserSelection();
         clearParkourTagGlows();
         super.dispose();
     }
@@ -220,30 +213,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
             for (Player player : match.getLeft().getOnlinePlayers()) remindChaserSelection(player);
         }
 
-        timer = 20;
-        startGamePreparationTask =
-                scheduler.runTaskTimer(
-                        plugin,
-                        () -> {
-                            if (getGameStageEnum() != GameStageEnum.PREPARATION) {
-                                cancelChaserSelection();
-                                return;
-                            }
-                            showPreparationCountdown(timer);
-                            if (timer == 0) {
-                                cancelChaserSelection();
-                                startGameProgress();
-                                return;
-                            }
-                            timer--;
-                        },
-                        0L,
-                        20L);
-    }
-
-    private void cancelChaserSelection() {
-        if (startGamePreparationTask != null) startGamePreparationTask.cancel();
-        startGamePreparationTask = null;
+        roundClock().start(20, this::showPreparationCountdown, this::startGameProgress);
     }
 
     protected void startGameProgress() {
@@ -267,11 +237,10 @@ public class ParkourTagArea extends BasePairedGameInstance {
 
     private void beginGameProgress() {
         if (match != null) updateAndAnnounce(match);
-        startGameProgressTask =
-                startRemainingTimer(
+        roundClock()
+                .start(
                         getGameConfig().getTimer(),
                         seconds -> {
-                            timer = seconds;
                             String chasers =
                                     match == null
                                             ? "-"
@@ -284,9 +253,9 @@ public class ParkourTagArea extends BasePairedGameInstance {
                                             ParkourTagMessages.PARKOUR_TAG_ACTION_BAR_COUNT_DOWN
                                                     .replace(
                                                             "%time%",
-                                                            CoreMessages.bossBarTime(timer)),
+                                                            CoreMessages.bossBarTime(seconds)),
                                             chasers),
-                                    timer,
+                                    seconds,
                                     getGameConfig().getTimer());
                         },
                         () -> {
@@ -385,8 +354,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
         if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
             return;
 
-        cancelChaserSelection();
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
+        roundClock().cancel();
 
         // A forced stop can happen during preparation or the final countdown, before
         // chasers have been assigned.  That is not a played match and must not score.

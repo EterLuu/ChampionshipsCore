@@ -37,7 +37,7 @@ class BuildMartBossBarTest {
         config.setGoldenRefreshSeconds(180);
         var area = allocate(BuildMartArea.class);
         set(area, "gameConfig", config);
-        set(area, "timer", 700);
+        ink.ziip.championshipscore.api.game.instance.InstanceFixture.remaining(area, 700);
         var blueprint = allocate(BuildMartBlueprint.class);
         set(blueprint, "displayName", "桥");
         set(area, "currentGolden", blueprint);
@@ -47,7 +47,7 @@ class BuildMartBossBarTest {
                 "&#fff566匹配赛建 &#696969|&#ededed 剩余&#fff56611分40秒 &#696969|&#ededed"
                         + " &#fff566黄金：&#ededed桥 &#696969（2分40秒）",
                 title.invoke(area));
-        set(area, "timer", 60);
+        ink.ziip.championshipscore.api.game.instance.InstanceFixture.remaining(area, 60);
         assertEquals(
                 "&#fff566匹配赛建 &#696969|&#ededed 剩余&#fff56660秒 &#696969|&#ededed"
                         + " &#fff566黄金：&#ededed桥 &#696969（60秒）",

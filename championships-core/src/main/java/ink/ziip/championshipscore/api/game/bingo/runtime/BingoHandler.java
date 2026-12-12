@@ -10,7 +10,6 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventSignals;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoNameTagObjective;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
-import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 
 import io.papermc.paper.event.entity.EntityCompostItemEvent;
 import io.papermc.paper.event.player.PlayerShieldDisableEvent;
@@ -24,7 +23,6 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
-import org.bukkit.block.Campfire;
 import org.bukkit.entity.Ageable;
 import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.entity.Boat;
@@ -71,9 +69,7 @@ import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.potion.PotionType;
 import org.bukkit.projectiles.ProjectileSource;
 
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Per-area bingo listener: defers item/statistic progress checks on inventory events (pickup,
@@ -87,19 +83,15 @@ import java.util.concurrent.ConcurrentHashMap;
 public class BingoHandler extends BaseListener {
 
     private BingoArea bingoArea;
-    private final PlatformScheduler platformScheduler;
-    private UUID lastPumpkinPlacer;
-    private Location lastPumpkinLocation;
-    private long lastPumpkinPlacedAt;
-    private final Map<UUID, Long> recentBrushUses = new ConcurrentHashMap<>();
 
     protected BingoHandler(ChampionshipsCore plugin) {
         super(plugin);
-        this.platformScheduler = new PlatformScheduler(plugin);
     }
 
     private boolean running() {
-        return bingoArea != null && bingoArea.getGameStageEnum() == GameStageEnum.PROGRESS;
+        return bingoArea != null
+                && bingoArea.getGameStageEnum() == GameStageEnum.PROGRESS
+                && bingoArea.getRound() != null;
     }
 
     @EventHandler
@@ -204,14 +196,30 @@ public class BingoHandler extends BaseListener {
         if ((type == Material.SUSPICIOUS_SAND || type == Material.SUSPICIOUS_GRAVEL)
                 && item != null
                 && item.getType() == Material.BRUSH) {
-            recentBrushUses.put(player.getUniqueId(), System.currentTimeMillis());
+            if (bingoArea.isGameplayParticipant(player))
+                bingoArea
+                        .getRound()
+                        .layoutProgress()
+                        .blocks()
+                        .brush(player.getUniqueId(), block.getLocation());
         } else if (type == Material.COMPOSTER && BingoEventSignals.isComposterFull(block)) {
             bingoArea.onEventSignal(player, "use", "COMPOSTER");
         } else if ((type == Material.CAMPFIRE || type == Material.SOUL_CAMPFIRE)
                 && item != null
                 && item.getType().isEdible()
                 && BingoEventSignals.campfireHasFreeSlot(block)) {
-            platformScheduler.runEntityLater(player, () -> checkCampfireFilled(block, player), 1L);
+            var round = bingoArea.getRound();
+            var layout = round.layoutProgress();
+            bingoArea.scheduleGameplayAction(
+                    player,
+                    () -> {
+                        if (running()
+                                && bingoArea.getRound() == round
+                                && round.layoutProgress() == layout
+                                && BingoEventSignals.campfireFilled(block))
+                            bingoArea.onEventSignal(player, "fill_campfire", "");
+                    },
+                    1L);
         } else if (type == Material.CAKE && player.getFoodLevel() < 20) {
             bingoArea.onEventSignal(player, "eat", "CAKE");
         }
@@ -229,10 +237,14 @@ public class BingoHandler extends BaseListener {
     @EventHandler(ignoreCancelled = true)
     public void onBlockDropItem(BlockDropItemEvent event) {
         if (!running() || bingoArea.notAreaPlayer(event.getPlayer())) return;
-        Long brushedAt = recentBrushUses.remove(event.getPlayer().getUniqueId());
-        if (brushedAt == null || System.currentTimeMillis() - brushedAt > 15_000L) return;
         Material type = event.getBlockState().getType();
-        if (type == Material.SUSPICIOUS_SAND || type == Material.SUSPICIOUS_GRAVEL) {
+        if ((type == Material.SUSPICIOUS_SAND || type == Material.SUSPICIOUS_GRAVEL)
+                && bingoArea
+                        .getRound()
+                        .layoutProgress()
+                        .blocks()
+                        .completeBrush(
+                                event.getPlayer().getUniqueId(), event.getBlock().getLocation())) {
             bingoArea.onEventSignal(event.getPlayer(), "use_brush", "");
         }
     }
@@ -268,9 +280,13 @@ public class BingoHandler extends BaseListener {
         if (placed.name().endsWith("HANGING_SIGN")) {
             bingoArea.onEventSignal(event.getPlayer(), "place", "HANGING_SIGN");
         } else if (placed == Material.CARVED_PUMPKIN) {
-            lastPumpkinPlacer = event.getPlayer().getUniqueId();
-            lastPumpkinLocation = event.getBlock().getLocation();
-            lastPumpkinPlacedAt = System.currentTimeMillis();
+            if (bingoArea.isGameplayParticipant(event.getPlayer()))
+                bingoArea
+                        .getRound()
+                        .layoutProgress()
+                        .blocks()
+                        .placePumpkin(
+                                event.getPlayer().getUniqueId(), event.getBlock().getLocation());
         }
     }
 
@@ -526,7 +542,7 @@ public class BingoHandler extends BaseListener {
         for (Entity entity : center.getNearbyEntities(radius, radius, radius)) {
             if (!(entity instanceof Player player)
                     || !player.isOnline()
-                    || bingoArea.notAreaPlayer(player)) continue;
+                    || !bingoArea.isGameplayParticipant(player)) continue;
             double distance = player.getLocation().distanceSquared(center.getLocation());
             if (distance < bestDistance) {
                 bestDistance = distance;
@@ -537,26 +553,10 @@ public class BingoHandler extends BaseListener {
     }
 
     private Player recentPumpkinPlacer(Location spawnLocation) {
-        if (lastPumpkinPlacer == null
-                || lastPumpkinLocation == null
-                || System.currentTimeMillis() - lastPumpkinPlacedAt > 5_000L
-                || !lastPumpkinLocation.getWorld().equals(spawnLocation.getWorld())
-                || lastPumpkinLocation.distanceSquared(spawnLocation) > 64.0) return null;
-        Player player = Bukkit.getPlayer(lastPumpkinPlacer);
-        return player != null && player.isOnline() && !bingoArea.notAreaPlayer(player)
+        var id = bingoArea.getRound().layoutProgress().blocks().recentPlacer(spawnLocation);
+        var player = id == null ? null : Bukkit.getPlayer(id);
+        return player != null && player.isOnline() && bingoArea.isGameplayParticipant(player)
                 ? player
                 : null;
-    }
-
-    private void checkCampfireFilled(Block block, Player player) {
-        if (!running()
-                || !player.isOnline()
-                || bingoArea.notAreaPlayer(player)
-                || !(block.getState() instanceof Campfire campfire)) return;
-        for (int slot = 0; slot < campfire.getSize(); slot++) {
-            ItemStack item = campfire.getItem(slot);
-            if (item == null || item.getType().isAir()) return;
-        }
-        bingoArea.onEventSignal(player, "fill_campfire", "");
     }
 }

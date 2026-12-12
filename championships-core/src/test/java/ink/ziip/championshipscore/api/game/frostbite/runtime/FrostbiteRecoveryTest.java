@@ -30,7 +30,7 @@ class FrostbiteRecoveryTest {
             set(f.area, "gamePlayers", new ArrayList<>());
             set(f.area, "pickupArenaOffsets", new HashMap<>());
             set(field(FrostbiteArea.class, "run").get(f.area), "nextRound", true);
-            set(f.area, "timer", 45);
+            ink.ziip.championshipscore.api.game.instance.InstanceFixture.remaining(f.area, 45);
             // No map lifecycle is installed: attempting to reload or unload the world fails this
             // fixture. The actual round/runtime cleanup must still run.
             f.area.resetArea();

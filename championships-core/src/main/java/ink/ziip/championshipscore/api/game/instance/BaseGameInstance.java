@@ -41,7 +41,6 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
-import java.util.function.IntConsumer;
 import java.util.logging.Level;
 
 public abstract class BaseGameInstance {
@@ -379,6 +378,7 @@ public abstract class BaseGameInstance {
     public void prepareRunMode(@NotNull GameRunMode mode) {
         if (getGameStageEnum() != GameStageEnum.WAITING || disposed)
             throw new IllegalStateException("Cannot admit an active or disposed slot");
+        run.clock.cancel();
         run = new GameRun(this, mode);
     }
 
@@ -389,6 +389,7 @@ public abstract class BaseGameInstance {
             if (!previous.allows(next))
                 throw new IllegalStateException(
                         "Invalid stage transition " + previous.name() + " -> " + next.name());
+            run.clock.cancel();
             gameStageEnum = next;
         }
         if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidateAll();
@@ -780,30 +781,8 @@ public abstract class BaseGameInstance {
      * A live remaining-time clock with an exact endpoint: duration is rendered at T0, the first
      * decrement occurs at T0+20 ticks, and zero/onEnd occur at T0+duration*20 ticks.
      */
-    protected BukkitTask startRemainingTimer(
-            int durationSeconds, @NotNull IntConsumer onTick, @NotNull Runnable onEnd) {
-        final int[] remaining = {Math.max(0, durationSeconds)};
-        onTick.accept(remaining[0]);
-        if (remaining[0] == 0) {
-            onEnd.run();
-            return null;
-        }
-
-        BukkitTask[] taskHolder = new BukkitTask[1];
-        taskHolder[0] =
-                scheduler.runTaskTimer(
-                        plugin,
-                        () -> {
-                            remaining[0]--;
-                            onTick.accept(remaining[0]);
-                            if (remaining[0] == 0) {
-                                taskHolder[0].cancel();
-                                onEnd.run();
-                            }
-                        },
-                        20L,
-                        20L);
-        return taskHolder[0];
+    protected final RoundClock roundClock() {
+        return run.clock;
     }
 
     public void cancelFinalCountdown() {
@@ -970,6 +949,7 @@ public abstract class BaseGameInstance {
     }
 
     protected final void invalidateParticipantCallbacks() {
+        run.clock.cancel();
         cancelParticipantCallbacks();
         startGeneration++;
         preload.close();
@@ -1298,7 +1278,9 @@ public abstract class BaseGameInstance {
         return 0;
     }
 
-    public abstract int getTimer();
+    public int getTimer() {
+        return run.clock.remaining();
+    }
 
     public abstract void endGame();
 

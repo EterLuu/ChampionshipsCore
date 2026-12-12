@@ -93,12 +93,15 @@ class ParkourTagPreparationTest {
         assertEquals(0, fixture.area.starts);
         fixture.match.setRightAreaChaser(new UUID(1, 1));
         fixture.match.setLeftAreaChaser(new UUID(2, 1));
-        for (int second = 0; second < 20; second++) {
+        assertEquals(List.of(20), fixture.area.countdowns);
+        for (int second = 1; second < 20; second++) {
             fixture.tick.get().run();
+            assertEquals(20 - second, fixture.area.getTimer());
+            assertEquals(20 - second, fixture.area.countdowns.getLast());
             assertEquals(0, fixture.area.starts);
         }
-        assertEquals(0, fixture.area.getTimer());
         fixture.tick.get().run();
+        assertEquals(0, fixture.area.getTimer());
         assertEquals(1, fixture.area.starts);
         assertEquals(GameStageEnum.COUNTDOWN, fixture.area.getGameStageEnum());
         assertTrue(fixture.cancelled.get());
@@ -196,7 +199,7 @@ class ParkourTagPreparationTest {
                                 new Class<?>[] {BukkitScheduler.class},
                                 (proxy, method, arguments) -> {
                                     if (method.getName().equals("runTaskTimer")) {
-                                        assertEquals(0L, arguments[2]);
+                                        assertEquals(20L, arguments[2]);
                                         assertEquals(20L, arguments[3]);
                                         tick.set((Runnable) arguments[1]);
                                         return task;

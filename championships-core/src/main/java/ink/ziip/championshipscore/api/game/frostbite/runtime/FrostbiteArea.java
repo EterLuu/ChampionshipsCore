@@ -104,9 +104,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     private Map<Integer, List<Location>> roundSpawns = Map.of();
     private FrostbiteRound round;
     private BukkitTask tickTask;
-    private BukkitTask timerTask;
     private int tick;
-    private int timer;
     private boolean ending;
     private boolean ownTeleport;
 
@@ -248,11 +246,10 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     private void begin() {
         round.seats().keySet().forEach(id -> round.heat(id, getGameConfig().getHeatSeconds() * 20));
         tickTask = scheduler.runTaskTimer(plugin, this::tickRound, 1, 1);
-        timerTask =
-                startRemainingTimer(
+        roundClock()
+                .start(
                         getGameConfig().getTimer(),
                         remaining -> {
-                            timer = remaining;
                             updateGameTimerBossBar(
                                     FrostbiteMessages.FROSTBITE_BOSS_BAR.replace(
                                             "%time%", CoreMessages.bossBarTime(remaining)),
@@ -1178,9 +1175,8 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
 
     private void stopRuntime() {
         if (tickTask != null) tickTask.cancel();
-        if (timerTask != null) timerTask.cancel();
+        roundClock().cancel();
         tickTask = null;
-        timerTask = null;
         for (UUID id : List.copyOf(gamePlayers)) cleanupPlayer(id);
         for (UUID id : shots.keySet()) {
             Entity entity = Bukkit.getEntity(id);
@@ -1220,7 +1216,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         stopRuntime();
         round = null;
         ending = false;
-        timer = 0;
+        roundClock().reset();
         // Frostbite never changes terrain: stopRuntime removes every temporary prop, projectile,
         // cloud and supply display. Keep the loaded world for the next round; unloading it would
         // evacuate both the held participants and the spectators to the lobby.
@@ -1322,11 +1318,6 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                 .filter(Objects::nonNull)
                 .filter(p -> p.getGameMode() == GameMode.SPECTATOR)
                 .toList();
-    }
-
-    @Override
-    public int getTimer() {
-        return timer;
     }
 
     public int getPlayerKills(UUID id) {

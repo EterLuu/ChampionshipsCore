@@ -28,8 +28,6 @@ import ink.ziip.championshipscore.configuration.config.message.LaserShowdownMess
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
-import lombok.Getter;
-
 import org.bukkit.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -72,8 +70,6 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
     private final Map<UUID, Integer> playerIndividualKills = new ConcurrentHashMap<>();
     private final LaserSpawnSelector spawnSelector = new LaserSpawnSelector();
     private List<String> teamRank = new ArrayList<>();
-    @Getter private int timer;
-    private BukkitTask startGameProgressTask;
     private BukkitTask laserTickTask;
     private int laserTick;
     private LaserZoom zoom;
@@ -178,14 +174,13 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
     @Override
     public void resetArea() {
         if (respawnGlow != null) respawnGlow.clear();
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
+        roundClock().cancel();
         if (laserTickTask != null) laserTickTask.cancel();
         for (Player player : players()) clearLaserEffects(player);
         bulletSlowUntil.clear();
         if (zoom != null) zoom.close();
         zoom = null;
         restoreNameTags();
-        startGameProgressTask = null;
         laserTickTask = null;
         cleanDroppedItems();
 
@@ -315,19 +310,18 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         }
 
         int duration = matchDurationSeconds();
-        startGameProgressTask =
-                startRemainingTimer(
+        if (!roundClock()
+                .start(
                         duration,
                         seconds -> {
-                            timer = seconds;
                             updateGameTimerBossBar(
                                     LaserShowdownMessages.LASER_SHOWDOWN_ACTION_BAR_COUNT_DOWN
-                                            .replace("%time%", CoreMessages.bossBarTime(timer)),
-                                    timer,
+                                            .replace("%time%", CoreMessages.bossBarTime(seconds)),
+                                    seconds,
                                     duration);
                             calculateCurrentRank();
                         },
-                        this::endGame);
+                        this::endGame)) return;
         laserTickTask = scheduler.runTaskTimer(plugin, this::tickLaserCombat, 1L, 1L);
     }
 
@@ -346,7 +340,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
             return;
 
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
+        roundClock().cancel();
         if (laserTickTask != null) laserTickTask.cancel();
         for (Player player : players()) clearLaserEffects(player);
         if (zoom != null) zoom.close();
@@ -1230,7 +1224,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
     @Override
     public void dispose() {
         if (respawnGlow != null) respawnGlow.clear();
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
+        roundClock().cancel();
         if (laserTickTask != null) laserTickTask.cancel();
         for (Player player : players()) clearLaserEffects(player);
         if (zoom != null) zoom.close();

@@ -32,8 +32,6 @@ import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.RiptideRushMessages;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
-import lombok.Getter;
-
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 
@@ -88,7 +86,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     private RiptideMathRun spectatorMathRun;
     private List<Integer> colorFloorSteps = List.of();
     private RiptideCourseGeometry geometry;
-    private BukkitTask timerTask;
     private BukkitTask movementTask;
     private double movementBudget;
     private int completedSteps;
@@ -112,7 +109,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     private int announcedSpeedStage;
     private boolean finalSprintAnnounced;
     private boolean ending;
-    @Getter private int timer;
     private RiptideIntroductionRun introductionRun;
     private CompletableFuture<Boolean> upcomingCourse;
     private final Set<ArenaChunkPreloader.ChunkTicket> courseTickets = new java.util.HashSet<>();
@@ -453,15 +449,13 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         }
         spectatorMathRun = new RiptideMathRun(geometry, mathStages, geometry.centerAt(0));
 
-        timerTask =
-                startRemainingTimer(
+        if (!roundClock()
+                .start(
                         getGameConfig().getTimer(),
                         seconds -> {
-                            timer = seconds;
                             refreshGameBar();
                         },
-                        this::endGame);
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
+                        this::endGame)) return;
         movementTask = scheduler.runTaskTimer(plugin, this::tickCourse, 0L, 1L);
     }
 
@@ -1005,11 +999,11 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                 RiptideRushMessages.RIPTIDE_RUSH_BOSS_BAR
                         .replace("%alive%", String.valueOf(getSurvivedPlayerNums()))
                         .replace("%total%", String.valueOf(gamePlayers.size()))
-                        .replace("%time%", CoreMessages.bossBarTime(timer))
+                        .replace("%time%", CoreMessages.bossBarTime(getTimer()))
                         .replace(
                                 "%speed%",
                                 String.format(java.util.Locale.ROOT, "%.1f", currentSpeed()));
-        updateGameTimerBossBar(title, timer, getGameConfig().getTimer());
+        updateGameTimerBossBar(title, getTimer(), getGameConfig().getTimer());
     }
 
     private void refreshMathTitle() {
@@ -1313,9 +1307,8 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         for (UUID uuid : new ArrayList<>(spawnCollisionStates.keySet()))
             restoreSpawnCollision(uuid);
         teamCollisions.close();
-        if (timerTask != null) timerTask.cancel();
+        roundClock().cancel();
         if (movementTask != null) movementTask.cancel();
-        timerTask = null;
         movementTask = null;
     }
 
