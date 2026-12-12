@@ -21,9 +21,6 @@ public class AceRaceConfig extends BaseGameConfig {
     private final String resourceName = "acerace/area.yml";
     private final String folderName = "acerace/";
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     @ConfigOption(path = "timer")
     private int timer;
 

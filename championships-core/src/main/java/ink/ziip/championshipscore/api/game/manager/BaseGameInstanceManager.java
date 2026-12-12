@@ -37,6 +37,7 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
     private final ConcurrentHashMap<String, List<T>> instancesByMap = new ConcurrentHashMap<>();
     private final Set<String> managedWorlds = new LinkedHashSet<>();
     private long mapLoadGeneration;
+    private Rename rename;
 
     public BaseGameInstanceManager(ChampionshipsCore championshipsCore) {
         super(championshipsCore);
@@ -95,8 +96,14 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
         clearAreas();
     }
 
-    public List<String> getAreaNameList() {
-        return new ArrayList<>(areas.keySet());
+    protected Set<String> registeredNames() {
+        return areas.keySet();
+    }
+
+    public final synchronized List<String> getAreaNameList() {
+        var names = new ArrayList<>(registeredNames());
+        if (rename != null) names.removeIf(this::renaming);
+        return names;
     }
 
     /**
@@ -105,16 +112,13 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
      */
     public synchronized Collection<T> getRuntimeInstances() {
         Set<T> instances = new LinkedHashSet<>();
-        instancesByMap.values().forEach(instances::addAll);
-        areas.forEach(
-                (name, area) -> {
-                    if (!instancesByMap.containsKey(name)) instances.add(area);
-                });
+        for (String name : areas.keySet())
+            if (!renaming(name)) instances.addAll(ownedMapInstances(name));
         return List.copyOf(instances);
     }
 
     public synchronized @NotNull List<T> getMapInstances(@NotNull String name) {
-        return List.copyOf(ownedMapInstances(name));
+        return renaming(name) ? List.of() : List.copyOf(ownedMapInstances(name));
     }
 
     private List<T> ownedMapInstances(String name) {
@@ -217,19 +221,18 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
     }
 
     @Nullable
-    public T getArea(String name) {
-        return areas.get(name);
+    public final synchronized T getArea(String name) {
+        return renaming(name) ? null : areas.get(name);
     }
 
-    public abstract boolean addArea(String name);
-
-    /**
-     * Registers a map against an already loaded physical world. Map editing must never create
-     * worlds; callers are expected to create/load the world through the admin world command first.
-     */
-    public boolean addArea(String name, String worldName) {
-        return addArea(name);
+    /** Draft creation and rename reserve names under the same lock, including remote maps. */
+    public final synchronized boolean addArea(String name, String worldName) {
+        if (renaming(name) || registeredNames().stream().anyMatch(name::equalsIgnoreCase))
+            return false;
+        return createAreaDraft(name, worldName);
     }
+
+    protected abstract boolean createAreaDraft(String name, String worldName);
 
     /**
      * Removes only the map definition/runtime objects. The physical world is deliberately retained.
@@ -240,7 +243,7 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
         try {
             Files.deleteIfExists(
                     plugin.getFolder().resolve(representative.getGameConfig().getFileName()));
-            detachAreaRegistration(name, representative);
+            detachRegistration(name);
             return true;
         } catch (IOException exception) {
             plugin.getLogger()
@@ -255,7 +258,11 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
 
     /** Map configuration used by administrative lifecycle operations such as an atomic rename. */
     @Nullable
-    public BaseGameConfig getMapConfig(@NotNull String name) {
+    public final synchronized BaseGameConfig getMapConfig(@NotNull String name) {
+        return renaming(name) ? null : registeredConfig(name);
+    }
+
+    protected @Nullable BaseGameConfig registeredConfig(@NotNull String name) {
         T representative = areas.get(name);
         return representative == null ? null : representative.getGameConfig();
     }
@@ -268,23 +275,75 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
         return canEditMap(name);
     }
 
-    /** Unregisters and disposes one map without deleting its configuration or physical world. */
-    public synchronized boolean detachAreaForRename(@NotNull String name) {
-        T representative = areas.get(name);
-        if (representative == null || !canRenameArea(name)) return false;
-        detachAreaRegistration(name, representative);
-        return true;
+    protected final synchronized boolean renaming(String name) {
+        return rename != null
+                && (rename.source.equalsIgnoreCase(name) || rename.target.equalsIgnoreCase(name));
     }
 
-    /** Rollback-only variant which also removes a partially loading replacement instance. */
-    public synchronized boolean forceDetachAreaAfterFailedRename(@NotNull String name) {
-        T representative = areas.get(name);
-        if (representative == null) return true;
-        detachAreaRegistration(name, representative);
-        return true;
+    /** Keep both names private, including the loaded replacement, until the database commits. */
+    public final synchronized @Nullable Rename beginRename(String source, String target) {
+        if (rename != null
+                || !canRenameArea(source)
+                || registeredNames().stream().anyMatch(target::equalsIgnoreCase)) return null;
+        rename = new Rename(source, target);
+        try {
+            detachRegistration(source);
+            return rename;
+        } catch (RuntimeException failure) {
+            rename = null;
+            throw failure;
+        }
     }
 
-    private void detachAreaRegistration(@NotNull String name, @NotNull T representative) {
+    public final class Rename implements AutoCloseable {
+        private final String source;
+        private final String target;
+        private BaseGameConfig replacement;
+
+        private Rename(String source, String target) {
+            this.source = source;
+            this.target = target;
+        }
+
+        public boolean loadTarget(String worldName) {
+            synchronized (BaseGameInstanceManager.this) {
+                if (rename != this || registeredConfig(target) != null) return false;
+                try {
+                    return loadAreaAfterRename(target, worldName)
+                            && registeredConfig(target) != null;
+                } finally {
+                    // Some loaders publish the area before preloading its world can fail.
+                    replacement = registeredConfig(target);
+                }
+            }
+        }
+
+        public void discardTarget() {
+            synchronized (BaseGameInstanceManager.this) {
+                if (rename == this
+                        && replacement != null
+                        && registeredConfig(target) == replacement) detachRegistration(target);
+            }
+        }
+
+        public boolean restoreSource(String worldName) {
+            synchronized (BaseGameInstanceManager.this) {
+                return rename == this
+                        && registeredConfig(source) == null
+                        && loadAreaAfterRename(source, worldName);
+            }
+        }
+
+        @Override
+        public void close() {
+            synchronized (BaseGameInstanceManager.this) {
+                if (rename == this) rename = null;
+            }
+        }
+    }
+
+    protected void detachRegistration(@NotNull String name) {
+        T representative = areas.get(name);
         List.copyOf(ownedMapInstances(name)).forEach(BaseGameInstance::dispose);
         onAreaDetached(name);
         areas.remove(name, representative);
@@ -295,11 +354,8 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
         instancesByMap.remove(name);
     }
 
-    /** Loads an existing renamed configuration. Managers with setup-only add paths may override. */
-    public synchronized boolean loadAreaAfterRename(
-            @NotNull String name, @NotNull String worldName) {
-        return addArea(name, worldName);
-    }
+    /** Reopen the existing definition. Renaming cannot initialize a new draft. */
+    protected abstract boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName);
 
     /**
      * Returns the map-definition surface used by prepare. Runtime instances remain an
@@ -307,19 +363,23 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
      */
     @Nullable
     public SetupTarget getSetupTarget(GameTypeEnum gameType, String name) {
-        T representative = areas.get(name);
+        T representative = getArea(name);
         if (representative == null) return null;
         return new MapSetupTarget(plugin, gameType, name, representative.getGameConfig(), this);
     }
 
     public synchronized boolean canEditMap(String name) {
+        if (renaming(name)) return false;
         List<T> copies = ownedMapInstances(name);
         return !copies.isEmpty()
                 && copies.stream()
-                        .allMatch(copy -> copy.getGameStageEnum() == GameStageEnum.WAITING);
+                        .allMatch(
+                                copy ->
+                                        copy.getGameStageEnum() == GameStageEnum.WAITING
+                                                && !copy.hasPendingPreparation());
     }
 
-    public boolean bindMapWorld(String name, World world) {
+    public synchronized boolean bindMapWorld(String name, World world) {
         T representative = areas.get(name);
         if (representative == null || !canEditMap(name)) return false;
         boolean usedByOtherMap =
@@ -330,9 +390,20 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
                                                 && world.getName()
                                                         .equals(entry.getValue().getWorldName()));
         if (usedByOtherMap && !allowsSharedMapWorlds()) return false;
-        representative.getGameConfig().bindConfiguredWorld(world.getName());
-        representative.getGameConfig().saveOptions();
-        return world.getName().equals(representative.getWorldName());
+        var config = representative.getGameConfig();
+        if (world.getName().equals(config.getConfiguredWorld()))
+            return world.getName().equals(representative.getWorldName());
+        String before = config.captureRuntimeConfiguration();
+        boolean saved = false;
+        try {
+            config.bindConfiguredWorld(world.getName());
+            saved =
+                    world.getName().equals(representative.getWorldName())
+                            && config.markPrepareDirty();
+            return saved;
+        } finally {
+            if (!saved) config.restoreRuntimeConfiguration(before);
+        }
     }
 
     /** Shared-world games can keep several independent map regions in one physical world. */
@@ -367,6 +438,7 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
 
     public synchronized void clearAreas() {
         mapLoadGeneration++;
+        rename = null;
         getRuntimeInstances().forEach(BaseGameInstance::dispose);
         List.copyOf(areas.keySet()).forEach(this::onAreaDetached);
         instancesByMap.clear();

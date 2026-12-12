@@ -66,9 +66,6 @@ public class BuildMartConfig extends BaseGameConfig {
         return null;
     }
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     /** Bound by the prepare flow before publication; blank in a new draft template. */
     @ConfigOption(path = "world-name", nullable = true)
     private String worldName;
@@ -126,7 +123,8 @@ public class BuildMartConfig extends BaseGameConfig {
     }
 
     /** New maps opt into row placement before their first schematic is captured. */
-    public void useRowLayoutForDraft() {
+    @Override
+    protected void configureDraft() {
         copyLayoutType = "ROW";
     }
 

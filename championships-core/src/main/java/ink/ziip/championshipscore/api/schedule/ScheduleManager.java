@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
+import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.game.start.GameStartArguments;
 import ink.ziip.championshipscore.api.game.start.GameStartService;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -35,8 +36,21 @@ public class ScheduleManager extends BaseManager {
     private final Map<GameTypeEnum, EventStartSelection> startSelections =
             new EnumMap<>(GameTypeEnum.class);
 
-    private final Map<GameTypeEnum, CompletableFuture<UUID>> scoringRuns =
-            new EnumMap<>(GameTypeEnum.class);
+    /** A rank entry may outlive multiple starts of the same game. */
+    record Registration(UUID sessionId, CompletableFuture<UUID> scoringRun) {
+        Registration(CompletableFuture<UUID> run) {
+            this(UUID.randomUUID(), run);
+        }
+
+        @Nullable
+        GameExecutionContext round(int number) {
+            if (number < 1 || scoringRun.isCompletedExceptionally()) return null;
+            UUID id = scoringRun.getNow(null);
+            return id == null ? null : GameExecutionContext.formalRun(sessionId, id, number);
+        }
+    }
+
+    private final Map<GameTypeEnum, Registration> registrations = new EnumMap<>(GameTypeEnum.class);
 
     public List<ChampionshipTeam> participatingTeams(GameTypeEnum game) {
         var selected = startSelections.get(game);
@@ -62,7 +76,7 @@ public class ScheduleManager extends BaseManager {
     /** Releases every schedule-owned hold after its listeners and clocks have stopped. */
     public void releaseSchedule(GameTypeEnum game) {
         cancelRoundSettlement(game);
-        scoringRuns.remove(game);
+        registrations.remove(game);
         if (game == GameTypeEnum.Bingo && plugin.getRemoteBingoManager() != null)
             plugin.getRemoteBingoManager().releaseFinishedEventMatches();
         clearStartSelection(game);
@@ -161,6 +175,18 @@ public class ScheduleManager extends BaseManager {
         return schedule == null ? 0 : schedule.getSubRound();
     }
 
+    /** A pending or failed scoring registration blocks admission without blocking the server. */
+    public @Nullable GameExecutionContext formalRound(GameTypeEnum game) {
+        var registration = registrations.get(game);
+        return registration == null ? null : registration.round(roundNumber(game));
+    }
+
+    @Nullable
+    UUID sessionId(GameTypeEnum game) {
+        var registration = registrations.get(game);
+        return registration == null ? null : registration.sessionId();
+    }
+
     public void track(BaseGameInstance instance) {
         FormalSchedule schedule = schedules.get(instance.getGameTypeEnum());
         if (schedule == null || !schedule.isEnabled())
@@ -188,38 +214,30 @@ public class ScheduleManager extends BaseManager {
         roundSettlements.clear();
         if (finale != null) finale.cancel();
         startSelections.clear();
-        scoringRuns.clear();
-
         presentation().clear();
         schedules.values().forEach(FormalSchedule::unload);
+        registrations.clear();
         schedules = Map.of();
     }
 
     public void addRound(GameTypeEnum game) {
-        var registration = plugin.getRankManager().openScoringRun(game);
-        scoringRuns.put(game, registration);
-        registration.whenComplete(
-                (id, failure) -> {
-                    if (failure == null || !plugin.isLoaded()) return;
-                    plugin.getLogger().log(Level.SEVERE, "Cannot register game: " + game, failure);
-                    scheduler.runTask(
-                            plugin,
-                            () -> {
-                                if (scoringRuns.get(game) == registration)
-                                    abortFormalEvent(game, "Scoring run registration failed");
-                            });
-                });
-    }
-
-    /**
-     * Never wait for database I/O on the server thread. A failed or late registration blocks
-     * admission.
-     */
-    public @Nullable UUID scoringRun(GameTypeEnum game) {
-        var registration = scoringRuns.get(game);
-        return registration == null || registration.isCompletedExceptionally()
-                ? null
-                : registration.getNow(null);
+        var registration = new Registration(plugin.getRankManager().openScoringRun(game));
+        registrations.put(game, registration);
+        registration
+                .scoringRun()
+                .whenComplete(
+                        (id, failure) -> {
+                            if (failure == null || !plugin.isLoaded()) return;
+                            plugin.getLogger()
+                                    .log(Level.SEVERE, "Cannot register game: " + game, failure);
+                            scheduler.runTask(
+                                    plugin,
+                                    () -> {
+                                        if (registrations.get(game) == registration)
+                                            abortFormalEvent(
+                                                    game, "Scoring run registration failed");
+                                    });
+                        });
     }
 
     /**
@@ -227,7 +245,7 @@ public class ScheduleManager extends BaseManager {
      * thread.
      */
     public <T> CompletionStage<T> changeIdleEvent(Supplier<CompletionStage<T>> change) {
-        if (hasRunningFormalEvent() || !scoringRuns.isEmpty())
+        if (hasRunningFormalEvent() || !registrations.isEmpty())
             return CompletableFuture.failedFuture(
                     new IllegalStateException(EventMessages.EVENT_CHANGE_BUSY));
         CompletableFuture<T> result = new CompletableFuture<>();

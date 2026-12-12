@@ -16,8 +16,11 @@ import org.jetbrains.annotations.NotNull;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
@@ -39,7 +42,7 @@ public final class MapRenameService {
             @NotNull String newName) {
         if (!Bukkit.isPrimaryThread())
             throw new IllegalStateException("Map rename must begin on the main thread");
-        if (!renameRunning.compareAndSet(false, true)) {
+        if (renameRunning.get()) {
             CoreMessages.sendAdminError(
                     sender, MapEditorMessages.MAP_EDITOR_RENAME_ALREADY_RUNNING);
             return;
@@ -55,7 +58,6 @@ public final class MapRenameService {
                                 .orElse(null);
         String validation = validate(manager, game, oldName, newName);
         if (validation != null) {
-            renameRunning.set(false);
             CoreMessages.sendAdminError(sender, validation);
             return;
         }
@@ -68,7 +70,6 @@ public final class MapRenameService {
         Path oldPath = plugin.getFolder().resolve(config.getFileName());
         Path newPath = oldPath.resolveSibling(newName + ".yml");
         if (Files.exists(newPath)) {
-            renameRunning.set(false);
             CoreMessages.sendAdminError(
                     sender,
                     MapEditorMessages.MAP_EDITOR_RENAME_TARGET_CONFIG_EXISTS.replace(
@@ -82,26 +83,24 @@ public final class MapRenameService {
                         BuildMartWorldRename.validate(
                                 plugin, manager, oldName, newName, oldWorldName);
         } catch (IllegalStateException exception) {
-            renameRunning.set(false);
             CoreMessages.sendAdminError(sender, exception.getMessage());
             return;
         }
         String newWorldName =
                 buildMartWorldPlan == null ? oldWorldName : buildMartWorldPlan.newWorldName();
-        if (!manager.detachAreaForRename(oldName)) {
-            renameRunning.set(false);
+        var reservation = manager.beginRename(oldName, newName);
+        if (reservation == null) {
             CoreMessages.sendAdminError(sender, MapEditorMessages.MAP_EDITOR_RENAME_DETACH_FAILED);
             return;
         }
 
-        CoreMessages.sendAdminInfo(
-                sender,
-                MapEditorMessages.MAP_EDITOR_RENAME_DETACH_WAITING.replace("%map%", oldName));
+        renameRunning.set(true);
         RenameContext context =
                 new RenameContext(
                         sender,
                         game,
                         manager,
+                        reservation,
                         oldName,
                         newName,
                         oldDisplayName,
@@ -111,11 +110,31 @@ public final class MapRenameService {
                         buildMartWorldPlan != null && buildMartWorldPlan.movesWorld(),
                         oldPath,
                         newPath);
-        plugin.getDailyStatsManager()
-                .runAfterPendingWrites(
-                        () ->
-                                plugin.getRankManager()
-                                        .runAfterPendingPointWrites(() -> execute(context)));
+        // A closed or saturated queue can reject the operation before the transaction begins.
+        // Once started, only the operation itself may roll back the detached registration.
+        AtomicBoolean started = new AtomicBoolean();
+        try {
+            CoreMessages.sendAdminInfo(
+                    sender,
+                    MapEditorMessages.MAP_EDITOR_RENAME_DETACH_WAITING.replace("%map%", oldName));
+            plugin.getDailyStatsManager()
+                    .afterPendingWrites()
+                    .thenCompose(
+                            ignored ->
+                                    plugin.getRankManager()
+                                            .runAfterPendingPointWrites(
+                                                    () -> {
+                                                        if (started.compareAndSet(false, true))
+                                                            execute(context);
+                                                    }))
+                    .whenComplete(
+                            (ignored, failure) -> {
+                                if (failure != null && started.compareAndSet(false, true))
+                                    failed(context, new ArrayDeque<>(), failure);
+                            });
+        } catch (RuntimeException failure) {
+            if (started.compareAndSet(false, true)) failed(context, new ArrayDeque<>(), failure);
+        }
     }
 
     private String validate(
@@ -141,272 +160,215 @@ public final class MapRenameService {
         return null;
     }
 
+    @FunctionalInterface
+    private interface Step {
+        void run() throws Exception;
+    }
+
+    private record Rollback(String message, Step action) {}
+
+    private Rollback rollbackOnMain(String message, Step action) {
+        return new Rollback(message, () -> runOnMain(action));
+    }
+
+    private void runOnMain(Step action) throws Exception {
+        onMain(
+                () -> {
+                    action.run();
+                    return null;
+                });
+    }
+
     private void execute(RenameContext context) {
-        MapConfigFileRename.State fileState = null;
-        MapAssetRename.State assetState = null;
-        FormalEventMapRename.State formalEventState = null;
-        BuildMartWorldRename.State worldState = null;
-        boolean managedWorldRenamed = false;
-        boolean pendingRenamed = false;
-        MapRecordRenameTransaction transaction = null;
-        try {
-            transaction = new MapRecordRenameTransaction(plugin.getDatabaseManager());
-            MapRecordRenameMigration.Counts counts =
+        Deque<Rollback> undo = new ArrayDeque<>();
+        MapRecordRenameMigration.Counts committed = null;
+        try (var transaction = new MapRecordRenameTransaction(plugin.getDatabaseManager())) {
+            var counts =
                     transaction.migrate(
                             context.game(),
                             context.oldName(),
                             context.newName(),
                             context.oldDisplayName(),
                             context.newName());
-            if (!plugin.getRankManager()
-                    .renamePendingAreaRecords(
-                            context.game(), context.oldDisplayName(), context.newName())) {
-                throw new IllegalStateException(
-                        MapEditorMessages.MAP_EDITOR_RENAME_PENDING_SYNC_FAILED);
-            }
-            pendingRenamed = true;
-            if (context.movesDedicatedBuildMartWorld()) {
-                worldState =
-                        onMain(
-                                () ->
-                                        BuildMartWorldRename.rename(
-                                                plugin,
-                                                context.oldWorldName(),
-                                                context.newWorldName()));
-                onMain(
-                        () -> {
-                            context.manager()
-                                    .renameManagedWorld(
-                                            context.oldWorldName(), context.newWorldName());
-                            return true;
-                        });
-                managedWorldRenamed = true;
-            }
-            assetState =
-                    MapAssetRename.rename(
-                            plugin.getFolder(),
-                            context.game(),
-                            context.oldName(),
-                            context.oldAssetName(),
-                            context.newName(),
-                            context.oldWorldName(),
-                            context.newWorldName());
-            fileState =
-                    MapConfigFileRename.rename(
-                            context.oldPath(),
-                            context.newPath(),
-                            context.newName(),
-                            context.oldWorldName(),
-                            context.newWorldName());
-            formalEventState =
-                    onMain(
-                            () ->
-                                    FormalEventMapRename.rename(
-                                            plugin.getConfigurationManager().getCCConfig(),
-                                                    context.game(),
-                                            context.oldName(), context.newName()));
-            boolean loaded =
-                    onMain(
-                            () ->
-                                    context.manager()
-                                            .loadAreaAfterRename(
-                                                    context.newName(), context.newWorldName()));
-            if (!loaded)
-                throw new IllegalStateException(
-                        MapEditorMessages.MAP_EDITOR_RENAME_NEW_AREA_LOAD_FAILED);
+            migrateRegistration(context, undo);
             transaction.commit();
+            committed = counts;
+        } catch (Exception failure) {
+            if (committed == null) {
+                failed(context, undo, failure);
+                return;
+            }
+            // Closing a committed connection must never reverse the configuration or runtime.
+            plugin.getLogger().log(Level.WARNING, "Unable to close committed map rename", failure);
+        }
+        try {
             plugin.getDailyStatsManager()
                     .renameMap(context.game(), context.oldName(), context.newName());
             plugin.getRankManager().refreshAfterPendingPointWrites();
-            finish(
-                    context.sender(),
-                    true,
-                    MapEditorMessages.MAP_EDITOR_RENAME_COMPLETED
-                            .replace("%old%", context.oldName())
-                            .replace("%new%", context.newName())
-                            .replace("%count%", String.valueOf(counts.total())));
-            return;
-        } catch (Exception exception) {
-            if (transaction != null) {
-                try {
-                    transaction.rollback();
-                } catch (Exception rollbackException) {
-                    plugin.getLogger()
-                            .log(
-                                    Level.SEVERE,
-                                    MessageConfig.codeText("map-rename-service.execute-1"),
-                                    rollbackException);
-                }
-            }
-            rollbackRuntime(
-                    context,
-                    fileState,
-                    assetState,
-                    formalEventState,
-                    worldState,
-                    managedWorldRenamed,
-                    pendingRenamed);
+        } catch (RuntimeException failure) {
             plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            MessageConfig.codeText(
-                                    "map-rename-service.execute-2",
-                                    context.oldName(),
-                                    context.newName()),
-                            exception);
-            finish(context.sender(), false, MapEditorMessages.MAP_EDITOR_RENAME_FAILED_RESTORED);
-        } finally {
-            if (transaction != null) {
-                try {
-                    transaction.close();
-                } catch (Exception ignored) {
-                }
-            }
+                    .log(Level.WARNING, "Unable to refresh committed map rename", failure);
         }
+        finish(
+                context,
+                true,
+                MapEditorMessages.MAP_EDITOR_RENAME_COMPLETED
+                        .replace("%old%", context.oldName())
+                        .replace("%new%", context.newName())
+                        .replace("%count%", String.valueOf(committed.total())));
     }
 
-    private void rollbackRuntime(
-            RenameContext context,
-            MapConfigFileRename.State fileState,
-            MapAssetRename.State assetState,
-            FormalEventMapRename.State formalEventState,
-            BuildMartWorldRename.State worldState,
-            boolean managedWorldRenamed,
-            boolean pendingRenamed) {
-        try {
-            onMain(
-                    () -> {
-                        if (context.manager().getMapConfig(context.newName()) != null)
-                            context.manager().forceDetachAreaAfterFailedRename(context.newName());
-                        return true;
-                    });
-        } catch (Exception rollbackException) {
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            MessageConfig.codeText("map-rename-service.rollback-runtime-1"),
-                            rollbackException);
-        }
-        try {
-            if (fileState != null) MapConfigFileRename.rollback(fileState);
-        } catch (Exception rollbackException) {
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            MessageConfig.codeText("map-rename-service.rollback-runtime-2"),
-                            rollbackException);
-        }
-        try {
-            if (assetState != null) MapAssetRename.rollback(assetState);
-        } catch (Exception rollbackException) {
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            MessageConfig.codeText("map-rename-service.rollback-runtime-3"),
-                            rollbackException);
-        }
-        try {
-            if (formalEventState != null)
-                onMain(
+    /** Register the inverse of each completed change before beginning the next one. */
+    private void migrateRegistration(RenameContext context, Deque<Rollback> undo) throws Exception {
+        renamePendingPoints(context.game(), context.oldDisplayName(), context.newName());
+        undo.push(
+                new Rollback(
+                        MessageConfig.codeText("map-rename-service.rollback-runtime-6"),
+                        () ->
+                                renamePendingPoints(
+                                        context.game(),
+                                        context.newName(),
+                                        context.oldDisplayName())));
+        if (context.movesDedicatedBuildMartWorld()) runOnMain(() -> moveWorld(context, undo));
+        var assets =
+                MapAssetRename.rename(
+                        plugin.getFolder(),
+                        context.game(),
+                        context.oldName(),
+                        context.oldAssetName(),
+                        context.newName(),
+                        context.oldWorldName(),
+                        context.newWorldName());
+        undo.push(
+                new Rollback(
+                        MessageConfig.codeText("map-rename-service.rollback-runtime-3"),
+                        () -> MapAssetRename.rollback(assets)));
+        var file =
+                MapConfigFileRename.rename(
+                        context.oldPath(),
+                        context.newPath(),
+                        context.newName(),
+                        context.oldWorldName(),
+                        context.newWorldName());
+        undo.push(
+                new Rollback(
+                        MessageConfig.codeText("map-rename-service.rollback-runtime-2"),
+                        () -> MapConfigFileRename.rollback(file)));
+        runOnMain(() -> registerTarget(context, undo));
+    }
+
+    private void renamePendingPoints(GameTypeEnum game, String oldName, String newName) {
+        if (!plugin.getRankManager().renamePendingAreaRecords(game, oldName, newName))
+            throw new IllegalStateException(
+                    MapEditorMessages.MAP_EDITOR_RENAME_PENDING_SYNC_FAILED);
+    }
+
+    private void moveWorld(RenameContext context, Deque<Rollback> undo) throws Exception {
+        var world =
+                BuildMartWorldRename.rename(plugin, context.oldWorldName(), context.newWorldName());
+        String message = MessageConfig.codeText("map-rename-service.rollback-runtime-5");
+        undo.push(rollbackOnMain(message, () -> BuildMartWorldRename.rollback(plugin, world)));
+        context.manager().renameManagedWorld(context.oldWorldName(), context.newWorldName());
+        undo.push(
+                rollbackOnMain(
+                        message,
+                        () ->
+                                context.manager()
+                                        .renameManagedWorld(
+                                                context.newWorldName(), context.oldWorldName())));
+    }
+
+    private void registerTarget(RenameContext context, Deque<Rollback> undo) throws Exception {
+        var config = plugin.getConfigurationManager().getCCConfig();
+        var formal =
+                FormalEventMapRename.rename(
+                        config, context.game(), context.oldName(), context.newName());
+        undo.push(
+                rollbackOnMain(
+                        MessageConfig.codeText("map-rename-service.rollback-runtime-4"),
+                        () -> FormalEventMapRename.rollback(config, formal)));
+        // The loader may fail after publishing its first runtime instance.
+        var reservation = context.reservation();
+        undo.push(
+                rollbackOnMain(
+                        MessageConfig.codeText("map-rename-service.rollback-runtime-1"),
+                        reservation::discardTarget));
+        if (!reservation.loadTarget(context.newWorldName()))
+            throw new IllegalStateException(
+                    MapEditorMessages.MAP_EDITOR_RENAME_NEW_AREA_LOAD_FAILED);
+    }
+
+    private void failed(RenameContext context, Deque<Rollback> undo, Throwable failure) {
+        undo.addLast(
+                rollbackOnMain(
+                        MessageConfig.codeText("map-rename-service.rollback-runtime-7"),
                         () -> {
-                            FormalEventMapRename.rollback(
-                                    plugin.getConfigurationManager().getCCConfig(),
-                                    formalEventState);
-                            return true;
-                        });
-        } catch (Exception rollbackException) {
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            MessageConfig.codeText("map-rename-service.rollback-runtime-4"),
-                            rollbackException);
-        }
-        try {
-            if (managedWorldRenamed)
-                onMain(
-                        () -> {
-                            context.manager()
-                                    .renameManagedWorld(
-                                            context.newWorldName(), context.oldWorldName());
-                            return true;
-                        });
-            if (worldState != null)
-                onMain(
-                        () -> {
-                            BuildMartWorldRename.rollback(plugin, worldState);
-                            return true;
-                        });
-        } catch (Exception rollbackException) {
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            MessageConfig.codeText("map-rename-service.rollback-runtime-5"),
-                            rollbackException);
-        }
-        try {
-            if (pendingRenamed
-                    && !plugin.getRankManager()
-                            .renamePendingAreaRecords(
-                                    context.game(), context.newName(), context.oldDisplayName())) {
-                plugin.getLogger()
-                        .severe(MessageConfig.codeText("map-rename-service.rollback-runtime-6"));
+                            if (!context.reservation().restoreSource(context.oldWorldName()))
+                                throw new IllegalStateException(
+                                        "Original map is no longer available");
+                        }));
+        for (var step : undo) {
+            try {
+                step.action().run();
+            } catch (Exception rollbackFailure) {
+                plugin.getLogger().log(Level.SEVERE, step.message(), rollbackFailure);
             }
-        } catch (RuntimeException rollbackException) {
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            MessageConfig.codeText("map-rename-service.rollback-runtime-6"),
-                            rollbackException);
         }
-        try {
-            onMain(
-                    () ->
-                            context.manager()
-                                    .loadAreaAfterRename(
-                                            context.oldName(), context.oldWorldName()));
-        } catch (Exception rollbackException) {
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            MessageConfig.codeText("map-rename-service.rollback-runtime-7"),
-                            rollbackException);
-        }
+        plugin.getLogger()
+                .log(
+                        Level.SEVERE,
+                        MessageConfig.codeText(
+                                "map-rename-service.execute-2",
+                                context.oldName(),
+                                context.newName()),
+                        failure);
+        finish(context, false, MapEditorMessages.MAP_EDITOR_RENAME_FAILED_RESTORED);
     }
 
     private <T> T onMain(@NotNull java.util.concurrent.Callable<T> operation) throws Exception {
         if (Bukkit.isPrimaryThread()) return operation.call();
         CompletableFuture<T> result = new CompletableFuture<>();
+        AtomicBoolean claimed = new AtomicBoolean();
         Bukkit.getScheduler()
                 .runTask(
                         plugin,
                         () -> {
+                            if (!claimed.compareAndSet(false, true)) return;
                             try {
                                 result.complete(operation.call());
-                            } catch (Exception exception) {
-                                result.completeExceptionally(exception);
+                            } catch (Exception failure) {
+                                result.completeExceptionally(failure);
                             }
                         });
-        return result.get(30, TimeUnit.SECONDS);
+        try {
+            return result.get(30, TimeUnit.SECONDS);
+        } catch (TimeoutException | InterruptedException failure) {
+            // Cancel an unstarted mutation. If already started, retain its rollback information.
+            if (claimed.compareAndSet(false, true)) throw failure;
+            return result.join();
+        }
     }
 
-    private void finish(CommandSender sender, boolean success, String message) {
+    private void finish(RenameContext context, boolean success, String message) {
+        context.reservation().close();
+        renameRunning.set(false);
         Runnable completion =
                 () -> {
-                    renameRunning.set(false);
                     if (success) {
                         plugin.getDailyManager().display().refreshOpenMenus();
                         plugin.getPrepareSessionManager().closeAreaListMenus();
-                        CoreMessages.sendAdminSuccess(sender, message);
-                    } else CoreMessages.sendAdminError(sender, message);
+                        CoreMessages.sendAdminSuccess(context.sender(), message);
+                    } else CoreMessages.sendAdminError(context.sender(), message);
                 };
         if (Bukkit.isPrimaryThread()) completion.run();
-        else Bukkit.getScheduler().runTask(plugin, completion);
+        else if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, completion);
     }
 
     private record RenameContext(
             CommandSender sender,
             GameTypeEnum game,
             BaseGameInstanceManager<?> manager,
+            BaseGameInstanceManager<?>.Rename reservation,
             String oldName,
             String newName,
             String oldDisplayName,

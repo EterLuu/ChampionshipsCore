@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.worker;
 
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.MatchEvent;
-import ink.ziip.championshipscore.protocol.MatchEventType;
 import ink.ziip.championshipscore.protocol.MatchManifest;
 import ink.ziip.championshipscore.protocol.PlayerSnapshot;
 
@@ -13,9 +12,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -33,6 +34,7 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
     private final Supplier<WorkerMatchSession> active;
     private final WorkerTestRelease test;
     private volatile CompletableFuture<Void> returning;
+    private final Set<CompletableFuture<Void>> retiring = ConcurrentHashMap.newKeySet();
 
     WorkerDeparture(
             WorkerMatchSession session,
@@ -77,8 +79,9 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
         try {
             List<UUID> ids = participants();
             session.detachRoster();
-            var cleanup = ids.stream().map(this::returnPlayer).toArray(CompletableFuture[]::new);
-            CompletableFuture.allOf(cleanup)
+            var cleanup = new ArrayList<>(retiring);
+            for (var id : ids) cleanup.add(returnPlayer(session.participant(id)));
+            CompletableFuture.allOf(cleanup.toArray(CompletableFuture[]::new))
                     .thenCompose(
                             ignored ->
                                     scheduler.supplyGlobal(
@@ -112,9 +115,9 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
                         .map(PlayerSnapshot::uuid)
                         .collect(java.util.stream.Collectors.toSet());
         session.detachRoster();
-        var cleanup = new ArrayList<CompletableFuture<Void>>();
+        var cleanup = new ArrayList<>(retiring);
         for (UUID id : participants()) {
-            if (!retained.contains(id)) cleanup.add(returnPlayer(id));
+            if (!retained.contains(id)) cleanup.add(returnPlayer(session.participant(id)));
             else cleanup.add(clearPlayer(id, true, this::checkCurrent));
         }
         return CompletableFuture.allOf(cleanup.toArray(CompletableFuture[]::new));
@@ -124,11 +127,16 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
         if (active.get() != session) throw new IllegalStateException("Bingo session was replaced");
     }
 
-    void removed(UUID id) {
-        returnPlayer(id);
+    void removed(PlayerSnapshot role) {
+        // A round cannot hand off the world while a removed seat is still clearing its entity.
+        var pending = returnPlayer(role);
+        retiring.add(pending);
+        pending.whenComplete((ignored, failure) -> retiring.remove(pending));
     }
 
-    private CompletableFuture<Void> returnPlayer(UUID id) {
+    private CompletableFuture<Void> returnPlayer(PlayerSnapshot role) {
+        if (role == null) return CompletableFuture.completedFuture(null);
+        UUID id = role.uuid();
         Player player = plugin.getServer().getPlayer(id);
         if (player == null) return CompletableFuture.completedFuture(null);
         BooleanSupplier connected =
@@ -141,8 +149,11 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
                 .runEntityFuture(
                         player,
                         () -> {
-                            if (active.get() == session && connected.getAsBoolean())
-                                session.clearPlayer(player, false);
+                            var current = session.participant(id);
+                            if (active.get() == session
+                                    && connected.getAsBoolean()
+                                    && (current == null || current == role))
+                                session.clearPlayer(player, role, false);
                         })
                 .handle(
                         (ignored, failure) -> {
@@ -158,6 +169,8 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
     }
 
     private CompletableFuture<Void> clearPlayer(UUID id, boolean retained, Runnable checkActive) {
+        var role = session.participant(id);
+        if (role == null) return CompletableFuture.completedFuture(null);
         Player player = plugin.getServer().getPlayer(id);
         if (player == null) return CompletableFuture.completedFuture(null);
         return scheduler
@@ -165,8 +178,10 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
                         player,
                         () -> {
                             checkActive.run();
-                            if (plugin.getServer().getPlayer(id) != player) return false;
-                            session.clearPlayer(player, retained);
+                            if (plugin.getServer().getPlayer(id) != player
+                                    || active.get() != session
+                                    || session.participant(id) != role) return false;
+                            session.clearPlayer(player, role, retained);
                             return true;
                         })
                 .thenCompose(
@@ -209,10 +224,9 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
     public CompletionStage<Void> clear(List<UUID> ids, Runnable checkActive) {
         checkActive.run();
         session.detachRoster();
-        return CompletableFuture.allOf(
-                ids.stream()
-                        .map(id -> clearPlayer(id, false, checkActive))
-                        .toArray(CompletableFuture[]::new));
+        var cleanup = new ArrayList<>(retiring);
+        for (var id : ids) cleanup.add(clearPlayer(id, false, checkActive));
+        return CompletableFuture.allOf(cleanup.toArray(CompletableFuture[]::new));
     }
 
     public CompletionStage<Void> depart(List<UUID> ids) {
@@ -224,9 +238,8 @@ final class WorkerDeparture implements WorkerTestRelease.Effects, AutoCloseable 
         return CompletableFuture.allOf(departures.toArray(CompletableFuture[]::new));
     }
 
-    public MatchEvent reserveEvent(boolean reuse) {
-        return session.events()
-                .reserve(MatchEventType.RELEASED, Map.of("worlds", reuse ? "reused" : "reset"));
+    public CompletionStage<MatchEvent> reserveEvent(boolean reuse) {
+        return session.events().reserveRelease(reuse);
     }
 
     public Map<String, UUID> worldIds() {

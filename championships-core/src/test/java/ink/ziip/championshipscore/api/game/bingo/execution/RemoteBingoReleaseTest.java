@@ -66,23 +66,30 @@ class RemoteBingoReleaseTest {
                 "gameStageEnum",
                 ink.ziip.championshipscore.api.game.model.GameStageEnum.LOADING);
         var commands = new ArrayList<MatchCommand>();
+        var scheduler = globalScheduler(Runnable::run);
         var server =
                 proxy(
                         org.bukkit.Server.class,
                         (p, m, a1) ->
-                                m.getName().equals("getPlayer") && a1[0].equals(disconnecting)
-                                        ? proxy(
-                                                org.bukkit.entity.Player.class,
-                                                (p2, m2, a2) -> null)
-                                        : null);
+                                m.getName().equals("getGlobalRegionScheduler")
+                                        ? scheduler
+                                        : m.getName().equals("getPlayer")
+                                                        && a1[0].equals(disconnecting)
+                                                ? proxy(
+                                                        org.bukkit.entity.Player.class,
+                                                        (p2, m2, a2) -> null)
+                                                : null);
         set(plugin, "server", server);
+        set(
+                match,
+                "scheduler",
+                new ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler(plugin));
         set(match, "plugin", plugin);
         set(match, "instance", arena);
         set(match, "workerServer", "worker");
-        set(match, "retainedWorkerPlayers", new HashSet<UUID>());
         set(match, "removedSpectators", new HashSet<UUID>());
         set(match, "addedSpectators", new HashSet<UUID>());
-        set(match, "arrivedPlayers", new HashSet<UUID>());
+        set(match, "seats", new RemoteBingoSeats(match.manifest()));
         set(
                 match,
                 "router",
@@ -308,11 +315,16 @@ class RemoteBingoReleaseTest {
     }
 
     private RemoteBingoMatch match(MatchRunMode mode, boolean terminal) throws Exception {
+        return match(mode, terminal, UUID.randomUUID(), 1);
+    }
+
+    private RemoteBingoMatch match(MatchRunMode mode, boolean terminal, UUID id, long epoch)
+            throws Exception {
         var manifest =
                 new MatchManifest(
                         ProtocolVersion.CURRENT,
-                        UUID.randomUUID(),
-                        1,
+                        id,
+                        epoch,
                         1,
                         "worker",
                         mode,
@@ -338,6 +350,21 @@ class RemoteBingoReleaseTest {
                         List.of());
         var match = allocate(RemoteBingoMatch.class);
         set(match, "manifest", manifest);
+        var plugin = allocate(ink.ziip.championshipscore.ChampionshipsCore.class);
+        var scheduler = globalScheduler(submit);
+        set(
+                plugin,
+                "server",
+                proxy(
+                        org.bukkit.Server.class,
+                        (p, method, args) ->
+                                method.getName().equals("getGlobalRegionScheduler")
+                                        ? scheduler
+                                        : null));
+        set(
+                match,
+                "scheduler",
+                new ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler(plugin));
         var state = new MatchStateMachine();
         if (terminal) state.transitionTo(MatchState.ABORTED);
         set(match, "lifecycle", state);
@@ -346,6 +373,281 @@ class RemoteBingoReleaseTest {
         set(match, "spectatorAddAcks", new HashMap<>());
         set(match, "spectatorRemoveAcks", new HashMap<>());
         return match;
+    }
+
+    private static void finishRound(RemoteBingoMatch match) throws Exception {
+        var lifecycle = (MatchStateMachine) field(RemoteBingoMatch.class, "lifecycle").get(match);
+        for (var next :
+                List.of(
+                        MatchState.PREPARING,
+                        MatchState.READY,
+                        MatchState.ROUTING,
+                        MatchState.COUNTDOWN,
+                        MatchState.RUNNING,
+                        MatchState.SETTLING,
+                        MatchState.FINISHED)) lifecycle.transitionTo(next);
+    }
+
+    @Test
+    void threeFormalRoundsSelectExactlyThePredecessorEvenWithEarlierHistory() throws Exception {
+        var matches = new ConcurrentHashMap<UUID, RemoteBingoMatch>();
+        var rounds = new RemoteBingoRounds(matches);
+        var schedule = UUID.randomUUID();
+        var first = match(MatchRunMode.EVENT, false, new UUID(0, 1), 101);
+        var second = match(MatchRunMode.EVENT, false, new UUID(0, 2), 102);
+        var third = match(MatchRunMode.EVENT, false, new UUID(0, 3), 103);
+        assertNull(rounds.previous(schedule, 1));
+        matches.put(first.manifest().matchId(), first);
+        assertThrows(
+                IllegalStateException.class,
+                () -> rounds.hold(schedule, 1, first.manifest().matchId(), 101));
+        finishRound(first);
+        rounds.hold(schedule, 1, first.manifest().matchId(), 101);
+        var handoff = rounds.previous(schedule, 2);
+        assertThrows(IllegalStateException.class, () -> rounds.previous(UUID.randomUUID(), 2));
+        assertThrows(IllegalStateException.class, () -> rounds.previous(schedule, 3));
+        var abandoned = match(MatchRunMode.EVENT, true, new UUID(0, 4), 104);
+        set(abandoned, "previousRound", handoff);
+        matches.put(abandoned.manifest().matchId(), abandoned);
+        rounds.ready(abandoned);
+        assertTrue(rounds.current(handoff));
+        matches.remove(abandoned.manifest().matchId());
+        set(second, "previousRound", handoff);
+        rounds.ready(second); // A failed admission was already removed before late READY.
+        assertSame(handoff, rounds.previous(schedule, 2));
+        matches.put(second.manifest().matchId(), second);
+        rounds.ready(second);
+        assertFalse(matches.containsKey(first.manifest().matchId()));
+        assertFalse(rounds.current(handoff));
+        matches.put(first.manifest().matchId(), first);
+        finishRound(second);
+        rounds.hold(schedule, 2, second.manifest().matchId(), 102);
+        rounds.ready(second);
+        var next = rounds.previous(schedule, 3);
+        assertEquals(
+                Map.of(
+                        "coreSettlement",
+                        "true",
+                        "previousMatchId",
+                        second.manifest().matchId().toString(),
+                        "previousEpoch",
+                        "102"),
+                next.attributes());
+        set(third, "previousRound", next);
+        matches.put(third.manifest().matchId(), third);
+        rounds.ready(third);
+        assertEquals(Set.of(first, third), Set.copyOf(matches.values()));
+        rounds.ready(third);
+        assertSame(first, matches.get(first.manifest().matchId()));
+        finishRound(third);
+        rounds.hold(schedule, 3, third.manifest().matchId(), 103);
+        var cancelled = rounds.previous(schedule, 4);
+        rounds.clear();
+        assertFalse(rounds.current(cancelled));
+        assertThrows(IllegalStateException.class, () -> rounds.previous(schedule, 4));
+    }
+
+    private static io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler globalScheduler(
+            java.util.function.Consumer<Runnable> submit) {
+        return proxy(
+                io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler.class,
+                (p, m, args) -> {
+                    assertEquals("execute", m.getName());
+                    submit.accept((Runnable) args[1]);
+                    return null;
+                });
+    }
+
+    private java.util.function.Consumer<Runnable> submit = Runnable::run;
+
+    private RemoteBingoMatch daily(
+            List<UUID> players,
+            List<MatchCommand> published,
+            Queue<CompletableFuture<?>> responses,
+            List<UUID> routed)
+            throws Exception {
+        var old = match(MatchRunMode.DAILY, false).manifest();
+        var manifest =
+                new MatchManifest(
+                        old.protocolVersion(),
+                        old.matchId(),
+                        old.epoch(),
+                        old.createdAtEpochMilli(),
+                        old.workerId(),
+                        old.runMode(),
+                        old.durationSeconds(),
+                        old.cardSeed(),
+                        old.configHash(),
+                        old.scoring(),
+                        old.runtimeRules(),
+                        old.deck(),
+                        List.of(new TeamSnapshot(1, "red", "red", "red", players)),
+                        players.stream()
+                                .map(
+                                        id ->
+                                                new PlayerSnapshot(
+                                                        id, "player", ParticipantRole.PLAYER, 1))
+                                .toList());
+        var plugin = allocate(ink.ziip.championshipscore.ChampionshipsCore.class);
+        var scheduler = globalScheduler(submit);
+        set(
+                plugin,
+                "server",
+                proxy(
+                        org.bukkit.Server.class,
+                        (p, m, args) ->
+                                m.getName().equals("getGlobalRegionScheduler") ? scheduler : null));
+        var arena = allocate(RemoteBingoInstance.class);
+        set(arena, "plugin", plugin);
+        set(
+                arena,
+                "gameStageEnum",
+                ink.ziip.championshipscore.api.game.model.GameStageEnum.LOADING);
+        var match =
+                new RemoteBingoMatch(
+                        plugin,
+                        manifest,
+                        arena,
+                        proxy(
+                                ink.ziip.championshipscore.protocol.transport.MatchCommandPublisher
+                                        .class,
+                                (p, method, args) -> {
+                                    published.add((MatchCommand) args[0]);
+                                    return responses.isEmpty()
+                                            ? CompletableFuture.completedFuture(null)
+                                            : responses.remove();
+                                }),
+                        route -> {
+                            routed.add(route.playerId());
+                            return CompletableFuture.completedFuture(
+                                    new ink.ziip.championshipscore.protocol.transport.RouteReceipt(
+                                            route.playerId(), route.serverName(), true, ""));
+                        },
+                        "worker",
+                        null);
+        match.markPreparing();
+        return match;
+    }
+
+    private MatchEvent dailyEvent(RemoteBingoMatch match, long seq, MatchEventType type, UUID id) {
+        return MatchMessages.event(
+                match.manifest().matchId(),
+                1,
+                seq,
+                type,
+                type == MatchEventType.READY
+                        ? Map.of("configHash", match.manifest().configHash())
+                        : Map.of("role", "PLAYER", "playerId", id.toString()),
+                Clock.systemUTC());
+    }
+
+    @Test
+    void redisReceiptsWaitForTheServerThreadBeforeTouchingTheLiveInstance() throws Exception {
+        var player = UUID.randomUUID();
+        var queue = new ArrayDeque<Runnable>();
+        submit = queue::addLast;
+        var match =
+                daily(List.of(player), new ArrayList<>(), new ArrayDeque<>(), new ArrayList<>());
+        var ready =
+                match.apply(dailyEvent(match, 1, MatchEventType.READY, player))
+                        .toCompletableFuture();
+        queue.removeFirst().run();
+        assertTrue(ready.join());
+        var admission =
+                match.apply(dailyEvent(match, 2, MatchEventType.PLAYER_ARRIVED, player))
+                        .toCompletableFuture();
+        queue.removeFirst().run();
+        assertFalse(admission.isDone());
+        assertEquals(MatchState.ROUTING, match.state());
+        assertEquals(
+                ink.ziip.championshipscore.api.game.model.GameStageEnum.PREPARATION,
+                match.instance().getGameStageEnum());
+        queue.removeFirst().run();
+        assertTrue(admission.join());
+        assertEquals(MatchState.COUNTDOWN, match.state());
+        assertTrue(queue.isEmpty());
+    }
+
+    @Test
+    void dailyPartyRemovalBlocksCommitUntilPublishedAndIgnoresLateArrivals() throws Exception {
+        var a = UUID.randomUUID();
+        var b = UUID.randomUUID();
+        var c = UUID.randomUUID();
+        var published = new ArrayList<MatchCommand>();
+        var pending = new CompletableFuture<Void>();
+        var match =
+                daily(
+                        List.of(a, b, c),
+                        published,
+                        new ArrayDeque<>(List.of(pending)),
+                        new ArrayList<>());
+        assertTrue(
+                match.apply(dailyEvent(match, 1, MatchEventType.READY, a))
+                        .toCompletableFuture()
+                        .join());
+        assertTrue(
+                match.apply(dailyEvent(match, 2, MatchEventType.PLAYER_ARRIVED, a))
+                        .toCompletableFuture()
+                        .join());
+        assertTrue(
+                match.apply(dailyEvent(match, 3, MatchEventType.PLAYER_LEFT, a))
+                        .toCompletableFuture()
+                        .join());
+        assertEquals(ParticipantRole.PLAYER, match.roleOf(a));
+        var removing = match.removeParticipants(Set.of(a, c));
+        var duplicate = match.removeParticipants(Set.of(a, c));
+        assertNull(match.roleOf(a));
+        assertEquals(List.of(b), match.pendingArrivalPlayers());
+        assertFalse(
+                match.apply(dailyEvent(match, 4, MatchEventType.PLAYER_ARRIVED, UUID.randomUUID()))
+                        .toCompletableFuture()
+                        .join());
+        assertTrue(
+                match.apply(dailyEvent(match, 4, MatchEventType.PLAYER_ARRIVED, a))
+                        .toCompletableFuture()
+                        .join());
+        var arrived = match.apply(dailyEvent(match, 5, MatchEventType.PLAYER_ARRIVED, b));
+        assertEquals(1, published.size());
+        assertEquals(
+                Set.of(a.toString(), c.toString()),
+                Set.of(published.getFirst().attributes().get("players").split(",")));
+        assertEquals(MatchState.ROUTING, match.state());
+        pending.complete(null);
+        assertTrue(removing.toCompletableFuture().join());
+        assertTrue(duplicate.toCompletableFuture().join());
+        assertTrue(arrived.toCompletableFuture().join());
+        assertEquals(
+                List.of(MatchCommandType.REMOVE_PARTICIPANTS, MatchCommandType.START_COMMIT),
+                published.stream().map(MatchCommand::type).toList());
+        assertEquals(MatchState.COUNTDOWN, match.state());
+        assertEquals(3, match.manifest().participants().size());
+    }
+
+    @Test
+    void lastWithdrawalBeforeReadyCannotOvertakePreparationOrStartAnEmptyGame() throws Exception {
+        var a = UUID.randomUUID();
+        var published = new ArrayList<MatchCommand>();
+        var routed = new ArrayList<UUID>();
+        var match =
+                daily(
+                        List.of(a),
+                        published,
+                        new ArrayDeque<>(
+                                List.of(
+                                        CompletableFuture.failedFuture(
+                                                new IllegalStateException("offline")))),
+                        routed);
+        assertTrue(match.removeParticipants(Set.of(a)).toCompletableFuture().join());
+        assertTrue(published.isEmpty());
+        var ready = dailyEvent(match, 1, MatchEventType.READY, a);
+        assertThrows(
+                CompletionException.class, () -> match.apply(ready).toCompletableFuture().join());
+        assertTrue(match.apply(ready).toCompletableFuture().join());
+        assertEquals(2, published.size());
+        assertSame(published.getFirst(), published.getLast());
+        assertEquals(MatchCommandType.REMOVE_PARTICIPANTS, published.getFirst().type());
+        assertTrue(routed.isEmpty());
+        assertEquals(MatchState.ROUTING, match.state());
     }
 
     private MatchEvent event(RemoteBingoMatch match, long seq, MatchEventType type, String worlds) {
@@ -475,29 +777,138 @@ class RemoteBingoReleaseTest {
     }
 
     @Test
-    void testReleaseCanAdvanceAfterCorePluginReferenceIsGone() throws Exception {
-        var match = match(MatchRunMode.TEST_EVENT, true);
-        var manager = allocate(RemoteBingoManager.class);
-        var event = event(match, 1, MatchEventType.RELEASED, "reset");
-
-        // The consumer may finish a Worker delivery after Core has already torn down its plugin
-        // object. RELEASED is the one event that only changes the in-memory ownership barrier.
-        assertTrue(manager.applyEvent(event, match).toCompletableFuture().join());
+    void shutdownDrainsQueuedAndSubsequentDeliveriesWithoutSchedulingBukkit() throws Exception {
+        var queue = new ArrayDeque<Runnable>();
+        submit = queue::addLast;
+        var match = match(MatchRunMode.TEST_EVENT, false);
+        var first = event(match, 1, MatchEventType.HEARTBEAT, "ignored");
+        var queued = match.apply(first).toCompletableFuture();
+        assertFalse(queued.isDone());
+        assertEquals(1, queue.size());
+        assertFalse(
+                match.apply(event(match, 1, MatchEventType.RELEASED, "reset"))
+                        .toCompletableFuture()
+                        .join());
+        match.abortLocally();
+        assertTrue(queued.isDone());
+        assertTrue(queued.join());
+        assertFalse(
+                match.apply(event(match, 3, MatchEventType.RELEASED, "reset"))
+                        .toCompletableFuture()
+                        .join());
+        assertTrue(
+                match.apply(event(match, 2, MatchEventType.ABORTED, "ignored"))
+                        .toCompletableFuture()
+                        .join());
+        assertThrows(IllegalStateException.class, match::confirmResourcesReleased);
+        assertTrue(
+                match.apply(event(match, 3, MatchEventType.RELEASED, "reset"))
+                        .toCompletableFuture()
+                        .join());
+        assertFalse(match.resourcesReleased());
         match.confirmResourcesReleased();
-        assertTrue(match.resourcesReleasedFuture().isDone());
+        assertTrue(match.resourcesReleased());
+        queue.removeFirst().run();
+        assertTrue(queue.isEmpty());
+        assertEquals(MatchState.ABORTED, match.state());
     }
 
     @Test
-    void testReleaseCanAdvanceWhenCorePluginIsDisabled() throws Exception {
-        var plugin = allocate(ink.ziip.championshipscore.ChampionshipsCore.class);
-        plugin.setEnabled(false);
-        assertFalse(plugin.isEnabled());
-        var manager = new RemoteBingoManager(plugin);
-        var match = match(MatchRunMode.TEST, true);
-        var event = event(match, 1, MatchEventType.RELEASED, "reused");
+    void shutdownAfterCommitReceiptUnblocksTheDeliveryEvenIfGlobalTaskWasCancelled()
+            throws Exception {
+        var queue = new ArrayDeque<Runnable>();
+        submit = queue::addLast;
+        var id = UUID.randomUUID();
+        var commands = new ArrayList<MatchCommand>();
+        var match = daily(List.of(id), commands, new ArrayDeque<>(), new ArrayList<>());
+        var ready =
+                match.apply(dailyEvent(match, 1, MatchEventType.READY, id)).toCompletableFuture();
+        queue.removeFirst().run();
+        assertTrue(ready.join());
+        var admission =
+                match.apply(dailyEvent(match, 2, MatchEventType.PLAYER_ARRIVED, id))
+                        .toCompletableFuture();
+        queue.removeFirst().run();
+        assertEquals(MatchCommandType.START_COMMIT, commands.getFirst().type());
+        assertFalse(admission.isDone());
+        match.abortLocally();
+        assertTrue(admission.isDone());
+        assertTrue(admission.join());
+        queue.removeFirst().run();
+        assertTrue(queue.isEmpty());
+        assertEquals(MatchState.ABORTED, match.state());
+        assertEquals(
+                ink.ziip.championshipscore.api.game.model.GameStageEnum.PREPARATION,
+                match.instance().getGameStageEnum());
+    }
 
-        assertTrue(manager.applyEvent(event, match).toCompletableFuture().join());
+    @Test
+    void shutdownKeepsRejectionEvidenceEvenIfTheDeliveryWasStillQueued() throws Exception {
+        var queue = new ArrayDeque<Runnable>();
+        submit = queue::addLast;
+        var match = match(MatchRunMode.TEST, false);
+        var failed =
+                MatchMessages.event(
+                        match.manifest().matchId(),
+                        1,
+                        1,
+                        MatchEventType.PREPARE_FAILED,
+                        Map.of("reason", "test-disabled"),
+                        Clock.systemUTC());
+        var result = match.apply(failed).toCompletableFuture();
+        match.abortLocally();
+        assertTrue(result.isDone());
+        assertTrue(result.join());
+        assertTrue(
+                match.apply(event(match, 2, MatchEventType.RELEASED, "unclaimed"))
+                        .toCompletableFuture()
+                        .join());
         match.confirmResourcesReleased();
         assertTrue(match.resourcesReleased());
+        assertEquals(1, queue.size());
+    }
+
+    @Test
+    void finalSettlementAndScheduleCloseShareOneAbortUntilPublicationFails() throws Exception {
+        var plugin = allocate(ink.ziip.championshipscore.ChampionshipsCore.class);
+        set(plugin, "logger", java.util.logging.Logger.getAnonymousLogger());
+        var manager = new RemoteBingoManager(plugin);
+        var match = match(MatchRunMode.EVENT, false);
+        finishRound(match);
+        var instance = allocate(RemoteBingoInstance.class);
+        set(instance, "matchId", match.manifest().matchId());
+        set(match, "instance", instance);
+        var sent = new ArrayList<MatchCommand>();
+        var receipts = new ArrayList<CompletableFuture<Void>>();
+        set(
+                match,
+                "commands",
+                proxy(
+                        ink.ziip.championshipscore.protocol.transport.MatchCommandPublisher.class,
+                        (p, method, args) -> {
+                            sent.add((MatchCommand) args[0]);
+                            var result = new CompletableFuture<Void>();
+                            receipts.add(result);
+                            return result;
+                        }));
+        @SuppressWarnings("unchecked")
+        var matches =
+                (Map<UUID, RemoteBingoMatch>)
+                        field(RemoteBingoManager.class, "matches").get(manager);
+        matches.put(instance.matchId(), match);
+        var wrong = allocate(RemoteBingoInstance.class);
+        set(wrong, "matchId", instance.matchId());
+        manager.releaseEventMatch(wrong);
+        assertTrue(sent.isEmpty());
+        manager.releaseEventMatch(instance);
+        manager.releaseFinishedEventMatches();
+        assertEquals(1, sent.size());
+        assertEquals(MatchCommandType.ABORT, sent.getFirst().type());
+        receipts.getFirst().completeExceptionally(new IllegalStateException("offline"));
+        assertSame(match, matches.get(instance.matchId()));
+        manager.releaseFinishedEventMatches();
+        assertEquals(2, sent.size());
+        receipts.getLast().complete(null);
+        assertTrue(matches.isEmpty());
     }
 }

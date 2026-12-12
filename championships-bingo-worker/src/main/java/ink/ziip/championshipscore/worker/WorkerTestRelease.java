@@ -22,7 +22,7 @@ final class WorkerTestRelease implements AutoCloseable {
 
         CompletionStage<Void> depart(List<UUID> ids);
 
-        MatchEvent reserveEvent(boolean reuse);
+        CompletionStage<MatchEvent> reserveEvent(boolean reuse);
 
         Map<String, UUID> worldIds();
 
@@ -39,7 +39,7 @@ final class WorkerTestRelease implements AutoCloseable {
     private final boolean reuseWorlds;
     private CompletableFuture<Void> attempt;
     private boolean closed;
-    private MatchEvent releaseEvent;
+    private CompletionStage<MatchEvent> releaseEvent;
     private WorkerTestReleaseJournal.Pending pendingReset;
 
     WorkerTestRelease(Effects effects, boolean reuseWorlds) {
@@ -59,25 +59,9 @@ final class WorkerTestRelease implements AutoCloseable {
         }
         // Start through a completed stage so synchronous failures also complete the shared attempt.
         CompletableFuture.completedFuture(null)
-                .thenCompose(
-                        ignored ->
-                                global(
-                                        result,
-                                        () -> {
-                                            if (!effects.terminal())
-                                                throw new IllegalStateException(
-                                                        "test match is not terminal");
-                                            List<UUID> ids = List.copyOf(effects.participants());
-                                            return effects.clear(ids, () -> checkActive(result))
-                                                    .thenCompose(
-                                                            cleared ->
-                                                                    global(
-                                                                            result,
-                                                                            () ->
-                                                                                    effects.depart(
-                                                                                            ids)));
-                                        }))
-                .thenCompose(ignored -> global(result, () -> acknowledge(result)))
+                .thenCompose(ignored -> global(result, () -> clearAndDepart(result)))
+                .thenCompose(ignored -> reserveRelease(result))
+                .thenCompose(event -> global(result, () -> acknowledge(result, event)))
                 .whenComplete(
                         (ignored, failure) -> {
                             if (failure != null) {
@@ -93,6 +77,20 @@ final class WorkerTestRelease implements AutoCloseable {
         return result;
     }
 
+    private CompletionStage<Void> clearAndDepart(CompletableFuture<Void> result) {
+        if (!effects.terminal()) throw new IllegalStateException("test match is not terminal");
+        List<UUID> ids = List.copyOf(effects.participants());
+        return effects.clear(ids, () -> checkActive(result))
+                .thenCompose(ignored -> global(result, () -> effects.depart(ids)));
+    }
+
+    private synchronized CompletionStage<MatchEvent> reserveRelease(
+            CompletableFuture<Void> result) {
+        checkActive(result);
+        if (releaseEvent == null) releaseEvent = effects.reserveEvent(reuseWorlds);
+        return releaseEvent;
+    }
+
     private CompletionStage<Void> global(
             CompletableFuture<Void> result, Supplier<CompletionStage<Void>> action) {
         checkActive(result);
@@ -103,16 +101,10 @@ final class WorkerTestRelease implements AutoCloseable {
                 });
     }
 
-    private CompletionStage<Void> acknowledge(CompletableFuture<Void> result) {
-        if (reuseWorlds) {
-            if (releaseEvent == null) releaseEvent = effects.reserveEvent(true);
-            return effects.publish(releaseEvent);
-        }
-        if (pendingReset == null) {
-            Map<String, UUID> worlds = effects.worldIds();
-            if (releaseEvent == null) releaseEvent = effects.reserveEvent(false);
-            pendingReset = new WorkerTestReleaseJournal.Pending(releaseEvent, worlds);
-        }
+    private CompletionStage<Void> acknowledge(CompletableFuture<Void> result, MatchEvent event) {
+        if (reuseWorlds) return effects.publish(event);
+        if (pendingReset == null)
+            pendingReset = new WorkerTestReleaseJournal.Pending(event, effects.worldIds());
         effects.stage(pendingReset);
         checkActive(result);
         effects.resetWorlds();

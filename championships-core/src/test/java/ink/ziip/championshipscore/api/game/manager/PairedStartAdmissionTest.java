@@ -8,6 +8,7 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.model.*;
 import ink.ziip.championshipscore.api.game.parkourtag.ParkourTagManager;
@@ -144,6 +145,37 @@ class PairedStartAdmissionTest {
                                     ArenaSelection.all()));
                     assertTrue(f.slots.stream().allMatch(s -> s.attempts == 0));
                     assertReleased(f);
+                });
+    }
+
+    @Test
+    void editingAnotherMapBlocksTheWholeBatchBeforeMutation() throws Exception {
+        withFixture(
+                f -> {
+                    var editor = f.manager.core().getPrepareSessionManager();
+                    UUID player = f.pairs.getLast().getTeamOne().getMembers().iterator().next();
+                    set(editor, "sessions", Map.of(player, allocate(PrepareSession.class)));
+                    assertNull(start(f, f.pairs, ArenaSelection.all()));
+                    assertTrue(f.slots.stream().noneMatch(slot -> slot.attempts > 0));
+                    assertReleased(f);
+                });
+    }
+
+    @Test
+    void editingBetweenPreflightAndClaimRollsBackOnlyTheCurrentBatch() throws Exception {
+        withFixture(
+                f -> {
+                    var editor = f.manager.core().getPrepareSessionManager();
+                    UUID player = f.pairs.get(1).getTeamOne().getMembers().iterator().next();
+                    var sessions = new HashMap<UUID, PrepareSession>();
+                    set(editor, "sessions", sessions);
+                    var session = allocate(PrepareSession.class);
+                    f.slots.get(1).duringStart = () -> sessions.put(player, session);
+                    assertThrows(
+                            IllegalStateException.class,
+                            () -> start(f, f.pairs, ArenaSelection.all()));
+                    assertReleased(f);
+                    assertTrue(editor.isEditing(player));
                 });
     }
 

@@ -16,6 +16,7 @@ import ink.ziip.championshipscore.protocol.DeterministicIds;
 import ink.ziip.championshipscore.protocol.MatchCommand;
 import ink.ziip.championshipscore.protocol.MatchCommandType;
 import ink.ziip.championshipscore.protocol.MatchEvent;
+import ink.ziip.championshipscore.protocol.MatchEventType;
 import ink.ziip.championshipscore.protocol.MatchManifest;
 import ink.ziip.championshipscore.protocol.MatchMessages;
 import ink.ziip.championshipscore.protocol.MatchState;
@@ -48,13 +49,15 @@ final class RemoteBingoMatch {
     private final ChampionshipsCore plugin;
     private final MatchManifest manifest;
     private final RemoteBingoInstance instance;
+    private final RemoteBingoRounds.Handoff previousRound;
     private final MatchCommandPublisher commands;
     private final PlayerRoutingGateway router;
     private final String workerServer;
     private final BingoScoringEngine scoring;
     private final PlatformScheduler scheduler;
     private final MatchStateMachine lifecycle = new MatchStateMachine();
-    private final Set<UUID> arrivedPlayers = new HashSet<>();
+    private final RemoteBingoSeats seats;
+    private CompletableFuture<Boolean> publishing;
     private final Set<UUID> addedSpectators = new HashSet<>();
     private final Set<UUID> removedSpectators = new HashSet<>();
     private final List<PendingAward> pendingAwards = new ArrayList<>();
@@ -63,19 +66,20 @@ final class RemoteBingoMatch {
 
     private final CompletableFuture<Void> terminal = new CompletableFuture<>();
     private final CompletableFuture<Void> resourcesReleased = new CompletableFuture<>();
-    private boolean testAbortRequested;
+    private boolean abortRequested;
     private boolean releaseAcknowledged;
     private boolean workerReadyObserved;
     private boolean testAdmissionRejected;
     private boolean normalStopRequested;
     private long lastEventSeq;
-    private CompletableFuture<Boolean> applyingEvent;
+
+    private record Delivery(MatchEvent event, CompletableFuture<Boolean> result) {}
+
+    private Delivery applyingEvent;
     private long lastActivityMillis = System.currentTimeMillis();
 
     /** Latest worker heartbeat online count; -1 means no valid heartbeat has arrived yet. */
     private int remoteOnlineParticipantCount = -1;
-
-    private final Set<UUID> retainedWorkerPlayers = new java.util.HashSet<>();
 
     RemoteBingoMatch(
             ChampionshipsCore plugin,
@@ -83,15 +87,22 @@ final class RemoteBingoMatch {
             RemoteBingoInstance instance,
             MatchCommandPublisher commands,
             PlayerRoutingGateway router,
-            String workerServer) {
+            String workerServer,
+            RemoteBingoRounds.Handoff previousRound) {
+        this.previousRound = previousRound;
         this.plugin = plugin;
         this.manifest = manifest;
+        seats = new RemoteBingoSeats(manifest);
         this.instance = instance;
         this.commands = commands;
         this.router = router;
         this.workerServer = workerServer;
         this.scoring = new BingoScoringEngine(manifest);
         this.scheduler = new PlatformScheduler(plugin);
+    }
+
+    RemoteBingoRounds.Handoff previousRound() {
+        return previousRound;
     }
 
     MatchManifest manifest() {
@@ -107,15 +118,11 @@ final class RemoteBingoMatch {
     }
 
     synchronized List<UUID> pendingArrivalPlayers() {
-        return manifest.participants().stream()
-                .filter(this::requiresArrival)
-                .map(ink.ziip.championshipscore.protocol.PlayerSnapshot::uuid)
-                .filter(playerId -> !arrivedPlayers.contains(playerId))
-                .toList();
+        return seats.pending();
     }
 
     CompletableFuture<Void> terminalFuture() {
-        return terminal;
+        return terminal.copy();
     }
 
     CompletableFuture<Void> resourcesReleasedFuture() {
@@ -126,14 +133,27 @@ final class RemoteBingoMatch {
         return resourcesReleased.isDone() && !resourcesReleased.isCompletedExceptionally();
     }
 
-    synchronized boolean markTestAbortRequested() {
-        if (testAbortRequested) return false;
-        testAbortRequested = true;
+    synchronized boolean markAbortRequested() {
+        if (abortRequested) return false;
+        abortRequested = true;
         return true;
     }
 
-    synchronized void resetTestAbortRequest() {
-        testAbortRequested = false;
+    CompletionStage<Void> publishAbort(String reason) {
+        CompletionStage<Void> sent;
+        try {
+            sent = commands.publishCommand(abortCommand(reason)).thenApply(receipt -> null);
+        } catch (RuntimeException failure) {
+            sent = CompletableFuture.failedFuture(failure);
+        }
+        return sent.whenComplete(
+                (ignored, failure) -> {
+                    if (failure != null) {
+                        synchronized (this) {
+                            abortRequested = false;
+                        }
+                    }
+                });
     }
 
     void confirmResourcesReleased() {
@@ -154,62 +174,88 @@ final class RemoteBingoMatch {
         if (lifecycle.state() == MatchState.CREATED) lifecycle.transitionTo(MatchState.PREPARING);
     }
 
+    /**
+     * Claim the next delivery before dispatch. A local stop can then drain that exact delivery even
+     * if Bukkit cancels the queued task or its asynchronous continuation during shutdown.
+     */
     CompletionStage<Boolean> apply(MatchEvent event) {
-        CompletableFuture<Boolean> completion;
+        Delivery delivery;
+        boolean terminal;
         synchronized (this) {
             if (event.seq() <= lastEventSeq) return CompletableFuture.completedFuture(true);
             if (event.seq() != lastEventSeq + 1) return CompletableFuture.completedFuture(false);
-            if (applyingEvent != null) return applyingEvent.minimalCompletionStage();
-            if (event.type() == ink.ziip.championshipscore.protocol.MatchEventType.READY)
-                workerReadyObserved = true;
-            applyingEvent = completion = new CompletableFuture<>();
+            if (applyingEvent != null)
+                return applyingEvent.event().messageId().equals(event.messageId())
+                        ? applyingEvent.result().minimalCompletionStage()
+                        : CompletableFuture.completedFuture(false);
+            if (event.type() == MatchEventType.READY) workerReadyObserved = true;
+            if (event.type() == MatchEventType.PREPARE_FAILED)
+                testAdmissionRejected =
+                        manifest.runMode().test()
+                                && !workerReadyObserved
+                                && "test-disabled".equals(event.attributes().get("reason"));
+            terminal = lifecycle.state().terminal();
+            applyingEvent = delivery = new Delivery(event, new CompletableFuture<>());
         }
-
-        CompletionStage<Boolean> applied;
         try {
-            applied = applyNext(event);
+            // Once terminal, only RELEASED has a remaining effect. Neither sequencing nor the
+            // release barrier needs the Bukkit scheduler, which may already be disabled.
+            if (terminal) drain(delivery);
+            else
+                scheduler
+                        .supplyGlobal(() -> applyNext(delivery))
+                        .thenCompose(stage -> stage)
+                        .whenComplete((success, failure) -> complete(delivery, success, failure));
         } catch (RuntimeException failure) {
-            applied = CompletableFuture.failedFuture(failure);
+            complete(delivery, false, failure);
         }
-        applied.whenComplete(
-                (success, failure) -> {
-                    synchronized (this) {
-                        if (failure == null && Boolean.TRUE.equals(success)) {
-                            lastEventSeq = event.seq();
-                            lastActivityMillis = System.currentTimeMillis();
-                        }
-                        applyingEvent = null;
-                    }
-                    if (failure != null) completion.completeExceptionally(failure);
-                    else completion.complete(success);
-                });
-        return completion.minimalCompletionStage();
+        return delivery.result().minimalCompletionStage();
     }
 
-    private CompletionStage<Boolean> applyNext(MatchEvent event) {
-        return manifest.runMode().test()
-                        && state().terminal()
-                        && event.type()
-                                != ink.ziip.championshipscore.protocol.MatchEventType.RELEASED
-                        && event.type()
-                                != ink.ziip.championshipscore.protocol.MatchEventType.PREPARE_FAILED
-                ? CompletableFuture.completedFuture(true)
-                : switch (event.type()) {
-                    case READY -> onReady(event);
-                    case PLAYER_ARRIVED -> onPlayerArrived(event);
-                    case SPECTATOR_ADDED ->
-                            completed(() -> acknowledgeSpectator(event, spectatorAddAcks));
-                    case SPECTATOR_REMOVED ->
-                            completed(() -> acknowledgeSpectator(event, spectatorRemoveAcks));
-                    case STARTED -> completed(this::markStarted);
-                    case TASK_COMPLETED -> completed(() -> applyCompletion(event));
-                    case FINISHED -> finish(event);
-                    case PREPARE_FAILED -> completed(() -> rejectPreparation(event));
-                    case FAILED, ABORTED -> completed(this::abort);
-                    case PLAYER_LEFT -> onPlayerLeft(event);
-                    case HEARTBEAT -> completed(() -> applyHeartbeat(event));
-                    case RELEASED -> completed(() -> acknowledgeRelease(event));
-                };
+    private void drain(Delivery delivery) {
+        boolean accepted;
+        synchronized (this) {
+            if (applyingEvent != delivery) return;
+            accepted =
+                    delivery.event().type() != MatchEventType.RELEASED
+                            || acknowledgeRelease(delivery.event());
+        }
+        complete(delivery, accepted, null);
+    }
+
+    private void complete(Delivery delivery, Boolean success, Throwable failure) {
+        synchronized (this) {
+            if (applyingEvent != delivery) return;
+            if (failure == null && Boolean.TRUE.equals(success)) {
+                lastEventSeq = delivery.event().seq();
+                lastActivityMillis = System.currentTimeMillis();
+            }
+            applyingEvent = null;
+        }
+        if (failure != null) delivery.result().completeExceptionally(failure);
+        else delivery.result().complete(success);
+    }
+
+    private CompletionStage<Boolean> applyNext(Delivery delivery) {
+        MatchEvent event = delivery.event();
+        synchronized (this) {
+            if (applyingEvent != delivery || lifecycle.state().terminal())
+                return delivery.result().minimalCompletionStage();
+        }
+        return switch (event.type()) {
+            case READY -> onReady(event);
+            case PLAYER_ARRIVED -> onPlayerArrived(event);
+            case SPECTATOR_ADDED -> completed(() -> acknowledgeSpectator(event, spectatorAddAcks));
+            case SPECTATOR_REMOVED ->
+                    completed(() -> acknowledgeSpectator(event, spectatorRemoveAcks));
+            case STARTED -> completed(this::markStarted);
+            case TASK_COMPLETED -> completed(() -> applyCompletion(event));
+            case FINISHED -> finish(event);
+            case PREPARE_FAILED, FAILED, ABORTED -> completed(this::abort);
+            case PLAYER_LEFT -> onPlayerLeft(event);
+            case HEARTBEAT -> completed(() -> applyHeartbeat(event));
+            case RELEASED -> completed(() -> acknowledgeRelease(event));
+        };
     }
 
     private synchronized boolean acknowledgeRelease(MatchEvent event) {
@@ -223,17 +269,10 @@ final class RemoteBingoMatch {
         return true;
     }
 
-    private synchronized boolean rejectPreparation(MatchEvent event) {
-        testAdmissionRejected =
-                manifest.runMode().test()
-                        && !workerReadyObserved
-                        && "test-disabled".equals(event.attributes().get("reason"));
-        return abort();
-    }
-
     private CompletionStage<Boolean> onReady(MatchEvent event) {
         synchronized (this) {
-            if (lifecycle.state() != MatchState.PREPARING
+            if (lifecycle.state() != MatchState.ROUTING
+                    && lifecycle.state() != MatchState.PREPARING
                     && lifecycle.state() != MatchState.READY) {
                 return CompletableFuture.completedFuture(false);
             }
@@ -241,18 +280,16 @@ final class RemoteBingoMatch {
             if (!manifest.configHash().equals(hash)) {
                 throw new IllegalStateException("Worker prepared a different Bingo config hash");
             }
+            if (lifecycle.state() == MatchState.ROUTING) return flushRemovalsAndCommit();
             if (lifecycle.state() == MatchState.PREPARING) {
                 lifecycle.transitionTo(MatchState.READY);
                 instance.markReady();
             }
-        }
-
-        synchronized (this) {
             String retained = event.attributes().getOrDefault("retainedPlayers", "");
             if (!retained.isBlank())
                 for (String id : retained.split(",")) {
                     UUID uuid = UUID.fromString(id);
-                    if (roleOf(uuid) == ParticipantRole.PLAYER) retainedWorkerPlayers.add(uuid);
+                    seats.retain(uuid);
                 }
         }
         long expires = System.currentTimeMillis() + 120_000L;
@@ -260,7 +297,8 @@ final class RemoteBingoMatch {
                 manifest.participants().stream()
                         .filter(
                                 player ->
-                                        !retainedWorkerPlayers.contains(player.uuid())
+                                        seats.route(player)
+                                                && roleOf(player.uuid()) == player.role()
                                                 && (player.requiredAtStart()
                                                         || plugin.getServer()
                                                                         .getPlayer(player.uuid())
@@ -286,14 +324,14 @@ final class RemoteBingoMatch {
                 receipts -> {
                     for (int index = 0; index < receipts.size(); index++) {
                         RouteReceipt receipt = receipts.get(index);
-                        if (!receipt.accepted() && requiresArrival(routedParticipants.get(index)))
+                        if (!receipt.accepted() && seats.required(routedParticipants.get(index)))
                             return CompletableFuture.completedFuture(false);
                     }
                     synchronized (this) {
                         if (lifecycle.state() == MatchState.READY)
                             lifecycle.transitionTo(MatchState.ROUTING);
                     }
-                    return commitIfReady();
+                    return flushRemovalsAndCommit();
                 });
     }
 
@@ -304,21 +342,26 @@ final class RemoteBingoMatch {
         return result;
     }
 
+    private CompletionStage<RouteReceipt> routeIfCurrent(PlayerRoute route) {
+        return router.route(
+                route, () -> !state().terminal() && roleOf(route.playerId()) == route.role());
+    }
+
     private CompletionStage<List<RouteReceipt>> routeParticipantsAtOnce(
             List<PlayerRoute> routes,
             List<ink.ziip.championshipscore.protocol.PlayerSnapshot> routedParticipants) {
         List<CompletionStage<RouteReceipt>> pending = new ArrayList<>(routes.size());
         for (int index = 0; index < routes.size(); index++) {
             PlayerRoute route = routes.get(index);
-            if (requiresArrival(routedParticipants.get(index))) {
-                pending.add(router.route(route));
+            if (seats.required(routedParticipants.get(index))) {
+                pending.add(routeIfCurrent(route));
             } else {
                 // A player leaving while the worker is prepared does not stop a roster-based
                 // round. The registered participant may still join later using normal routing.
                 RouteReceipt skipped =
                         new RouteReceipt(route.playerId(), route.serverName(), false, "optional");
                 try {
-                    pending.add(router.route(route).exceptionally(failure -> skipped));
+                    pending.add(routeIfCurrent(route).exceptionally(failure -> skipped));
                 } catch (RuntimeException failure) {
                     pending.add(CompletableFuture.completedFuture(skipped));
                 }
@@ -353,7 +396,8 @@ final class RemoteBingoMatch {
             int sequence = index + 1;
             logTestRoute("dispatch", route, sequence, routes.size(), "");
             try {
-                CompletableFuture<RouteReceipt> routed = router.route(route).toCompletableFuture();
+                CompletableFuture<RouteReceipt> routed =
+                        routeIfCurrent(route).toCompletableFuture();
                 routed.whenComplete(
                         (receipt, failure) -> {
                             if (failure != null) {
@@ -439,58 +483,73 @@ final class RemoteBingoMatch {
                                     + System.currentTimeMillis());
         }
         synchronized (this) {
-            if (lifecycle.state() != MatchState.ROUTING) {
-                ParticipantRole role = roleOf(playerId);
-                boolean liveLateArrival =
-                        role != null
-                                && role.name().equals(event.attributes().get("role"))
-                                && (lifecycle.state() == MatchState.COUNTDOWN
-                                        || lifecycle.state() == MatchState.RUNNING);
-                return CompletableFuture.completedFuture(liveLateArrival);
-            }
-            boolean isPlayer =
-                    manifest.participants().stream()
-                            .anyMatch(
-                                    player ->
-                                            player.uuid().equals(playerId)
-                                                    && player.role() == ParticipantRole.PLAYER);
-            if (isPlayer) arrivedPlayers.add(playerId);
+            var role = roleOf(playerId);
+            // Delayed arrivals for retired seats are consumed without reviving the admission.
+            String reported = event.attributes().get("role");
+            if (role == null || !role.name().equals(reported))
+                return CompletableFuture.completedFuture(
+                        ParticipantRole.PLAYER.name().equals(reported) && seats.withdrawn(playerId)
+                                || ParticipantRole.SPECTATOR.name().equals(reported)
+                                        && removedSpectators.contains(playerId));
+            if (lifecycle.state() != MatchState.ROUTING)
+                return CompletableFuture.completedFuture(
+                        lifecycle.state() == MatchState.COUNTDOWN
+                                || lifecycle.state() == MatchState.RUNNING);
+            if (role == ParticipantRole.PLAYER) seats.arrive(playerId);
         }
-        return commitIfReady();
+        return flushRemovalsAndCommit();
     }
 
-    private boolean requiresArrival(ink.ziip.championshipscore.protocol.PlayerSnapshot player) {
-        return player.role() == ParticipantRole.PLAYER
-                && (player.requiredAtStart()
-                        || ((manifest.runMode().test()
-                                        || manifest.runMode()
-                                                == ink.ziip.championshipscore.protocol.MatchRunMode
-                                                        .DAILY)
-                                && retainedWorkerPlayers.contains(player.uuid())));
-    }
-
-    private CompletionStage<Boolean> commitIfReady() {
-        synchronized (this) {
-            if (lifecycle.state() != MatchState.ROUTING
-                    || manifest.participants().stream()
-                            .filter(this::requiresArrival)
-                            .anyMatch(player -> !arrivedPlayers.contains(player.uuid())))
-                return CompletableFuture.completedFuture(true);
-        }
-        MatchCommand start =
-                MatchMessages.command(
-                        manifest.matchId(), manifest.epoch(), MatchCommandType.START_COMMIT);
-        return commands.publishCommand(start)
-                .thenApply(
-                        ignored -> {
-                            synchronized (this) {
-                                if (lifecycle.state() == MatchState.ROUTING) {
-                                    lifecycle.transitionTo(MatchState.COUNTDOWN);
-                                    instance.markCountdown();
+    // Core and Worker share a serial command stream. XADD of every removal must complete
+    // before START_COMMIT, and the Worker independently checks its live roster on receipt.
+    private synchronized CompletionStage<Boolean> flushRemovalsAndCommit() {
+        var state = lifecycle.state();
+        if (state == MatchState.CREATED
+                || state == MatchState.PREPARING
+                || state == MatchState.READY
+                || state.terminal()) return CompletableFuture.completedFuture(true);
+        if (publishing != null) return publishing.minimalCompletionStage();
+        var removal = seats.nextRemoval();
+        if (removal == null && (state != MatchState.ROUTING || !seats.ready()))
+            return CompletableFuture.completedFuture(true);
+        var command =
+                removal != null
+                        ? removal
+                        : MatchMessages.command(
+                                manifest.matchId(),
+                                manifest.epoch(),
+                                MatchCommandType.START_COMMIT);
+        var result = new CompletableFuture<Boolean>();
+        publishing = result;
+        try {
+            commands.publishCommand(command)
+                    .thenCompose(ignored -> scheduler.supplyGlobal(() -> commandPublished(removal)))
+                    .thenCompose(stage -> stage)
+                    .whenComplete(
+                            (success, failure) -> {
+                                synchronized (this) {
+                                    if (publishing == result) publishing = null;
                                 }
-                            }
-                            return true;
-                        });
+                                if (failure == null) result.complete(success);
+                                else result.completeExceptionally(failure);
+                            });
+        } catch (RuntimeException failure) {
+            publishing = null;
+            result.completeExceptionally(failure);
+        }
+        return result.minimalCompletionStage();
+    }
+
+    /** Stage transitions refresh live scoreboards and must never run on the Redis I/O thread. */
+    private synchronized CompletionStage<Boolean> commandPublished(MatchCommand removal) {
+        if (lifecycle.state().terminal()) return CompletableFuture.completedFuture(true);
+        if (removal != null) seats.published();
+        else if (lifecycle.state() == MatchState.ROUTING) {
+            lifecycle.transitionTo(MatchState.COUNTDOWN);
+            instance.markCountdown();
+        }
+        publishing = null;
+        return flushRemovalsAndCommit();
     }
 
     private void logTestRoute(
@@ -547,9 +606,9 @@ final class RemoteBingoMatch {
         if (!"voluntary".equals(event.attributes().get("intent")))
             return CompletableFuture.completedFuture(true);
         UUID playerId = UUID.fromString(required(event, "playerId"));
-        Set<UUID> leaving = plugin.getDailyManager().leaveActiveFromRemote(instance, playerId);
-        if (leaving.isEmpty()) return CompletableFuture.completedFuture(true);
-        return removeParticipants(leaving);
+        // On redelivery the party may already be detached. Drain the saved command again.
+        return removeParticipants(
+                plugin.getDailyManager().leaveActiveFromRemote(instance, playerId));
     }
 
     private boolean markStarted() {
@@ -668,10 +727,17 @@ final class RemoteBingoMatch {
     }
 
     private boolean abort() {
+        Delivery delivery;
+        CompletableFuture<Boolean> publication;
         synchronized (this) {
             if (!lifecycle.state().terminal()) lifecycle.transitionTo(MatchState.ABORTED);
+            delivery = applyingEvent;
+            publication = publishing;
+            publishing = null;
             completeSpectatorAcks(false);
         }
+        if (delivery != null) drain(delivery);
+        if (publication != null) publication.complete(true);
         terminal.complete(null);
         return true;
     }
@@ -723,21 +789,9 @@ final class RemoteBingoMatch {
                 Clock.systemUTC());
     }
 
-    CompletionStage<Boolean> removeParticipants(Set<UUID> players) {
-        if (players.isEmpty()) return CompletableFuture.completedFuture(true);
-        String joined =
-                players.stream()
-                        .map(UUID::toString)
-                        .sorted()
-                        .collect(java.util.stream.Collectors.joining(","));
-        MatchCommand command =
-                MatchMessages.command(
-                        manifest.matchId(),
-                        manifest.epoch(),
-                        MatchCommandType.REMOVE_PARTICIPANTS,
-                        Map.of("players", joined),
-                        Clock.systemUTC());
-        return commands.publishCommand(command).thenApply(ignored -> true);
+    synchronized CompletionStage<Boolean> removeParticipants(Set<UUID> players) {
+        seats.withdraw(players);
+        return flushRemovalsAndCommit();
     }
 
     CompletionStage<Boolean> addSpectator(
@@ -850,20 +904,17 @@ final class RemoteBingoMatch {
         return addedSpectators.contains(id);
     }
 
-    ParticipantRole roleOf(UUID playerId) {
-        synchronized (this) {
-            if (removedSpectators.contains(playerId)) return null;
-        }
+    synchronized ParticipantRole roleOf(UUID playerId) {
+        if (addedSpectators.contains(playerId)) return ParticipantRole.SPECTATOR;
+        if (removedSpectators.contains(playerId)) return null;
         ParticipantRole frozen =
                 manifest.participants().stream()
                         .filter(player -> player.uuid().equals(playerId))
                         .map(player -> player.role())
                         .findFirst()
                         .orElse(null);
-        if (frozen != null) return frozen;
-        synchronized (this) {
-            return addedSpectators.contains(playerId) ? ParticipantRole.SPECTATOR : null;
-        }
+        if (frozen == ParticipantRole.PLAYER && !seats.active(playerId)) return null;
+        return frozen;
     }
 
     synchronized boolean heartbeatExpired(long nowMillis, long timeoutMillis) {

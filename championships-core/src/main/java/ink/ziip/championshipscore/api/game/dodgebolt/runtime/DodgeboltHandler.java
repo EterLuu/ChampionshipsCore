@@ -105,17 +105,15 @@ public final class DodgeboltHandler extends BaseListener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPickup(EntityPickupItemEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        if (area.isEliminatedPlayer(player)) {
+        var side = area.droppedTokenSide(event.getItem());
+        if (side == null) return;
+        if (!(event.getEntity() instanceof Player player) || !area.canPickUpToken(player, side))
             event.setCancelled(true);
-            return;
-        }
-        if (!area.isTokenArrow(event.getItem().getItemStack())) return;
-        if (!area.canPickUpToken(player, event.getItem())) {
-            event.setCancelled(true);
-            return;
-        }
-        area.tokenPickedUp(event.getItem());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPickupComplete(EntityPickupItemEvent event) {
+        if (!event.isCancelled() && event.getRemaining() == 0) area.tokenPickedUp(event.getItem());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)

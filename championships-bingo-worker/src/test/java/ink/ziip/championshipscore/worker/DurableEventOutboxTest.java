@@ -1,6 +1,8 @@
 package ink.ziip.championshipscore.worker;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ink.ziip.championshipscore.protocol.BinaryProtocolCodec;
@@ -192,6 +194,122 @@ class DurableEventOutboxTest {
             assertEquals(2, replay.toCompletableFuture().get(3, TimeUnit.SECONDS));
             assertEquals(receipt(live), latest.toCompletableFuture().get(3, TimeUnit.SECONDS));
             assertEquals(List.of(1L, 2L, 3L), sent);
+        }
+    }
+
+    @Test
+    void secondWriteRetriesTheOriginalEventBeforeStagingTheThirdAndReplaysInOrder(
+            @TempDir Path directory) throws Exception {
+        var first = MatchMessages.event(MATCH_ID, 1, 1, MatchEventType.READY, Map.of(), CLOCK);
+        var second = MatchMessages.event(MATCH_ID, 1, 2, MatchEventType.STARTED, Map.of(), CLOCK);
+        var third = MatchMessages.event(MATCH_ID, 1, 3, MatchEventType.HEARTBEAT, Map.of(), CLOCK);
+        var sent = new CopyOnWriteArrayList<MatchEvent>();
+        var gate = new CompletableFuture<DeliveryReceipt>();
+        var failed = new CompletableFuture<Void>();
+        var logger = java.util.logging.Logger.getLogger(DurableEventOutbox.class.getName());
+        var handler =
+                new java.util.logging.Handler() {
+                    @Override
+                    public void publish(java.util.logging.LogRecord record) {
+                        if (record.getMessage()
+                                .equals("Retrying Worker event staging " + second.messageId()))
+                            failed.complete(null);
+                    }
+
+                    @Override
+                    public void flush() {}
+
+                    @Override
+                    public void close() {}
+                };
+        logger.addHandler(handler);
+        try (var outbox =
+                new DurableEventOutbox(
+                        event -> {
+                            sent.add(event);
+                            return event.equals(first)
+                                    ? CompletableFuture.completedFuture(receipt(event))
+                                    : gate;
+                        },
+                        directory)) {
+            outbox.initialize();
+            outbox.publishEvent(first).toCompletableFuture().get(2, TimeUnit.SECONDS);
+            var blockedPath = Files.createDirectory(directory.resolve(second.messageId() + ".tmp"));
+            var blocked = outbox.publishEvent(second).toCompletableFuture();
+            var following = outbox.publishEvent(third).toCompletableFuture();
+            failed.get(2, TimeUnit.SECONDS);
+            assertEquals(List.of(first), sent);
+            assertEquals(0, eventFileCount(directory));
+            assertFalse(outbox.staged(MATCH_ID, 1).toCompletableFuture().isDone());
+            Files.delete(blockedPath);
+            outbox.staged(MATCH_ID, 1).toCompletableFuture().get(3, TimeUnit.SECONDS);
+            await(() -> sent.size() == 2);
+            assertEquals(List.of(first, second), sent);
+            assertEquals(2, eventFileCount(directory));
+            outbox.closeGracefully(Duration.ofMillis(10));
+            assertTrue(blocked.isCompletedExceptionally());
+            assertTrue(following.isCompletedExceptionally());
+            gate.complete(receipt(second));
+        } finally {
+            logger.removeHandler(handler);
+        }
+        sent.clear();
+        try (var outbox =
+                new DurableEventOutbox(
+                        event -> {
+                            sent.add(event);
+                            return CompletableFuture.completedFuture(receipt(event));
+                        },
+                        directory)) {
+            outbox.initialize();
+            assertEquals(2, outbox.replay().toCompletableFuture().get(2, TimeUnit.SECONDS));
+            assertEquals(List.of(second, third), sent);
+            assertEquals(0, eventFileCount(directory));
+        }
+    }
+
+    @Test
+    void unrecoverableWriteStopsOnlyThatEpochAndReportsTheFirstMissingEvent(@TempDir Path directory)
+            throws Exception {
+        var first = MatchMessages.event(MATCH_ID, 1, 1, MatchEventType.READY, Map.of(), CLOCK);
+        var second = MatchMessages.event(MATCH_ID, 1, 2, MatchEventType.STARTED, Map.of(), CLOCK);
+        var third = MatchMessages.event(MATCH_ID, 1, 3, MatchEventType.HEARTBEAT, Map.of(), CLOCK);
+        var other =
+                MatchMessages.event(UUID.randomUUID(), 1, 1, MatchEventType.READY, Map.of(), CLOCK);
+        var newer = MatchMessages.event(MATCH_ID, 2, 1, MatchEventType.READY, Map.of(), CLOCK);
+        var stopped = new CopyOnWriteArrayList<MatchEvent>();
+        var sent = new CopyOnWriteArrayList<MatchEvent>();
+        try (var outbox =
+                new DurableEventOutbox(
+                        event -> {
+                            sent.add(event);
+                            return CompletableFuture.completedFuture(receipt(event));
+                        },
+                        directory,
+                        stopped::add)) {
+            outbox.initialize();
+            outbox.publishEvent(first).toCompletableFuture().get(2, TimeUnit.SECONDS);
+            var block = Files.createDirectory(directory.resolve(second.messageId() + ".tmp"));
+            var blocked = outbox.publishEvent(second).toCompletableFuture();
+            var following = outbox.publishEvent(third).toCompletableFuture();
+            assertEquals(
+                    receipt(other),
+                    outbox.publishEvent(other).toCompletableFuture().get(2, TimeUnit.SECONDS));
+            assertEquals(
+                    receipt(newer),
+                    outbox.publishEvent(newer).toCompletableFuture().get(2, TimeUnit.SECONDS));
+            assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> blocked.get(5, TimeUnit.SECONDS));
+            assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> following.get(2, TimeUnit.SECONDS));
+            Files.delete(block);
+            assertTrue(outbox.publishEvent(third).toCompletableFuture().isCompletedExceptionally());
+            assertTrue(outbox.staged(MATCH_ID, 1).toCompletableFuture().isCompletedExceptionally());
+            assertEquals(List.of(second), stopped);
+            assertEquals(List.of(first, other, newer), sent);
+            assertEquals(0, eventFileCount(directory));
         }
     }
 

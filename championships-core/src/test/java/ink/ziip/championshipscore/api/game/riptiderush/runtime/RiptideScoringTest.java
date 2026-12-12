@@ -67,7 +67,7 @@ class RiptideScoringTest {
 
     @Test
     void neverStartedPlayersDoNotAwardSurvivalOrPlacementPoints() {
-        ledger.start(List.of(a, b));
+        ledger.start(List.of(a, b, c), id -> !id.equals(c));
         ledger.eliminate(List.of(c));
         assertTrue(ledger.flush().isEmpty());
         assertEquals(Map.of(a, 100, b, 100), ledger.placementBonuses());
@@ -76,7 +76,7 @@ class RiptideScoringTest {
 
     @Test
     void allAbsentCannotProduceAWinner() {
-        ledger.start(List.of());
+        ledger.start(List.of(a, b, c), id -> false);
         ledger.eliminate(List.of(a, b, c));
         assertTrue(ledger.flush().isEmpty());
         assertTrue(ledger.placementBonuses().isEmpty());
@@ -85,7 +85,7 @@ class RiptideScoringTest {
 
     @Test
     void separateFailureSourcesInOneTickStillFormOneBatch() {
-        ledger.start(List.of(a, b, c));
+        ledger.start(List.of(a, b, c), id -> true);
         ledger.eliminate(List.of(a)); // accepted movement: fell off
         ledger.eliminate(List.of(b)); // tick fallback: disconnected or failed a gate
         assertEquals(Map.of(c, 8), ledger.flush());
@@ -95,7 +95,7 @@ class RiptideScoringTest {
 
     @Test
     void lastTwoFallingTogetherAreBothEliminatedBeforePickingWinners() {
-        ledger.start(List.of(a, b));
+        ledger.start(List.of(a, b), id -> true);
         ledger.eliminate(List.of(a));
         assertThrows(IllegalStateException.class, ledger::winners);
         ledger.eliminate(List.of(b));
@@ -106,7 +106,7 @@ class RiptideScoringTest {
 
     @Test
     void repeatedDisconnectDeathAndFallDoNotDuplicateAwards() {
-        ledger.start(List.of(a, b));
+        ledger.start(List.of(a, b), id -> true);
         ledger.eliminate(List.of(a, a));
         ledger.eliminate(List.of(a));
         assertEquals(Map.of(b, 4), ledger.flush());
@@ -119,7 +119,7 @@ class RiptideScoringTest {
     void threeRoundsHaveIndependentScoresAndRestorePreviousLosers() {
         Map<UUID, Integer> total = new HashMap<>();
         for (int round = 1; round <= 3; round++) {
-            ledger.start(List.of(a, b, c));
+            ledger.start(List.of(a, b, c), id -> true);
             ledger.eliminate(List.of(a));
             ledger.flush().forEach((id, points) -> total.merge(id, points, Integer::sum));
             ledger.eliminate(List.of(b));
@@ -136,10 +136,10 @@ class RiptideScoringTest {
 
     @Test
     void absentPlayerMayStartNextRoundWithoutPastRewards() {
-        ledger.start(List.of(a, b));
+        ledger.start(List.of(a, b), id -> true);
         ledger.eliminate(List.of(b));
         ledger.flush();
-        ledger.start(List.of(a, b, c));
+        ledger.start(List.of(a, b, c), id -> true);
         assertTrue(ledger.flush().isEmpty());
         assertEquals(Map.of(a, 100, b, 100, c, 100), ledger.placementBonuses());
     }

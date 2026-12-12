@@ -162,6 +162,10 @@ final class PairedSchedule extends RoundSchedule {
 
     @Override
     public void endSchedule() {
+        if (gameTypeEnum == GameTypeEnum.LaserBox)
+            plugin.getGameManager()
+                    .manager(GameModule.LASER_BOX)
+                    .releaseChoices(scheduleManager.sessionId(gameTypeEnum));
         super.endSchedule();
         rounds.clear();
         standings.clear();

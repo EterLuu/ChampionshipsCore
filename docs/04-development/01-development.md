@@ -24,13 +24,19 @@ Laser 类游戏统一使用中立的 `api/game/laser/` 枪械包：`model/LaserG
 
 本地游戏进入准备阶段后，`prepareArena()` 负责可选的场地布置。只有仍处于本次准备的实例才进入规则介绍，介绍完成或跳过后由 `startFormalPreparation()` 处理出生点、装备和倒计时。准备失败走无成绩中止。结束时先完成玩法自己的分数计算，调用 `beginPostGameSettlement()` 保留名册与赛程登记，清理场地展示后调用 `finishGameSettlement(publishResult)`。将本局完赛标题和最终榜单放入 `publishResult`。需要持久化的本地成绩先冻结名册、等待预写日志确认，再公布结果、发布结束事件和推进赛程。数据库提交与重试由 `ScoreJournal` 管理，不阻塞场地释放。决赛以决赛注册表为准。远程 Bingo 在 Core 校验并提交 Worker 的结果后直接通知结束。
 
-一次准入对应一个 `GameRun`。场地通过 `transitionTo` 执行阶段转换，正常完成、开赛前撤回、中止或失败各自只交付一次终态。正式赛程通过 `RoundSchedule` 直接登记该次运行，整批登记完毕才接续。公共结束事件只用于通知订阅者。双队玩法使用 `PairedSchedule`，决赛通过 `FinaleStart` 选择队伍。详见[深度重构计划与验收记录](07-deep-refactoring.md)。
+一次准入对应一个 `GameRun`。场地通过 `transitionTo` 切换阶段。首次进入 `PROGRESS` 后，本局再次倒计时仍按已开赛处理。`result()` 只交付一次终态，`restoration()` 在释放名册并恢复场地后完成。两者都允许迟到的订阅者读取结果。正式赛和测试赛按本次运行登记和清理，不能拿可复用的场地引用停止后来的比赛。正式赛在开赛前撤回某个副本时跳过其计分，等它恢复后再推进。测试赛任一副本失败、中止或撤回时终止整轮。
+
+正式赛每次启动都分配新的 `ownerSessionId`。轮间交接、激流赛道预建和激光方盒装备选择按这次赛程持有，预建和交接还须核对轮号。`scoringRunId` 指向排名系统登记的比赛，同一计分项目重开时可以复用。双队玩法使用 `PairedSchedule`，决赛通过 `FinaleStart` 选择队伍。详见[深度重构计划与验收记录](07-deep-refactoring.md)。
 
 常规比赛计时由每次准入的 `GameRun.clock` 负责。玩法通过 `roundClock().start` 提供时长、每秒展示和结束动作。初值立即生效，之后每 20 tick 扣 1 秒。需要在计时开始后再挂接其他任务时，先检查返回值。初始展示中结束、零秒到期或计时已被替换时不得继续启动旧任务。通过 `getTimer()` 读取剩余时间。取消保留结算需要的读数，新局重新计时。玩法自有的多阶段计分规则及最终开赛倒计时继续独立管理。详见[比赛计时、Bingo 进度与卡片交互](10-round-clock-and-progress.md)。
 
 `GameRun.tasks` 按阶段持有本局的延迟和周期任务。进行阶段用 `eachGameTick` 或 `laterInGame`。指定间隔或其他阶段用 `roundTasks().repeat` 和 `roundTasks().later`，传入允许执行的阶段。阶段变化会撤销全部旧任务，返回的 `Handle` 用于提前结束单项工作。跨阶段的复活和重连仍走玩家恢复入口。玩法负责实体和临时地形的回收。详见[按阶段调度与跨局清理](12-phase-tasks-and-worker-results.md)。
 
-`GamePreload` 按预热请求持有区块票据，批量准入再等待共享开赛条件。`RunScores` 保存开局名单和积分，提交前封存。`GameSettlement` 在当前局收到预写日志确认后发布结果，并管理结果展示、测试回调与释放。玩法只通过 `resetArea` 恢复自己的资源。同步恢复失败必须上报，异步恢复交给 `GameMapLifecycle`。清理名单、计时条和回到等待阶段由公共流程负责。正式赛的对阵与下一轮倒计时由 `RoundPresentation` 展示。
+`GamePreload` 按预热请求持有区块票据，批量准入再等待共享开赛条件。`RunScores` 保存开局名单和积分，提交前封存。`GameSettlement` 在当前局收到预写日志确认后发布结果，并管理结果展示和释放。玩法只通过 `resetArea` 恢复自己的资源。同步恢复失败必须上报，异步恢复交给 `GameMapLifecycle`。清理名单、计时条和回到等待阶段由公共流程负责。正式赛的对阵与下一轮倒计时由 `RoundPresentation` 展示。
+
+远程 Bingo 的计分名册在开局时冻结。日常局移除席位时，Core 先把移除指令写入有序命令流，再按当前席位确认到场条件。两端共用 `MatchManifest.requiresArrival`。正式赛接续时按赛程、轮号、上一轮的比赛 ID 和代次核对，下一轮确认就绪后才移除对应前任。
+
+Worker 为同一场次和代次的事件按序写盘。临时写入失败时，保留原事件 ID 与序号，最多重试四次。持续失败时停止该场并记录失败序号，其他场次可继续。测试赛在预留最后一条释放事件时停止接收新事件，等待此前的事件全部落盘后才能交接世界或确认释放。
 
 Worker 的 `WorkerArrivals` 核对会话、角色和连接，在本次放置成功后登记到场。`WorkerPlayerRecovery` 管理离线位置、复活与重连，角色释放时一并清理。`WorkerMatchClock` 持有比赛计时、PVP 保护期、换题任务和倒计时条。已排队的回调也要复查当前局和阶段。结果展示期间保持旁观身份和保护，禁止继续计分。普通场次在展示结束后释放名单，正式赛等 Core 发出接续或退场指令。详见[场地和远端会话的资源管理](08-runtime-ownership.md)。
 

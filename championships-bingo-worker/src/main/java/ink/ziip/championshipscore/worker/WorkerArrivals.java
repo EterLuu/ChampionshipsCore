@@ -12,7 +12,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -30,6 +29,7 @@ final class WorkerArrivals {
     private final Plugin plugin;
     private final WorkerTeamProjection teams;
     private final Set<UUID> arrived = new HashSet<>();
+    private Set<UUID> retained = Set.of();
 
     WorkerArrivals(
             WorkerMatchSession session,
@@ -61,14 +61,31 @@ final class WorkerArrivals {
         }
     }
 
-    boolean ready(List<PlayerSnapshot> roster) {
+    String retainOnlinePlayers() {
+        Set<UUID> online = new HashSet<>();
+        for (var snapshot : session.roster()) {
+            if (snapshot.role() == ParticipantRole.PLAYER
+                    && session.onlinePlayer(snapshot.uuid()) != null) online.add(snapshot.uuid());
+        }
         synchronized (session) {
-            return roster.stream()
-                    .filter(
-                            player ->
-                                    player.role() == ParticipantRole.PLAYER
-                                            && player.requiredAtStart())
-                    .allMatch(player -> arrived.contains(player.uuid()));
+            retained = Set.copyOf(online);
+        }
+        return online.stream()
+                .map(UUID::toString)
+                .sorted()
+                .collect(java.util.stream.Collectors.joining(","));
+    }
+
+    boolean ready() {
+        synchronized (session) {
+            boolean hasPlayers = false;
+            for (var player : session.roster()) {
+                if (player.role() != ParticipantRole.PLAYER) continue;
+                hasPlayers = true;
+                if (session.manifest().requiresArrival(player, retained.contains(player.uuid()))
+                        && !arrived.contains(player.uuid())) return false;
+            }
+            return hasPlayers;
         }
     }
 
@@ -110,12 +127,14 @@ final class WorkerArrivals {
         if (returning || (session.roundPrepared() && !spectator))
             return afterPlacement(player, snapshot, session.recovery().restore(player, snapshot));
 
-        PlayerStateService.resetVitals(player);
-        if (!spectator) session.showSidebar(player, snapshot);
         boolean introducing = session.state() == MatchState.COUNTDOWN && session.introducing();
-        player.getInventory().clear();
         if (spectator) session.spectators().applySpectatorState(player);
-        else session.recovery().waitingMode(player, introducing);
+        else {
+            PlayerStateService.resetVitals(player);
+            session.showSidebar(player, snapshot);
+            player.getInventory().clear();
+            session.recovery().waitingMode(player, introducing);
+        }
         var destination =
                 introducing ? session.introductionLocation() : session.spectatorLocation();
         if (destination == null) return CompletableFuture.completedFuture(false);

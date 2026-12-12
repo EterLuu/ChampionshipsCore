@@ -53,18 +53,10 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
     }
 
     @Override
-    public boolean addArea(String name) {
-        return false;
-    }
-
-    @Override
-    public boolean addArea(String name, String worldName) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         ParkourTagConfig parkourTagConfig = new ParkourTagConfig(plugin, name);
-        parkourTagConfig.initializeConfiguration(plugin.getFolder());
-        parkourTagConfig.setAreaName(name);
-        parkourTagConfig.setWorldName("");
-        parkourTagConfig.saveOptions();
+        if (!parkourTagConfig.createDraft(plugin.getFolder(), "")) return false;
 
         createInstances(name, parkourTagConfig);
         return true;
@@ -83,8 +75,7 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
     }
 
     @Override
-    public synchronized boolean loadAreaAfterRename(
-            @NotNull String name, @NotNull String worldName) {
+    protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         ParkourTagConfig config = new ParkourTagConfig(plugin, name);
         config.initializeConfiguration(plugin.getFolder());

@@ -45,26 +45,17 @@ public final class DodgeboltManager extends BaseGameInstanceManager<DodgeboltAre
     }
 
     @Override
-    public boolean addArea(String name) {
-        return false;
-    }
-
-    @Override
-    public boolean addArea(String name, String worldName) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         DodgeboltConfig config = new DodgeboltConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
-        config.setAreaName(name);
-        config.bindConfiguredWorld("");
-        config.saveOptions();
+        if (!config.createDraft(plugin.getFolder(), "")) return false;
         DodgeboltArea area = new DodgeboltArea(plugin, config, true, name);
         areas.put(name, area);
         return true;
     }
 
     @Override
-    public synchronized boolean loadAreaAfterRename(
-            @NotNull String name, @NotNull String worldName) {
+    protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         DodgeboltConfig config = new DodgeboltConfig(plugin, name);
         config.initializeConfiguration(plugin.getFolder());

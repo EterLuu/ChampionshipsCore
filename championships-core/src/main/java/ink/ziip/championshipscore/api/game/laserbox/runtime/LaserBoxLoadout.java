@@ -31,7 +31,7 @@ final class LaserBoxLoadout {
     private static final int GUN_SELECTOR_SLOT = 8;
     private static final int AMMO_SLOT = 4;
     private static final String GUN_SELECTOR_TYPE = "gun-selector";
-    private final Map<UUID, LaserGun> selectedGuns = new HashMap<>();
+    private LaserBoxChoices choices;
 
     /** Players currently receiving LaserBox's movement speed effect. */
     private final Set<UUID> movementSpeed = new HashSet<>();
@@ -47,19 +47,16 @@ final class LaserBoxLoadout {
         this.itemKey = itemKey;
     }
 
-    boolean firstRound() {
-        return selectedGuns.isEmpty();
+    void beginRound(LaserBoxChoices selections) {
+        choices = selections;
     }
 
-    void clearChoices() {
-        selectedGuns.clear();
+    void endRound() {
+        choices = null;
     }
 
     void spawn(Player player, boolean teaching) {
-        equipGun(
-                player,
-                selectedGuns.getOrDefault(player.getUniqueId(), LaserGun.RIFLE),
-                area.round());
+        equipGun(player, choices.selected(player.getUniqueId()), area.round());
         player.getInventory()
                 .setItem(
                         GUN_SELECTOR_SLOT,
@@ -103,7 +100,7 @@ final class LaserBoxLoadout {
                 itemKey,
                 area,
                 player,
-                selectedGuns.get(player.getUniqueId()),
+                choices.selected(player.getUniqueId()),
                 () -> canSelectGun(player, generation, selectionRound, life),
                 gun -> equipGun(player, gun, null),
                 () -> closeGunMenu(player, generation, selectionRound, life));
@@ -196,7 +193,7 @@ final class LaserBoxLoadout {
         if (gun == null) gun = LaserGun.RIFLE;
         player.clearActiveItem();
         endAiming(player);
-        selectedGuns.put(player.getUniqueId(), gun);
+        choices.select(player.getUniqueId(), gun);
         player.getInventory().setItem(0, LaserGunItems.gunItem(plugin, itemKey, gun, null));
         player.getInventory().setItemInOffHand(null);
         if (state != null) {

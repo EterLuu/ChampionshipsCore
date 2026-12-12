@@ -44,9 +44,15 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
         gamePlayers.clear();
     }
 
+    private boolean canAdmit(List<ChampionshipTeam> teams) {
+        return getGameStageEnum() == GameStageEnum.WAITING
+                && !isDisposed()
+                && mayStart(getExecutionContext())
+                && validTeams(teams);
+    }
+
     public boolean tryStartGame(List<ChampionshipTeam> championshipTeams) {
-        if (getGameStageEnum() != GameStageEnum.WAITING || !validTeams(championshipTeams))
-            return false;
+        if (!canAdmit(championshipTeams)) return false;
         transitionTo(GameStageEnum.LOADING);
 
         gameTeams.addAll(championshipTeams);
@@ -60,8 +66,7 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
     }
 
     public boolean tryStartGame(List<ChampionshipTeam> championshipTeams, List<UUID> players) {
-        if (getGameStageEnum() != GameStageEnum.WAITING
-                || !validTeams(championshipTeams)
+        if (!canAdmit(championshipTeams)
                 || players == null
                 || players.isEmpty()
                 || players.stream().anyMatch(Objects::isNull)

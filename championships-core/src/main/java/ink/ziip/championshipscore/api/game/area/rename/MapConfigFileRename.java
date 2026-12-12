@@ -6,10 +6,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -44,12 +42,13 @@ final class MapConfigFileRename {
                 oldPath.resolveSibling(
                         "." + oldPath.getFileName() + ".rename-" + UUID.randomUUID());
         try {
-            YamlConfiguration yaml = YamlConfiguration.loadConfiguration(oldPath.toFile());
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.load(oldPath.toFile());
             yaml.set("name", newName);
             if (oldWorldName != null && newWorldName != null)
                 rewriteWorldReferences(yaml, oldWorldName, newWorldName);
             yaml.save(temporary.toFile());
-            move(temporary, newPath, false);
+            Files.move(temporary, newPath);
             try {
                 Files.delete(oldPath);
             } catch (Exception exception) {
@@ -72,25 +71,10 @@ final class MapConfigFileRename {
                                         + UUID.randomUUID());
         try {
             Files.write(temporary, state.originalBytes());
-            move(temporary, state.oldPath(), true);
+            Files.move(temporary, state.oldPath());
             Files.deleteIfExists(state.newPath());
         } finally {
             Files.deleteIfExists(temporary);
-        }
-    }
-
-    private static void move(Path from, Path to, boolean replace) throws Exception {
-        try {
-            if (replace)
-                Files.move(
-                        from,
-                        to,
-                        StandardCopyOption.ATOMIC_MOVE,
-                        StandardCopyOption.REPLACE_EXISTING);
-            else Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException exception) {
-            if (replace) Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
-            else Files.move(from, to);
         }
     }
 

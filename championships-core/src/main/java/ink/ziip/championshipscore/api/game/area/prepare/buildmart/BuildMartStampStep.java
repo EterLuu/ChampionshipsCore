@@ -86,7 +86,8 @@ final class BuildMartStampStep extends PrepareStep {
                             "%error%", e.getMessage()));
         }
         config.setBaseCount(count);
-        session.getTarget().config().markPrepareWorldBuilt();
+        if (!config.markPrepareWorldBuilt())
+            return CoreMessages.formatAdminError(MapEditorMessages.MAP_EDITOR_SESSION_SAVE_FAILED);
         session.setWorldConfirmed(true);
         session.setStamped(true);
         player.teleport(config.getBaseGrid().origin(0).toLocation(world));

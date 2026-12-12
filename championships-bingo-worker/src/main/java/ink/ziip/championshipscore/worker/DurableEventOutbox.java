@@ -29,6 +29,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -41,14 +42,32 @@ final class DurableEventOutbox implements MatchEventPublisher {
     private final MatchEventPublisher delegate;
     private final Path directory;
     private final BinaryProtocolCodec codec = new BinaryProtocolCodec();
-    private CompletionStage<Void> stagingTail = CompletableFuture.completedFuture(null);
+    private static final int MAX_STAGE_RETRIES = 4;
+
+    private record Stream(UUID matchId, long epoch) {}
+
+    private final class Queue {
+        CompletableFuture<Void> staged = snapshot;
+        CompletableFuture<Void> published = replayed;
+    }
+
+    private final Map<Stream, Queue> queues = new HashMap<>();
+    private final Set<CompletableFuture<?>> pending = new HashSet<>();
+    private final Consumer<MatchEvent> stagingFailed;
     private boolean accepting = true;
-    private CompletionStage<Void> publicationTail = CompletableFuture.completedFuture(null);
+    private CompletableFuture<Void> snapshot = CompletableFuture.completedFuture(null);
+    private CompletableFuture<Void> replayed = CompletableFuture.completedFuture(null);
     private final AtomicBoolean closed = new AtomicBoolean();
 
     DurableEventOutbox(MatchEventPublisher delegate, Path directory) {
+        this(delegate, directory, event -> {});
+    }
+
+    DurableEventOutbox(
+            MatchEventPublisher delegate, Path directory, Consumer<MatchEvent> stagingFailed) {
         this.delegate = Objects.requireNonNull(delegate, "delegate");
         this.directory = Objects.requireNonNull(directory, "directory");
+        this.stagingFailed = Objects.requireNonNull(stagingFailed, "stagingFailed");
     }
 
     void initialize() throws IOException {
@@ -57,11 +76,14 @@ final class DurableEventOutbox implements MatchEventPublisher {
     }
 
     synchronized CompletionStage<Integer> replay() {
-        var snapshot = publicationTail.thenApplyAsync(ignored -> readPending());
-        // Live writes can resume once the snapshot is captured, even if Redis is unavailable.
-        stagingTail = snapshot.handle((ignored, failure) -> null);
-        var replayed =
-                snapshot.thenCompose(
+        if (!accepting || !queues.isEmpty())
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("Replay requires an idle outbox"));
+        var captured = replayed.thenApplyAsync(ignored -> readPending());
+        // Live writes may resume as soon as the snapshot is captured. Publication waits for replay.
+        snapshot = captured.thenApply(ignored -> null);
+        var result =
+                captured.thenCompose(
                         events -> {
                             CompletionStage<Integer> chain = CompletableFuture.completedFuture(0);
                             for (MatchEvent event : events) {
@@ -73,8 +95,8 @@ final class DurableEventOutbox implements MatchEventPublisher {
                             }
                             return chain;
                         });
-        publicationTail = replayed.handle((ignored, failure) -> null);
-        return replayed.toCompletableFuture().minimalCompletionStage();
+        replayed = result.thenApply(ignored -> null);
+        return track(result);
     }
 
     private List<MatchEvent> readPending() {
@@ -107,16 +129,84 @@ final class DurableEventOutbox implements MatchEventPublisher {
         if (!accepting || closed.get())
             return CompletableFuture.failedFuture(
                     new IllegalStateException("Event outbox is closed"));
-        // A blocked XADD must not prevent later events from reaching disk. Serialize file writes
-        // independently so two submissions for the same message cannot truncate the same .tmp.
-        CompletionStage<Void> staged = stagingTail.thenRunAsync(() -> stage(event));
-        stagingTail = staged.handle((ignored, failure) -> null);
-        CompletionStage<DeliveryReceipt> publication =
-                publicationTail
-                        .thenCompose(ignored -> staged)
+        // A blocked XADD must not prevent later writes. A failed write *must* stop both
+        // chains for this match and epoch, including any events submitted after the failure.
+        var key = new Stream(event.matchId(), event.epoch());
+        var queue = queues.computeIfAbsent(key, ignored -> new Queue());
+        var previous = queue.published;
+        queue.staged = queue.staged.thenComposeAsync(ignored -> stageWithRetry(event, 0));
+        var publication =
+                queue.staged
+                        .thenCompose(ignored -> previous)
                         .thenCompose(ignored -> publishWithRetry(event));
-        publicationTail = publication.handle((ignored, failure) -> null);
-        return publication.toCompletableFuture().minimalCompletionStage();
+        var tail = publication.thenAccept(ignored -> {});
+        queue.published = tail;
+        tail.thenRun(
+                () -> {
+                    synchronized (this) {
+                        if (queue.published == tail) queues.remove(key, queue);
+                    }
+                });
+        return track(publication);
+    }
+
+    // TEST releases have their own restart journal. Never let that journal jump a missing event.
+    synchronized CompletionStage<Void> staged(UUID matchId, long epoch) {
+        if (!accepting)
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("Event outbox is closed"));
+        var queue = queues.get(new Stream(matchId, epoch));
+        return queue == null
+                ? CompletableFuture.completedFuture(null)
+                : queue.staged.minimalCompletionStage();
+    }
+
+    private <T> CompletionStage<T> track(CompletableFuture<T> result) {
+        pending.add(result);
+        result.whenComplete(
+                (ignored, error) -> {
+                    synchronized (this) {
+                        pending.remove(result);
+                    }
+                });
+        return result.minimalCompletionStage();
+    }
+
+    private CompletionStage<Void> stageWithRetry(MatchEvent event, int retries) {
+        if (closed.get())
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("Event outbox is closed"));
+        try {
+            stage(event);
+            return CompletableFuture.completedFuture(null);
+        } catch (RuntimeException failure) {
+            if (closed.get()) return CompletableFuture.failedFuture(failure);
+            if (failure instanceof UncheckedIOException && retries < MAX_STAGE_RETRIES) {
+                if (retries == 0)
+                    LOG.log(
+                            Level.WARNING,
+                            "Retrying Worker event staging " + event.messageId(),
+                            failure);
+                return CompletableFuture.completedFuture(null)
+                        .thenComposeAsync(
+                                ignored -> stageWithRetry(event, retries + 1),
+                                CompletableFuture.delayedExecutor(
+                                        100L << retries, TimeUnit.MILLISECONDS));
+            }
+            LOG.log(
+                    Level.SEVERE,
+                    "Stopping Bingo match "
+                            + event.matchId()
+                            + " epoch="
+                            + event.epoch()
+                            + " after staging failure at seq="
+                            + event.seq()
+                            + " message="
+                            + event.messageId(),
+                    failure);
+            stagingFailed.accept(event);
+            return CompletableFuture.failedFuture(failure);
+        }
     }
 
     private CompletionStage<DeliveryReceipt> publishWithRetry(MatchEvent event) {
@@ -207,8 +297,9 @@ final class DurableEventOutbox implements MatchEventPublisher {
 
     private void stage(MatchEvent event) {
         try {
+            Files.createDirectories(directory);
             Path target = path(event);
-            if (Files.exists(target)) return;
+            if (Files.isRegularFile(target)) return;
             Path temporary = temporaryPath(event);
             Files.write(
                     temporary,
@@ -275,7 +366,7 @@ final class DurableEventOutbox implements MatchEventPublisher {
         CompletionStage<Void> tail;
         synchronized (this) {
             accepting = false;
-            tail = publicationTail;
+            tail = CompletableFuture.allOf(pending.toArray(CompletableFuture[]::new));
         }
         try {
             tail.toCompletableFuture().get(Math.max(1L, timeout.toMillis()), TimeUnit.MILLISECONDS);
@@ -292,10 +383,16 @@ final class DurableEventOutbox implements MatchEventPublisher {
 
     @Override
     public void close() {
+        List<CompletableFuture<?>> unfinished;
         synchronized (this) {
             if (!closed.compareAndSet(false, true)) return;
+            accepting = false;
             acknowledgedFiles.clear();
+            queues.clear();
+            unfinished = List.copyOf(pending);
         }
+        for (var result : unfinished)
+            result.completeExceptionally(new IllegalStateException("Event outbox is closed"));
         delegate.close();
     }
 }

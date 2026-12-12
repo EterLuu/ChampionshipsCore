@@ -50,12 +50,98 @@ class BaseGameInstanceManagerTest {
         var unrelated = area(config);
         manager.register("first", List.of(first, second));
         manager.register("other", List.of(unrelated));
-        assertTrue(manager.detachAreaForRename("first"));
+        assertNotNull(manager.beginRename("first", "next"));
         assertEquals(1, first.disposals);
         assertEquals(1, second.disposals);
         assertEquals(0, unrelated.disposals);
         assertEquals(List.of(), manager.getMapInstances("first"));
         assertEquals(List.of(unrelated), List.copyOf(manager.getRuntimeInstances()));
+    }
+
+    @Test
+    void renameReservesBothNamesUntilCommitAndKeepsUnrelatedMapsAvailable() throws Exception {
+        var plugin = plugin();
+        var manager = new Manager(plugin);
+        assertTrue(manager.addArea("old", "world"));
+        assertTrue(manager.addArea("other", "world"));
+        assertNull(manager.beginRename("old", "OTHER"));
+        try (var rename = manager.beginRename("old", "new")) {
+            assertNotNull(rename);
+            assertFalse(manager.addArea("OLD", "world"));
+            assertFalse(manager.addArea("New", "world"));
+            assertTrue(manager.addArea("another", "world"));
+            assertTrue(manager.canEditMap("other"));
+            assertTrue(rename.loadTarget("world"));
+            assertNull(manager.getArea("new"));
+            assertNull(manager.getMapConfig("new"));
+            assertFalse(manager.getAreaNameList().contains("new"));
+            assertFalse(manager.canEditMap("new"));
+            assertFalse(manager.deleteArea("new"));
+            assertTrue(manager.getMapInstances("new").isEmpty());
+            assertEquals(2, manager.getRuntimeInstances().size());
+            assertFalse(rename.loadTarget("world"));
+        }
+        assertNotNull(manager.getArea("new"));
+        assertTrue(manager.canEditMap("new"));
+        assertTrue(manager.addArea("old", "world"));
+        assertEquals(4, manager.getRuntimeInstances().size());
+    }
+
+    @Test
+    void rollbackAfterPartialLoadDisposesItsReplacementAndRestoresTheSource() throws Exception {
+        var manager = new Manager(plugin());
+        assertTrue(manager.addArea("old", "world"));
+        try (var rename = manager.beginRename("old", "new")) {
+            manager.failPreload = true;
+            assertThrows(IllegalStateException.class, () -> rename.loadTarget("world"));
+            Area failed = manager.areas.get("new");
+            rename.discardTarget();
+            assertEquals(1, failed.disposals);
+            manager.failPreload = false;
+            assertTrue(rename.restoreSource("world"));
+            assertFalse(manager.canEditMap("old"));
+        }
+        assertTrue(manager.canEditMap("old"));
+        assertTrue(manager.addArea("new", "world"));
+    }
+
+    @Test
+    void aStaleRollbackCannotDetachAnotherRegistrationOrCloseANewerRename() throws Exception {
+        var plugin = plugin();
+        var manager = new Manager(plugin);
+        assertTrue(manager.addArea("old", "world"));
+        var first = manager.beginRename("old", "new");
+        assertTrue(first.loadTarget("world"));
+        var other = area(new ParkourTagConfig(plugin, "new"));
+        manager.register("new", List.of(other));
+        first.discardTarget();
+        first.close();
+        assertSame(other, manager.getArea("new"));
+        assertEquals(0, other.disposals);
+        var second = manager.beginRename("new", "old");
+        assertNotNull(second);
+        first.close();
+        assertFalse(first.restoreSource("world"));
+        assertFalse(first.loadTarget("world"));
+        assertFalse(manager.addArea("old", "world"));
+        assertTrue(second.loadTarget("world"));
+        second.close();
+        assertNotNull(manager.getArea("old"));
+    }
+
+    @Test
+    void clearInvalidatesInFlightRenameAndDisposesItsUnpublishedTarget() throws Exception {
+        var manager = new Manager(plugin());
+        assertTrue(manager.addArea("old", "world"));
+        var rename = manager.beginRename("old", "new");
+        assertTrue(rename.loadTarget("world"));
+        var target = manager.areas.get("new");
+        manager.clearAreas();
+        assertEquals(1, target.disposals);
+        assertTrue(manager.addArea("new", "world"));
+        rename.discardTarget();
+        assertFalse(rename.restoreSource("world"));
+        assertNotNull(manager.getArea("new"));
     }
 
     @Test
@@ -67,7 +153,7 @@ class BaseGameInstanceManagerTest {
         var active = area(config);
         active.stage = GameStageEnum.PROGRESS;
         manager.register("map", List.of(first, active));
-        assertFalse(manager.detachAreaForRename("map"));
+        assertNull(manager.beginRename("map", "next"));
         assertFalse(manager.deleteArea("map"));
         assertEquals(0, first.disposals);
         assertEquals(0, active.disposals);
@@ -200,9 +286,23 @@ class BaseGameInstanceManagerTest {
         @Override
         public void load() {}
 
+        private boolean failPreload;
+
         @Override
-        public boolean addArea(String name) {
-            return false;
+        protected boolean loadAreaAfterRename(String name, String worldName) {
+            createAreaDraft(name, worldName);
+            if (failPreload) throw new IllegalStateException("preload failed");
+            return true;
+        }
+
+        @Override
+        protected boolean createAreaDraft(String name, String worldName) {
+            try {
+                register(name, List.of(area(new ParkourTagConfig(plugin, name))));
+                return true;
+            } catch (Exception failure) {
+                throw new AssertionError(failure);
+            }
         }
     }
 

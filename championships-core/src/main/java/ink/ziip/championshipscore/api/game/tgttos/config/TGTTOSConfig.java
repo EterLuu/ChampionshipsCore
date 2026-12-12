@@ -28,9 +28,6 @@ public class TGTTOSConfig extends BaseGameConfig {
         return 4;
     }
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     @ConfigOption(path = "timer")
     private int timer;
 

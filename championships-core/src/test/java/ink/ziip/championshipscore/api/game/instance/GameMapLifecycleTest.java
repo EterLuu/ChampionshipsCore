@@ -491,8 +491,9 @@ class GameMapLifecycleTest {
         }
 
         @Override
-        public void beginPrepareDraft() {
+        public boolean markPrepareDirty() {
             ready = false;
+            return true;
         }
 
         @Override

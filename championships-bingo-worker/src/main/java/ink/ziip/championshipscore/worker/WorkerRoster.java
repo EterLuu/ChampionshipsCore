@@ -63,17 +63,19 @@ final class WorkerRoster {
     boolean addSpectator(UUID id, String name, double points) {
         var existing = get(id);
         if (existing != null && existing.role() == ParticipantRole.PLAYER) return false;
-        entries.put(
-                id, new PlayerSnapshot(id, name, ParticipantRole.SPECTATOR, null, false, points));
+        var spectator =
+                new PlayerSnapshot(id, name, ParticipantRole.SPECTATOR, null, false, points);
+        // A redelivered command must not revoke an already admitted connection.
+        if (!spectator.equals(existing)) entries.put(id, spectator);
         return true;
     }
 
-    Set<UUID> remove(Set<UUID> ids, ParticipantRole role) {
-        var removed = new java.util.LinkedHashSet<UUID>();
+    Set<PlayerSnapshot> remove(Set<UUID> ids, ParticipantRole role) {
+        var removed = new java.util.LinkedHashSet<PlayerSnapshot>();
         for (UUID id : ids) {
             var snapshot = get(id);
             if (snapshot != null && snapshot.role() == role && entries.remove(id, snapshot))
-                removed.add(id);
+                removed.add(snapshot);
         }
         return removed;
     }

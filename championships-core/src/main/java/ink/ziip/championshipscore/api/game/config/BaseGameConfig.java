@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
 
 import lombok.Getter;
+import lombok.Setter;
 
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -26,6 +27,15 @@ import java.util.logging.Level;
 @Getter
 public abstract class BaseGameConfig extends BaseConfigurationFile {
     protected final String configName;
+
+    @Setter
+    @ConfigOption(path = "name")
+    protected String areaName;
+
+    /**
+     * In-memory edit sequence. Reloading a world can re-read the same persisted publication number.
+     */
+    private long prepareEditVersion;
 
     /** Prepare publication metadata stored explicitly in every current map configuration. */
     @ConfigOption(path = "prepare.published")
@@ -273,8 +283,6 @@ public abstract class BaseGameConfig extends BaseConfigurationFile {
         countdownBlockDisappearanceMode = mode == null ? "RANDOM" : mode;
     }
 
-    public abstract String getAreaName();
-
     public abstract String getFolderName();
 
     public abstract Vector getAreaPos1();
@@ -295,41 +303,67 @@ public abstract class BaseGameConfig extends BaseConfigurationFile {
         return isPreparePublished() && !isPrepareDirty();
     }
 
-    /**
-     * Called only for a newly created map, so an incomplete map can never be started accidentally.
-     */
-    public void beginPrepareDraft() {
+    /** Create the complete draft once, before the manager registers any runtime instances. */
+    public final boolean createDraft(Path pluginFolder, @Nullable String worldName) {
+        if (!initializeNewConfiguration(pluginFolder)) return false;
+        areaName = configName;
+        if (worldName != null) bindConfiguredWorld(worldName);
         preparePublished = false;
-        prepareDirty = true;
         prepareWorldBuilt = false;
-        if (prepareRevision == null) prepareRevision = 0;
-        saveOptions();
+        prepareRevision = 0;
+        preparePublishedAt = null;
+        recordPrepareEdit();
+        configureDraft();
+        return saveOptions(false);
     }
+
+    protected void configureDraft() {}
 
     /**
      * Any guided edit invalidates the last published revision until the admin validates and
      * publishes.
      */
-    public void markPrepareDirty() {
-        prepareDirty = true;
-        saveOptions();
+    public boolean markPrepareDirty() {
+        recordPrepareEdit();
+        return saveOptions();
     }
 
-    public void markPreparePublished() {
+    /** Also used by editors which persist a larger transaction themselves. */
+    protected final void recordPrepareEdit() {
+        prepareEditVersion++;
+        prepareDirty = true;
+    }
+
+    public boolean markPreparePublished() {
+        var published = preparePublished;
+        var revision = prepareRevision;
+        var timestamp = preparePublishedAt;
         preparePublished = true;
         prepareDirty = false;
-        prepareRevision = (prepareRevision == null ? 0 : prepareRevision) + 1;
+        prepareRevision = (revision == null ? 0 : revision) + 1;
         preparePublishedAt = System.currentTimeMillis();
-        saveOptions();
+        if (saveOptions()) return true;
+
+        // The physical snapshot may have changed. Do not expose it to admission on a failed commit.
+        preparePublished = published;
+        prepareDirty = true;
+        prepareRevision = revision;
+        preparePublishedAt = timestamp;
+        if (configuration != null) {
+            configuration.set("prepare.published", published);
+            configuration.set("prepare.dirty", true);
+            configuration.set("prepare.revision", revision);
+            configuration.set("prepare.published-at", timestamp);
+        }
+        return false;
     }
 
     public boolean isPrepareWorldBuilt() {
         return Boolean.TRUE.equals(prepareWorldBuilt);
     }
 
-    public void markPrepareWorldBuilt() {
+    public boolean markPrepareWorldBuilt() {
         prepareWorldBuilt = true;
-        prepareDirty = true;
-        saveOptions();
+        return markPrepareDirty();
     }
 }

@@ -5,20 +5,46 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.laserbox.LaserBoxManager;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 
 import org.bukkit.Server;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
 class ScheduleCleanupTest {
+    @Test
+    void startingAgainWithTheSameRankEntryGetsAnIndependentSession() {
+        var scores = new CompletableFuture<UUID>();
+        var first = new ScheduleManager.Registration(scores);
+        assertNull(first.round(1));
+        UUID scoringRun = UUID.randomUUID();
+        scores.complete(scoringRun);
+        assertNull(first.round(0));
+        var old = first.round(1);
+        var later = first.round(2);
+        assertEquals(old.ownerSessionId(), later.ownerSessionId());
+        assertEquals(2, later.roundNumber());
+        var replacement = new ScheduleManager.Registration(scores).round(1);
+        assertNotEquals(old.ownerSessionId(), replacement.ownerSessionId());
+        assertEquals(scoringRun, old.scoringRunId());
+        assertEquals(scoringRun, replacement.scoringRunId());
+        assertNull(
+                new ScheduleManager.Registration(
+                                CompletableFuture.failedFuture(new IllegalStateException()))
+                        .round(1));
+    }
+
     @ParameterizedTest
     @EnumSource(
             value = GameTypeEnum.class,
@@ -69,9 +95,22 @@ class ScheduleCleanupTest {
             games.getSpectatorManager().routes().hold(area);
             games.participants = new ArrayList<>();
             set(plugin, "gameManager", games);
-            set(plugin, "scheduleManager", new ScheduleManager(plugin));
-            manager = FormalScheduleRegistry.create(plugin).get(game);
-            set(manager, "enabled", true);
+            var schedule = new ScheduleManager(plugin);
+            set(plugin, "scheduleManager", schedule);
+            var schedules = FormalScheduleRegistry.create(plugin);
+            set(schedule, "schedules", schedules);
+            manager = schedules.get(game);
+            if (game == GameTypeEnum.LaserBox) {
+                var maps = new LaserBoxManager(plugin);
+                set(games, "areaManagers", Map.of(game, maps));
+                set(manager, "subRound", 1);
+                var registration =
+                        new ScheduleManager.Registration(
+                                CompletableFuture.completedFuture(UUID.randomUUID()));
+                set(schedule, "registrations", new HashMap<>(Map.of(game, registration)));
+                maps.choicesFor(schedule.formalRound(game));
+                assertNotNull(field(LaserBoxManager.class, "event").get(maps));
+            }
             BukkitTask task =
                     proxy(
                             BukkitTask.class,
@@ -87,6 +126,10 @@ class ScheduleCleanupTest {
             assertEquals(List.of(game), games.participants);
             assertEquals(List.of(game), games.spectators);
             assertEquals(1, cancellations.get());
+            if (game == GameTypeEnum.LaserBox)
+                assertNull(
+                        field(LaserBoxManager.class, "event")
+                                .get(games.manager(GameModule.LASER_BOX)));
             assertFalse((boolean) manager.getClass().getMethod("isEnabled").invoke(manager));
         }
     }

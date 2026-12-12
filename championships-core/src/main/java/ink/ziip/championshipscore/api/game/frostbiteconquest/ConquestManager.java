@@ -11,11 +11,8 @@ public final class ConquestManager extends FrostbiteMapManager<ConquestConfig, C
     }
 
     @Override
-    protected ConquestConfig readConfig(String name) {
-        var config = new ConquestConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
-        config.setAreaName(name);
-        return config;
+    protected ConquestConfig newConfig(String name) {
+        return new ConquestConfig(plugin, name);
     }
 
     @Override

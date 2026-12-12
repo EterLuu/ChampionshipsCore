@@ -32,15 +32,16 @@ class RiptidePlayerStateTest {
     class RiptideRushParticipationCases {
         @Test
         void eliminationEndsOnlyAfterTheCurrentRosterHasNoSurvivors() {
-            int[][] cases = {
-                {1, 1, 0}, {1, 0, 1}, {0, 0, 1}, {3, 2, 0}, {3, 1, 0}, {2, 1, 0}, {2, 0, 1}
-            };
-            for (int[] example : cases) {
-                assertEquals(
-                        example[2] == 1,
-                        RiptideRushArea.shouldEndAfterElimination(example[0], example[1]),
-                        "roster=" + example[0] + " survivors=" + example[1]);
-            }
+            UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+            var ledger = new RiptideRoundLedger();
+            assertFalse(ledger.exhausted());
+            ledger.start(List.of(a, b), id -> true);
+            ledger.eliminate(List.of(a));
+            assertFalse(ledger.exhausted(), "the last survivor can still complete the course");
+            ledger.eliminate(List.of(b));
+            assertTrue(ledger.exhausted());
+            ledger.start(List.of(a, b), id -> false);
+            assertTrue(ledger.exhausted());
         }
     }
 
@@ -52,7 +53,10 @@ class RiptidePlayerStateTest {
             var area = allocate(RiptideRushArea.class);
             UUID id = UUID.randomUUID();
             set(area, "gamePlayers", List.of(id));
-            set(area, "eliminatedPlayers", Set.of(id));
+            var ledger = new RiptideRoundLedger();
+            ledger.start(List.of(id), ignored -> true);
+            ledger.eliminate(List.of(id));
+            set(area, "roundLedger", ledger);
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
             Player player =
                     (Player)
@@ -94,7 +98,9 @@ class RiptidePlayerStateTest {
             set(plugin, "gameManager", manager);
             set(area, "plugin", plugin);
             set(area, "gamePlayers", List.of(id));
-            set(area, "eliminatedPlayers", Set.of());
+            var ledger = new RiptideRoundLedger();
+            ledger.start(List.of(id), ignored -> true);
+            set(area, "roundLedger", ledger);
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
             set(area, "geometry", g);
             var math = new RiptideMathSession(area, new RiptideNotices());

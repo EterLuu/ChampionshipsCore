@@ -35,9 +35,6 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
         return 4;
     }
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     @ConfigOption(path = "area-pos1", nullable = true)
     private Vector areaPos1;
 

@@ -46,18 +46,10 @@ public class BattleBoxManager extends BaseGameInstanceManager<BattleBoxArea> {
     }
 
     @Override
-    public boolean addArea(String name) {
-        return false;
-    }
-
-    @Override
-    public boolean addArea(String name, String worldName) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         BattleBoxConfig battleBoxConfig = new BattleBoxConfig(plugin, name);
-        battleBoxConfig.initializeConfiguration(plugin.getFolder());
-        battleBoxConfig.setAreaName(name);
-        battleBoxConfig.setWorldName("");
-        battleBoxConfig.saveOptions();
+        if (!battleBoxConfig.createDraft(plugin.getFolder(), "")) return false;
 
         createInstances(name, battleBoxConfig);
         return true;
@@ -80,8 +72,7 @@ public class BattleBoxManager extends BaseGameInstanceManager<BattleBoxArea> {
     }
 
     @Override
-    public synchronized boolean loadAreaAfterRename(
-            @NotNull String name, @NotNull String worldName) {
+    protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         BattleBoxConfig config = new BattleBoxConfig(plugin, name);
         config.initializeConfiguration(plugin.getFolder());

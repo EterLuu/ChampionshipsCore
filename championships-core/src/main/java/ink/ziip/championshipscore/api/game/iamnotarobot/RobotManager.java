@@ -61,12 +61,13 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
                         var config = getArea(PRESET).getGameConfig();
                         var world = Bukkit.getWorld(PRESET_WORLD);
                         try {
-                            RobotPrepareFlow.buildMasterVenue(plugin, world);
-                            RobotPrepareFlow.replicateMasterVenue(
-                                    plugin, world, PRESET, 1, config.getLanes());
+                            int lanes = config.getLanes();
+                            RobotPrepareFlow.configureLanes(plugin, world, config, lanes);
+                            config.recordLaneLayout(lanes);
                             world.save();
-                            config.markPrepareWorldBuilt();
-                            config.markPreparePublished();
+                            if (!config.markPreparePublished())
+                                throw new IOException(
+                                        "Could not persist published verification map");
                             plugin.getLogger()
                                     .info(
                                             "Published I am not a ROBOT map verification ("
@@ -125,28 +126,30 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
     }
 
     @Override
-    public boolean addArea(String name) {
-        return addArea(name, "");
+    public synchronized boolean bindMapWorld(String name, World world) {
+        var area = getArea(name);
+        if (area == null) return false;
+        var config = area.getGameConfig();
+        if (config.isWorldLocked() && !world.getName().equals(config.getConfiguredWorld()))
+            return false;
+        return super.bindMapWorld(name, world);
     }
 
     @Override
-    public boolean addArea(String name, String world) {
+    protected boolean createAreaDraft(String name, String world) {
         if (world == null) world = "";
         RobotConfig config = new RobotConfig(plugin, name);
         // A rejected definition still owns its name until an operator resolves the file.
         if (areas.containsKey(name)
                 || java.nio.file.Files.exists(plugin.getFolder().resolve(config.getFileName()))
                 || (!world.isBlank() && !loadArenaWorld(world))) return false;
-        config.initializeConfiguration(plugin.getFolder());
-        config.setAreaName(name);
-        config.bindConfiguredWorld(world);
-        config.beginPrepareDraft();
+        if (!config.createDraft(plugin.getFolder(), world)) return false;
         registerMapInstances(name, List.of(new RobotArea(plugin, config, sliderMaps)));
         return true;
     }
 
     @Override
-    public synchronized boolean loadAreaAfterRename(String name, String world) {
+    protected boolean loadAreaAfterRename(String name, String world) {
         if (areas.containsKey(name)) return false;
         loadDefinition(
                 name, new File(plugin.getDataFolder(), "iamnotarobot/areas/" + name + ".yml"));

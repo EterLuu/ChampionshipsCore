@@ -63,6 +63,10 @@ public final class InstanceFixture {
 
     public static void enableReset(BaseGameInstance area) throws ReflectiveOperationException {
         set(area, "mapLifecycle", new GameMapLifecycle(area));
+        set(
+                area,
+                "countdownBlockDisappearance",
+                new CountdownBlockDisappearance(area.plugin, area));
         set(area, "gamePlayers", new ArrayList<>());
         set(area, "gameTeams", new ArrayList<>());
     }

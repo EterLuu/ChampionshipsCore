@@ -37,26 +37,17 @@ public final class SulfurSoccerManager extends BaseGameInstanceManager<SulfurSoc
     }
 
     @Override
-    public boolean addArea(String name) {
-        return false;
-    }
-
-    @Override
-    public boolean addArea(String name, String worldName) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         SulfurSoccerConfig config = new SulfurSoccerConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
-        config.setAreaName(name);
-        config.bindConfiguredWorld("");
-        config.saveOptions();
+        if (!config.createDraft(plugin.getFolder(), "")) return false;
         SulfurSoccerArea area = new SulfurSoccerArea(plugin, config, true, name);
         areas.put(name, area);
         return true;
     }
 
     @Override
-    public synchronized boolean loadAreaAfterRename(
-            @NotNull String name, @NotNull String worldName) {
+    protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         SulfurSoccerConfig config = new SulfurSoccerConfig(plugin, name);
         config.initializeConfiguration(plugin.getFolder());

@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.worker;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRespawnLocations;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerRespawnRecovery;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
-import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.BingoIntroductionMode;
 import ink.ziip.championshipscore.protocol.BingoRemix;
@@ -188,12 +187,12 @@ final class WorkerPlayerRecovery implements AutoCloseable {
         if (!session.showingResults() || !session.connected(player, snapshot)) return;
         player.setFireTicks(0);
         player.setFallDistance(0);
-        PlayerStateService.resetVitals(player);
         if (snapshot.role() == ParticipantRole.SPECTATOR)
             session.spectators().applySpectatorState(player);
         else {
+            PlayerStateService.resetVitals(player);
             session.showSidebar(player, snapshot);
-            SpectatorStateService.clear(player);
+            session.spectators().clearMode(player);
             player.setGameMode(GameMode.ADVENTURE);
         }
     }
@@ -236,11 +235,11 @@ final class WorkerPlayerRecovery implements AutoCloseable {
     }
 
     void waitingMode(Player player, boolean introduction) {
-        SpectatorStateService.clear(player);
         if (introduction
                 && manifest.runtimeRules().introductionMode() == BingoIntroductionMode.SPECTATOR) {
-            SpectatorStateService.apply(player, true);
+            session.spectators().applyMode(player, session.participant(player.getUniqueId()));
         } else {
+            session.spectators().clearMode(player);
             player.setGameMode(GameMode.ADVENTURE);
             player.setInvulnerable(false);
             player.setFlying(false);

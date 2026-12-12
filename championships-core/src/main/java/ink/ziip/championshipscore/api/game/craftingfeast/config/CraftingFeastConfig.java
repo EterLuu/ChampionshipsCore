@@ -35,9 +35,6 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     private final String resourceName = "craftingfeast/area.yml";
     private final String folderName = "craftingfeast/areas/";
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     @ConfigOption(path = "world-name", nullable = true)
     private String worldName = "";
 

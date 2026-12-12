@@ -977,7 +977,12 @@ class GameStartServiceTest {
         public void load() {}
 
         @Override
-        public boolean addArea(String name) {
+        protected boolean loadAreaAfterRename(String name, String worldName) {
+            return false;
+        }
+
+        @Override
+        protected boolean createAreaDraft(String name, String worldName) {
             return false;
         }
     }

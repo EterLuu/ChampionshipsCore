@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.api.game.riptiderush.runtime;
 
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
  * One round's actual starters and atomic elimination batches; no Bukkit or persistent team state.
@@ -10,9 +11,29 @@ final class RiptideRoundLedger {
     private final Set<UUID> pending = new LinkedHashSet<>();
     private final List<List<UUID>> groups = new ArrayList<>();
 
-    void start(Collection<UUID> starters) {
+    private int starters = -1;
+
+    /** The registered roster remains available for recovery and the next round. */
+    void start(Collection<UUID> registered, Predicate<UUID> present) {
         clear();
-        alive.addAll(starters);
+        for (UUID id : registered) if (present.test(id)) alive.add(id);
+        starters = alive.size();
+    }
+
+    int total(int registered) {
+        return starters < 0 ? registered : starters;
+    }
+
+    int remaining(int registered) {
+        return starters < 0 ? registered : alive.size();
+    }
+
+    boolean out(UUID id) {
+        return starters >= 0 && !alive.contains(id);
+    }
+
+    boolean exhausted() {
+        return starters >= 0 && alive.isEmpty();
     }
 
     void eliminate(Collection<UUID> candidates) {
@@ -45,6 +66,7 @@ final class RiptideRoundLedger {
     }
 
     void clear() {
+        starters = -1;
         alive.clear();
         pending.clear();
         groups.clear();

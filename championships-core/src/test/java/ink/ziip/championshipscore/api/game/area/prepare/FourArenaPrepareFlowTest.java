@@ -120,7 +120,7 @@ class FourArenaPrepareFlowTest {
         set(config, "configurationPath", folder.resolve("map-a.yml"));
         config.bindConfiguredWorld("arena-world");
         if (config instanceof LaserShowdownConfig laser) laser.setTimer(90);
-        config.beginPrepareDraft();
+        assertTrue(config.markPrepareDirty());
         SetupTarget target =
                 proxy(
                         SetupTarget.class,

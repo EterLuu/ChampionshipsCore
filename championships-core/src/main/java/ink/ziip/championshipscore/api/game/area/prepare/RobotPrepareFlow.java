@@ -16,7 +16,6 @@ import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.TileState;
 import org.bukkit.entity.Player;
@@ -24,6 +23,7 @@ import org.bukkit.util.Vector;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -45,13 +45,22 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
     }
 
     public List<PrepareStep> buildSteps(SetupTarget target) {
+        RobotConfig config = (RobotConfig) target.config();
         return List.of(
-                new ConfirmWorldStep(p -> isInCorrectWorld(p, target), target.worldName()),
+                new ConfirmWorldStep(
+                        p -> isInCorrectWorld(p, target),
+                        target.worldName(),
+                        !config.isWorldLocked()),
                 new StampStep(
                         RobotPrepareFlow::roomTemplate,
                         EntryTrack.GRID,
-                        (t, n) -> ((RobotConfig) t.config()).setLanes(n),
+                        (t, n) -> config.recordLaneLayout(n),
                         VerificationCourse.MAX_LANES) {
+                    @Override
+                    public boolean isSet(PrepareSession session) {
+                        return super.isSet(session) && config.isLaneLayoutReady();
+                    }
+
                     @Override
                     protected void stampCopies(
                             ChampionshipsCore plugin,
@@ -60,15 +69,78 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
                             ArenaGrid grid,
                             int count)
                             throws IOException {
-                        RobotConfig config = (RobotConfig) target.config();
-                        int previousLanes = Math.max(1, config.getLanes());
-                        if (!hasMasterVenue(world)) buildMasterVenue(plugin, world);
-                        replicateMasterVenue(plugin, world, target.name(), previousLanes, count);
+                        configureLanes(plugin, world, config, count);
                     }
                 });
     }
 
-    public static File roomTemplate(ChampionshipsCore plugin) {
+    /**
+     * Only a new draft can seed Copy 0. The caller records the validated layout with its stamp or
+     * publication metadata after this method returns.
+     */
+    public static void configureLanes(
+            ChampionshipsCore plugin, World world, RobotConfig config, int lanes)
+            throws IOException {
+        if (lanes < 1 || lanes > VerificationCourse.MAX_LANES)
+            throw new IOException(MessageConfig.codeText("robot.settings"));
+
+        if (world == null || !world.getName().equals(config.getConfiguredWorld()))
+            throw new IOException(MessageConfig.codeText("robot.venue-state"));
+        if (!config.isPrepareWorldBuilt()) {
+            for (Vector floor : floors(0))
+                if (!empty(world, floor))
+                    throw new IOException(MessageConfig.codeText("robot.venue-state"));
+            if (!config.beginMasterInitialization())
+                throw new IOException(MessageConfig.codeText("robot.venue-state"));
+            buildMasterVenue(plugin, world);
+            requireFloors(world, 0);
+            if (!config.completeMasterInitialization())
+                throw new IOException(MessageConfig.codeText("robot.venue-state"));
+        } else {
+            if (!config.beginLaneReplication(config.lanesToClear()))
+                throw new IOException(MessageConfig.codeText("robot.venue-state"));
+            requireFloors(world, 0);
+        }
+        int previousLanes = config.lanesToClear();
+        if (previousLanes < 1 || previousLanes > VerificationCourse.MAX_LANES)
+            throw new IOException(MessageConfig.codeText("robot.settings"));
+        replicateMasterVenue(plugin, world, config, previousLanes, lanes);
+        for (int lane = 1; lane < lanes; lane++) requireFloors(world, lane);
+    }
+
+    private static List<Vector> floors(int lane) {
+        var points = new ArrayList<Vector>();
+        for (int slot = 0; slot < EntryTrack.COUNT; slot++) {
+            points.add(
+                    EntryTrack.origin(lane)
+                            .add(EntryTrack.forSlot(slot).spawn())
+                            .subtract(new Vector(0, 1, 0)));
+        }
+        points.add(
+                VerificationCourse.GRID
+                        .origin(lane)
+                        .add(new Vector(9, 0, VerificationCourse.FINISH)));
+        return points;
+    }
+
+    private static boolean empty(World world, Vector point) {
+        return world.getBlockAt(point.getBlockX(), point.getBlockY(), point.getBlockZ()).isEmpty();
+    }
+
+    private static void requireFloors(World world, int lane) throws IOException {
+        for (Vector point : floors(lane)) {
+            if (!world.getBlockAt(point.getBlockX(), point.getBlockY(), point.getBlockZ())
+                    .isSolid())
+                throw new IOException(
+                        MessageConfig.codeText(
+                                "robot.venue-floor",
+                                point.getBlockX(),
+                                point.getBlockY(),
+                                point.getBlockZ()));
+        }
+    }
+
+    private static File roomTemplate(ChampionshipsCore plugin) {
         File custom = new File(plugin.getDataFolder(), "iamnotarobot/verification.schem");
         return custom.isFile()
                 ? custom
@@ -81,7 +153,7 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
     }
 
     /** Seeds only Copy 0 (the master venue) from the bundled templates and closes its gates. */
-    public static void buildMasterVenue(ChampionshipsCore plugin, World world) throws IOException {
+    private static void buildMasterVenue(ChampionshipsCore plugin, World world) throws IOException {
         ArenaPreparer.stampCopies(plugin, world, roomTemplate(plugin), VerificationCourse.GRID, 1);
         ArenaPreparer.stampCopies(
                 plugin,
@@ -133,12 +205,24 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
     }
 
     /**
-     * Preserves Copy 0 untouched, clears previous copies {@code 1..previousLanes-1}, snapshots live
-     * Copy 0 into {@link #venueSchematic}, and stamps copies {@code 1..lanes-1} at 256-block pitch.
+     * Snapshots the live master before replacing generated copies. Only lanes 1 and above are
+     * edited.
      */
-    public static void replicateMasterVenue(
-            ChampionshipsCore plugin, World world, String mapName, int previousLanes, int lanes)
+    private static void replicateMasterVenue(
+            ChampionshipsCore plugin, World world, RobotConfig config, int previousLanes, int lanes)
             throws IOException {
+        File schematic = venueSchematic(plugin, config.getConfigName());
+        if (lanes > 1) {
+            plugin.getWorldEditManager()
+                    .saveCuboidAsSchematic(
+                            world,
+                            VerificationCourse.VENUE_GRID.origin(0),
+                            VerificationCourse.VENUE_SIZE,
+                            schematic);
+            // Only claim new slots once a snapshot exists. A failed snapshot never touched them.
+            if (lanes > previousLanes && !config.beginLaneReplication(lanes))
+                throw new IOException(MessageConfig.codeText("robot.venue-state"));
+        }
         if (previousLanes > 1) {
             ArenaPreparer.clearAdditionalCopies(
                     plugin,
@@ -147,38 +231,34 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
                     previousLanes,
                     VerificationCourse.VENUE_SIZE);
         }
-        if (lanes <= 1) return;
-        File schematic = venueSchematic(plugin, mapName);
-        plugin.getWorldEditManager()
-                .saveCuboidAsSchematic(
-                        world,
-                        VerificationCourse.VENUE_GRID.origin(0),
-                        VerificationCourse.VENUE_SIZE,
-                        schematic);
-        ArenaPreparer.stampAdditionalCopies(
-                plugin, world, schematic, VerificationCourse.VENUE_GRID, lanes);
+        if (lanes > 1)
+            ArenaPreparer.stampAdditionalCopies(
+                    plugin, world, schematic, VerificationCourse.VENUE_GRID, lanes);
     }
 
-    private static boolean hasMasterVenue(World world) {
-        Vector roomOrigin = VerificationCourse.GRID.origin(0);
-        Vector spawn = EntryTrack.origin(0).add(EntryTrack.forSlot(0).spawn());
-        Material roomFloor =
-                world.getBlockAt(
-                                roomOrigin.getBlockX() + 9,
-                                roomOrigin.getBlockY(),
-                                roomOrigin.getBlockZ() + VerificationCourse.FINISH)
-                        .getType();
-        Material entryFloor =
-                world.getBlockAt(spawn.getBlockX(), spawn.getBlockY() - 1, spawn.getBlockZ())
-                        .getType();
-        return !roomFloor.isAir() && !entryFloor.isAir();
+    @Override
+    public List<String> validateForDisplay(PrepareSession session) {
+        var errors = super.validate(session);
+        if (!((RobotConfig) session.getTarget().config()).validSettings())
+            errors.add(MessageConfig.codeText("robot.settings"));
+        return errors;
     }
 
     @Override
     public List<String> validate(PrepareSession session) {
-        var errors = super.validate(session);
-        if (!((RobotConfig) session.getTarget().config()).validSettings())
-            errors.add(MessageConfig.codeText("robot.settings"));
+        var errors = validateForDisplay(session);
+        if (!errors.isEmpty()) return errors;
+        var config = (RobotConfig) session.getTarget().config();
+        World world = Bukkit.getWorld(config.getConfiguredWorld());
+        if (world == null) {
+            errors.add(MessageConfig.codeText("robot.venue-state"));
+            return errors;
+        }
+        try {
+            for (int lane = 0; lane < config.getLanes(); lane++) requireFloors(world, lane);
+        } catch (IOException failure) {
+            errors.add(failure.getMessage());
+        }
         return errors;
     }
 }

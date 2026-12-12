@@ -21,7 +21,7 @@ public abstract class FrostbiteMapManager<C extends BaseGameConfig, A extends Ba
         this.directory = directory;
     }
 
-    protected abstract C readConfig(String name);
+    protected abstract C newConfig(String name);
 
     protected abstract A createArea(C config, boolean draft);
 
@@ -36,28 +36,25 @@ public abstract class FrostbiteMapManager<C extends BaseGameConfig, A extends Ba
 
     private synchronized boolean registerExisting(String name) {
         if (areas.containsKey(name)) return false;
-        A area = createArea(readConfig(name), false);
+        C config = newConfig(name);
+        if (!config.initializeConfigurationChecked(plugin.getFolder())) return false;
+        config.setAreaName(name);
+        A area = createArea(config, false);
         areas.put(name, area);
         area.loadPublishedMapOrDraft(World.Environment.NORMAL);
         return true;
     }
 
     @Override
-    public final boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
+    protected final boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         return registerExisting(name);
     }
 
     @Override
-    public final boolean addArea(String name) {
-        return addArea(name, "");
-    }
-
-    @Override
-    public final synchronized boolean addArea(String name, String worldName) {
+    protected final boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
-        C config = readConfig(name);
-        config.bindConfiguredWorld(worldName);
-        config.saveOptions();
+        C config = newConfig(name);
+        if (!config.createDraft(plugin.getFolder(), worldName)) return false;
         areas.put(name, createArea(config, true));
         return true;
     }

@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
 import java.util.*;
+import java.util.function.BooleanSupplier;
 
 /** Atomic roster ownership. Never call Bukkit or a game hook while holding the registry lock. */
 final class ParticipantRegistry {
@@ -29,6 +30,11 @@ final class ParticipantRegistry {
             this.instance = instance;
             this.teams = Set.copyOf(teams);
             this.roster = Set.copyOf(roster);
+        }
+
+        BaseGameInstance previous(UUID id) {
+            Hold hold = inherited.get(id);
+            return hold == null ? null : hold.instance();
         }
     }
 
@@ -73,6 +79,17 @@ final class ParticipantRegistry {
     synchronized BaseGameInstance waitingArea(UUID id) {
         Hold hold = waiting.get(id);
         return hold == null ? null : hold.instance();
+    }
+
+    /** A hold survives the old run's reset, but not a new admission (even to the same map). */
+    synchronized BooleanSupplier captureHold(UUID id, BaseGameInstance area) {
+        Hold expected = waiting.get(id);
+        if (expected == null || expected.instance() != area) return null;
+        return () -> ownsHold(id, expected);
+    }
+
+    private synchronized boolean ownsHold(UUID id, Hold expected) {
+        return waiting.get(id) == expected && !active.containsKey(expected.instance());
     }
 
     synchronized boolean unavailable(

@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.protocol.MatchCommand;
 import ink.ziip.championshipscore.protocol.MatchEventType;
 import ink.ziip.championshipscore.protocol.MatchManifest;
 import ink.ziip.championshipscore.protocol.MatchMessages;
+import ink.ziip.championshipscore.protocol.PlayerSnapshot;
 import ink.ziip.championshipscore.protocol.transport.DeliveryDisposition;
 import ink.ziip.championshipscore.protocol.transport.InboundDelivery;
 import ink.ziip.championshipscore.protocol.transport.MatchInboundMessage;
@@ -200,7 +201,10 @@ final class WorkerMatchRegistry {
         if (handoff != transfer || active != transfer.previous())
             return CompletableFuture.completedFuture(false);
         try {
-            if (failure == null && !transfer.cancelled()) return activate(transfer.next(), true);
+            if (failure == null && !transfer.cancelled()) {
+                transfer.previous().spectators().handoffTo(transfer.next().spectators());
+                return activate(transfer.next(), true);
+            }
             var release = transfer.previous().departure().release();
             if (failure == null) return release.thenApply(ignored -> true);
             plugin.getLogger()
@@ -409,6 +413,8 @@ final class WorkerMatchRegistry {
         WorkerMatchSession session;
         synchronized (this) {
             session = active;
+            // Quit and the global handoff must agree on which round holds the original state.
+            if (session != null) session.spectators().disconnected(player);
         }
         if (session != null) session.playerLeft(player);
     }
@@ -661,21 +667,9 @@ final class WorkerMatchRegistry {
 
     synchronized boolean sameTeam(UUID first, UUID second) {
         if (active == null) return false;
-        MatchManifest manifest = manifests.get(active.matchId());
-        if (manifest == null) return false;
-        Integer firstTeam =
-                manifest.participants().stream()
-                        .filter(player -> player.uuid().equals(first))
-                        .map(player -> player.teamId())
-                        .findFirst()
-                        .orElse(null);
-        Integer secondTeam =
-                manifest.participants().stream()
-                        .filter(player -> player.uuid().equals(second))
-                        .map(player -> player.teamId())
-                        .findFirst()
-                        .orElse(null);
-        return firstTeam != null && firstTeam.equals(secondTeam);
+        var source = active.participant(first);
+        var target = active.participant(second);
+        return target != null && active.currentTeammates(source, target);
     }
 
     CompletionStage<Boolean> shutdown() {
@@ -697,11 +691,15 @@ final class WorkerMatchRegistry {
         return CompletableFuture.completedFuture(true);
     }
 
-    void closeDeparture() {
-        WorkerMatchSession session;
-        synchronized (this) {
-            session = active;
-        }
-        if (session != null) session.departure().close();
+    synchronized void closeDeparture() {
+        if (handoff != null) handoff.cancel();
+        if (active != null) active.departure().close();
+    }
+
+    synchronized boolean ownsState(WorkerMatchSession session, PlayerSnapshot role) {
+        // Eligibility ends immediately. A previously applied effect can outlive its seat
+        // until the entity task runs, including during a detached release or handoff.
+        var seat = session.participant(role.uuid());
+        return active == session && (seat == null || seat == role);
     }
 }

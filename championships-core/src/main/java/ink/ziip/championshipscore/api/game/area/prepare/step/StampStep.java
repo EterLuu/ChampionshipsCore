@@ -245,9 +245,17 @@ public class StampStep extends PrepareStep {
         }
 
         copyCountWriter.accept(session.getTarget(), count);
-        session.getTarget().config().markPrepareWorldBuilt();
+        if (!session.getTarget().config().markPrepareWorldBuilt())
+            return CoreMessages.formatAdminError(MapEditorMessages.MAP_EDITOR_SESSION_SAVE_FAILED);
         Location dest = resolvedGrid.origin(0).toLocation(world);
-        Bukkit.getScheduler().runTask(session.getPlugin(), () -> player.teleport(dest));
+        Bukkit.getScheduler()
+                .runTask(
+                        session.getPlugin(),
+                        () -> {
+                            if (session.getPlugin()
+                                    .getPrepareSessionManager()
+                                    .currentConnection(player, session)) player.teleport(dest);
+                        });
         session.setWorldConfirmed(true);
         session.setStamped(true);
         return CoreMessages.formatAdminSuccess(

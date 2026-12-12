@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
+import ink.ziip.championshipscore.api.game.start.GameFlow;
 import ink.ziip.championshipscore.api.player.ChampionshipPlayer;
 import ink.ziip.championshipscore.api.player.PlayerManager;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -36,7 +37,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Consumer;
 import java.util.logging.Level;
 
 public abstract class BaseGameInstance {
@@ -105,7 +105,7 @@ public abstract class BaseGameInstance {
         gameInstanceHandler.register();
     }
 
-    private void resetGame() {
+    private CompletableFuture<Boolean> resetGame() {
         invalidateParticipantCallbacks();
         arenaSelection = ArenaSelection.all();
         cancelIntroduction();
@@ -122,13 +122,25 @@ public abstract class BaseGameInstance {
         CompletableFuture<Boolean> restore = mapLifecycle.activeOperation();
         if (!restore.isDone()
                 || restore.isCompletedExceptionally()
-                || !Boolean.TRUE.equals(restore.getNow(false))) return;
+                || !Boolean.TRUE.equals(restore.getNow(false))) return restore;
         transitionTo(GameStageEnum.WAITING);
         logGame(
                 Level.INFO,
                 MessageConfig.codeText("base-game-instance.reset-game-1"),
                 MessageConfig.codeText("base-game-instance.reset-game-2"));
         onArenaReady();
+        return restore;
+    }
+
+    /** A failed rebuild can be retried only while the same empty slot remains blocked. */
+    final CompletableFuture<Boolean> retryReset(GameRun idle) {
+        if (!ownsRun(idle) || getGameStageEnum() == GameStageEnum.WAITING)
+            return CompletableFuture.completedFuture(true);
+        var operation = mapLifecycle.activeOperation();
+        if (!operation.isDone()) return operation.copy();
+        if (getGameStageEnum() != GameStageEnum.END)
+            return CompletableFuture.completedFuture(false);
+        return resetGame().copy();
     }
 
     /** Single-use remote handles retire after synchronous reset and roster release. */
@@ -162,25 +174,34 @@ public abstract class BaseGameInstance {
         invalidateParticipantCallbacks();
         arenaSelection = ArenaSelection.all();
         disposed = true;
-        run.finish(RunResult.ABORTED);
-        if (plugin.getGameManager() != null) {
-            releaseAllSpectators();
-            plugin.getGameManager().getSpectatorManager().routes().forgetArea(this);
-            for (UUID uuid : getParticipantUniqueIds()) {
-                Player online = Bukkit.getPlayer(uuid);
-                if (online != null && plugin.getGameManager().getBasePlayerArea(uuid) == this)
-                    recovery().returnToLobby(online);
+        GameRun closing = run;
+        boolean retry = closing.beginRestoreRetry();
+        closing.finish(RunResult.ABORTED);
+        try {
+            if (plugin.getGameManager() != null) {
+                releaseAllSpectators();
+                plugin.getGameManager().getSpectatorManager().routes().forgetArea(this);
+                for (UUID uuid : getParticipantUniqueIds()) {
+                    Player online = Bukkit.getPlayer(uuid);
+                    if (online != null && plugin.getGameManager().getBasePlayerArea(uuid) == this)
+                        recovery().returnToLobby(online);
+                }
+                plugin.getGameManager().releaseInstanceParticipants(this);
             }
-            plugin.getGameManager().releaseInstanceParticipants(this);
+            mapLifecycle.dispose();
+            cancelIntroduction();
+            cancelFinalCountdown();
+            countdownBlockDisappearance.restore();
+            run.settlement.close();
+            timerBar.clear();
+            getGameHandler().unRegister();
+            gameInstanceHandler.unRegister();
+        } catch (RuntimeException failure) {
+            closing.restored(false, failure);
+            throw failure;
         }
-        mapLifecycle.dispose();
-        cancelIntroduction();
-        cancelFinalCountdown();
-        countdownBlockDisappearance.restore();
-        run.settlement.close();
-        timerBar.clear();
-        getGameHandler().unRegister();
-        gameInstanceHandler.unRegister();
+        // A single-use remote instance can retire from onArenaReady while releaseRun is active.
+        if (retry || !closing.settlement.releasing()) closing.restored(true, null);
     }
 
     /**
@@ -208,13 +229,20 @@ public abstract class BaseGameInstance {
         startGamePreparation();
     }
 
-    /** Runtime start/phase failures must also close the formal coordinator, if it owns this run. */
+    /** Publish the failed admission before releasing its participants and arena. */
     protected final void failCurrentRun(Throwable failure) {
         if (disposed || getGameStageEnum() == GameStageEnum.WAITING) return;
         logGame(Level.SEVERE, "Lifecycle", failure.toString());
         GameRun failed = run;
         failed.finish(RunResult.FAILED);
-        if (failed == run) abortAndReset();
+        if (ownsRun(failed)) {
+            try {
+                abortAndReset().whenComplete(failed::restored);
+            } catch (RuntimeException resetFailure) {
+                failed.restored(false, resetFailure);
+                throw resetFailure;
+            }
+        }
     }
 
     public final void prepareArenaSelection(@NotNull ArenaSelection selection) {
@@ -344,16 +372,12 @@ public abstract class BaseGameInstance {
         run.context = context;
     }
 
-    public final void observeRun(Consumer<RunResult> listener) {
-        run.observe(listener);
-    }
-
-    public void setTestCompletionListener(@Nullable Consumer<BaseGameInstance> listener) {
-        run.settlement.onTestCompletion(listener);
+    public final GameRun currentRun() {
+        return run;
     }
 
     public boolean isEventRun() {
-        return getRunMode() == GameRunMode.EVENT || getRunMode() == GameRunMode.TEST_EVENT;
+        return run.context.flow() != GameFlow.STANDALONE;
     }
 
     public boolean isFormalEventRun() {
@@ -367,8 +391,13 @@ public abstract class BaseGameInstance {
     public void prepareRunMode(@NotNull GameRunMode mode) {
         if (getGameStageEnum() != GameStageEnum.WAITING || disposed)
             throw new IllegalStateException("Cannot admit an active or disposed slot");
-        run.retire();
+        GameRun previous = run;
+        previous.retire();
         run = new GameRun(this, mode);
+        if (!previous.settlement.releasing()) {
+            previous.finish(RunResult.ABORTED);
+            previous.restored(true, null);
+        }
     }
 
     protected final void transitionTo(GameStageEnum next) {
@@ -379,6 +408,7 @@ public abstract class BaseGameInstance {
                 throw new IllegalStateException(
                         "Invalid stage transition " + previous.name() + " -> " + next.name());
             run.cancelPhase();
+            if (next == GameStageEnum.PROGRESS) run.started = true;
             gameStageEnum = next;
         }
         if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidateAll();
@@ -400,13 +430,16 @@ public abstract class BaseGameInstance {
      * safely.
      */
     public boolean canSaveMap() {
-        if (getGameStageEnum() != GameStageEnum.WAITING) return false;
+        if (getGameStageEnum() != GameStageEnum.WAITING || hasPendingPreparation()) return false;
         BaseGameInstanceManager<? extends BaseGameInstance> manager =
                 plugin.getGameManager().getAreaManager(gameTypeEnum);
         if (manager == null) return true;
         return manager.getRuntimeInstances().stream()
                 .filter(instance -> getWorldName().equals(instance.getWorldName()))
-                .allMatch(instance -> instance.getGameStageEnum() == GameStageEnum.WAITING);
+                .allMatch(
+                        instance ->
+                                instance.getGameStageEnum() == GameStageEnum.WAITING
+                                        && !instance.hasPendingPreparation());
     }
 
     public CompletableFuture<Boolean> saveMap(World.Environment environment) {
@@ -446,8 +479,7 @@ public abstract class BaseGameInstance {
 
     /** Binds a deferred operation to this admission, even when the same arena is reused. */
     public final java.util.function.BooleanSupplier currentRunGuard() {
-        GameRun captured = run;
-        return () -> ownsRun(captured);
+        return run::isCurrent;
     }
 
     final boolean ownsRun(GameRun expected) {
@@ -455,25 +487,42 @@ public abstract class BaseGameInstance {
     }
 
     final void releaseRun(GameRun releasing) {
+        if (!ownsRun(releasing)) return;
         try {
-            if (releasing.nextRound)
-                plugin.getGameManager().getSpectatorManager().routes().hold(this);
-            else {
-                recovery.returnParticipants();
-                if (!ownsRun(releasing)) return;
-                releaseAllSpectators();
-            }
-            if (!ownsRun(releasing)) return;
-            plugin.getGameManager().releaseInstanceParticipants(this);
-            if (!ownsRun(releasing)) return;
-            resetGame();
-            plugin.getDailyManager().onInstanceReturnedToLobby(this);
-        } finally {
-            if (run == releasing) {
-                releasing.retire();
-                run = new GameRun(this, GameRunMode.GAME);
-            }
+            releaseParticipants(releasing);
+        } catch (RuntimeException failure) {
+            // The admission may still be registered. A retry must release it before rebuilding.
+            releasing.restored(false, failure);
+            throw failure;
         }
+        if (!ownsRun(releasing)) {
+            releasing.restored(true, null);
+            return;
+        }
+
+        CompletableFuture<Boolean> restore = CompletableFuture.completedFuture(false);
+        try {
+            restore = resetGame();
+            if (run == releasing) plugin.getDailyManager().onInstanceReturnedToLobby(this);
+        } finally {
+            GameRun idle = null;
+            if (run == releasing) {
+                idle = new GameRun(this, GameRunMode.GAME);
+                run = idle;
+            }
+            releasing.released(restore, idle);
+        }
+    }
+
+    private void releaseParticipants(GameRun releasing) {
+        releasing.retire();
+        if (!ownsRun(releasing)) return;
+        if (releasing.nextRound) plugin.getGameManager().getSpectatorManager().routes().hold(this);
+        else {
+            recovery.returnParticipants();
+            if (ownsRun(releasing)) releaseAllSpectators();
+        }
+        if (ownsRun(releasing)) plugin.getGameManager().releaseInstanceParticipants(this);
     }
 
     /** Game-specific release, performed while the old roster is still available. */
@@ -529,6 +578,11 @@ public abstract class BaseGameInstance {
      */
     public boolean hasPendingPreparation() {
         return false;
+    }
+
+    /** A waiting slot may already be reserved for a specific upcoming round. */
+    public boolean mayStart(@NotNull GameExecutionContext context) {
+        return !hasPendingPreparation();
     }
 
     public void prepareParticipantForNextRound(@NotNull Player player) {
@@ -947,20 +1001,17 @@ public abstract class BaseGameInstance {
     /** Withdraw just this slot. Restore completion belongs to the old admission. */
     public final CompletableFuture<Boolean> withdrawBeforeStart() {
         GameRun current = run;
-        if (current.stop != GameRun.Stop.NORMAL) return CompletableFuture.completedFuture(false);
+        if (current.stop != GameRun.Stop.NORMAL || current.hasStarted())
+            return CompletableFuture.completedFuture(false);
         current.stop = GameRun.Stop.WITHDRAW;
         try {
             preload.withdraw();
-            return abortAndReset()
-                    .whenComplete(
-                            (reset, error) -> {
-                                current.finish(
-                                        error == null && Boolean.TRUE.equals(reset)
-                                                ? RunResult.WITHDRAWN
-                                                : RunResult.FAILED);
-                            });
+            current.finish(RunResult.WITHDRAWN);
+            if (!ownsRun(current)) return current.restoration();
+            return abortAndReset().whenComplete(current::restored);
         } catch (RuntimeException failure) {
             current.finish(RunResult.FAILED);
+            current.restored(false, failure);
             throw failure;
         }
     }
@@ -969,7 +1020,12 @@ public abstract class BaseGameInstance {
         GameRun current = run;
         if (current.stop == GameRun.Stop.NORMAL) current.stop = GameRun.Stop.EMERGENCY;
         if (current.stop != GameRun.Stop.WITHDRAW) current.finish(RunResult.ABORTED);
-        if (current != run || current.settlement.releasing()) return;
+        if (!ownsRun(current)) return;
+        if (current.settlement.releasing()) {
+            current.retryRelease();
+            return;
+        }
+        current.beginRestoreRetry();
         if (getGameStageEnum() == GameStageEnum.END && isPostGamePending()) {
             completePostGame(false);
             return;
@@ -988,26 +1044,30 @@ public abstract class BaseGameInstance {
      * finished and the instance is ready again.
      */
     public CompletableFuture<Boolean> abortAndReset() {
-        if (!Bukkit.isPrimaryThread()) return mapLifecycle.runOnMain(this::abortAndReset);
+        GameRun current = run;
+        if (!Bukkit.isPrimaryThread())
+            return mapLifecycle.runOnMain(
+                    () -> ownsRun(current) ? abortAndReset() : current.restoration());
         if (disposed) return CompletableFuture.completedFuture(false);
-        if (!mapLifecycle.activeOperation().isDone())
-            return mapLifecycle.activeOperation().thenApply(Boolean.TRUE::equals);
+        if (current.settlement.releasing()) return current.retryRelease();
+        var active = mapLifecycle.activeOperation();
+        if (!active.isDone()) return active.copy();
         if (getGameStageEnum() == GameStageEnum.WAITING)
             return CompletableFuture.completedFuture(true);
 
-        if (run.stop != GameRun.Stop.WITHDRAW) run.stop = GameRun.Stop.ABORT;
-        endGameFinally();
-        // A few implementations legitimately ignore END. If there is no reset already in
-        // flight,
-        // force the common reset so an interrupted transition cannot remain stuck in END.
-        if (getGameStageEnum() != GameStageEnum.WAITING && mapLifecycle.activeOperation().isDone())
-            resetGame();
-
-        CompletableFuture<Boolean> completion = mapLifecycle.activeOperation();
-        return completion.thenApply(
-                success ->
-                        Boolean.TRUE.equals(success)
-                                && getGameStageEnum() == GameStageEnum.WAITING);
+        if (current.stop != GameRun.Stop.WITHDRAW) current.stop = GameRun.Stop.ABORT;
+        try {
+            endGameFinally();
+            if (!ownsRun(current) || current.settlement.releasing()) return current.restoration();
+            // Some games ignore END. Force a reset only if this admission still owns the slot.
+            var completion = mapLifecycle.activeOperation();
+            if (getGameStageEnum() != GameStageEnum.WAITING && completion.isDone())
+                completion = resetGame();
+            return completion.whenComplete(current::restored);
+        } catch (RuntimeException failure) {
+            current.restored(false, failure);
+            throw failure;
+        }
     }
 
     public void removeSpectator(@NotNull UUID uuid) {

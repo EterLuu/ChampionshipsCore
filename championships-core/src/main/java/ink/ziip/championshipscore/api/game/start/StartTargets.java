@@ -13,6 +13,12 @@ import java.util.List;
 public final class StartTargets {
     private StartTargets() {}
 
+    private static boolean available(BaseGameInstance slot) {
+        return !slot.isDisposed()
+                && slot.getGameStageEnum() == GameStageEnum.WAITING
+                && !slot.hasPendingPreparation();
+    }
+
     public static <T extends BaseGameInstance> List<T> copies(
             List<T> pool, ArenaSelection selection, int needed) {
         if (pool.isEmpty() || needed < 1)
@@ -21,7 +27,7 @@ public final class StartTargets {
         if (selection.automatic()) {
             selected.addAll(
                     pool.stream()
-                            .filter(slot -> slot.getGameStageEnum() == GameStageEnum.WAITING)
+                            .filter(StartTargets::available)
                             .sorted(Comparator.comparingInt(BaseGameInstance::getCopyIndex))
                             .toList());
         } else {
@@ -38,7 +44,7 @@ public final class StartTargets {
                                                         MessageConfig.codeText(
                                                                 "start-targets.copies-2",
                                                                 (index + 1))));
-                if (slot.getGameStageEnum() != GameStageEnum.WAITING)
+                if (!available(slot))
                     throw new IllegalArgumentException(
                             MessageConfig.codeText("start-targets.copies-3", (index + 1)));
                 selected.add(slot);

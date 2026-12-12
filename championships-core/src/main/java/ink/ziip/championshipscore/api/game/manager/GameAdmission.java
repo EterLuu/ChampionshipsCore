@@ -236,7 +236,8 @@ public class GameAdmission {
     private BaseMultiTeamGameInstance findAvailableMultiTeamInstance(
             GameTypeEnum game, String map, ArenaSelection copies) {
         var manager = games.getAreaManager(game);
-        if (manager == null) return null;
+        var round = contextFor(game, GameRunMode.EVENT);
+        if (manager == null || round == null) return null;
         var daily = games.core().getDailyManager();
         return manager.getMapInstances(map).stream()
                 .filter(BaseMultiTeamGameInstance.class::isInstance)
@@ -244,7 +245,8 @@ public class GameAdmission {
                 .filter(
                         instance ->
                                 !instance.isDisposed()
-                                        && instance.getGameStageEnum() == GameStageEnum.WAITING)
+                                        && instance.getGameStageEnum() == GameStageEnum.WAITING
+                                        && instance.mayStart(round))
                 .filter(
                         instance ->
                                 copies.automatic()
@@ -271,8 +273,7 @@ public class GameAdmission {
     GameExecutionContext contextFor(GameTypeEnum game, GameRunMode mode) {
         if (mode != GameRunMode.EVENT || FinaleGameRegistry.isRegistered(game))
             return GameExecutionContext.forRunMode(mode);
-        var run = games.core().getScheduleManager().scoringRun(game);
-        return run == null ? null : GameExecutionContext.formalRun(run);
+        return games.core().getScheduleManager().formalRound(game);
     }
 
     /** All single-slot starts share admission, ownership publication and rollback. */
@@ -328,6 +329,7 @@ public class GameAdmission {
         boolean start(ArenaSelection selection, java.util.function.BooleanSupplier start) {
             if (area.isDisposed()
                     || area.getGameStageEnum() != GameStageEnum.WAITING
+                    || !area.mayStart(context)
                     || !games.isRegisteredRuntimeInstance(area)
                     || games.participants.current(area) != null) return false;
             boolean internal = GameStartRules.internalArenas(area.getGameTypeEnum());
@@ -335,6 +337,7 @@ public class GameAdmission {
             current = area.currentRunGuard();
             if (internal) area.prepareArenaSelection(selection);
             area.prepareRunMode(context.runMode());
+            area.applyExecutionContext(context);
             current = area.currentRunGuard();
             area.setIntroductionEnabledForNextStart(introduction);
             return start.getAsBoolean() && current.getAsBoolean();
@@ -348,7 +351,7 @@ public class GameAdmission {
             if (current == null
                     || !current.getAsBoolean()
                     || games.participants.current(area) != admission) return;
-            games.participants.release(admission, ParticipantRegistry.Exit.ROLLBACK);
+            rollbackClaim(area, admission);
             if (area.getGameStageEnum() != GameStageEnum.WAITING) area.abortAndReset();
             if (current.getAsBoolean() && area.getGameStageEnum() == GameStageEnum.WAITING) {
                 area.prepareArenaSelection(ArenaSelection.all());
@@ -368,9 +371,17 @@ public class GameAdmission {
             throw new IllegalStateException("Formal schedule changed during admission");
         instance.applyExecutionContext(context);
         var roster = List.copyOf(instance.getParticipantUniqueIds());
+        if (roster.stream().anyMatch(games.core().getPrepareSessionManager()::isEditing))
+            throw new IllegalStateException("Map editor entered during game admission");
         var admission = games.participants.claim(instance, teams, roster, introduction);
         try {
+            if (context.test()) games.core().getTestSessionManager().track(instance, teams);
             for (UUID id : roster) games.removeSpectator(id);
+            for (UUID id : roster) {
+                var previous = admission.previous(id);
+                if (previous != null)
+                    games.getSpectatorManager().transferParticipant(id, previous, instance);
+            }
             for (UUID id : roster) {
                 games.core().getVisibilityManager().reconcilePlayer(id);
                 if (games.core().getSidebarManager() != null) {
@@ -383,8 +394,16 @@ public class GameAdmission {
                 games.core().getScheduleManager().track(instance);
             return admission;
         } catch (RuntimeException failure) {
-            games.participants.release(admission, ParticipantRegistry.Exit.ROLLBACK);
+            rollbackClaim(instance, admission);
             throw failure;
+        }
+    }
+
+    private void rollbackClaim(BaseGameInstance area, ParticipantRegistry.Admission admission) {
+        for (UUID id : games.participants.release(admission, ParticipantRegistry.Exit.ROLLBACK)) {
+            var previous = admission.previous(id);
+            if (previous != null)
+                games.getSpectatorManager().transferParticipant(id, area, previous);
         }
     }
 
@@ -437,7 +456,8 @@ public class GameAdmission {
 
     private boolean isPlayerUnavailableForStart(
             UUID uuid, GameTypeEnum gameType, boolean showIntroduction, GameRunMode requestedMode) {
-        if (games.participants.unavailable(uuid, gameType, requestedMode, showIntroduction))
+        if (games.core().getPrepareSessionManager().isEditing(uuid)
+                || games.participants.unavailable(uuid, gameType, requestedMode, showIntroduction))
             return true;
         ChampionshipTeam formalTeam = games.core().getTeamManager().getFormalTeamByPlayer(uuid);
         return formalTeam != null && games.core().getTeamManager().isMutationPending(formalTeam);

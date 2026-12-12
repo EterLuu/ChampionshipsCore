@@ -5,12 +5,12 @@ import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.api.game.instance.PlayerEffectSnapshot;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.gui.PlayerListMenuConfig;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorSnapshot;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
@@ -80,6 +80,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 
 /**
  * Single lifecycle owner for spectator presentation. The game manager remains the routing facade
@@ -292,12 +293,37 @@ public final class SpectatorManager extends BaseManager implements Listener {
                         });
     }
 
+    /** Move the old round's internal presentation at the same boundary as the roster claim. */
+    public void transferParticipant(UUID id, BaseGameInstance from, BaseGameInstance to) {
+        var session = sessions.get(id);
+        if (session == null
+                || session.external()
+                || session.area() != from
+                || (gameManager.getBasePlayerArea(id) != to
+                        && gameManager.getNextRoundHoldArea(id) != to)) return;
+        var player = Bukkit.getPlayer(id);
+        if (player == null || !player.isOnline()) {
+            // The quit handler already restored this connection. A later join takes its new role.
+            forget(id);
+            return;
+        }
+        teleportRequests.remove(id);
+        inventoryRefresh.forget(id);
+        sessions.replace(
+                id,
+                session,
+                new SpectatorSession(id, to, false, session.nightVision(), UUID.randomUUID()));
+    }
+
     public void onAreaReleased(@NotNull BaseGameInstance area) {
         for (SpectatorSession session : List.copyOf(sessions.values())) {
-            // External spectators are released by BaseGameInstance.releaseAllSpectators (or held
-            // for
-            // the next event round) and must not be stolen by participant cleanup here.
-            onParticipantReleased(session.uuid(), area);
+            if (session.external() || session.area() != area) continue;
+            UUID id = session.uuid();
+            if (gameManager.getBasePlayerArea(id) == area) continue;
+            if (!area.isDisposed()
+                    && area.retainsParticipantSpectatorsForNextRound()
+                    && gameManager.getNextRoundHoldArea(id) == area) continue;
+            onParticipantReleased(id, area);
         }
     }
 
@@ -641,9 +667,9 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                     control == null ? null : control.clone());
                     event.getPlayer()
                             .setGameMode(
-                                    snapshot.mode() == GameMode.SPECTATOR
+                                    snapshot.state().mode() == GameMode.SPECTATOR
                                             ? GameMode.ADVENTURE
-                                            : snapshot.mode());
+                                            : snapshot.state().mode());
                 }
             }
             sessions.put(uuid, session.renew());
@@ -804,7 +830,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 || expected == null
                 || expected.area() != expectedArea
                 || routes.held(uuid, expectedArea)) return;
-        long generation = expectedArea == null ? -1 : expectedArea.captureGameGeneration();
+        BooleanSupplier scope = teleportScope(expected);
         UUID request = UUID.randomUUID();
         teleportRequests.put(uuid, request);
         org.bukkit.Location location = destination.clone();
@@ -823,20 +849,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                         .runTask(
                                                 plugin,
                                                 () -> {
-                                                    if (!loaded
-                                                            || !request.equals(
-                                                                    teleportRequests.get(uuid))
-                                                            || Bukkit.getPlayer(uuid) != player
-                                                            || !currentSession(uuid, expected)
-                                                            || expectedArea != null
-                                                                    && (expectedArea.isDisposed()
-                                                                            || expectedArea
-                                                                                            .captureGameGeneration()
-                                                                                    != generation)) {
-                                                        teleportRequests.remove(uuid, request);
-                                                        return;
-                                                    }
-                                                    teleportRequests.remove(uuid, request);
+                                                    if (!teleportRequests.remove(uuid, request)
+                                                            || !scope.getAsBoolean()
+                                                            || !currentConnectionSession(
+                                                                    player, expected)) return;
                                                     boolean success =
                                                             failure == null
                                                                     && player.teleport(location);
@@ -848,6 +864,16 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                 // preload.
                             }
                         });
+    }
+
+    private BooleanSupplier teleportScope(SpectatorSession session) {
+        var area = session.area();
+        if (!session.external()) {
+            var hold = gameManager.captureRoundHold(session.uuid(), area);
+            if (hold != null) return hold;
+        }
+        long generation = area.captureGameGeneration();
+        return () -> area.captureGameGeneration() == generation;
     }
 
     public void refreshPresentation(@NotNull Player player) {
@@ -1099,43 +1125,14 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     private record InventorySnapshot(
-            ItemStack[] contents,
-            ItemStack[] armor,
-            ItemStack[] extra,
-            GameMode mode,
-            boolean allowFlight,
-            boolean flying,
-            boolean invulnerable,
-            boolean collidable,
-            boolean noPhysics,
-            boolean affectsSpawning,
-            boolean canPickupItems,
-            boolean sleepingIgnored,
-            float flySpeed,
-            float walkSpeed,
-            PlayerEffectSnapshot effects,
-            float fallDistance,
-            int fireTicks) {
+            ItemStack[] contents, ItemStack[] armor, ItemStack[] extra, SpectatorSnapshot state) {
         private static InventorySnapshot capture(Player player) {
             PlayerInventory inventory = player.getInventory();
             return new InventorySnapshot(
                     cloneItems(inventory.getContents()),
                     cloneItems(inventory.getArmorContents()),
                     cloneItems(inventory.getExtraContents()),
-                    player.getGameMode(),
-                    player.getAllowFlight(),
-                    player.isFlying(),
-                    player.isInvulnerable(),
-                    player.isCollidable(),
-                    player.hasNoPhysics(),
-                    player.getAffectsSpawning(),
-                    player.getCanPickupItems(),
-                    player.isSleepingIgnored(),
-                    player.getFlySpeed(),
-                    player.getWalkSpeed(),
-                    new PlayerEffectSnapshot(player),
-                    player.getFallDistance(),
-                    player.getFireTicks());
+                    SpectatorSnapshot.capture(player));
         }
 
         private void restore(Player player) {
@@ -1143,24 +1140,13 @@ public final class SpectatorManager extends BaseManager implements Listener {
             inventory.setContents(cloneItems(contents));
             inventory.setArmorContents(cloneItems(armor));
             inventory.setExtraContents(cloneItems(extra));
-            player.setGameMode(mode);
+            player.setGameMode(state.mode());
             restoreFlags(player);
         }
 
         private void restoreFlags(Player player) {
-            player.setAllowFlight(allowFlight);
-            player.setFlying(allowFlight && flying);
-            player.setInvulnerable(invulnerable);
-            player.setCollidable(collidable);
-            player.setNoPhysics(noPhysics);
-            player.setAffectsSpawning(affectsSpawning);
-            player.setCanPickupItems(canPickupItems);
-            player.setSleepingIgnored(sleepingIgnored);
-            player.setFlySpeed(flySpeed);
-            player.setWalkSpeed(walkSpeed);
-            player.setFallDistance(fallDistance);
-            player.setFireTicks(fireTicks);
-            effects.restore(player);
+            state.restoreFlags(player);
+            state.effects().restore(player);
         }
 
         private static ItemStack[] cloneItems(ItemStack[] source) {

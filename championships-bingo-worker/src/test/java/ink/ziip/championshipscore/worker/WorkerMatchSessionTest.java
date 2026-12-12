@@ -34,6 +34,39 @@ import java.util.concurrent.*;
 import java.util.stream.Stream;
 
 class WorkerMatchSessionTest {
+    @Test
+    void releaseClosesTheSequenceBeforeALateCommandCanSkipTheJournal(@TempDir Path directory)
+            throws Exception {
+        var id = UUID.randomUUID();
+        var viewer = new PlayerSnapshot(id, "viewer", ParticipantRole.SPECTATOR, null);
+        var manifest =
+                presentationManifest(MatchRunMode.TEST, Map.of(), List.of(), List.of(viewer));
+        var emitted = new CopyOnWriteArrayList<MatchEvent>();
+        try (var outbox =
+                new DurableEventOutbox(
+                        event -> {
+                            emitted.add(event);
+                            return CompletableFuture.completedFuture(
+                                    new DeliveryReceipt(event.messageId(), "events", "1-0", 1));
+                        },
+                        directory)) {
+            outbox.initialize();
+            var events = new WorkerEvents(manifest, outbox);
+            var last = events.emit(MatchEventType.ABORTED, Map.of());
+            var reserved = events.reserveRelease(false);
+            assertTrue(
+                    events.emit(MatchEventType.SPECTATOR_REMOVED, Map.of())
+                            .toCompletableFuture()
+                            .isCompletedExceptionally());
+            assertThrows(IllegalStateException.class, () -> events.reserveRelease(false));
+            var release = reserved.toCompletableFuture().get(3, TimeUnit.SECONDS);
+            assertEquals(
+                    last.toCompletableFuture().get(3, TimeUnit.SECONDS).seq() + 1, release.seq());
+            assertEquals(MatchEventType.RELEASED, release.type());
+            assertEquals(1, emitted.size());
+        }
+    }
+
     @ParameterizedTest
     @EnumSource(MatchRunMode.class)
     void playLeaveOnlyWorksInDailyAndSpectateLeaveOnlyRemovesViewers(
@@ -865,6 +898,24 @@ class WorkerMatchSessionTest {
         }
 
         @Test
+        void removedViewerEntityMustRetireBeforeAWorldCanBeReleased() throws Exception {
+            try (var f = new ReleaseFixture(directory)) {
+                f.ordinary();
+                var viewer = f.session.participant(f.id);
+                set(f.session, "participants", new WorkerRoster(List.of(viewer)));
+                f.session.removeRoles(Set.of(f.id), ParticipantRole.SPECTATOR);
+                f.session.departure().removed(viewer);
+                var result = f.release();
+                assertFalse(result.isDone());
+                assertEquals(0, f.resets);
+                f.present = false;
+                f.retired.run();
+                assertDoesNotThrow(result::join);
+                assertEquals(1, f.resets);
+            }
+        }
+
+        @Test
         void oldExitCannotClearOrRouteANewConnection() throws Exception {
             try (var f = new ReleaseFixture(directory)) {
                 f.ordinary();
@@ -951,7 +1002,9 @@ class WorkerMatchSessionTest {
             roster.put(player, new PlayerSnapshot(player, "p", ParticipantRole.PLAYER, 1));
             set(session, "participants", new WorkerRoster(roster));
             var request = Set.of(player, viewer, UUID.randomUUID());
-            assertEquals(Set.of(player), session.removeRoles(request, ParticipantRole.PLAYER));
+            assertEquals(
+                    Set.of(roster.get(player)),
+                    session.removeRoles(request, ParticipantRole.PLAYER));
             assertTrue(session.removeRoles(request, ParticipantRole.PLAYER).isEmpty());
             assertEquals(Set.of(viewer), roster.keySet());
             set(session, "released", true);

@@ -47,6 +47,7 @@ public class PrepareSessionManager extends BaseManager {
     /** One editor per game/map. The value is the owning player's UUID. */
     private final Map<String, UUID> mapLocks = new ConcurrentHashMap<>();
 
+    private final PrepareWrites writes = new PrepareWrites();
     private final Map<UUID, Snapshot> snapshots = new ConcurrentHashMap<>();
     private final Path sessionsDir;
     private PrepareListener listener;
@@ -73,15 +74,27 @@ public class PrepareSessionManager extends BaseManager {
         return sessions.get(player.getUniqueId());
     }
 
+    public boolean isEditing(UUID id) {
+        return sessions.containsKey(id);
+    }
+
+    private boolean mayEnter(Player player) {
+        if (!plugin.getGameManager().hasGameAssignment(player.getUniqueId())) return true;
+        CoreMessages.sendAdminError(
+                player, MessageConfig.codeText("prepare-session-manager.player-busy"));
+        return false;
+    }
+
     public boolean currentConnection(Player player, PrepareSession session) {
         return session != null
                 && player.isOnline()
                 && Bukkit.getPlayer(player.getUniqueId()) == player
-                && getSession(player) == session;
+                && getSession(player) == session
+                && !plugin.getGameManager().hasGameAssignment(player.getUniqueId());
     }
 
     public boolean hasActiveSessions() {
-        return !sessions.isEmpty();
+        return !sessions.isEmpty() || writes.active();
     }
 
     java.util.List<
@@ -153,7 +166,7 @@ public class PrepareSessionManager extends BaseManager {
             PrepareSession session = sessions.get(id);
             if (session != null) session.getFlow().onSessionExit(session);
             Player p = Bukkit.getPlayer(id);
-            if (p != null) {
+            if (p != null && !plugin.getGameManager().hasGameAssignment(id)) {
                 AnvilInputGui.close(this, p);
                 restoreSnapshot(p);
                 deleteSnapshotFile(id);
@@ -161,6 +174,7 @@ public class PrepareSessionManager extends BaseManager {
             // offline players: leave the snapshot file so restorePendingSnapshot can restore on
             // next join
         }
+        writes.cancelAll();
         sessions.clear();
         mapLocks.clear();
         snapshots.clear();
@@ -188,6 +202,7 @@ public class PrepareSessionManager extends BaseManager {
      */
     public void createAndEnter(
             @NotNull Player player, @NotNull GameTypeEnum gameType, @NotNull String name) {
+        if (!mayEnter(player)) return;
         BaseGameInstanceManager<?> mgr = plugin.getGameManager().getAreaManager(gameType);
         if (mgr == null) {
             CoreMessages.sendAdminError(
@@ -199,19 +214,15 @@ public class PrepareSessionManager extends BaseManager {
                     player, MapEditorMessages.MAP_EDITOR_SESSION_CREATE_CONFLICT);
             return;
         }
-        var target = mgr.getSetupTarget(gameType, name);
-        if (target != null && gameType != GameTypeEnum.Bingo) {
-            target.config().bindConfiguredWorld("");
-            target.config().saveOptions();
-        }
-        if (target != null) target.config().beginPrepareDraft();
         enterSession(player, gameType, name);
     }
 
     public boolean deleteArea(
             @NotNull Player player, @NotNull GameTypeEnum gameType, @NotNull String name) {
         BaseGameInstanceManager<?> mgr = plugin.getGameManager().getAreaManager(gameType);
-        if (mgr == null || mapLocks.containsKey(lockKey(gameType, name))) {
+        if (mgr == null
+                || mapLocks.containsKey(lockKey(gameType, name))
+                || writes.busy(mgr.getMapConfig(name))) {
             CoreMessages.sendAdminError(
                     player, MapEditorMessages.MAP_EDITOR_SESSION_DELETE_UNAVAILABLE);
             return false;
@@ -227,6 +238,7 @@ public class PrepareSessionManager extends BaseManager {
 
     public void enterSession(
             @NotNull Player player, @NotNull GameTypeEnum gameType, @NotNull String areaName) {
+        if (!mayEnter(player)) return;
         PrepareFlowDefinition flow = flows.get(gameType);
         if (flow == null) {
             CoreMessages.sendAdminError(
@@ -241,7 +253,15 @@ public class PrepareSessionManager extends BaseManager {
                     MapEditorMessages.MAP_EDITOR_SESSION_MAP_MISSING.replace("%map%", areaName));
             return;
         }
-        if (sessions.containsKey(player.getUniqueId())) exitSession(player);
+        if (!target.canSaveMap() || writes.busy(target.config())) {
+            CoreMessages.sendAdminError(
+                    player, MessageConfig.codeText("prepare-session-manager.map-busy"));
+            return;
+        }
+        if (isEditing(player.getUniqueId())) {
+            exitSession(player);
+            if (!mayEnter(player)) return;
+        }
         String lockKey = lockKey(gameType, areaName);
         UUID owner = mapLocks.putIfAbsent(lockKey, player.getUniqueId());
         if (owner != null && !owner.equals(player.getUniqueId())) {
@@ -253,9 +273,15 @@ public class PrepareSessionManager extends BaseManager {
             return;
         }
 
-        saveSnapshot(player);
-        PrepareSession session = new PrepareSession(plugin, gameType, areaName, target, flow);
-        sessions.put(player.getUniqueId(), session);
+        PrepareSession session;
+        try {
+            session = new PrepareSession(plugin, gameType, areaName, target, flow);
+            saveSnapshot(player);
+            sessions.put(player.getUniqueId(), session);
+        } catch (RuntimeException failure) {
+            mapLocks.remove(lockKey, player.getUniqueId());
+            throw failure;
+        }
         PrepareModeInventory.apply(player, session);
         player.setGameMode(org.bukkit.GameMode.CREATIVE);
         player.setAllowFlight(true);
@@ -272,15 +298,21 @@ public class PrepareSessionManager extends BaseManager {
 
     public void exitSession(@NotNull Player player) {
         ink.ziip.championshipscore.api.game.riptiderush.editor.RiptideCourseTrial.stop(player);
-        PrepareSession session = sessions.remove(player.getUniqueId());
+        UUID id = player.getUniqueId();
+        PrepareSession session = sessions.get(id);
         if (session == null) return;
-        session.getFlow().onSessionExit(session);
-        mapLocks.remove(
-                lockKey(session.getGameType(), session.getAreaName()), player.getUniqueId());
-        AnvilInputGui.close(this, player);
-        restoreSnapshot(player);
-        snapshots.remove(player.getUniqueId());
-        deleteSnapshotFile(player.getUniqueId());
+        // Keep the edit reservation until the last inventory/mode change has completed.
+        try {
+            session.getFlow().onSessionExit(session);
+            AnvilInputGui.close(this, player);
+            if (plugin.getGameManager().hasGameAssignment(id)) return;
+            restoreSnapshot(player);
+            deleteSnapshotFile(id);
+        } finally {
+            sessions.remove(id, session);
+            mapLocks.remove(lockKey(session.getGameType(), session.getAreaName()), id);
+            snapshots.remove(id);
+        }
         CoreMessages.sendAdminSuccess(player, MapEditorMessages.MAP_EDITOR_SESSION_EXITED);
         refreshSidebar(player);
     }
@@ -289,6 +321,7 @@ public class PrepareSessionManager extends BaseManager {
 
     public void handleStepClick(
             @NotNull Player player, @NotNull PrepareSession session, @NotNull String stepKey) {
+        if (!currentConnection(player, session)) return;
         if (session.getBlueprintWorkshop() != null) {
             session.getBlueprintWorkshop().handleAction(player, "steps");
             return;
@@ -328,9 +361,7 @@ public class PrepareSessionManager extends BaseManager {
                             player,
                             session,
                             count -> {
-                                if (!player.isOnline()
-                                        || Bukkit.getPlayer(player.getUniqueId()) != player
-                                        || getSession(player) != session
+                                if (!currentConnection(player, session)
                                         || !player.hasPermission("cc.admin")) return;
                                 if (session.getTarget().config()
                                                 instanceof
@@ -350,6 +381,7 @@ public class PrepareSessionManager extends BaseManager {
 
     public void handleActionClick(
             @NotNull Player player, @NotNull PrepareSession session, @NotNull String action) {
+        if (!currentConnection(player, session)) return;
         if (session.getBlueprintWorkshop() != null) {
             session.getBlueprintWorkshop().handleAction(player, action);
             return;
@@ -380,109 +412,95 @@ public class PrepareSessionManager extends BaseManager {
             case "steps" -> StepMenuGui.open(player, session);
             case "exit" -> exitSession(player);
             case "validate" -> validate(player, session, false);
-            case "save-draft" -> saveDraft(player, session);
-            case "publish" -> {
-                if (!validate(player, session, true)) return;
-                if (!session.getTarget().canSaveMap()) {
-                    CoreMessages.sendAdminError(
-                            player, MapEditorMessages.MAP_EDITOR_SESSION_PUBLISH_INSTANCE_RUNNING);
-                    return;
-                }
-                CoreMessages.sendAdminInfo(
-                        player, MapEditorMessages.MAP_EDITOR_SESSION_PUBLISH_STARTED);
-                session.getFlow()
-                        .publish(session)
-                        .whenComplete(
-                                (published, error) -> {
-                                    Runnable completion =
-                                            () ->
-                                                    completePublish(
-                                                            player,
-                                                            session,
-                                                            error == null
-                                                                    && Boolean.TRUE.equals(
-                                                                            published));
-                                    if (Bukkit.isPrimaryThread()) completion.run();
-                                    else if (plugin.isEnabled())
-                                        Bukkit.getScheduler().runTask(plugin, completion);
-                                });
-            }
+            case "save-draft" -> save(player, session, PrepareWrites.Kind.DRAFT);
+            case "publish" -> save(player, session, PrepareWrites.Kind.PUBLISH);
             default -> {}
         }
     }
 
-    private void saveDraft(@NotNull Player player, @NotNull PrepareSession session) {
-        if (!session.getFlow().isInCorrectWorld(player, session.getTarget())) {
+    private void save(Player player, PrepareSession session, PrepareWrites.Kind kind) {
+        boolean publish = kind == PrepareWrites.Kind.PUBLISH;
+        var flow = session.getFlow();
+        var target = session.getTarget();
+        if (publish) {
+            if (!validate(player, session, true)) return;
+        } else if (!flow.isInCorrectWorld(player, target)) {
             CoreMessages.sendAdminError(
                     player,
                     MapEditorMessages.MAP_EDITOR_SESSION_GO_TO_WORLD.replace(
-                            "%world%", session.getTarget().worldName()));
+                            "%world%", target.worldName()));
             return;
         }
-        if (!session.getTarget().canSaveMap()) {
+        if (!target.canSaveMap() || writes.busy(target.config())) {
             CoreMessages.sendAdminError(
-                    player, MapEditorMessages.MAP_EDITOR_SESSION_SAVE_INSTANCE_RUNNING);
+                    player, MessageConfig.codeText("prepare-session-manager.map-busy"));
             return;
         }
-        session.markDirty();
-        CoreMessages.sendAdminInfo(player, MapEditorMessages.MAP_EDITOR_SESSION_SAVE_STARTED);
-        session.getFlow()
-                .saveDraft(session)
-                .whenComplete(
-                        (saved, error) -> {
-                            Runnable completion =
-                                    () ->
-                                            completeDraftSave(
-                                                    player,
-                                                    session,
-                                                    error == null && Boolean.TRUE.equals(saved));
-                            if (Bukkit.isPrimaryThread()) completion.run();
-                            else if (plugin.isEnabled())
-                                Bukkit.getScheduler().runTask(plugin, completion);
-                        });
-    }
-
-    private void completeDraftSave(Player player, PrepareSession session, boolean saved) {
-        if (!currentConnection(player, session)) return;
-        if (!saved) {
+        var request = writes.begin(target.config(), kind);
+        if (request == null) {
             CoreMessages.sendAdminError(player, MapEditorMessages.MAP_EDITOR_SESSION_SAVE_FAILED);
-            PrepareModeInventory.refresh(player, session);
             return;
         }
-
-        Location destination = session.getFlow().copyZeroLocation(session.getTarget());
-        if (destination != null && destination.getWorld() == null)
-            destination.setWorld(Bukkit.getWorld(session.getTarget().worldName()));
-        if (destination != null && destination.getWorld() != null) player.teleport(destination);
-        player.setGameMode(org.bukkit.GameMode.CREATIVE);
-        player.setAllowFlight(true);
-        player.setFlying(true);
-        PrepareModeInventory.refresh(player, session);
-        CoreMessages.sendAdminSuccess(player, MapEditorMessages.MAP_EDITOR_SESSION_SAVED);
-        refreshSidebar(player);
+        try {
+            CoreMessages.sendAdminInfo(
+                    player,
+                    publish
+                            ? MapEditorMessages.MAP_EDITOR_SESSION_PUBLISH_STARTED
+                            : MapEditorMessages.MAP_EDITOR_SESSION_SAVE_STARTED);
+            var pending = publish ? flow.publish(session) : flow.saveDraft(session);
+            pending.whenComplete(
+                    (saved, error) -> {
+                        Runnable completion =
+                                () ->
+                                        completeSave(
+                                                player,
+                                                session,
+                                                request,
+                                                error == null && Boolean.TRUE.equals(saved));
+                        if (Bukkit.isPrimaryThread()) completion.run();
+                        else if (plugin.isEnabled())
+                            Bukkit.getScheduler().runTask(plugin, completion);
+                    });
+        } catch (RuntimeException failure) {
+            writes.complete(request, false);
+            throw failure;
+        }
     }
 
-    private void completePublish(Player player, PrepareSession session, boolean published) {
-        if (published) session.getTarget().config().markPreparePublished();
-
+    private void completeSave(
+            Player player, PrepareSession session, PrepareWrites.Request request, boolean saved) {
+        var result = writes.complete(request, saved);
         if (!currentConnection(player, session)) return;
-        if (!published) {
+        boolean publish = request.kind() == PrepareWrites.Kind.PUBLISH;
+        if (result == PrepareWrites.Result.SUPERSEDED) {
+            CoreMessages.sendAdminInfo(
+                    player, MessageConfig.codeText("prepare-session-manager.edited-during-save"));
+        } else if (result == PrepareWrites.Result.FAILED) {
             CoreMessages.sendAdminError(
-                    player, MapEditorMessages.MAP_EDITOR_SESSION_PUBLISH_FAILED);
-            PrepareModeInventory.refresh(player, session);
-            return;
+                    player,
+                    publish
+                            ? MapEditorMessages.MAP_EDITOR_SESSION_PUBLISH_FAILED
+                            : MapEditorMessages.MAP_EDITOR_SESSION_SAVE_FAILED);
+        } else {
+            Location destination = session.getFlow().copyZeroLocation(session.getTarget());
+            if (destination != null && destination.getWorld() == null)
+                destination.setWorld(Bukkit.getWorld(session.getTarget().worldName()));
+            if (destination != null && destination.getWorld() != null) player.teleport(destination);
+            if (!currentConnection(player, session)) return;
+            if (!publish) {
+                player.setGameMode(org.bukkit.GameMode.CREATIVE);
+                player.setAllowFlight(true);
+                player.setFlying(true);
+            }
+            CoreMessages.sendAdminSuccess(
+                    player,
+                    publish
+                            ? MapEditorMessages.MAP_EDITOR_SESSION_PUBLISHED.replace(
+                                    "%revision%",
+                                    String.valueOf(request.config().getPrepareRevision()))
+                            : MapEditorMessages.MAP_EDITOR_SESSION_SAVED);
         }
-
-        Location destination = session.getFlow().copyZeroLocation(session.getTarget());
-        if (destination != null && destination.getWorld() == null)
-            destination.setWorld(Bukkit.getWorld(session.getTarget().worldName()));
-        if (destination != null && destination.getWorld() != null) player.teleport(destination);
         PrepareModeInventory.refresh(player, session);
-        CoreMessages.sendAdminSuccess(
-                player,
-                MapEditorMessages.MAP_EDITOR_SESSION_PUBLISHED.replace(
-                        "%revision%",
-                        String.valueOf(session.getTarget().config().getPrepareRevision())));
         refreshSidebar(player);
     }
 
@@ -518,7 +536,7 @@ public class PrepareSessionManager extends BaseManager {
             return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-3");
         if (!config.isPrepareReady())
             return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-4");
-        if (mapLocks.containsKey(lockKey(gameType, mapName)))
+        if (writes.busy(config) || mapLocks.containsKey(lockKey(gameType, mapName)))
             return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-5");
         return null;
     }
@@ -627,6 +645,8 @@ public class PrepareSessionManager extends BaseManager {
      * Crash recovery: if a snapshot file lingers from a non-clean exit, restore the real inventory.
      */
     public void restorePendingSnapshot(@NotNull Player player) {
+        if (plugin.getGameManager().hasGameAssignment(player.getUniqueId())
+                || isEditing(player.getUniqueId())) return;
         Snapshot snap = loadSnapshotFile(player.getUniqueId());
         if (snap == null) return;
         PlayerInventory inv = player.getInventory();

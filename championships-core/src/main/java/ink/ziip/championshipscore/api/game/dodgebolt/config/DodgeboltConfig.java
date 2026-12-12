@@ -27,9 +27,6 @@ public final class DodgeboltConfig extends BaseGameConfig {
         return 4;
     }
 
-    @ConfigOption(path = "name")
-    private String areaName;
-
     @ConfigOption(path = "area-pos1")
     private Vector areaPos1;
 

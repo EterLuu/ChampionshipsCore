@@ -33,6 +33,11 @@ public final class TestObjects {
         if (fixture instanceof ink.ziip.championshipscore.api.game.manager.GameManager games) {
             ink.ziip.championshipscore.api.game.manager.GameManagerFixture.initialize(games);
         }
+        if (fixture
+                instanceof
+                ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager editor) {
+            ink.ziip.championshipscore.api.game.area.prepare.PrepareFixture.initialize(editor);
+        }
         return fixture;
     }
 

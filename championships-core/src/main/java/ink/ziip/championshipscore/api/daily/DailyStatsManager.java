@@ -280,8 +280,8 @@ public final class DailyStatsManager extends BaseManager {
     }
 
     /** Runs after all DAILY writes already submitted before this call. */
-    public void runAfterPendingWrites(@NotNull Runnable task) {
-        runAsync(task);
+    public CompletionStage<Void> afterPendingWrites() {
+        return databaseTasks.submit(() -> {});
     }
 
     /** Keeps the live record/leaderboard cache aligned with a committed database map rename. */

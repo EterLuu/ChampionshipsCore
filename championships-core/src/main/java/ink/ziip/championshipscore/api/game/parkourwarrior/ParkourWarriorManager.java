@@ -21,23 +21,28 @@ public class ParkourWarriorManager extends BaseGameInstanceManager<ParkourWarrio
                 () -> {
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "parkourwarrior"),
-                            (name, file) -> {
-                                ParkourWarriorConfig config =
-                                        new ParkourWarriorConfig(plugin, name);
-                                config.initializeConfiguration(plugin.getFolder());
-                                createInstances(name, config);
-                            });
+                            (name, file) -> registerExisting(name));
                 });
     }
 
     @Override
-    public boolean addArea(String name) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
+        var config = new ParkourWarriorConfig(plugin, name);
+        if (!config.createDraft(plugin.getFolder(), "")) return false;
+        createInstances(name, config);
+        return true;
+    }
 
-        ParkourWarriorConfig config = new ParkourWarriorConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
-        config.setAreaName(name);
-        config.saveOptions();
+    @Override
+    protected boolean loadAreaAfterRename(String name, String worldName) {
+        return registerExisting(name);
+    }
+
+    private synchronized boolean registerExisting(String name) {
+        if (areas.containsKey(name)) return false;
+        var config = new ParkourWarriorConfig(plugin, name);
+        if (!config.initializeConfigurationChecked(plugin.getFolder())) return false;
         createInstances(name, config);
         return true;
     }

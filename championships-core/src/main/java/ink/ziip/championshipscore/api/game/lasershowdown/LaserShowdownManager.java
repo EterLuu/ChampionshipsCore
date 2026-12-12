@@ -19,27 +19,29 @@ public class LaserShowdownManager extends BaseGameInstanceManager<LaserShowdownT
                 () -> {
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "lasershowdown"),
-                            (name, file) -> {
-                                areas.put(
-                                        name,
-                                        new LaserShowdownTeamArea(
-                                                plugin, new LaserShowdownConfig(plugin, name)));
-                            });
+                            (name, file) -> registerExisting(name));
                 });
     }
 
     @Override
-    public boolean addArea(String name) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
+        var config = new LaserShowdownConfig(plugin, name);
+        if (!config.createDraft(plugin.getFolder(), "")) return false;
+        areas.put(name, new LaserShowdownTeamArea(plugin, config));
+        return true;
+    }
 
-        LaserShowdownConfig laserShowdownConfig = new LaserShowdownConfig(plugin, name);
-        laserShowdownConfig.initializeConfiguration(plugin.getFolder());
-        laserShowdownConfig.setAreaName(name);
-        laserShowdownConfig.saveOptions();
+    @Override
+    protected boolean loadAreaAfterRename(String name, String worldName) {
+        return registerExisting(name);
+    }
 
-        LaserShowdownTeamArea laserShowdownTeamArea =
-                areas.putIfAbsent(name, new LaserShowdownTeamArea(plugin, laserShowdownConfig));
-
-        return laserShowdownTeamArea == null;
+    private synchronized boolean registerExisting(String name) {
+        if (areas.containsKey(name)) return false;
+        var config = new LaserShowdownConfig(plugin, name);
+        if (!config.initializeConfigurationChecked(plugin.getFolder())) return false;
+        areas.put(name, new LaserShowdownTeamArea(plugin, config));
+        return true;
     }
 }

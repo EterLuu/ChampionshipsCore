@@ -26,21 +26,28 @@ public class AceRaceManager extends BaseGameInstanceManager<AceRaceArea> {
                 () -> {
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "acerace"),
-                            (name, file) -> {
-                                AceRaceConfig config = new AceRaceConfig(plugin, name);
-                                config.initializeConfiguration(plugin.getFolder());
-                                createInstances(name, config);
-                            });
+                            (name, file) -> registerExisting(name));
                 });
     }
 
     @Override
-    public boolean addArea(String name) {
+    protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
-        AceRaceConfig config = new AceRaceConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
-        config.setAreaName(name);
-        config.saveOptions();
+        var config = new AceRaceConfig(plugin, name);
+        if (!config.createDraft(plugin.getFolder(), "")) return false;
+        createInstances(name, config);
+        return true;
+    }
+
+    @Override
+    protected boolean loadAreaAfterRename(String name, String worldName) {
+        return registerExisting(name);
+    }
+
+    private synchronized boolean registerExisting(String name) {
+        if (areas.containsKey(name)) return false;
+        var config = new AceRaceConfig(plugin, name);
+        if (!config.initializeConfigurationChecked(plugin.getFolder())) return false;
         createInstances(name, config);
         return true;
     }
