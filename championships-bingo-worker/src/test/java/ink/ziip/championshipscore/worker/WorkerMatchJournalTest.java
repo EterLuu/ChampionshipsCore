@@ -52,10 +52,16 @@ class WorkerMatchJournalTest {
     }
 
     private boolean recover(Map<String, UUID> worlds) throws Exception {
+        return recover(worlds, false);
+    }
+
+    private boolean recover(Map<String, UUID> worlds, boolean allowReuse) throws Exception {
         var journal = journal();
         try (var outbox = outbox(journal)) {
             outbox.replay().toCompletableFuture().get(5, TimeUnit.SECONDS);
-            return journal.recover(worlds, outbox).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            return journal.recover(worlds, allowReuse, outbox)
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
         }
     }
 
@@ -115,6 +121,7 @@ class WorkerMatchJournalTest {
                 () ->
                         journal.recover(
                                         worlds(),
+                                        false,
                                         ignored ->
                                                 CompletableFuture.failedFuture(
                                                         new IOException("offline")))
@@ -139,7 +146,7 @@ class WorkerMatchJournalTest {
             var journal = journal();
             assertTrue(journal.claim(reservation));
             assertFalse(journal.claim(reservation));
-            assertTrue(recover(initial));
+            assertTrue(recover(initial, true));
             assertFalse(journal.claim(reservation));
             assertEquals(
                     rejected ? MatchEventType.PREPARE_FAILED : MatchEventType.ABORTED,
@@ -149,6 +156,48 @@ class WorkerMatchJournalTest {
                     published.getLast().attributes().get("worlds"));
             published.clear();
         }
+    }
+
+    @Test
+    void freshMeansThreeDisjointIdentitiesEvenAfterSwitchingOffReuse() throws Exception {
+        var journal = journal();
+        assertTrue(journal.claim(new Claim(key, initial, true, "")));
+        assertFalse(recover(initial));
+        var swapped =
+                Map.of(
+                        "bingo",
+                        initial.get("bingo_the_end"),
+                        "bingo_nether",
+                        initial.get("bingo"),
+                        "bingo_the_end",
+                        initial.get("bingo_nether"));
+        assertFalse(recover(swapped));
+        assertThrows(
+                ExecutionException.class, () -> recover(Map.of("replacement", UUID.randomUUID())));
+        assertTrue(published.isEmpty());
+        assertTrue(recover(worlds()));
+        assertEquals("reset", published.getLast().attributes().get("worlds"));
+        assertThrows(
+                IOException.class,
+                () ->
+                        journal.checkpoint(
+                                key.event(2, MatchEventType.RELEASED, "worlds", "reused")));
+    }
+
+    @Test
+    void enablingReuseLaterCannotOverrideAnEarlierRequiredReset() throws Exception {
+        assertTrue(journal().claim(claim));
+        assertFalse(recover(initial, true));
+        assertTrue(recover(worlds(), true));
+        assertEquals("reset", published.getLast().attributes().get("worlds"));
+    }
+
+    @Test
+    void upgradeRefusesToSkipPendingTestReceipts() throws Exception {
+        var folder = Files.createDirectory(directory.resolve("test-releases"));
+        var old = Files.writeString(folder.resolve("pending.release"), "pending");
+        assertThrows(IOException.class, this::journal);
+        assertEquals("pending", Files.readString(old));
     }
 
     @Test
