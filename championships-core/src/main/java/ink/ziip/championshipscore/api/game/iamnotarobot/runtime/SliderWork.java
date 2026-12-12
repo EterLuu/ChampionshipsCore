@@ -30,8 +30,13 @@ final class SliderWork {
             if (job.removal) drain(job);
             return;
         }
+        try {
+            schedule();
+        } catch (RuntimeException failure) {
+            if (job.removal) drain(job);
+            throw failure;
+        }
         jobs.addLast(job);
-        schedule();
     }
 
     /** Complete only this screen's outstanding retirement before its lane starts the next room. */
@@ -41,8 +46,8 @@ final class SliderWork {
 
     void expose(SliderSweep.Card card) {
         if (!plugin.isEnabled() || Bukkit.isStopping()) return;
-        sweep.add(card);
         schedule();
+        sweep.add(card);
     }
 
     boolean removing() {
@@ -57,7 +62,7 @@ final class SliderWork {
         if (!sweep.isEmpty())
             sweep.slice(System::nanoTime, System.nanoTime() + SliderSweep.MICROS * 1000L);
         if (!jobs.isEmpty()) slice(jobs, System::nanoTime, 64, 5_000_000L);
-        if (jobs.isEmpty() && sweep.isEmpty()) {
+        if (task != null && jobs.isEmpty() && sweep.isEmpty()) {
             task.cancel();
             task = null;
         }
@@ -74,6 +79,10 @@ final class SliderWork {
             boolean finished = false;
             int quantum = job.quantum;
             for (int i = 0; i < quantum && limit > 0; i++) {
+                if (i > 0 && !job.valid.getAsBoolean()) {
+                    finished = true;
+                    break;
+                }
                 limit--;
                 if (job.next.getAsBoolean()) {
                     finished = true;
@@ -81,7 +90,7 @@ final class SliderWork {
                 }
                 if (nanos.getAsLong() - start >= budget) break;
             }
-            if (!finished) jobs.addLast(job);
+            if (!finished && job.valid.getAsBoolean()) jobs.addLast(job);
         }
     }
 
@@ -98,8 +107,9 @@ final class SliderWork {
             task.cancel();
             task = null;
         }
-        for (var job : jobs) if (job.removal) drain(job);
+        var retiring = java.util.List.copyOf(jobs);
         jobs.clear();
         sweep.clear();
+        for (var job : retiring) if (job.removal) drain(job);
     }
 }

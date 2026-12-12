@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.api.game.riptiderush.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.instance.RoundTasks;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseReveal;
@@ -28,7 +29,6 @@ import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
@@ -57,7 +57,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
     private int shieldExpiryNoticeUntil;
     private final RiptideDeparture departure = new RiptideDeparture();
     private RiptideIntroductionLesson.Stage stage;
-    private BukkitTask task;
+    private RoundTasks.Handle task;
     private int tick;
     private int step;
     private boolean closed;
@@ -89,7 +89,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
                 RiptideMathRun.gates(geometry, RiptideIntroductionLesson.plan().levels(), 10, 20);
     }
 
-    void start() {
+    void start(RoundTasks tasks) {
         reveal =
                 new RiptideCourseReveal(
                         area.getGameConfig(), geometry, RiptideIntroductionLesson.plan().levels());
@@ -109,29 +109,27 @@ final class RiptideIntroductionRun implements AutoCloseable {
                                     display.addScoreboardTag(RiptideIntroductionArena.TAG);
                                 });
         task =
-                plugin.getServer()
-                        .getScheduler()
-                        .runTaskTimer(
-                                plugin,
-                                () -> {
-                                    if (!current()) {
-                                        close();
-                                        return;
-                                    }
-                                    try {
-                                        advance();
-                                    } catch (RuntimeException error) {
-                                        plugin.getLogger()
-                                                .log(
-                                                        Level.SEVERE,
-                                                        MessageConfig.codeText(
-                                                                "riptide-introduction-arena.run-failed"),
-                                                        error);
-                                        area.abortAndReset();
-                                    }
-                                },
-                                1L,
-                                1L);
+                tasks.repeat(
+                        GameStageEnum.PREPARATION,
+                        1L,
+                        1L,
+                        () -> {
+                            if (!current()) {
+                                close();
+                                return;
+                            }
+                            try {
+                                advance();
+                            } catch (RuntimeException error) {
+                                plugin.getLogger()
+                                        .log(
+                                                Level.SEVERE,
+                                                MessageConfig.codeText(
+                                                        "riptide-introduction-arena.run-failed"),
+                                                error);
+                                area.abortAndReset();
+                            }
+                        });
     }
 
     private boolean current() {

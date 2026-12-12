@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.worker;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
+import ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
@@ -836,13 +837,10 @@ final class WorkerMatchSession {
 
     // A failed renderer or task must not strand the remainder of the roster.
     private void cleanup(Runnable... steps) {
-        for (var step : steps) {
-            try {
-                step.run();
-            } catch (RuntimeException failure) {
-                plugin.getLogger()
-                        .log(Level.SEVERE, "Bingo cleanup failed for " + matchId(), failure);
-            }
+        try {
+            ResourceCleanup.run(steps);
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.SEVERE, "Bingo cleanup failed for " + matchId(), failure);
         }
     }
 

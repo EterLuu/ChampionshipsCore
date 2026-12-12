@@ -881,8 +881,7 @@ public final class RiptideCourseEditorGui {
                 .runTask(
                         h.session.getPlugin(),
                         () -> {
-                            if (!player.isOnline() || manager.getSession(player) != h.session)
-                                return;
+                            if (!manager.currentConnection(player, h.session)) return;
                             var type = player.getOpenInventory().getTopInventory().getType();
                             if (!onlyIfClosed
                                     || type == InventoryType.CRAFTING
@@ -934,14 +933,12 @@ public final class RiptideCourseEditorGui {
                         c,
                         plan,
                         () ->
-                                manager.getSession(player) == h.session
-                                        && player.isOnline()
+                                manager.currentConnection(player, h.session)
                                         && player.hasPermission("cc.admin")
                                         && h.session.getTarget().canSaveMap())
                 .whenComplete(
                         (built, error) -> {
-                            if (manager.getSession(player) != h.session || !player.isOnline())
-                                return;
+                            if (!manager.currentConnection(player, h.session)) return;
                             if (error != null || !Boolean.TRUE.equals(built)) {
                                 CoreMessages.sendAdminError(player, text("build-failed"));
                                 later(manager, player, h, true);
@@ -1037,13 +1034,12 @@ public final class RiptideCourseEditorGui {
                         config(h.session),
                         builtPlan,
                         () ->
-                                manager.getSession(player) == h.session
+                                manager.currentConnection(player, h.session)
                                         && player.hasPermission("cc.admin")
                                         && h.session.getTarget().canSaveMap())
                 .whenComplete(
                         (built, error) -> {
-                            if (manager.getSession(player) != h.session || !player.isOnline())
-                                return;
+                            if (!manager.currentConnection(player, h.session)) return;
                             if (error != null || !Boolean.TRUE.equals(built)) {
                                 CoreMessages.sendAdminError(player, text("build-failed"));
                                 later(manager, player, h, true);

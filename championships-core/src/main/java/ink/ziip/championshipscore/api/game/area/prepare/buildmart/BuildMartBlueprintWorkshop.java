@@ -184,8 +184,7 @@ public final class BuildMartBlueprintWorkshop {
 
     private boolean active() {
         return !closed
-                && editor.isOnline()
-                && manager.getSession(editor) == session
+                && manager.currentConnection(editor, session)
                 && session.getBlueprintWorkshop() == this;
     }
 

@@ -27,8 +27,9 @@ final class JointWork {
     }
 
     void add(BooleanSupplier valid, BooleanSupplier next, int cost) {
-        jobs.addLast(new Job(valid, next, cost));
+        Job job = new Job(valid, next, cost);
         if (task == null) task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
+        jobs.addLast(job);
     }
 
     private void tick() {
@@ -43,13 +44,19 @@ final class JointWork {
         int budget = BUDGET;
         while (!jobs.isEmpty()) {
             Job job = jobs.peekFirst();
-            if (!job.valid.getAsBoolean()) {
-                jobs.removeFirst();
-                continue;
+            try {
+                if (!job.valid.getAsBoolean()) {
+                    if (jobs.peekFirst() == job) jobs.removeFirst();
+                    continue;
+                }
+                if (jobs.peekFirst() != job) continue;
+                if (budget < job.cost) break;
+                budget -= job.cost;
+                if (job.next.getAsBoolean() && jobs.peekFirst() == job) jobs.removeFirst();
+            } catch (RuntimeException failure) {
+                if (jobs.peekFirst() == job) jobs.removeFirst();
+                throw failure;
             }
-            if (budget < job.cost) break;
-            budget -= job.cost;
-            if (job.next.getAsBoolean() && jobs.peekFirst() == job) jobs.removeFirst();
         }
     }
 

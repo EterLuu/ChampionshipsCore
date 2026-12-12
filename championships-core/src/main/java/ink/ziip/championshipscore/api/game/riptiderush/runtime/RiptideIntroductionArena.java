@@ -92,20 +92,30 @@ public final class RiptideIntroductionArena implements AutoCloseable {
                 for (int z = minZ; z <= maxZ; z++)
                     if (keys.add(((long) x << 32) ^ (z & 0xffffffffL)))
                         chunks.add(new Location(start.getWorld(), x * 16, start.getY(), z * 16));
-            ArenaChunkPreloader.preload(plugin, chunks, 0, tickets, () -> !closed)
-                    .whenComplete(
-                            (unused, error) -> {
-                                if (closed) return;
-                                plugin.getServer()
-                                        .getScheduler()
-                                        .runTask(
-                                                plugin,
-                                                () -> {
-                                                    if (closed || !plugin.isLoaded()) return;
-                                                    if (error != null) fail(error);
-                                                    else build();
-                                                });
-                            });
+            var preload = ArenaChunkPreloader.preload(plugin, chunks, 0, tickets, () -> !closed);
+            // The owner can cancel this wait even if an async chunk load never completes.
+            buildTask =
+                    plugin.getServer()
+                            .getScheduler()
+                            .runTaskTimer(
+                                    plugin,
+                                    () -> {
+                                        if (closed || !plugin.isLoaded()) {
+                                            close();
+                                            return;
+                                        }
+                                        if (!preload.isDone()) return;
+                                        buildTask.cancel();
+                                        buildTask = null;
+                                        try {
+                                            preload.join();
+                                            build();
+                                        } catch (RuntimeException failure) {
+                                            fail(failure);
+                                        }
+                                    },
+                                    1L,
+                                    1L);
         } catch (RuntimeException error) {
             fail(error);
         }
@@ -267,8 +277,9 @@ public final class RiptideIntroductionArena implements AutoCloseable {
         if (!availableTo(area) || owner != null) return null;
         Location start = area.getGameConfig().getStartPoint();
         prepareLighting(world(), start == null ? null : start.getWorld());
+        var run = new RiptideIntroductionRun(plugin, area, this, geometry);
         owner = area;
-        return new RiptideIntroductionRun(plugin, area, this, geometry);
+        return run;
     }
 
     /** Use the selected race's daylight; an idle teaching world defaults to the race's noon. */

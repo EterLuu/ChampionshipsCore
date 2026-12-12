@@ -91,4 +91,22 @@ class SliderWorkTest {
         }
         assertEquals(128, seen.size());
     }
+
+    @Test
+    void generationCanChangeWithinAQuantum() {
+        var jobs = new ArrayDeque<SliderWork.Job>();
+        var operations = new AtomicInteger();
+        jobs.add(
+                new SliderWork.Job(
+                        () -> operations.get() == 0,
+                        () -> {
+                            operations.incrementAndGet();
+                            return false;
+                        },
+                        8,
+                        false));
+        SliderWork.slice(jobs, () -> 0, 8, 100);
+        assertEquals(1, operations.get());
+        assertTrue(jobs.isEmpty());
+    }
 }

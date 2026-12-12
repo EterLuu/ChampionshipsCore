@@ -40,6 +40,8 @@ class PrepareListenerBuildMartTest {
         var session = allocate(PrepareSession.class);
         session.setBlueprintWorkshop(workshop);
         manager = allocate(TestManager.class);
+        set(workshop, "manager", manager);
+        set(workshop, "session", session);
         manager.session = session;
         manager.workshop = workshop;
         listener = new PrepareListener(null, manager);

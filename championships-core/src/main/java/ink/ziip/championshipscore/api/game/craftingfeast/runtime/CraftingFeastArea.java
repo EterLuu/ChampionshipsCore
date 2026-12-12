@@ -204,7 +204,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
         if (!isInteractiveIntroduction()) return;
         openRestaurants(true);
         lesson = new FeastLesson(plugin, this);
-        lesson.start();
+        lesson.start(roundTasks());
     }
 
     @Override
