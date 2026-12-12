@@ -13,11 +13,39 @@ class TestLeaseNonceStoreTest {
     @Test
     void nonceRemainsConsumedAfterStoreRestart() {
         Path file = directory.resolve("test/lease-nonces.tsv");
-        new TestLeaseNonceStore(file).consume("abcdefghijklmnop");
+        new TestLeaseNonceStore(file).consumeAll(java.util.List.of("abcdefghijklmnop"));
 
         assertThrows(
                 IllegalStateException.class,
-                () -> new TestLeaseNonceStore(file).consume("abcdefghijklmnop"));
+                () ->
+                        new TestLeaseNonceStore(file)
+                                .consumeAll(java.util.List.of("abcdefghijklmnop")));
+    }
+
+    @Test
+    void duplicateInABatchDoesNotBurnTheOtherNonces() {
+        for (var store :
+                java.util.List.of(
+                        new TestLeaseNonceStore(null),
+                        new TestLeaseNonceStore(directory.resolve("batch.tsv")))) {
+            String used = "abcdefghijklmnop";
+            String fresh = "fresh-batch-nonce1";
+            store.consumeAll(java.util.List.of(used));
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> store.consumeAll(java.util.List.of(fresh, used)));
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> store.consumeAll(java.util.List.of(fresh, fresh)));
+            store.consumeAll(java.util.List.of(fresh, "fresh-batch-nonce2"));
+            assertThrows(
+                    IllegalStateException.class, () -> store.consumeAll(java.util.List.of(fresh)));
+        }
+        assertThrows(
+                IllegalStateException.class,
+                () ->
+                        new TestLeaseNonceStore(directory.resolve("batch.tsv"))
+                                .consumeAll(java.util.List.of("fresh-batch-nonce2")));
     }
 
     @Test
@@ -27,6 +55,8 @@ class TestLeaseNonceStoreTest {
 
         assertThrows(
                 IllegalStateException.class,
-                () -> new TestLeaseNonceStore(file).consume("abcdefghijklmnop"));
+                () ->
+                        new TestLeaseNonceStore(file)
+                                .consumeAll(java.util.List.of("abcdefghijklmnop")));
     }
 }

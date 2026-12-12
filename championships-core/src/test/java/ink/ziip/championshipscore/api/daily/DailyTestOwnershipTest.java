@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.model.ServerMode;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.api.test.*;
+import ink.ziip.championshipscore.api.test.TestLeaseFixture;
 import ink.ziip.championshipscore.configuration.ConfigurationStateExtension;
 import ink.ziip.championshipscore.configuration.config.message.DailyMessages;
 
@@ -153,7 +154,7 @@ class DailyTestOwnershipTest {
                                     .toList());
             tests.createSession(TestSessionMode.SINGLE_GAME, roster);
             Instant now = Instant.now();
-            tests.registerLease("testbot0", botId, now.plusSeconds(60), now);
+            TestLeaseFixture.grant(tests, "testbot0", botId, now.plusSeconds(60), now);
             assertTrue(tests.observePreLogin("testbot0", botId, now).accepted());
         }
 

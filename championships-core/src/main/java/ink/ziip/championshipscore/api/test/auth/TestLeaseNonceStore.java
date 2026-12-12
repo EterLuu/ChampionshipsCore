@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /** Durable single-use nonce gate for signed test leases. */
@@ -22,12 +23,17 @@ public final class TestLeaseNonceStore {
         this.file = file == null ? null : file.toAbsolutePath();
     }
 
-    /** Persists the nonce before a lease is exposed to the session registry. */
-    public synchronized void consume(String nonce) {
-        if (nonce == null || !nonce.matches("[A-Za-z0-9_-]{16,128}"))
-            throw new IllegalArgumentException("invalid lease nonce");
+    /** Check the whole response before replacing the nonce file once. */
+    public synchronized void consumeAll(List<String> nonces) {
+        if (nonces.isEmpty()) return;
+        var batch = new HashSet<String>();
+        for (String nonce : nonces) {
+            if (nonce == null || !nonce.matches("[A-Za-z0-9_-]{16,128}"))
+                throw new IllegalArgumentException("invalid lease nonce");
+            if (!batch.add(nonce)) throw new IllegalStateException("lease nonce already used");
+        }
         if (file == null) {
-            if (!inMemory.add(nonce)) throw new IllegalStateException("lease nonce already used");
+            merge(inMemory, batch);
             return;
         }
         Path lockPath = file.resolveSibling(file.getFileName() + ".lock");
@@ -39,12 +45,18 @@ public final class TestLeaseNonceStore {
                                     lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                     FileLock ignored = lockChannel.lock()) {
                 Set<String> values = read();
-                if (!values.add(nonce)) throw new IllegalStateException("lease nonce already used");
+                merge(values, batch);
                 persist(values);
             }
         } catch (IOException failure) {
             throw new IllegalStateException("Cannot persist test lease nonce", failure);
         }
+    }
+
+    private static void merge(Set<String> known, Set<String> batch) {
+        if (!java.util.Collections.disjoint(known, batch))
+            throw new IllegalStateException("lease nonce already used");
+        known.addAll(batch);
     }
 
     private Set<String> read() throws IOException {

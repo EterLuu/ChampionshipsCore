@@ -2,6 +2,8 @@ package ink.ziip.championshipscore.api.test;
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -50,18 +52,26 @@ public final class TestIdentityRegistry {
     private final Map<UUID, Entry> byExpectedUuid = new HashMap<>();
     private final Map<UUID, Entry> byObservedUuid = new HashMap<>();
 
-    public synchronized void register(Lease lease, Instant now) {
-        Objects.requireNonNull(lease, "lease");
-        Objects.requireNonNull(now, "now");
-        if (!lease.expiresAt().isAfter(now)) throw new IllegalArgumentException("lease is expired");
-        if (byUsername.containsKey(lease.username()))
-            throw new IllegalStateException("username already leased: " + lease.username());
-        if (byExpectedUuid.containsKey(lease.expectedProfileUuid()))
-            throw new IllegalStateException(
-                    "profile UUID already leased: " + lease.expectedProfileUuid());
-        Entry entry = new Entry(lease);
-        byUsername.put(lease.username(), entry);
-        byExpectedUuid.put(lease.expectedProfileUuid(), entry);
+    /** No login can observe a partial batch or an identity without its durable reservation. */
+    synchronized void registerAll(List<Lease> leases, Instant now, Runnable persist) {
+        var names = new HashSet<String>();
+        var profiles = new HashSet<UUID>();
+        for (Lease lease : leases) {
+            if (!lease.expiresAt().isAfter(now))
+                throw new IllegalArgumentException("lease is expired");
+            if (byUsername.containsKey(lease.username()) || !names.add(lease.username()))
+                throw new IllegalStateException("username already leased: " + lease.username());
+            if (byExpectedUuid.containsKey(lease.expectedProfileUuid())
+                    || !profiles.add(lease.expectedProfileUuid()))
+                throw new IllegalStateException(
+                        "profile UUID already leased: " + lease.expectedProfileUuid());
+        }
+        persist.run();
+        for (Lease lease : leases) {
+            Entry entry = new Entry(lease);
+            byUsername.put(lease.username(), entry);
+            byExpectedUuid.put(lease.expectedProfileUuid(), entry);
+        }
     }
 
     /**
@@ -124,36 +134,24 @@ public final class TestIdentityRegistry {
         return entry.snapshot();
     }
 
-    /** Extends an existing lease without changing its trusted UUID or observed connection. */
-    public synchronized BindingSnapshot renew(
-            UUID sessionId,
-            long generation,
-            String username,
-            UUID expectedProfileUuid,
-            Instant expiresAt,
-            Instant now) {
-        Objects.requireNonNull(sessionId, "sessionId");
-        Objects.requireNonNull(expectedProfileUuid, "expectedProfileUuid");
-        Objects.requireNonNull(expiresAt, "expiresAt");
-        Objects.requireNonNull(now, "now");
-        if (generation < 1) throw new IllegalArgumentException("generation must be positive");
-        if (!expiresAt.isAfter(now)) throw new IllegalArgumentException("lease is expired");
-        Entry entry = byUsername.get(normalizeUsername(username));
-        if (entry == null) throw new IllegalStateException("no test lease for " + username);
-        if (!entry.lease.sessionId().equals(sessionId)
-                || entry.lease.generation() != generation
-                || !entry.lease.expectedProfileUuid().equals(expectedProfileUuid))
-            throw new IllegalStateException("test lease renewal identity mismatch for " + username);
-        if (entry.state == BindingState.REVOKED)
-            throw new IllegalStateException("test lease is revoked for " + username);
-        entry.lease =
-                new Lease(
-                        sessionId,
-                        generation,
-                        entry.lease.username(),
-                        expectedProfileUuid,
-                        expiresAt);
-        return entry.snapshot();
+    /** Keep the observed connection and AuthMe state on renewal. */
+    synchronized void renewAll(List<Lease> leases, Instant now, Runnable persist) {
+        var changes = new HashMap<Entry, Lease>();
+        for (Lease lease : leases) {
+            if (!lease.expiresAt().isAfter(now))
+                throw new IllegalArgumentException("lease is expired");
+            Entry entry = byUsername.get(lease.username());
+            if (entry == null
+                    || entry.state == BindingState.REVOKED
+                    || !entry.lease.sessionId().equals(lease.sessionId())
+                    || entry.lease.generation() != lease.generation()
+                    || !entry.lease.expectedProfileUuid().equals(lease.expectedProfileUuid())
+                    || changes.put(entry, lease) != null)
+                throw new IllegalStateException(
+                        "test lease renewal identity mismatch for " + lease.username());
+        }
+        persist.run();
+        changes.forEach((entry, lease) -> entry.lease = lease);
     }
 
     public synchronized BindingSnapshot snapshot(String username) {

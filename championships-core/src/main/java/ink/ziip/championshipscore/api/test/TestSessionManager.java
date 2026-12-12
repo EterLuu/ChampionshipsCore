@@ -16,7 +16,6 @@ import ink.ziip.championshipscore.api.test.auth.TestAuthGateway;
 import ink.ziip.championshipscore.api.test.auth.TestBotIdentityClient;
 import ink.ziip.championshipscore.api.test.auth.TestIdentityReservations;
 import ink.ziip.championshipscore.api.test.auth.TestLeaseNonceStore;
-import ink.ziip.championshipscore.auth.TestLeaseToken;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 
 import org.bukkit.Bukkit;
@@ -66,14 +65,17 @@ public final class TestSessionManager extends BaseManager {
     private final Set<UUID> admittedBotUuids = new HashSet<>();
 
     private final TestIdentityReservations reservations;
-    private final BiPredicate<String, UUID> formalIdentityConflict;
+    private final TestLeaseAdmission leases;
     private final TestDeveloperStateStore developerStates;
-    private final TestLeaseNonceStore leaseNonces;
 
     private TestSession cleanupOwner;
     private boolean cleanupCloseRequested;
     private CompletableFuture<Void> cleanupFuture = CompletableFuture.completedFuture(null);
     private org.bukkit.scheduler.BukkitTask webLeaseRenewalTask;
+
+    private record WebRegistration(long revision, CompletableFuture<Integer> result) {}
+
+    private WebRegistration webRegistration;
 
     /** The batch outlives the orchestrator when a stop races an asynchronous admission. */
     record PendingStart(
@@ -132,17 +134,16 @@ public final class TestSessionManager extends BaseManager {
             java.nio.file.Path developerStateDirectory) {
         super(championshipsCore);
         this.reservations = Objects.requireNonNull(reservations, "reservations");
-        this.formalIdentityConflict =
-                Objects.requireNonNull(formalIdentityConflict, "formalIdentityConflict");
         this.developerStates = new TestDeveloperStateStore(developerStateDirectory);
-        this.leaseNonces =
-                new TestLeaseNonceStore(
-                        championshipsCore == null || championshipsCore.getDataFolder() == null
-                                ? null
-                                : championshipsCore
-                                        .getDataFolder()
-                                        .toPath()
-                                        .resolve("test/lease-nonces.tsv"));
+        var dataFolder = championshipsCore == null ? null : championshipsCore.getDataFolder();
+        this.leases =
+                new TestLeaseAdmission(
+                        reservations,
+                        Objects.requireNonNull(formalIdentityConflict),
+                        new TestLeaseNonceStore(
+                                dataFolder == null
+                                        ? null
+                                        : dataFolder.toPath().resolve("test/lease-nonces.tsv")));
     }
 
     private static java.nio.file.Path developerStateDirectory(ChampionshipsCore core) {
@@ -230,170 +231,42 @@ public final class TestSessionManager extends BaseManager {
                         eventPlan);
         session.beginAuthentication();
         active = session;
+        webRegistration = null;
         admittedBotUuids.clear();
         pendingStart = null;
         return session;
     }
 
-    /** Registers the expected profile UUID supplied by the trusted test identity service. */
-    public synchronized void registerLease(
-            String username, UUID expectedProfileUuid, Instant expiresAt, Instant now) {
+    private TestSession authenticating() {
         requireEnabled();
         if (active == null) throw new IllegalStateException("no test session");
         if (active.state() != TestSessionState.AUTHENTICATING)
             throw new IllegalStateException(
                     "test leases can only be registered during authentication");
-        if (!active.roster().isBotUsername(username))
-            throw new IllegalArgumentException("username is not in the test roster: " + username);
-        if (formalIdentityConflict.test(username, expectedProfileUuid))
-            throw new IllegalArgumentException(
-                    "test identity conflicts with a formal Core identity: " + username);
-        active.identities()
-                .register(
-                        new TestIdentityRegistry.Lease(
-                                active.sessionId(),
-                                active.generation(),
-                                username,
-                                expectedProfileUuid,
-                                expiresAt),
-                        now);
-        try {
-            reservations.reserve(username, expectedProfileUuid);
-        } catch (RuntimeException failure) {
-            active.identities().revokeUsername(username);
-            throw failure;
-        }
+        return active;
     }
 
-    /** Verifies and consumes a signed identity-service lease for this exact session generation. */
     public synchronized void registerSignedLease(String token, Instant now) {
-        requireEnabled();
-        if (active == null) throw new IllegalStateException("no test session");
-        String serverId = CCConfig.TEST_AUTH_SERVER_ID;
-        String secret = CCConfig.TEST_AUTH_HMAC_SECRET;
-        if (serverId == null
-                || serverId.isBlank()
-                || secret == null
-                || secret.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 32)
-            throw new IllegalStateException(
-                    "test.auth server-id and 32+ byte hmac-secret are required");
-        TestLeaseToken.Claims claims =
-                TestLeaseToken.verify(
-                        token,
-                        secret,
-                        serverId,
-                        active.sessionId(),
-                        active.generation(),
-                        now.getEpochSecond());
-        if (!active.roster().isBotUsername(claims.username()))
-            throw new IllegalArgumentException(
-                    "username is not in the test roster: " + claims.username());
-        leaseNonces.consume(claims.nonce());
-        registerLease(
-                claims.username(),
-                claims.profileUuid(),
-                Instant.ofEpochSecond(claims.expiresAtEpochSecond()),
-                now);
+        leases.registerSigned(authenticating(), token, now);
     }
 
-    /** Verifies and renews an existing web lease without resetting its connection state. */
-    private synchronized void renewSignedLease(String token, Instant now) {
-        requireEnabled();
-        if (active == null) throw new IllegalStateException("no test session");
-        String serverId = CCConfig.TEST_AUTH_SERVER_ID;
-        String secret = CCConfig.TEST_AUTH_HMAC_SECRET;
-        if (serverId == null
-                || serverId.isBlank()
-                || secret == null
-                || secret.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 32)
-            throw new IllegalStateException(
-                    "test.auth server-id and 32+ byte hmac-secret are required");
-        TestLeaseToken.Claims claims =
-                TestLeaseToken.verify(
-                        token,
-                        secret,
-                        serverId,
-                        active.sessionId(),
-                        active.generation(),
-                        now.getEpochSecond());
-        if (!active.roster().isBotUsername(claims.username()))
-            throw new IllegalArgumentException(
-                    "username is not in the test roster: " + claims.username());
-        leaseNonces.consume(claims.nonce());
-        active.identities()
-                .renew(
-                        active.sessionId(),
-                        active.generation(),
-                        claims.username(),
-                        claims.profileUuid(),
-                        Instant.ofEpochSecond(claims.expiresAtEpochSecond()),
-                        now);
-    }
-
-    /** Obtains the current Bot UUIDs and signed leases from cc-web for this session. */
-    public CompletionStage<Integer> registerWebLeases() {
-        final TestSession session;
-        final List<String> usernames;
-        synchronized (this) {
-            requireEnabled();
-            if (active == null) throw new IllegalStateException("no test session");
-            if (active.state() != TestSessionState.AUTHENTICATING)
-                throw new IllegalStateException(
-                        "web leases can only be registered during authentication");
-            if (CCConfig.TEST_IDENTITY_BASE_URL == null
-                    || CCConfig.TEST_IDENTITY_BASE_URL.isBlank()
-                    || CCConfig.TEST_IDENTITY_KEY_ID == null
-                    || CCConfig.TEST_IDENTITY_KEY_ID.isBlank()
-                    || CCConfig.TEST_IDENTITY_HMAC_SECRET == null
-                    || CCConfig.TEST_IDENTITY_HMAC_SECRET.getBytes(
-                                            java.nio.charset.StandardCharsets.UTF_8)
-                                    .length
-                            < 32)
-                throw new IllegalStateException(
-                        "test.identity Web API configuration is incomplete");
-            session = active;
-            usernames =
-                    session.roster().snapshot().stream()
-                            .filter(seat -> seat.occupantType() == TestRoster.OccupantType.BOT)
-                            .map(TestRoster.SeatSnapshot::botUsername)
-                            .toList();
-        }
-        TestBotIdentityClient client =
-                new TestBotIdentityClient(
-                        CCConfig.TEST_IDENTITY_BASE_URL,
-                        CCConfig.TEST_IDENTITY_KEY_ID,
-                        CCConfig.TEST_IDENTITY_HMAC_SECRET,
-                        Boolean.TRUE.equals(CCConfig.TEST_IDENTITY_ALLOW_INSECURE_PRIVATE_HTTP),
-                        java.time.Duration.ofSeconds(
-                                Math.max(1, CCConfig.TEST_IDENTITY_CONNECT_TIMEOUT_SECONDS)),
-                        java.time.Duration.ofSeconds(
-                                Math.max(1, CCConfig.TEST_IDENTITY_REQUEST_TIMEOUT_SECONDS)));
-        return java.util.concurrent.CompletableFuture.supplyAsync(
-                        () -> {
-                            try (client) {
-                                return client.leases(
-                                        CCConfig.TEST_AUTH_SERVER_ID,
-                                        session.sessionId(),
-                                        session.generation(),
-                                        usernames,
-                                        WEB_LEASE_TTL_SECONDS);
-                            } catch (Exception failure) {
-                                throw new java.util.concurrent.CompletionException(failure);
-                            }
-                        })
-                .thenApply(
-                        leases -> {
-                            synchronized (this) {
-                                if (active != session
-                                        || session.state() != TestSessionState.AUTHENTICATING)
-                                    throw new IllegalStateException(
-                                            "test session changed while obtaining Bot leases");
-                                leases.forEach(
-                                        lease -> registerSignedLease(lease.token(), Instant.now()));
-                                scheduleWebLeaseRenewal(session);
-                                return leases.size();
-                            }
-                        });
+    /**
+     * A developer replacement invalidates the original batch, even if the seat is later returned.
+     */
+    public synchronized CompletionStage<Integer> registerWebLeases() {
+        var session = authenticating();
+        long revision = session.roster().botSeatRevision();
+        if (webRegistration != null
+                && webRegistration.revision() == revision
+                && !webRegistration.result().isCompletedExceptionally())
+            return webRegistration.result().minimalCompletionStage();
+        var missing =
+                session.roster().botUsernames().stream()
+                        .filter(name -> session.identities().snapshot(name) == null)
+                        .toList();
+        var result = requestLeases(session, missing, revision, false);
+        webRegistration = new WebRegistration(revision, result);
+        return result.minimalCompletionStage();
     }
 
     private synchronized void scheduleWebLeaseRenewal(TestSession session) {
@@ -409,30 +282,30 @@ public final class TestSessionManager extends BaseManager {
                                 WEB_LEASE_RENEWAL_PERIOD_TICKS);
     }
 
-    private void renewWebLeases(TestSession session) {
-        final List<String> usernames;
-        final long generation;
-        synchronized (this) {
-            if (active != session || session.state().terminal() || unloading) return;
-            generation = session.generation();
-            usernames =
-                    session.roster().snapshot().stream()
-                            .filter(seat -> seat.occupantType() == TestRoster.OccupantType.BOT)
-                            .map(TestRoster.SeatSnapshot::botUsername)
-                            .toList();
-        }
-        TestBotIdentityClient client;
-        try {
-            client = webIdentityClient();
-        } catch (RuntimeException failure) {
-            logLeaseRenewalFailure(failure);
-            return;
-        }
-        CompletableFuture.supplyAsync(
+    private synchronized void renewWebLeases(TestSession session) {
+        if (active != session || session.state().terminal() || unloading) return;
+        var names =
+                session.roster().botUsernames().stream()
+                        .filter(name -> session.identities().snapshot(name) != null)
+                        .toList();
+        requestLeases(session, names, session.roster().botSeatRevision(), true)
+                .whenComplete(
+                        (ignored, failure) -> {
+                            if (failure != null) logLeaseRenewalFailure(failure);
+                        });
+    }
+
+    private CompletableFuture<Integer> requestLeases(
+            TestSession session, List<String> usernames, long revision, boolean renewal) {
+        long generation = session.generation();
+        var serverId = CCConfig.TEST_AUTH_SERVER_ID;
+        if (usernames.isEmpty())
+            return CompletableFuture.completedFuture(session.identities().size());
+        return CompletableFuture.supplyAsync(
                         () -> {
-                            try (client) {
+                            try (var client = TestBotIdentityClient.configured()) {
                                 return client.leases(
-                                        CCConfig.TEST_AUTH_SERVER_ID,
+                                        serverId,
                                         session.sessionId(),
                                         generation,
                                         usernames,
@@ -441,43 +314,25 @@ public final class TestSessionManager extends BaseManager {
                                 throw new CompletionException(failure);
                             }
                         })
-                .thenAccept(
-                        leases -> {
+                .thenApplyAsync(
+                        response -> {
                             synchronized (this) {
+                                requireEnabled();
                                 if (active != session
-                                        || session.generation() != generation
-                                        || session.state().terminal()) return;
-                                Instant now = Instant.now();
-                                leases.forEach(lease -> renewSignedLease(lease.token(), now));
+                                        || !session.isCurrent(generation)
+                                        || unloading
+                                        || session.roster().botSeatRevision() != revision
+                                        || !renewal
+                                                && session.state()
+                                                        != TestSessionState.AUTHENTICATING)
+                                    throw new IllegalStateException(
+                                            "test session or Bot seats changed while obtaining"
+                                                    + " leases");
+                                leases.applyWeb(session, response, Instant.now(), renewal);
+                                if (!renewal) scheduleWebLeaseRenewal(session);
+                                return session.identities().size();
                             }
-                        })
-                .exceptionally(
-                        failure -> {
-                            logLeaseRenewalFailure(failure);
-                            return null;
                         });
-    }
-
-    private TestBotIdentityClient webIdentityClient() {
-        if (CCConfig.TEST_IDENTITY_BASE_URL == null
-                || CCConfig.TEST_IDENTITY_BASE_URL.isBlank()
-                || CCConfig.TEST_IDENTITY_KEY_ID == null
-                || CCConfig.TEST_IDENTITY_KEY_ID.isBlank()
-                || CCConfig.TEST_IDENTITY_HMAC_SECRET == null
-                || CCConfig.TEST_IDENTITY_HMAC_SECRET.getBytes(
-                                        java.nio.charset.StandardCharsets.UTF_8)
-                                .length
-                        < 32)
-            throw new IllegalStateException("test.identity Web API configuration is incomplete");
-        return new TestBotIdentityClient(
-                CCConfig.TEST_IDENTITY_BASE_URL,
-                CCConfig.TEST_IDENTITY_KEY_ID,
-                CCConfig.TEST_IDENTITY_HMAC_SECRET,
-                Boolean.TRUE.equals(CCConfig.TEST_IDENTITY_ALLOW_INSECURE_PRIVATE_HTTP),
-                java.time.Duration.ofSeconds(
-                        Math.max(1, CCConfig.TEST_IDENTITY_CONNECT_TIMEOUT_SECONDS)),
-                java.time.Duration.ofSeconds(
-                        Math.max(1, CCConfig.TEST_IDENTITY_REQUEST_TIMEOUT_SECONDS)));
     }
 
     private void logLeaseRenewalFailure(Throwable failure) {
@@ -508,6 +363,67 @@ public final class TestSessionManager extends BaseManager {
     /** Status remains reviewable while asynchronous cleanup owns a stopped session. */
     public synchronized TestSession sessionForStatus() {
         return active != null ? active : cleanupOwner;
+    }
+
+    public enum Action {
+        LEASE,
+        RUN,
+        STOP
+    }
+
+    /**
+     * Check ownership and submit the action under the same lock. Completion is observed via status.
+     */
+    public synchronized void submit(UUID expected, Action action) {
+        var session = sessionForStatus();
+        if (session == null || !session.sessionId().equals(expected))
+            throw new IllegalStateException("test session changed");
+        switch (action) {
+            case LEASE -> registerWebLeases();
+            case RUN -> startPlannedGame();
+            case STOP -> closeActiveSessionAsync();
+        }
+    }
+
+    public record Status(
+            UUID sessionId,
+            TestSessionMode mode,
+            TestSessionState state,
+            long bound,
+            int transientTeams,
+            int eventRound,
+            int standings,
+            int webLeases,
+            boolean leaseFailed,
+            boolean cleanupFailed) {}
+
+    /** One snapshot for manual status output and remote automation, including pending teardown. */
+    public synchronized Status status() {
+        var session = sessionForStatus();
+        if (session == null) return null;
+        long bound =
+                session.roster().snapshot().stream()
+                        .filter(seat -> seat.occupantUuid() != null)
+                        .count();
+        var request = webRegistration == null ? null : webRegistration.result();
+        boolean leaseFailed = request != null && request.isCompletedExceptionally();
+        int leased =
+                request != null
+                                && request.state() == java.util.concurrent.Future.State.SUCCESS
+                                && webRegistration.revision() == session.roster().botSeatRevision()
+                        ? session.identities().size()
+                        : 0;
+        return new Status(
+                session.sessionId(),
+                session.mode(),
+                session.state(),
+                bound,
+                transientTeams.size(),
+                eventRound(),
+                eventStandings().size(),
+                leased,
+                leaseFailed,
+                cleanupFuture.isCompletedExceptionally());
     }
 
     /**

@@ -36,6 +36,7 @@ public final class TestRoster {
 
     private final List<List<Seat>> teams;
     private boolean frozen;
+    private long botSeatRevision;
 
     private TestRoster(List<List<Seat>> teams) {
         this.teams = teams;
@@ -102,6 +103,7 @@ public final class TestRoster {
                         .findFirst()
                         .orElseThrow(
                                 () -> new IllegalStateException("team has no bot seat to replace"));
+        botSeatRevision++;
         target.type = OccupantType.DEVELOPER;
         target.occupantUuid = uuid;
         target.occupantName = name;
@@ -114,6 +116,7 @@ public final class TestRoster {
         Objects.requireNonNull(uuid, "uuid");
         for (Seat seat : team(teamNumber)) {
             if (seat.type != OccupantType.DEVELOPER || !uuid.equals(seat.occupantUuid)) continue;
+            botSeatRevision++;
             seat.type = OccupantType.BOT;
             seat.occupantUuid = null;
             seat.occupantName = null;
@@ -122,11 +125,16 @@ public final class TestRoster {
         throw new IllegalStateException("developer is not occupying team " + teamNumber);
     }
 
-    public synchronized boolean isBotUsername(String username) {
-        String normalized = normalizeUsername(username);
+    synchronized List<String> botUsernames() {
         return teams.stream()
                 .flatMap(List::stream)
-                .anyMatch(seat -> seat.botUsername.equals(normalized));
+                .filter(seat -> seat.type == OccupantType.BOT)
+                .map(seat -> seat.botUsername)
+                .toList();
+    }
+
+    synchronized long botSeatRevision() {
+        return botSeatRevision;
     }
 
     /** A preparation seat must not remain ready after its authenticated connection leaves. */

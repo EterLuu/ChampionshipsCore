@@ -21,9 +21,9 @@ class TestIdentityReservationsTest {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
         var store = new TestIdentityReservations(file);
-        store.reserve("TestBot", first);
-        store.reserve("testbot", second);
-        store.reserve("oldname", first);
+        store.reserveAll(java.util.Map.of("TestBot", first));
+        store.reserveAll(java.util.Map.of("testbot", second));
+        store.reserveAll(java.util.Map.of("oldname", first));
         var restarted = new TestIdentityReservations(file);
         assertTrue(restarted.contains("TESTBOT", UUID.randomUUID()));
         assertTrue(restarted.contains("renamed", first));
@@ -58,11 +58,15 @@ class TestIdentityReservationsTest {
         Path file = parent.resolve("identities.tsv");
         var store = new TestIdentityReservations(file);
         UUID id = UUID.randomUUID();
-        assertThrows(UncheckedIOException.class, () -> store.reserve("testbot", id));
+        assertThrows(
+                UncheckedIOException.class,
+                () -> store.reserveAll(java.util.Map.of("testbot", id)));
         assertTrue(store.contains("testbot", id));
-        assertThrows(UncheckedIOException.class, () -> store.reserve("testbot", id));
+        assertThrows(
+                UncheckedIOException.class,
+                () -> store.reserveAll(java.util.Map.of("testbot", id)));
         Files.delete(parent);
-        store.reserve("testbot", id);
+        store.reserveAll(java.util.Map.of("testbot", id));
         assertTrue(new TestIdentityReservations(file).contains("renamed", id));
     }
 
@@ -72,16 +76,18 @@ class TestIdentityReservationsTest {
         var store = new TestIdentityReservations(file);
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
-        store.reserve("firstbot", first);
+        store.reserveAll(java.util.Map.of("firstbot", first));
         Path saved = directory.resolve("saved.tsv");
         Files.move(file, saved);
         Files.createDirectory(file);
-        assertThrows(UncheckedIOException.class, () -> store.reserve("secondbot", second));
+        assertThrows(
+                UncheckedIOException.class,
+                () -> store.reserveAll(java.util.Map.of("secondbot", second)));
         assertTrue(new TestIdentityReservations(saved).containsName("firstbot"));
         assertFalse(new TestIdentityReservations(saved).containsName("secondbot"));
         Files.delete(file);
         Files.move(saved, file);
-        store.reserve("secondbot", second);
+        store.reserveAll(java.util.Map.of("secondbot", second));
         var restarted = new TestIdentityReservations(file);
         assertTrue(restarted.containsName("firstbot"));
         assertTrue(restarted.containsName("secondbot"));

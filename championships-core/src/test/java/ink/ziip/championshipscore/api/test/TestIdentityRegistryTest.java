@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 class TestIdentityRegistryTest {
@@ -15,10 +16,12 @@ class TestIdentityRegistryTest {
         UUID expected = UUID.randomUUID();
         TestIdentityRegistry registry = new TestIdentityRegistry();
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
-        registry.register(
-                new TestIdentityRegistry.Lease(
-                        session, 1, "TestBot", expected, now.plusSeconds(60)),
-                now);
+        registry.registerAll(
+                List.of(
+                        new TestIdentityRegistry.Lease(
+                                session, 1, "TestBot", expected, now.plusSeconds(60))),
+                now,
+                () -> {});
 
         assertThrows(
                 IllegalStateException.class,
@@ -37,9 +40,12 @@ class TestIdentityRegistryTest {
         UUID expected = UUID.randomUUID();
         TestIdentityRegistry registry = new TestIdentityRegistry();
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
-        registry.register(
-                new TestIdentityRegistry.Lease(session, 2, "botone", expected, now.plusSeconds(1)),
-                now);
+        registry.registerAll(
+                List.of(
+                        new TestIdentityRegistry.Lease(
+                                session, 2, "botone", expected, now.plusSeconds(1))),
+                now,
+                () -> {});
 
         assertThrows(
                 IllegalStateException.class,
@@ -55,9 +61,12 @@ class TestIdentityRegistryTest {
         UUID expected = UUID.randomUUID();
         TestIdentityRegistry registry = new TestIdentityRegistry();
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
-        registry.register(
-                new TestIdentityRegistry.Lease(session, 1, "botone", expected, now.plusSeconds(60)),
-                now);
+        registry.registerAll(
+                List.of(
+                        new TestIdentityRegistry.Lease(
+                                session, 1, "botone", expected, now.plusSeconds(60))),
+                now,
+                () -> {});
         registry.bindObserved(session, 1, "botone", expected, now);
         registry.revokeSession(session, 1);
 
@@ -66,10 +75,12 @@ class TestIdentityRegistryTest {
                 IllegalStateException.class,
                 () -> registry.bindObserved(session, 1, "botone", expected, now));
         UUID nextExpected = UUID.randomUUID();
-        registry.register(
-                new TestIdentityRegistry.Lease(
-                        UUID.randomUUID(), 1, "BOTONE", nextExpected, now.plusSeconds(60)),
-                now);
+        registry.registerAll(
+                List.of(
+                        new TestIdentityRegistry.Lease(
+                                UUID.randomUUID(), 1, "BOTONE", nextExpected, now.plusSeconds(60))),
+                now,
+                () -> {});
         assertEquals(1, registry.size());
     }
 
@@ -79,9 +90,12 @@ class TestIdentityRegistryTest {
         UUID expected = UUID.randomUUID();
         TestIdentityRegistry registry = new TestIdentityRegistry();
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
-        registry.register(
-                new TestIdentityRegistry.Lease(session, 1, "botone", expected, now.plusSeconds(60)),
-                now);
+        registry.registerAll(
+                List.of(
+                        new TestIdentityRegistry.Lease(
+                                session, 1, "botone", expected, now.plusSeconds(60))),
+                now,
+                () -> {});
 
         registry.bindObserved(session, 1, "botone", expected, now);
         TestIdentityRegistry.BindingSnapshot retry =
@@ -97,32 +111,78 @@ class TestIdentityRegistryTest {
         UUID expected = UUID.randomUUID();
         TestIdentityRegistry registry = new TestIdentityRegistry();
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
-        registry.register(
-                new TestIdentityRegistry.Lease(session, 1, "botone", expected, now.plusSeconds(60)),
-                now);
+        registry.registerAll(
+                List.of(
+                        new TestIdentityRegistry.Lease(
+                                session, 1, "botone", expected, now.plusSeconds(60))),
+                now,
+                () -> {});
         registry.bindObserved(session, 1, "botone", expected, now);
         registry.markAuthenticated(session, 1, "botone", expected, now);
 
-        TestIdentityRegistry.BindingSnapshot renewed =
-                registry.renew(
-                        session,
-                        1,
-                        "botone",
-                        expected,
-                        now.plusSeconds(86_400),
-                        now.plusSeconds(1));
-
+        var until = now.plusSeconds(86_400);
+        var first = new TestIdentityRegistry.Lease(session, 1, "botone", expected, until);
+        registry.renewAll(List.of(first), now.plusSeconds(1), () -> {});
+        var renewed = registry.snapshot("botone");
         assertEquals(TestIdentityRegistry.BindingState.AUTHENTICATED, renewed.state());
-        assertEquals(now.plusSeconds(86_400), renewed.expiresAt());
+        assertEquals(until, renewed.expiresAt());
+        var next =
+                new TestIdentityRegistry.Lease(
+                        session, 1, "botone", expected, until.plusSeconds(1));
+        var invalid =
+                new TestIdentityRegistry.Lease(session, 1, "botone", UUID.randomUUID(), until);
         assertThrows(
                 IllegalStateException.class,
                 () ->
-                        registry.renew(
-                                session,
-                                1,
-                                "botone",
-                                UUID.randomUUID(),
-                                now.plusSeconds(86_400),
-                                now.plusSeconds(1)));
+                        registry.renewAll(
+                                List.of(next, invalid),
+                                now.plusSeconds(1),
+                                () -> {
+                                    throw new AssertionError();
+                                }));
+        assertEquals(renewed, registry.snapshot("botone"));
+        assertThrows(
+                IllegalStateException.class,
+                () ->
+                        registry.renewAll(
+                                List.of(next),
+                                now.plusSeconds(1),
+                                () -> {
+                                    throw new IllegalStateException();
+                                }));
+        assertEquals(renewed, registry.snapshot("botone"));
+    }
+
+    @Test
+    void duplicateProfilesAndFailedReservationsDoNotPublishAPartialRoster() {
+        var registry = new TestIdentityRegistry();
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        var first =
+                new TestIdentityRegistry.Lease(
+                        id, 1, "one", UUID.randomUUID(), now.plusSeconds(60));
+        var duplicate =
+                new TestIdentityRegistry.Lease(
+                        id, 1, "two", first.expectedProfileUuid(), first.expiresAt());
+        assertThrows(
+                IllegalStateException.class,
+                () ->
+                        registry.registerAll(
+                                List.of(first, duplicate),
+                                now,
+                                () -> {
+                                    throw new AssertionError();
+                                }));
+        assertEquals(0, registry.size());
+        assertThrows(
+                IllegalStateException.class,
+                () ->
+                        registry.registerAll(
+                                List.of(first),
+                                now,
+                                () -> {
+                                    throw new IllegalStateException();
+                                }));
+        assertEquals(0, registry.size());
     }
 }

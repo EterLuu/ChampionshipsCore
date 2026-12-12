@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 
 import ink.ziip.championshipscore.auth.SignedRequests;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -28,6 +29,23 @@ public final class TestBotIdentityClient implements AutoCloseable {
     private final SignedRequests requests;
     private final Duration timeout;
     private final Gson gson = new Gson();
+
+    public static TestBotIdentityClient configured() {
+        if (CCConfig.TEST_IDENTITY_BASE_URL == null
+                || CCConfig.TEST_IDENTITY_BASE_URL.isBlank()
+                || CCConfig.TEST_IDENTITY_KEY_ID == null
+                || CCConfig.TEST_IDENTITY_KEY_ID.isBlank()
+                || CCConfig.TEST_IDENTITY_HMAC_SECRET == null
+                || CCConfig.TEST_IDENTITY_HMAC_SECRET.getBytes(StandardCharsets.UTF_8).length < 32)
+            throw new IllegalStateException("test.identity Web API configuration is incomplete");
+        return new TestBotIdentityClient(
+                CCConfig.TEST_IDENTITY_BASE_URL,
+                CCConfig.TEST_IDENTITY_KEY_ID,
+                CCConfig.TEST_IDENTITY_HMAC_SECRET,
+                Boolean.TRUE.equals(CCConfig.TEST_IDENTITY_ALLOW_INSECURE_PRIVATE_HTTP),
+                Duration.ofSeconds(Math.max(1, CCConfig.TEST_IDENTITY_CONNECT_TIMEOUT_SECONDS)),
+                Duration.ofSeconds(Math.max(1, CCConfig.TEST_IDENTITY_REQUEST_TIMEOUT_SECONDS)));
+    }
 
     public TestBotIdentityClient(
             String baseUrl,

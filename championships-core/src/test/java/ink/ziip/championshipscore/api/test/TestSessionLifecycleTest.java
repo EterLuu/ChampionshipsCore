@@ -840,7 +840,7 @@ class TestSessionLifecycleTest {
             else ids.add(id);
             Instant now = Instant.now();
             String name = "testbot" + i;
-            manager.registerLease(name, id, now.plusSeconds(3600), now);
+            TestLeaseFixture.grant(manager, name, id, now.plusSeconds(3600), now);
             assertTrue(manager.observePreLogin(name, id, now).accepted());
             manager.confirmAuthMeLogin(name, id, now);
             players.prepareEphemeralTestIdentity(name, id);

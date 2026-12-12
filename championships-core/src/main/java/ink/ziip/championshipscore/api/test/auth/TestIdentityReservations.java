@@ -12,6 +12,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -85,11 +86,10 @@ public final class TestIdentityReservations {
     }
 
     /** Commit the reservation before the caller exposes an admission lease. */
-    public synchronized void reserve(String username, UUID uuid) {
-        var identity = new Identity(username, uuid);
-        if (committed.contains(identity)) return;
+    public synchronized void reserveAll(Map<String, UUID> profiles) {
         var changed = new HashSet<>(identities);
-        changed.add(identity);
+        profiles.forEach((name, uuid) -> changed.add(new Identity(name, uuid)));
+        if (committed.equals(changed)) return;
         try {
             if (file != null) persist(changed);
             publish(changed);

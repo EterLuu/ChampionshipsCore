@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.api.test.TestLeaseFixture;
 import ink.ziip.championshipscore.protocol.*;
 
 import org.junit.jupiter.api.Test;
@@ -384,7 +385,7 @@ class RemoteBingoReleaseTest {
                                 .mapToObj(i -> i == 0 ? "testbot" : "testbot" + i)
                                 .toList()));
         var now = java.time.Instant.now();
-        sessions.registerLease("testbot", bot, now.plusSeconds(3600), now);
+        TestLeaseFixture.grant(sessions, "testbot", bot, now.plusSeconds(3600), now);
         set(plugin, "testSessionManager", sessions);
         assertEquals(
                 "",
