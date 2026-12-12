@@ -139,8 +139,8 @@ final class WorkerMatchSession {
                         new WorkerPreparationEffects(
                                 this, plugin, config, manifest, scheduler, scatter),
                         manifest.runtimeRules().introductionSeconds(),
-                        manifest.runtimeRules().preparationSeconds(),
-                        manifest.runtimeRules().finalCountdownSeconds());
+                        manifest.runtimeRules().start().preparationSeconds(),
+                        manifest.runtimeRules().start().finalCountdownSeconds());
         this.sidebar = new WorkerSidebar(manifest, warning -> plugin.getLogger().warning(warning));
         this.progress =
                 new WorkerProgress(
@@ -148,7 +148,7 @@ final class WorkerMatchSession {
                         board,
                         scheduler,
                         BingoPermanentEffectService.parse(
-                                manifest.runtimeRules().permanentEffects(),
+                                manifest.runtimeRules().start().permanentEffects(),
                                 warning ->
                                         plugin.getLogger().warning("Bingo manifest: " + warning)));
         this.teams = manifest.teamsById();

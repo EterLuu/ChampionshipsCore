@@ -69,14 +69,13 @@ public final class WorkerPresentationFixture {
                         0,
                         new BingoVariantRules(BingoMode.POINTS, BingoDifficulty.NORMAL, 1, remix)),
                 new BingoRuntimeRules(
-                        90,
-                        100,
-                        10,
-                        130,
-                        List.of(),
+                        new BingoStartRules(90, 5, 100, 0, 10, 130, List.of()),
                         false,
                         45,
                         List.of(),
+                        BingoIntroductionMode.ADVENTURE,
+                        null,
+                        null,
                         new BingoPresentation(messages)),
                 remix == BingoRemix.DIFFERENTIAL
                         ? new BingoDeck(

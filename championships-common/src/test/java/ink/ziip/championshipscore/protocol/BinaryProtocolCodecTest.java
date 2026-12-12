@@ -17,13 +17,7 @@ class BinaryProtocolCodecTest {
         List<String> mutableSection = new ArrayList<>(List.of("&#ff6b26第一段", "&f第二行"));
         BingoRuntimeRules runtimeRules =
                 new BingoRuntimeRules(
-                        5,
-                        3,
-                        128,
-                        17,
-                        32,
-                        180,
-                        List.of("night_vision:0"),
+                        new BingoStartRules(5, 3, 128, 17, 32, 180, List.of("night_vision:0")),
                         true,
                         45,
                         List.of(mutableSection),
@@ -53,6 +47,9 @@ class BinaryProtocolCodecTest {
                                 List.of("DIAMOND", "BLAZE_ROD")));
         String configHash =
                 BingoManifestHasher.hash(900, 42L, scoring, runtimeRules, BingoDeck.shared(tasks));
+        // Captured before the v11 runtime parameters were grouped into start rules.
+        assertEquals(
+                "7069bb47cee42a75f211714f49e5ac7aa6b52264243715ffee174c3e04c5ad5a", configHash);
         MatchManifest manifest =
                 new MatchManifest(
                         ProtocolVersion.CURRENT,
@@ -103,7 +100,16 @@ class BinaryProtocolCodecTest {
         second.put("amount", "2");
         second.put("material", "minecraft:stone");
         BingoScoringRules scoring = new BingoScoringRules(1, List.of(40), 0, 0, 0);
-        BingoRuntimeRules runtime = new BingoRuntimeRules(5, 64, 16, 0, List.of());
+        BingoRuntimeRules runtime =
+                new BingoRuntimeRules(
+                        new BingoStartRules(5, 5, 64, 0, 16, 0, List.of()),
+                        false,
+                        45,
+                        List.of(),
+                        BingoIntroductionMode.ADVENTURE,
+                        null,
+                        null,
+                        new BingoPresentation(java.util.Map.of()));
 
         assertEquals(
                 BingoManifestHasher.hash(

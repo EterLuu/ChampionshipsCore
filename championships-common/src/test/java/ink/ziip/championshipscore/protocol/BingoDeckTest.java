@@ -11,7 +11,16 @@ class BingoDeckTest {
     private final UUID player = UUID.randomUUID();
     private final UUID viewer = UUID.randomUUID();
     private final List<BingoTaskSpec> base = card("base");
-    private final BingoRuntimeRules runtime = new BingoRuntimeRules(5, 64, 16, 0, List.of());
+    private final BingoRuntimeRules runtime =
+            new BingoRuntimeRules(
+                    new BingoStartRules(5, 5, 64, 0, 16, 0, List.of()),
+                    false,
+                    45,
+                    List.of(),
+                    BingoIntroductionMode.ADVENTURE,
+                    null,
+                    null,
+                    new BingoPresentation(java.util.Map.of()));
 
     private List<BingoTaskSpec> card(String id) {
         return List.of(new BingoTaskSpec(0, id, "item", Map.of("material", "STONE")));

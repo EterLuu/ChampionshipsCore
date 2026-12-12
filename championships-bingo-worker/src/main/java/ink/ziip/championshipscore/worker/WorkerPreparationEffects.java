@@ -157,7 +157,8 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
                         "%time%",
                         WorkerPresentationService.bossBarTime(
                                 manifest.runtimeRules().presentation(), remaining));
-        session.clock().show(preparation, remaining, manifest.runtimeRules().preparationSeconds());
+        session.clock()
+                .show(preparation, remaining, manifest.runtimeRules().start().preparationSeconds());
     }
 
     @Override
@@ -180,7 +181,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
                         .toList();
         CompletableFuture<Void> locations =
                 scatter.prepareAsync(
-                        world, playingTeams, manifest.runtimeRules().scatterMaxTries());
+                        world, playingTeams, manifest.runtimeRules().start().scatterMaxTries());
         session.markRoundPrepared();
         List<CompletableFuture<Void>> preparations = new ArrayList<>();
         preparations.add(locations);

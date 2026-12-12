@@ -165,14 +165,13 @@ class WorkerMatchClockTest {
                                 "game.end-action-bar", "ended"));
         var rules =
                 new BingoRuntimeRules(
-                        2,
-                        100,
-                        10,
-                        10,
-                        List.of(),
+                        new BingoStartRules(2, 5, 100, 0, 10, 10, List.of()),
                         false,
                         45,
                         List.of(),
+                        BingoIntroductionMode.ADVENTURE,
+                        null,
+                        null,
                         base.runtimeRules().presentation());
         var tasks = new ArrayList<>(base.deck().base());
         tasks.replaceAll(

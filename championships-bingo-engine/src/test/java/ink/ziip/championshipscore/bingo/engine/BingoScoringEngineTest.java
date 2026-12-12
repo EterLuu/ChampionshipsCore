@@ -7,10 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ink.ziip.championshipscore.protocol.BingoDeck;
 import ink.ziip.championshipscore.protocol.BingoDifficulty;
+import ink.ziip.championshipscore.protocol.BingoIntroductionMode;
 import ink.ziip.championshipscore.protocol.BingoMode;
+import ink.ziip.championshipscore.protocol.BingoPresentation;
 import ink.ziip.championshipscore.protocol.BingoRemix;
 import ink.ziip.championshipscore.protocol.BingoRuntimeRules;
 import ink.ziip.championshipscore.protocol.BingoScoringRules;
+import ink.ziip.championshipscore.protocol.BingoStartRules;
 import ink.ziip.championshipscore.protocol.BingoTaskSpec;
 import ink.ziip.championshipscore.protocol.BingoVariantRules;
 import ink.ziip.championshipscore.protocol.CompletionObservation;
@@ -272,7 +275,15 @@ class BingoScoringEngineTest {
                 42,
                 "config-hash",
                 new BingoScoringRules(2, List.of(60, 50, 40), 50, 4, 25),
-                new BingoRuntimeRules(10, 6, 32, 180, List.of("night_vision:1")),
+                new BingoRuntimeRules(
+                        new BingoStartRules(10, 5, 6, 0, 32, 180, List.of("night_vision:1")),
+                        false,
+                        45,
+                        List.of(),
+                        BingoIntroductionMode.ADVENTURE,
+                        null,
+                        null,
+                        new BingoPresentation(java.util.Map.of())),
                 BingoDeck.shared(
                         List.of(
                                 new BingoTaskSpec(

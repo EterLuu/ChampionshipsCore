@@ -97,7 +97,7 @@ final class WorkerMatchClock implements AutoCloseable {
                         () -> {
                             if (running()) updateProtection(elapsedTicks());
                         },
-                        Math.max(1L, manifest.runtimeRules().pvpGraceSeconds() * 20L)));
+                        Math.max(1L, manifest.runtimeRules().start().pvpGraceSeconds() * 20L)));
         RemixSchedule.forRemix(manifest.scoring().variant().remix())
                 .ifPresent(
                         timing ->
@@ -112,8 +112,9 @@ final class WorkerMatchClock implements AutoCloseable {
     }
 
     private void updateProtection(long tick) {
-        if (pvpEnabled || expired(tick) || tick < manifest.runtimeRules().pvpGraceSeconds() * 20L)
-            return;
+        if (pvpEnabled
+                || expired(tick)
+                || tick < manifest.runtimeRules().start().pvpGraceSeconds() * 20L) return;
         session.worlds().setPvp(true);
         pvpEnabled = true;
         session.forEachOnlineParticipant(
@@ -157,7 +158,8 @@ final class WorkerMatchClock implements AutoCloseable {
                             BingoFireworkSupply.give(player);
                     });
         }
-        int graceRemaining = Math.max(0, manifest.runtimeRules().pvpGraceSeconds() - elapsed);
+        int graceRemaining =
+                Math.max(0, manifest.runtimeRules().start().pvpGraceSeconds() - elapsed);
         Component title =
                 WorkerPresentationService.timerTitle(
                         manifest.runtimeRules().presentation(),

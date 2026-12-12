@@ -355,14 +355,13 @@ class WorkerMatchSessionTest {
                 "config",
                 new BingoScoringRules(1, List.of(1), 0, 0, 0),
                 new BingoRuntimeRules(
-                        90,
-                        100,
-                        10,
-                        130,
-                        List.of(),
+                        new BingoStartRules(90, 5, 100, 0, 10, 130, List.of()),
                         false,
                         45,
                         List.of(),
+                        BingoIntroductionMode.ADVENTURE,
+                        null,
+                        null,
                         new BingoPresentation(messages)),
                 BingoDeck.shared(List.of(new BingoTaskSpec(0, "stone", "item", taskAttributes))),
                 teams,
@@ -413,14 +412,13 @@ class WorkerMatchSessionTest {
                         "PvP已开启");
         var rules =
                 new BingoRuntimeRules(
-                        90,
-                        100,
-                        10,
-                        130,
-                        List.of(),
+                        new BingoStartRules(90, 5, 100, 0, 10, 130, List.of()),
                         false,
                         45,
                         List.of(),
+                        BingoIntroductionMode.ADVENTURE,
+                        null,
+                        null,
                         new BingoPresentation(messages));
         var lifecycle = new MatchStateMachine();
         for (MatchState next :
@@ -812,14 +810,13 @@ class WorkerMatchSessionTest {
                                     BingoMode.POINTS, BingoDifficulty.NORMAL, 1, BingoRemix.COOP));
             var runtime =
                     new BingoRuntimeRules(
-                            5,
-                            64,
-                            16,
-                            0,
-                            List.of(),
+                            new BingoStartRules(5, 5, 64, 0, 16, 0, List.of()),
                             false,
                             45,
                             List.of(),
+                            BingoIntroductionMode.ADVENTURE,
+                            null,
+                            null,
                             new BingoPresentation(Map.of()));
             var manifest =
                     new MatchManifest(

@@ -29,6 +29,7 @@ import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.SafeScatterService;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.protocol.BingoRemix;
+import ink.ziip.championshipscore.protocol.BingoStartRules;
 import ink.ziip.championshipscore.protocol.BingoVariantRules;
 import ink.ziip.championshipscore.protocol.RemixSchedule;
 import ink.ziip.championshipscore.util.world.WorldManager;
@@ -62,20 +63,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 
-/**
- * Bingo arena: every team plays the same generated card across persistent vanilla-generated
- * overworld/nether/end dimensions. Players explore the world in survival, and a card cell is
- * claimed when a team member collects the item, reaches the statistic, or earns the advancement.
- * Fixed points mode: completing a cell scores by claim rank, completing a line scores a bonus; the
- * round ends on the timer (or when the board is fully claimed) and is settled by score.
- * Participants are scattered asynchronously around the overworld spawn before the final countdown.
- */
+/** Runs local Bingo in persistent dimensions. Placement must finish before the final countdown. */
 public class BingoArea extends BaseMultiTeamGameInstance {
     @Getter @Nullable private BingoRound round;
     private long roundStartNanos;
     private BingoVariantRules preparedVariant = BingoVariantRules.FIXED_POINTS;
     private BingoVariantRules activeVariant = BingoVariantRules.FIXED_POINTS;
     private int activeDuration;
+    private BingoStartRules startRules;
 
     private BingoFireworkSupply fireworkSupply;
 
@@ -96,10 +91,6 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     private PlayerTargetTeleports teammateTeleports;
     private PlayerRespawnRecovery respawnRecovery;
 
-    /**
-     * Parsed permanent potion effects for the current round (empty outside a running round).
-     * Re-parsed from {@link BingoConfig#getPermanentEffects()} each {@link #startGameProgress}.
-     */
     private List<PotionEffect> permanentEffects = List.of();
 
     public BingoArea(ChampionshipsCore plugin, BingoConfig bingoConfig) {
@@ -146,11 +137,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     public void resetArea() {
         cancelLocalTasks();
         releaseCardViews();
-        // Bingo spans the whole world, so there is no area bounding-box to sweep (and area-pos may
-        // be
-        // unset). The static world is reloaded from the template each round via loadMap, which
-        // already
-        // wipes any dropped items, so no explicit cleanup is needed here.
+        startRules = null;
         round = null;
         fireworkSupply = null;
         pvpEnabled = false;
@@ -237,12 +224,20 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         preparedVariant = BingoVariantRules.FIXED_POINTS;
     }
 
-    /**
-     * Normal preparation: gather at the spectator spawn, runs after the rule-introduction phase.
-     */
+    @Override
+    protected int getIntroductionDurationSeconds() {
+        return BingoConfig.INTRODUCTION_SECONDS;
+    }
+
+    @Override
+    protected Location resolveIntroductionSpawnPoint() {
+        Location location = super.resolveIntroductionSpawnPoint();
+        return location != null ? location : getSpectatorSpawnLocation();
+    }
+
     @Override
     protected void startFormalPreparation() {
-
+        startRules = getGameConfig().startRules(getRunMode());
         teleportAllPlayers(getSpectatorSpawnLocation());
         setParticipantMode(GameMode.ADVENTURE);
 
@@ -253,10 +248,27 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                 BingoMessages.BINGO_START_PREPARATION_TITLE,
                 BingoMessages.BINGO_START_PREPARATION_SUBTITLE);
 
-        startGameProgress();
+        roundClock()
+                .start(
+                        startRules.preparationSeconds(),
+                        remaining -> {
+                            try {
+                                if (remaining > 0) showPreparationCountdown(remaining);
+                                else timerBar.clear();
+                            } catch (RuntimeException failure) {
+                                failCurrentRun(failure);
+                            }
+                        },
+                        () -> {
+                            try {
+                                placeParticipants();
+                            } catch (RuntimeException failure) {
+                                failCurrentRun(failure);
+                            }
+                        });
     }
 
-    protected void startGameProgress() {
+    private void placeParticipants() {
         cancelScatter();
         long generation = captureGameGeneration();
         scatterManager =
@@ -296,10 +308,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
             plugin.getGameManager().getSpectatorManager().refreshPresentation(spectator);
         }
 
-        permanentEffects =
-                getRunMode() == GameRunMode.DAILY
-                        ? List.of()
-                        : BingoPermanentEffects.parse(getGameConfig().getPermanentEffects());
+        permanentEffects = BingoPermanentEffects.parse(startRules.permanentEffects());
 
         List<Player> players = new ArrayList<>();
         for (UUID uuid : gamePlayers) {
@@ -318,7 +327,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                 failCurrentRun(
                                         new java.util.concurrent.TimeoutException(
                                                 "Bingo scatter did not complete within 60"
-                                                    + " seconds"));
+                                                        + " seconds"));
                             }
                         });
         scatter(players, false);
@@ -367,14 +376,12 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                         ? Bukkit.getWorld(WorldManager.BINGO_NETHER)
                         : null;
         if (world == null) world = Bukkit.getWorld(getWorldName());
-        BingoConfig config = getGameConfig();
-        boolean dailyRun = getRunMode() == GameRunMode.DAILY;
         scatterManager.scatterWithResult(
                 world,
                 players,
-                dailyRun ? 180 : config.getScatterRadius(),
-                dailyRun ? 32 : 0,
-                dailyRun ? 40 : config.getScatterMaxTries(),
+                startRules.scatterRadius(),
+                startRules.scatterJitter(),
+                startRules.scatterMaxTries(),
                 rejected -> {
                     if (arrivals != placement || generation != captureGameGeneration()) return;
                     var failed =
@@ -422,6 +429,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         if (round == null) return;
 
         startFinalCountdown(
+                startRules.finalCountdownSeconds(),
                 BingoMessages.BINGO_START_PREPARATION_TITLE,
                 BingoMessages.BINGO_GAME_START_TITLE,
                 BingoMessages.BINGO_GAME_START_SUBTITLE,
@@ -432,11 +440,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         roundStartNanos = System.nanoTime();
         fireworkSupply = new BingoFireworkSupply();
 
-        // PvP grace (design doc: first 3 minutes PvP off, then on). Enforced at the world level via
-        // the
-        // PVP gamerule - one toggle covers melee + projectiles, so no per-event cancellation is
-        // needed.
-        // Same-team friendly fire stays cancelled in BingoHandler throughout the whole round.
+        // The world rule covers melee and projectiles. BingoHandler protects teammates throughout.
         setBingoPvP(false);
         pvpEnabled = false;
         if (!roundClock()
@@ -447,7 +451,8 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                             if (round == null) return;
 
                             int elapsed = Math.max(0, activeDuration - seconds);
-                            int graceRemaining = Math.max(0, PVP_GRACE_SECONDS - elapsed);
+                            int graceRemaining =
+                                    Math.max(0, startRules.pvpGraceSeconds() - elapsed);
                             if (!pvpEnabled && graceRemaining == 0 && seconds > 0) {
                                 setBingoPvP(true);
                                 pvpEnabled = true;
@@ -739,8 +744,6 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         return Math.max(0L, (System.nanoTime() - roundStartNanos) / 50_000_000L);
     }
 
-    private static final int PVP_GRACE_SECONDS = 180;
-
     /**
      * Toggles PvP on every bingo dimension (overworld/nether/end) via the PVP gamerule
      * (World.setPVP is deprecated since 1.21.9). The gamerule covers melee and projectiles in one
@@ -929,12 +932,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         if (current != null && current != player) return;
         retireParticipant(player.getUniqueId(), player);
         if (notAreaPlayer(player)) return;
-        // Record where the participant logged out so a mid-round reconnect puts them back here
-        // rather
-        // than re-scattering them. Only captured while in a bingo world - a player who crashed
-        // during
-        // the lobby->world teleport (still in the lobby) has no spot to return to and is scattered
-        // in.
+        // Before live play, a new connection joins the placement batch instead.
         if (getGameStageEnum() == GameStageEnum.PROGRESS && isBingoWorld(player.getWorld())) {
             lastQuitLocations.put(player.getUniqueId(), player.getLocation());
         }
@@ -980,10 +978,15 @@ public class BingoArea extends BaseMultiTeamGameInstance {
             } else scatter(List.of(player), false);
             return;
         }
-        // END / LOADING / WAITING (transitional, normally unreachable for a reconnect): benign
-        // default.
-        player.teleport(getSpectatorSpawnLocation());
-        scheduleGameplayAction(player, () -> player.setGameMode(GameMode.ADVENTURE), 1L);
+        // Loading, introduction and results are owned by ParticipantRecovery. During the
+        // preparation timer the roster will be read again when placement begins.
+        if (stage == GameStageEnum.PREPARATION
+                && arrivals == null
+                && isCurrentParticipantConnection(captureGameGeneration(), player)
+                && isGameplayParticipant(player)) {
+            player.setGameMode(GameMode.ADVENTURE);
+            player.teleport(getSpectatorSpawnLocation());
+        }
     }
 
     /**

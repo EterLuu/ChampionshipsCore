@@ -5,9 +5,11 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.api.game.bingo.game.BingoRound;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -20,6 +22,8 @@ import io.papermc.paper.threadedregions.scheduler.*;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.scheduler.BukkitScheduler;
+import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +31,83 @@ import java.util.*;
 import java.util.function.Consumer;
 
 class BingoAreaTest {
+
+    @Test
+    void preparationOwnsTheConfiguredWaitAndRetiredTicksCannotScatterTheNextRun() throws Exception {
+        var area = allocate(Preparing.class);
+        var config = allocate(BingoConfig.class);
+        config.setPermanentEffects(List.of());
+        config.setPrepareTime(3);
+        config.setScatterRadius(6);
+        config.setScatterMaxTries(32);
+        set(area, "gameConfig", config);
+        set(area, "plugin", allocate(ChampionshipsCore.class));
+        set(area, "gameStageEnum", GameStageEnum.PREPARATION);
+        var ticks = new ArrayList<Runnable>();
+        set(
+                area,
+                "scheduler",
+                proxy(
+                        BukkitScheduler.class,
+                        (p, method, args) -> {
+                            assertEquals("runTaskTimer", method.getName());
+                            assertEquals(20L, args[2]);
+                            assertEquals(20L, args[3]);
+                            ticks.add((Runnable) args[1]);
+                            return proxy(BukkitTask.class, (task, action, params) -> null);
+                        }));
+        area.shown = new ArrayList<>();
+        assertEquals(45, area.getIntroductionDurationSeconds());
+        area.startFormalPreparation();
+        assertEquals(List.of(3), area.shown);
+        var stale = ticks.getFirst();
+        stale.run();
+        stale.run();
+        assertEquals(List.of(3, 2, 1), area.shown);
+        assertNull(area.getRound());
+        set(area, "gameStageEnum", GameStageEnum.WAITING);
+        area.prepareRunMode(GameRunMode.GAME);
+        set(area, "gameStageEnum", GameStageEnum.PREPARATION);
+        config.setPrepareTime(8);
+        area.startFormalPreparation();
+        stale.run();
+        ticks.getLast().run();
+        assertEquals(List.of(3, 2, 1, 8, 7), area.shown);
+        assertNull(area.getRound());
+    }
+
+    private static final class Preparing extends BingoArea {
+        List<Integer> shown;
+
+        private Preparing() {
+            super(null, null);
+        }
+
+        @Override
+        public Location getSpectatorSpawnLocation() {
+            return null;
+        }
+
+        @Override
+        public void teleportAllPlayers(Location location) {}
+
+        @Override
+        protected void setParticipantMode(GameMode mode) {
+            assertEquals(GameMode.ADVENTURE, mode);
+        }
+
+        @Override
+        protected void resetParticipants() {}
+
+        @Override
+        protected void announceGamePreparation(String message, String title, String subtitle) {}
+
+        @Override
+        protected void showPreparationCountdown(int seconds) {
+            shown.add(seconds);
+        }
+    }
+
     private static BingoRound newRound() throws Exception {
         var round = allocate(BingoRound.class);
         set(round, "layoutProgress", new BingoRound.LayoutProgress());
