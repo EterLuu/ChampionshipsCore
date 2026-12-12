@@ -37,16 +37,8 @@ public final class BinaryProtocolCodec {
                     out.writeInt(manifest.durationSeconds());
                     out.writeLong(manifest.cardSeed());
                     writeString(out, manifest.configHash());
-                    writeScoring(out, manifest.scoring());
-                    writeRuntimeRules(out, manifest.runtimeRules());
-
-                    out.writeInt(manifest.tasks().size());
-                    for (BingoTaskSpec task : manifest.tasks()) {
-                        out.writeInt(task.cellIndex());
-                        writeString(out, task.taskId());
-                        writeString(out, task.taskType());
-                        writeAttributes(out, task.attributes());
-                    }
+                    writeBingoRules(
+                            out, manifest.scoring(), manifest.runtimeRules(), manifest.deck());
 
                     out.writeInt(manifest.teams().size());
                     for (TeamSnapshot team : manifest.teams()) {
@@ -78,6 +70,7 @@ public final class BinaryProtocolCodec {
                 MANIFEST,
                 in -> {
                     int protocolVersion = in.readInt();
+                    ProtocolVersion.requireSupported(protocolVersion);
                     UUID matchId = readUuid(in);
                     long epoch = in.readLong();
                     long createdAt = in.readLong();
@@ -89,15 +82,18 @@ public final class BinaryProtocolCodec {
                     BingoScoringRules scoring = readScoring(in);
                     BingoRuntimeRules runtimeRules = readRuntimeRules(in);
 
-                    List<BingoTaskSpec> tasks = new ArrayList<>();
-                    for (int remaining = readSize(in, "tasks"); remaining > 0; remaining--) {
-                        tasks.add(
-                                new BingoTaskSpec(
-                                        in.readInt(),
-                                        readString(in),
-                                        readString(in),
-                                        readAttributes(in)));
-                    }
+                    var base = readCard(in);
+                    Map<Integer, List<BingoTaskSpec>> teamCards = new LinkedHashMap<>();
+                    for (int i = readSize(in, "team cards"); i > 0; i--)
+                        if (teamCards.put(in.readInt(), readCard(in)) != null)
+                            throw new IllegalArgumentException("Duplicate team card");
+                    Map<UUID, List<BingoTaskSpec>> playerCards = new LinkedHashMap<>();
+                    for (int i = readSize(in, "player cards"); i > 0; i--)
+                        if (playerCards.put(readUuid(in), readCard(in)) != null)
+                            throw new IllegalArgumentException("Duplicate player card");
+                    List<List<BingoTaskSpec>> batches = new ArrayList<>();
+                    for (int i = readSize(in, "variations"); i > 0; i--) batches.add(readCard(in));
+                    var deck = new BingoDeck(base, teamCards, playerCards, batches);
 
                     List<TeamSnapshot> teams = new ArrayList<>();
                     for (int remaining = readSize(in, "teams"); remaining > 0; remaining--) {
@@ -148,7 +144,7 @@ public final class BinaryProtocolCodec {
                             configHash,
                             scoring,
                             runtimeRules,
-                            tasks,
+                            deck,
                             teams,
                             participants);
                 });
@@ -214,6 +210,49 @@ public final class BinaryProtocolCodec {
                                 in.readLong(),
                                 readEnum(in, MatchEventType.class),
                                 readAttributes(in)));
+    }
+
+    static void writeBingoRules(
+            DataOutputStream out,
+            BingoScoringRules scoring,
+            BingoRuntimeRules runtime,
+            BingoDeck deck)
+            throws IOException {
+        writeScoring(out, scoring);
+        writeRuntimeRules(out, runtime);
+        writeCard(out, deck.base());
+        out.writeInt(deck.teams().size());
+        for (var entry : deck.teams().entrySet()) {
+            out.writeInt(entry.getKey());
+            writeCard(out, entry.getValue());
+        }
+        out.writeInt(deck.players().size());
+        for (var entry : deck.players().entrySet()) {
+            writeUuid(out, entry.getKey());
+            writeCard(out, entry.getValue());
+        }
+        out.writeInt(deck.variations().size());
+        for (var batch : deck.variations()) writeCard(out, batch);
+    }
+
+    private static void writeCard(DataOutputStream out, List<BingoTaskSpec> tasks)
+            throws IOException {
+        out.writeInt(tasks.size());
+        for (var task : tasks) {
+            out.writeInt(task.cellIndex());
+            writeString(out, task.taskId());
+            writeString(out, task.taskType());
+            writeAttributes(out, task.attributes());
+        }
+    }
+
+    private static List<BingoTaskSpec> readCard(DataInputStream in) throws IOException {
+        List<BingoTaskSpec> tasks = new ArrayList<>();
+        for (int i = readSize(in, "tasks"); i > 0; i--)
+            tasks.add(
+                    new BingoTaskSpec(
+                            in.readInt(), readString(in), readString(in), readAttributes(in)));
+        return tasks;
     }
 
     private static void writeScoring(DataOutputStream out, BingoScoringRules scoring)

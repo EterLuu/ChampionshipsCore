@@ -2,11 +2,11 @@ package ink.ziip.championshipscore.api.game.bingo.execution;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyManager;
-import ink.ziip.championshipscore.api.game.bingo.card.CardSize;
 import ink.ziip.championshipscore.api.game.bingo.config.BingoCardMenuConfig;
 import ink.ziip.championshipscore.api.game.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.api.game.bingo.game.BingoRound;
-import ink.ziip.championshipscore.api.game.bingo.task.TaskData;
+import ink.ziip.championshipscore.api.game.bingo.game.BingoRoundPlan;
+import ink.ziip.championshipscore.api.game.bingo.task.GameTask;
 import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -18,6 +18,7 @@ import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
 import ink.ziip.championshipscore.protocol.BingoContentCatalog;
+import ink.ziip.championshipscore.protocol.BingoDeck;
 import ink.ziip.championshipscore.protocol.BingoDimension;
 import ink.ziip.championshipscore.protocol.BingoIntroductionMode;
 import ink.ziip.championshipscore.protocol.BingoLocationSnapshot;
@@ -33,6 +34,7 @@ import ink.ziip.championshipscore.protocol.MatchRunMode;
 import ink.ziip.championshipscore.protocol.ParticipantRole;
 import ink.ziip.championshipscore.protocol.PlayerSnapshot;
 import ink.ziip.championshipscore.protocol.ProtocolVersion;
+import ink.ziip.championshipscore.protocol.RemixSchedule;
 import ink.ziip.championshipscore.protocol.TeamSnapshot;
 
 import java.util.ArrayList;
@@ -59,52 +61,11 @@ public final class BingoManifestFactory {
             Set<UUID> spectators,
             boolean showIntroduction,
             BingoVariantRules variant) {
-        long cardSeed =
-                java.util.concurrent.ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
-        if (runMode != GameRunMode.DAILY
-                && runMode != GameRunMode.TEST
-                && runMode != GameRunMode.TEST_EVENT) variant = BingoVariantRules.FIXED_POINTS;
-        CardSize cardSize =
-                variant.remix() == BingoRemix.SPEEDRUN
-                        ? CardSize.X3
-                        : variant.remix() == BingoRemix.SCALE
-                                ? (java.util.concurrent.ThreadLocalRandom.current().nextBoolean()
-                                        ? CardSize.X3
-                                        : CardSize.X4)
-                                : CardSize.fromWidth(config.getCardWidth());
-        Set<TaskData.TaskType> types =
-                Set.of(
-                        TaskData.TaskType.ITEM,
-                        TaskData.TaskType.ITEM_SET,
-                        TaskData.TaskType.ADVANCEMENT,
-                        TaskData.TaskType.STATISTIC,
-                        TaskData.TaskType.EVENT);
-        if (variant.remix() == BingoRemix.FEAST) {
-            types =
-                    java.util.concurrent.ThreadLocalRandom.current().nextBoolean()
-                            ? Set.of(TaskData.TaskType.ADVANCEMENT)
-                            : Set.of(TaskData.TaskType.STATISTIC, TaskData.TaskType.EVENT);
-        }
-        Set<String> excludes = new java.util.HashSet<>();
-        Map<String, Integer> caps = new java.util.HashMap<>(Map.of("kill", 2));
-        if (variant.difficulty().maxEndTasks() == 0) excludes.add("dim:the_end");
-        else if (variant.difficulty().maxEndTasks() > 0)
-            caps.put("dim:the_end", variant.difficulty().maxEndTasks());
-        if (variant.remix() == BingoRemix.UPGRADE) excludes.add("dim:the_end");
-        BingoRound generated =
-                new BingoRound(
-                        cardSize,
-                        cardSeed,
-                        types,
-                        excludes,
-                        caps,
-                        teams,
-                        config.pointsArray(),
-                        config.getLineBonus(),
-                        config.getLineBonusMajorCount(),
-                        config.getLineBonusMinor(),
-                        variant);
-        List<BingoTaskSpec> tasks = BingoTaskSpecMapper.toSpecs(generated.layout());
+        var plan = BingoRoundPlan.create(config, runMode, variant, teams);
+        var generated = plan.round();
+        variant = generated.variant();
+        long cardSeed = plan.seed();
+        var cardSize = generated.size();
         BingoScoringRules scoring =
                 new BingoScoringRules(
                         cardSize.size,
@@ -145,7 +106,7 @@ public final class BingoManifestFactory {
             // Runtime DAILY teams intentionally use negative Core-only IDs. The worker protocol
             // uses
             // a compact match-local namespace so those teams never need a persisted database ID.
-            int protocolTeamId = team.getId() < 0 ? teamIndex : team.getId();
+            int protocolTeamId = protocolTeamId(team, teamIndex);
             List<UUID> members = team.getMembers().stream().sorted().toList();
             double teamPoints =
                     runMode == GameRunMode.EVENT ? plugin.getRankManager().getTeamPoints(team) : 0D;
@@ -201,13 +162,13 @@ public final class BingoManifestFactory {
                                             playerPoints));
                         });
 
-        int duration =
-                runMode == GameRunMode.DAILY
-                        ? variant.durationSeconds(config.getTimer())
-                        : config.getTimer();
-        tasks.forEach(BingoContentCatalog.worker()::requireSupported);
+        int duration = plan.duration();
+        var deck = freezeDeck(generated, teams, duration, BingoTaskSpecMapper::toSpecs);
+        deck.layouts()
+                .flatMap(List::stream)
+                .forEach(BingoContentCatalog.worker()::requireSupported);
         String configHash =
-                BingoManifestHasher.hash(duration, cardSeed, scoring, runtimeRules, tasks);
+                BingoManifestHasher.hash(duration, cardSeed, scoring, runtimeRules, deck);
 
         return new MatchManifest(
                 ProtocolVersion.CURRENT,
@@ -227,9 +188,40 @@ public final class BingoManifestFactory {
                 configHash,
                 scoring,
                 runtimeRules,
-                tasks,
+                deck,
                 teamSnapshots,
                 participants);
+    }
+
+    private static int protocolTeamId(ChampionshipTeam team, int index) {
+        return team.getId() < 0 ? index : team.getId();
+    }
+
+    public static BingoDeck freezeDeck(
+            BingoRound round,
+            List<ChampionshipTeam> teams,
+            int duration,
+            java.util.function.Function<List<GameTask>, List<BingoTaskSpec>> mapper) {
+        var base = mapper.apply(round.layout());
+        Map<Integer, List<BingoTaskSpec>> teamCards = new java.util.HashMap<>();
+        Map<UUID, List<BingoTaskSpec>> playerCards = new java.util.HashMap<>();
+        List<List<BingoTaskSpec>> batches = new ArrayList<>();
+        if (round.isDifferential()) {
+            for (int i = 0; i < teams.size(); i++) {
+                var team = teams.get(i);
+                teamCards.put(
+                        protocolTeamId(team, i),
+                        mapper.apply(round.cardFor(team).orElseThrow().getTasks()));
+                for (var id : team.getMembers())
+                    playerCards.put(
+                            id,
+                            mapper.apply(round.cardForPlayer(id, team).orElseThrow().getTasks()));
+            }
+        }
+        if (round.variant().remix() == BingoRemix.VARIATION)
+            for (int i = 0; i < RemixSchedule.variationCount(duration); i++)
+                batches.add(mapper.apply(round.variationBatch(i)));
+        return new BingoDeck(base, teamCards, playerCards, batches);
     }
 
     private BingoPresentation presentation(GameRunMode runMode) {

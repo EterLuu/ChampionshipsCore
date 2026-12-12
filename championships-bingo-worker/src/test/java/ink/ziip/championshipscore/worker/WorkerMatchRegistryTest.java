@@ -177,7 +177,10 @@ class WorkerMatchRegistryTest {
                         45,
                         List.of(),
                         new BingoPresentation(Map.of())),
-                List.of(new BingoTaskSpec(0, "stone", "item", Map.of("material", "STONE"))),
+                BingoDeck.shared(
+                        List.of(
+                                new BingoTaskSpec(
+                                        0, "stone", "item", Map.of("material", "STONE")))),
                 List.of(),
                 List.of());
     }

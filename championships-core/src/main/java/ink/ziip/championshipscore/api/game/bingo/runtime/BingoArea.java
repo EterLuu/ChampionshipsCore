@@ -5,19 +5,18 @@ import ink.ziip.championshipscore.api.daily.DailyRecordType;
 import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.api.game.bingo.game.BingoRound;
+import ink.ziip.championshipscore.api.game.bingo.game.BingoRoundPlan;
 import ink.ziip.championshipscore.api.game.bingo.game.RoundOutcome;
 import ink.ziip.championshipscore.api.game.bingo.gui.BingoCardMapRenderer;
 import ink.ziip.championshipscore.api.game.bingo.gui.CardMapItem;
 import ink.ziip.championshipscore.api.game.bingo.mechanics.BingoPermanentEffects;
 import ink.ziip.championshipscore.api.game.bingo.mechanics.BingoStarterKit;
 import ink.ziip.championshipscore.api.game.bingo.task.GameTask;
-import ink.ziip.championshipscore.api.game.bingo.task.TaskData;
 import ink.ziip.championshipscore.api.game.bingo.util.BingoTeamAdapter;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.bingo.engine.RemixSchedule;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.BingoMessages;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
@@ -35,6 +34,7 @@ import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.protocol.BingoMode;
 import ink.ziip.championshipscore.protocol.BingoRemix;
 import ink.ziip.championshipscore.protocol.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.RemixSchedule;
 import ink.ziip.championshipscore.util.world.WorldManager;
 
 import lombok.Getter;
@@ -305,61 +305,12 @@ public class BingoArea extends BaseMultiTeamGameInstance {
             return;
         }
 
-        activeVariant =
-                getRunMode() == ink.ziip.championshipscore.api.game.model.GameRunMode.DAILY
-                        ? preparedVariant
-                        : BingoVariantRules.FIXED_POINTS;
+        var plan = BingoRoundPlan.create(getGameConfig(), getRunMode(), preparedVariant, gameTeams);
         preparedVariant = BingoVariantRules.FIXED_POINTS;
-        activeDuration =
-                getRunMode() == ink.ziip.championshipscore.api.game.model.GameRunMode.DAILY
-                        ? activeVariant.durationSeconds(getGameConfig().getTimer())
-                        : getGameConfig().getTimer();
+        round = plan.round();
+        activeVariant = round.variant();
+        activeDuration = plan.duration();
         applyVariantWorldRules();
-
-        ink.ziip.championshipscore.api.game.bingo.card.CardSize cardSize =
-                activeVariant.remix() == BingoRemix.SPEEDRUN
-                        ? ink.ziip.championshipscore.api.game.bingo.card.CardSize.X3
-                        : activeVariant.remix() == BingoRemix.SCALE
-                                ? (java.util.concurrent.ThreadLocalRandom.current().nextBoolean()
-                                        ? ink.ziip.championshipscore.api.game.bingo.card.CardSize.X3
-                                        : ink.ziip.championshipscore.api.game.bingo.card.CardSize
-                                                .X4)
-                                : ink.ziip.championshipscore.api.game.bingo.card.CardSize.fromWidth(
-                                        getGameConfig().getCardWidth());
-        Set<TaskData.TaskType> taskTypes =
-                Set.of(
-                        TaskData.TaskType.ITEM,
-                        TaskData.TaskType.ITEM_SET,
-                        TaskData.TaskType.ADVANCEMENT,
-                        TaskData.TaskType.STATISTIC,
-                        TaskData.TaskType.EVENT);
-        if (activeVariant.remix() == BingoRemix.FEAST) {
-            taskTypes =
-                    java.util.concurrent.ThreadLocalRandom.current().nextBoolean()
-                            ? Set.of(TaskData.TaskType.ADVANCEMENT)
-                            : Set.of(TaskData.TaskType.STATISTIC, TaskData.TaskType.EVENT);
-        }
-        Set<String> excludes = new HashSet<>();
-        Map<String, Integer> caps = new HashMap<>();
-        if (activeVariant.difficulty().maxEndTasks() == 0) excludes.add("dim:the_end");
-        else if (activeVariant.difficulty().maxEndTasks() > 0)
-            caps.put("dim:the_end", activeVariant.difficulty().maxEndTasks());
-        if (activeVariant.remix() == BingoRemix.UPGRADE) excludes.add("dim:the_end");
-
-        // Build the round's shared card and per-team card maps.
-        round =
-                new BingoRound(
-                        cardSize,
-                        0L,
-                        taskTypes,
-                        excludes,
-                        mergeCaps(Map.of("kill", 2), caps),
-                        gameTeams,
-                        getGameConfig().pointsArray(),
-                        getGameConfig().getLineBonus(),
-                        getGameConfig().getLineBonusMajorCount(),
-                        getGameConfig().getLineBonusMinor(),
-                        activeVariant);
 
         for (ChampionshipTeam team : gameTeams) {
             MapView view = teamMapViews.computeIfAbsent(team, t -> Bukkit.createMap(world));
@@ -796,13 +747,6 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                 && getGameStageEnum() == GameStageEnum.PROGRESS) endGame();
                     });
         }
-    }
-
-    private static Map<String, Integer> mergeCaps(
-            Map<String, Integer> base, Map<String, Integer> extra) {
-        Map<String, Integer> merged = new HashMap<>(base);
-        merged.putAll(extra);
-        return Map.copyOf(merged);
     }
 
     private void applyVariantWorldRules() {

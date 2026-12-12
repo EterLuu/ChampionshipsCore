@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.MapColorMatcher;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.TaskImageAtlas;
+import ink.ziip.championshipscore.protocol.BingoDeck;
 import ink.ziip.championshipscore.protocol.BingoRuntimeRules;
 import ink.ziip.championshipscore.protocol.BingoScoringRules;
 import ink.ziip.championshipscore.protocol.BingoTaskSpec;
@@ -145,7 +146,7 @@ class WorkerCardMapRendererTest {
                 "config",
                 new BingoScoringRules(3, List.of(60, 50, 40, 30, 20), 50, 2, 20),
                 new BingoRuntimeRules(5, 100, 10, 0, List.of()),
-                tasks,
+                BingoDeck.shared(tasks),
                 List.of(
                         new TeamSnapshot(1, "Red", "red", "#ff0000", List.of()),
                         new TeamSnapshot(2, "Blue", "blue", "#0000ff", List.of()),

@@ -78,7 +78,13 @@ public final class WorkerPresentationFixture {
                         45,
                         List.of(),
                         new BingoPresentation(messages)),
-                tasks,
+                remix == BingoRemix.DIFFERENTIAL
+                        ? new BingoDeck(
+                                tasks,
+                                Map.of(1, tasks, 2, tasks),
+                                Map.of(one, tasks, two, tasks),
+                                List.of())
+                        : BingoDeck.shared(tasks),
                 teams,
                 players);
     }

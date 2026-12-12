@@ -51,7 +51,8 @@ class BinaryProtocolCodecTest {
                                 3,
                                 BingoRemix.GENESIS,
                                 List.of("DIAMOND", "BLAZE_ROD")));
-        String configHash = BingoManifestHasher.hash(900, 42L, scoring, runtimeRules, tasks);
+        String configHash =
+                BingoManifestHasher.hash(900, 42L, scoring, runtimeRules, BingoDeck.shared(tasks));
         MatchManifest manifest =
                 new MatchManifest(
                         ProtocolVersion.CURRENT,
@@ -65,7 +66,7 @@ class BinaryProtocolCodecTest {
                         configHash,
                         scoring,
                         runtimeRules,
-                        tasks,
+                        BingoDeck.shared(tasks),
                         List.of(
                                 new TeamSnapshot(
                                         7, "red", "RED", "#ff0000", List.of(playerId), 1234.5D)),
@@ -110,13 +111,13 @@ class BinaryProtocolCodecTest {
                         9L,
                         scoring,
                         runtime,
-                        List.of(new BingoTaskSpec(0, "stone", "item", first))),
+                        BingoDeck.shared(List.of(new BingoTaskSpec(0, "stone", "item", first)))),
                 BingoManifestHasher.hash(
                         300,
                         9L,
                         scoring,
                         runtime,
-                        List.of(new BingoTaskSpec(0, "stone", "item", second))));
+                        BingoDeck.shared(List.of(new BingoTaskSpec(0, "stone", "item", second)))));
     }
 
     @Test

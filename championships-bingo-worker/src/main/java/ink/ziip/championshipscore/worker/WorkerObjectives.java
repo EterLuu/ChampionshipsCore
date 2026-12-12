@@ -52,18 +52,22 @@ final class WorkerObjectives {
                     "construct_copper_golem",
                     "enrage",
                     "explode_end_crystal");
-    private volatile List<Objective> objectives;
-    private volatile List<Objective> pollingObjectives;
-    private volatile Map<String, List<Integer>> advancementCells;
+    private final List<Objective> objectives;
+    private final List<Objective> pollingObjectives;
+    private final Map<String, List<Integer>> advancementCells;
     private final Map<UUID, Map<Integer, Integer>> statisticBaselines = new ConcurrentHashMap<>();
     private final BingoRidingTravel ridingTravel = new BingoRidingTravel();
-    private final BingoObjectiveProgressTracker eventProgress = new BingoObjectiveProgressTracker();
+    private final BingoObjectiveProgressTracker eventProgress;
+    private final List<BingoTaskSpec> tasks;
 
     WorkerObjectives(List<BingoTaskSpec> specs) {
-        replace(specs);
+        this(specs, new BingoObjectiveProgressTracker());
     }
 
-    synchronized void replace(List<BingoTaskSpec> specs) {
+    private WorkerObjectives(
+            List<BingoTaskSpec> specs, BingoObjectiveProgressTracker eventProgress) {
+        this.tasks = List.copyOf(specs);
+        this.eventProgress = eventProgress;
         List<Objective> parsed = new ArrayList<>(specs.size());
         for (BingoTaskSpec spec : specs) {
             BingoContentCatalog.worker().requireSupported(spec);
@@ -88,18 +92,26 @@ final class WorkerObjectives {
         }
         cellsByAdvancement.replaceAll((ignored, cells) -> List.copyOf(cells));
         this.advancementCells = Map.copyOf(cellsByAdvancement);
-        statisticBaselines.clear();
-        ridingTravel.clear();
+    }
+
+    List<BingoTaskSpec> tasks() {
+        return tasks;
+    }
+
+    // Event counters belong to the match. Statistic baselines and travel belong to the layout.
+    WorkerObjectives nextLayout(List<BingoTaskSpec> specs) {
+        return new WorkerObjectives(specs, eventProgress);
     }
 
     void captureBaselines(Player player) {
+        if (statisticBaselines.containsKey(player.getUniqueId())) return;
         Map<Integer, Integer> values = new HashMap<>();
         for (Objective objective : objectives) {
             if (objective instanceof StatisticObjective statistic) {
                 values.put(statistic.cellIndex(), statistic.read(player));
             }
         }
-        statisticBaselines.put(player.getUniqueId(), Map.copyOf(values));
+        statisticBaselines.putIfAbsent(player.getUniqueId(), Map.copyOf(values));
     }
 
     void prepareParticipant(Player player) {
@@ -115,13 +127,14 @@ final class WorkerObjectives {
     }
 
     List<Integer> matching(Player player, IntPredicate eligibleCell) {
+        captureBaselines(player);
         Map<Integer, Integer> baselines =
                 statisticBaselines.getOrDefault(player.getUniqueId(), Map.of());
         List<Integer> matches = new ArrayList<>();
         for (Objective objective : pollingObjectives) {
             if (!eligibleCell.test(objective.cellIndex())) continue;
             int baseline = baselines.getOrDefault(objective.cellIndex(), 0);
-            boolean matched = objective.matches(player, baseline);
+            boolean matched;
             if (objective instanceof StatisticObjective statistic) {
                 matched =
                         ridingTravel.delta(
@@ -129,7 +142,7 @@ final class WorkerObjectives {
                                         statistic.statistic(),
                                         statistic.read(player) - baseline)
                                 >= statistic.target();
-            }
+            } else matched = objective.matches(player, baseline);
             if (matched) {
                 matches.add(objective.cellIndex());
             }

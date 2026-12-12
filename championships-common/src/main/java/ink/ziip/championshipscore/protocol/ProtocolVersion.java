@@ -2,8 +2,8 @@ package ink.ziip.championshipscore.protocol;
 
 /** Wire compatibility version shared by SCC, Bingo workers and proxy adapters. */
 public final class ProtocolVersion {
-    /** Version 10 adds Worker-confirmed test resource release, including fresh-world recovery. */
-    public static final int CURRENT = 10;
+    /** Version 11 freezes differential and variation layouts before routing players. */
+    public static final int CURRENT = 11;
 
     private ProtocolVersion() {}
 

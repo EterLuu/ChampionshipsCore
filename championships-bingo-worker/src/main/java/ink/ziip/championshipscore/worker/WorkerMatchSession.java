@@ -5,8 +5,8 @@ import static ink.ziip.championshipscore.worker.WorkerPresentationService.teamCo
 import ink.ziip.championshipscore.bingo.engine.BingoResult;
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
 import ink.ziip.championshipscore.bingo.engine.ParallaxOrder;
-import ink.ziip.championshipscore.bingo.engine.RemixSchedule;
 import ink.ziip.championshipscore.bingo.engine.ScoringDecision;
+import ink.ziip.championshipscore.bingo.engine.Variation;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoFireworkSupply;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
@@ -24,6 +24,7 @@ import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamOverlay;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamService;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
+import ink.ziip.championshipscore.protocol.BingoContentCatalog;
 import ink.ziip.championshipscore.protocol.BingoIntroductionMode;
 import ink.ziip.championshipscore.protocol.BingoLocationSnapshot;
 import ink.ziip.championshipscore.protocol.BingoManifestHasher;
@@ -41,6 +42,7 @@ import ink.ziip.championshipscore.protocol.MatchState;
 import ink.ziip.championshipscore.protocol.MatchStateMachine;
 import ink.ziip.championshipscore.protocol.ParticipantRole;
 import ink.ziip.championshipscore.protocol.PlayerSnapshot;
+import ink.ziip.championshipscore.protocol.RemixSchedule;
 import ink.ziip.championshipscore.protocol.TeamSnapshot;
 import ink.ziip.championshipscore.protocol.transport.DeliveryReceipt;
 import ink.ziip.championshipscore.shared.presentation.BingoCardPresentation;
@@ -109,11 +111,10 @@ final class WorkerMatchSession {
     private final WorkerTeamScatterService scatter;
     private final MatchStateMachine lifecycle = new MatchStateMachine();
     private final BingoScoringEngine scoring;
-    private final WorkerObjectives objectives;
-    private volatile List<BingoTaskSpec> activeTasks;
+    private volatile WorkerObjectives objectives;
     private int variationGeneration;
     private final Map<UUID, WorkerObjectives> differentialObjectives = new HashMap<>();
-    private final Map<UUID, List<BingoTaskSpec>> differentialTasks = new HashMap<>();
+
     private final WorkerSidebar sidebar;
     private final List<PotionEffect> permanentEffects;
     private final BingoFireworkSupply fireworkSupply = new BingoFireworkSupply();
@@ -170,7 +171,14 @@ final class WorkerMatchSession {
         this.plugin = plugin;
         this.config = config;
         this.manifest = manifest;
-        manifest.tasks().forEach(task -> FrozenBingoTaskText.from(task.attributes()));
+        manifest.deck()
+                .layouts()
+                .flatMap(List::stream)
+                .forEach(
+                        task -> {
+                            BingoContentCatalog.worker().requireSupported(task);
+                            FrozenBingoTaskText.from(task.attributes());
+                        });
         ink.ziip.championshipscore.shared.presentation.PlayerTextFormat.from(
                 manifest.runtimeRules().presentation().messages());
         spectatorControls().items().values().forEach(InventoryItems::material);
@@ -222,10 +230,11 @@ final class WorkerMatchSession {
                         manifest.runtimeRules().preparationSeconds(),
                         manifest.runtimeRules().finalCountdownSeconds());
         this.scoring = new BingoScoringEngine(manifest);
-        this.objectives = new WorkerObjectives(manifest.tasks());
-        this.activeTasks = List.copyOf(manifest.tasks());
-        if (manifest.scoring().variant().remix() == BingoRemix.DIFFERENTIAL)
-            initDifferentialCards();
+        this.objectives = new WorkerObjectives(manifest.deck().base());
+        manifest.deck()
+                .players()
+                .forEach(
+                        (id, tasks) -> differentialObjectives.put(id, new WorkerObjectives(tasks)));
         this.sidebar = new WorkerSidebar(manifest, warning -> plugin.getLogger().warning(warning));
         this.permanentEffects =
                 BingoPermanentEffectService.parse(
@@ -234,12 +243,13 @@ final class WorkerMatchSession {
         this.teams = manifest.teamsById();
         manifest.participants().forEach(player -> participants.put(player.uuid(), player));
         if (manifest.scoring().variant().remix() == BingoRemix.BLIND)
-            manifest.tasks().forEach(task -> hiddenCells.add(task.cellIndex()));
+            manifest.deck().base().forEach(task -> hiddenCells.add(task.cellIndex()));
         if (manifest.scoring().variant().remix() == BingoRemix.PARALLAX)
             for (int team : teams.keySet())
                 parallaxOrders.put(
                         team,
-                        new ParallaxOrder(manifest.tasks().size(), manifest.cardSeed(), team));
+                        new ParallaxOrder(
+                                manifest.deck().base().size(), manifest.cardSeed(), team));
     }
 
     private volatile boolean coreSettlement;
@@ -1012,10 +1022,10 @@ final class WorkerMatchSession {
         if (participant == null || participant.role() != ParticipantRole.PLAYER) return;
         BingoPermanentEffectService.ensure(player, permanentEffects);
         int teamId = participant.teamId();
+        var observed = objectivesFor(player.getUniqueId());
         for (int cellIndex :
-                objectivesFor(player.getUniqueId())
-                        .matching(player, cellIndex -> canAttempt(teamId, cellIndex))) {
-            acceptCompletion(participant, cellIndex);
+                observed.matching(player, cellIndex -> canAttempt(teamId, cellIndex))) {
+            acceptCompletion(participant, cellIndex, observed);
         }
     }
 
@@ -1023,12 +1033,11 @@ final class WorkerMatchSession {
         if (state() != MatchState.RUNNING || player.getGameMode() == GameMode.SPECTATOR) return;
         PlayerSnapshot participant = participants.get(player.getUniqueId());
         if (participant == null || participant.role() != ParticipantRole.PLAYER) return;
+        var observed = objectivesFor(player.getUniqueId());
         for (int cellIndex :
-                objectivesFor(player.getUniqueId())
-                        .matchingAdvancement(
-                                advancement,
-                                cellIndex -> canAttempt(participant.teamId(), cellIndex)))
-            acceptCompletion(participant, cellIndex);
+                observed.matchingAdvancement(
+                        advancement, cellIndex -> canAttempt(participant.teamId(), cellIndex)))
+            acceptCompletion(participant, cellIndex, observed);
         objectivesFor(player.getUniqueId()).recordCount(player, "advancement_count");
         observe(player);
     }
@@ -1038,14 +1047,11 @@ final class WorkerMatchSession {
         PlayerSnapshot participant = participants.get(player.getUniqueId());
         if (participant == null || participant.role() != ParticipantRole.PLAYER) return;
         int teamId = participant.teamId();
+        var observed = objectivesFor(player.getUniqueId());
         for (int cellIndex :
-                objectivesFor(player.getUniqueId())
-                        .matchingEventSignal(
-                                player,
-                                trigger,
-                                param,
-                                cellIndex -> canAttempt(teamId, cellIndex))) {
-            acceptCompletion(participant, cellIndex);
+                observed.matchingEventSignal(
+                        player, trigger, param, cellIndex -> canAttempt(teamId, cellIndex))) {
+            acceptCompletion(participant, cellIndex, observed);
         }
     }
 
@@ -1072,7 +1078,7 @@ final class WorkerMatchSession {
         observe(player);
     }
 
-    private void acceptCompletion(PlayerSnapshot player, int cellIndex) {
+    private void acceptCompletion(PlayerSnapshot player, int cellIndex, WorkerObjectives observed) {
         CompletionObservation observation;
         ScoringDecision decision;
         MatchEvent event;
@@ -1081,7 +1087,8 @@ final class WorkerMatchSession {
         synchronized (this) {
             if (!isRunningPlayer(player.uuid()) || participants.get(player.uuid()) != player)
                 return;
-            if (!canAttempt(player.teamId(), cellIndex)) return;
+            if (observed != objectivesFor(player.uuid()) || !canAttempt(player.teamId(), cellIndex))
+                return;
             observation =
                     new CompletionObservation(
                             manifest.matchId(),
@@ -1133,7 +1140,7 @@ final class WorkerMatchSession {
                         Integer.toString(decision.cellPoints() + decision.linePointsPerMember()));
         TeamSnapshot team = teams.get(player.teamId());
         Component playerName = Component.text(player.username(), teamColor(team));
-        Component taskName = WorkerMenuService.displayName(taskAt(cellIndex, player.uuid()));
+        Component taskName = WorkerMenuService.displayName(observed.tasks().get(cellIndex));
         completion =
                 completion
                         .replaceText(
@@ -1236,7 +1243,7 @@ final class WorkerMatchSession {
     private void lockFinaleCell() {
         if (state() != MatchState.RUNNING) return;
         List<Integer> candidates =
-                manifest.tasks().stream()
+                manifest.deck().base().stream()
                         .map(BingoTaskSpec::cellIndex)
                         .filter(cell -> !lockedCells.contains(cell))
                         .filter(
@@ -1257,70 +1264,38 @@ final class WorkerMatchSession {
         forEachOnlinePlayer(player -> player.sendMessage(message("remix.finale-locked")));
     }
 
-    private void varyOpenCells() {
+    private synchronized void varyOpenCells() {
         if (state() != MatchState.RUNNING) return;
-        List<Integer> open =
-                activeTasks.stream()
-                        .map(BingoTaskSpec::cellIndex)
-                        .filter(
-                                cell ->
-                                        teams.keySet().stream()
-                                                .noneMatch(
-                                                        team -> scoring.hasCompleted(team, cell)))
-                        .sorted()
-                        .toList();
-        if (open.size() > 1) {
-            Map<Integer, BingoTaskSpec> byCell = new HashMap<>();
-            activeTasks.forEach(task -> byCell.put(task.cellIndex(), task));
-            Map<Integer, BingoTaskSpec> changed = new HashMap<>(byCell);
-            variationGeneration++;
-            for (int index = 0; index < open.size(); index++) {
-                int targetCell = open.get(index);
-                BingoTaskSpec source = byCell.get(open.get((index + 1) % open.size()));
-                changed.put(
-                        targetCell,
-                        new BingoTaskSpec(
-                                targetCell,
-                                source.taskId() + "#v" + variationGeneration,
-                                source.taskType(),
-                                source.attributes()));
-            }
-            activeTasks =
-                    changed.values().stream()
-                            .sorted(java.util.Comparator.comparingInt(BingoTaskSpec::cellIndex))
-                            .toList();
-            objectives.replace(activeTasks);
-            forEachOnlineParticipant(
-                    (player, snapshot) -> {
-                        if (snapshot.role() == ParticipantRole.PLAYER)
-                            objectives.captureBaselines(player);
-                    });
-            forEachOnlinePlayer(player -> player.sendMessage(message("remix.variation-refreshed")));
-        }
-    }
-
-    private void initDifferentialCards() {
-        for (PlayerSnapshot participant : manifest.participants()) {
-            if (participant.role() != ParticipantRole.PLAYER) continue;
-            List<BingoTaskSpec> shuffled = new ArrayList<>(manifest.tasks());
-            java.util.Collections.shuffle(
-                    shuffled,
-                    new java.util.Random(
-                            manifest.cardSeed() + participant.uuid().hashCode() * 1_000_003L));
-            List<BingoTaskSpec> playerTasks = new ArrayList<>(shuffled.size());
-            for (int cell = 0; cell < shuffled.size(); cell++) {
-                BingoTaskSpec source = shuffled.get(cell);
-                playerTasks.add(
-                        new BingoTaskSpec(
-                                cell,
-                                source.taskId() + "@" + cell,
-                                source.taskType(),
-                                source.attributes()));
-            }
-            List<BingoTaskSpec> frozen = List.copyOf(playerTasks);
-            differentialTasks.put(participant.uuid(), frozen);
-            differentialObjectives.put(participant.uuid(), new WorkerObjectives(frozen));
-        }
+        var batches = manifest.deck().variations();
+        if (variationGeneration >= batches.size()) return;
+        var batch = batches.get(variationGeneration++);
+        var changed = new ArrayList<>(objectives.tasks());
+        int count =
+                Variation.replaceOpen(
+                        changed.size(),
+                        cell ->
+                                lockedCells.contains(cell)
+                                        || teams.keySet().stream()
+                                                .anyMatch(team -> scoring.hasCompleted(team, cell)),
+                        (cell, index) -> {
+                            var source = batch.get(index);
+                            changed.set(
+                                    cell,
+                                    new BingoTaskSpec(
+                                            cell,
+                                            source.taskId() + "#v" + variationGeneration,
+                                            source.taskType(),
+                                            source.attributes()));
+                        });
+        if (count == 0) return;
+        var next = objectives.nextLayout(changed);
+        objectives = next;
+        forEachOnlineParticipant(
+                (player, snapshot) -> {
+                    if (snapshot.role() == ParticipantRole.PLAYER && objectives == next)
+                        next.captureBaselines(player);
+                });
+        forEachOnlinePlayer(player -> player.sendMessage(message("remix.variation-refreshed")));
     }
 
     private WorkerObjectives objectivesFor(UUID playerId) {
@@ -1328,11 +1303,17 @@ final class WorkerMatchSession {
     }
 
     List<BingoTaskSpec> tasksSnapshot() {
-        return activeTasks;
+        return objectives.tasks();
     }
 
     List<BingoTaskSpec> tasksSnapshot(UUID playerId) {
-        return differentialTasks.getOrDefault(playerId, activeTasks);
+        return playerId == null ? tasksSnapshot() : objectivesFor(playerId).tasks();
+    }
+
+    List<BingoTaskSpec> teamTasks(Integer team) {
+        return team == null
+                ? objectives.tasks()
+                : manifest.deck().teams().getOrDefault(team, objectives.tasks());
     }
 
     boolean cellHidden(int cell) {
@@ -1610,9 +1591,9 @@ final class WorkerMatchSession {
                         ? snapshot.teamId()
                         : selectedTeamId == null ? firstTeamId() : selectedTeamId;
         List<BingoTaskSpec> viewedTasks =
-                snapshot.role() == ParticipantRole.PLAYER || !aggregate
+                snapshot.role() == ParticipantRole.PLAYER
                         ? tasksSnapshot(snapshot.uuid())
-                        : tasksSnapshot();
+                        : aggregate ? tasksSnapshot() : teamTasks(viewedTeam);
         WorkerMenuService.openCard(
                 player,
                 manifest,
@@ -1941,7 +1922,6 @@ final class WorkerMatchSession {
             // task had not yet marked the UUID. Reissue only the missing presentation and statistic
             // baselines. If the opening scatter was interrupted, finish it at this team's spawn.
             prepareParticipantForRound(player, snapshot, true);
-            objectivesFor(snapshot.uuid()).captureBaselines(player);
             preparedPlayers.add(snapshot.uuid());
             restoreRoundLocation(player, snapshot, lastQuitLocation);
             return;
@@ -2006,7 +1986,9 @@ final class WorkerMatchSession {
         }
         cards.ensureCard(player, team.id());
         BingoPermanentEffectService.ensure(player, permanentEffects);
-        if (!preserveInventory) {
+        if (preserveInventory) {
+            objectivesFor(snapshot.uuid()).captureBaselines(player);
+        } else {
             objectivesFor(snapshot.uuid()).prepareParticipant(player);
             preparedPlayers.add(snapshot.uuid());
         }
@@ -2655,20 +2637,6 @@ final class WorkerMatchSession {
     private Component message(String key, String... replacements) {
         return WorkerPresentationService.message(
                 manifest.runtimeRules().presentation(), key, replacements);
-    }
-
-    private BingoTaskSpec taskAt(int cellIndex) {
-        return taskAt(cellIndex, null);
-    }
-
-    private BingoTaskSpec taskAt(int cellIndex, UUID playerId) {
-        return tasksSnapshot(playerId).stream()
-                .filter(task -> task.cellIndex() == cellIndex)
-                .findFirst()
-                .orElseThrow(
-                        () ->
-                                new IllegalStateException(
-                                        "Missing Bingo task for cell " + cellIndex));
     }
 
     private TeamSnapshot resolveWinner(BingoResult result) {

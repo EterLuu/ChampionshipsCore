@@ -20,7 +20,7 @@ public record MatchManifest(
         String configHash,
         BingoScoringRules scoring,
         BingoRuntimeRules runtimeRules,
-        List<BingoTaskSpec> tasks,
+        BingoDeck deck,
         List<TeamSnapshot> teams,
         List<PlayerSnapshot> participants) {
     public MatchManifest {
@@ -36,28 +36,9 @@ public record MatchManifest(
         configHash = ProtocolSupport.nonBlank(configHash, "configHash");
         ProtocolSupport.required(scoring, "scoring");
         ProtocolSupport.required(runtimeRules, "runtimeRules");
-        tasks = ProtocolSupport.immutableList(tasks, "tasks");
+        ProtocolSupport.required(deck, "deck");
         teams = ProtocolSupport.immutableList(teams, "teams");
         participants = ProtocolSupport.immutableList(participants, "participants");
-
-        int expectedCells = Math.multiplyExact(scoring.cardWidth(), scoring.cardWidth());
-        if (tasks.size() != expectedCells) {
-            throw new IllegalArgumentException(
-                    "tasks must contain exactly " + expectedCells + " card cells");
-        }
-
-        Set<Integer> cellIndexes = new HashSet<>();
-        Set<String> taskIds = new HashSet<>();
-        for (BingoTaskSpec task : tasks) {
-            if (task.cellIndex() >= expectedCells || !cellIndexes.add(task.cellIndex())) {
-                throw new IllegalArgumentException(
-                        "task cell indexes must be unique and inside the card");
-            }
-            if (!taskIds.add(task.taskId())) {
-                throw new IllegalArgumentException(
-                        "taskId must be unique within a card: " + task.taskId());
-            }
-        }
 
         Map<Integer, TeamSnapshot> teamById = new HashMap<>();
         Set<UUID> rosterMembers = new HashSet<>();
@@ -88,6 +69,7 @@ public record MatchManifest(
                         "participant is not present in the frozen team membership");
             }
         }
+        deck.validate(scoring, durationSeconds, teamById.keySet(), participants);
     }
 
     public Map<Integer, TeamSnapshot> teamsById() {

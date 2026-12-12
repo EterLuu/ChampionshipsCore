@@ -26,6 +26,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
 import ink.ziip.championshipscore.bingo.engine.ParallaxOrder;
 import ink.ziip.championshipscore.bingo.engine.PlayerAward;
+import ink.ziip.championshipscore.bingo.engine.Variation;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveEvaluator;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveRule;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
@@ -64,6 +65,8 @@ import java.util.function.Function;
  */
 public final class BingoRound {
     private final CardSize size;
+    private final long seed;
+    private int variationIndex;
     private final BingoVariantRules variant;
     private final boolean locksTasks;
     private final Map<ChampionshipTeam, ParallaxOrder> parallaxPermutations = new HashMap<>();
@@ -185,6 +188,7 @@ public final class BingoRound {
             Function<TaskGenerator.GeneratorSettings, List<GameTask>> taskGenerator) {
         this.taskGenerator = java.util.Objects.requireNonNull(taskGenerator);
         this.size = size;
+        this.seed = seed;
         this.variant = variant == null ? BingoVariantRules.FIXED_POINTS : variant;
         this.locksTasks = this.variant.mode().locksCells();
         this.includedTypes = Set.copyOf(includedTypes);
@@ -260,13 +264,17 @@ public final class BingoRound {
             for (int index = 0; index < this.teams.size(); index++) {
                 ChampionshipTeam team = this.teams.get(index);
                 this.differentialTeamCards.put(
-                        team,
-                        index == 0
-                                ? card
-                                : generatedCard(
-                                        seed == 0L ? 0L : seed + (long) team.getId() * 1_000_003L));
+                        team, index == 0 ? card : generatedCard(derivedSeed(index)));
             }
             this.differentialPlayerCards = new HashMap<>();
+            for (var team : this.teams)
+                for (UUID member : team.getMembers()) {
+                    playerTeams.put(member, team);
+                    long key =
+                            member.getMostSignificantBits()
+                                    ^ Long.rotateLeft(member.getLeastSignificantBits(), 23);
+                    differentialPlayerCards.put(member, generatedCard(derivedSeed(key)));
+                }
         } else {
             this.differentialTeamCards = Map.of();
             this.differentialPlayerCards = Map.of();
@@ -278,7 +286,11 @@ public final class BingoRound {
                                 ? java.util.concurrent.ThreadLocalRandom.current().nextLong()
                                 : seed;
                 parallaxPermutations.put(
-                        team, new ParallaxOrder(size.fullCardSize, shuffleSeed, team.getId()));
+                        team,
+                        new ParallaxOrder(
+                                size.fullCardSize,
+                                shuffleSeed,
+                                team.getId() < 0 ? scoringTeamIds.get(team) : team.getId()));
             }
         }
         if (this.variant.remix() == BingoRemix.BLIND)
@@ -291,6 +303,17 @@ public final class BingoRound {
             copy.add(task.copy());
         }
         return new BingoCard(size, copy);
+    }
+
+    private long derivedSeed(long key) {
+        return new java.util.SplittableRandom(seed ^ key).nextLong(1, Long.MAX_VALUE);
+    }
+
+    /** The same batch can be regenerated independently for a local round or frozen for a worker. */
+    public List<GameTask> variationBatch(int index) {
+        if (index < 0 || variant.remix() != BingoRemix.VARIATION)
+            throw new IllegalArgumentException("Unexpected variation batch " + index);
+        return generatedCard(derivedSeed(index + 1L)).getTasks();
     }
 
     private BingoCard generatedCard(long generatedSeed) {
@@ -533,14 +556,6 @@ public final class BingoRound {
         while (it.hasNext()) revokeAdvancement(player, it.next());
 
         if (isDifferential()) {
-            differentialPlayerCards.computeIfAbsent(
-                    player.getUniqueId(),
-                    uuid -> {
-                        long playerSeed =
-                                variant == null ? 0L : (long) uuid.hashCode() * 1_000_003L;
-                        return generatedCard(playerSeed);
-                    });
-            playerTeams.put(player.getUniqueId(), team);
             syncTeamStateToPlayer(player.getUniqueId(), team);
         }
 
@@ -882,22 +897,16 @@ public final class BingoRound {
     }
 
     public void refreshUncompletedTasks() {
-        List<GameTask> replacements =
-                taskGenerator.apply(
-                        new TaskGenerator.GeneratorSettings(
-                                0L,
-                                includedTypes,
-                                size,
-                                extraExcludedTags,
-                                extraTagCaps,
-                                variant.difficulty().tierWeights(),
-                                variant.remix() == BingoRemix.NETHER ? 0.5D : 0D,
-                                variant.remix() == BingoRemix.COLORFUL,
-                                List.of()));
-        int replacement = 0;
-        for (GameTask task : card.getTasks()) {
-            if (task.isCompleted() || task.isLocked()) continue;
-            task.data = replacements.get(replacement++ % replacements.size()).data;
+        var replacements = variationBatch(variationIndex++);
+        var cells = card.getTasks();
+        int changed =
+                Variation.replaceOpen(
+                        cells.size(),
+                        i -> cells.get(i).isCompleted() || cells.get(i).isLocked(),
+                        (cell, index) -> cells.get(cell).data = replacements.get(index).data);
+        if (changed > 0) {
+            statBaselines.clear();
+            ridingTravel.clear();
         }
     }
 

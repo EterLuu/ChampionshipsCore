@@ -44,7 +44,7 @@ class RemoteBingoReleaseTest {
                         template.configHash(),
                         template.scoring(),
                         template.runtimeRules(),
-                        template.tasks(),
+                        template.deck(),
                         List.of(
                                 new TeamSnapshot(
                                         1, "red", "red", "red", List.of(offline, disconnecting))),
@@ -264,7 +264,7 @@ class RemoteBingoReleaseTest {
                         old.configHash(),
                         old.scoring(),
                         old.runtimeRules(),
-                        old.tasks(),
+                        old.deck(),
                         old.teams(),
                         List.of(
                                 new PlayerSnapshot(bot, "testbot", ParticipantRole.SPECTATOR, null),
@@ -325,7 +325,10 @@ class RemoteBingoReleaseTest {
                                 45,
                                 List.of(),
                                 new BingoPresentation(Map.of())),
-                        List.of(new BingoTaskSpec(0, "stone", "item", Map.of("material", "STONE"))),
+                        BingoDeck.shared(
+                                List.of(
+                                        new BingoTaskSpec(
+                                                0, "stone", "item", Map.of("material", "STONE")))),
                         List.of(),
                         List.of());
         var match = allocate(RemoteBingoMatch.class);

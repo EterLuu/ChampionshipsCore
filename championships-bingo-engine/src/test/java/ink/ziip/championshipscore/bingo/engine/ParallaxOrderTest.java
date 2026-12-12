@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.bingo.engine;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.protocol.BingoRemix;
+import ink.ziip.championshipscore.protocol.RemixSchedule;
 
 import org.junit.jupiter.api.Test;
 
