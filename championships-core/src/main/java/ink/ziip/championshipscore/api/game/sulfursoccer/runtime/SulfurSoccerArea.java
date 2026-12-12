@@ -77,7 +77,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         config.setAreaName(name);
         if (firstTime) {
             getGameHandler().register();
-            setGameStageEnum(GameStageEnum.WAITING);
+            transitionTo(GameStageEnum.WAITING);
         }
     }
 
@@ -439,7 +439,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
 
     private void prepareKickoff(boolean showGoal) {
         match.stopPlay();
-        if (getGameStageEnum() == GameStageEnum.PROGRESS) setGameStageEnum(GameStageEnum.STOPPING);
+        if (getGameStageEnum() == GameStageEnum.PROGRESS) transitionTo(GameStageEnum.STOPPING);
         removeBall();
         removePearls();
         resetPlayerHealthFoodEffectLevelInventory();
@@ -456,7 +456,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                                 "",
                                 this::beginPlay);
         if (showGoal) {
-            setGameStageEnum(GameStageEnum.COUNTDOWN);
+            transitionTo(GameStageEnum.COUNTDOWN);
             kickoffTask =
                     scheduler.runTaskLater(
                             plugin,
@@ -701,7 +701,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                         .filter(leftChampionshipTeam.getMembers()::contains)
                         .toList();
         shootout = new SulfurSoccerShootout(right, left);
-        setGameStageEnum(GameStageEnum.PROGRESS);
+        transitionTo(GameStageEnum.PROGRESS);
         sendMessageToAllGamePlayers(scoreText(SulfurSoccerMessages.SULFUR_SOCCER_SHOOTOUT_START));
         preparePenalty();
     }
@@ -1073,7 +1073,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         cancelIntroduction();
         cancelFinalCountdown();
         cleanup();
-        setGameStageEnum(GameStageEnum.END);
+        beginPostGameSettlement();
         paused = false;
         manuallyPaused = false;
         if (isSettlementAllowed()) {
@@ -1103,7 +1103,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                                         : ""));
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
-        beginPostGameSettlement();
+
         finishGameSettlement();
     }
 

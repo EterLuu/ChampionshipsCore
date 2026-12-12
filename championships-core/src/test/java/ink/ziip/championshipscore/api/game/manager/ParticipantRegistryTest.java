@@ -26,7 +26,7 @@ class ParticipantRegistryTest {
     private static RiptideRushArea area(GameRunMode mode) throws Exception {
         var area = allocate(RiptideRushArea.class);
         set(area, "gameTypeEnum", GameTypeEnum.RiptideRush);
-        set(area, "runMode", mode);
+        ink.ziip.championshipscore.support.TestObjects.gameMode(area, mode);
         return area;
     }
 

@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.integration.papi;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.schedule.ScheduleManager;
 
 import org.bukkit.OfflinePlayer;
@@ -26,39 +27,39 @@ public class SchedulePlaceholder extends BasePlaceholder {
             return String.valueOf(plugin.getRankManager().getRound());
         }
         if (params.startsWith("round_lasershowdown")) {
-            return String.valueOf(scheduleManager.getLaserShowdownScheduleManager().getSubRound());
+            return String.valueOf(scheduleManager.roundNumber(GameTypeEnum.LaserShowdown));
         }
         if (params.startsWith("round_skywars")) {
-            return String.valueOf(scheduleManager.getSkyWarsScheduleManager().getSubRound());
+            return String.valueOf(scheduleManager.roundNumber(GameTypeEnum.SkyWars));
         }
         if (params.startsWith("round_tntrun")) {
-            return String.valueOf(scheduleManager.getTntRunScheduleManager().getSubRound());
+            return String.valueOf(scheduleManager.roundNumber(GameTypeEnum.TNTRun));
         }
         if (params.startsWith("round_tgttos")) {
-            return String.valueOf(scheduleManager.getTgttosScheduleManager().getSubRound());
+            return String.valueOf(scheduleManager.roundNumber(GameTypeEnum.TGTTOS));
         }
         if (params.startsWith("round_battlebox")) {
-            return String.valueOf(scheduleManager.getBattleBoxScheduleManager().getSubRound());
+            return String.valueOf(scheduleManager.roundNumber(GameTypeEnum.BattleBox));
         }
         if (params.startsWith("round_laserbox")) {
-            return String.valueOf(scheduleManager.getLaserBoxScheduleManager().getSubRound());
+            return String.valueOf(scheduleManager.roundNumber(GameTypeEnum.LaserBox));
         }
         if (params.startsWith("round_parkourtag")) {
-            return String.valueOf(scheduleManager.getParkourTagScheduleManager().getSubRound());
+            return String.valueOf(scheduleManager.roundNumber(GameTypeEnum.ParkourTag));
         }
         if (params.startsWith("round_parkourwarrior")) {
-            return String.valueOf(scheduleManager.getParkourWarriorScheduleManager().getSubRound());
+            return String.valueOf(scheduleManager.roundNumber(GameTypeEnum.ParkourWarrior));
         }
         if (params.startsWith("round_hotycodydusky")) {
-            return String.valueOf(scheduleManager.getHotyCodyDuskyScheduleManager().getSubRound());
+            return String.valueOf(scheduleManager.roundNumber(GameTypeEnum.HotyCodyDusky));
         }
         if (params.startsWith("round_riptiderush") || params.startsWith("round_raftsurvival")) {
-            return String.valueOf(scheduleManager.getRiptideRushScheduleManager().getSubRound());
+            return String.valueOf(scheduleManager.roundNumber(GameTypeEnum.RiptideRush));
         }
         if (params.equals("round_frostbite-conquest"))
-            return String.valueOf(scheduleManager.getConquestRound());
+            return String.valueOf(scheduleManager.roundNumber(GameTypeEnum.FrostbiteConquest));
         if (params.equals("round_frostbite") || params.equals("round_frostbite-showdown"))
-            return String.valueOf(scheduleManager.getFrostbiteScheduleManager().getSubRound());
+            return String.valueOf(scheduleManager.roundNumber(GameTypeEnum.FrostbiteFrenzy));
         if (params.startsWith("round_points")) {
             return String.valueOf(
                     plugin.getRankManager()

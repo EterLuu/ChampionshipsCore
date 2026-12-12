@@ -49,27 +49,30 @@ final class FinaleDirectStartSubCommand extends BaseFinaleStartSubCommand {
             return true;
         }
 
-        boolean started;
+        ChampionshipTeam higher = null;
         if (definition.gameType()
                 == ink.ziip.championshipscore.api.game.model.GameTypeEnum.Dodgebolt) {
             if (plugin.getGameManager().getDodgeboltManager().getArea(args[0]) == null) {
                 CoreMessages.sendAdminError(sender, EventMessages.FINALE_DIRECT_START_INVALID);
                 return true;
             }
-            ChampionshipTeam higher =
+            higher =
                     plugin.getRankManager().getCachedTeamPoints(right)
                                     >= plugin.getRankManager().getCachedTeamPoints(left)
                             ? right
                             : left;
-            started =
-                    plugin.getGameManager()
-                            .joinDodgeboltArea(args[0], right, left, higher, false, force);
-        } else {
-            started =
-                    plugin.getGameManager()
-                            .joinTeamArea(definition.gameType(), args[0], right, left);
         }
-
+        boolean started =
+                plugin.getGameManager()
+                        .startFinale(
+                                definition.gameType(),
+                                args[0],
+                                right,
+                                left,
+                                higher,
+                                false,
+                                force,
+                                ink.ziip.championshipscore.api.game.model.GameRunMode.GAME);
         if (started) {
             CoreMessages.sendAdminSuccess(
                     sender,

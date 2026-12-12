@@ -99,7 +99,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
 
         laserItemKey = new NamespacedKey(plugin, "lasershowdown-laser-item");
 
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
 
         refreshArenaLocations();
     }
@@ -361,8 +361,6 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         announceGameEnd(
                 LaserShowdownMessages.LASER_SHOWDOWN_GAME_END_TITLE,
                 LaserShowdownMessages.LASER_SHOWDOWN_GAME_END_SUBTITLE);
-
-        setGameStageEnum(GameStageEnum.END);
 
         beginPostGameSettlement();
 

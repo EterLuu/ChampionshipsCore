@@ -33,7 +33,7 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
         this.matchId = matchId;
         this.epoch = epoch;
         this.timer = config.getTimer();
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     public UUID matchId() {
@@ -49,21 +49,20 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
         prepareRunMode(runMode);
         gameTeams.addAll(teams);
         teams.forEach(team -> gamePlayers.addAll(team.getMembers()));
-        setGameStageEnum(GameStageEnum.LOADING);
+        transitionTo(GameStageEnum.LOADING);
         return true;
     }
 
     public void markReady() {
-        if (getGameStageEnum() == GameStageEnum.LOADING)
-            setGameStageEnum(GameStageEnum.PREPARATION);
+        if (getGameStageEnum() == GameStageEnum.LOADING) transitionTo(GameStageEnum.PREPARATION);
     }
 
     public void markCountdown() {
-        setGameStageEnum(GameStageEnum.COUNTDOWN);
+        transitionTo(GameStageEnum.COUNTDOWN);
     }
 
     public void markStarted() {
-        setGameStageEnum(GameStageEnum.PROGRESS);
+        transitionTo(GameStageEnum.PROGRESS);
     }
 
     public void applyAward(UUID playerId, int points) {
@@ -73,13 +72,13 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
     public void completeFromRemote() {
         if (getGameStageEnum() == GameStageEnum.END || getGameStageEnum() == GameStageEnum.WAITING)
             return;
-        setGameStageEnum(GameStageEnum.END);
         beginPostGameSettlement();
+
         reportGameEnd(new SingleGameEndEvent(this));
     }
 
     public void abortFromRemote() {
-        setGameStageEnum(GameStageEnum.END);
+        transitionTo(GameStageEnum.END);
     }
 
     @Override

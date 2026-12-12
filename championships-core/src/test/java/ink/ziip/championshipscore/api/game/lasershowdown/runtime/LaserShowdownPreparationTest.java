@@ -56,6 +56,7 @@ class LaserShowdownPreparationTest {
         assertEquals(1, area.modeChanges);
 
         guns.put(UUID.randomUUID(), LaserGun.SMG);
+        area.fixtureStage(GameStageEnum.PREPARATION);
         area.startGamePreparation();
         assertEquals(5, area.countdownSeconds);
         assertFalse(field(area.getClass(), "firstRoundGunSelectionWindow").getBoolean(area));
@@ -108,7 +109,7 @@ class LaserShowdownPreparationTest {
     void countdownAllowsRepeatedFallingAndWalkingWithinTheAssignedArena() throws Exception {
         withFixture(
                 fixture -> {
-                    fixture.area.setGameStageEnum(GameStageEnum.COUNTDOWN);
+                    fixture.area.fixtureStage(GameStageEnum.COUNTDOWN);
                     Location from = new Location(fixture.world, 5, 20, 5);
                     for (int step = 1; step <= 10; step++) {
                         Location to = new Location(fixture.world, 5 + step / 10D, 20 - step, 5);
@@ -161,11 +162,11 @@ class LaserShowdownPreparationTest {
                                     fixture.player,
                                     new Location(fixture.world, 5, 10, 5),
                                     new Location(fixture.world, 50, 10, 50));
-                    fixture.area.setGameStageEnum(GameStageEnum.COUNTDOWN);
+                    fixture.area.fixtureStage(GameStageEnum.COUNTDOWN);
                     fixture.common.handleRoutedPlayerMoveLow(event);
                     fixture.game.handleRoutedPlayerMoveHigh(event);
                     assertEquals(1, fixture.area.teleports);
-                    fixture.area.setGameStageEnum(GameStageEnum.PROGRESS);
+                    fixture.area.fixtureStage(GameStageEnum.PROGRESS);
                     fixture.game.handleRoutedPlayerMoveHigh(event);
                     assertEquals(1, fixture.area.respawns);
                 });
@@ -260,9 +261,12 @@ class LaserShowdownPreparationTest {
             super(null, null);
         }
 
-        @Override
-        public void setGameStageEnum(GameStageEnum stage) {
-            gameStageEnum = stage;
+        void fixtureStage(GameStageEnum stage) {
+            try {
+                ink.ziip.championshipscore.support.TestObjects.set(this, "gameStageEnum", stage);
+            } catch (ReflectiveOperationException ex) {
+                throw new AssertionError(ex);
+            }
         }
 
         @Override
@@ -287,7 +291,7 @@ class LaserShowdownPreparationTest {
         protected void startFinalCountdown(
                 int seconds, String title, String startTitle, String subtitle, Runnable onStart) {
             countdownSeconds = seconds;
-            setGameStageEnum(GameStageEnum.COUNTDOWN);
+            fixtureStage(GameStageEnum.COUNTDOWN);
         }
 
         @Override

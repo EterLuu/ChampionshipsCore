@@ -14,9 +14,4 @@ class RiptideRushScheduleManagerTest {
         assertEquals(0L, schedule.resultDisplayTicks(true));
         assertEquals(200L, schedule.resultDisplayTicks(false));
     }
-
-    @Test
-    void riptideUsesThreeRounds() throws Exception {
-        assertEquals(3, allocate(RiptideRushScheduleManager.class).getTotalRounds());
-    }
 }

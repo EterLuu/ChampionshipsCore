@@ -3,16 +3,13 @@ package ink.ziip.championshipscore.api.schedule.riptiderush;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideRushArea;
-import ink.ziip.championshipscore.api.schedule.BaseSingleGameSchedule;
-import ink.ziip.championshipscore.api.schedule.FormalEventMapResolver;
-import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.api.schedule.RoundSchedule;
 
-import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
-public final class RiptideRushScheduleManager extends BaseSingleGameSchedule {
-    private List<String> roundMaps = List.of();
+public final class RiptideRushScheduleManager extends RoundSchedule {
+
     private RiptideRushArea upcomingArea;
 
     @Override
@@ -36,36 +33,7 @@ public final class RiptideRushScheduleManager extends BaseSingleGameSchedule {
         if (pending != null) pending.cancelUpcomingEventRound();
     }
 
-    @Override
-    public boolean startGame() {
-        if (!enabled) {
-            roundMaps =
-                    FormalEventMapResolver.cycle(
-                            FormalEventMapResolver.maps(plugin, gameTypeEnum), getTotalRounds());
-            if (roundMaps.isEmpty()) {
-                plugin.getLogger()
-                        .warning(
-                                MessageConfig.codeText(
-                                        "riptide-rush-schedule-manager.start-game-1"));
-                return false;
-            }
-        }
-        return super.startGame();
-    }
-
-    public RiptideRushScheduleManager(
-            ChampionshipsCore plugin, RiptideRushScheduleHandler handler) {
-        super(plugin, handler, GameTypeEnum.RiptideRush);
-        handler.setScheduleManager(this);
-    }
-
-    @Override
-    public String getArea() {
-        return subRound >= 1 && subRound <= roundMaps.size() ? roundMaps.get(subRound - 1) : "";
-    }
-
-    @Override
-    public int getTotalRounds() {
-        return 3;
+    public RiptideRushScheduleManager(ChampionshipsCore plugin) {
+        super(plugin, GameTypeEnum.RiptideRush);
     }
 }

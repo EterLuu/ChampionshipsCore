@@ -109,7 +109,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
 
         loadCheckpoints();
 
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     @Override
@@ -135,7 +135,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         timedOut = false;
         progressStartNanos = 0L;
 
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     public void loadCheckpoints() {
@@ -735,8 +735,6 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
                 ParkourWarriorMessages.PARKOUR_WARRIOR_GAME_END_SUBTITLE);
 
         plugin.getVisibilityManager().releaseAll(getGamePlayers(), visibilityOwner);
-
-        setGameStageEnum(GameStageEnum.END);
 
         beginPostGameSettlement();
 

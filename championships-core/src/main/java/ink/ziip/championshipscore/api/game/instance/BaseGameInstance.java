@@ -65,25 +65,18 @@ public abstract class BaseGameInstance {
             ConcurrentHashMap.newKeySet();
     private volatile CompletableFuture<Void> startPreloadFuture =
             CompletableFuture.completedFuture(null);
-    private boolean roundTransitionPending;
-    private boolean forceTerminalEnd;
-    private boolean settlementSuppressed;
-    private GameRunMode runMode = GameRunMode.GAME;
-    private GameExecutionContext executionContext =
-            GameExecutionContext.forRunMode(GameRunMode.GAME);
+    private GameRun run = new GameRun(GameRunMode.GAME);
     private Consumer<BaseGameInstance> testCompletionListener;
     private ArenaSelection arenaSelection = ArenaSelection.all();
     private volatile long startGeneration;
 
-    private enum PostGame {
-        IDLE,
-        SETTLING,
-        DISPLAYING,
-        RELEASING
+    private volatile CompletableFuture<Void> coordinatedStartGate;
+    private Runnable withdrawPreload;
+
+    public final void onPreloadWithdrawal(Runnable withdrawal) {
+        withdrawPreload = withdrawal;
     }
 
-    private PostGame postGame = PostGame.IDLE;
-    private volatile CompletableFuture<Void> coordinatedStartGate;
     private final GameMapLifecycle mapLifecycle;
     private volatile boolean disposed;
     private ParticipantCallbacks participantCallbacks;
@@ -103,7 +96,7 @@ public abstract class BaseGameInstance {
     protected BaseListener gameHandler;
     protected BaseGameConfig gameConfig;
 
-    protected GameStageEnum gameStageEnum;
+    private volatile GameStageEnum gameStageEnum;
     protected GameTypeEnum gameTypeEnum;
 
     public BaseGameInstance(
@@ -136,8 +129,6 @@ public abstract class BaseGameInstance {
         cancelFinalCountdown();
         countdownBlockDisappearance.restore();
         resetBaseArea();
-        roundTransitionPending = false;
-        postGame = PostGame.IDLE;
         playerPoints.clear();
         clearSettlementParticipants();
         clearBossBars();
@@ -147,7 +138,7 @@ public abstract class BaseGameInstance {
         if (!restore.isDone()
                 || restore.isCompletedExceptionally()
                 || !Boolean.TRUE.equals(restore.getNow(false))) return;
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
         logGame(
                 Level.INFO,
                 MessageConfig.codeText("base-game-instance.reset-game-1"),
@@ -182,6 +173,7 @@ public abstract class BaseGameInstance {
         invalidateParticipantCallbacks();
         arenaSelection = ArenaSelection.all();
         disposed = true;
+        run.finish(RunResult.ABORTED);
         releaseAllSpectators();
         if (plugin.getGameManager() != null) {
             for (UUID uuid : getParticipantUniqueIds()) {
@@ -255,6 +247,7 @@ public abstract class BaseGameInstance {
                                             || disposed
                                             || gate != coordinatedStartGate) return;
                                     coordinatedStartGate = null;
+                                    withdrawPreload = null;
                                     if (!plugin.isLoaded()
                                             || getGameStageEnum() != GameStageEnum.LOADING) {
                                         releaseStartChunks();
@@ -286,21 +279,9 @@ public abstract class BaseGameInstance {
     protected final void failCurrentRun(Throwable failure) {
         if (disposed || getGameStageEnum() == GameStageEnum.WAITING) return;
         logGame(Level.SEVERE, "Lifecycle", failure.toString());
-        boolean ownedSchedule = isFormalEventRun() && plugin.getScheduleManager() != null;
-        if (ownedSchedule
-                && plugin.getScheduleManager().abortFormalEvent(gameTypeEnum, failure.toString()))
-            plugin.getGameManager()
-                    .abortEventAreas(gameTypeEnum)
-                    .whenComplete(
-                            (unused, error) -> {
-                                if (error != null)
-                                    plugin.getLogger()
-                                            .log(
-                                                    Level.SEVERE,
-                                                    "Failed to release event areas",
-                                                    error);
-                            });
-        else abortAndReset();
+        GameRun failed = run;
+        failed.finish(RunResult.FAILED);
+        if (failed == run) abortAndReset();
     }
 
     public final boolean awaitingStart(CompletableFuture<Void> gate) {
@@ -428,34 +409,20 @@ public abstract class BaseGameInstance {
         for (UUID id : settlementRecipients()) submit.accept(id, null);
     }
 
-    private void submitPoints() {
-        List<PointSubmission> submissions = new ArrayList<>();
+    private java.util.concurrent.CompletionStage<Boolean> submitPoints() {
+        List<PointSubmission> rows = new ArrayList<>();
         forEachSettlementRecipient(
-                (uuid, rival) -> {
-                    submissions.add(
-                            new PointSubmission(
-                                    UUID.randomUUID(),
-                                    uuid,
-                                    rival,
-                                    gameTypeEnum,
-                                    gameConfig.getAreaName(),
-                                    "scc",
-                                    playerPoints.getOrDefault(uuid, 0D)));
-                });
-        plugin.getRankManager()
-                .addPlayerPointsBatch(submissions, executionContext)
-                .whenComplete(
-                        (accepted, failure) -> {
-                            if (failure != null || !Boolean.TRUE.equals(accepted))
-                                logGame(
-                                        Level.SEVERE,
-                                        MessageConfig.codeText(
-                                                "base-game-instance.add-player-points-1"),
-                                        MessageConfig.codeText(
-                                                "base-game-instance.add-player-points-to-database-1",
-                                                failure,
-                                                submissions));
-                        });
+                (uuid, rival) ->
+                        rows.add(
+                                new PointSubmission(
+                                        UUID.randomUUID(),
+                                        uuid,
+                                        rival,
+                                        gameTypeEnum,
+                                        gameConfig.getAreaName(),
+                                        "scc",
+                                        playerPoints.getOrDefault(uuid, 0D))));
+        return plugin.getRankManager().addPlayerPointsBatch(rows, run.context);
     }
 
     /**
@@ -501,9 +468,7 @@ public abstract class BaseGameInstance {
     }
 
     public GameStageEnum getGameStageEnum() {
-        synchronized (this) {
-            return this.gameStageEnum;
-        }
+        return gameStageEnum;
     }
 
     public GameTypeEnum getGameTypeEnum() {
@@ -511,83 +476,57 @@ public abstract class BaseGameInstance {
     }
 
     public GameRunMode getRunMode() {
-        return runMode;
+        return run.context.runMode();
     }
 
     public GameExecutionContext getExecutionContext() {
-        return executionContext;
+        return run.context;
     }
 
-    /** Applies the owner/generation after a start surface has selected the concrete instance. */
-    public void applyExecutionContext(@NotNull GameExecutionContext context) {
-        this.executionContext = context;
+    public final void applyExecutionContext(@NotNull GameExecutionContext context) {
+        if (getRunMode() != context.runMode())
+            throw new IllegalArgumentException("Run mode mismatch");
+        run.context = context;
     }
 
-    /** Internal Core test hook for advancing a test-owned round after normal completion. */
-    public void setTestCompletionListener(
-            @org.jetbrains.annotations.Nullable Consumer<BaseGameInstance> listener) {
-        this.testCompletionListener = listener;
+    public final void observeRun(Consumer<RunResult> listener) {
+        run.observe(listener);
+    }
+
+    public void setTestCompletionListener(@Nullable Consumer<BaseGameInstance> listener) {
+        testCompletionListener = listener;
     }
 
     public boolean isEventRun() {
-        return runMode == GameRunMode.EVENT || runMode == GameRunMode.TEST_EVENT;
+        return getRunMode() == GameRunMode.EVENT || getRunMode() == GameRunMode.TEST_EVENT;
     }
 
-    /** True only for the production schedule-owned event lifecycle. */
     public boolean isFormalEventRun() {
-        return runMode == GameRunMode.EVENT && executionContext.formalEvent();
+        return run.context.formalEvent();
     }
 
     public boolean isTestRun() {
-        return runMode == GameRunMode.TEST || runMode == GameRunMode.TEST_EVENT;
+        return run.context.test();
     }
 
-    /** Assigned by GameManager immediately before tryStartGame; ordinary game commands use GAME. */
-    public void prepareRunMode(@NotNull GameRunMode runMode) {
-        if (getGameStageEnum() != GameStageEnum.WAITING)
-            throw new IllegalStateException("Cannot change run mode while an instance is active");
-        this.runMode = runMode;
-        this.executionContext = GameExecutionContext.forRunMode(runMode);
-        this.settlementSuppressed = false;
+    public void prepareRunMode(@NotNull GameRunMode mode) {
+        if (getGameStageEnum() != GameStageEnum.WAITING || disposed)
+            throw new IllegalStateException("Cannot admit an active or disposed slot");
+        run = new GameRun(mode);
     }
 
-    public void setGameStageEnum(GameStageEnum gameStageEnum) {
-        GameStageEnum previous;
+    protected final void transitionTo(GameStageEnum next) {
         synchronized (this) {
-            previous = this.gameStageEnum;
-            if (previous != gameStageEnum && !allowedStageTransition(previous, gameStageEnum)) {
-                logGame(
-                        Level.WARNING,
-                        MessageConfig.codeText("base-game-instance.reset-game-1"),
-                        MessageConfig.codeText(
-                                "base-game-instance.set-game-stage-enum-1",
-                                previous,
-                                gameStageEnum));
-            }
-            this.gameStageEnum = gameStageEnum;
+            var previous = gameStageEnum;
+            if (previous == next) return;
+            if (!previous.allows(next))
+                throw new IllegalStateException(
+                        "Invalid stage transition " + previous.name() + " -> " + next.name());
+            gameStageEnum = next;
         }
         if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidateAll();
-        if (gameStageEnum == GameStageEnum.PREPARATION
-                && previous != GameStageEnum.PREPARATION
-                && plugin.getGameManager() != null) {
+        if (next == GameStageEnum.PREPARATION && plugin.getGameManager() != null)
             plugin.getGameManager().onInstancePreparationStarted(this);
-        }
-    }
-
-    private static boolean allowedStageTransition(GameStageEnum from, GameStageEnum to) {
-        if (from == to) return true;
-        return switch (from) {
-            case WAITING -> to == GameStageEnum.LOADING || to == GameStageEnum.PREPARATION;
-            case LOADING ->
-                    to == GameStageEnum.PREPARATION
-                            || to == GameStageEnum.END
-                            || to == GameStageEnum.WAITING;
-            case PREPARATION -> to == GameStageEnum.COUNTDOWN || to == GameStageEnum.END;
-            case COUNTDOWN -> to == GameStageEnum.PROGRESS || to == GameStageEnum.END;
-            case PROGRESS -> to == GameStageEnum.STOPPING || to == GameStageEnum.END;
-            case STOPPING -> to == GameStageEnum.COUNTDOWN || to == GameStageEnum.END;
-            case END -> to == GameStageEnum.LOADING || to == GameStageEnum.WAITING;
-        };
     }
 
     public CompletableFuture<Boolean> loadMap(World.Environment environment) {
@@ -720,7 +659,7 @@ public abstract class BaseGameInstance {
 
     /** True while the visible result phase still owns the participant roster. */
     public boolean isPostGamePending() {
-        return postGame == PostGame.SETTLING || postGame == PostGame.DISPLAYING;
+        return run.pending();
     }
 
     /**
@@ -747,7 +686,7 @@ public abstract class BaseGameInstance {
     }
 
     public final boolean isRoundTransitionPending() {
-        return roundTransitionPending;
+        return run.nextRound;
     }
 
     /** Removes all game state that could leak into the lobby and applies its authoritative mode. */
@@ -764,26 +703,27 @@ public abstract class BaseGameInstance {
 
     /** Opens the result-display phase without releasing players or rebuilding the arena. */
     protected final void beginPostGameSettlement() {
-        if (isPostGamePending() || postGame == PostGame.RELEASING) return;
+        if (run.phase != GameRun.Phase.ACTIVE) return;
+        transitionTo(GameStageEnum.END);
         cancelParticipantCallbacks();
         cancelPostGameRouting();
-        postGame = PostGame.SETTLING;
-        roundTransitionPending = false;
-        if (isFormalEventRun() && plugin.getScheduleManager() != null)
-            plugin.getScheduleManager().registerPendingEventInstance(this);
+        run.phase = GameRun.Phase.SETTLING;
     }
 
-    /**
-     * Called after the synchronous end event has given an event coordinator a chance to take
-     * ownership.
-     */
     private void finishPostGameAfterEndEvent() {
-        if (forceTerminalEnd) {
+        if (run.stop != GameRun.Stop.NORMAL) {
             completePostGame(false);
             return;
         }
-        if (isFormalEventRun()) {
-            plugin.getScheduleManager().onEventInstanceReady(this);
+        if (run.finish(RunResult.FINISHED)) return;
+        if (isFormalEventRun() && FinaleGameRegistry.isRegistered(gameTypeEnum)) {
+            plugin.getScheduleManager()
+                    .settleEventRound(
+                            gameTypeEnum,
+                            List.of(this),
+                            false,
+                            () -> {},
+                            POST_GAME_RESULT_DISPLAY_TICKS);
             return;
         }
         long generation = captureGameGeneration();
@@ -800,63 +740,67 @@ public abstract class BaseGameInstance {
     /** Releases one finished run only after its visible result phase. */
     public final void completePostGame(boolean nextEventRound) {
         if (!isPostGamePending()) return;
-        postGame = PostGame.RELEASING;
-        // Normal event settlement removes the queue entry before this callback; force-stop
-        // finalization reaches here directly, so make both paths clean up identically.
-        if (plugin.getScheduleManager() != null)
-            plugin.getScheduleManager().unregisterPendingEventInstance(this);
+        GameRun releasing = run;
+        releasing.phase = GameRun.Phase.RELEASING;
         cancelPostGameRouting();
-        roundTransitionPending = nextEventRound;
-        onPostGameSettlement(nextEventRound);
-
-        Consumer<BaseGameInstance> testCompletion = testCompletionListener;
-        if (testCompletion != null) {
-            try {
-                testCompletion.accept(this);
-            } catch (RuntimeException failure) {
-                logGame(
-                        Level.SEVERE,
-                        MessageConfig.codeText("base-game-instance.reset-game-1"),
-                        "TEST completion callback failed: " + failure.getMessage());
-            }
-        }
-
-        if (nextEventRound) {
-            plugin.getGameManager().holdSpectatorsForNextRound(this);
-        } else {
-            for (UUID uuid : List.copyOf(getParticipantUniqueIds())) {
-                Player player = Bukkit.getPlayer(uuid);
-                if (player != null && player.isOnline()) sanitizeParticipantForLobby(player, true);
-            }
-        }
-
-        if (!nextEventRound) releaseAllSpectators();
-        plugin.getGameManager().releaseInstanceParticipants(this);
+        releasing.nextRound = nextEventRound;
         try {
+            try {
+                onPostGameSettlement(nextEventRound);
+            } catch (RuntimeException failure) {
+                plugin.getLogger()
+                        .log(
+                                Level.SEVERE,
+                                "Post-game hook failed for " + gameTypeEnum.name(),
+                                failure);
+            }
+
+            Consumer<BaseGameInstance> testCompletion = testCompletionListener;
+            if (testCompletion != null
+                    && releasing.stop == GameRun.Stop.NORMAL
+                    && releasing.succeeded()) {
+                try {
+                    testCompletion.accept(this);
+                } catch (RuntimeException failure) {
+                    logGame(
+                            Level.SEVERE,
+                            MessageConfig.codeText("base-game-instance.reset-game-1"),
+                            "TEST completion callback failed: " + failure.getMessage());
+                }
+            }
+
+            if (nextEventRound) {
+                plugin.getGameManager().holdSpectatorsForNextRound(this);
+            } else {
+                for (UUID uuid : List.copyOf(getParticipantUniqueIds())) {
+                    Player player = Bukkit.getPlayer(uuid);
+                    if (player != null && player.isOnline())
+                        sanitizeParticipantForLobby(player, true);
+                }
+            }
+
+            if (!nextEventRound) releaseAllSpectators();
+            plugin.getGameManager().releaseInstanceParticipants(this);
             countdownBlockDisappearance.restore();
             resetGame();
             // A DAILY session remains reserved through the result phase. Only after the instance
-            // has
-            // released its player status and reset can its players receive the lobby entry item
+            // has released its player status and reset can its players receive the lobby entry item
             // again.
             plugin.getDailyManager().onInstanceReturnedToLobby(this);
         } finally {
-            roundTransitionPending = false;
-            postGame = PostGame.IDLE;
-
-            testCompletionListener = null;
-            runMode = GameRunMode.GAME;
-            executionContext = GameExecutionContext.forRunMode(GameRunMode.GAME);
-            settlementSuppressed = false;
+            if (run == releasing) {
+                testCompletionListener = null;
+                run = new GameRun(GameRunMode.GAME);
+            }
         }
     }
 
-    /** Execution backends release their players only when Core settles the complete flow. */
+    /** Game-specific release, performed while the old roster is still available. */
     protected void onPostGameSettlement(boolean nextEventRound) {}
 
     protected final void cancelPostGameRoutingBeforeStart() {
         cancelPostGameRouting();
-        postGame = PostGame.IDLE;
+        run.phase = GameRun.Phase.ACTIVE;
     }
 
     private void cancelPostGameRouting() {
@@ -1185,7 +1129,7 @@ public abstract class BaseGameInstance {
 
     protected void announceGameEnd(String title, String subtitle) {
         clearBossBars();
-        if (settlementSuppressed) {
+        if (!isSettlementAllowed()) {
             logGame(
                     Level.INFO,
                     MessageConfig.codeText("base-game-instance.reset-game-1"),
@@ -1210,40 +1154,77 @@ public abstract class BaseGameInstance {
     }
 
     /**
-     * Emits the normal completion event for every run mode. Schedule listeners decide whether they
-     * own the event; TEST/TEST_EVENT therefore exercise the same Bukkit event path while formal
-     * schedule handlers continue to require {@link #isFormalEventRun()}.
+     * The main thread never blocks on WAL or SQL. A rejected WAL cannot produce a normal result.
      */
     protected final void settleLocalGame(@Nullable Event result) {
-        if (postGame != PostGame.SETTLING) return;
-        if (!settlementSuppressed
-                && executionContext.writesSettlement()
-                && !FinaleGameRegistry.isRegistered(gameTypeEnum)) submitPoints();
-        reportGameEnd(result);
-    }
-
-    /** Remote Bingo enters here directly because its points are already submitted by sequence. */
-    protected final void reportGameEnd(@Nullable Event result) {
-        if (postGame != PostGame.SETTLING) return;
-        postGame = PostGame.DISPLAYING;
+        if (run.phase != GameRun.Phase.SETTLING) return;
+        if (!isSettlementAllowed()
+                || !run.context.writesSettlement()
+                || FinaleGameRegistry.isRegistered(gameTypeEnum)) {
+            reportGameEnd(result);
+            return;
+        }
+        GameRun current = run;
         long generation = captureGameGeneration();
+        current.phase = GameRun.Phase.JOURNALING;
         try {
-            if (!settlementSuppressed && result != null)
-                Bukkit.getPluginManager().callEvent(result);
-        } finally {
-            // A synchronous listener can reset the arena or start the following round.
-            if (!disposed
-                    && generation == captureGameGeneration()
-                    && postGame == PostGame.DISPLAYING) finishPostGameAfterEndEvent();
+            submitPoints()
+                    .whenComplete(
+                            (accepted, failure) -> {
+                                Runnable finish =
+                                        () -> {
+                                            if (current != run
+                                                    || generation != captureGameGeneration()
+                                                    || disposed
+                                                    || current.phase != GameRun.Phase.JOURNALING)
+                                                return;
+                                            if (failure != null || !Boolean.TRUE.equals(accepted)) {
+                                                rejectSettlement(current, failure);
+                                                return;
+                                            }
+                                            reportGameEnd(result);
+                                        };
+                                if (Bukkit.isPrimaryThread()) finish.run();
+                                else if (plugin.isEnabled()) scheduler.runTask(plugin, finish);
+                            });
+        } catch (RuntimeException failure) {
+            rejectSettlement(current, failure);
         }
     }
 
-    /** Allows in-memory scoring for normal finishes, including TEST; aborts suppress scoring. */
-    protected final boolean isSettlementAllowed() {
-        return !settlementSuppressed;
+    private void rejectSettlement(GameRun current, Throwable failure) {
+        if (current != run || disposed || !current.pending()) return;
+        logGame(
+                Level.SEVERE,
+                "Settlement",
+                "WAL rejected for run " + current.context.ownerSessionId() + ": " + failure);
+        if (current.context.test() && plugin.getTestSessionManager() != null)
+            plugin.getTestSessionManager().failOwnedSession(current.context);
+        current.finish(RunResult.FAILED);
+        if (run == current) completePostGame(false);
     }
 
-    /** Cancels a running rule-introduction phase (task + flag); safe to call at any time. */
+    /** Remote Bingo enters here after its own durable submission. */
+    protected final void reportGameEnd(@Nullable Event result) {
+        if (run.phase != GameRun.Phase.SETTLING && run.phase != GameRun.Phase.JOURNALING) return;
+        var current = run;
+        long generation = captureGameGeneration();
+        current.phase = GameRun.Phase.DISPLAYING;
+        try {
+            if (isSettlementAllowed() && result != null)
+                Bukkit.getPluginManager().callEvent(result);
+        } finally {
+            if (!disposed
+                    && current == run
+                    && generation == captureGameGeneration()
+                    && current.phase == GameRun.Phase.DISPLAYING) finishPostGameAfterEndEvent();
+        }
+    }
+
+    protected final boolean isSettlementAllowed() {
+        return run.stop == GameRun.Stop.NORMAL || run.stop == GameRun.Stop.EMERGENCY;
+    }
+
     public void cancelIntroduction() {
         if (preparation != null) preparation.cancelIntroduction();
     }
@@ -1336,6 +1317,7 @@ public abstract class BaseGameInstance {
         cancelParticipantCallbacks();
         startGeneration++;
         coordinatedStartGate = null;
+        withdrawPreload = null;
         if (startPreloadFuture != null) startPreloadFuture.cancel(false);
     }
 
@@ -1506,22 +1488,42 @@ public abstract class BaseGameInstance {
         player.setLevel(0);
     }
 
-    public void endGameFinally() {
-        forceTerminalEnd = true;
+    /** Withdraw just this slot. Restore completion belongs to the old admission. */
+    public final CompletableFuture<Boolean> withdrawBeforeStart() {
+        GameRun current = run;
+        if (current.stop != GameRun.Stop.NORMAL) return CompletableFuture.completedFuture(false);
+        current.stop = GameRun.Stop.WITHDRAW;
         try {
-            if (getGameStageEnum() == GameStageEnum.END && isPostGamePending()) {
-                completePostGame(false);
-                return;
-            }
-            cancelIntroduction();
-            cancelFinalCountdown();
-            clearBossBars();
-            removeAllSpectator();
-            removeAllPlayers();
-            endGame();
-        } finally {
-            forceTerminalEnd = false;
+            if (withdrawPreload != null) withdrawPreload.run();
+            return abortAndReset()
+                    .whenComplete(
+                            (reset, error) -> {
+                                current.finish(
+                                        error == null && Boolean.TRUE.equals(reset)
+                                                ? RunResult.WITHDRAWN
+                                                : RunResult.FAILED);
+                            });
+        } catch (RuntimeException failure) {
+            current.finish(RunResult.FAILED);
+            throw failure;
         }
+    }
+
+    public void endGameFinally() {
+        GameRun current = run;
+        if (current.stop == GameRun.Stop.NORMAL) current.stop = GameRun.Stop.EMERGENCY;
+        if (current.stop != GameRun.Stop.WITHDRAW) current.finish(RunResult.ABORTED);
+        if (current != run || current.phase == GameRun.Phase.RELEASING) return;
+        if (getGameStageEnum() == GameStageEnum.END && isPostGamePending()) {
+            completePostGame(false);
+            return;
+        }
+        cancelIntroduction();
+        cancelFinalCountdown();
+        clearBossBars();
+        removeAllSpectator();
+        removeAllPlayers();
+        endGame();
     }
 
     /**
@@ -1537,17 +1539,13 @@ public abstract class BaseGameInstance {
         if (getGameStageEnum() == GameStageEnum.WAITING)
             return CompletableFuture.completedFuture(true);
 
-        settlementSuppressed = true;
-        try {
-            endGameFinally();
-            // A few implementations legitimately ignore END. If there is no reset already in
-            // flight,
-            // force the common reset so an interrupted transition cannot remain stuck in END.
-            if (getGameStageEnum() != GameStageEnum.WAITING
-                    && mapLifecycle.activeOperation().isDone()) resetGame();
-        } finally {
-            settlementSuppressed = false;
-        }
+        if (run.stop != GameRun.Stop.WITHDRAW) run.stop = GameRun.Stop.ABORT;
+        endGameFinally();
+        // A few implementations legitimately ignore END. If there is no reset already in
+        // flight,
+        // force the common reset so an interrupted transition cannot remain stuck in END.
+        if (getGameStageEnum() != GameStageEnum.WAITING && mapLifecycle.activeOperation().isDone())
+            resetGame();
 
         CompletableFuture<Boolean> completion = mapLifecycle.activeOperation();
         return completion.thenApply(
@@ -1720,7 +1718,7 @@ public abstract class BaseGameInstance {
      */
     public final void startGamePreparation() {
         long generation = captureGameGeneration();
-        setGameStageEnum(GameStageEnum.PREPARATION);
+        transitionTo(GameStageEnum.PREPARATION);
         prepareArena();
         if (!disposed
                 && generation == captureGameGeneration()

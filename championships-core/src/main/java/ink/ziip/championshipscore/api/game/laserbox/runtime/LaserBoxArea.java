@@ -155,7 +155,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         itemKey = new NamespacedKey(plugin, "laserbox-item");
         getGameHandler().setArea(this);
         getGameHandler().register();
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     @Override
@@ -1397,8 +1397,8 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         // a preparation/countdown task cannot leave the instance half-started.
         if (stage != GameStageEnum.PROGRESS || round == null) {
             cleanup();
-            setGameStageEnum(GameStageEnum.END);
             beginPostGameSettlement();
+
             completePostGame(false);
             return;
         }
@@ -1429,14 +1429,15 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                 LaserBoxMessages.LASER_BOX_END_SUBTITLE
                         .replace("%right%", Integer.toString(getRightProgress()))
                         .replace("%left%", Integer.toString(getLeftProgress())));
-        setGameStageEnum(GameStageEnum.END);
         beginPostGameSettlement();
+
         resetPlayerHealthFoodEffectLevelInventory();
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         finishGameSettlement();
     }
 
     /** Winner of the most recently settled match; {@code null} means a draw or no result. */
+    @Override
     public ChampionshipTeam getMatchWinner() {
         return matchWinner;
     }

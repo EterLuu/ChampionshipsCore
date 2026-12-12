@@ -112,7 +112,8 @@ class ParkourTagPreparationTest {
     void anInterruptedPreparationCannotStartTheGameLater() throws Exception {
         Fixture fixture = fixture();
         fixture.area.startGamePreparation();
-        fixture.area.setGameStageEnum(GameStageEnum.END);
+        ink.ziip.championshipscore.support.TestObjects.set(
+                fixture.area, "gameStageEnum", GameStageEnum.END);
         fixture.tick.get().run();
         assertTrue(fixture.cancelled.get());
         assertEquals(0, fixture.area.starts);
@@ -145,7 +146,8 @@ class ParkourTagPreparationTest {
         assertEquals(List.of(fixture.match.getRightPrepareSpot()), teleports);
         assertEquals(List.of(GameMode.ADVENTURE), modes);
         fixture.match.setRightAreaChaser(player.getUniqueId());
-        fixture.area.setGameStageEnum(GameStageEnum.COUNTDOWN);
+        ink.ziip.championshipscore.support.TestObjects.set(
+                fixture.area, "gameStageEnum", GameStageEnum.COUNTDOWN);
         fixture.area.handlePlayerJoin(new PlayerJoinEvent(player, (String) null));
         assertEquals(fixture.match.getRightAreaChaserSpawn(), teleports.getLast());
     }
@@ -255,7 +257,7 @@ class ParkourTagPreparationTest {
             starts++;
             rightChoice = currentMatch().getRightAreaChaser();
             leftChoice = currentMatch().getLeftAreaChaser();
-            setGameStageEnum(GameStageEnum.COUNTDOWN);
+            transitionTo(GameStageEnum.COUNTDOWN);
         }
     }
 

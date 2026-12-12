@@ -230,9 +230,11 @@ class ParkourWarriorMovementTest {
     @Test
     void dailyCompletionIgnoresOfflineRunnerAndUsesPersonalMultiplier() throws Exception {
         try (var f = new Fixture(directory)) {
-            f.area.setGameStageEnum(GameStageEnum.WAITING);
+            ink.ziip.championshipscore.support.TestObjects.set(
+                    f.area, "gameStageEnum", GameStageEnum.WAITING);
             f.area.prepareRunMode(GameRunMode.DAILY);
-            f.area.setGameStageEnum(GameStageEnum.PROGRESS);
+            ink.ziip.championshipscore.support.TestObjects.set(
+                    f.area, "gameStageEnum", GameStageEnum.PROGRESS);
             f.area.getGamePlayers().add(UUID.randomUUID());
             f.move(0);
             f.move(2);
@@ -403,7 +405,8 @@ class ParkourWarriorMovementTest {
             config.setFinalPointsHard(0.5D);
             area = new Area(plugin, config);
             area.getGamePlayers().add(runner.id);
-            area.setGameStageEnum(GameStageEnum.PROGRESS);
+            ink.ziip.championshipscore.support.TestObjects.set(
+                    area, "gameStageEnum", GameStageEnum.PROGRESS);
             ((Map<UUID, Map<PKWCheckpoint, Integer>>)
                             field(ParkourWarriorTeamArea.class, "playerCheckpointProgress")
                                     .get(area))
@@ -518,7 +521,7 @@ class ParkourWarriorMovementTest {
         @Override
         public void endGame() {
             ends++;
-            setGameStageEnum(GameStageEnum.END);
+            transitionTo(GameStageEnum.END);
         }
 
         @Override

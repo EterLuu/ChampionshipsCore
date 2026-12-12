@@ -35,7 +35,6 @@ import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 
 public final class ConquestArea extends BaseMultiTeamGameInstance {
@@ -59,7 +58,10 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     private double openingRadius;
 
     public int roundNumber() {
-        return isFormalEventRun() ? Math.max(1, plugin.getScheduleManager().getConquestRound()) : 1;
+        return isFormalEventRun()
+                ? Math.max(
+                        1, plugin.getScheduleManager().roundNumber(GameTypeEnum.FrostbiteConquest))
+                : 1;
     }
 
     private final Map<Integer, org.bukkit.entity.TextDisplay> markers = new HashMap<>();
@@ -72,7 +74,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         getGameHandler().setArea(this);
         if (draft) {
             getGameHandler().register();
-            setGameStageEnum(GameStageEnum.WAITING);
+            transitionTo(GameStageEnum.WAITING);
         }
     }
 
@@ -901,13 +903,13 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
             return;
         if (!inProgress()) {
             stopClock();
-            setGameStageEnum(GameStageEnum.END);
             beginPostGameSettlement();
+
             completePostGame(false);
             return;
         }
         stopClock();
-        setGameStageEnum(GameStageEnum.END);
+        beginPostGameSettlement();
         if (isSettlementAllowed()) {
             for (int t = 0; t < members.size(); t++) {
                 var ids = members.get(t);
@@ -918,7 +920,6 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         }
         announceGameEnd(
                 MessageConfig.codeText("conquest.title"), MessageConfig.codeText("conquest.end"));
-        beginPostGameSettlement();
 
         finishGameSettlement();
     }
@@ -971,15 +972,6 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         round = null;
         floorPlan.dispose();
         super.dispose();
-    }
-
-    @Override
-    public CompletableFuture<Boolean> abortAndReset() {
-        if (!Bukkit.isPrimaryThread()) return super.abortAndReset();
-        stopClock();
-        if (isFormalEventRun())
-            plugin.getScheduleManager().endGameSchedule(GameTypeEnum.FrostbiteConquest);
-        return super.abortAndReset();
     }
 
     @Override

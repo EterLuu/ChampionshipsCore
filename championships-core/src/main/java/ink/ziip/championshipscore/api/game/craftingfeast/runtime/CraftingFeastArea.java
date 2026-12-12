@@ -40,7 +40,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
 
     public void initialize() {
         getGameHandler().register();
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     @Override
@@ -514,7 +514,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
         if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
             return;
         stopRuntime();
-        setGameStageEnum(GameStageEnum.END);
+        beginPostGameSettlement();
         announceGameEnd(FeastKitchen.text("end"), FeastKitchen.text("end-hint"));
         sendMessageToAllGamePlayers(getTeamPointsRank());
         // Read-only result: also reaches members who became spectators during the game.
@@ -534,7 +534,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
                     FeastKitchen.message(player, summary);
             }
         }
-        beginPostGameSettlement();
+
         finishGameSettlement();
     }
 

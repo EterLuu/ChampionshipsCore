@@ -44,7 +44,7 @@ class GameManagerRoundTransitionTest {
                 otherParticipant = UUID.randomUUID(),
                 testId = UUID.randomUUID();
         for (var area : List.of(riptide, other)) {
-            set(BaseGameInstance.class, area, "runMode", GameRunMode.EVENT);
+            ink.ziip.championshipscore.support.TestObjects.gameMode(area, GameRunMode.EVENT);
             registry.release(
                     registry.claim(
                             area,
@@ -53,7 +53,7 @@ class GameManagerRoundTransitionTest {
                             false),
                     ParticipantRegistry.Exit.NEXT_ROUND);
         }
-        set(BaseGameInstance.class, riptide, "runMode", GameRunMode.TEST_EVENT);
+        ink.ziip.championshipscore.support.TestObjects.gameMode(riptide, GameRunMode.TEST_EVENT);
         registry.release(
                 registry.claim(riptide, List.of(), List.of(testId), false),
                 ParticipantRegistry.Exit.NEXT_ROUND);

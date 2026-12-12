@@ -349,7 +349,7 @@ class GameMapLifecycleTest {
             config = new Config(plugin);
             listener = new Listener(plugin);
             area = new Area(plugin, listener, config);
-            area.setGameStageEnum(GameStageEnum.WAITING);
+            area.transitionTo(GameStageEnum.WAITING);
         }
 
         void writeTemplate(String text) throws Exception {

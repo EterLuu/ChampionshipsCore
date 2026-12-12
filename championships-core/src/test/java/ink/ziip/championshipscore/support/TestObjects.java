@@ -27,7 +27,31 @@ public final class TestObjects {
 
     public static <T> T allocate(Class<T> type) throws ReflectiveOperationException {
         var unsafe = (sun.misc.Unsafe) field(sun.misc.Unsafe.class, "theUnsafe").get(null);
-        return type.cast(unsafe.allocateInstance(type));
+        T fixture = type.cast(unsafe.allocateInstance(type));
+        if (fixture instanceof ink.ziip.championshipscore.api.game.instance.BaseGameInstance) {
+            var constructor =
+                    field(type, "run")
+                            .getType()
+                            .getDeclaredConstructor(
+                                    ink.ziip.championshipscore.api.game.model.GameRunMode.class);
+            constructor.setAccessible(true);
+            set(
+                    fixture,
+                    "run",
+                    constructor.newInstance(
+                            ink.ziip.championshipscore.api.game.model.GameRunMode.GAME));
+        }
+        return fixture;
+    }
+
+    public static void gameMode(
+            ink.ziip.championshipscore.api.game.instance.BaseGameInstance area,
+            ink.ziip.championshipscore.api.game.model.GameRunMode mode)
+            throws ReflectiveOperationException {
+        set(
+                field(area.getClass(), "run").get(area),
+                "context",
+                ink.ziip.championshipscore.api.game.start.GameExecutionContext.forRunMode(mode));
     }
 
     public static <T> T proxy(Class<T> type, InvocationHandler handler) {

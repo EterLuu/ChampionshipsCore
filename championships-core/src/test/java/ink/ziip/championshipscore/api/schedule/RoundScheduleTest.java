@@ -8,7 +8,6 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.BaseListener;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.model.*;
 import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
@@ -22,7 +21,22 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.logging.Logger;
 
-class BaseSingleGameScheduleTest {
+class RoundScheduleTest {
+    @Test
+    void mapPoliciesKeepOriginalRoundCounts() {
+        var maps = List.of("A", "B");
+        for (var game :
+                List.of(
+                        GameTypeEnum.FrostbiteFrenzy,
+                        GameTypeEnum.FrostbiteConquest,
+                        GameTypeEnum.RiptideRush,
+                        GameTypeEnum.HotyCodyDusky))
+            assertEquals(List.of("A", "B", "A"), RoundSchedule.roundMaps(game, maps));
+        for (var game : List.of(GameTypeEnum.TNTRun, GameTypeEnum.LaserShowdown))
+            assertEquals(List.of("A", "A", "A"), RoundSchedule.roundMaps(game, maps));
+        assertEquals(maps, RoundSchedule.roundMaps(GameTypeEnum.SkyWars, maps));
+    }
+
     @Test
     void stoppedRoundSettlementCannotFinishOrPrepareANewSchedule() throws Exception {
         for (int round : new int[] {1, 3}) {
@@ -30,7 +44,7 @@ class BaseSingleGameScheduleTest {
                 Owner owner = (Owner) fixture.schedule.scheduleManager;
                 owner.deferSettlement = true;
                 fixture.schedule.subRound = round;
-                fixture.schedule.nextRound();
+                fixture.schedule.nextRound(List.of());
                 Runnable previous = owner.afterSettlement;
                 assertNotNull(previous);
                 fixture.schedule.endSchedule();
@@ -47,7 +61,7 @@ class BaseSingleGameScheduleTest {
     @Test
     void readyCourseStillWaitsForTheFullTenSecondClock() throws Exception {
         try (var fixture = new PreparationFixture()) {
-            fixture.schedule.nextRound();
+            fixture.schedule.nextRound(List.of());
             fixture.schedule.prepared.complete(true);
             fixture.tick(10);
             assertTrue(fixture.game.starts.isEmpty());
@@ -60,7 +74,7 @@ class BaseSingleGameScheduleTest {
     @Test
     void expiredClockWaitsForCourseReadinessAndStartsOnlyOnce() throws Exception {
         try (var fixture = new PreparationFixture()) {
-            fixture.schedule.nextRound();
+            fixture.schedule.nextRound(List.of());
             fixture.tick(11);
             assertTrue(fixture.game.starts.isEmpty());
             fixture.schedule.prepared.complete(true);
@@ -73,7 +87,7 @@ class BaseSingleGameScheduleTest {
     @Test
     void stoppedScheduleIgnoresItsOldPreparationAfterANewGenerationBegins() throws Exception {
         try (var fixture = new PreparationFixture()) {
-            fixture.schedule.nextRound();
+            fixture.schedule.nextRound(List.of());
             fixture.tick(11);
             fixture.schedule.endSchedule();
             fixture.schedule.enabled = true;
@@ -87,7 +101,7 @@ class BaseSingleGameScheduleTest {
     @Test
     void failedPreparationEndsTheScheduleAndDoesNotStartAnUnbuiltCourse() throws Exception {
         try (var fixture = new PreparationFixture()) {
-            fixture.schedule.nextRound();
+            fixture.schedule.nextRound(List.of());
             fixture.schedule.prepared.completeExceptionally(
                     new IllegalStateException("build failed"));
             fixture.tick(11);
@@ -100,7 +114,7 @@ class BaseSingleGameScheduleTest {
     void synchronousPreparationFailureAlsoReleasesTheSchedule() throws Exception {
         try (var fixture = new PreparationFixture()) {
             fixture.schedule.failSynchronously = true;
-            assertDoesNotThrow(fixture.schedule::nextRound);
+            assertDoesNotThrow(() -> fixture.schedule.nextRound(List.of()));
             assertFalse(fixture.schedule.isEnabled());
             assertTrue(fixture.game.starts.isEmpty());
         }
@@ -118,7 +132,12 @@ class BaseSingleGameScheduleTest {
             Server server =
                     proxy(
                             Server.class,
-                            (p, m, a) -> m.getName().equals("getScheduler") ? scheduler : null);
+                            (p, m, a) ->
+                                    switch (m.getName()) {
+                                        case "isPrimaryThread" -> true;
+                                        case "getScheduler" -> scheduler;
+                                        default -> null;
+                                    });
             sf.set(null, server);
             set(plugin, "server", server);
             var game = allocate(AsyncGame.class);
@@ -126,7 +145,7 @@ class BaseSingleGameScheduleTest {
             set(plugin, "gameManager", game);
             var owner = new Owner(plugin);
             set(plugin, "scheduleManager", owner);
-            var schedule = new Single(plugin, new NoEvents(plugin));
+            var schedule = new Single(plugin);
             schedule.startGame();
             schedule.startRound();
             var old = game.starts.getFirst();
@@ -154,8 +173,7 @@ class BaseSingleGameScheduleTest {
         }
 
         @Override
-        public CompletionStage<Boolean> joinSingleTeamAreaForAllTeamsAsync(
-                GameTypeEnum g, String map, boolean intro, GameRunMode mode) {
+        public CompletionStage<Boolean> startEventRound(GameTypeEnum g, String map, boolean intro) {
             var result = new CompletableFuture<Boolean>();
             starts.add(result);
             return result;
@@ -191,18 +209,23 @@ class BaseSingleGameScheduleTest {
         public void showRoundPreparationCountdown(GameTypeEnum g, int round, int seconds) {}
 
         @Override
-        public void settleEventRound(GameTypeEnum g, boolean next, Runnable after, long ticks) {
+        public void settleEventRound(
+                GameTypeEnum g,
+                List<ink.ziip.championshipscore.api.game.instance.BaseGameInstance> results,
+                boolean next,
+                Runnable after,
+                long ticks) {
             if (deferSettlement) afterSettlement = after;
             else after.run();
         }
     }
 
-    private static final class Preparing extends BaseSingleGameSchedule {
+    private static final class Preparing extends RoundSchedule {
         final CompletableFuture<Boolean> prepared = new CompletableFuture<>();
         boolean failSynchronously;
 
         Preparing(ChampionshipsCore plugin) {
-            super(plugin, new NoEvents(plugin), GameTypeEnum.RiptideRush);
+            super(plugin, GameTypeEnum.RiptideRush);
             enabled = true;
             subRound = 1;
         }
@@ -251,6 +274,7 @@ class BaseSingleGameScheduleTest {
                             Server.class,
                             (p, m, a) ->
                                     switch (m.getName()) {
+                                        case "isPrimaryThread" -> true;
                                         case "getScheduler" -> scheduler;
                                         case "getOnlinePlayers" -> List.of();
                                         default -> null;
@@ -276,21 +300,14 @@ class BaseSingleGameScheduleTest {
         }
     }
 
-    private static final class NoEvents extends BaseListener {
-        NoEvents(ChampionshipsCore p) {
-            super(p);
+    private static final class Single extends RoundSchedule {
+        @Override
+        protected boolean prepareSchedule() {
+            return true;
         }
 
-        @Override
-        public void register() {}
-
-        @Override
-        public void unRegister() {}
-    }
-
-    private static final class Single extends BaseSingleGameSchedule {
-        Single(ChampionshipsCore p, BaseListener h) {
-            super(p, h, GameTypeEnum.Bingo);
+        Single(ChampionshipsCore p) {
+            super(p, GameTypeEnum.Bingo);
         }
 
         @Override

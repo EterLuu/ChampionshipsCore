@@ -104,7 +104,7 @@ class LaserShowdownArenaSelectionTest {
                         teleports.stream().allMatch(l -> expected.contains(l.getBlockX() / 100)));
                 teleports.clear();
             }
-            set(area, "runMode", GameRunMode.GAME);
+            ink.ziip.championshipscore.support.TestObjects.gameMode(area, GameRunMode.GAME);
             area.prepareRunMode(GameRunMode.DAILY);
             List<Integer> dailyArena = area.getSelectedArenaIndices(4);
             assertEquals(1, dailyArena.size());
@@ -155,7 +155,7 @@ class LaserShowdownArenaSelectionTest {
     void dailySkipsEmptyArenasAndRejectsMapsWithNoSpawnPoints() throws Exception {
         var area = allocate(LaserShowdownTeamArea.class);
         set(area, "gameStageEnum", GameStageEnum.WAITING);
-        set(area, "runMode", GameRunMode.GAME);
+        ink.ziip.championshipscore.support.TestObjects.gameMode(area, GameRunMode.GAME);
         set(
                 area,
                 "areaLocations",
@@ -175,7 +175,7 @@ class LaserShowdownArenaSelectionTest {
     void everyInitialSpawnUsesTheSingleDailyArenaEvenWhenSpawnPointsAreReused() throws Exception {
         var area = allocate(LaserShowdownTeamArea.class);
         set(area, "gameStageEnum", GameStageEnum.WAITING);
-        set(area, "runMode", GameRunMode.GAME);
+        ink.ziip.championshipscore.support.TestObjects.gameMode(area, GameRunMode.GAME);
         List<List<Location>> arenas = new ArrayList<>();
         for (int arena = 0; arena < 4; arena++)
             arenas.add(
@@ -220,12 +220,12 @@ class LaserShowdownArenaSelectionTest {
         var config = allocate(LaserShowdownConfig.class);
         config.setTimer(90);
         set(area, "gameConfig", config);
-        set(area, "runMode", GameRunMode.DAILY);
+        ink.ziip.championshipscore.support.TestObjects.gameMode(area, GameRunMode.DAILY);
         assertEquals(900, area.matchDurationSeconds());
         assertFalse(area.reachedKillTarget(39, 100));
         assertTrue(area.reachedKillTarget(40, 40));
         assertTrue(area.reachedKillTarget(41, 0));
-        set(area, "runMode", GameRunMode.EVENT);
+        ink.ziip.championshipscore.support.TestObjects.gameMode(area, GameRunMode.EVENT);
         assertEquals(90, area.matchDurationSeconds());
         assertFalse(area.reachedKillTarget(40, 99));
         assertTrue(area.reachedKillTarget(10, 100));

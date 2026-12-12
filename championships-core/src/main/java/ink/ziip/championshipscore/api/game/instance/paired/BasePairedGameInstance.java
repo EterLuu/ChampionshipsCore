@@ -36,6 +36,11 @@ public abstract class BasePairedGameInstance extends BaseGameInstance {
         super(plugin, gameTypeEnum, gameHandler, gameConfig);
     }
 
+    /** Deciding finals do not supply a regular-season match result. */
+    public @Nullable ChampionshipTeam getMatchWinner() {
+        return null;
+    }
+
     protected final void finishGameSettlement() {
         settleLocalGame(
                 rightChampionshipTeam == null || leftChampionshipTeam == null
@@ -63,7 +68,7 @@ public abstract class BasePairedGameInstance extends BaseGameInstance {
                         rightChampionshipTeam.getMembers(), leftChampionshipTeam.getMembers()))
             return false;
         cancelPostGameRoutingBeforeStart();
-        setGameStageEnum(GameStageEnum.LOADING);
+        transitionTo(GameStageEnum.LOADING);
 
         this.rightChampionshipTeam = rightChampionshipTeam;
         this.leftChampionshipTeam = leftChampionshipTeam;

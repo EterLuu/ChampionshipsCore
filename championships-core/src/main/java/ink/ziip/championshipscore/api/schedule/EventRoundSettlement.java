@@ -40,13 +40,14 @@ final class EventRoundSettlement {
         if (task != null) task.cancel();
     }
 
-    void complete(boolean nextRound, Runnable afterSettlement) {
-        if (closed) return;
+    boolean complete(boolean nextRound, Runnable afterSettlement) {
+        if (closed) return true;
         closed = true;
         boolean allCurrent = runs.stream().allMatch(FinishedRun::isCurrent);
         for (FinishedRun run : runs) {
             if (run.isCurrent()) run.instance().completePostGame(nextRound && allCurrent);
         }
         if (allCurrent) afterSettlement.run();
+        return allCurrent;
     }
 }

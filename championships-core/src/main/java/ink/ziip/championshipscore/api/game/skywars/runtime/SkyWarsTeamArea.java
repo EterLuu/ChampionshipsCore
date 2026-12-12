@@ -154,7 +154,7 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
 
         if (firstTime) {
             getGameHandler().register();
-            setGameStageEnum(GameStageEnum.WAITING);
+            transitionTo(GameStageEnum.WAITING);
         }
     }
 
@@ -236,8 +236,7 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
     protected void prepareArena() {
         boolean needsRoundReset = isEventRun();
         if (isFormalEventRun()) {
-            var schedule = plugin.getScheduleManager().getSkyWarsScheduleManager();
-            needsRoundReset = schedule.getSubRound() < schedule.getTotalRounds();
+            needsRoundReset = plugin.getScheduleManager().hasNextRound(GameTypeEnum.SkyWars);
         }
         if (needsRoundReset && eventSnapshot == null)
             eventSnapshot = SkyWarsArenaSnapshot.capture(mapGeometry());
@@ -621,13 +620,12 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
 
         if (isSettlementAllowed()) calculatePoints();
 
-        setGameStageEnum(GameStageEnum.END);
+        beginPostGameSettlement();
 
         announceGameEnd(
                 SkyWarsMessages.SKY_WARS_GAME_END_TITLE,
                 SkyWarsMessages.SKY_WARS_GAME_END_SUBTITLE);
 
-        beginPostGameSettlement();
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
         resetPlayerHealthFoodEffectLevelInventory();

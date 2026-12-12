@@ -74,14 +74,14 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
 
         if (firstTime) {
             getGameHandler().register();
-            setGameStageEnum(GameStageEnum.WAITING);
+            transitionTo(GameStageEnum.WAITING);
         }
     }
 
     /** Registers this map against its already loaded shared world. */
     public void initializeInSharedWorld() {
         getGameHandler().register();
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     private List<String> selectedSpawnPoints() {
@@ -144,7 +144,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                     Level.SEVERE,
                     MessageConfig.codeText("tnt-run-team-area.reset-area-1"),
                     MessageConfig.codeText("tnt-run-team-area.reset-area-2"));
-            setGameStageEnum(GameStageEnum.END);
+            transitionTo(GameStageEnum.END);
             return;
         }
         try {
@@ -154,14 +154,14 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                     schematic,
                     getGameConfig().getCopyGrid(),
                     getGameConfig().getCopies());
-            setGameStageEnum(GameStageEnum.WAITING);
+            transitionTo(GameStageEnum.WAITING);
         } catch (Exception exception) {
             logGame(
                     Level.SEVERE,
                     MessageConfig.codeText("tnt-run-team-area.reset-area-1"),
                     MessageConfig.codeText(
                             "tnt-run-team-area.reset-area-3", exception.getMessage()));
-            setGameStageEnum(GameStageEnum.END);
+            transitionTo(GameStageEnum.END);
         }
     }
 
@@ -583,12 +583,11 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
 
         if (isSettlementAllowed()) calculatePoints();
 
-        setGameStageEnum(GameStageEnum.END);
+        beginPostGameSettlement();
 
         announceGameEnd(
                 TNTRunMessages.TNT_RUN_GAME_END_TITLE, TNTRunMessages.TNT_RUN_GAME_END_SUBTITLE);
 
-        beginPostGameSettlement();
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
         resetPlayerHealthFoodEffectLevelInventory();

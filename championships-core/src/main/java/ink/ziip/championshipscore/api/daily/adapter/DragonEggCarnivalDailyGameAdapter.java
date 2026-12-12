@@ -38,11 +38,13 @@ public final class DragonEggCarnivalDailyGameAdapter implements DailyGameAdapter
         if (teams.size() != 2) return CompletableFuture.completedFuture(null);
         for (DragonEggCarnivalArea area : candidates()) {
             if (plugin.getGameManager()
-                    .joinTeamArea(
+                    .startFinale(
                             GameTypeEnum.DragonEggCarnival,
                             area.getGameConfig().getConfigName(),
                             teams.get(0),
                             teams.get(1),
+                            null,
+                            false,
                             false,
                             GameRunMode.DAILY)) {
                 return CompletableFuture.completedFuture(

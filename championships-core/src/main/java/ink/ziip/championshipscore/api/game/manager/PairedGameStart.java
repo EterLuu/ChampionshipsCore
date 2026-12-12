@@ -168,6 +168,7 @@ final class PairedGameStart {
             slots.add(
                     new Slot() {
                         private ParticipantRegistry.Admission admission;
+                        private boolean withdrawn;
 
                         @Override
                         public void arm(CompletableFuture<Void> gate) {
@@ -197,12 +198,18 @@ final class PairedGameStart {
 
                         @Override
                         public boolean awaiting(CompletableFuture<Void> gate) {
-                            return instance.awaitingStart(gate);
+                            return withdrawn || instance.awaitingStart(gate);
                         }
 
                         @Override
                         public CompletableFuture<Void> ready() {
-                            return instance.getStartPreloadFuture();
+                            var readiness = instance.getStartPreloadFuture().copy();
+                            instance.onPreloadWithdrawal(
+                                    () -> {
+                                        withdrawn = true;
+                                        readiness.complete(null);
+                                    });
+                            return readiness;
                         }
                     });
         }

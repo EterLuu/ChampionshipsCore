@@ -29,7 +29,7 @@ class FrostbiteRecoveryTest {
         try (var f = new Fixture()) {
             set(f.area, "gamePlayers", new ArrayList<>());
             set(f.area, "pickupArenaOffsets", new HashMap<>());
-            set(f.area, "roundTransitionPending", true);
+            set(field(FrostbiteArea.class, "run").get(f.area), "nextRound", true);
             set(f.area, "timer", 45);
             // No map lifecycle is installed: attempting to reload or unload the world fails this
             // fixture. The actual round/runtime cleanup must still run.
@@ -70,7 +70,7 @@ class FrostbiteRecoveryTest {
                         GameStageEnum.COUNTDOWN,
                         GameStageEnum.PROGRESS)) {
             try (var f = new Fixture()) {
-                set(f.area, "runMode", GameRunMode.EVENT);
+                ink.ziip.championshipscore.support.TestObjects.gameMode(f.area, GameRunMode.EVENT);
                 set(f.area, "gameStageEnum", stage);
                 f.round.heat(f.id, 60);
                 f.connected = false;
@@ -88,7 +88,7 @@ class FrostbiteRecoveryTest {
     @Test
     void formalRoundContinuesWhenEveryoneIsTemporarilyDisconnected() throws Exception {
         try (var f = new Fixture()) {
-            set(f.area, "runMode", GameRunMode.EVENT);
+            ink.ziip.championshipscore.support.TestObjects.gameMode(f.area, GameRunMode.EVENT);
             f.connected = false;
             Method tickRound = FrostbiteArea.class.getDeclaredMethod("tickRound");
             tickRound.setAccessible(true);
@@ -190,7 +190,7 @@ class FrostbiteRecoveryTest {
             set(manager, "spectatorManager", spectators);
             set(area, "plugin", plugin);
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
-            set(area, "runMode", GameRunMode.GAME);
+            ink.ziip.championshipscore.support.TestObjects.gameMode(area, GameRunMode.GAME);
             set(area, "gamePlayers", List.of(id, other));
             set(area, "round", round);
             owners.claim(area, id);

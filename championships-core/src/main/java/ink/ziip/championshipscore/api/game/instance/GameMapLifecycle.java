@@ -103,7 +103,7 @@ final class GameMapLifecycle {
         instance.clearBossBars();
         instance.teleportAllSpectators(instance.getLobbyLocation());
 
-        instance.setGameStageEnum(GameStageEnum.END);
+        instance.transitionTo(GameStageEnum.END);
         instance.getGameHandler().unRegister();
         instance.logGame(
                 Level.INFO,
@@ -199,7 +199,7 @@ final class GameMapLifecycle {
             return false;
         }
         instance.getGameHandler().register();
-        instance.setGameStageEnum(GameStageEnum.WAITING);
+        instance.transitionTo(GameStageEnum.WAITING);
         long finishedAt = System.nanoTime();
         instance.logGame(
                 Level.INFO,
@@ -235,7 +235,7 @@ final class GameMapLifecycle {
             return CompletableFuture.completedFuture(false);
         if (instance.getGameConfig().isWorldBindingPending()) {
             instance.getGameHandler().register();
-            instance.setGameStageEnum(GameStageEnum.WAITING);
+            instance.transitionTo(GameStageEnum.WAITING);
             instance.logGame(
                     Level.INFO,
                     MessageConfig.codeText("base-game-instance.load-map-1"),
@@ -261,7 +261,7 @@ final class GameMapLifecycle {
     private boolean loadDraftWorld(World.Environment environment) {
         instance.clearBossBars();
         instance.teleportAllSpectators(instance.getLobbyLocation());
-        instance.setGameStageEnum(GameStageEnum.END);
+        instance.transitionTo(GameStageEnum.END);
         instance.getGameHandler().unRegister();
         instance.logGame(
                 Level.INFO,
@@ -279,7 +279,7 @@ final class GameMapLifecycle {
         }
 
         instance.getGameHandler().register();
-        instance.setGameStageEnum(GameStageEnum.WAITING);
+        instance.transitionTo(GameStageEnum.WAITING);
         instance.logGame(
                 Level.INFO,
                 MessageConfig.codeText("base-game-instance.load-map-1"),
@@ -296,7 +296,7 @@ final class GameMapLifecycle {
             return CompletableFuture.completedFuture(false);
         }
 
-        instance.setGameStageEnum(GameStageEnum.END);
+        instance.transitionTo(GameStageEnum.END);
         instance.logGame(
                 Level.INFO,
                 MessageConfig.codeText("base-game-instance.load-map-1"),
@@ -305,7 +305,7 @@ final class GameMapLifecycle {
 
         World editWorld = plugin.getServer().getWorld(instance.getWorldName());
         if (editWorld == null) {
-            instance.setGameStageEnum(GameStageEnum.WAITING);
+            instance.transitionTo(GameStageEnum.WAITING);
             instance.logGame(
                     Level.WARNING,
                     MessageConfig.codeText("base-game-instance.load-map-1"),
@@ -320,7 +320,7 @@ final class GameMapLifecycle {
 
         // Unload world but not remove files
         if (!plugin.getWorldManager().unloadWorld(instance.getWorldName(), true)) {
-            instance.setGameStageEnum(GameStageEnum.WAITING);
+            instance.transitionTo(GameStageEnum.WAITING);
             instance.logGame(
                     Level.SEVERE,
                     MessageConfig.codeText("base-game-instance.load-map-1"),

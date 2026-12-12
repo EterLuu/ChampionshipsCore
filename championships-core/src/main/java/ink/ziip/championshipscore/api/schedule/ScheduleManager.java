@@ -4,30 +4,15 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.finale.FinaleGameDefinition;
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
-import ink.ziip.championshipscore.api.finale.FinaleRoster;
-import ink.ziip.championshipscore.api.game.decarnival.runtime.DragonEggCarnivalArea;
-import ink.ziip.championshipscore.api.game.dodgebolt.runtime.DodgeboltArea;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.schedule.battlebox.BattleBoxScheduleManager;
-import ink.ziip.championshipscore.api.schedule.frostbite.FrostbiteScheduleManager;
-import ink.ziip.championshipscore.api.schedule.hotycodydusky.HotyCodyDuskyScheduleManager;
-import ink.ziip.championshipscore.api.schedule.laserbox.LaserBoxScheduleManager;
-import ink.ziip.championshipscore.api.schedule.lasershowdown.LaserShowdownScheduleManager;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
-import ink.ziip.championshipscore.api.schedule.parkourtag.ParkourTagScheduleManager;
-import ink.ziip.championshipscore.api.schedule.parkourwarrior.ParkourWarriorScheduleManager;
-import ink.ziip.championshipscore.api.schedule.riptiderush.RiptideRushScheduleManager;
-import ink.ziip.championshipscore.api.schedule.skywars.SkyWarsScheduleManager;
-import ink.ziip.championshipscore.api.schedule.tgttos.TGTTOSScheduleManager;
-import ink.ziip.championshipscore.api.schedule.tntrun.TNTRunScheduleManager;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
-import ink.ziip.championshipscore.configuration.config.message.SulfurSoccerMessages;
 import ink.ziip.championshipscore.logging.LogText;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
@@ -41,7 +26,6 @@ import org.bukkit.boss.BossBar;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitScheduler;
-import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -170,9 +154,7 @@ public class ScheduleManager extends BaseManager {
         return action;
     }
 
-    private static final long RESULT_DISPLAY_TICKS = 200L;
-    private static final int FIRST_ROUND_PREPARATION_SECONDS = 10;
-    private static final int ROUND_TRANSITION_SECONDS = 10;
+    static final int COUNTDOWN_SECONDS = 10;
 
     public enum EventAction {
         STARTED,
@@ -183,16 +165,20 @@ public class ScheduleManager extends BaseManager {
 
     private final BukkitScheduler scheduler;
     private Map<GameTypeEnum, FormalSchedule> schedules = Map.of();
-    private BukkitTask dodgeboltTransitionTask;
-    private BukkitTask dragonEggCarnivalTransitionTask;
-    private BukkitTask sulfurSoccerTransitionTask;
-    private GameTypeEnum pendingFinaleRequest;
+    private volatile FinaleStart finale;
+
+    boolean owns(FinaleStart request) {
+        return finale == request;
+    }
+
+    synchronized void release(FinaleStart request) {
+        if (finale == request) finale = null;
+    }
+
     private EventUndo pendingUndo;
     private CompletableFuture<?> pendingChange;
-    private long finaleRequestGeneration;
+
     private BossBar roundPreparationBar;
-    private final Map<GameTypeEnum, Set<BaseGameInstance>> pendingEventInstances =
-            new EnumMap<>(GameTypeEnum.class);
     private final Map<GameTypeEnum, EventRoundSettlement> roundSettlements =
             new EnumMap<>(GameTypeEnum.class);
 
@@ -201,53 +187,16 @@ public class ScheduleManager extends BaseManager {
         scheduler = championshipsCore.getServer().getScheduler();
     }
 
-    public LaserShowdownScheduleManager getLaserShowdownScheduleManager() {
-        return (LaserShowdownScheduleManager) schedules.get(GameTypeEnum.LaserShowdown);
+    public int roundNumber(GameTypeEnum game) {
+        FormalSchedule schedule = schedules.get(game);
+        return schedule == null ? 0 : schedule.getSubRound();
     }
 
-    public SkyWarsScheduleManager getSkyWarsScheduleManager() {
-        return (SkyWarsScheduleManager) schedules.get(GameTypeEnum.SkyWars);
-    }
-
-    public TNTRunScheduleManager getTntRunScheduleManager() {
-        return (TNTRunScheduleManager) schedules.get(GameTypeEnum.TNTRun);
-    }
-
-    public TGTTOSScheduleManager getTgttosScheduleManager() {
-        return (TGTTOSScheduleManager) schedules.get(GameTypeEnum.TGTTOS);
-    }
-
-    public BattleBoxScheduleManager getBattleBoxScheduleManager() {
-        return (BattleBoxScheduleManager) schedules.get(GameTypeEnum.BattleBox);
-    }
-
-    public ParkourTagScheduleManager getParkourTagScheduleManager() {
-        return (ParkourTagScheduleManager) schedules.get(GameTypeEnum.ParkourTag);
-    }
-
-    public ParkourWarriorScheduleManager getParkourWarriorScheduleManager() {
-        return (ParkourWarriorScheduleManager) schedules.get(GameTypeEnum.ParkourWarrior);
-    }
-
-    public HotyCodyDuskyScheduleManager getHotyCodyDuskyScheduleManager() {
-        return (HotyCodyDuskyScheduleManager) schedules.get(GameTypeEnum.HotyCodyDusky);
-    }
-
-    public RiptideRushScheduleManager getRiptideRushScheduleManager() {
-        return (RiptideRushScheduleManager) schedules.get(GameTypeEnum.RiptideRush);
-    }
-
-    public int getConquestRound() {
-        return ((BaseSingleGameSchedule) schedules.get(GameTypeEnum.FrostbiteConquest))
-                .getSubRound();
-    }
-
-    public FrostbiteScheduleManager getFrostbiteScheduleManager() {
-        return (FrostbiteScheduleManager) schedules.get(GameTypeEnum.FrostbiteFrenzy);
-    }
-
-    public LaserBoxScheduleManager getLaserBoxScheduleManager() {
-        return (LaserBoxScheduleManager) schedules.get(GameTypeEnum.LaserBox);
+    public void track(BaseGameInstance instance) {
+        FormalSchedule schedule = schedules.get(instance.getGameTypeEnum());
+        if (schedule == null || !schedule.isEnabled())
+            throw new IllegalStateException("Formal admission without a schedule");
+        schedule.track(instance);
     }
 
     @Override
@@ -264,16 +213,10 @@ public class ScheduleManager extends BaseManager {
         pendingUndo = null;
         roundSettlements.values().forEach(EventRoundSettlement::cancel);
         roundSettlements.clear();
-        if (dodgeboltTransitionTask != null) dodgeboltTransitionTask.cancel();
-        if (dragonEggCarnivalTransitionTask != null) dragonEggCarnivalTransitionTask.cancel();
-        if (sulfurSoccerTransitionTask != null) sulfurSoccerTransitionTask.cancel();
-        sulfurSoccerTransitionTask = null;
-        dodgeboltTransitionTask = null;
-        dragonEggCarnivalTransitionTask = null;
-        pendingFinaleRequest = null;
+        if (finale != null) finale.cancel();
         startSelections.clear();
         scoringRuns.clear();
-        finaleRequestGeneration++;
+
         clearRoundPreparationCountdown();
         schedules.values().forEach(FormalSchedule::unload);
         schedules = Map.of();
@@ -422,27 +365,12 @@ public class ScheduleManager extends BaseManager {
 
     public synchronized boolean isFinaleRunning(@NotNull GameTypeEnum gameType) {
         if (!FinaleGameRegistry.isRegistered(gameType)) return false;
-        if (pendingFinaleRequest == gameType) return true;
-        boolean transitioning =
-                switch (gameType) {
-                    case Dodgebolt -> dodgeboltTransitionTask != null;
-                    case DragonEggCarnival -> dragonEggCarnivalTransitionTask != null;
-                    case SulfurSoccer -> sulfurSoccerTransitionTask != null;
-                    default -> false;
-                };
-        return transitioning || plugin.getGameManager().hasActiveEventAreas(gameType);
+        return (finale != null && finale.game == gameType)
+                || plugin.getGameManager().hasActiveEventAreas(gameType);
     }
 
-    /** Cancels finalist selection/countdown and force-ends a running finale instance. */
     public synchronized boolean stopFinale(@NotNull GameTypeEnum gameType) {
-        if (!FinaleGameRegistry.isRegistered(gameType)) return false;
-        boolean pending = pendingFinaleRequest == gameType;
-        boolean running = isFinaleRunning(gameType);
-        if (!pending && !running) return false;
-        if (pending) {
-            pendingFinaleRequest = null;
-            finaleRequestGeneration++;
-        }
+        if (!isFinaleRunning(gameType)) return false;
         endGameSchedule(gameType);
         if (plugin.getGameManager().hasActiveEventAreas(gameType))
             plugin.getGameManager().forceEndEventAreas(gameType);
@@ -462,69 +390,16 @@ public class ScheduleManager extends BaseManager {
         return schedule != null && schedule.hasNextRound();
     }
 
-    /**
-     * Registers an EVENT instance before its synchronous end event reaches the schedule handler.
-     */
-    public synchronized void registerPendingEventInstance(@NotNull BaseGameInstance instance) {
-        pendingEventInstances
-                .computeIfAbsent(
-                        instance.getGameTypeEnum(),
-                        ignored -> Collections.newSetFromMap(new IdentityHashMap<>()))
-                .add(instance);
-    }
-
-    /**
-     * Removes an instance from the settlement queue when it is finalized directly by a force-stop.
-     */
-    public synchronized void unregisterPendingEventInstance(@NotNull BaseGameInstance instance) {
-        Set<BaseGameInstance> pending = pendingEventInstances.get(instance.getGameTypeEnum());
-        if (pending == null || !pending.remove(instance)) return;
-        if (pending.isEmpty()) pendingEventInstances.remove(instance.getGameTypeEnum());
-    }
-
-    /** Special one-off events have no per-game schedule handler to close their settlement phase. */
-    public void onEventInstanceReady(@NotNull BaseGameInstance instance) {
-        GameTypeEnum gameType = instance.getGameTypeEnum();
-        if (FinaleGameRegistry.isRegistered(gameType) || !isFormalEventRunning(gameType)) {
-            settleEventRound(gameType, false, () -> {});
-        }
-    }
-
-    /**
-     * Keeps every completed instance in its arena until the local round result, and for a final
-     * round the queued event leaderboard, has been displayed.
-     */
     public void settleEventRound(
-            @NotNull GameTypeEnum gameType,
+            GameTypeEnum gameType,
+            List<BaseGameInstance> instances,
             boolean hasNextRound,
-            @NotNull Runnable afterSettlement) {
-        settleEventRound(gameType, hasNextRound, afterSettlement, RESULT_DISPLAY_TICKS);
-    }
-
-    public void settleEventRound(
-            @NotNull GameTypeEnum gameType,
-            boolean hasNextRound,
-            @NotNull Runnable afterSettlement,
+            Runnable afterSettlement,
             long resultDisplayTicks) {
-        List<BaseGameInstance> instances;
-        synchronized (this) {
-            Set<BaseGameInstance> pending = pendingEventInstances.remove(gameType);
-            instances = pending == null ? List.of() : List.copyOf(pending);
-        }
         if (instances.isEmpty()) {
-            plugin.getLogger()
-                    .warning(
-                            LogText.formatGameLog(
-                                    gameType,
-                                    "-",
-                                    MessageConfig.codeText("schedule-manager.abort-formal-event-1"),
-                                    MessageConfig.codeText("schedule-manager.settle-event-round-1"),
-                                    MessageConfig.codeText(
-                                            "schedule-manager.settle-event-round-2")));
             afterSettlement.run();
             return;
         }
-
         // The arena lifecycle must not depend on the rank database. Score writes and the final
         // leaderboard may be slow, but leaving participantStatus owned by an END instance would
         // reject every subsequent game start. Reserve the result-display window immediately;
@@ -537,9 +412,10 @@ public class ScheduleManager extends BaseManager {
                         plugin,
                         () -> {
                             if (!roundSettlements.remove(gameType, settlement)) return;
-                            settlement.complete(
+                            if (!settlement.complete(
                                     hasNextRound && isFormalEventRunning(gameType),
-                                    afterSettlement);
+                                    afterSettlement))
+                                abortFormalEvent(gameType, "Arena was replaced during settlement");
                         },
                         Math.max(0L, resultDisplayTicks)));
 
@@ -579,7 +455,7 @@ public class ScheduleManager extends BaseManager {
         if (roundPreparationBar == null)
             roundPreparationBar = Bukkit.createBossBar(title, BarColor.YELLOW, BarStyle.SOLID);
         roundPreparationBar.setTitle(title);
-        int duration = round <= 1 ? FIRST_ROUND_PREPARATION_SECONDS : ROUND_TRANSITION_SECONDS;
+        int duration = COUNTDOWN_SECONDS;
         roundPreparationBar.setProgress(Math.max(0D, Math.min(1D, seconds / (double) duration)));
         Set<Player> online = new HashSet<>(Bukkit.getOnlinePlayers());
         for (Player current : new ArrayList<>(roundPreparationBar.getPlayers())) {
@@ -594,37 +470,18 @@ public class ScheduleManager extends BaseManager {
         roundPreparationBar = null;
     }
 
-    /**
-     * Ends the schedule manager of the given game (cancels its countdown/round tasks and
-     * unregisters its handler). Called before force-ending the area so the SingleGameEndEvent fired
-     * by endGame doesn't advance the schedule via nextRound().
-     */
+    /** Invalidate progression before releasing any admitted arenas. */
     public void endGameSchedule(GameTypeEnum gameTypeEnum) {
         cancelRoundSettlement(gameTypeEnum);
         FormalSchedule schedule = schedules.get(gameTypeEnum);
         if (schedule != null && schedule.isEnabled()) schedule.endSchedule();
-        switch (gameTypeEnum) {
-            case Dodgebolt -> {
-                if (dodgeboltTransitionTask != null) dodgeboltTransitionTask.cancel();
-                dodgeboltTransitionTask = null;
-            }
-            case SulfurSoccer -> {
-                if (sulfurSoccerTransitionTask != null) sulfurSoccerTransitionTask.cancel();
-                sulfurSoccerTransitionTask = null;
-            }
-            case DragonEggCarnival -> {
-                if (dragonEggCarnivalTransitionTask != null)
-                    dragonEggCarnivalTransitionTask.cancel();
-                dragonEggCarnivalTransitionTask = null;
-            }
-            default -> {}
-        }
+        if (finale != null && finale.game == gameTypeEnum) finale.cancel();
         clearRoundPreparationCountdown();
     }
 
     /** Resolve the latest database row, stop only its formal arenas, then invalidate scores. */
     public CompletionStage<Optional<GameTypeEnum>> undoLatestGame() {
-        if (pendingChange != null || pendingUndo != null || pendingFinaleRequest != null)
+        if (pendingChange != null || pendingUndo != null || finale != null)
             return CompletableFuture.failedFuture(
                     new IllegalStateException("Another event operation is pending"));
         var rank = plugin.getRankManager();
@@ -684,379 +541,9 @@ public class ScheduleManager extends BaseManager {
             return;
         }
 
-        long requestId = ++finaleRequestGeneration;
-        pendingFinaleRequest = gameType;
-        plugin.getRankManager()
-                .withFreshTeamLeaderboard(
-                        leaderboard -> {
-                            synchronized (ScheduleManager.this) {
-                                if (requestId != finaleRequestGeneration
-                                        || pendingFinaleRequest != gameType) return;
-                                pendingFinaleRequest = null;
-                            }
-
-                            String configuredArea = FormalEventMapResolver.map(plugin, gameType, 1);
-                            String area =
-                                    requestedArea == null || requestedArea.isBlank()
-                                            ? (configuredArea == null
-                                                    ? definition.defaultArea()
-                                                    : configuredArea)
-                                            : requestedArea;
-                            BaseGameInstance instance = finaleArea(gameType, area);
-                            if (instance == null
-                                    || !plugin.getPrepareSessionManager()
-                                            .canStart(gameType, area)) {
-                                CoreMessages.sendAdminError(
-                                        requester,
-                                        MessageTemplate.render(
-                                                EventMessages.SCHEDULE_FINALE_MAP_UNAVAILABLE,
-                                                Map.of("%game%", gameType.name(), "%map%", area)));
-                                return;
-                            }
-
-                            Finalists finalists =
-                                    resolveFinalists(
-                                            leaderboard, requestedRight, requestedLeft, requester);
-                            if (finalists == null
-                                    || !checkFinaleAttendance(
-                                            gameType,
-                                            finalists.right(),
-                                            finalists.left(),
-                                            requester,
-                                            forcePartialRoster)) return;
-
-                            switch (gameType) {
-                                case Dodgebolt -> {
-                                    double rightPoints = pointsOf(leaderboard, finalists.right());
-                                    double leftPoints = pointsOf(leaderboard, finalists.left());
-                                    ChampionshipTeam higherSeed =
-                                            rightPoints >= leftPoints
-                                                    ? finalists.right()
-                                                    : finalists.left();
-                                    if (Double.compare(rightPoints, leftPoints) == 0) {
-                                        CoreMessages.sendAdminInfo(
-                                                requester,
-                                                EventMessages.SCHEDULE_FINALE_DODGEBOLT_TIE_SEED);
-                                    }
-                                    startDodgeboltTransition(
-                                            area,
-                                            (DodgeboltArea) instance,
-                                            finalists.right(),
-                                            finalists.left(),
-                                            higherSeed,
-                                            requester,
-                                            forcePartialRoster);
-                                }
-                                case SulfurSoccer ->
-                                        startSulfurSoccerTransition(
-                                                area,
-                                                instance,
-                                                finalists.right(),
-                                                finalists.left(),
-                                                requester);
-                                case DragonEggCarnival ->
-                                        startDragonEggCarnivalTransition(
-                                                area,
-                                                (DragonEggCarnivalArea) instance,
-                                                finalists.right(),
-                                                finalists.left(),
-                                                requester);
-                                default ->
-                                        CoreMessages.sendAdminError(
-                                                requester,
-                                                EventMessages
-                                                        .SCHEDULE_FINALE_START_NOT_IMPLEMENTED);
-                            }
-                        });
+        finale = new FinaleStart(plugin, this, gameType, requester, forcePartialRoster);
+        finale.select(requestedArea, requestedRight, requestedLeft);
     }
-
-    /**
-     * Compatibility API for integrations; the canonical entry point is the /cc finale dodgebolt
-     * start command.
-     */
-    public void requestDodgeboltFinal(
-            String requestedArea,
-            ChampionshipTeam requestedRight,
-            ChampionshipTeam requestedLeft,
-            CommandSender requester) {
-        requestFinale(
-                GameTypeEnum.Dodgebolt,
-                requestedArea,
-                requestedRight,
-                requestedLeft,
-                requester,
-                false);
-    }
-
-    /** Compatibility API for integrations; supports Dodgebolt's optional online-subset start. */
-    public void requestDodgeboltFinal(
-            String requestedArea,
-            ChampionshipTeam requestedRight,
-            ChampionshipTeam requestedLeft,
-            CommandSender requester,
-            boolean forcePartialRoster) {
-        requestFinale(
-                GameTypeEnum.Dodgebolt,
-                requestedArea,
-                requestedRight,
-                requestedLeft,
-                requester,
-                forcePartialRoster);
-    }
-
-    @Nullable
-    private BaseGameInstance finaleArea(@NotNull GameTypeEnum gameType, @NotNull String area) {
-        var manager = plugin.getGameManager().getAreaManager(gameType);
-        return manager == null ? null : manager.getArea(area);
-    }
-
-    @Nullable
-    private Finalists resolveFinalists(
-            @NotNull List<Map.Entry<ChampionshipTeam, Double>> leaderboard,
-            ChampionshipTeam requestedRight,
-            ChampionshipTeam requestedLeft,
-            @NotNull CommandSender requester) {
-        ChampionshipTeam right = requestedRight;
-        ChampionshipTeam left = requestedLeft;
-        if (right == null || left == null) {
-            if (leaderboard.size() < 2) {
-                CoreMessages.sendAdminError(
-                        requester, EventMessages.SCHEDULE_FINALE_AUTO_FINALISTS_UNAVAILABLE);
-                return null;
-            }
-            if (leaderboard.size() > 2
-                    && Double.compare(leaderboard.get(1).getValue(), leaderboard.get(2).getValue())
-                            == 0) {
-                CoreMessages.sendAdminError(
-                        requester, EventMessages.SCHEDULE_FINALE_TIE_BREAK_REQUIRED);
-                return null;
-            }
-            right = leaderboard.get(0).getKey();
-            left = leaderboard.get(1).getKey();
-        }
-        if (right.equals(left)) {
-            CoreMessages.sendAdminError(requester, EventMessages.SCHEDULE_FINALE_TEAMS_MUST_DIFFER);
-            return null;
-        }
-        return new Finalists(right, left);
-    }
-
-    private boolean checkFinaleAttendance(
-            GameTypeEnum game,
-            ChampionshipTeam right,
-            ChampionshipTeam left,
-            CommandSender requester,
-            boolean partial) {
-        String failure = FinaleRoster.capture(game, right, left, partial).failure();
-        if (failure == null) return true;
-        CoreMessages.sendAdminError(requester, failure);
-        return false;
-    }
-
-    private void startDragonEggCarnivalTransition(
-            @NotNull String area,
-            @NotNull DragonEggCarnivalArea instance,
-            @NotNull ChampionshipTeam right,
-            @NotNull ChampionshipTeam left,
-            @NotNull CommandSender requester) {
-        final int[] remaining = {10};
-        CoreMessages.sendAdminSuccess(
-                requester,
-                MessageTemplate.render(
-                        EventMessages.SCHEDULE_FINALE_DRAGON_EGG_SCHEDULED,
-                        Map.of(
-                                "%right%",
-                                right.getColoredName(),
-                                "%left%",
-                                left.getColoredName(),
-                                "%map%",
-                                area)));
-        dragonEggCarnivalTransitionTask =
-                scheduler.runTaskTimer(
-                        plugin,
-                        () -> {
-                            showRoundPreparationCountdown(
-                                    GameTypeEnum.DragonEggCarnival, 1, remaining[0]);
-                            if (remaining[0] == 10) {
-                                CoreMessages.sendMessageToAllPlayers(
-                                        CoreMessages.getMessage(
-                                                        ScheduleMessageConfig.DRAGON_EGG_CARNIVAL)
-                                                .replace("%team%", right.getColoredName())
-                                                .replace("%rival%", left.getColoredName()));
-                            }
-                            if (remaining[0] == 5)
-                                CoreMessages.sendMessageToAllPlayers(
-                                        CoreMessages.getMessage(
-                                                ScheduleMessageConfig.DRAGON_EGG_CARNIVAL_POINTS));
-                            if (remaining[0] == 0) {
-                                dragonEggCarnivalTransitionTask.cancel();
-                                dragonEggCarnivalTransitionTask = null;
-                                if (!checkFinaleAttendance(
-                                        GameTypeEnum.DragonEggCarnival,
-                                        right,
-                                        left,
-                                        requester,
-                                        false)) {
-                                    clearRoundPreparationCountdown();
-                                    return;
-                                }
-                                if (!plugin.getGameManager()
-                                        .joinTeamArea(
-                                                GameTypeEnum.DragonEggCarnival,
-                                                area,
-                                                right,
-                                                left,
-                                                true,
-                                                GameRunMode.EVENT)) {
-                                    CoreMessages.sendAdminError(
-                                            requester,
-                                            EventMessages.SCHEDULE_FINALE_DRAGON_EGG_START_FAILED);
-                                }
-                                return;
-                            }
-                            remaining[0]--;
-                        },
-                        0L,
-                        20L);
-    }
-
-    private void startDodgeboltTransition(
-            String area,
-            DodgeboltArea instance,
-            ChampionshipTeam right,
-            ChampionshipTeam left,
-            ChampionshipTeam higherSeed,
-            CommandSender requester,
-            boolean forcePartialRoster) {
-        final int[] remaining = {10};
-        CoreMessages.sendAdminSuccess(
-                requester,
-                (forcePartialRoster
-                                ? EventMessages.SCHEDULE_FINALE_DODGEBOLT_SCHEDULED_FORCED
-                                : EventMessages.SCHEDULE_FINALE_DODGEBOLT_SCHEDULED)
-                        .replace("%right%", right.getColoredName())
-                        .replace("%left%", left.getColoredName())
-                        .replace("%map%", area));
-        CoreMessages.sendMessageToAllPlayers(
-                MessageTemplate.render(
-                        EventMessages.SCHEDULE_FINALE_DODGEBOLT_ANNOUNCEMENT,
-                        Map.of(
-                                "%right%",
-                                right.getColoredName(),
-                                "%left%",
-                                left.getColoredName(),
-                                "%first%",
-                                higherSeed.getColoredName())));
-        dodgeboltTransitionTask =
-                scheduler.runTaskTimer(
-                        plugin,
-                        () -> {
-                            showRoundPreparationCountdown(GameTypeEnum.Dodgebolt, 1, remaining[0]);
-                            if (remaining[0] == 0) {
-                                dodgeboltTransitionTask.cancel();
-                                dodgeboltTransitionTask = null;
-                                if (!checkFinaleAttendance(
-                                        GameTypeEnum.Dodgebolt,
-                                        right,
-                                        left,
-                                        requester,
-                                        forcePartialRoster)) {
-                                    clearRoundPreparationCountdown();
-                                    return;
-                                }
-                                if (!plugin.getGameManager()
-                                        .joinDodgeboltArea(
-                                                area,
-                                                right,
-                                                left,
-                                                higherSeed,
-                                                true,
-                                                forcePartialRoster,
-                                                GameRunMode.EVENT)) {
-                                    CoreMessages.sendAdminError(
-                                            requester,
-                                            forcePartialRoster
-                                                    ? EventMessages
-                                                            .SCHEDULE_FINALE_DODGEBOLT_FORCED_START_FAILED
-                                                    : EventMessages
-                                                            .SCHEDULE_FINALE_DODGEBOLT_START_FAILED);
-                                }
-                                return;
-                            }
-                            remaining[0]--;
-                        },
-                        0L,
-                        20L);
-    }
-
-    private void startSulfurSoccerTransition(
-            String area,
-            BaseGameInstance instance,
-            ChampionshipTeam right,
-            ChampionshipTeam left,
-            CommandSender requester) {
-        final int[] remaining = {10};
-        CoreMessages.sendAdminSuccess(
-                requester,
-                MessageTemplate.render(
-                        SulfurSoccerMessages.SULFUR_SOCCER_SCHEDULED,
-                        Map.of(
-                                "%right%",
-                                right.getColoredName(),
-                                "%left%",
-                                left.getColoredName(),
-                                "%map%",
-                                area)));
-        CoreMessages.sendMessageToAllPlayers(
-                MessageTemplate.render(
-                        SulfurSoccerMessages.SULFUR_SOCCER_FINALISTS,
-                        Map.of(
-                                "%right%",
-                                right.getColoredName(), "%left%", left.getColoredName())));
-        sulfurSoccerTransitionTask =
-                scheduler.runTaskTimer(
-                        plugin,
-                        () -> {
-                            showRoundPreparationCountdown(
-                                    GameTypeEnum.SulfurSoccer, 1, remaining[0]);
-                            if (remaining[0] == 0) {
-                                sulfurSoccerTransitionTask.cancel();
-                                sulfurSoccerTransitionTask = null;
-                                if (!checkFinaleAttendance(
-                                        GameTypeEnum.SulfurSoccer, right, left, requester, false)) {
-                                    clearRoundPreparationCountdown();
-                                    return;
-                                }
-                                if (!plugin.getGameManager()
-                                        .joinTeamArea(
-                                                GameTypeEnum.SulfurSoccer,
-                                                area,
-                                                right,
-                                                left,
-                                                true,
-                                                GameRunMode.EVENT)) {
-                                    clearRoundPreparationCountdown();
-                                    CoreMessages.sendAdminError(
-                                            requester,
-                                            SulfurSoccerMessages.SULFUR_SOCCER_START_FAILED);
-                                }
-                                return;
-                            }
-                            remaining[0]--;
-                        },
-                        0L,
-                        20L);
-    }
-
-    private static double pointsOf(
-            List<Map.Entry<ChampionshipTeam, Double>> leaderboard, ChampionshipTeam team) {
-        for (Map.Entry<ChampionshipTeam, Double> entry : leaderboard) {
-            if (entry.getKey().equals(team)) return entry.getValue();
-        }
-        return 0D;
-    }
-
-    private record Finalists(@NotNull ChampionshipTeam right, @NotNull ChampionshipTeam left) {}
 
     public String getScheduleStrings(GameTypeEnum gameTypeEnum) {
         if (gameTypeEnum == GameTypeEnum.CraftingFeast)
@@ -1088,6 +575,12 @@ public class ScheduleManager extends BaseManager {
             return CoreMessages.getMessage(ScheduleMessageConfig.CONQUEST);
         if (gameTypeEnum == GameTypeEnum.LaserBox)
             return CoreMessages.getMessage(ScheduleMessageConfig.LASER_BOX);
+        if (gameTypeEnum == GameTypeEnum.HotyCodyDusky)
+            return CoreMessages.getMessage(ScheduleMessageConfig.HOTY_CODY_DUSKY);
+        if (gameTypeEnum == GameTypeEnum.BattleBox)
+            return CoreMessages.getMessage(ScheduleMessageConfig.BATTLE_BOX);
+        if (gameTypeEnum == GameTypeEnum.ParkourTag)
+            return CoreMessages.getMessage(ScheduleMessageConfig.PARKOUR_TAG);
         return "";
     }
 
@@ -1121,6 +614,12 @@ public class ScheduleManager extends BaseManager {
             return CoreMessages.getMessage(ScheduleMessageConfig.CONQUEST_POINTS);
         if (gameTypeEnum == GameTypeEnum.LaserBox)
             return CoreMessages.getMessage(ScheduleMessageConfig.LASER_BOX_POINTS);
+        if (gameTypeEnum == GameTypeEnum.HotyCodyDusky)
+            return CoreMessages.getMessage(ScheduleMessageConfig.HOTY_CODY_DUSKY_POINTS);
+        if (gameTypeEnum == GameTypeEnum.BattleBox)
+            return CoreMessages.getMessage(ScheduleMessageConfig.BATTLE_BOX_POINTS);
+        if (gameTypeEnum == GameTypeEnum.ParkourTag)
+            return CoreMessages.getMessage(ScheduleMessageConfig.PARKOUR_TAG_POINTS);
         return "";
     }
 }

@@ -94,7 +94,7 @@ class PlaySubCommandTest {
 
     private static RemoteBingoInstance match(GameRunMode mode) throws Exception {
         var instance = allocate(RemoteBingoInstance.class);
-        set(instance, "runMode", mode);
+        ink.ziip.championshipscore.support.TestObjects.gameMode(instance, mode);
         return instance;
     }
 

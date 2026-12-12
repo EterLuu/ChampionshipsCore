@@ -29,7 +29,16 @@ public final class ParticipantFixture {
     public static UUID registerEvent(ChampionshipsCore plugin, GameTypeEnum game)
             throws ReflectiveOperationException {
         UUID runId = UUID.randomUUID();
-        var schedule = new ScheduleManager(plugin);
+        var schedule =
+                new ScheduleManager(plugin) {
+                    @Override
+                    public void track(BaseGameInstance instance) {
+                        if (instance.getGameTypeEnum() != game
+                                || !runId.equals(instance.getExecutionContext().ownerSessionId()))
+                            throw new AssertionError("Wrong scoring run");
+                        instance.observeRun(outcome -> {});
+                    }
+                };
         TestObjects.set(
                 schedule, "scoringRuns", Map.of(game, CompletableFuture.completedFuture(runId)));
         TestObjects.set(plugin, "scheduleManager", schedule);
