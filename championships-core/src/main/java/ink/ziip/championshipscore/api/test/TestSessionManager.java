@@ -591,6 +591,11 @@ public final class TestSessionManager extends BaseManager {
                 && active.identities().isAuthenticated(username, observedUuid);
     }
 
+    /** Only the reserved UUID can be disconnected. A matching name alone is insufficient. */
+    public synchronized boolean requiresTestDisconnect(String username, UUID uuid) {
+        return reservations.containsUuid(uuid) && !hasUsableReconnectLease(username, uuid);
+    }
+
     /** Whether a returning Bot may still use this session's trusted lease for a fresh login. */
     public synchronized boolean hasUsableReconnectLease(String username, UUID uuid) {
         if (!isEnabled() || active == null) return false;

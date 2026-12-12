@@ -1,8 +1,8 @@
 package ink.ziip.championshipscore.api.game.bingo.execution;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoReservation.Key;
 import ink.ziip.championshipscore.database.bingo.RemoteBingoStore;
-import ink.ziip.championshipscore.protocol.MatchCommandType;
 import ink.ziip.championshipscore.protocol.MatchEvent;
 import ink.ziip.championshipscore.protocol.MatchMessages;
 import ink.ziip.championshipscore.protocol.transport.DeliveryDisposition;
@@ -12,7 +12,6 @@ import ink.ziip.championshipscore.redis.RedisMatchConsumer;
 import org.jetbrains.annotations.Nullable;
 
 import java.sql.SQLException;
-import java.time.Clock;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Function;
@@ -24,8 +23,8 @@ import java.util.logging.Level;
 final class RemoteBingoRecovery implements AutoCloseable {
     private final ChampionshipsCore plugin;
     private final RemoteBingoStore store;
-    private final Map<UUID, RemoteBingoStore.Outstanding> orphans = new ConcurrentHashMap<>();
-    private final Set<UUID> sending = ConcurrentHashMap.newKeySet();
+    private final Map<Key, RemoteBingoReservation> orphans = new ConcurrentHashMap<>();
+    private final Set<Key> sending = ConcurrentHashMap.newKeySet();
     private RedisMatchConsumer consumer;
     private volatile boolean closed;
 
@@ -49,7 +48,7 @@ final class RemoteBingoRecovery implements AutoCloseable {
                         })
                 .thenCompose(
                         records -> {
-                            for (var record : records) orphans.put(record.matchId(), record);
+                            for (var record : records) orphans.put(record.key(), record);
                             if (workerId == null && records.isEmpty())
                                 return CompletableFuture.completedFuture(null);
                             return subscribe(
@@ -76,9 +75,10 @@ final class RemoteBingoRecovery implements AutoCloseable {
                                             instanceof MatchInboundMessage.Event envelope))
                                         return CompletableFuture.completedFuture(
                                                 DeliveryDisposition.DEAD_LETTER);
-                                    var orphan = orphans.get(envelope.matchId());
-                                    if (orphan == null || orphan.epoch() != envelope.epoch())
-                                        return handler.apply(envelope);
+                                    var orphan =
+                                            orphans.get(
+                                                    new Key(envelope.matchId(), envelope.epoch()));
+                                    if (orphan == null) return handler.apply(envelope);
                                     if (!orphan.workerId().equals(envelope.workerId()))
                                         return CompletableFuture.completedFuture(
                                                 DeliveryDisposition.DEAD_LETTER);
@@ -94,7 +94,7 @@ final class RemoteBingoRecovery implements AutoCloseable {
     }
 
     private CompletionStage<DeliveryDisposition> receive(
-            RemoteBingoStore.Outstanding orphan, MatchEvent event) {
+            RemoteBingoReservation orphan, MatchEvent event) {
         // The prior process no longer has a GameRun. Its gameplay cannot be resumed.
         if (!MatchMessages.validRelease(event))
             return CompletableFuture.completedFuture(DeliveryDisposition.ACK);
@@ -104,7 +104,7 @@ final class RemoteBingoRecovery implements AutoCloseable {
                             try {
                                 if (!store.reconcileRelease(event))
                                     return DeliveryDisposition.RETRY;
-                                orphans.remove(orphan.matchId(), orphan);
+                                orphans.remove(orphan.key(), orphan);
                                 return DeliveryDisposition.ACK;
                             } catch (SQLException failure) {
                                 throw new CompletionException(failure);
@@ -125,29 +125,25 @@ final class RemoteBingoRecovery implements AutoCloseable {
     void retry() {
         if (closed) return;
         for (var orphan : orphans.values()) {
-            if (!sending.add(orphan.matchId())) continue;
-            var command =
-                    MatchMessages.command(
-                            orphan.matchId(),
-                            orphan.epoch(),
-                            MatchCommandType.ABORT,
-                            Map.of("reason", "core-restart", "workerId", orphan.workerId()),
-                            Clock.systemUTC());
+            if (!sending.add(orphan.key())) continue;
             CompletableFuture.completedFuture(null)
                     .thenCompose(
                             ignored ->
                                     plugin.getRedisManager()
                                             .matchTransport(orphan.workerId())
-                                            .publishCommand(command))
+                                            .publishCommand(
+                                                    orphan.abortCommand(
+                                                            "core-restart",
+                                                            plugin.getTestSessionManager())))
                     .whenComplete(
                             (receipt, failure) -> {
-                                sending.remove(orphan.matchId());
+                                sending.remove(orphan.key());
                                 if (failure != null && !closed)
                                     plugin.getLogger()
                                             .log(
                                                     Level.WARNING,
                                                     "Bingo recovery awaiting release of "
-                                                            + orphan.matchId(),
+                                                            + orphan.key(),
                                                     failure);
                             });
         }

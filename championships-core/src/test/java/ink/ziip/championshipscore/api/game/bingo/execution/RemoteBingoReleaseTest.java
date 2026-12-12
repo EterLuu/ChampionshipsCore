@@ -339,9 +339,13 @@ class RemoteBingoReleaseTest {
         assertFalse(latest.toCompletableFuture().join());
     }
 
-    @Test
-    void abortDisconnectMaskContainsOnlyCoreAuthenticatedEphemeralIdentities() throws Exception {
-        var match = match(MatchRunMode.TEST, true);
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(
+            value = MatchRunMode.class,
+            names = {"TEST", "TEST_EVENT"})
+    void revokedTestIdentitiesSurviveLossOfTheEphemeralPlayerCache(MatchRunMode mode)
+            throws Exception {
+        var match = match(mode, true);
         var bot = UUID.randomUUID();
         var developer = UUID.randomUUID();
         var old = match.manifest();
@@ -372,8 +376,6 @@ class RemoteBingoReleaseTest {
         players.addPlayer(developer);
         set(plugin, "playerManager", players);
         set(match, "plugin", plugin);
-        assertEquals(
-                bot.toString(), match.abortCommand("test").attributes().get("disconnectPlayers"));
         var sessions = new ink.ziip.championshipscore.api.test.TestSessionManager(null);
         sessions.createSession(
                 ink.ziip.championshipscore.api.test.TestSessionMode.SINGLE_GAME,
@@ -388,6 +390,7 @@ class RemoteBingoReleaseTest {
                 "",
                 match.abortCommand("natural-first-round").attributes().get("disconnectPlayers"));
         sessions.closeActiveSession();
+        players.removeEphemeralTestIdentity(bot);
         assertEquals(
                 bot.toString(),
                 match.abortCommand("explicit-stop").attributes().get("disconnectPlayers"));
