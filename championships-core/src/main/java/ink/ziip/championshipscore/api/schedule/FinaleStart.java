@@ -111,7 +111,8 @@ final class FinaleStart {
             String requestedArea,
             ChampionshipTeam requestedRight,
             ChampionshipTeam requestedLeft) {
-        String configured = FormalEventMapResolver.map(plugin, game, 1);
+        String configured =
+                FormalEventMapResolver.maps(plugin, game).stream().findFirst().orElse(null);
         String area =
                 requestedArea != null && !requestedArea.isBlank()
                         ? requestedArea

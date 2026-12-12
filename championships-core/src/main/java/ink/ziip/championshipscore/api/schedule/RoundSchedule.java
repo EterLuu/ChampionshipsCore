@@ -5,8 +5,8 @@ import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.GameRun;
 import ink.ziip.championshipscore.api.game.instance.RunResult;
-import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import lombok.Getter;
@@ -29,7 +29,7 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
     @Getter protected boolean enabled;
     protected long scheduleGeneration;
     private BukkitTask clock;
-    private List<String> maps = List.of();
+    private EventStartSelection selection;
     private Round round;
 
     public RoundSchedule(ChampionshipsCore plugin, GameTypeEnum game) {
@@ -46,29 +46,19 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
         if (enabled) endSchedule();
     }
 
-    protected boolean prepareSchedule() {
-        var selected = FormalEventMapResolver.maps(plugin, gameTypeEnum);
-        if (selected.isEmpty()) return false;
-        maps = roundMaps(gameTypeEnum, selected);
-        return gameTypeEnum != GameTypeEnum.Bingo
-                || plugin.getGameManager()
-                        .admission()
-                        .canStartBingo(maps.getFirst(), true, GameRunMode.EVENT);
-    }
-
-    static List<String> roundMaps(GameTypeEnum game, List<String> selected) {
-        if (selected.isEmpty()) return List.of();
-        return switch (game) {
-            case FrostbiteFrenzy, FrostbiteConquest, HotyCodyDusky, RiptideRush ->
-                    FormalEventMapResolver.cycle(selected, 3);
-            case LaserShowdown, TNTRun -> Collections.nCopies(3, selected.getFirst());
-            default -> List.copyOf(selected);
-        };
+    protected boolean prepareSchedule(EventStartSelection plan) {
+        return true;
     }
 
     @Override
-    public boolean startGame() {
-        if (enabled || !prepareSchedule()) return false;
+    public final EventStartSelection selection() {
+        return selection;
+    }
+
+    @Override
+    public final boolean startGame(EventStartSelection plan) {
+        if (enabled || plan.game() != gameTypeEnum || !prepareSchedule(plan)) return false;
+        selection = plan;
         enabled = true;
         subRound = 0;
         scheduleGeneration++;
@@ -87,8 +77,8 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
         enabled = false;
         round = null;
         cancelClock();
+        selection = null;
         scheduleManager.releaseSchedule(gameTypeEnum);
-        maps = List.of();
     }
 
     private void cancelClock() {
@@ -101,17 +91,12 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
         return enabled && subRound < getTotalRounds();
     }
 
-    @Override
-    public boolean usesMap(String name) {
-        return enabled && maps.stream().anyMatch(name::equalsIgnoreCase);
-    }
-
     public String getArea() {
-        return maps.get(subRound - 1);
+        return selection.maps().get(subRound - 1);
     }
 
     public int getTotalRounds() {
-        return maps.size();
+        return selection == null ? 0 : selection.maps().size();
     }
 
     protected long resultDisplayTicks(boolean next) {

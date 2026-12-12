@@ -5,13 +5,11 @@ import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.finale.FinaleGameDefinition;
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.game.start.GameStartArguments;
-import ink.ziip.championshipscore.api.game.start.GameStartService;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
@@ -33,9 +31,6 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 
 public class ScheduleManager extends BaseManager {
-    private final Map<GameTypeEnum, EventStartSelection> startSelections =
-            new EnumMap<>(GameTypeEnum.class);
-
     /** A rank entry may outlive multiple starts of the same game. */
     record Registration(UUID sessionId, CompletableFuture<UUID> scoringRun) {
         Registration(CompletableFuture<UUID> run) {
@@ -53,24 +48,20 @@ public class ScheduleManager extends BaseManager {
     private final Map<GameTypeEnum, Registration> registrations = new EnumMap<>(GameTypeEnum.class);
 
     public List<ChampionshipTeam> participatingTeams(GameTypeEnum game) {
-        var selected = startSelections.get(game);
+        var selected = selection(game);
         return selected == null
                 ? List.copyOf(plugin.getTeamManager().getTeamList())
                 : selected.teams();
     }
 
     public ArenaSelection selectedArenas(GameTypeEnum game) {
-        var selected = startSelections.get(game);
+        var selected = selection(game);
         return selected == null ? ArenaSelection.all() : selected.arenas();
     }
 
-    public @Nullable String selectedMap(GameTypeEnum game) {
-        var selected = startSelections.get(game);
-        return selected == null ? null : selected.map();
-    }
-
-    public void clearStartSelection(GameTypeEnum game) {
-        startSelections.remove(game);
+    public @Nullable EventStartSelection selection(GameTypeEnum game) {
+        var schedule = schedules.get(game);
+        return schedule == null ? null : schedule.selection();
     }
 
     /** Releases every schedule-owned hold after its listeners and clocks have stopped. */
@@ -79,7 +70,6 @@ public class ScheduleManager extends BaseManager {
         registrations.remove(game);
         if (game == GameTypeEnum.Bingo && plugin.getRemoteBingoManager() != null)
             plugin.getRemoteBingoManager().releaseFinishedEventMatches();
-        clearStartSelection(game);
         presentation().clear(game);
         plugin.getGameManager().getSpectatorManager().routes().releaseEvent(game);
         plugin.getGameManager().releaseRoundTransitionHolds(game);
@@ -94,44 +84,20 @@ public class ScheduleManager extends BaseManager {
         GameTypeEnum game = arguments.game();
         if (!supportsFormalEvent(game) || FinaleGameRegistry.isRegistered(game))
             return EventAction.UNSUPPORTED;
-        if (isFormalEventRunning(game)) return startOrStopFormalEvent(game);
-        var teams = new GameStartService(plugin).resolveTeams(arguments, true, GameRunMode.EVENT);
-        String map = arguments.map();
-        if (map != null) {
-            map =
-                    FormalEventMapResolver.selectableMaps(plugin, game).stream()
-                            .filter(name -> name.equalsIgnoreCase(arguments.map()))
-                            .findFirst()
-                            .orElseThrow(
-                                    () ->
-                                            new IllegalArgumentException(
-                                                    MessageConfig.codeText(
-                                                            "schedule-manager.start-or-stop-formal-event-1",
-                                                            arguments.map())));
-            if (!plugin.getPrepareSessionManager().canStart(game, map))
-                throw new IllegalArgumentException(
-                        MessageConfig.codeText(
-                                "schedule-manager.start-or-stop-formal-event-2", map));
+        if (isFormalEventRunning(game)) {
+            stopFormalEvent(game);
+            return EventAction.STOPPED;
         }
-        startSelections.put(game, new EventStartSelection(map, teams, arguments.arenas()));
-        EventAction action;
-        try {
-            var service = new GameStartService(plugin);
-            var maps = FormalEventMapResolver.maps(plugin, game);
-            if (maps.isEmpty())
-                throw new IllegalArgumentException(
-                        MessageConfig.codeText("schedule-manager.start-or-stop-formal-event-3"));
-            for (String selected : new LinkedHashSet<>(maps))
-                service.validateMap(game, selected, teams, arguments.arenas());
-            action = startOrStopFormalEvent(game);
-            if (action == EventAction.STARTED && !isFormalEventRunning(game))
-                action = EventAction.UNAVAILABLE;
-        } catch (RuntimeException failure) {
-            clearStartSelection(game);
-            throw failure;
-        }
-        if (action != EventAction.STARTED) clearStartSelection(game);
-        return action;
+        return startSchedule(FormalEventMapResolver.plan(plugin, arguments));
+    }
+
+    EventAction startSchedule(EventStartSelection plan) {
+        if (pendingChange != null || pendingUndo != null) return EventAction.UNAVAILABLE;
+        FormalSchedule schedule = schedules.get(plan.game());
+        if (schedule == null) return EventAction.UNSUPPORTED;
+        return schedule.startGame(plan) && schedule.isEnabled()
+                ? EventAction.STARTED
+                : EventAction.UNAVAILABLE;
     }
 
     public enum EventAction {
@@ -213,7 +179,6 @@ public class ScheduleManager extends BaseManager {
         roundSettlements.values().forEach(EventRoundSettlement::cancel);
         roundSettlements.clear();
         if (finale != null) finale.cancel();
-        startSelections.clear();
         presentation().clear();
         schedules.values().forEach(FormalSchedule::unload);
         registrations.clear();
@@ -276,26 +241,6 @@ public class ScheduleManager extends BaseManager {
     public boolean supportsFormalEvent(@NotNull GameTypeEnum gameTypeEnum) {
         return FormalScheduleRegistry.supportedGames().contains(gameTypeEnum)
                 || FinaleGameRegistry.isRegistered(gameTypeEnum);
-    }
-
-    /**
-     * Starts an ordinary formal event or stops it when it is already running, for emergency
-     * operation.
-     */
-    public EventAction startOrStopFormalEvent(@NotNull GameTypeEnum gameTypeEnum) {
-        if (!supportsFormalEvent(gameTypeEnum) || FinaleGameRegistry.isRegistered(gameTypeEnum))
-            return EventAction.UNSUPPORTED;
-        if (isFormalEventRunning(gameTypeEnum)) {
-            // A repeated start is the emergency-stop form of this command.  Stop the
-            // scheduler and release every instance, just like /cc event stop; leaving
-            // instances in PREPARATION/PROGRESS keeps their participants unavailable.
-            stopFormalEvent(gameTypeEnum);
-            return EventAction.STOPPED;
-        }
-        if (pendingChange != null || pendingUndo != null) return EventAction.UNAVAILABLE;
-        FormalSchedule schedule = schedules.get(gameTypeEnum);
-        if (schedule == null) return EventAction.UNSUPPORTED;
-        return schedule.startGame() ? EventAction.STARTED : EventAction.UNAVAILABLE;
     }
 
     /** Returns the concrete preflight rejection when a game exposes one. */

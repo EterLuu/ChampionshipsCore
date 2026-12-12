@@ -2615,7 +2615,6 @@ code-text:
     round-matchups-header: "&#fff566&l%arg1% &#bababa•&#ededed 第&#ff6b26%arg2%&#ededed轮对局"
     round-matchups-pair: "&#bababa%arg1%. %arg2% &#ededed对阵 %arg3%"
     start-or-stop-formal-event-1: "找不到正式比赛地图：%arg1%"
-    start-or-stop-formal-event-2: "地图未发布或当前不可启动：%arg1%"
     start-or-stop-formal-event-3: "没有正式比赛地图"
     abort-formal-event-1: "调度"
     abort-formal-event-2: "中止"

@@ -2,11 +2,19 @@ package ink.ziip.championshipscore.api.schedule;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.start.EventStartSelection;
+import ink.ziip.championshipscore.api.game.start.GameStartArguments;
+import ink.ziip.championshipscore.api.game.start.GameStartRules;
+import ink.ziip.championshipscore.api.game.start.GameStartService;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -14,14 +22,73 @@ import java.util.stream.IntStream;
 public final class FormalEventMapResolver {
     private FormalEventMapResolver() {}
 
+    static EventStartSelection plan(ChampionshipsCore plugin, GameStartArguments arguments) {
+        var service = new GameStartService(plugin);
+        var game = arguments.game();
+        var teams = service.resolveTeams(arguments, true, GameRunMode.EVENT);
+        var arenas = arguments.arenas();
+        List<String> candidates;
+        boolean automatic = false;
+        if (arguments.map() != null) {
+            String requested =
+                    selectableMaps(plugin, game).stream()
+                            .filter(arguments.map()::equalsIgnoreCase)
+                            .findFirst()
+                            .orElseThrow(
+                                    () ->
+                                            new IllegalArgumentException(
+                                                    MessageConfig.codeText(
+                                                            "schedule-manager.start-or-stop-formal-event-1",
+                                                            arguments.map())));
+            candidates = List.of(requested);
+        } else {
+            var configured = plugin.getConfigurationManager().getCCConfig().formalEventMaps(game);
+            candidates = pool(plugin, game, configured);
+            automatic = game == GameTypeEnum.LaserBox && configured.isEmpty();
+        }
+        if (candidates.isEmpty())
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("schedule-manager.start-or-stop-formal-event-3"));
+
+        // Only an unconfigured LaserBox rotation allows falling back to a different map.
+        var options =
+                automatic
+                        ? candidates.stream().map(List::of).iterator()
+                        : List.of(candidates).iterator();
+        while (true) {
+            var rounds = roundMaps(game, options.next(), teams.size());
+            try {
+                for (String name : new LinkedHashSet<>(rounds))
+                    service.validateMap(game, name, teams, arenas);
+                return new EventStartSelection(game, rounds, teams, arenas);
+            } catch (IllegalArgumentException unavailable) {
+                if (!options.hasNext()) throw unavailable;
+            }
+        }
+    }
+
+    static List<String> roundMaps(GameTypeEnum game, List<String> selected, int teamCount) {
+        if (selected.isEmpty()) return List.of();
+        if (GameStartRules.topology(game) == GameStartRules.Topology.PAIRED_COPIES)
+            return Collections.nCopies(
+                    FormalPairingScheduler.totalRounds(teamCount), selected.getFirst());
+        return switch (game) {
+            case FrostbiteFrenzy, FrostbiteConquest, HotyCodyDusky, RiptideRush ->
+                    cycle(selected, 3);
+            case LaserShowdown, TNTRun -> Collections.nCopies(3, selected.getFirst());
+            default -> List.copyOf(selected);
+        };
+    }
+
+    /** Configured pool, or the stable registration order when no pool is configured. */
     public static @NotNull List<String> maps(
             @NotNull ChampionshipsCore plugin, @NotNull GameTypeEnum game) {
-        if (plugin.getScheduleManager() != null
-                && plugin.getScheduleManager().selectedMap(game) != null) {
-            return List.of(plugin.getScheduleManager().selectedMap(game));
-        }
-        List<String> configured =
-                plugin.getConfigurationManager().getCCConfig().formalEventMaps(game);
+        return pool(
+                plugin, game, plugin.getConfigurationManager().getCCConfig().formalEventMaps(game));
+    }
+
+    private static List<String> pool(
+            ChampionshipsCore plugin, GameTypeEnum game, List<String> configured) {
         if (!configured.isEmpty())
             return configured.stream().map(name -> canonicalName(plugin, game, name)).toList();
 
@@ -38,16 +105,6 @@ public final class FormalEventMapResolver {
         return registered.stream()
                 .filter(name -> pool.stream().anyMatch(name::equalsIgnoreCase))
                 .toList();
-    }
-
-    public static String map(
-            @NotNull ChampionshipsCore plugin, @NotNull GameTypeEnum game, int round) {
-        if (round >= 1
-                && plugin.getScheduleManager() != null
-                && plugin.getScheduleManager().selectedMap(game) != null)
-            return plugin.getScheduleManager().selectedMap(game);
-        List<String> maps = maps(plugin, game);
-        return round < 1 || round > maps.size() ? null : maps.get(round - 1);
     }
 
     /** Snapshots a map sequence in configured order, repeating it as needed for fixed rounds. */

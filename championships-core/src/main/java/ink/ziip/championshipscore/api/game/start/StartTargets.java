@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.api.game.start;
 
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.api.game.laserbox.runtime.LaserBoxArea;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
@@ -53,7 +54,10 @@ public final class StartTargets {
         if (selected.size() < needed)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("start-targets.copies-4", needed, selected.size()));
-        return List.copyOf(selected.subList(0, needed));
+        var result = List.copyOf(selected.subList(0, needed));
+        for (var instance : result)
+            if (instance instanceof LaserBoxArea laser) laser.getGameConfig().validate();
+        return result;
     }
 
     public static List<? extends BaseGameInstance> forGame(

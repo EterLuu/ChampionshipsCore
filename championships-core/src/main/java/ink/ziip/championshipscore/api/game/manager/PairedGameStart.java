@@ -3,11 +3,11 @@ package ink.ziip.championshipscore.api.game.manager;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
-import ink.ziip.championshipscore.api.game.laserbox.runtime.LaserBoxArea;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.StartReadiness;
+import ink.ziip.championshipscore.api.game.start.StartTargets;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
@@ -125,9 +125,6 @@ final class PairedGameStart {
             @NotNull ArenaSelection arenaSelection,
             boolean introduction,
             @NotNull GameRunMode mode) {
-        if (mode == GameRunMode.EVENT && arenaSelection.automatic()) {
-            arenaSelection = plugin.getScheduleManager().selectedArenas(game);
-        }
         var context = manager.admission().contextFor(game, mode);
         if (context == null
                 || !manager.isGameEnabled(game)
@@ -155,11 +152,7 @@ final class PairedGameStart {
         if (pool.isEmpty()) return null;
         List<BasePairedGameInstance> selected;
         try {
-            selected =
-                    ink.ziip.championshipscore.api.game.start.StartTargets.copies(
-                            pool, arenaSelection, pairs.size());
-            for (var instance : selected)
-                if (instance instanceof LaserBoxArea laser) laser.getGameConfig().validate();
+            selected = StartTargets.copies(pool, arenaSelection, pairs.size());
         } catch (IllegalArgumentException failure) {
             return null;
         }
