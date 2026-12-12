@@ -1058,10 +1058,10 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void removeRuntimePlayers(@NotNull Set<UUID> players) {
-        roundLedger.eliminate(players);
-        raftShields.removeAll(players);
-        super.removeRuntimePlayers(players);
+    protected void onRuntimePlayerRemoved(
+            UUID id, @org.jetbrains.annotations.Nullable Player player) {
+        roundLedger.eliminate(Set.of(id));
+        raftShields.remove(id);
     }
 
     public int getSurvivedPlayerNums() {

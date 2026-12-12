@@ -17,6 +17,7 @@ import lombok.Getter;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -150,17 +151,37 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
         return !gamePlayers.contains(playerUUID);
     }
 
-    /** Removes selected runtime participants without disturbing the remaining match roster. */
-    public void removeRuntimePlayers(@NotNull Set<UUID> players) {
-        for (UUID uuid : players) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null) {
+    /** Permanent exit is distinct from disconnect. Revoke the whole group before any callbacks. */
+    public final void removeRuntimePlayers(@NotNull Set<UUID> players) {
+        List<UUID> leaving = gamePlayers.stream().filter(players::contains).toList();
+        gamePlayers.removeAll(players);
+        for (UUID id : leaving) {
+            Player player = Bukkit.getPlayer(id);
+            try {
+                onRuntimePlayerRemoved(id, player);
+            } catch (RuntimeException failure) {
+                plugin.getLogger()
+                        .log(
+                                java.util.logging.Level.SEVERE,
+                                "Could not clear game state for " + id,
+                                failure);
+            }
+            if (player == null) continue;
+            try {
                 timerBar.remove(player);
                 recovery().returnToLobby(player);
+            } catch (RuntimeException failure) {
+                plugin.getLogger()
+                        .log(
+                                java.util.logging.Level.SEVERE,
+                                "Could not return player " + id + " to the lobby",
+                                failure);
             }
         }
-        gamePlayers.removeAll(players);
     }
+
+    /** Release game-owned data even when the participant expired offline. */
+    protected void onRuntimePlayerRemoved(UUID id, @Nullable Player player) {}
 
     @Override
     public Collection<UUID> getParticipantUniqueIds() {

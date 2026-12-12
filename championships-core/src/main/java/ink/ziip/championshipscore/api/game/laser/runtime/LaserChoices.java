@@ -19,6 +19,10 @@ public final class LaserChoices {
         return choices.getOrDefault(player, LaserGun.RIFLE);
     }
 
+    public void remove(UUID player) {
+        choices.remove(player);
+    }
+
     public void select(UUID player, LaserGun choice) {
         choices.put(player, choice);
     }

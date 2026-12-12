@@ -12,6 +12,7 @@ import ink.ziip.championshipscore.api.daily.entry.DailyMatchAward;
 import ink.ziip.championshipscore.api.daily.entry.DailyMatchResultEntry;
 import ink.ziip.championshipscore.api.daily.entry.DailyStatEntry;
 import ink.ziip.championshipscore.api.game.laser.model.LaserGun;
+import ink.ziip.championshipscore.api.game.lasershowdown.runtime.LaserScoreFixture;
 import ink.ziip.championshipscore.api.game.lasershowdown.runtime.LaserShowdownTeamArea;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.player.PlayerManager;
@@ -249,24 +250,14 @@ class DailyStatsManagerTest {
             var winner = new TestTeam(1, Set.of(solo));
             var loser = new TestTeam(2, opponents);
             var area = allocate(LaserShowdownTeamArea.class);
-            set(area, "teamShootTimes", new HashMap<>(Map.of(winner, 10, loser, 9)));
+            LaserScoreFixture.seed(area, Map.of(winner, 10, loser, 9));
             var plugin = allocate(ChampionshipsCore.class);
             set(plugin, "playerManager", allocate(TestPlayerNames.class));
             var manager = new DailyStatsManager(plugin);
             var writes = new AtomicInteger();
             var saved = new AtomicReference<List<DailyMatchResultEntry>>();
             var mapRows = new CopyOnWriteArrayList<DailyMapStatEntry>();
-            set(area, "playerIndividualKills", new HashMap<>(Map.of(solo, 10)));
-            set(area, "playerEnemyHits", new HashMap<>(Map.of(solo, 20L)));
-            set(area, "playerHeadHits", new HashMap<>(Map.of(solo, 12L)));
-            set(
-                    area,
-                    "playerWeaponLives",
-                    new HashMap<>(
-                            Map.of(
-                                    solo,
-                                    new EnumMap<>(
-                                            Map.of(LaserGun.MACHINE, 2L, LaserGun.RIFLE, 1L)))));
+            LaserScoreFixture.recordActivity(area, solo);
             set(
                     manager,
                     "statsDao",
@@ -448,7 +439,7 @@ class DailyStatsManagerTest {
                                 .mapStat(solo, GameTypeEnum.LaserShowdown, "renamed")
                                 .laser()
                                 .kills());
-                set(area, "teamShootTimes", Map.of(winner, 10, loser, 10));
+                LaserScoreFixture.seed(area, Map.of(winner, 10, loser, 10));
                 manager.recordMatch(
                         new DailySession(
                                 UUID.randomUUID(),

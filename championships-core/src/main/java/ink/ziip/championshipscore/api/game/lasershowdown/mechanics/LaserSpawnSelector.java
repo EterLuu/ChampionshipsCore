@@ -54,6 +54,10 @@ public final class LaserSpawnSelector {
                 == null;
     }
 
+    public void remove(UUID player) {
+        deaths.remove(player);
+    }
+
     public void clear() {
         recent.clear();
         deaths.clear();

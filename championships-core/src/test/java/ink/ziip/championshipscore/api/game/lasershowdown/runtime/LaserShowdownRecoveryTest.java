@@ -8,12 +8,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.laser.model.LaserGun;
+import ink.ziip.championshipscore.api.game.laser.runtime.LaserChoices;
 import ink.ziip.championshipscore.api.game.laser.runtime.LaserWeaponSelection;
 import ink.ziip.championshipscore.api.game.laser.runtime.LaserWeaponState;
+import ink.ziip.championshipscore.api.game.lasershowdown.mechanics.LaserSpawnSelector;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
 import org.bukkit.*;
 import org.bukkit.entity.Player;
@@ -38,10 +41,10 @@ class LaserShowdownRecoveryTest {
             f.area.respawnPlayer(f.player);
             assertEquals(0, f.area.teleports);
             f.assertPreserved();
-            f.waiting.put(f.id, 180);
+            f.state.die(100);
             f.mode = GameMode.SPECTATOR;
             f.area.respawnPlayer(f.player);
-            assertEquals(180, f.waiting.get(f.id));
+            assertEquals(180, f.state.respawnAt());
             assertEquals(GameMode.SPECTATOR, f.mode);
             assertEquals(0, f.area.teleports);
             f.assertPreserved();
@@ -57,7 +60,7 @@ class LaserShowdownRecoveryTest {
                     case "disposed" -> set(f.area, "disposed", true);
                     case "ended" -> set(f.area, "gameStageEnum", GameStageEnum.END);
                     case "connection" -> f.connected = false;
-                    case "waiting" -> f.waiting.put(f.id, 180);
+                    case "waiting" -> f.state.die(100);
                 }
                 f.area.returnToArena(f.player);
                 f.area.respawnPlayer(f.player);
@@ -90,7 +93,7 @@ class LaserShowdownRecoveryTest {
                     case "ended" -> set(f.area, "gameStageEnum", GameStageEnum.END);
                     case "connection" -> f.connected = false;
                     case "new-run" -> set(f.area, "startGeneration", 1L);
-                    case "new-life" -> f.lives.put(f.id, new LaserWeaponSelection(100));
+                    case "new-life" -> f.state.beginLife(100);
                     case "introduction" -> set(f.area, "introductionPhase", true);
                 }
                 assertEquals(false, select.invoke(f.area, f.player, 0L, f.life), state);
@@ -108,9 +111,9 @@ class LaserShowdownRecoveryTest {
             assertTrue(f.life.openMenu(159));
             set(f.area, "laserTick", 200);
             assertEquals(true, select.invoke(f.area, f.player, 0L, f.life));
-            var next = new LaserWeaponSelection(200);
+            f.state.beginLife(200);
+            var next = f.state.life();
             assertTrue(next.openMenu(201));
-            f.lives.put(f.id, next);
             var close =
                     LaserShowdownTeamArea.class.getDeclaredMethod(
                             "closeGunMenu", Player.class, long.class, LaserWeaponSelection.class);
@@ -119,6 +122,53 @@ class LaserShowdownRecoveryTest {
             assertTrue(next.canSelect(400), "old close must not remove the new menu's grace");
             assertEquals(false, select.invoke(f.area, f.player, 0L, f.life));
         }
+    }
+
+    @Test
+    void expiredOfflineSeatDropsAllPersonalStateAndCannotRespawn() throws Exception {
+        try (Fixture f = new Fixture()) {
+            f.choices.select(f.id, LaserGun.SMG);
+            f.scores.elimination(f.id, f.team);
+            f.state.die(100);
+            f.connected = false;
+            f.area.removeRuntimePlayers(Set.of(f.id));
+            f.connected = true;
+            f.area.removeRuntimePlayers(Set.of(f.id));
+            assertTrue(f.area.getParticipantUniqueIds().isEmpty());
+            assertNull(f.assignments.seat(f.id));
+            assertEquals(1, f.area.getTeamScore(f.team));
+            assertEquals(0, f.area.getPlayerIndividualKills(f.player));
+            assertEquals(LaserGun.RIFLE, f.choices.selected(f.id));
+            assertEquals(LaserGun.RIFLE.magazine(), f.weapons.ammo(f.id, LaserGun.RIFLE));
+            set(f.area, "laserTick", 250);
+            f.area.respawnPlayer(f.player);
+            assertEquals(0, f.area.teleports);
+        }
+    }
+
+    @Test
+    void deathWaitCannotBeExtendedByDuplicateEventsAndNextLifeDoesNotInheritEffects() {
+        var state = new LaserRoundPlayer();
+        state.beginLife(10);
+        var first = state.life();
+        assertTrue(state.alive());
+        assertEquals(1, state.protection(89));
+        assertEquals(0, state.protection(90));
+        state.takeHit(90, 100);
+        state.aimUntil(120);
+        state.die(90);
+        state.die(92);
+        assertFalse(state.alive());
+        assertEquals(170, state.respawnAt());
+        assertTrue(state.slowed(91));
+        state.beginLife(170);
+        assertTrue(state.alive());
+        assertNull(state.respawnAt());
+        assertFalse(state.aiming(91));
+        assertFalse(state.slowed(91));
+        assertEquals(80, state.protection(170));
+        assertEquals(100D, state.health());
+        assertNotSame(first, state.life());
     }
 
     private static class Area extends LaserShowdownTeamArea {
@@ -146,11 +196,13 @@ class LaserShowdownRecoveryTest {
         final UUID id = UUID.randomUUID();
         final Area area;
         final Player player;
-        final Map<UUID, Integer> waiting = new HashMap<>();
-        final Map<UUID, Integer> protection = new HashMap<>();
-        final Map<UUID, Double> health = new HashMap<>();
-        final LaserWeaponSelection life = new LaserWeaponSelection(0);
-        final Map<UUID, LaserWeaponSelection> lives = new HashMap<>();
+        final LaserArenaAssignments assignments;
+        final LaserRoundPlayer state;
+        final LaserWeaponSelection life;
+        final ChampionshipTeam team =
+                new ChampionshipTeam(1, "one", "red", "#ff0000", Set.of(id), null) {};
+        final LaserChoices choices = new LaserChoices();
+        final LaserShowdownScores scores = new LaserShowdownScores();
         final LaserWeaponState weapons = new LaserWeaponState();
         GameMode mode = GameMode.ADVENTURE;
         boolean connected = true;
@@ -191,25 +243,32 @@ class LaserShowdownRecoveryTest {
             area = allocate(Area.class);
             set(area, "plugin", plugin);
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
-            set(area, "gamePlayers", List.of(id));
+            set(area, "gamePlayers", new ArrayList<>(List.of(id)));
             new ParticipantFixture(manager).claim(area, id);
-            set(area, "playerRespawnTick", waiting);
-            set(area, "playerProtectionUntil", protection);
-            set(area, "playerLaserHealth", health);
-            set(area, "playerLives", lives);
+            assignments =
+                    LaserArenaAssignments.assign(
+                            List.of(List.of(new Location(null, 1, 2, 3))),
+                            List.of(0),
+                            List.of(team),
+                            Set.of(id));
+            state = assignments.player(id);
+            state.beginLife(0);
+            life = state.life();
+            state.takeHit(90, 63);
+            set(area, "assignments", assignments);
             set(area, "weapons", weapons);
+            set(area, "scores", scores);
+            set(area, "choices", choices);
+            set(area, "spawnSelector", new LaserSpawnSelector());
             set(area, "laserTick", 100);
-            protection.put(id, 140);
-            health.put(id, 37D);
-            lives.put(id, life);
             weapons.setAmmo(id, 3);
         }
 
         void assertPreserved() {
-            assertEquals(Map.of(id, 140), protection);
-            assertEquals(Map.of(id, 37D), health);
+            assertEquals(40, state.protection(40));
+            assertEquals(37D, state.health());
             assertEquals(3, weapons.ammo(id, LaserGun.RIFLE));
-            assertSame(life, lives.get(id));
+            assertSame(life, state.life());
         }
 
         @Override

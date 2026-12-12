@@ -600,12 +600,9 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void removeRuntimePlayers(Set<UUID> players) {
-        for (UUID id : players) {
-            Player player = Bukkit.getPlayer(id);
-            if (player != null) recipeBook.leave(player);
-        }
-        super.removeRuntimePlayers(players);
+    protected void onRuntimePlayerRemoved(
+            UUID id, @org.jetbrains.annotations.Nullable Player player) {
+        if (player != null) recipeBook.leave(player);
     }
 
     @Override

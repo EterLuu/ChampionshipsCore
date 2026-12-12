@@ -32,9 +32,7 @@ import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 class LaserShowdownPreparationTest {
@@ -49,8 +47,6 @@ class LaserShowdownPreparationTest {
                 new ArrayList<>(List.of(new ArrayList<>(List.of(new Location(null, 0, 0, 0))))));
         set(area, "gameTeams", List.of());
         set(area, "gamePlayers", List.of());
-        set(area, "playerRespawnLocations", new HashMap<>());
-        set(area, "playerSpawnLocation", new HashMap<>());
         var id = UUID.randomUUID();
         var plugin = allocate(ChampionshipsCore.class);
         set(area, "plugin", plugin);
@@ -110,20 +106,16 @@ class LaserShowdownPreparationTest {
                             List.of("laser:5:20:5:0:0", "laser:6:20:5:0:0"));
                     config.setPlayerSpawnPoints(doc.getConfigurationSection("player-spawn-points"));
                     set(fixture.area, "gameTeams", List.of());
-                    set(fixture.area, "playerRespawnLocations", new HashMap<>());
-                    set(fixture.area, "playerSpawnLocation", new HashMap<>());
+                    set(fixture.area, "gamePlayers", List.of());
                     set(fixture.area, "areaLocations", new ArrayList<>());
                     set(fixture.area, "arenaSelection", ArenaSelection.all());
                     var refresh =
                             LaserShowdownTeamArea.class.getDeclaredMethod("refreshArenaLocations");
                     refresh.setAccessible(true);
-                    var assign =
-                            LaserShowdownTeamArea.class.getDeclaredMethod("assignSpawnLocations");
-                    assign.setAccessible(true);
                     for (boolean generated : List.of(true, false)) {
                         if (!generated) config.setCopyLayoutOrigin(null);
                         refresh.invoke(fixture.area);
-                        assign.invoke(fixture.area);
+                        fixture.area.assignSpawnLocations();
                         @SuppressWarnings("unchecked")
                         var arenas =
                                 (List<List<Location>>)
@@ -265,7 +257,8 @@ class LaserShowdownPreparationTest {
             set(area, "gameConfig", config);
             var spawn = new Location(world, 5, 20, 5);
             set(area, "areaLocations", List.of(List.of(spawn)));
-            set(area, "playerRespawnLocations", Map.of(id, List.of(spawn)));
+            set(area, "arenaSelection", ArenaSelection.all());
+            set(area, "assignments", new LaserArenaAssignments());
             var game = new LaserShowdownHandler(plugin);
             game.setLaserShowdownTeamArea(area);
             action.accept(
