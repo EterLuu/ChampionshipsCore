@@ -333,12 +333,16 @@ public class GameAdmission {
                     || !games.isRegisteredRuntimeInstance(area)
                     || games.participants.current(area) != null) return false;
             boolean internal = GameStartRules.internalArenas(area.getGameTypeEnum());
-            if (internal) selection.resolve(SubArenaSupport.count(area));
             current = area.currentRunGuard();
             if (internal) area.prepareArenaSelection(selection);
             area.prepareRunMode(context.runMode());
             area.applyExecutionContext(context);
             current = area.currentRunGuard();
+            if (internal)
+                SubArenaSupport.validate(
+                        area,
+                        area.getSelectedArenaIndices(SubArenaSupport.count(area)),
+                        teams.size());
             area.setIntroductionEnabledForNextStart(introduction);
             return start.getAsBoolean() && current.getAsBoolean();
         }

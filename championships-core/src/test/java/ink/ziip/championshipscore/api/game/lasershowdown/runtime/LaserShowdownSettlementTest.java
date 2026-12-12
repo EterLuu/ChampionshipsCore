@@ -5,6 +5,8 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.api.game.laser.model.LaserGun;
+import ink.ziip.championshipscore.api.game.lasershowdown.model.LaserShowdownStats;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
@@ -21,7 +23,7 @@ class LaserShowdownSettlementTest {
             Team a = new Team(1), b = new Team(2), c = new Team(3), d = new Team(4);
             ink.ziip.championshipscore.support.TestObjects.gameMode(area, mode);
             set(area, "gameTeams", List.of(d, b, a, c));
-            set(area, "teamShootTimes", Map.of(a, 8, b, 8, c, 2));
+            LaserScoreFixture.seed(area, Map.of(a, 8, b, 8, c, 2));
             area.calculatePoints();
             assertEquals(
                     Map.of(a.member, 60D, b.member, 60D, c.member, 55D, d.member, 50D),
@@ -37,7 +39,7 @@ class LaserShowdownSettlementTest {
         area.awards = new HashMap<>();
         Team a = new Team(1), b = new Team(2);
         set(area, "gameTeams", List.of(a, b));
-        set(area, "teamShootTimes", Map.of());
+        LaserScoreFixture.seed(area, Map.of());
         area.calculatePoints();
         assertEquals(Map.of(a.member, 60D, b.member, 60D), area.awards);
     }
@@ -54,10 +56,30 @@ class LaserShowdownSettlementTest {
             kills.put(team, 13 - i);
         }
         set(area, "gameTeams", teams);
-        set(area, "teamShootTimes", kills);
+        LaserScoreFixture.seed(area, kills);
         area.calculatePoints();
         assertEquals(14, area.awards.size());
         assertEquals(10D, area.awards.get(((Team) teams.getLast()).member));
+    }
+
+    @Test
+    void departingPlayerDropsPersonalCountersButLeavesTeamResultsAndExistingSnapshotsIntact() {
+        var team = new Team(1);
+        var player = team.member;
+        var scores = new LaserShowdownScores();
+        scores.life(player, LaserGun.RIFLE);
+        scores.hit(player, true);
+        scores.hit(player, false);
+        assertEquals(1, scores.elimination(player, team));
+        var first = scores.snapshot(player);
+        scores.hit(player, true);
+        scores.life(player, LaserGun.SMG);
+        assertEquals(3, scores.snapshot(player).enemyHits());
+        scores.remove(player);
+        assertEquals(0, scores.individual(player));
+        assertEquals(1, scores.score(team));
+        assertEquals(new LaserShowdownStats(1, 1, 2, 1, 0, 1, 0, 0, 0), first);
+        assertEquals(new LaserShowdownStats(1, 0, 0, 0, 0, 0, 0, 0, 0), scores.snapshot(player));
     }
 
     private static Area area() throws ReflectiveOperationException {

@@ -748,6 +748,10 @@ class GameStartServiceTest {
                                     new Class<?>[] {Server.class},
                                     (p, m, a) ->
                                             switch (m.getName()) {
+                                                case "getWorld" ->
+                                                        proxy(
+                                                                World.class,
+                                                                (self, method, args) -> "laser");
                                                 case "getPlayer" ->
                                                         online.contains(a[0])
                                                                 ? player((UUID) a[0])
@@ -843,7 +847,7 @@ class GameStartServiceTest {
                     var document = new org.bukkit.configuration.file.YamlConfiguration();
                     var spawns = document.createSection("player-spawn-points");
                     for (String arena : List.of("area1", "area2", "area3", "area4"))
-                        spawns.set(arena, List.of());
+                        spawns.set(arena, List.of("laser:4:64:3:0:0"));
                     c.setPlayerSpawnPoints(spawns);
                     config = c;
                 }
@@ -878,12 +882,46 @@ class GameStartServiceTest {
     }
 
     @Test
+    void onlySelectedLaserArenasRequireSpawnsAndFailurePrecedesAdmission() throws Exception {
+        var game = GameTypeEnum.LaserShowdown;
+        withFixture(
+                game,
+                f -> {
+                    var area = (LaserShowdownTeamArea) f.area;
+                    area.getGameConfig().getPlayerSpawnPoints().set("area3", List.of());
+                    var selected = ArenaSelection.parse("3");
+                    var valid = ArenaSelection.parse("2,4");
+                    assertEquals(
+                            List.of(area), StartTargets.forGame(game, List.of(area), 2, valid));
+                    assertThrows(
+                            IllegalArgumentException.class,
+                            () -> StartTargets.forGame(game, List.of(area), 2, selected));
+                    assertThrows(
+                            IllegalArgumentException.class,
+                            () ->
+                                    StartTargets.forGame(
+                                            game, List.of(area), 2, ArenaSelection.all()));
+                    var starts = new GameAdmission(f.manager) {};
+                    assertThrows(
+                            IllegalArgumentException.class,
+                            () ->
+                                    starts.startMulti(
+                                            game, area, true, GameRunMode.TEST, f.teams, selected));
+                    assertEquals(GameStageEnum.WAITING, area.getGameStageEnum());
+                    assertEquals(GameRunMode.GAME, area.getRunMode());
+                    assertEquals(List.of(0, 1, 2, 3), area.getSelectedArenaIndices(4));
+                    for (var team : f.teams) assertNull(f.manager.getTeamCurrentArea(team));
+                });
+    }
+
+    @Test
     void rejectedDetachedSlotAndFailedStartCannotLeaveSelectionOrOwnership() throws Exception {
         withFixture(
                 GameTypeEnum.LaserShowdown,
                 f -> {
                     var game = GameTypeEnum.LaserShowdown;
                     var slot = allocate(RejectingArena.class);
+                    set(slot, "areaLocations", new java.util.ArrayList<>());
                     set(slot, "gameStageEnum", GameStageEnum.WAITING);
                     set(slot, "gameTypeEnum", game);
                     set(slot, "plugin", f.plugin);
@@ -925,11 +963,6 @@ class GameStartServiceTest {
     private static final class RejectingArena extends LaserShowdownTeamArea {
         private RejectingArena() {
             super(null, null);
-        }
-
-        @Override
-        public int getArenaCount() {
-            return 4;
         }
 
         int calls;

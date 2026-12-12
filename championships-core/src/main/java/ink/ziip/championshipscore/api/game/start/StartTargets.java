@@ -67,18 +67,8 @@ public final class StartTargets {
             ArenaSelection selection) {
         if (GameStartRules.internalArenas(game)) {
             var target = copies(pool, ArenaSelection.all(), 1);
-            int available = selection.resolve(SubArenaSupport.count(target.getFirst())).size();
-            if (available < teams) {
-                String key =
-                        switch (game) {
-                            case IAmNotARobot -> "robot.capacity";
-                            case CraftingFeast -> "crafting-feast.capacity";
-                            default -> null;
-                        };
-                if (key != null)
-                    throw new IllegalArgumentException(
-                            MessageConfig.codeText(key, teams, available));
-            }
+            var area = target.getFirst();
+            SubArenaSupport.validate(area, selection.resolve(SubArenaSupport.count(area)), teams);
             return target;
         }
         if (GameStartRules.topology(game) != GameStartRules.Topology.PAIRED_COPIES

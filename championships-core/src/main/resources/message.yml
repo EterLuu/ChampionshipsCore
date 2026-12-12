@@ -1734,6 +1734,7 @@ code-text:
     template-mismatch: "模板尺寸与边界不一致，请重新保存模板"
     source-overlap: "新模板与旧副本重叠，清理会破坏第一场地，请调整模板选区"
   laser-showdown-config:
+    empty-arena: "激光乱斗第 %arg1% 个分区未设置重生点"
     invalid-spawns: "比赛时长必须为正数，第一场地必须设置 1 至 128 个重生点"
     spawn-outside: "重生点不在第一场地边界内：%arg1%"
   frostbite-prepare-flow:

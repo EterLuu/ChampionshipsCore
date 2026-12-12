@@ -28,37 +28,16 @@ public class LaserShowdownPlaceholder extends BaseGamePlaceholder<LaserShowdownT
     @Override
     protected String onGameRequest(OfflinePlayer offlinePlayer, String params) {
 
-        /* Non-Player required placeholders */
-
-        if (params.startsWith("area_rank_1_")) {
-            LaserShowdownTeamArea laserShowdownTeamArea =
-                    resolveArea(params, "area_rank_1_", offlinePlayer);
-            if (laserShowdownTeamArea == null) {
-                return ScoreMessages.PLACEHOLDER_NONE;
-            }
-            try {
-                return laserShowdownTeamArea.getCurrentRank().get(0)
-                        + " | "
-                        + laserShowdownTeamArea.getCurrentRank().get(1);
-            } catch (Exception ignored) {
-                return ScoreMessages.PLACEHOLDER_NONE;
-            }
-        }
-        if (params.startsWith("area_rank_2_")) {
-            LaserShowdownTeamArea laserShowdownTeamArea =
-                    resolveArea(params, "area_rank_2_", offlinePlayer);
-            if (laserShowdownTeamArea == null) {
-                return ScoreMessages.PLACEHOLDER_NONE;
-            }
-            try {
-                return laserShowdownTeamArea.getCurrentRank().get(2)
-                        + " | "
-                        + laserShowdownTeamArea.getCurrentRank().get(3);
-            } catch (Exception ignored) {
-                return ScoreMessages.PLACEHOLDER_NONE;
-            }
+        for (int row = 0; row < 2; row++) {
+            String prefix = row == 0 ? "area_rank_1_" : "area_rank_2_";
+            if (!params.startsWith(prefix)) continue;
+            var area = resolveArea(params, prefix, offlinePlayer);
+            return area == null
+                    ? ScoreMessages.PLACEHOLDER_NONE
+                    : rankRow(area.getCurrentRank(), row);
         }
 
+        if (offlinePlayer == null) return ScoreMessages.PLACEHOLDER_NONE;
         Player player = offlinePlayer.getPlayer();
         if (player == null) return ScoreMessages.PLACEHOLDER_NONE;
 
@@ -73,5 +52,11 @@ public class LaserShowdownPlaceholder extends BaseGamePlaceholder<LaserShowdownT
 
         // Placeholder is unknown by the Expansion
         return null;
+    }
+
+    static String rankRow(java.util.List<String> standings, int row) {
+        int start = 2 * row;
+        if (start >= standings.size()) return ScoreMessages.PLACEHOLDER_NONE;
+        return String.join(" | ", standings.subList(start, Math.min(start + 2, standings.size())));
     }
 }

@@ -27,6 +27,45 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 class LaserShowdownArenaSelectionTest {
     @Test
+    void equalSpawnValuesInDifferentPhysicalSlotsMustNotMergeTheAssignments() throws Exception {
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var one = new Location(null, 5, 64, 5);
+        var retired = UUID.randomUUID();
+        var assignments =
+                LaserArenaAssignments.assign(
+                        List.of(List.of(one), List.of(one.clone())),
+                        List.of(0, 1),
+                        List.of(new SpawnTeam(1, Set.of(first, second, retired))),
+                        Set.of(first, second));
+        assertFalse(assignments.together(first, second));
+        assertNotEquals(assignments.seat(first).arena(), assignments.seat(second).arena());
+        assertNull(assignments.seat(retired));
+        assertFalse(assignments.together(retired, retired));
+        assignments.remove(first);
+        assertNull(assignments.seat(first));
+        assertNotNull(assignments.seat(second));
+    }
+
+    @Test
+    void emptySelectedArenaAndMissingRosterMemberFailBeforeTeleport() {
+        var player = UUID.randomUUID();
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        LaserArenaAssignments.assign(
+                                List.of(List.of()), List.of(0), List.of(), Set.of()));
+        assertThrows(
+                IllegalStateException.class,
+                () ->
+                        LaserArenaAssignments.assign(
+                                List.of(List.of(new Location(null, 0, 1, 2))),
+                                List.of(0),
+                                List.of(),
+                                Set.of(player)));
+    }
+
+    @Test
     void unassignedRespawnsUseOnlySelectedPhysicalArenasAndSpectatorsCannotRespawn()
             throws Exception {
         var sf = field(Bukkit.class, "server");
@@ -80,9 +119,7 @@ class LaserShowdownArenaSelectionTest {
                                         new Location(world, i * 100 + 1, 64, 1))));
             set(area, "areaLocations", arenas);
             set(area, "gamePlayers", new ArrayList<>(List.of(id)));
-            set(area, "playerRespawnLocations", new HashMap<>());
-            set(area, "playerRespawnTick", new HashMap<>());
-            set(area, "playerLives", new HashMap<>());
+            set(area, "assignments", new LaserArenaAssignments());
             new ParticipantFixture(game).claim(area, id);
             Server server =
                     proxy(
@@ -110,7 +147,8 @@ class LaserShowdownArenaSelectionTest {
                     teleports.stream().allMatch(l -> dailyArena.contains(l.getBlockX() / 100)),
                     "unassigned/reconnecting DAILY players stay in the same arena");
             teleports.clear();
-            set(area, "playerRespawnLocations", Map.of(id, arenas.get(dailyArena.getFirst())));
+            set(area, "gameTeams", List.of(new SpawnTeam(1, Set.of(id))));
+            area.assignSpawnLocations();
             for (int i = 0; i < 50; i++) area.teleportPlayerToSpawnLocation(player);
             assertTrue(
                     teleports.stream().allMatch(l -> dailyArena.contains(l.getBlockX() / 100)),
@@ -127,9 +165,7 @@ class LaserShowdownArenaSelectionTest {
                     List.of(1, 3),
                     area.getSelectedArenaIndices(4),
                     "formal events retain their explicit arena choice");
-            set(area, "playerRespawnLocations", new HashMap<>());
-            set(area, "playerRespawnTick", new HashMap<>());
-            set(area, "playerLives", new HashMap<>());
+            set(area, "assignments", new LaserArenaAssignments());
             spectator.set(true);
             area.teleportPlayerToSpawnLocation(player);
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
@@ -181,28 +217,30 @@ class LaserShowdownArenaSelectionTest {
                                     new Location(null, arena * 100, 64, 1),
                                     new Location(null, arena * 100 + 1, 64, 1))));
         set(area, "areaLocations", arenas);
-        Map<UUID, List<Location>> respawns = new HashMap<>();
-        Map<UUID, Location> spawns = new HashMap<>();
-        set(area, "playerRespawnLocations", respawns);
-        set(area, "playerSpawnLocation", spawns);
+        var original = arenas.stream().map(List::copyOf).toList();
         List<ChampionshipTeam> teams = new ArrayList<>();
+        var roster = new ArrayList<UUID>();
         for (int team = 0; team < 16; team++) {
-            var roster = new HashSet<UUID>();
-            for (int member = 0; member < 1; member++) roster.add(UUID.randomUUID());
-            teams.add(new SpawnTeam(team, roster));
+            UUID player = UUID.randomUUID();
+            roster.add(player);
+            teams.add(new SpawnTeam(team, Set.of(player)));
         }
         set(area, "gameTeams", teams);
+        set(area, "gamePlayers", roster);
         area.prepareRunMode(GameRunMode.DAILY);
         int arena = area.getSelectedArenaIndices(4).getFirst();
-        var assignment = LaserShowdownTeamArea.class.getDeclaredMethod("assignSpawnLocations");
-        assignment.setAccessible(true);
-        assignment.invoke(area);
-        assertEquals(16, spawns.size());
-        assertEquals(16, respawns.size());
-        assertTrue(
-                spawns.values().stream().allMatch(location -> location.getBlockX() / 100 == arena));
-        assertTrue(
-                respawns.values().stream().allMatch(locations -> locations == arenas.get(arena)));
+        area.assignSpawnLocations();
+        var assignments = (LaserArenaAssignments) field(area.getClass(), "assignments").get(area);
+        var expected = new HashSet<>(arenas.get(arena));
+        for (int i = 0; i < roster.size(); i++) {
+            var seat = assignments.seat(roster.get(i));
+            assertEquals(arena, seat.arena());
+            assertTrue(expected.contains(seat.initial()));
+            assertEquals(expected, new HashSet<>(seat.respawns()));
+            if (i % 2 == 1)
+                assertNotEquals(assignments.seat(roster.get(i - 1)).initial(), seat.initial());
+        }
+        assertEquals(original, arenas);
         for (int i = 0; i < 20; i++)
             assertEquals(arena, area.getSpectatorSpawnLocation().getBlockX() / 100);
         // A later formal event must preserve its own explicit subset, including after an abort.
