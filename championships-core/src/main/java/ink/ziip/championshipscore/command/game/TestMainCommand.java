@@ -1,22 +1,17 @@
 package ink.ziip.championshipscore.command.game;
 
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.test.TestEventPlan;
 import ink.ziip.championshipscore.api.test.TestEventProfileLoader;
 import ink.ziip.championshipscore.api.test.TestRoster;
 import ink.ziip.championshipscore.api.test.TestSession;
 import ink.ziip.championshipscore.api.test.TestSessionManager;
-import ink.ziip.championshipscore.api.test.TestSessionMode;
-import ink.ziip.championshipscore.api.test.TestSessionPlan;
 import ink.ziip.championshipscore.command.BaseMainCommand;
 import ink.ziip.championshipscore.configuration.config.message.AdminMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.protocol.BingoDifficulty;
-import ink.ziip.championshipscore.protocol.BingoMode;
 import ink.ziip.championshipscore.protocol.BingoRemix;
-import ink.ziip.championshipscore.protocol.BingoVariantRules;
 
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -31,8 +26,6 @@ import java.util.List;
 
 /** Controls the Core-owned test session without touching formal event state. */
 public final class TestMainCommand extends BaseMainCommand {
-    private static final String DEFAULT_PROFILE = "idle";
-
     public TestMainCommand() {
         super(
                 "test",
@@ -51,10 +44,20 @@ public final class TestMainCommand extends BaseMainCommand {
             return true;
         }
         TestSessionManager manager = plugin.getTestSessionManager();
+        var control =
+                new TestSessionControl(
+                        manager, profile -> new TestEventProfileLoader(plugin).load(profile));
+        if ("--json".equals(args[0])) {
+            sender.sendMessage(control.execute(Arrays.copyOfRange(args, 1, args.length)));
+            return true;
+        }
         try {
             switch (args[0].toLowerCase(java.util.Locale.ROOT)) {
-                case "single" -> startSingle(sender, manager, args);
-                case "event" -> startEvent(sender, manager, args);
+                case "single", "event" ->
+                        CoreMessages.sendAdminSuccess(
+                                sender,
+                                MessageConfig.codeText(
+                                        "test-session.created", control.create(args).sessionId()));
                 case "lease" -> registerLease(sender, manager, args);
                 case "join" -> join(sender, manager, args);
                 case "leave" -> leave(sender, manager, args);
@@ -70,49 +73,6 @@ public final class TestMainCommand extends BaseMainCommand {
             sendUsage(sender);
         }
         return true;
-    }
-
-    private void startSingle(CommandSender sender, TestSessionManager manager, String[] args) {
-        if (args.length < 4 || !args[1].equalsIgnoreCase("start")) {
-            sendUsage(sender);
-            return;
-        }
-        String profile = args.length >= 5 ? args[4] : DEFAULT_PROFILE;
-        BingoVariantRules variant = parseVariant(args, 5);
-        TestSession session =
-                manager.createSession(
-                        TestSessionMode.SINGLE_GAME,
-                        defaultRoster(),
-                        new TestSessionPlan(args[2], args[3], profile, variant));
-        CoreMessages.sendAdminSuccess(
-                sender, MessageConfig.codeText("test-session.created", session.sessionId()));
-    }
-
-    private void startEvent(CommandSender sender, TestSessionManager manager, String[] args) {
-        if (args.length < 3 || !args[1].equalsIgnoreCase("start")) {
-            sendUsage(sender);
-            return;
-        }
-        String profile = args[2];
-        TestEventPlan eventPlan = new TestEventProfileLoader(plugin).load(profile);
-        BingoVariantRules variant = parseVariant(args, 3);
-        if (variant != BingoVariantRules.FIXED_POINTS)
-            eventPlan =
-                    new TestEventPlan(
-                            eventPlan.profile(),
-                            eventPlan.rounds().stream()
-                                    .map(
-                                            round ->
-                                                    new TestEventPlan.Round(
-                                                            round.game(), round.map(), variant))
-                                    .toList());
-        TestSession session =
-                manager.createEventSession(
-                        defaultRoster(),
-                        new TestSessionPlan(profile, null, DEFAULT_PROFILE),
-                        eventPlan);
-        CoreMessages.sendAdminSuccess(
-                sender, MessageConfig.codeText("test-session.created", session.sessionId()));
     }
 
     private void registerLease(CommandSender sender, TestSessionManager manager, String[] args) {
@@ -187,26 +147,22 @@ public final class TestMainCommand extends BaseMainCommand {
     }
 
     private void status(CommandSender sender, TestSessionManager manager) {
-        TestSession session = manager.sessionForStatus();
-        if (session == null) {
+        var status = manager.status();
+        if (status == null) {
             CoreMessages.sendAdminInfo(sender, MessageConfig.codeText("test-session.none"));
             return;
         }
-        long bound =
-                session.roster().snapshot().stream()
-                        .filter(seat -> seat.occupantUuid() != null)
-                        .count();
         CoreMessages.sendAdminInfo(
                 sender,
                 MessageConfig.codeText(
                         "test-session.status",
-                        session.sessionId(),
-                        session.mode(),
-                        session.state(),
-                        bound,
-                        manager.transientTeams().size(),
-                        manager.eventRound(),
-                        manager.eventStandings().size()));
+                        status.sessionId(),
+                        status.mode(),
+                        status.state(),
+                        status.bound(),
+                        status.transientTeams(),
+                        status.eventRound(),
+                        status.standings()));
     }
 
     private void stop(CommandSender sender, TestSessionManager manager, String[] args) {
@@ -291,10 +247,6 @@ public final class TestMainCommand extends BaseMainCommand {
                 .orElseThrow(() -> new IllegalStateException("you do not occupy a test seat"));
     }
 
-    private static TestRoster defaultRoster() {
-        return TestRoster.fromBotUsernames(TestRoster.defaultBotUsernames());
-    }
-
     @Override
     public @Nullable List<String> onTabComplete(
             @NotNull CommandSender sender,
@@ -341,7 +293,8 @@ public final class TestMainCommand extends BaseMainCommand {
         GameTypeEnum game = GameTypeEnum.fromCommand(args[2]);
         if (game == null || !plugin.getGameManager().isGameEnabled(game)) return List.of();
         if (args.length == 4) return filterStartsWith(enabledAreaNames(game), args[3]);
-        if (args.length == 5) return filterStartsWith(List.of(DEFAULT_PROFILE), args[4]);
+        if (args.length == 5)
+            return filterStartsWith(List.of(TestSessionControl.DEFAULT_PROFILE), args[4]);
         if (game != GameTypeEnum.Bingo) return List.of();
         if (args.length == 6)
             return filterStartsWith(
@@ -382,24 +335,5 @@ public final class TestMainCommand extends BaseMainCommand {
                                 .replace(
                                         "%description%",
                                         MessageConfig.codeText("test-session.description"))));
-    }
-
-    private static BingoVariantRules parseVariant(String[] args, int offset) {
-        if (args.length <= offset) return BingoVariantRules.FIXED_POINTS;
-        if (args.length > offset + 2)
-            throw new IllegalArgumentException("usage: [profile] [difficulty] [remix]");
-        try {
-            BingoDifficulty difficulty =
-                    BingoDifficulty.valueOf(args[offset].trim().toUpperCase(java.util.Locale.ROOT));
-            BingoRemix remix =
-                    args.length == offset + 2
-                            ? BingoRemix.valueOf(
-                                    args[offset + 1].trim().toUpperCase(java.util.Locale.ROOT))
-                            : BingoRemix.NONE;
-            return new BingoVariantRules(BingoMode.POINTS, difficulty, 1, remix);
-        } catch (IllegalArgumentException failure) {
-            throw new IllegalArgumentException(
-                    "invalid Bingo test variant; use difficulty and remix", failure);
-        }
     }
 }

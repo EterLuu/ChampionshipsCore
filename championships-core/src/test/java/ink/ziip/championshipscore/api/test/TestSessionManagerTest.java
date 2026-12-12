@@ -32,7 +32,7 @@ class TestSessionManagerTest {
         var now = java.time.Instant.now();
         UUID id = UUID.randomUUID();
         var session = manager.createSession(TestSessionMode.SINGLE_GAME, roster());
-        manager.registerLease("testbot0", id, now.plusSeconds(600), now);
+        TestLeaseFixture.grant(manager, "testbot0", id, now.plusSeconds(600), now);
         manager.observePreLogin("testbot0", id, now);
         manager.confirmAuthMeLogin("testbot0", id, now);
 
@@ -46,8 +46,8 @@ class TestSessionManagerTest {
         assertThrows(
                 IllegalStateException.class,
                 () ->
-                        manager.registerLease(
-                                "testbot1", UUID.randomUUID(), now.plusSeconds(600), now));
+                        TestLeaseFixture.grant(
+                                manager, "testbot1", UUID.randomUUID(), now.plusSeconds(600), now));
         assertThrows(IllegalStateException.class, manager::startPlannedGame);
         manager.closeActiveSessionAsync().toCompletableFuture().join();
         assertEquals(TestSessionState.CLOSED, session.state());
@@ -88,7 +88,7 @@ class TestSessionManagerTest {
         var now = java.time.Instant.now();
         UUID id = UUID.randomUUID();
         manager.createSession(TestSessionMode.SINGLE_GAME, roster());
-        manager.registerLease("testbot0", id, now.plusSeconds(600), now);
+        TestLeaseFixture.grant(manager, "testbot0", id, now.plusSeconds(600), now);
         assertTrue(manager.observePreLogin("testbot0", id, now).accepted());
         manager.confirmAuthMeLogin("testbot0", id, now);
         // A new manager models process loss: no old session or lease can survive.
@@ -111,7 +111,7 @@ class TestSessionManagerTest {
         assertTrue(restarted.requiresTestDisconnect("renamed", id));
         assertFalse(restarted.requiresTestDisconnect("testbot0", UUID.randomUUID()));
         restarted.createSession(TestSessionMode.SINGLE_GAME, roster());
-        restarted.registerLease("testbot0", id, now.plusSeconds(600), now);
+        TestLeaseFixture.grant(restarted, "testbot0", id, now.plusSeconds(600), now);
         assertFalse(restarted.requiresTestDisconnect("testbot0", id));
         assertFalse(restarted.observePreLogin("testbot0", UUID.randomUUID(), now).accepted());
         assertTrue(restarted.observePreLogin("testbot0", id, now).accepted());
@@ -135,11 +135,11 @@ class TestSessionManagerTest {
         UUID id = UUID.randomUUID();
         assertThrows(
                 java.io.UncheckedIOException.class,
-                () -> manager.registerLease("testbot0", id, now.plusSeconds(60), now));
+                () -> TestLeaseFixture.grant(manager, "testbot0", id, now.plusSeconds(60), now));
         assertEquals(0, session.identities().size());
         assertFalse(manager.observePreLogin("testbot0", id, now).accepted());
         java.nio.file.Files.delete(parent);
-        manager.registerLease("testbot0", id, now.plusSeconds(60), now);
+        TestLeaseFixture.grant(manager, "testbot0", id, now.plusSeconds(60), now);
         assertTrue(manager.observePreLogin("testbot0", id, now).accepted());
     }
 
@@ -167,7 +167,7 @@ class TestSessionManagerTest {
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> manager.registerLease("testbot0", id, now.plusSeconds(60), now));
+                () -> TestLeaseFixture.grant(manager, "testbot0", id, now.plusSeconds(60), now));
         assertFalse(reservations.contains("testbot0", id));
         assertNull(manager.activeSession().identities().snapshot("testbot0"));
     }
@@ -189,7 +189,7 @@ class TestSessionManagerTest {
 
         assertThrows(
                 IllegalStateException.class,
-                () -> manager.registerLease("testbot0", id, now.plusSeconds(60), now));
+                () -> TestLeaseFixture.grant(manager, "testbot0", id, now.plusSeconds(60), now));
         assertFalse(reservations.contains("testbot0", id));
         assertNull(manager.activeSession().identities().snapshot("testbot0"));
     }
@@ -200,15 +200,7 @@ class TestSessionManagerTest {
         TestSession session = manager.createSession(TestSessionMode.EVENT, roster());
         UUID expected = UUID.randomUUID();
         java.time.Instant now = java.time.Instant.now();
-        session.identities()
-                .register(
-                        new TestIdentityRegistry.Lease(
-                                session.sessionId(),
-                                session.generation(),
-                                "testbot0",
-                                expected,
-                                now.plusSeconds(60)),
-                        now);
+        TestLeaseFixture.grant(manager, "testbot0", expected, now.plusSeconds(60), now);
 
         manager.closeActiveSession();
 
@@ -222,15 +214,7 @@ class TestSessionManagerTest {
         TestSessionManager manager = new TestSessionManager(null);
         TestSession session = manager.createSession(TestSessionMode.SINGLE_GAME, roster());
         java.time.Instant now = java.time.Instant.now();
-        session.identities()
-                .register(
-                        new TestIdentityRegistry.Lease(
-                                session.sessionId(),
-                                session.generation(),
-                                "testbot0",
-                                UUID.randomUUID(),
-                                now.plusSeconds(60)),
-                        now);
+        TestLeaseFixture.grant(manager, "testbot0", UUID.randomUUID(), now.plusSeconds(60), now);
 
         manager.unload();
         manager.unload();
@@ -247,15 +231,7 @@ class TestSessionManagerTest {
         UUID expected = UUID.randomUUID();
         java.time.Instant now = java.time.Instant.now();
         TestSession session = manager.createSession(TestSessionMode.SINGLE_GAME, roster());
-        session.identities()
-                .register(
-                        new TestIdentityRegistry.Lease(
-                                session.sessionId(),
-                                session.generation(),
-                                "testbot0",
-                                expected,
-                                now.plusSeconds(60)),
-                        now);
+        TestLeaseFixture.grant(manager, "testbot0", expected, now.plusSeconds(60), now);
 
         assertFalse(session.identities().isReserved("ordinary", expected));
         var preLogin = manager.observePreLogin("testbot0", expected, now);
@@ -295,7 +271,7 @@ class TestSessionManagerTest {
         for (int index = 0; index < TestRoster.TOTAL_SEATS; index++) {
             String name = "testbot" + index;
             UUID expected = UUID.randomUUID();
-            manager.registerLease(name, expected, now.plusSeconds(60), now);
+            TestLeaseFixture.grant(manager, name, expected, now.plusSeconds(60), now);
             assertTrue(manager.observePreLogin(name, expected, now).accepted());
             manager.confirmAuthMeLogin(name, expected, now);
         }

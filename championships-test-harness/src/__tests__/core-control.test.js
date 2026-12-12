@@ -40,52 +40,135 @@ test('RCON packets authenticate, execute one command and parse a response', asyn
 test('Core command construction keeps single and event syntax aligned with Core', () => {
   assert.equal(commandForStart({
     coreSessionMode: 'single', coreGame: 'tntrun', coreMap: 'astra', coreProfile: 'idle',
-  }), 'cc game test single start tntrun astra idle');
+  }), 'cc game test --json single start tntrun astra idle');
   assert.equal(commandForStart({
     coreSessionMode: 'event', coreEventProfile: 'smoke', coreDifficulty: 'HARD', coreRemix: 'NETHER',
-  }), 'cc game test event start smoke HARD NETHER');
+  }), 'cc game test --json event start smoke HARD NETHER');
   assert.throws(() => commandForStart({
     coreSessionMode: 'single', coreGame: 'tntrun;stop', coreMap: 'astra', coreProfile: 'idle',
   }), /CC_TEST_CORE_GAME/);
 });
 
-test('Core status parser recognizes READY, terminal and no-session replies', () => {
-  const ready = parseStatus('测试会话 abc | 模式=SINGLE_GAME | 状态=READY | 已绑定=64 | transient teams=16 | event round=0 | standings=0');
-  assert.deepEqual(ready, {
-    text: '测试会话 abc | 模式=SINGLE_GAME | 状态=READY | 已绑定=64 | transient teams=16 | event round=0 | standings=0',
-    present: true, state: 'READY', bound: 64, transientTeams: 16, eventRound: 0, standings: 0,
-  });
-  assert.equal(parseStatus('当前没有测试会话').present, false);
-  assert.equal(parseStatus('状态=COMPLETED').state, 'COMPLETED');
+const id = '10eab34d-4dce-4e55-b729-fc1fa21c4dfa';
+const replacement = '21fbc45e-4dce-4e55-b729-fc1fa21c4dfa';
+const prefix = 'cc game test --json';
+const startCommand = `${prefix} event start bingo-return`;
+const statusCommand = `${prefix} status`;
+const created = { action: 'created', sessionId: id };
+const lease = { action: 'lease', sessionId: id };
+const stop = { action: 'stop', sessionId: id };
+const none = { action: 'none' };
+const status = (changes = {}) => ({
+  action: 'status',
+  session: {
+    sessionId: id, mode: 'EVENT', state: 'AUTHENTICATING', bound: 0, transientTeams: 0,
+    eventRound: -1, standings: 0, webLeases: 0, leaseFailed: false, cleanupFailed: false, ...changes,
+  },
 });
 
-test('Core control rejects unsuccessful command feedback', async () => {
-  const commands = [];
-  const control = new CoreTestControl({
-    coreSessionMode: 'single', coreGame: 'tntrun', coreMap: 'astra', coreProfile: 'idle',
-  }, { execute: async command => { commands.push(command); return '测试游戏未启动：roster incomplete'; } });
-  await assert.rejects(control.run(), /did not start/);
+function eventControl(replies) {
+  const calls = [];
+  const settings = { coreSessionMode: 'event', coreEventProfile: 'bingo-return', coreAutoStop: true };
+  const control = new CoreTestControl(settings, { execute: async command => {
+    calls.push(command);
+    assert.ok(replies.length, 'unexpected command ' + command);
+    const reply = replies.shift();
+    return typeof reply === 'string' ? reply : JSON.stringify(reply);
+  } }, { setTimeout(resolve) { resolve(); } });
+  return { calls, control, settings };
+}
+
+test('session status distinguishes no round, round zero and absence', () => {
+  for (const n of [-1, 0, 1]) assert.equal(parseStatus(status({ eventRound: n })).eventRound, n);
+  assert.deepEqual(parseStatus(none), { sessionId: null, state: 'NONE' });
+  for (const malformed of [{ state: 'UNKNOWN' }, { sessionId: null }, { sessionId: [id] },
+    { mode: 'DAILY' }, { eventRound: '0' }, { standings: -1 }, { webLeases: '64' }, { cleanupFailed: undefined }])
+    assert.throws(() => parseStatus(status(malformed)), /Invalid/);
+  assert.throws(() => parseStatus({}), /Invalid/);
 });
 
-test('async Core commands accept an empty RCON acknowledgement', async () => {
-  const commands = [];
-  const control = new CoreTestControl({
-    coreSessionMode: 'single', coreGame: 'tntrun', coreMap: 'astra', coreProfile: 'idle',
-  }, { execute: async command => { commands.push(command); return ''; } });
-  await control.leaseWeb();
+test('creation requires a typed receipt before leases, clients or automatic cleanup', async () => {
+  const { runWithCoreSession } = require('../cli');
+  for (const reply of ['', 'unknown command', '§7[管理] 权限不足', 'no permission', status(), {},
+    { action: 'created', sessionId: 'abc' }, { action: 'error', message: 'already active' }]) {
+    const { control, settings, calls } = eventControl([reply]);
+    await assert.rejects(runWithCoreSession(settings, control, () => assert.fail('cannot start clients')));
+    assert.deepEqual(calls, [startCommand]);
+  }
+});
+
+test('an automatic run waits for web leases and an authenticated roster, then polls through cleanup', async () => {
+  const ready = status({ state: 'READY', bound: 64, transientTeams: 16, webLeases: 64 });
+  const { calls, control } = eventControl([
+    created, lease, status(), status({ webLeases: 63 }), status({ webLeases: 64 }),
+    status({ state: 'READY', bound: 64 }), ready, { action: 'run', sessionId: id },
+    status({ state: 'RUNNING' }), status({ state: 'COMPLETED' }),
+    status({ state: 'COMPLETED' }), stop, status({ state: 'STOPPING' }), none,
+  ]);
+  await control.start();
+  assert.equal((await control.leaseWeb()).webLeases, 64);
+  assert.equal((await control.waitForReady({})).transientTeams, 16);
   await control.run();
-  assert.deepEqual(commands, ['cc game test lease web', 'cc game test run']);
-});
-
-test('cleanup polls through unknown and failed status until Core confirms no session', async () => {
-  const replies = ['', 'unexpected response', '状态=FAILED', '当前没有测试会话'];
-  const control = new CoreTestControl({}, { execute: async () => replies.shift() },
-    { setTimeout(resolve) { resolve(); } });
+  assert.equal((await control.waitForTerminal({})).state, 'COMPLETED');
   assert.equal((await control.stop()).state, 'NONE');
-  assert.equal(replies.length, 0);
+  assert.equal(control.sessionId, null);
+  assert.deepEqual(calls, [
+    startCommand, `${prefix} lease web ${id}`, ...Array(5).fill(statusCommand),
+    `${prefix} run ${id}`, ...Array(3).fill(statusCommand),
+    `${prefix} stop --confirm ${id}`, statusCommand, statusCommand,
+  ]);
 });
 
-test('a failed terminal state rejects the game window', async () => {
-  const control = new CoreTestControl({}, { execute: async () => '状态=FAILED' });
-  await assert.rejects(control.waitForTerminal({ timeoutMs: 100, intervalMs: 1 }), /session failed/);
+test('an unowned control request never reaches Core', async () => {
+  const { calls, control } = eventControl([]);
+  for (const method of ['leaseWeb', 'run', 'stop']) await assert.rejects(control[method](), /No confirmed/);
+  assert.deepEqual(calls, []);
+});
+
+test('each action requires its own matching receipt including a session swap between status and stop', async () => {
+  for (const method of ['leaseWeb', 'run', 'stop']) {
+    for (const invalid of ['', '权限不足', { action: 'error', message: 'test session changed' },
+      { action: method === 'leaseWeb' ? 'lease' : method, sessionId: replacement }, created]) {
+      const { control, calls } = eventControl([created, ...(method === 'stop' ? [status()] : []), invalid]);
+      await control.start();
+      await assert.rejects(control[method](), /acknowledgement|test session changed/);
+      assert.ok(calls.at(-1).endsWith(id));
+    }
+  }
+});
+
+test('status detects a replacement without sending a stop and accepts an already closed session', async () => {
+  const { calls, control } = eventControl([created, status({ sessionId: replacement }), none]);
+  await control.start();
+  await assert.rejects(control.stop(), /different session/);
+  assert.equal((await control.stop()).state, 'NONE');
+  assert.deepEqual(calls, [startCommand, statusCommand, statusCommand]);
+});
+
+test('the game cannot pass after failure, an unowned terminal reply or a missing session', async () => {
+  for (const result of [status({ state: 'FAILED' }), status({ state: 'CLOSED' }), none,
+    status({ sessionId: replacement, state: 'COMPLETED' })]) {
+    const { control } = eventControl([created, result]);
+    await control.start();
+    await assert.rejects(control.waitForTerminal({}), /unexpectedly|different/);
+  }
+});
+
+test('a failed asynchronous lease request starts no clients and releases the owned Core session', async () => {
+  const { runWithCoreSession } = require('../cli');
+  const failed = status({ leaseFailed: true });
+  const { calls, control, settings } = eventControl([created, lease, failed, failed, stop, none]);
+  await assert.rejects(runWithCoreSession(settings, control, () => assert.fail('cannot start clients')), /web leases/);
+  assert.equal(control.sessionId, null);
+  assert.deepEqual(calls, [startCommand, `${prefix} lease web ${id}`, statusCommand, statusCommand,
+    `${prefix} stop --confirm ${id}`, statusCommand]);
+});
+
+test('cleanup failure keeps the owner for a deliberate retry', async () => {
+  const failed = status({ state: 'STOPPING', cleanupFailed: true });
+  const { control } = eventControl([created, status(), stop, failed, failed, stop, none]);
+  await control.start();
+  await assert.rejects(control.stop(), /cleanup failed/);
+  assert.equal(control.sessionId, id);
+  assert.equal((await control.stop()).state, 'NONE');
 });

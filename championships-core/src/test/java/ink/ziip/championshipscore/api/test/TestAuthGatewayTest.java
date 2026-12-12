@@ -126,10 +126,12 @@ class TestAuthGatewayTest {
     private static TestSession session(UUID expected) {
         TestIdentityRegistry registry = new TestIdentityRegistry();
         UUID sessionId = UUID.randomUUID();
-        registry.register(
-                new TestIdentityRegistry.Lease(
-                        sessionId, 1, "botone", expected, NOW.plusSeconds(60)),
-                NOW);
+        registry.registerAll(
+                java.util.List.of(
+                        new TestIdentityRegistry.Lease(
+                                sessionId, 1, "botone", expected, NOW.plusSeconds(60))),
+                NOW,
+                () -> {});
         TestSession session =
                 new TestSession(
                         sessionId,

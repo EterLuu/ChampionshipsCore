@@ -1,36 +1,32 @@
 const net = require('node:net');
 
-const TERMINAL_STATES = new Set(['COMPLETED', 'FAILED', 'CLOSED']);
+const CONTROL = 'cc game test --json';
+const SESSION_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const STATES = new Set(['CREATED', 'AUTHENTICATING', 'READY', 'RUNNING', 'STOPPING', 'COMPLETED', 'FAILED', 'CLOSED']);
+const validId = id => typeof id === 'string' && SESSION_ID.test(id);
 
-function stripFormatting(value) {
-  return String(value || '')
-    .replace(/§[0-9a-fk-orx]/gi, '')
-    .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, '');
+function parseReply(text) {
+  let reply;
+  try {
+    reply = JSON.parse(text);
+  } catch {
+    throw new Error('Missing Core JSON acknowledgement. Check cc.test.automation and the deployed Core version.');
+  }
+  if (reply?.action === 'error') throw new Error(`Core rejected the test command: ${reply.message}`);
+  if (!reply || typeof reply.action !== 'string') throw new Error('Invalid Core test acknowledgement');
+  return reply;
 }
 
 function parseStatus(reply) {
-  const text = stripFormatting(reply);
-  if (text.includes('当前没有测试会话')) {
-    return { text, present: false, state: 'NONE', bound: 0, transientTeams: 0, eventRound: 0, standings: 0 };
-  }
-  const value = (pattern, fallback = null) => {
-    const match = text.match(pattern);
-    return match ? match[1] : fallback;
-  };
-  const state = value(/状态=([^|\s]+)/i);
-  const bound = Number(value(/已绑定=(\d+)/i, '0'));
-  const transientTeams = Number(value(/transient teams=(\d+)/i, '0'));
-  const eventRound = Number(value(/event round=(\d+)/i, '0'));
-  const standings = Number(value(/standings=(\d+)/i, '0'));
-  return {
-    text,
-    present: state != null,
-    state: state ? state.toUpperCase() : 'UNKNOWN',
-    bound: Number.isFinite(bound) ? bound : 0,
-    transientTeams: Number.isFinite(transientTeams) ? transientTeams : 0,
-    eventRound: Number.isFinite(eventRound) ? eventRound : 0,
-    standings: Number.isFinite(standings) ? standings : 0,
-  };
+  if (reply.action === 'none') return { sessionId: null, state: 'NONE' };
+  const s = reply.session;
+  if (reply.action !== 'status' || !s || !validId(s.sessionId) || !STATES.has(s.state)
+    || !['EVENT', 'SINGLE_GAME'].includes(s.mode)
+    || !Number.isSafeInteger(s.eventRound) || s.eventRound < -1
+    || ['bound', 'transientTeams', 'standings', 'webLeases'].some(key => !Number.isSafeInteger(s[key]) || s[key] < 0)
+    || typeof s.leaseFailed !== 'boolean' || typeof s.cleanupFailed !== 'boolean')
+    throw new Error('Invalid Core test status');
+  return s;
 }
 
 function requireToken(value, name) {
@@ -125,52 +121,58 @@ class CoreTestControl {
     this.settings = settings;
     this.client = client || new RconClient(settings.coreRcon);
     this.timers = timers;
+    this.sessionId = null;
   }
 
-  execute(command) {
-    return this.client.execute(command);
+  async execute(command) {
+    return parseReply(await this.client.execute(command));
   }
 
-  start() {
-    const s = this.settings;
-    const command = commandForStart(s);
-    return this.execute(command).then(reply => {
-      if (/测试会话操作失败|error|failed/i.test(stripFormatting(reply)))
-        throw new Error(`Core did not create a test session: ${stripFormatting(reply)}`);
-      return reply;
-    });
+  async start() {
+    if (this.sessionId) throw new Error('This controller already owns a session');
+    const reply = await this.execute(commandForStart(this.settings));
+    if (reply.action !== 'created' || !validId(reply.sessionId))
+      throw new Error('Core did not confirm creation of a test session');
+    this.sessionId = reply.sessionId;
+    return reply;
   }
 
-  leaseWeb() {
-    return this.execute('cc game test lease web').then(reply => {
-      if (/测试会话操作失败|error|failed/i.test(stripFormatting(reply)))
-        throw new Error(`Core did not register web leases: ${stripFormatting(reply)}`);
-      return reply;
-    });
+  async status() {
+    const status = parseStatus(await this.execute(`${CONTROL} status`));
+    if (this.sessionId && status.sessionId && status.sessionId !== this.sessionId)
+      throw new Error('Core reported a different session. Refusing to control it.');
+    return status;
   }
 
-  status() {
-    return this.execute('cc game test status').then(parseStatus);
+  async submit(action, option = '') {
+    const id = this.sessionId;
+    if (!id) throw new Error('No confirmed Core test session');
+    const reply = await this.execute([CONTROL, action, option, id].filter(Boolean).join(' '));
+    if (reply.action !== action || reply.sessionId !== id)
+      throw new Error(`Missing matching Core acknowledgement for ${action}`);
   }
 
-  run() {
-    return this.execute('cc game test run').then(reply => {
-      if (/测试会话操作失败|测试游戏未启动|error|failed/i.test(stripFormatting(reply)))
-        throw new Error(`Core did not start the test game: ${stripFormatting(reply)}`);
-      return reply;
-    });
+  async leaseWeb() {
+    await this.submit('lease', 'web');
+    return this.waitFor(status => status.webLeases === 64, { description: 'registration of all 64 Core leases' });
+  }
+
+  async run() {
+    await this.submit('run');
   }
 
   async stop() {
-    const reply = await this.execute('cc game test stop --confirm');
-    if (/测试会话操作失败|error|failed/i.test(stripFormatting(reply)))
-      throw new Error(`Core did not stop the test session: ${stripFormatting(reply)}`);
-    return this.waitFor(status => status.state === 'NONE', {
-      allowFailed: true,
-      timeoutMs: this.settings.coreTimeoutMs || 180000,
-      intervalMs: this.settings.coreStatusIntervalMs || 1000,
-      description: 'Core test session cleanup',
-    });
+    if (!this.sessionId) throw new Error('No confirmed Core test session');
+    let status = await this.status();
+    if (status.state !== 'NONE') {
+      await this.submit('stop', '--confirm');
+      status = await this.waitFor(result => result.state === 'NONE', {
+        stopping: true,
+        description: 'Core test session cleanup',
+      });
+    }
+    this.sessionId = null;
+    return status;
   }
 
   async waitForReady({ timeoutMs, intervalMs, expectedSeats = 64, expectedTeams = 16, signal }) {
@@ -180,29 +182,38 @@ class CoreTestControl {
   }
 
   async waitForTerminal({ timeoutMs, intervalMs, signal }) {
-    return this.waitFor(status => TERMINAL_STATES.has(status.state),
+    return this.waitFor(status => status.state === 'COMPLETED',
       { timeoutMs, intervalMs, signal, description: 'Core test session terminal state' });
   }
 
-  async waitFor(predicate, { timeoutMs, intervalMs, description, allowFailed = false, signal }) {
+  async waitFor(predicate, {
+    timeoutMs = this.settings.coreTimeoutMs || 180000,
+    intervalMs = this.settings.coreStatusIntervalMs || 1000,
+    description, stopping = false, signal,
+  }) {
     const started = Date.now();
     let last = null;
     while (Date.now() - started <= timeoutMs) {
       signal?.throwIfAborted();
       last = await this.status();
       signal?.throwIfAborted();
-      if (!allowFailed && last.state === 'FAILED') throw new Error(`Core test session failed: ${last.text}`);
+      if (last.cleanupFailed) throw new Error('Core test cleanup failed');
+      if (!stopping) {
+        if (last.leaseFailed) throw new Error('Core could not register web leases');
+        if (['NONE', 'FAILED', 'STOPPING', 'CLOSED'].includes(last.state))
+          throw new Error(`Core test session ended unexpectedly: ${last.state}`);
+      }
       if (predicate(last)) return last;
       await delay(intervalMs, this.timers);
     }
-    throw new Error(`${description} timed out after ${timeoutMs} ms; last status: ${last?.text || 'unavailable'}`);
+    throw new Error(`${description} timed out after ${timeoutMs} ms; last state: ${last?.state || 'unavailable'}`);
   }
 }
 
 function commandForStart(settings) {
   const args = settings.coreSessionMode === 'event'
-    ? ['cc', 'game', 'test', 'event', 'start', requireToken(settings.coreEventProfile, 'CC_TEST_CORE_EVENT_PROFILE')]
-    : ['cc', 'game', 'test', 'single', 'start', requireToken(settings.coreGame, 'CC_TEST_CORE_GAME'),
+    ? [CONTROL, 'event', 'start', requireToken(settings.coreEventProfile, 'CC_TEST_CORE_EVENT_PROFILE')]
+    : [CONTROL, 'single', 'start', requireToken(settings.coreGame, 'CC_TEST_CORE_GAME'),
       requireToken(settings.coreMap, 'CC_TEST_CORE_MAP'), requireToken(settings.coreProfile, 'CC_TEST_CORE_PROFILE')];
   if (settings.coreDifficulty) args.push(requireToken(settings.coreDifficulty, 'CC_TEST_CORE_DIFFICULTY'));
   if (settings.coreRemix) args.push(requireToken(settings.coreRemix, 'CC_TEST_CORE_REMIX'));
@@ -214,7 +225,5 @@ module.exports = {
   RconClient,
   encodePacket,
   parseStatus,
-  stripFormatting,
   commandForStart,
-  TERMINAL_STATES,
 };
