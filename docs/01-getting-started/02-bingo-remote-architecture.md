@@ -89,6 +89,14 @@ manifest 保留完整名册。手动 `GAME` 与正式 `EVENT` 在 Worker 就绪�
 
 动态增减旁观席位都要核对 Worker 回执的 `matchId`、`epoch` 和原命令 `commandId`。只有届时仍有效的 `SPECTATOR_ADDED` 才触发转服，旧回执不覆盖更新的添加或移除请求。已落地选手重连恢复断线位置，不重新散布。
 
+### 日常或测试局入场超时
+
+Core 在 `READY` 后报告 `arrival-timeout` 时，先用同一场次的时间和 `pendingPlayers` 分清玩家在哪一步中断。
+
+1. 全员未到且代理没有对应的后端连接记录时，核对 Core 的 `bingo.worker-server`、代理注册名和插件消息通道。在代理所在网络解析后端地址并查询 Minecraft 服务状态，确认返回的是目标 Worker。面板昵称、代理注册名、后端主机名各自独立。
+2. 代理已连到 Worker 时，按 UUID 核对 Worker 的登录、名册准入和断线记录。若玩家已经入服，再核对该场次的 `PLAYER_ARRIVED` 及 Core 收到的事件序号。
+3. 使用 AuthProxy 时，按[认证组件部署说明](01-auth-deployment.md#配置)核对动态地址解析。更改后端地址后需完整重启代理。以实际转服、到达事件和进入倒计时作为验收依据。
+
 ## Redis 与持久化
 
 | 键 | 用途 |
