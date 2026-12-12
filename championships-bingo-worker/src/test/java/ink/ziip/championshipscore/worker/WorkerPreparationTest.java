@@ -123,6 +123,35 @@ class WorkerPreparationTest {
     }
 
     @Test
+    void stalledOperationsExpireAndLateSuccessCannotStartTheRound() {
+        for (boolean scatter : List.of(false, true)) {
+            var f = new Fixture();
+            f.zero();
+            f.flow.start(false);
+            Task first = f.deadline;
+            assertNotNull(first);
+            if (scatter) {
+                f.prepared.complete(null);
+                f.flush();
+                assertTrue(first.cancelled());
+                first.action.run();
+                assertTrue(f.failures.isEmpty());
+            }
+            f.deadline.action.run();
+            f.prepared.complete(null);
+            f.scattered.complete(null);
+            f.flush();
+            assertEquals(
+                    List.of(
+                            scatter
+                                    ? "team-scatter-teleport-failed"
+                                    : "team-scatter-prepare-failed"),
+                    f.failures);
+            assertFalse(f.events.contains("start"));
+        }
+    }
+
+    @Test
     void synchronousPreparationFailureIsReported() {
         Fixture f = new Fixture();
         f.zero();
@@ -204,6 +233,7 @@ class WorkerPreparationTest {
         final ArrayDeque<Runnable> queued = new ArrayDeque<>();
         final CompletableFuture<Void> prepared = new CompletableFuture<>(),
                 scattered = new CompletableFuture<>();
+        Task deadline;
         boolean valid = true, reject, throwPrepare, throwStart;
 
         void zero() {
@@ -225,10 +255,13 @@ class WorkerPreparationTest {
 
         @Override
         public Runnable later(Runnable action, long ticks) {
-            assertEquals(20, ticks);
             if (reject) throw new IllegalStateException("rejected");
             Task task = new Task(action);
-            delayed.add(task);
+            if (ticks > 20L) deadline = task;
+            else {
+                assertEquals(20L, ticks);
+                delayed.add(task);
+            }
             return () -> task.cancellation[0] = true;
         }
 
