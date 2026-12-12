@@ -2,9 +2,6 @@ package ink.ziip.championshipscore.api.daily;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
-import ink.ziip.championshipscore.api.daily.adapter.BingoDailyGameAdapter;
-import ink.ziip.championshipscore.api.daily.adapter.DragonEggCarnivalDailyGameAdapter;
-import ink.ziip.championshipscore.api.daily.adapter.MultiTeamDailyGameAdapter;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
@@ -45,7 +42,7 @@ public final class DailyManager extends BaseManager {
     /** Disconnect grace period for DAILY participants. */
     static final long DISCONNECT_GRACE_MILLIS = 60_000L;
 
-    private final Map<GameTypeEnum, DailyGameAdapter> adapters = new EnumMap<>(GameTypeEnum.class);
+    private final Map<GameTypeEnum, DailyGameAdapter> adapters;
     private final Map<GameTypeEnum, DailyQueue> queues = new EnumMap<>(GameTypeEnum.class);
     private final Map<UUID, GameTypeEnum> queueByPlayer = new ConcurrentHashMap<>();
     private final DailySessionRegistry sessions = new DailySessionRegistry();
@@ -66,6 +63,7 @@ public final class DailyManager extends BaseManager {
 
     public DailyManager(ChampionshipsCore plugin, DailyStatsManager statsManager) {
         super(plugin);
+        adapters = DailyGameRegistry.create(plugin);
         starts = new DailyStarts(plugin, this, sessions);
         display = new DailyLobbyDisplay(plugin, this);
         listener = new DailyListener(plugin, this);
@@ -77,16 +75,6 @@ public final class DailyManager extends BaseManager {
     @Override
     public void load() {
         serverMode = ServerMode.parse(CCConfig.MODE);
-        for (DailyGameAdapter adapter :
-                List.of(
-                        new MultiTeamDailyGameAdapter(plugin, GameTypeEnum.CraftingFeast),
-                        new BingoDailyGameAdapter(plugin),
-                        new MultiTeamDailyGameAdapter(plugin, GameTypeEnum.AceRace),
-                        new DragonEggCarnivalDailyGameAdapter(plugin),
-                        new MultiTeamDailyGameAdapter(plugin, GameTypeEnum.ParkourWarrior),
-                        new MultiTeamDailyGameAdapter(plugin, GameTypeEnum.LaserShowdown))) {
-            adapters.put(adapter.game(), adapter);
-        }
         for (GameTypeEnum game : enabledGames()) queues.put(game, new DailyQueue(game));
         listener.register();
         tickTask = Bukkit.getScheduler().runTaskTimer(plugin, (Runnable) this::tick, 20L, 20L);
@@ -197,16 +185,6 @@ public final class DailyManager extends BaseManager {
     public @Nullable DailyRules rules(GameTypeEnum game) {
         if (!enabledGames().contains(game)) return null;
         return plugin.getConfigurationManager().getCCConfig().dailyGame(game).rules();
-    }
-
-    /** Ace Race and Parkour Warrior are valid solo DAILY matches. */
-    public static boolean allowsSoloQueue(@NotNull GameTypeEnum game) {
-        return game == GameTypeEnum.AceRace || game == GameTypeEnum.ParkourWarrior;
-    }
-
-    static boolean hasEnoughQueueGroups(GameTypeEnum game, int groupCount) {
-        return groupCount > 0
-                && (allowsSoloQueue(game) || game == GameTypeEnum.LaserShowdown || groupCount >= 2);
     }
 
     /** Serializes Party selection and queue migration. Any member may call this method. */
@@ -643,7 +621,7 @@ public final class DailyManager extends BaseManager {
         }
         if (rules == null
                 || queue.size() < rules.minPlayers()
-                || !hasEnoughQueueGroups(queue.game(), queue.groupCount())) {
+                || !DailyGameRegistry.hasEnoughQueueGroups(queue.game(), queue.groupCount())) {
             queue.countdown(-1);
             display.refreshWaitingBar(queue, rules);
             return;

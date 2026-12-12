@@ -116,7 +116,7 @@ class DailyTeamAllocationTest {
         Set<UUID> party = sizedPlayers(4);
         DailyQueue queue = new DailyQueue(GameTypeEnum.LaserShowdown);
         assertTrue(queue.add(UUID.randomUUID(), party, LASER_RULES));
-        assertTrue(DailyManager.hasEnoughQueueGroups(queue.game(), queue.groupCount()));
+        assertTrue(DailyGameRegistry.hasEnoughQueueGroups(queue.game(), queue.groupCount()));
         List<DailyQueue.Group> selected = queue.select(16);
         assertEquals(
                 List.of(1, 1, 1, 1),
@@ -140,8 +140,8 @@ class DailyTeamAllocationTest {
         assertEquals(
                 List.of(2, 2),
                 sizes(DailyTeamAllocator.allocate(solos(4), RULES, GameTypeEnum.Bingo)));
-        assertFalse(DailyManager.hasEnoughQueueGroups(GameTypeEnum.Bingo, 1));
-        assertFalse(DailyManager.hasEnoughQueueGroups(GameTypeEnum.LaserShowdown, 0));
+        assertFalse(DailyGameRegistry.hasEnoughQueueGroups(GameTypeEnum.Bingo, 1));
+        assertFalse(DailyGameRegistry.hasEnoughQueueGroups(GameTypeEnum.LaserShowdown, 0));
         assertTrue(
                 DailyTeamAllocator.allocate(solos(1), LASER_RULES, GameTypeEnum.LaserShowdown)
                         .isEmpty());
@@ -153,9 +153,8 @@ class DailyTeamAllocationTest {
     @Test
     void craftingFeastUsesTheExistingMultiTeamRulesWithoutFullTeams() {
         var rules = new DailyRules(2, 16, 4, 4, 30);
-        assertFalse(DailyManager.allowsSoloQueue(GameTypeEnum.CraftingFeast));
-        assertFalse(DailyManager.hasEnoughQueueGroups(GameTypeEnum.CraftingFeast, 1));
-        assertTrue(DailyManager.hasEnoughQueueGroups(GameTypeEnum.CraftingFeast, 2));
+        assertFalse(DailyGameRegistry.hasEnoughQueueGroups(GameTypeEnum.CraftingFeast, 1));
+        assertTrue(DailyGameRegistry.hasEnoughQueueGroups(GameTypeEnum.CraftingFeast, 2));
         assertTrue(
                 DailyTeamAllocator.allocate(
                                 List.of(group(sizedPlayers(4))), rules, GameTypeEnum.CraftingFeast)

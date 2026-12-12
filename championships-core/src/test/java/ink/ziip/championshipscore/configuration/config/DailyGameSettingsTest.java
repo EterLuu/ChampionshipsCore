@@ -2,12 +2,34 @@ package ink.ziip.championshipscore.configuration.config;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.api.daily.DailyGameRegistry;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.stream.Collectors;
+
 class DailyGameSettingsTest {
+    @Test
+    void everyRegisteredAdapterHasExactlyOneDefaultConfiguration() throws Exception {
+        var defaults = new YamlConfiguration();
+        try (var stream = DailyGameSettingsTest.class.getResourceAsStream("/config.yml")) {
+            defaults.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
+        }
+        var names =
+                DailyGameRegistry.supportedGames().stream()
+                        .map(Enum::name)
+                        .collect(Collectors.toSet());
+        assertEquals(names, defaults.getConfigurationSection("daily.games").getKeys(false));
+        assertTrue(names.containsAll(defaults.getStringList("daily.enabled-games")));
+        assertEquals(
+                DailyGameRegistry.supportedGames(),
+                DailyGameSettings.read(new YamlConfiguration(), defaults).keySet());
+    }
+
     @Test
     void reloadPreservesBundledDefaultsAndDoesNotMutateThePreviousSnapshot() {
         var config = new YamlConfiguration();
