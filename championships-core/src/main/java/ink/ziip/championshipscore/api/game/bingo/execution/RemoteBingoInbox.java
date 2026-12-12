@@ -1,11 +1,13 @@
 package ink.ziip.championshipscore.api.game.bingo.execution;
 
+import ink.ziip.championshipscore.database.bingo.RemoteBingoStore;
 import ink.ziip.championshipscore.protocol.MatchEvent;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -37,8 +39,7 @@ final class RemoteBingoInbox {
         }
     }
 
-    CompletionStage<Boolean> receive(
-            MatchEvent event, java.util.function.Consumer<Delivery> apply) {
+    CompletionStage<Boolean> receive(MatchEvent event, Consumer<Delivery> apply) {
         Delivery pending;
         synchronized (this) {
             if (event.seq() <= committed) return CompletableFuture.completedFuture(true);
@@ -84,16 +85,6 @@ final class RemoteBingoInbox {
         return current != null && current.persisting && current.result.isCompletedExceptionally();
     }
 
-    private static boolean retryable(Throwable failure) {
-        while (failure instanceof java.util.concurrent.CompletionException
-                && failure.getCause() != null) failure = failure.getCause();
-        // A connection can be replaced. Retrying an ownership or sequence conflict cannot
-        // make this operation valid and would block the shared event stream forever.
-        return failure instanceof java.sql.SQLException
-                && (!(failure instanceof java.sql.SQLNonTransientException)
-                        || failure instanceof java.sql.SQLNonTransientConnectionException);
-    }
-
     private void attempt(
             Delivery delivery,
             Supplier<CompletionStage<Void>> write,
@@ -109,32 +100,34 @@ final class RemoteBingoInbox {
                                     current = null;
                                 }
                                 delivery.result.complete(true);
-                            } else if (!active.getAsBoolean() || !retryable(failure)) {
-                                // Retain the failed operation. This match must recover from the
-                                // durable ledger; it must not reapply gameplay on redelivery.
+                                return;
+                            }
+                            if (!RemoteBingoStore.canRetryCommit(failure)
+                                    || !active.getAsBoolean()) {
+                                // Keep the failed delivery so a redelivery cannot reapply gameplay.
                                 LOG.log(
                                         Level.SEVERE,
                                         "Bingo inbox commit stopped " + delivery.event.messageId(),
                                         failure);
                                 delivery.result.completeExceptionally(failure);
-                            } else {
-                                if (failures == 0 || failures % 12 == 0)
-                                    LOG.log(
-                                            Level.WARNING,
-                                            "Retrying pending Bingo inbox commit "
-                                                    + delivery.event.messageId(),
-                                            failure);
-                                CompletableFuture.delayedExecutor(
-                                                Math.min(5000L, 100L << Math.min(failures, 6)),
-                                                TimeUnit.MILLISECONDS)
-                                        .execute(
-                                                () ->
-                                                        attempt(
-                                                                delivery,
-                                                                write,
-                                                                active,
-                                                                failures + 1));
+                                return;
                             }
+                            if (failures == 0 || failures % 12 == 0)
+                                LOG.log(
+                                        Level.WARNING,
+                                        "Retrying pending Bingo inbox commit "
+                                                + delivery.event.messageId(),
+                                        failure);
+                            long delay = Math.min(5000L, 100L << Math.min(failures, 6));
+                            CompletableFuture.delayedExecutor(delay, TimeUnit.MILLISECONDS)
+                                    .execute(
+                                            () -> {
+                                                // Shutdown can retire this match during the
+                                                // backoff.
+                                                if (active.getAsBoolean())
+                                                    attempt(delivery, write, active, failures + 1);
+                                                else delivery.result.completeExceptionally(failure);
+                                            });
                         });
     }
 }

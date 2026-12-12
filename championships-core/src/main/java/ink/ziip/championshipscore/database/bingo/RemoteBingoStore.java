@@ -12,10 +12,12 @@ import ink.ziip.championshipscore.protocol.MatchState;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.SQLNonTransientConnectionException;
 import java.sql.SQLNonTransientException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletionException;
 import java.util.function.Supplier;
 
 /** Core's durable match ownership and ordered Worker inbox. */
@@ -37,6 +39,15 @@ public final class RemoteBingoStore {
 
     public record Outstanding(
             UUID matchId, long epoch, String workerId, MatchState state, long lastEventSeq) {}
+
+    /** Replace failed connections, but never retry an ownership or sequence conflict. */
+    public static boolean canRetryCommit(Throwable failure) {
+        while (failure instanceof CompletionException && failure.getCause() != null)
+            failure = failure.getCause();
+        return failure instanceof SQLException
+                && (!(failure instanceof SQLNonTransientException)
+                        || failure instanceof SQLNonTransientConnectionException);
+    }
 
     private String ownerInstance() {
         String owner = instanceId.get();
