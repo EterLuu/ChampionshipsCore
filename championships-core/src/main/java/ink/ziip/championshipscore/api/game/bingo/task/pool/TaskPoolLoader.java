@@ -57,14 +57,12 @@ public final class TaskPoolLoader {
         String selected = normalizeName(selectedName);
         LoadResult result = loadCard(plugin, selected);
         if (result.spec().isPresent()) {
-            TaskPoolSource.setName(result.name());
             return result.spec().get();
         }
 
         plugin.getLogger()
                 .warning(gameLog(MessageConfig.codeText("task-pool-loader.load-1", selected)));
         LoadResult fallback = loadCard(plugin, DEFAULT_CARD);
-        TaskPoolSource.setName(DEFAULT_CARD);
         return fallback.spec()
                 .orElseGet(
                         () -> {

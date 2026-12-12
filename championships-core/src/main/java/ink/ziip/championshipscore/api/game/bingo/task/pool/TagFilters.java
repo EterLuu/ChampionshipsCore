@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 public final class TagFilters {
     public static final TagFilters EMPTY = new TagFilters(List.of(), Set.of(), Map.of());
 
-    private static volatile TagFilters active = EMPTY;
+    private final Map<TaskData, Set<String>> indexed;
 
     private record Rule(String tag, Pattern pattern) {}
 
@@ -27,17 +27,25 @@ public final class TagFilters {
     private final Map<String, Integer> caps;
 
     TagFilters(List<Rule> rules, Set<String> excluded, Map<String, Integer> caps) {
+        this(rules, excluded, caps, Map.of());
+    }
+
+    private TagFilters(
+            List<Rule> rules,
+            Set<String> excluded,
+            Map<String, Integer> caps,
+            Map<TaskData, Set<String>> indexed) {
+        this.indexed = indexed;
         this.rules = List.copyOf(rules);
         this.excluded = Set.copyOf(excluded);
         this.caps = Map.copyOf(caps);
     }
 
-    public static TagFilters active() {
-        return active;
-    }
-
-    public static void set(TagFilters filters) {
-        active = filters == null ? EMPTY : filters;
+    /** Tags depend on the catalog, not on an individual round's caps or exclusions. */
+    public TagFilters index(TaskPool pool) {
+        var tags = new java.util.IdentityHashMap<TaskData, Set<String>>();
+        for (var entry : pool.entries()) tags.put(entry.task(), Set.copyOf(tagsOf(entry.task())));
+        return new TagFilters(rules, excluded, caps, Collections.unmodifiableMap(tags));
     }
 
     /**
@@ -58,7 +66,7 @@ public final class TagFilters {
                         e.getKey().toLowerCase(java.util.Locale.ROOT), e.getValue(), Math::min);
             }
         }
-        return new TagFilters(rules, ex, mergedCaps);
+        return new TagFilters(rules, ex, mergedCaps, indexed);
     }
 
     /**
@@ -88,6 +96,8 @@ public final class TagFilters {
      * tag.
      */
     public Set<String> tagsOf(TaskData task) {
+        Set<String> known = indexed.get(task);
+        if (known != null) return known;
         Set<String> out = new HashSet<>();
         out.add("dim:" + task.dimension().key());
         if (!rules.isEmpty()) {
@@ -96,7 +106,7 @@ public final class TagFilters {
                 if (rule.pattern().matcher(id).matches()) out.add(rule.tag());
             }
         }
-        return out;
+        return Set.copyOf(out);
     }
 
     /** True when the objective carries an excluded tag and must be kept off every card. */

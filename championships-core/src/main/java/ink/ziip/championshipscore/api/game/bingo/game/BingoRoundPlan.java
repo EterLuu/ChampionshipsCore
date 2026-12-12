@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.game.bingo.game;
 import ink.ziip.championshipscore.api.game.bingo.card.CardSize;
 import ink.ziip.championshipscore.api.game.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.api.game.bingo.task.TaskData;
+import ink.ziip.championshipscore.api.game.bingo.task.TaskGenerator;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.protocol.BingoRemix;
@@ -14,11 +15,13 @@ import java.util.concurrent.ThreadLocalRandom;
 /** One set of generation settings for local play and remote manifest creation. */
 public record BingoRoundPlan(long seed, int duration, BingoRound round) {
     public static BingoRoundPlan create(
+            TaskGenerator generator,
             BingoConfig config,
             GameRunMode mode,
             BingoVariantRules requested,
             List<ChampionshipTeam> teams) {
         return create(
+                generator,
                 config,
                 mode,
                 requested,
@@ -27,6 +30,7 @@ public record BingoRoundPlan(long seed, int duration, BingoRound round) {
     }
 
     static BingoRoundPlan create(
+            TaskGenerator generator,
             BingoConfig config,
             GameRunMode mode,
             BingoVariantRules requested,
@@ -80,6 +84,7 @@ public record BingoRoundPlan(long seed, int duration, BingoRound round) {
                         config.getLineBonus(),
                         config.getLineBonusMajorCount(),
                         config.getLineBonusMinor(),
-                        variant));
+                        variant,
+                        generator::generateCardTasks));
     }
 }

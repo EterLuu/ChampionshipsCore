@@ -8,7 +8,6 @@ import ink.ziip.championshipscore.api.game.bingo.task.OneOfTask;
 import ink.ziip.championshipscore.api.game.bingo.task.PotionTask;
 import ink.ziip.championshipscore.api.game.bingo.task.StatisticHandle;
 import ink.ziip.championshipscore.api.game.bingo.task.StatisticTask;
-import ink.ziip.championshipscore.api.game.bingo.task.TaskData;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -22,9 +21,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Immutable catalog of {@link TaskPoolEntry}. Owns content definition (via {@link Builder}),
- * filtering (via {@link #filter}), and exposure of entries for the generator to sample. It never
- * samples or randomises – that lives in {@code TaskGenerator}.
+ * Immutable catalog of {@link TaskPoolEntry}. Owns content definition (via {@link Builder}), and
+ * exposure of entries for the generator to sample. It never samples or randomises – that lives in
+ * {@code TaskGenerator}.
  */
 public final class TaskPool {
     private final List<TaskPoolEntry> entries;
@@ -39,25 +38,6 @@ public final class TaskPool {
 
     public int size() {
         return entries.size();
-    }
-
-    /**
-     * A new pool keeping only entries whose task type is in {@code includedTypes} and whose
-     * dimension is not in {@code disabledDimensions}.
-     */
-    public TaskPool filter(
-            Set<TaskData.TaskType> includedTypes, Set<Dimension> disabledDimensions) {
-        List<TaskPoolEntry> kept = new ArrayList<>(entries.size());
-        for (TaskPoolEntry entry : entries) {
-            if (!includedTypes.contains(entry.task().getType())) {
-                continue;
-            }
-            if (entry.task().inAnyDimension(disabledDimensions)) {
-                continue;
-            }
-            kept.add(entry);
-        }
-        return new TaskPool(kept);
     }
 
     public static Builder builder() {
