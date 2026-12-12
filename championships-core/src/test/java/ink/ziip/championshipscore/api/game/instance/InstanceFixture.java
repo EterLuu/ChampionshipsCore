@@ -18,6 +18,11 @@ public final class InstanceFixture {
         set(area, "bossBars", new HashMap<>());
     }
 
+    public static void remaining(BaseGameInstance area, int seconds)
+            throws ReflectiveOperationException {
+        set(area.roundClock(), "remaining", seconds);
+    }
+
     public static void award(BaseGameInstance area, java.util.UUID player, double points) {
         try {
             var run =

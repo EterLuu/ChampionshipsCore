@@ -19,8 +19,6 @@ import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 
-import lombok.Getter;
-
 import net.kyori.adventure.text.format.TextDecoration;
 
 import org.bukkit.*;
@@ -31,7 +29,6 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
@@ -57,8 +54,6 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         void play(Player player, boolean completed);
     }
 
-    @Getter private int timer;
-    private BukkitTask startGameProgressTask;
     private boolean timedOut;
 
     /** PROGRESS start of the current run; the zero point for DAILY fastest-finish records. */
@@ -608,12 +603,11 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
     private void beginGameProgress() {
         timedOut = false;
         progressStartNanos = System.nanoTime();
-        startGameProgressTask =
-                startRemainingTimer(
+        roundClock()
+                .start(
                         getGameConfig().getTimer(),
                         seconds -> {
-                            timer = seconds;
-                            int suddenDeathWarning = timer - getGameConfig().getSuddenDeath();
+                            int suddenDeathWarning = seconds - getGameConfig().getSuddenDeath();
                             if (suddenDeathWarning >= 1 && suddenDeathWarning <= 10) {
                                 sendActionBarToAllGamePlayers(
                                         ParkourWarriorMessages
@@ -622,7 +616,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
                                                         "%time%",
                                                         String.valueOf(suddenDeathWarning)));
                             }
-                            if (timer == getGameConfig().getSuddenDeath()) {
+                            if (seconds == getGameConfig().getSuddenDeath()) {
                                 sendActionBarToAllGamePlayers(
                                         ParkourWarriorMessages.PARKOUR_WARRIOR_START_SUDDEN_DEATH);
                                 sendTitleToAllGamePlayers(
@@ -634,15 +628,15 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
                             }
 
                             String timerTemplate =
-                                    timer <= getGameConfig().getSuddenDeath()
+                                    seconds <= getGameConfig().getSuddenDeath()
                                             ? ParkourWarriorMessages
                                                     .PARKOUR_WARRIOR_SUDDEN_DEATH_COUNT_DOWN
                                             : ParkourWarriorMessages
                                                     .PARKOUR_WARRIOR_ACTION_BAR_COUNT_DOWN;
                             updateGameTimerBossBar(
                                     timerTemplate.replace(
-                                            "%time%", CoreMessages.bossBarTime(timer)),
-                                    timer,
+                                            "%time%", CoreMessages.bossBarTime(seconds)),
+                                    seconds,
                                     getGameConfig().getTimer());
                         },
                         () -> {
@@ -693,7 +687,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
             return;
 
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
+        roundClock().cancel();
 
         if (isSettlementAllowed()) calculatePoints();
 
@@ -749,7 +743,6 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
     @Override
     public void resetArea() {
         plugin.getVisibilityManager().releaseAll(getGamePlayers(), visibilityOwner);
-        startGameProgressTask = null;
         playerCheckpointProgress.clear();
         playerLastCheckpoint.clear();
         playerSpawnLocations.clear();

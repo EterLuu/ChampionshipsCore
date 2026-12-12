@@ -11,11 +11,9 @@ import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.api.game.tntrun.config.TNTRunConfig;
 
 import org.bukkit.*;
-import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
-import java.util.function.IntConsumer;
 
 class TNTRunTerrainTest {
     @Test
@@ -85,11 +83,6 @@ class TNTRunTerrainTest {
         private Area() {
             super(null, null, false, "fixture");
         }
-
-        @Override
-        protected BukkitTask startRemainingTimer(int duration, IntConsumer tick, Runnable end) {
-            return null;
-        }
     }
 
     private static final class Fixture implements AutoCloseable {
@@ -116,7 +109,7 @@ class TNTRunTerrainTest {
         }
 
         void start() throws Exception {
-            invoke("beginGameProgress");
+            invoke("startFloorTracking");
         }
 
         void cancel() throws Exception {

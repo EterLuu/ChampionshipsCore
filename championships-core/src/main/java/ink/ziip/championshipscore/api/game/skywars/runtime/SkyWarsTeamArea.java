@@ -63,8 +63,6 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
     private final Map<UUID, HappyGhastKillCredit> happyGhastKillCredits = new ConcurrentHashMap<>();
 
     private static final long HAPPY_GHAST_KILL_CREDIT_MILLIS = 10_000L;
-    @Getter private int timer;
-    private BukkitTask startGameProgressTask;
     private BukkitTask borderCheckTask;
     private BukkitTask happyGhastSpeedTask;
     private boolean lastTeamEndCheckScheduled;
@@ -86,7 +84,6 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
         teamSpawnLocations.clear();
         cleanupHappyGhasts();
 
-        startGameProgressTask = null;
         borderCheckTask = null;
         lastTeamEndCheckScheduled = false;
 
@@ -311,24 +308,24 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
         }
 
         int duration = variant().lifecycle().durationSeconds();
-        startGameProgressTask =
-                startRemainingTimer(
+        if (!roundClock()
+                .start(
                         duration,
                         seconds -> {
-                            timer = seconds;
-                            updateGameTimerBossBar(skyWarsBossBarTitle(), timer, duration);
+                            updateGameTimerBossBar(skyWarsBossBarTitle(), seconds, duration);
 
-                            if (timer == 0) return;
+                            if (seconds == 0) return;
 
                             announceUpcomingTimedEvent();
 
-                            if (timer == variant().rules().boundary().enableAtRemainingSeconds()) {
+                            if (seconds
+                                    == variant().rules().boundary().enableAtRemainingSeconds()) {
                                 startBorderShrink();
                             }
 
                             Integer spawnHappyGhastTime =
                                     variant().rules().spawnHappyGhastAtRemainingSeconds();
-                            if (spawnHappyGhastTime != null && timer == spawnHappyGhastTime) {
+                            if (spawnHappyGhastTime != null && seconds == spawnHappyGhastTime) {
                                 if (spawnTeamHappyGhasts() > 0) {
                                     sendMessageToAllGamePlayers(
                                             SkyWarsMessages.SKY_WARS_HAPPY_GHAST_SPAWNED);
@@ -340,7 +337,7 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
                             }
 
                             for (SkyWarsShrink skyWarsShrink : shrinkTimes) {
-                                if (timer == skyWarsShrink.getStartTime()) {
+                                if (seconds == skyWarsShrink.getStartTime()) {
                                     setBorderShrinkTask(
                                             skyWarsShrink.getStartTime(),
                                             skyWarsShrink.getEndTime(),
@@ -355,20 +352,20 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
                                             SkyWarsMessages.SKY_WARS_BOARD_SHRINK);
                                     playSoundToAllGamePlayers(Sound.BLOCK_ANVIL_USE, 1, 12F);
                                 }
-                                if (timer == skyWarsShrink.getEndTime()) {
+                                if (seconds == skyWarsShrink.getEndTime()) {
                                     lowShrink = 0;
                                     heightShrink = 0;
                                     shrink = 0;
                                     sendMessageToAllGamePlayers(
                                             SkyWarsMessages.SKY_WARS_STOP_BOARD_SHRINK);
-                                    if (!hasShrinkStartingAt(timer))
+                                    if (!hasShrinkStartingAt(seconds))
                                         sendActionBarToAllGamePlayers(
                                                 SkyWarsMessages.SKY_WARS_STOP_BOARD_SHRINK);
                                     playSoundToAllGamePlayers(Sound.BLOCK_BELL_USE, 1, 12F);
                                 }
                             }
 
-                            if (timer
+                            if (seconds
                                     == variant().rules().disableHealthRegainAtRemainingSeconds()) {
                                 sendMessageToAllGamePlayers(
                                         SkyWarsMessages.SKY_WARS_DEDUCT_FOOD_LEVEL);
@@ -376,45 +373,46 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
                                         SkyWarsMessages.SKY_WARS_DEDUCT_FOOD_LEVEL);
                             }
 
-                            if (timer
+                            if (seconds
                                     <= variant().rules().disableHealthRegainAtRemainingSeconds()) {
                                 damageAllPlayers();
                             }
                         },
-                        this::endGame);
+                        this::endGame)) return;
 
         scheduleEndIfOneTeamRemains();
     }
 
     private String skyWarsBossBarTitle() {
         boolean shrink = activeShrink() != null;
-        boolean drain = timer <= variant().rules().disableHealthRegainAtRemainingSeconds();
+        boolean drain = getTimer() <= variant().rules().disableHealthRegainAtRemainingSeconds();
         if (shrink && drain) {
             return SkyWarsMessages.SKY_WARS_BOSS_BAR_SHRINK_DRAIN
-                    .replace("%time%", CoreMessages.bossBarTime(timer))
+                    .replace("%time%", CoreMessages.bossBarTime(getTimer()))
                     .replace(
                             "%shrink-time%",
                             CoreMessages.bossBarTime(
-                                    Math.max(0, timer - activeShrink().getEndTime())));
+                                    Math.max(0, getTimer() - activeShrink().getEndTime())));
         }
         if (shrink) {
             return SkyWarsMessages.SKY_WARS_BOSS_BAR_SHRINK
-                    .replace("%time%", CoreMessages.bossBarTime(timer))
+                    .replace("%time%", CoreMessages.bossBarTime(getTimer()))
                     .replace(
                             "%shrink-time%",
                             CoreMessages.bossBarTime(
-                                    Math.max(0, timer - activeShrink().getEndTime())));
+                                    Math.max(0, getTimer() - activeShrink().getEndTime())));
         }
         if (drain)
             return SkyWarsMessages.SKY_WARS_BOSS_BAR_DRAIN.replace(
-                    "%time%", CoreMessages.bossBarTime(timer));
-        return SkyWarsMessages.SKY_WARS_BOSS_BAR.replace("%time%", CoreMessages.bossBarTime(timer));
+                    "%time%", CoreMessages.bossBarTime(getTimer()));
+        return SkyWarsMessages.SKY_WARS_BOSS_BAR.replace(
+                "%time%", CoreMessages.bossBarTime(getTimer()));
     }
 
     private void announceUpcomingTimedEvent() {
         Integer happyGhastTime = variant().rules().spawnHappyGhastAtRemainingSeconds();
         if (happyGhastTime != null) {
-            int warning = timer - happyGhastTime;
+            int warning = getTimer() - happyGhastTime;
             if (warning >= 1 && warning <= 10) {
                 sendActionBarToAllGamePlayers(
                         SkyWarsMessages.SKY_WARS_HAPPY_GHAST_COUNT_DOWN.replace(
@@ -424,7 +422,7 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
         }
 
         for (SkyWarsShrink shrinkTime : shrinkTimes) {
-            int warning = timer - shrinkTime.getStartTime();
+            int warning = getTimer() - shrinkTime.getStartTime();
             if (warning >= 1 && warning <= 10) {
                 sendActionBarToAllGamePlayers(
                         SkyWarsMessages.SKY_WARS_BOARD_SHRINK_COUNT_DOWN.replace(
@@ -433,7 +431,8 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
             }
         }
 
-        int healthDrainWarning = timer - variant().rules().disableHealthRegainAtRemainingSeconds();
+        int healthDrainWarning =
+                getTimer() - variant().rules().disableHealthRegainAtRemainingSeconds();
         if (healthDrainWarning >= 1 && healthDrainWarning <= 10) {
             sendActionBarToAllGamePlayers(
                     SkyWarsMessages.SKY_WARS_HEALTH_DRAIN_COUNT_DOWN.replace(
@@ -443,7 +442,7 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
 
     private SkyWarsShrink activeShrink() {
         for (SkyWarsShrink shrinkTime : shrinkTimes) {
-            if (timer <= shrinkTime.getStartTime() && timer > shrinkTime.getEndTime())
+            if (getTimer() <= shrinkTime.getStartTime() && getTimer() > shrinkTime.getEndTime())
                 return shrinkTime;
         }
         return null;
@@ -602,7 +601,7 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
     public void endGame() {
         if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
             return;
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
+        roundClock().cancel();
         if (borderCheckTask != null) borderCheckTask.cancel();
 
         cleanupHappyGhasts();

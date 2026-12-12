@@ -53,8 +53,6 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     private static final int[] TNT_RAIN_START_TIMES = {120, 60, 20};
     @Getter private final Map<UUID, Location> playerSpawnLocations = new ConcurrentHashMap<>();
     @Getter private final List<UUID> deathPlayer = new CopyOnWriteArrayList<>();
-    @Getter private int timer;
-    private BukkitTask startGameProgressTask;
     private TNTRunFloorTracker floorTracker;
     private BukkitTask tntGeneratorTask;
     private final Set<TNTPrimed> rainTnt = new HashSet<>();
@@ -126,7 +124,6 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
         playerSpawnLocations.clear();
         deathPlayer.clear();
 
-        startGameProgressTask = null;
         tntGeneratorTask = null;
 
         // Restore only this map's copies. Unloading the physical world would interrupt other maps
@@ -274,16 +271,12 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     }
 
     private void beginGameProgress() {
-        long generation = captureGameGeneration();
-        int terrain = terrainGeneration;
         int duration = getGameConfig().getTimer();
-        startGameProgressTask =
-                startRemainingTimer(
+        if (!roundClock()
+                .start(
                         duration,
                         seconds -> {
-                            if (!isCurrentProgress(generation, terrain)) return;
-                            timer = seconds;
-                            updateGameTimerBossBar(tntRunBossBarTitle(), timer, duration);
+                            updateGameTimerBossBar(tntRunBossBarTitle(), seconds, duration);
 
                             int tntRainWarning = tntRainWarningSeconds();
                             if (tntRainWarning > 0) {
@@ -292,7 +285,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                                                 "%time%", String.valueOf(tntRainWarning)));
                             }
 
-                            if (isTntRainStart(timer)) {
+                            if (isTntRainStart(seconds)) {
                                 sendActionBarToAllGamePlayers(TNTRunMessages.TNT_RUN_TNT_RAIN);
 
                                 startTntRain();
@@ -301,10 +294,14 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                             if (duration >= ELYTRA_REMOVAL_SECONDS)
                                 updateElytraRemoval(duration - seconds);
                         },
-                        () -> {
-                            if (isCurrentProgress(generation, terrain)) endGame();
-                        });
+                        this::endGame)) return;
 
+        startFloorTracking();
+    }
+
+    private void startFloorTracking() {
+        long generation = captureGameGeneration();
+        int terrain = terrainGeneration;
         if (floorTracker != null) floorTracker.close();
         final List<UUID> participants = List.copyOf(gamePlayers);
         floorTracker =
@@ -484,7 +481,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
 
     private void cancelTerrainTasks() {
         terrainGeneration++;
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
+        roundClock().cancel();
         if (floorTracker != null) floorTracker.close();
         floorTracker = null;
         if (tntGeneratorTask != null) tntGeneratorTask.cancel();
@@ -505,15 +502,16 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
         int activeSeconds = activeTntRainSeconds();
         if (activeSeconds > 0) {
             return TNTRunMessages.TNT_RUN_BOSS_BAR_TNT_RAIN
-                    .replace("%time%", CoreMessages.bossBarTime(timer))
+                    .replace("%time%", CoreMessages.bossBarTime(getTimer()))
                     .replace("%rain-time%", CoreMessages.bossBarTime(activeSeconds));
         }
-        return TNTRunMessages.TNT_RUN_BOSS_BAR.replace("%time%", CoreMessages.bossBarTime(timer));
+        return TNTRunMessages.TNT_RUN_BOSS_BAR.replace(
+                "%time%", CoreMessages.bossBarTime(getTimer()));
     }
 
     private int tntRainWarningSeconds() {
         for (int start : TNT_RAIN_START_TIMES) {
-            int until = timer - start;
+            int until = getTimer() - start;
             if (until >= 1 && until <= EVENT_WARNING_SECONDS) return until;
         }
         return 0;
@@ -521,8 +519,8 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
 
     private int activeTntRainSeconds() {
         for (int start : TNT_RAIN_START_TIMES) {
-            if (timer <= start && timer > start - TNT_RAIN_DURATION_SECONDS)
-                return timer - (start - TNT_RAIN_DURATION_SECONDS);
+            if (getTimer() <= start && getTimer() > start - TNT_RAIN_DURATION_SECONDS)
+                return getTimer() - (start - TNT_RAIN_DURATION_SECONDS);
         }
         return 0;
     }

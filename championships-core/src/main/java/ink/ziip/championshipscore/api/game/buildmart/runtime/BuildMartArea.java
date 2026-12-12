@@ -73,7 +73,6 @@ import java.util.logging.Level;
  * plots, and replicate them for time-scaled points.
  */
 public class BuildMartArea extends BaseMultiTeamGameInstance {
-    @Getter private int timer;
 
     private GoldenBlueprintScheduler goldenBlueprintScheduler;
 
@@ -116,7 +115,6 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
     private final BuildMartMaterialDisplays materialDisplays = new BuildMartMaterialDisplays();
     private MapView equipmentMap;
 
-    private BukkitTask startGameProgressTask;
     private BuildMartMaterialRefillScheduler materialRefillScheduler;
     private BukkitTask jumpPadTask;
     private BuildMartJumpPads jumpPads;
@@ -189,8 +187,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
     public void resetArea() {
         materialDisplays.clear();
         clearEquipmentMapRenderer();
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
-        startGameProgressTask = null;
+        roundClock().cancel();
         clearMaterialRefills();
         clearJumpPads();
         restoreMapRegion();
@@ -385,11 +382,10 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             jumpPads = new BuildMartJumpPads(world, getGameConfig().getJumpPads());
             jumpPadTask = scheduler.runTaskTimer(plugin, this::applyJumpPads, 1L, 1L);
         }
-        startGameProgressTask =
-                startRemainingTimer(
+        roundClock()
+                .start(
                         getGameConfig().getTimer(),
                         seconds -> {
-                            timer = seconds;
                             goldenBlueprintScheduler.tick(seconds);
                             int elapsedSeconds = getGameConfig().getTimer() - seconds;
                             if (seconds > 0
@@ -398,7 +394,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                                 refillFireworks();
                             }
                             updateGameTimerBossBar(
-                                    bossBarTitle(), timer, getGameConfig().getTimer());
+                                    bossBarTitle(), seconds, getGameConfig().getTimer());
                         },
                         this::endGame);
     }
@@ -606,7 +602,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                                         "%seconds%",
                                         CoreMessages.bossBarTime(goldenSecondsRemaining()));
         return BuildMartMessages.BUILD_MART_BOSSBAR_TITLE
-                .replace("%timer%", CoreMessages.bossBarTime(timer))
+                .replace("%timer%", CoreMessages.bossBarTime(getTimer()))
                 .replace("%golden%", golden);
     }
 
@@ -615,8 +611,8 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
      */
     public int goldenSecondsRemaining() {
         int period = Math.max(1, getGameConfig().getGoldenRefreshSeconds());
-        int elapsed = Math.max(0, getGameConfig().getTimer() - timer);
-        return Math.max(0, Math.min(timer, period - (elapsed % period)));
+        int elapsed = Math.max(0, getGameConfig().getTimer() - getTimer());
+        return Math.max(0, Math.min(getTimer(), period - (elapsed % period)));
     }
 
     /**
@@ -665,7 +661,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         TeamBuildState state = teamStates.get(team);
         if (state == null) return;
-        if (timer <= 10) {
+        if (getTimer() <= 10) {
             goldenConfirmation.remove(player.getUniqueId());
             playerManager
                     .getPlayer(player.getUniqueId())
@@ -844,7 +840,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         if (state == null) return;
 
         // Last 10 seconds: no submissions accepted.
-        if (timer <= 10) {
+        if (getTimer() <= 10) {
             playerManager
                     .getPlayer(player.getUniqueId())
                     .sendMessage(BuildMartMessages.BUILD_MART_SUBMIT_LOCKED);
@@ -1046,7 +1042,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
     /** Minutes elapsed since the round began, derived from the countdown timer. */
     public int elapsedMinutes() {
-        int elapsedSeconds = Math.max(0, getGameConfig().getTimer() - timer);
+        int elapsedSeconds = Math.max(0, getGameConfig().getTimer() - getTimer());
         return elapsedSeconds / 60;
     }
 
@@ -1250,7 +1246,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         materialDisplays.clear();
         clearEquipmentMapRenderer();
 
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
+        roundClock().cancel();
         clearMaterialRefills();
         clearJumpPads();
         goldenBlueprintScheduler = null;

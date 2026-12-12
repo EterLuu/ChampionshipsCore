@@ -21,7 +21,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
@@ -40,8 +39,6 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     private final Set<UUID> elytraAirbornePlayers = ConcurrentHashMap.newKeySet();
 
     private final Map<ChampionshipTeam, Integer> teamArrivedPlayers = new ConcurrentHashMap<>();
-    @Getter private int timer;
-    private BukkitTask startGameProgressTask;
     private int arrivedTeamNumbers = 0;
 
     public TGTTOSTeamArea(ChampionshipsCore plugin, TGTTOSConfig tgttosConfig) {
@@ -96,8 +93,6 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
                 }
             }
         }
-
-        startGameProgressTask = null;
     }
 
     /**
@@ -151,15 +146,14 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     private void beginGameProgress() {
         spawnChicken();
         spawnMonsters();
-        startGameProgressTask =
-                startRemainingTimer(
+        roundClock()
+                .start(
                         getGameConfig().getTimer(),
                         seconds -> {
-                            timer = seconds;
                             updateGameTimerBossBar(
                                     TGTTOSMessages.TGTTOS_ACTION_BAR_COUNT_DOWN.replace(
-                                            "%time%", CoreMessages.bossBarTime(timer)),
-                                    timer,
+                                            "%time%", CoreMessages.bossBarTime(seconds)),
+                                    seconds,
                                     getGameConfig().getTimer());
                         },
                         this::endGame);
@@ -175,7 +169,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
             return;
 
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
+        roundClock().cancel();
 
         cleanInventoryForAllGamePlayers();
 

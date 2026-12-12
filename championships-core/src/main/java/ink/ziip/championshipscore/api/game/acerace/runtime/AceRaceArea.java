@@ -28,8 +28,6 @@ import ink.ziip.championshipscore.util.Enchants;
 
 import io.papermc.paper.registry.keys.EnchantmentKeys;
 
-import lombok.Getter;
-
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -49,7 +47,6 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -91,8 +88,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     private final Map<UUID, TrackFeatureContact> featureContacts = new HashMap<>();
     private final AceRacePresentation presentation;
     private final int copyIndex;
-    @Getter private int timer;
-    private BukkitTask progressTask;
 
     public AceRaceArea(ChampionshipsCore plugin, AceRaceConfig config) {
         this(plugin, config, 0, true);
@@ -235,7 +230,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         activeFallHeights.clear();
         lastMoveLocations.clear();
         featureContacts.clear();
-        progressTask = null;
     }
 
     @Override
@@ -298,12 +292,11 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         // stopwatch in the same bar, so replace it with one bar per viewer before the live timer
         // starts.
         clearGameTimerBossBar();
-        progressTask =
-                startRemainingTimer(
+        roundClock()
+                .start(
                         getGameConfig().getTimer(),
                         seconds -> {
                             refreshEnvironmentalEffects();
-                            timer = seconds;
                             presentation.updateAceRaceTimerBossBars(seconds);
                         },
                         this::endGame);
@@ -426,7 +419,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         }
         if (lap < getGameConfig().getLaps()) {
             resetLapProgress(player, current);
-            presentation.updateAceRaceTimerBossBars(timer);
+            presentation.updateAceRaceTimerBossBars(getTimer());
             String message =
                     AceRaceMessages.ACE_RACE_LAP_COMPLETED
                             .replace("%player%", CoreMessages.formatPlayerName(player))
@@ -941,7 +934,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     public void endGame() {
         if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
             return;
-        if (progressTask != null) progressTask.cancel();
+        roundClock().cancel();
         launchPads.stop();
         presentation.close();
         cleanInventoryForAllGamePlayers();

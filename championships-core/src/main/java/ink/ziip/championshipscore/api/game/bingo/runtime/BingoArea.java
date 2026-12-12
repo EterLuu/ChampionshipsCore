@@ -78,14 +78,12 @@ import java.util.logging.Level;
  */
 public class BingoArea extends BaseMultiTeamGameInstance {
     @Getter @Nullable private BingoRound round;
-    @Getter private int timer;
     private long roundStartMillis;
     private BingoVariantRules preparedVariant = BingoVariantRules.FIXED_POINTS;
     private BingoVariantRules activeVariant = BingoVariantRules.FIXED_POINTS;
     private int activeDuration;
     private ChampionshipTeam winningTeam;
 
-    private BukkitTask startGameProgressTask;
     private BingoFireworkSupply fireworkSupply;
 
     /**
@@ -147,10 +145,9 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         if (teammateTeleports != null) teammateTeleports.clear();
         if (progressChecks != null) progressChecks.clear();
         cancelScatter();
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
+        roundClock().cancel();
         if (pvpEnableTask != null) pvpEnableTask.cancel();
         if (remixTask != null) remixTask.cancel();
-        startGameProgressTask = null;
         pvpEnableTask = null;
         remixTask = null;
     }
@@ -425,34 +422,33 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                         },
                         PVP_GRACE_TICKS);
 
-        startGameProgressTask =
-                startRemainingTimer(
+        if (!roundClock()
+                .start(
                         activeDuration,
                         seconds -> {
-                            timer = seconds;
                             if (round == null) return;
 
-                            int elapsed = Math.max(0, activeDuration - timer);
+                            int elapsed = Math.max(0, activeDuration - seconds);
                             int graceRemaining = Math.max(0, PVP_GRACE_SECONDS - elapsed);
                             String timerTitle =
                                     pvpEnabled
                                             ? BingoMessages.BINGO_ACTION_BAR_COUNT_DOWN_PVP.replace(
-                                                    "%time%", CoreMessages.bossBarTime(timer))
+                                                    "%time%", CoreMessages.bossBarTime(seconds))
                                             : BingoMessages.BINGO_ACTION_BAR_COUNT_DOWN_PROTECTION
                                                     .replace(
                                                             "%time%",
-                                                            CoreMessages.bossBarTime(timer))
+                                                            CoreMessages.bossBarTime(seconds))
                                                     .replace(
                                                             "%grace%",
                                                             CoreMessages.bossBarTime(
                                                                     graceRemaining));
-                            updateGameTimerBossBar(timerTitle, timer, activeDuration);
+                            updateGameTimerBossBar(timerTitle, seconds, activeDuration);
                             if (!pvpEnabled && graceRemaining >= 1 && graceRemaining <= 10) {
                                 sendActionBarToAllGamePlayers(
                                         BingoMessages.BINGO_PVP_START_COUNT_DOWN.replace(
                                                 "%time%", String.valueOf(graceRemaining)));
                             }
-                            if (timer == 0) return;
+                            if (seconds == 0) return;
 
                             boolean refillFireworks =
                                     getRunMode()
@@ -469,7 +465,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                 checkPlayerProgress(player);
                             }
                         },
-                        this::endGame);
+                        this::endGame)) return;
         startTimedRemix();
     }
 
@@ -518,7 +514,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                 || getGameStageEnum() != GameStageEnum.PROGRESS
                 || !isGameplayParticipant(player)) return;
         BingoRound requestedRound = round;
-        var layout = requestedRound.layoutToken();
+        var layout = requestedRound.layoutProgress();
         long generation = captureGameGeneration();
         if (progressChecks == null) progressChecks = new PlayerProgressChecks(plugin);
         progressChecks.request(
@@ -526,7 +522,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                 layout,
                 () ->
                         round == requestedRound
-                                && requestedRound.layoutToken() == layout
+                                && requestedRound.layoutProgress() == layout
                                 && isCurrentParticipantConnection(generation, player)
                                 && getGameStageEnum() == GameStageEnum.PROGRESS
                                 && isGameplayParticipant(player),
@@ -1003,6 +999,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        if (round != null) round.layoutProgress().blocks().forget(player.getUniqueId());
         if (respawnRecovery != null) respawnRecovery.cancel(player);
         cancelTeammateTeleports(player.getUniqueId());
         if (progressChecks != null) progressChecks.cancel(player);
