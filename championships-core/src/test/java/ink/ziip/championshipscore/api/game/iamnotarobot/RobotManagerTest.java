@@ -2,51 +2,59 @@ package ink.ziip.championshipscore.api.game.iamnotarobot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.iamnotarobot.config.RobotConfig;
+import ink.ziip.championshipscore.support.TestObjects;
 
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Objects;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
 class RobotManagerTest {
-    @Test
-    void bundledMapUsesTheVersionAcceptedAfterMigration() throws Exception {
-        try (var reader =
-                new InputStreamReader(
-                        Objects.requireNonNull(
-                                getClass().getResourceAsStream("/iamnotarobot/area.yml")),
-                        StandardCharsets.UTF_8)) {
-            var map = new YamlConfiguration();
-            map.load(reader);
-            int version = map.getInt("dont-edit-this.version");
-            assertEquals(RobotConfig.MAP_VERSION, version);
-            assertEquals(
-                    RobotManager.MapUpgrade.NONE, RobotManager.MapUpgrade.fromVersion(version));
-        }
+    private ChampionshipsCore plugin(Path folder) throws Exception {
+        var plugin = TestObjects.allocate(ChampionshipsCore.class);
+        TestObjects.set(plugin, "dataFolder", folder.toFile());
+        TestObjects.set(plugin, "classLoader", getClass().getClassLoader());
+        var logger = Logger.getAnonymousLogger();
+        logger.setUseParentHandlers(false);
+        TestObjects.set(plugin, "logger", logger);
+        return plugin;
     }
 
     @Test
-    void selectsOnlyChangedRegionsPerMapVersionAndFullMigrationForLegacyMaps() {
-        for (int v = 1; v <= 14; v++)
-            assertEquals(RobotManager.MapUpgrade.LEGACY, RobotManager.MapUpgrade.fromVersion(v));
+    void acceptsBundledMap(@TempDir Path folder) throws Exception {
+        var map = new RobotConfig(plugin(folder), "verification");
+        assertTrue(map.initializeConfigurationChecked(folder));
+        assertTrue(map.validSettings());
         assertEquals(
-                RobotManager.MapUpgrade.SLIDERS_AND_JOINT, RobotManager.MapUpgrade.fromVersion(15));
-        assertEquals(RobotManager.MapUpgrade.JOINT, RobotManager.MapUpgrade.fromVersion(16));
-        assertEquals(RobotManager.MapUpgrade.JOINT, RobotManager.MapUpgrade.fromVersion(17));
-        assertEquals(
-                RobotManager.MapUpgrade.FORKLIFT_ACCESS, RobotManager.MapUpgrade.fromVersion(18));
-        assertEquals(
-                RobotManager.MapUpgrade.FORKLIFT_ACCESS, RobotManager.MapUpgrade.fromVersion(19));
-        for (int v : new int[] {0, 20, 21})
-            assertEquals(RobotManager.MapUpgrade.NONE, RobotManager.MapUpgrade.fromVersion(v));
+                RobotConfig.MAP_VERSION, map.getConfiguration().getInt("dont-edit-this.version"));
+    }
+
+    @Test
+    void rejectsOtherVersionsBeforeLoadingWorldOrReplacingMap(@TempDir Path folder)
+            throws Exception {
+        var plugin = plugin(folder);
+        var manager = new RobotManager(plugin);
+        var file = folder.resolve(new RobotConfig(plugin, "verification").getFileName());
+        Files.createDirectories(file.getParent());
+        for (int version :
+                new int[] {
+                    0, 1, 15, 18, RobotConfig.MAP_VERSION - 1, RobotConfig.MAP_VERSION + 1
+                }) {
+            String original =
+                    "dont-edit-this:\n  version: " + version + "\nworld-name: robot_verification\n";
+            Files.writeString(file, original);
+            assertFalse(manager.loadAreaAfterRename("verification", "robot_verification"));
+            assertFalse(manager.addArea("verification", "robot_verification"));
+            assertEquals(original, Files.readString(file));
+        }
     }
 
     @Test

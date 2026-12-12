@@ -240,20 +240,23 @@ def parse_game_names(message_yml):
 
 
 def check_game_names():
-    games_doc = os.path.join(DOCS, "02-games", "01-games.md")
-    message_yml = os.path.join(
-        ROOT, "championships-core", "src", "main", "resources", "message.yml"
-    )
-    if not os.path.exists(games_doc) or not os.path.exists(message_yml):
-        return []
-    names = parse_game_names(Path(message_yml).read_text(encoding="utf-8"))
-    row = re.compile(r"\| \[(.+?)\]\(#.*?\) \| `(.+?)` \| `(.+?)` \|")
+    games_doc = Path(DOCS, "02-games", "01-games.md")
+    resources = Path(ROOT, "championships-core/src/main/resources")
+    names = parse_game_names((resources / "message.yml").read_text(encoding="utf-8"))
+    rules = (resources / "rules.yml").read_text(encoding="utf-8")
+    games = re.findall(r"^([a-z0-9-]+):\s*$", rules, re.MULTILINE)
+    games = [key for key in games if key != "titles"]
+    row = re.compile(r"\| \[([^\]]+)\]\(#[^)]+\) \| `([^`]+)` \| `([^`]+)` \|")
     problems = []
-    for line in Path(games_doc).read_text(encoding="utf-8").splitlines():
-        match = row.match(line)
+    documented = set()
+    for line in games_doc.read_text(encoding="utf-8").splitlines():
+        match = row.fullmatch(line)
         if not match:
             continue
         display, token, config = match.groups()
+        if token in documented:
+            problems.append(f"docs/02-games/01-games.md: duplicate game {token}")
+        documented.add(token)
         expected = names.get(config.lower(), names.get(token))
         if expected is None:
             problems.append(f"docs/02-games/01-games.md: {config} has no game display name")
@@ -262,6 +265,14 @@ def check_game_names():
                 f"docs/02-games/01-games.md: {config} display name '{display}' "
                 f"!= message.yml '{expected}'"
             )
+    if not games or len(games) != len(set(games)):
+        problems.append("rules.yml: missing or duplicate game keys")
+    if difference := set(games) ^ documented:
+        problems.append(f"docs/02-games/01-games.md differs from rules.yml: {sorted(difference)}")
+    readme = Path(ROOT, "README.md").read_text(encoding="utf-8")
+    count = re.search(r"(\d+) 个游戏项目", readme)
+    if not count or int(count[1]) != len(games):
+        problems.append(f"README.md: expected {len(games)} games")
     return problems
 
 

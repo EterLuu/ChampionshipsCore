@@ -14,7 +14,7 @@ ChampionshipsCore 是用于 Minecraft 团队锦标赛的 Paper 插件，统一�
 
 ## 主要功能
 
-- 18 个游戏项目，包含 Bingo、BuildMart、Crafting Feast、跑酷、团队对抗和最终决赛；完整列表见 [游戏指南](docs/02-games/01-games.md)。
+- 21 个游戏项目，包含 Bingo、BuildMart、Crafting Feast、跑酷、团队对抗和最终决赛；完整列表见 [游戏指南](docs/02-games/01-games.md)。
 - 统一的地图编辑、校验和发布流程，按玩法支持场地副本或单实例分区。
 - 队伍管理、投票、多轮赛程、数据库积分和排行榜。
 - 统一观战保护、玩家实体显隐、完整 Tab 列表和可配置侧栏。

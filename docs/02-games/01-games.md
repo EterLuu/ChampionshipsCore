@@ -1,6 +1,6 @@
 # 游戏指南
 
-下表列出 `GameTypeEnum` 的游戏与命令标识。本文侧重玩家玩法；规则默认值来自资源模板，实际比赛读取所选地图配置。开局选图、选队和分区见 [比赛启动指南](02-game-start.md)，地图制作见 [编辑指南](03-map-editing.md)。
+下表列出 `GameTypeEnum` 的游戏与命令标识。赛前介绍由 `rules.yml` 按命令标识统一管理。地图配置决定各场地的玩法参数。开局选图、选队和分区见 [比赛启动指南](02-game-start.md)，地图制作见 [编辑指南](03-map-editing.md)。
 
 | 显示名称 | 命令标识 | 配置名称 |
 | --- | --- | --- |
@@ -21,10 +21,12 @@
 | [躲避箭](#躲避箭) | `dodgebolt` | `Dodgebolt` |
 | [王牌竞速](#王牌竞速) | `acerace` | `AceRace` |
 | [激流勇进](#激流勇进) | `riptide` | `RiptideRush` |
-| [霜冻决斗](#霜冻决斗) | `frostbite-showdown`（兼容 `frostbite`） | `FrostbiteFrenzy` |
-| [霜冻纷争 · Frostbite Conquest](#霜冻纷争) | `frostbite-conquest` | `FrostbiteConquest` |
+| [霜冻决斗 · Frostbite Showdown](#霜冻决斗) | `frostbite-showdown` | `frostbite-showdown` |
+| [霜冻纷争 · Frostbite Conquest](#霜冻纷争) | `frostbite-conquest` | `frostbite-conquest` |
 | [激光方盒](#激光方盒) | `laserbox` | `LaserBox` |
 | [硫方足球](#硫方足球) | `sulfursoccer` | `SulfurSoccer` |
+
+命令别名 `frostbite` 仍可启动霜冻决斗。
 
 游戏结束返回大厅时，参赛者和观众回到各自上次离开大厅的位置，保留坐标及朝向；轮间直接转场不会覆盖这份记录。记录随 Core 玩家数据保存，断线重连和远程 Bingo 返回后仍可使用；没有记录或大厅世界已经更换时，使用配置的大厅出生点兜底。
 

@@ -89,134 +89,47 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
                 new File(plugin.getDataFolder(), EntryTrack.STRUCTURE),
                 EntryTrack.GRID,
                 1);
-        buildWarehouses(plugin, world, 1);
-        buildSliders(plugin, world, 1);
-        buildJoints(plugin, world, 1);
-        EntryTrack.setStartGate(world, EntryTrack.origin(0), false);
-    }
-
-    public static void buildJoints(ChampionshipsCore plugin, World world, int count)
-            throws IOException {
-        ArenaPreparer.stampCopies(
-                plugin,
-                world,
-                new File(plugin.getDataFolder(), JointPlaza.STRUCTURE),
-                JointPlaza.GRID,
-                count);
-        buildSprints(plugin, world, count);
-        for (int i = 0; i < count; i++)
-            VerificationCourse.setGate(
-                    world, VerificationCourse.GRID.origin(i), VerificationCourse.Room.JOINT, false);
-    }
-
-    public static void buildForkliftAccess(
-            ChampionshipsCore plugin, World world, int count, int version) throws IOException {
-        var palette =
-                Bukkit.getStructureManager()
-                        .loadStructure(new File(plugin.getDataFolder(), JointPlaza.STRUCTURE))
-                        .getPalettes()
-                        .getFirst();
-        var cells =
-                palette.getBlocks().stream()
-                        .filter(
-                                cell ->
-                                        JointPlaza.forkliftAccessUpgrade(
-                                                cell.getX() + JointPlaza.MIN_X,
-                                                cell.getY() + JointPlaza.MIN_Y,
-                                                cell.getZ() + JointPlaza.MIN_Z,
-                                                cell.getType(),
-                                                version))
-                        .toList();
-        for (int lane = 0; lane < count; lane++) {
-            Vector origin = JointPlaza.GRID.origin(lane);
-            for (var cell : cells) {
-                world.getBlockAt(
-                                origin.getBlockX() + cell.getX(),
-                                origin.getBlockY() + cell.getY(),
-                                origin.getBlockZ() + cell.getZ())
-                        .setBlockData(cell.getBlockData(), false);
-            }
-        }
-    }
-
-    /** Stamps the shifted sprint finish hall from the master course template after the plaza. */
-    public static void buildSprints(ChampionshipsCore plugin, World world, int count)
-            throws IOException {
-        var palette =
-                Bukkit.getStructureManager()
-                        .loadStructure(roomTemplate(plugin))
-                        .getPalettes()
-                        .getFirst();
-        int sprintStart = VerificationCourse.Room.SPRINT.start();
-        var cells = palette.getBlocks().stream().filter(b -> b.getZ() >= sprintStart).toList();
-        for (int lane = 0; lane < count; lane++) {
-            Vector origin = VerificationCourse.GRID.origin(lane);
-            for (var cell : cells) {
-                var target =
-                        world.getBlockAt(
-                                origin.getBlockX() + cell.getX(),
-                                origin.getBlockY() + cell.getY(),
-                                origin.getBlockZ() + cell.getZ());
-                var data = cell.getBlockData();
-                if (cell instanceof TileState) cell.copy(target.getLocation()).update(true, false);
-                else if (!target.getBlockData().equals(data)) target.setBlockData(data, false);
-            }
-        }
-    }
-
-    public static void buildSliders(ChampionshipsCore plugin, World world, int count)
-            throws IOException {
-        ArenaPreparer.stampCopies(
-                plugin,
-                world,
-                new File(plugin.getDataFolder(), SliderHall.STRUCTURE),
-                SliderHall.GRID,
-                count);
-        for (int i = 0; i < count; i++) {
-            Vector origin = VerificationCourse.GRID.origin(i);
-            VerificationCourse.closeSliderEntrance(world, origin);
-            VerificationCourse.setGate(world, origin, VerificationCourse.Room.SLIDER, false);
-        }
-    }
-
-    /** Only the transition between the warehouse exits and the slider entrance changed in v15. */
-    public static void buildWarehouseCorridors(ChampionshipsCore plugin, World world, int count)
-            throws IOException {
-        var file = new File(plugin.getDataFolder(), WarehouseRoom.STRUCTURE);
-        var palette = Bukkit.getStructureManager().loadStructure(file).getPalettes().getFirst();
-        var cells =
-                palette.getBlocks().stream()
-                        .filter(
-                                b ->
-                                        b.getZ() + WarehouseRoom.MIN_Z > WarehouseRoom.EXIT_Z
-                                                && b.getZ() + WarehouseRoom.MIN_Z
-                                                        <= WarehouseRoom.END_Z)
-                        .toList();
-        for (int lane = 0; lane < count; lane++) {
-            Vector origin = WarehouseRoom.GRID.origin(lane);
-            for (var cell : cells) {
-                var target =
-                        world.getBlockAt(
-                                origin.getBlockX() + cell.getX(),
-                                origin.getBlockY() + cell.getY(),
-                                origin.getBlockZ() + cell.getZ());
-                var data = cell.getBlockData();
-                if (cell instanceof TileState) cell.copy(target.getLocation()).update(true, false);
-                else if (!target.getBlockData().equals(data)) target.setBlockData(data, false);
-            }
-        }
-    }
-
-    public static void buildWarehouses(ChampionshipsCore plugin, World world, int count)
-            throws IOException {
+        Vector origin = VerificationCourse.GRID.origin(0);
         ArenaPreparer.stampCopies(
                 plugin,
                 world,
                 new File(plugin.getDataFolder(), WarehouseRoom.STRUCTURE),
                 WarehouseRoom.GRID,
-                count);
-        for (int i = 0; i < count; i++)
-            WarehouseRoom.setGates(world, VerificationCourse.GRID.origin(i), true, false);
+                1);
+        WarehouseRoom.setGates(world, origin.clone(), true, false);
+        ArenaPreparer.stampCopies(
+                plugin,
+                world,
+                new File(plugin.getDataFolder(), SliderHall.STRUCTURE),
+                SliderHall.GRID,
+                1);
+        VerificationCourse.closeSliderEntrance(world, origin.clone());
+        VerificationCourse.setGate(world, origin.clone(), VerificationCourse.Room.SLIDER, false);
+        ArenaPreparer.stampCopies(
+                plugin,
+                world,
+                new File(plugin.getDataFolder(), JointPlaza.STRUCTURE),
+                JointPlaza.GRID,
+                1);
+        buildSprint(world, roomTemplate(plugin), origin);
+        VerificationCourse.setGate(world, origin, VerificationCourse.Room.JOINT, false);
+        EntryTrack.setStartGate(world, EntryTrack.origin(0), false);
+    }
+
+    private static void buildSprint(World world, File template, Vector origin) throws IOException {
+        var palette = Bukkit.getStructureManager().loadStructure(template).getPalettes().getFirst();
+        int sprintStart = VerificationCourse.Room.SPRINT.start();
+        for (var cell : palette.getBlocks()) {
+            if (cell.getZ() < sprintStart) continue;
+            var target =
+                    world.getBlockAt(
+                            origin.getBlockX() + cell.getX(),
+                            origin.getBlockY() + cell.getY(),
+                            origin.getBlockZ() + cell.getZ());
+            var data = cell.getBlockData();
+            if (cell instanceof TileState) cell.copy(target.getLocation()).update(true, false);
+            else if (!target.getBlockData().equals(data)) target.setBlockData(data, false);
+        }
     }
 
     /**

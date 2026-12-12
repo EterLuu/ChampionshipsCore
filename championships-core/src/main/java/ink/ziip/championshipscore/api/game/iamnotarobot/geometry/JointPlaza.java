@@ -218,34 +218,6 @@ public final class JointPlaza {
         return homeX >= WHITE_BASE_X ? Material.LIGHT_GRAY_CONCRETE : Material.WHITE_CONCRETE;
     }
 
-    /** Include the old rear staircases when migrating a plaza that already has it. */
-    public static boolean forkliftAccessUpgrade(
-            int x, int y, int z, Material material, int version) {
-        if (y >= BLOCK_MIN_Y
-                && y <= BLOCK_MAX_Y
-                && z >= BLOCK_MIN_Z
-                && z <= BLOCK_MAX_Z
-                && ((x >= GRAY_MIN_X && x <= GRAY_MAX_X - JointShape.MAX_DEPTH)
-                        || (x >= WHITE_BASE_X && x <= WHITE_MAX_X))) return true;
-        int westX = Math.min(x, WEST_TRUCK_MIN_X + EAST_TRUCK_MAX_X - x);
-        if (stairFootprint(westX, y, BLOCK_MIN_Z + BLOCK_MAX_Z - z)) return true;
-        if (version == 19) return stairFootprint(westX, y, z);
-        return (x == -19 || x == 37)
-                && z >= 40
-                && z < EXIT_Z
-                && y >= 7
-                && y <= 14
-                && material == Material.BARRIER;
-    }
-
-    private static boolean stairFootprint(int westX, int y, int z) {
-        if (z == 67 || z == 68)
-            return westX >= -17 && westX <= -8 && y >= 1 && y <= Math.min(8, westX + 18);
-        return y == BLOCK_MAX_Y
-                && ((z == 66 && (westX == -8 || westX == -9))
-                        || (westX == -7 && (z == 64 || z == 65)));
-    }
-
     public static boolean button(int x, int y, int z) {
         return BUTTON_CELLS.contains(new Cell(x, y, z));
     }
