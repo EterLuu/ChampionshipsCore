@@ -118,6 +118,7 @@ public class PrepareSessionManager extends BaseManager {
         flows.put(GameTypeEnum.SulfurSoccer, new SulfurSoccerPrepareFlow());
         flows.put(GameTypeEnum.AceRace, new AceRacePrepareFlow());
         flows.put(GameTypeEnum.RiptideRush, new RiptideRushPrepareFlow());
+        flows.put(GameTypeEnum.FrostbiteConquest, new ConquestPrepareFlow());
         flows.put(GameTypeEnum.FrostbiteFrenzy, new FrostbitePrepareFlow());
         flows.put(GameTypeEnum.LaserBox, new LaserBoxPrepareFlow());
         try {

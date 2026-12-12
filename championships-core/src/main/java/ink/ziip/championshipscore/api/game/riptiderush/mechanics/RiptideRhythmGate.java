@@ -99,8 +99,34 @@ final class RiptideRhythmGate {
                     beat == 0 ? side < 0 : beat == 1 ? false : beat == 2 ? side > 0 : distance <= 1;
             case "CENTER_ECHO" ->
                     beat == 0 || beat == 2 ? distance <= 1 : beat == 1 ? side <= -2 : side >= 2;
+            case "LIGHTHOUSE_BEAM" ->
+                    laneOpen(side, beat, "ooo....", "..oo...", "...oo..", "....ooo");
+            case "TIDE_FAN" -> laneOpen(side, beat, "...o...", "..ooo..", ".ooooo.", "o.....o");
+            case "LOCK_CHAMBER" -> laneOpen(side, beat, "oooo...", "oooo...", "ooooooo", "....oo.");
+            case "PILOT_LIGHTS" -> laneOpen(side, beat, "o..o...", ".o..o..", "..o..o.", "...ooo.");
+            case "FERRY_CROSSING" ->
+                    laneOpen(side, beat, "oo.....", ".ooooo.", ".....oo", "...o...");
+            case "REEF_CHANNEL" -> laneOpen(side, beat, "oo.oooo", "oooo.oo", "ooo.ooo", "ooooooo");
+            case "BUOY_TRIANGLE" ->
+                    laneOpen(side, beat, ".o.o.o.", "oooo...", ".o...o.", "...oooo");
+            case "FLOOD_TIDE" -> laneOpen(side, beat, "..oo...", "ooooo..", "ooooooo", "..ooooo");
+            case "HARBOR_BELL" -> laneOpen(side, beat, ".ooooo.", ".ooooo.", "oo...oo", "...o...");
+            case "RIVER_BRAID" -> laneOpen(side, beat, "oo..oo.", ".oo.oo.", "..ooo..", "oo...oo");
             default -> phase < .65;
         };
+    }
+
+    /** Four frames across the seven deck lanes, from left to right; 'o' marks an opening. */
+    private static boolean laneOpen(
+            int side, int beat, String first, String second, String third, String fourth) {
+        String lanes =
+                switch (beat) {
+                    case 0 -> first;
+                    case 1 -> second;
+                    case 2 -> third;
+                    default -> fourth;
+                };
+        return side >= -3 && side <= 3 && lanes.charAt(side + 3) == 'o';
     }
 
     static boolean window(String variant) {

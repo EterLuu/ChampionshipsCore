@@ -146,7 +146,7 @@ class RiptideEditorModelTest {
     void quotasAreCategoryScopedAndInvalidCountsDoNotChangeDraft() throws Exception {
         var c = config();
         RiptideEditorModel.quota(c, MATH, 0);
-        assertEquals(12, c.getPassCount());
+        assertEquals(14, c.getPassCount());
         assertEquals(0, c.getMathCount());
         assertEquals(8, c.getStoppedCount());
         assertThrows(
@@ -155,7 +155,7 @@ class RiptideEditorModelTest {
         assertThrows(IllegalArgumentException.class, () -> RiptideEditorModel.quota(c, MATH, -1));
         assertThrows(
                 IllegalArgumentException.class, () -> RiptideEditorModel.quota(c, COLOR_FLOOR, 65));
-        assertEquals(12, c.getPassCount());
+        assertEquals(14, c.getPassCount());
         assertEquals(0, c.getMathCount());
         assertEquals(8, c.getStoppedCount());
     }

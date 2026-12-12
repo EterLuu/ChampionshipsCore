@@ -8,7 +8,8 @@ import org.jetbrains.annotations.NotNull;
  * time.
  */
 public record AceRaceRespawnPoint(@NotNull Location location) {
-    private static final double CAPTURE_RADIUS_SQUARED = 16.0D;
+    private static final double CAPTURE_RADIUS = 4.0D;
+    private static final double CAPTURE_RADIUS_SQUARED = CAPTURE_RADIUS * CAPTURE_RADIUS;
 
     public AceRaceRespawnPoint {
         location = location.clone();
@@ -25,14 +26,18 @@ public record AceRaceRespawnPoint(@NotNull Location location) {
 
     /** Returns where this marker is reached along the movement segment, or -1 when not reached. */
     public double crossingProgress(@NotNull Location from, @NotNull Location to) {
-        if (from.getWorld() != to.getWorld()
-                || (location.getWorld() != null
-                        && (from.getWorld() != location.getWorld()
-                                || to.getWorld() != location.getWorld()))) return -1.0D;
-
+        // Reject distant markers before resolving worlds and projecting onto the segment.
         double segmentX = to.getX() - from.getX();
         double segmentY = to.getY() - from.getY();
         double segmentZ = to.getZ() - from.getZ();
+        if (outside(location.getX(), from.getX(), segmentX)
+                || outside(location.getZ(), from.getZ(), segmentZ)
+                || outside(location.getY(), from.getY(), segmentY)) return -1.0D;
+        var world = from.getWorld();
+        if (world != to.getWorld()) return -1.0D;
+        var markerWorld = location.getWorld();
+        if (markerWorld != null && world != markerWorld) return -1.0D;
+
         double lengthSquared = segmentX * segmentX + segmentY * segmentY + segmentZ * segmentZ;
         double progress = 0.0D;
         if (lengthSquared > 0.0D) {
@@ -54,6 +59,13 @@ public record AceRaceRespawnPoint(@NotNull Location location) {
                         <= CAPTURE_RADIUS_SQUARED
                 ? progress
                 : -1.0D;
+    }
+
+    private static boolean outside(double point, double start, double delta) {
+        double distance = point - start;
+        if (distance > CAPTURE_RADIUS) return point - (start + delta) > CAPTURE_RADIUS;
+        if (distance < -CAPTURE_RADIUS) return point - (start + delta) < -CAPTURE_RADIUS;
+        return false;
     }
 
     public @NotNull Location destination() {

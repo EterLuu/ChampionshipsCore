@@ -53,6 +53,8 @@ npm run connect
 
 `CC_TEST_GAME` 使用 Core 的命令 token，例如 `bingo`、`tntrun`、`parkourtag`、`riptide` 或 `laserbox`。profile 先识别等待、投票、准备、倒计时、进行和结束，再选择动作；它只产生客户端输入，管理员仍通过 Core 的普通开赛和观战命令控制比赛。
 
+霜冻纷争使用 `CC_TEST_GAME=frostbite-conquest`。Bot 按已加载的据点标签寻路，每四名选手分出一名寻找发光补给；通过队服颜色识别冰冻队友，近身普攻救援或使用携带的道具。报告的 `supply-run`、`team-rescue` 和 `team-item` 记录客户端输入，领取、解冻和据点得分可与服务端状态对照。
+
 人机验证可用 `CC_TEST_GAME=iamnotarobot` 指定。在允许修改方块的测试窗口内，bot 领到工地刻刀后会按白块形状削除对应灰块。遇到从地面够不到的方块，会沿灰块叉车正面的楼梯上车顶挖掘。
 
 `CC_TEST_CLIENTS_PER_PROCESS` 默认为 8。64 个连接由 8 个 Node worker 承载，协调进程汇总精确名册、退出码、重连、传送确认、死亡/重生、keep-alive 和事件循环延迟。任何 worker 缺少报告、Bot 名称重复/遗漏、提前断线或结束时不在世界中，汇总报告都会返回非零退出码。

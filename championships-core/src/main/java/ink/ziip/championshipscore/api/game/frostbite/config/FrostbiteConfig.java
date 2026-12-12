@@ -17,8 +17,8 @@ import java.util.*;
 @Getter
 @Setter
 public final class FrostbiteConfig extends FourArenaConfig {
-    private final String resourceName = "frostbite/area.yml";
-    private final String folderName = "frostbite/";
+    private final String resourceName = "frostbite-showdown/area.yml";
+    private final String folderName = "frostbite-showdown/";
 
     @ConfigOption(path = "name")
     private String areaName;

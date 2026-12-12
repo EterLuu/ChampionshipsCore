@@ -198,6 +198,7 @@ daily:
   queue-selected: "&#24abff%player%&#ededed将队伍游戏改为&#fff566%game%&#ededed。"
   queue-left: "&#ededed队伍已退出匹配。"
   not-in-play: "&#ededed你当前没有参与匹配或游戏。"
+  leave-daily-only: "&#ededed只有自由游玩对局可以使用 /cc play leave 退出。"
   play-left: "&#ededed%players%名成员已退出本场。"
   queue-ready: "&#fff566%game% &#bababa•&#ededed 人数已满足，&#ff6b26%time%秒&#ededed后开始匹配。"
   queue-countdown: "&#fff566%game% &#bababa•&#ededed 将在&#ff6b26%time%秒&#ededed后开始。"
@@ -393,7 +394,8 @@ game:
   buildmart: 匹配赛建
   dodgebolt: 躲避箭
   riptiderush: 激流勇进
-  frostbite: 霜冻决斗
+  frostbite-showdown: 霜冻决斗 · Frostbite Showdown
+  frostbite-conquest: 霜冻纷争 · Frostbite Conquest
   laserbox: 激光方盒
   sulfursoccer: 硫方足球
   acerace: 王牌竞速
@@ -1227,7 +1229,7 @@ riptiderush:
     &#bababa[&#fff566激流勇进&#bababa]&#ededed %player%&#ff6b26离开了服务器，淘汰
     &#bababa[&#fff566激流勇进&#bababa]&#ededed %player%&#ff6b26断开连接，淘汰
   winner: "&#bababa[&#fff566激流勇进&#bababa]&#ededed %player%&#fff566存活到最后"
-  speed-shield-break: "&#ff6b26木筏加速！所有玩家的护盾已破碎"
+  speed-shield-break: "&#ff6b26航程达到30%，剩余护盾破碎！"
   shield-broken: "&c护盾已破碎"
   speed-boost-title: "&#ff6b26&l速度提升"
   speed-boost-subtitle: "&#ededed木筏正在加速"
@@ -1621,7 +1623,7 @@ code-text:
     speed: '&6木筏加速了！&f跟上脚步，注意前方障碍。'
     rhythm: '&e跟着节拍过门！&f看绿灯、听音符，穿过开启的窗口。'
     finish: '&a已抵达终点！&f等待本轮结束。'
-    shield-expired: '&6航程达到40%，剩余护盾破碎！'
+    shield-expired: '&6航程达到30%，剩余护盾破碎！'
     color-prompt: '&e请踩：'
     fall: '&e注意脚下，跟上木筏。'
     wrong-color: '&e没有踩中目标方块，注意下一轮的提示。'
@@ -2048,6 +2050,81 @@ code-text:
     frost-trap-2: "右键在脚下展开6秒冰区，进入的敌人会被冻结"
     whoaball-1: "霜爆雪球"
     whoaball-2: "右键投出，落点5格内敌人被冻结"
+  conquest:
+    floor-plan: "&b赛场平面图"
+    team-count: "霜冻纷争需要 2–16 支队伍"
+    team-size: "霜冻纷争每队最多 4 人：%arg1%"
+    editor-spectator: "观赛平台"
+    editor-starts: "出生舱 · 依次记录 最外圈 1–2、2–3 至 8–1 各区的两座独立木屋"
+    editor-returns: "队伍重生点 · 按出生屋编号"
+    editor-supplies: "补给位 · 依次记录各处金块"
+    supply-full: "&7第一格已有道具。"
+    supply-picked: "&e获得 %arg1% &7· %arg2%"
+    supply-wave: "§6通道补给已轮换！§7 留意发光的道具，每人只能携带一件。"
+    ice-bow: "&b冰雪援护弓"
+    ice-bow-hint: "拉弓松手射箭，共三发；命中敌人冻结，命中失温队友解冻。"
+    hot-rod: "&6保温棒"
+    hot-rod-hint: "右键保温 3.5 秒，可普攻和救人，保温期间不计入据点人数。"
+    hot-shot: "&6热弹弩"
+    hot-shot-hint: "按住右键装填，松开后再次右键发射。落点五格内的失温队友解冻。"
+    phoenix: "&c凤凰引燃"
+    phoenix-hint: "右键牺牲自己，解冻十六格内的所有失温队友。"
+    scout: "&a据点侦察墨囊"
+    scout-report: "§a据点侦察 · %arg1% 有 %arg2% 名敌人。"
+    scout-hint: "右键使最近开放据点内的敌人发光十秒。"
+    decoy: "&#ffd35d替身人偶"
+    decoy-hint: "右键留下你的替身 15 秒。敌人近战击中后，替身消失，攻击者获得 3 秒黑暗和缓慢。"
+    no-target: "&7没有有效目标，道具已保留。"
+    editor-sites: "计分点 · 最外圈 1–8、内圈 1–4、中央"
+    editor-count: "按顺序记录 %arg1% 个点位"
+    start: "争夺开始"
+    start-subtitle: "争夺最外圈据点"
+    state-viewer: "旁观"
+    state-active: "行动中"
+    state-frozen: "冻结"
+    state-heated: "保温"
+    state-queued: "等待重生"
+    state-out: "已淘汰"
+    hypothermia: "§b淘汰"
+    frozen: "§b冻结"
+    rescue: "队友普攻即可解冻"
+    overtime: "§6加时！打破本轮首名平局即结束，最多 30 秒。"
+    overtime-clock: "&#bff6ff霜冻纷争 &#bababa•&#ededed 加时 &#ff6b26"
+    round-clock: "&#bff6ff霜冻纷争 &#bababa•&#ededed 剩余 &#ff6b26"
+    seal: "最外圈停止计分，内圈开放并开始缩圈。每人还有最后一次重生。"
+    core-open: "中央开放，按人数优势双倍计分。内圈继续计分。"
+    fast: "寒潮加速！补给点每九秒刷新。"
+    core: "中央"
+    capturing: "§b占点中 §f%arg1%"
+    rank-entry: "§7#%arg1% %arg2% §f%arg3% 分"
+    vacant: "空闲"
+    contested: "争夺"
+    title: "霜冻纷争"
+    end: "本轮结束"
+    outer-site: "最外圈 %arg1%"
+    inner-site: "内圈 %arg1%"
+    next-seal: "内圈开放"
+    next-core: "中央开放"
+    next-fast: "缩圈与补给加速"
+    next-limit: "常规时间结束"
+    next-end: "本轮结束"
+    countdown: "§e%arg1% §7· §f%arg2% 秒"
+    phase-seal: "内圈开放 · 开始缩圈"
+    phase-core: "中央开放 · 双倍计分"
+    phase-fast: "缩圈加速 · 补给每 9 秒刷新"
+    phase-overtime: "加时开始"
+    boss-outer: "最外圈计分"
+    boss-inner: "内圈计分 · 缩圈中"
+    boss-core: "中央与内圈计分 · 缩圈中"
+    boss-fast: "中央与内圈计分 · 加速缩圈"
+    boss-overtime: "中央与内圈计分 · 加时"
+    boss-clock: "&#bff6ff%arg1% &#bababa•&#ededed 剩余 &#ff6b26%arg2%"
+    state-cold: "圈外失温"
+    frozen-countdown: "§b冻结 §7· §f失温 %arg1% 秒后淘汰"
+    border-countdown: "§b圈外失温 §7· §f%arg1% 秒后淘汰，返回圈内解除"
+    thawed: "§b已解冻 §7· §6保温 1 秒"
+    respawned: "§b已重生 §7· §6保温 4 秒"
+    ember-hint: "受到冻结时自动消耗并解冻，获得 1 秒保温。"
   frostbite-area:
     valid-roster-1: "参赛"
     valid-roster-2: "霜冻决斗需要2–16支队伍，每队需要1–4人"
@@ -2294,6 +2371,16 @@ code-text:
     variant-name-60: "间列脉冲"
     variant-name-61: "侧门切分"
     variant-name-62: "中庭回声"
+    variant-name-63: "灯塔巡航"
+    variant-name-64: "潮汐开扇"
+    variant-name-65: "船闸蓄水"
+    variant-name-66: "领航双灯"
+    variant-name-67: "摆渡折返"
+    variant-name-68: "穿礁水道"
+    variant-name-69: "三角浮标"
+    variant-name-70: "涨潮漫滩"
+    variant-name-71: "港钟长鸣"
+    variant-name-72: "辫流水径"
     parse-1: "未命名"
   riptide-level-type:
     math-1: "解题"
@@ -2549,6 +2636,7 @@ code-text:
     abort-schedule-1: "中止"
     prepare-next-round-1: "无法在不重复对手的前提下生成第 %arg1% 轮"
   frostbite-schedule-manager:
+    no-maps: "%arg1%正式比赛未启动：没有可用地图"
     start-game-1: "霜冻决斗正式比赛未启动：没有可用地图"
   hoty-cody-dusky-schedule-manager:
     start-hoty-cody-dusky-round-1: "首轮启动失败"

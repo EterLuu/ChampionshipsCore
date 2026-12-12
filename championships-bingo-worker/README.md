@@ -22,7 +22,7 @@ PlaceholderAPI 可选；FastBoard、Redis 客户端和内部共享模块已包�
 mvn -B -ntp -pl championships-bingo-worker -am clean package
 ```
 
-将 `championships-bingo-worker/target/championships-bingo-worker-1.3-SNAPSHOT.jar` 与 PacketEvents 安装到 Folia 的 `plugins/`。首次启动生成配置时默认 `enabled: false`，`test.enabled: false`；停止服务器后填写配置、准备世界和代理路由，再按部署用途启用 Worker 和测试入口。生产与调试共用时仍只有一个自然世界 ownership slot，不能让正式 Bingo 与测试 Bingo 并发占用同一 Worker。
+首次安装时，将 `championships-bingo-worker/target/championships-bingo-worker-1.3-SNAPSHOT.jar` 与 PacketEvents 安装到 Folia 的 `plugins/`。首次启动生成配置时默认 `enabled: false`，`test.enabled: false`；停止服务器后填写配置、准备世界和代理路由，再按部署用途启用 Worker 和测试入口。生产与调试共用时仍只有一个自然世界 ownership slot，不能让正式 Bingo 与测试 Bingo 并发占用同一 Worker。
 
 ## 配置
 
@@ -101,4 +101,4 @@ Worker 每个进程只承载一个活动比赛。`worlds.allow-reuse-without-res
 | TPS 降低 | 各 Folia region 的 MSPT、实体和区块分布，磁盘与新区块生成 |
 | 第二局拒绝或复用旧世界 | 重置标记、监督进程、世界布局与脏世界保护 |
 
-Redis 故障时保留本地 outbox，恢复后按序重投。公共聊天只保留实时窗口。共享实现、线程约束和升级要求见 [开发指南](../docs/04-development/01-development.md) 与 [旁观契约](../docs/04-development/03-spectator-visibility-contract.md)。替换 JAR 后重启；共享代码变化时 Core 与 Worker 成对升级。
+Redis 故障时保留本地 outbox，恢复后按序重投。公共聊天只保留实时窗口。共享实现、线程约束和升级要求见 [开发指南](../docs/04-development/01-development.md) 与 [旁观契约](../docs/04-development/03-spectator-visibility-contract.md)。已有 Worker 按[插件升级](../README.md#插件升级)将同名 JAR 放入 Folia 的 `plugins/update/`，重启后检查 `Bingo worker ready`。共享代码变化时 Core 与 Worker 成对升级。

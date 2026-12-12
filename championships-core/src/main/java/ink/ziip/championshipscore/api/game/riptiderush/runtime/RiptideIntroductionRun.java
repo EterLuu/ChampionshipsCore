@@ -54,7 +54,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
     private final Map<UUID, RiptideFallCheck> falls = new HashMap<>();
     private final Map<UUID, RiptideColorFloorInventory> floorInventories = new HashMap<>();
     private final Map<UUID, Integer> shieldNoticeUntil = new HashMap<>();
-    private int speedShieldNoticeUntil;
+    private int shieldExpiryNoticeUntil;
     private final RiptideDeparture departure = new RiptideDeparture();
     private RiptideIntroductionLesson.Stage stage;
     private BukkitTask task;
@@ -176,7 +176,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
                 run.followCourse(player.getLocation());
                 mathRuns.put(uuid, run);
                 if (colors != null) showFloorItem(player);
-                if (speedStage == 4) grantSprint(player);
+                if (speedStage == RiptideDifficulty.SPRINT_STAGE) grantSprint(player);
             }
             players.add(player);
         }
@@ -186,7 +186,8 @@ final class RiptideIntroductionRun implements AutoCloseable {
     private void advance() {
         departure.tick();
         int nextStep = RiptideIntroductionLesson.stepAt(tick);
-        if (nextStep != step) {
+        boolean moved = nextStep != step;
+        if (moved) {
             RiptideRaftBlocks.move(geometry, step, nextStep, Material.AIR);
             step = nextStep;
             if (coach != null && coach.isValid()) coach.teleport(coachLocation());
@@ -226,7 +227,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
             }
         }
         var players = participants();
-        announceSpeed(players);
+        if (moved) announceMilestones(players);
         rhythm.tick(step, RiptideIntroductionLesson.speedAt(step), players);
         for (Player player : players) {
             UUID uuid = player.getUniqueId();
@@ -333,22 +334,20 @@ final class RiptideIntroductionRun implements AutoCloseable {
         }
     }
 
-    private void announceSpeed(List<Player> players) {
-        int next = RiptideDifficulty.stage(step, geometry.totalSteps());
-        if (next <= speedStage) return;
-        speedStage = next;
-        if (next == 2) {
+    private void announceMilestones(List<Player> players) {
+        if (step == RiptideDifficulty.shieldBreakStep(geometry.totalSteps())) {
             shields.clear();
-            speedShieldNoticeUntil = tick + 40;
+            shieldExpiryNoticeUntil = tick + 40;
             area.sendMessageToAllGamePlayers(text("shield-expired"));
             for (Player player : players)
                 if (admitted(player))
                     player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1F, 1F);
-        } else {
-            area.sendActionBarToAllGamePlayers(
-                    RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
         }
-        if (next == 4) {
+        int next = RiptideDifficulty.speedStage(step / (double) geometry.totalSteps());
+        if (next <= speedStage) return;
+        speedStage = next;
+        area.sendActionBarToAllGamePlayers(RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
+        if (next == RiptideDifficulty.SPRINT_STAGE) {
             for (Player player : players) if (admitted(player)) grantSprint(player);
             area.sendTitleToAllGamePlayers(
                     RiptideRushMessages.RIPTIDE_RUSH_FINAL_SPRINT_TITLE,
@@ -499,7 +498,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
                     player.sendActionBar(
                             RiptidePresentation.floorActionbar(
                                     display.actionbar(),
-                                    speedShieldNoticeUntil > tick,
+                                    shieldExpiryNoticeUntil > tick,
                                     shieldNoticeUntil.getOrDefault(player.getUniqueId(), 0)
                                             > tick));
                 }
@@ -508,7 +507,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
                 player.sendActionBar(display.actionbar());
             }
         } else if (colors == null) {
-            if (speedShieldNoticeUntil > tick)
+            if (shieldExpiryNoticeUntil > tick)
                 area.sendActionBarToAllGamePlayers(
                         RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK);
             else

@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.api.game.hotycodydusky.runtime;
 
+import ink.ziip.championshipscore.api.game.arena.PlayerDecoy;
 import ink.ziip.championshipscore.api.game.hotycodydusky.mechanics.BasinLoot;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
@@ -245,8 +246,7 @@ final class BasinTools {
                 && area.canUseBasinItem(attacker)
                 && area.arenaOf(attacker.getUniqueId()) == decoy.arena()
                 && area.holdsFish(attacker)) {
-            attacker.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 60, 0));
-            attacker.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 0));
+            PlayerDecoy.mislead(attacker);
             decoys.remove(entity.getUniqueId());
             entity.remove();
         }
@@ -331,20 +331,9 @@ final class BasinTools {
             }
             case DECOY -> {
                 Mannequin doublePlayer =
-                        at.getWorld()
-                                .spawn(
-                                        at,
-                                        Mannequin.class,
-                                        e -> {
-                                            e.setPersistent(false);
-                                            e.setAI(false);
-                                            e.setImmovable(true);
-                                            e.setSilent(true);
-                                            e.setRemoveWhenFarAway(false);
-                                            e.setInvulnerable(true);
-                                            area.copyAppearance(player, e);
-                                        });
-                decoys.put(doublePlayer.getUniqueId(), owned(player, 15));
+                        PlayerDecoy.spawn(player, e -> area.copyAppearance(player, e));
+                decoys.put(
+                        doublePlayer.getUniqueId(), owned(player, PlayerDecoy.LIFETIME_TICKS / 20));
             }
             case PEARL, WIND -> {
                 Snowball projectile = player.launchProjectile(Snowball.class);

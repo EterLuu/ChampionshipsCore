@@ -43,12 +43,12 @@
 | `/cc spawn` | 传送回 `lobby.location` |
 | `/cc vote [配置名称]` | 打开投票菜单，或在投票开放期间直接投票 |
 | `/cc spectate <游戏> <场地> [实例]` | 观战指定游戏；一级补全包含所有已启用游戏（含 Bingo），TNTRun/激光乱斗可在菜单继续选择具体子场地 |
-| `/cc spectate leave` | 退出观战并返回大厅 |
+| `/cc spectate leave` | 退出观战并返回大厅，远程 Bingo 同样支持 |
 | `/cc rank playerboard` | 查看个人积分榜 |
 | `/cc rank teamboard` | 查看队伍积分榜 |
 | `/cc rank info` | 查看各游戏的积分权重 |
 | `/cc rank recap` | 重看最近一次游戏结算和总榜 |
-| `/cc play [leave\|leaderboard]` | 打开自由游玩菜单；`leave` 退出游玩，`leaderboard` 打开排行榜 |
+| `/cc play [leave\|leaderboard]` | 打开自由游玩菜单；`leave` 退出自由游玩匹配、对局或其观战，`leaderboard` 打开排行榜 |
 | `/cc party <invite\|accept\|leave\|disband\|info> [玩家]` | 管理自由游玩的临时同行小队 |
 | `/cc daily <leave\|stats> [游戏]` | 兼容入口：退出游玩或查看个人统计 |
 
@@ -56,7 +56,7 @@
 
 观战命令使用启用游戏的配置名称，Tab 补全会自动隐藏 `enabled-games` 中未启用的游戏。
 
-`/cc play`、`/cc party`、`/cc daily` 属于自由游玩模式，匹配、小队、统计与排行榜详见 [自由游玩模式](../02-games/04-daily-mode.md)。
+`/cc play`、`/cc party`、`/cc daily` 的匹配、小队、统计与排行榜详见 [自由游玩模式](../02-games/04-daily-mode.md)。`/cc play leave` 只适用于自由游玩，不能退出正式赛事或手动开设的对局。比赛观众可以使用独立的 `/cc spectate leave` 结束观战，该命令不允许参赛者退赛。
 
 ## 队伍与成员管理
 
@@ -211,7 +211,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 1. 准备一份比赛就绪的赛事配置，包含固定羊毛色队伍、注册玩家、无序计分游戏池、轮次倍率（数量即计分轮数，须在 1 到游戏池计分游戏数之间，按轮次序号取用，不绑定具体游戏）和最多一个决赛游戏（无倍率），并获取 Core 导入链接。没有成员的队伍不会出现在导入数据中。
 2. 执行 `/cc event teams import <赛事配置链接> --confirm` 导入阵容。导入只是辅助操作，不限制后续开赛：赛事 ID 与当前已保存赛事不同（或首次导入）时，在同一事务内结束上一届有效积分、清除轮次并整体重建队伍；同一赛事重复导入只更新阵容，保留全部积分和游戏顺序，队伍按固定羊毛色保留原 ID 并原地更新队名与色值，新颜色新增，消失的颜色删除（其积分记录保留并写日志）。完成提示会说明积分是保留还是重置。
 3. `/cc admin vote start` 开放下一项目投票；玩家使用 `/cc vote` 投票，随后 `/cc admin vote end` 公布结果。
-4. 管理员执行 `/cc event start <游戏>` 启动正式赛程；未导入赛事时直接使用服务器现有队伍，已导入赛事时不在游戏池中的项目也会正常启动，仅向管理员提示导出前在网页补充游戏池；只有已归档赛事拒绝开赛，需先导入下一届。比赛顺序按实际启动顺序决定。Tab 补全会列出全部已启用且支持赛事的游戏，无需先导入赛事。`riptide`、`frostbite` 和 `laserbox` 均支持此入口；`sulfursoccer` 等决赛游戏沿用总榜前二的决赛流程，也可使用 `/cc finale <游戏> start <场地>` 指定场地。
+4. 管理员执行 `/cc event start <游戏>` 启动正式赛程；未导入赛事时直接使用服务器现有队伍，已导入赛事时不在游戏池中的项目也会正常启动，仅向管理员提示导出前在网页补充游戏池；只有已归档赛事拒绝开赛，需先导入下一届。比赛顺序按实际启动顺序决定。Tab 补全会列出全部已启用且支持赛事的游戏，无需先导入赛事。`riptide`、`frostbite-showdown`、`frostbite-conquest` 和 `laserbox` 均支持此入口；`sulfursoccer` 等决赛游戏沿用总榜前二的决赛流程，也可使用 `/cc finale <游戏> start <场地>` 指定场地。
 5. 调度器广播项目介绍和积分规则，进行 10 秒倒计时；游戏结束事件触发下一小轮，每轮之间先展示约 10 秒结算，再进入 10 秒准备倒计时。
 6. 全部小轮结束后，调度器广播本项目积分和总榜，并将观众移出场地。
 7. 全部项目结算且无正式赛程运行后，执行 `/cc event export [冠军队伍]`。JSON 写入 `plugins/ChampionshipsCore/exports/<赛事标识>-results.json`，在兼容的外部赛事平台上传发布。未填写冠军时 `championTeamName` 为 `null`，上传前必须在网页选择最终冠军，不能把积分第一自动当作冠军。

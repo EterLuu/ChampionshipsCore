@@ -27,6 +27,16 @@ class AceRaceRespawnPointTest {
     }
 
     @Test
+    void inclusiveBoundsWorkForReverseMovementAndOnlyRejectOutsideTheSphere() {
+        var point = new AceRaceRespawnPoint(location(-8, 65, -2));
+        assertEquals(0.5D, point.crossingProgress(location(12, 69, -2), location(-28, 69, -2)));
+        assertEquals(1D, point.crossingProgress(location(-8, 90, -2), location(-8, 69, -2)));
+        assertEquals(0D, point.crossingProgress(location(-8, 65, -6), location(-8, 65, -12)));
+        assertFalse(point.reached(location(-8, 65, -6.01), location(-8, 65, -12)));
+        assertFalse(point.reached(location(-4, 69, -2), location(-4, 69, -2)));
+    }
+
+    @Test
     void recoveryLocationCannotBeChangedThroughInputOrEitherAccessor() {
         Location source = location(0, 70, 10);
         var point = new AceRaceRespawnPoint(source);

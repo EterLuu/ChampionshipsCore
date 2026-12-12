@@ -70,7 +70,8 @@ npm run connect
 | Dodgebolt | `dodgebolt` / 决赛固定两队 | 视角、弓右键蓄力/放箭、箭矢交互 | 队伍准入、取箭、射击、回合结束 | PREPARATION（准入后）、PROGRESS（回合中）、END | 每回合胜负、总胜负、箭矢和队伍恢复 | 可执行 profile；原生行为待验收 |
 | AceRace | `acerace` / 多队实例 | sprint、跳跃、跑图、检查点视角 | 检查点、排名、重生、地图恢复 | COUNTDOWN、PROGRESS（检查点间）、END | 检查点/完成排名分、第二场路线恢复 | 可执行 profile；原生行为待验收 |
 | RiptideRush | `riptide` / 多队实例 | 阶段移动、sprint、跳跃 | 五阶段、木筏、离筏淘汰、落水规则 | PREPARATION、PROGRESS（木筏中）、END | 生存/前三名分、阶段结算、重连后回合状态 | 可执行 profile；原生行为待验收 |
-| FrostbiteFrenzy | `frostbite` / 多队实例 | 视角、使用物品、冻结周期观察 | 冻结/解冻、装备清理、死亡恢复 | PREPARATION、PROGRESS（冻结中）、END | 生存/淘汰分、靴子清理、轮间装备恢复 | 可执行 profile；原生行为待验收 |
+| FrostbiteConquest | `frostbite-conquest` / 多队实例 | 寻路至开放据点、分人拿补给、近身普攻与救援 | 据点领先、团队道具、失温淘汰 | PREPARATION、PROGRESS、END | 据点分、阶段与重生 | 可执行 profile |
+| FrostbiteFrenzy | `frostbite-showdown` / 多队实例 | 视角、使用物品、冻结周期观察 | 冻结/解冻、装备清理、死亡恢复 | PREPARATION、PROGRESS（冻结中）、END | 生存/淘汰分、靴子清理、轮间装备恢复 | 可执行 profile；原生行为待验收 |
 | LaserBox | `laserbox` / 双队副本 | 视角、挥手左键射击、右键使用/瞄准 | 副本配对、射击、最多两名目标、复位 | PREPARATION（配对后）、PROGRESS（射击中）、END | 命中/淘汰分、两目标上限、第二场副本恢复 | 可执行 profile；原生行为待验收 |
 | SulfurSoccer | `sulfursoccer` / 决赛或双队 | 移动、sprint、跳跃、踢球与珍珠 | 试踢、开球、珍珠冷却、击球、得分/点球 | PREPARATION（试踢/开球）、PROGRESS、END | 进球、点球、胜负和珍珠冷却；第二场清理 | 可执行 profile；原生行为待验收 |
 
@@ -78,7 +79,7 @@ npm run connect
 
 CI 读取 Harness JSON 报告和 Core/Test Event 状态，至少要求：
 
-没有运行中的 Minecraft 服时，先执行 `npm run test:scenarios`，它对 19 个 profile 运行阶段、动作、重连、计分包和结束状态的客户端模拟场景；接着在真实地图上执行本矩阵的原生断言。
+没有运行中的 Minecraft 服时，先执行 `npm run test:scenarios`，它对 20 个 profile 运行阶段、动作、重连、计分包和结束状态的客户端模拟场景；接着在真实地图上执行本矩阵的原生断言。
 
 - roster 与预期 Bot 完全一致；所有 Bot 在终点仍已登录、在线、世界就绪；意外断线、死亡或重复 UUID 使测试失败。
 - `phaseTransitions` 包含矩阵要求的阶段；`injectedDisconnects` 等于预期注入次数；重连后的 `playLogins`、传送确认、队伍和身份与断线前一致。

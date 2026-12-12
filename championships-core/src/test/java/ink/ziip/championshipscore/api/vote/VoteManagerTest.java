@@ -24,7 +24,8 @@ class VoteManagerTest {
         var fixture = new Fixture();
         var games =
                 List.of(GameTypeEnum.values()).stream().filter(fixture.vote::isBallotGame).toList();
-        assertEquals(16, games.size());
+        assertEquals(17, games.size());
+        assertTrue(games.contains(GameTypeEnum.FrostbiteConquest));
         assertTrue(games.contains(GameTypeEnum.IAmNotARobot));
         assertTrue(games.contains(GameTypeEnum.CraftingFeast));
         assertTrue(

@@ -6,7 +6,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-/** Worker-side bridge for the /cc command: free-play leave and admin match stop. */
+/** Worker-side bridge for daily play leave, spectator leave, and admin match stop. */
 final class WorkerPlayCommand implements CommandExecutor {
     private final WorkerMatchRegistry registry;
 
@@ -36,9 +36,9 @@ final class WorkerPlayCommand implements CommandExecutor {
         }
         if (sender instanceof Player player
                 && args.length == 2
-                && args[0].equalsIgnoreCase("play")
+                && (args[0].equalsIgnoreCase("play") || args[0].equalsIgnoreCase("spectate"))
                 && args[1].equalsIgnoreCase("leave")) {
-            registry.requestVoluntaryLeave(player);
+            registry.requestVoluntaryLeave(player, args[0].equalsIgnoreCase("spectate"));
             return true;
         }
         sendHelp(sender);
@@ -51,8 +51,10 @@ final class WorkerPlayCommand implements CommandExecutor {
             registry.sendConfiguredMessage(sender, "worker.command.no-active-match");
         } else if (session.eventMode()) {
             registry.sendConfiguredMessage(sender, "worker.command.event-active");
-        } else {
+        } else if (session.dailyMode()) {
             registry.sendConfiguredMessage(sender, "worker.command.free-play-help");
+        } else {
+            registry.sendConfiguredMessage(sender, "worker.play.leave.daily-only");
         }
         if (sender.hasPermission("cc.admin")) {
             registry.sendConfiguredMessage(sender, "worker.command.admin-stop-help");

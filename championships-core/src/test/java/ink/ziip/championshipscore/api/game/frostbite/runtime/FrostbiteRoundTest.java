@@ -416,7 +416,8 @@ class FrostbiteRoundTest {
 
         @Test
         void bundledConfigurationUsesSixPointsPerKillAndTheStandardRankTable() throws Exception {
-            var resource = getClass().getClassLoader().getResourceAsStream("frostbite/area.yml");
+            var resource =
+                    getClass().getClassLoader().getResourceAsStream("frostbite-showdown/area.yml");
             assertNotNull(resource);
             YamlConfiguration configuration;
             try (var reader = new InputStreamReader(resource, StandardCharsets.UTF_8)) {

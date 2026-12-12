@@ -138,7 +138,10 @@ public final class GameMessages {
     @ConfigOption(path = "game.riptiderush")
     public static String GAME_RIPTIDE_RUSH;
 
-    @ConfigOption(path = "game.frostbite")
+    @ConfigOption(path = "game.frostbite-conquest")
+    public static String GAME_FROSTBITE_CONQUEST;
+
+    @ConfigOption(path = "game.frostbite-showdown")
     public static String GAME_FROSTBITE;
 
     @ConfigOption(path = "game.laserbox")

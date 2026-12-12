@@ -25,7 +25,7 @@ python3 scripts/check-docs.py
 
 ## 生产密钥轮换
 
-脚本默认只做路径和配置预检；明确使用 `--apply` 才会生成新密钥并原子写入生产文件：
+生产实例默认位于 `/servers/cc-core`、`/servers/cc-bingo`、`/servers/cc-bungeecord` 和 `/servers/cc-web`。脚本默认只做路径和配置预检；明确使用 `--apply` 才会生成新密钥并原子写入生产文件：
 
 ```bash
 scripts/rotate-production-secrets.sh --dry-run
@@ -36,7 +36,9 @@ scripts/rotate-production-secrets.sh --apply --recreate-web
 
 它会轮换 cc-web Bridge 客户端、Core 测试 Harness/lease、AuthMe Bungee 共享 secret，并同步 `cc-core`、`cc-bungeecord` 与 `cc-bingo`。`BRIDGE_HMAC_SECRET`、数据库密码和 Redis/LuckPerms 外部凭据不会被直接轮换；这些值有独立的加密或外部存储生命周期。RCON 默认保持关闭，只有明确使用 `--enable-rcon` 才会为 Core 设置密码并打开它。
 
-脚本不会重启 Minecraft 服务。`--recreate-web` 会执行 `docker compose up -d --no-deps --force-recreate web`，因为普通 `docker compose restart web` 不会重新读取 `.env`；不使用该选项时，写入后也必须通过 Compose 重新创建 cc-web。随后在维护窗口通过 MCSManager 重启 `cc-bungeecord`、`cc-core` 和 `cc-bingo`，否则已加载的 JVM 仍使用旧凭据。每次轮换会在 `/data/cc-production-secret-rotations/<UTC 时间>/` 保存权限为 `0600` 的回滚副本。
+脚本不会重启 Minecraft 服务。`--recreate-web` 会执行 `docker compose up -d --no-deps --force-recreate web`，因为普通 `docker compose restart web` 不会重新读取 `.env`；不使用该选项时，写入后也必须通过 Compose 重新创建 cc-web。随后在维护窗口通过 `mcsm-instances` skill 重启 `cc-bungeecord`、`cc-core` 和 `cc-bingo`，否则已加载的 JVM 仍使用旧凭据。每次轮换会在 `/data/cc-production-secret-rotations/<UTC 时间>/` 保存权限为 `0600` 的回滚副本。
+
+密钥输出、回滚副本和锁文件独立于实例目录。当前管理环境未挂载默认的 `/data`。在此环境执行 `--apply` 前，需通过 `CC_ROTATE_SECRETS_FILE`、`CC_ROTATE_BOT_SECRETS_FILE`、`CC_ROTATE_BOT_ENV_FILE`、`CC_ROTATE_BACKUP_ROOT` 和 `CC_ROTATE_LOCK_FILE` 指定实际运维路径；`--dry-run` 仅检查实例配置。
 
 Python 格式由根目录 `pyproject.toml` 管理。可在临时虚拟环境安装固定版本 Ruff：
 

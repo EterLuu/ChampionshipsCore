@@ -8,6 +8,7 @@ import static ink.ziip.championshipscore.worker.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
+import ink.ziip.championshipscore.platform.bukkit.player.PlayerTargetTeleports;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.*;
 import ink.ziip.championshipscore.protocol.transport.DeliveryReceipt;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.nio.file.Path;
@@ -33,6 +35,113 @@ import java.util.concurrent.*;
 import java.util.stream.Stream;
 
 class WorkerMatchSessionTest {
+    @ParameterizedTest
+    @EnumSource(MatchRunMode.class)
+    void playLeaveOnlyWorksInDailyAndSpectateLeaveOnlyRemovesViewers(
+            MatchRunMode mode, @TempDir Path directory) throws Exception {
+        var id = UUID.randomUUID();
+        var viewer = new PlayerSnapshot(id, "viewer", ParticipantRole.SPECTATOR, null);
+        var session = allocate(WorkerMatchSession.class);
+        set(
+                session,
+                "manifest",
+                presentationManifest(
+                        mode,
+                        Map.of(
+                                "worker.play.leave.started",
+                                "leaving",
+                                "worker.play.leave.event-denied",
+                                "denied",
+                                "worker.play.leave.daily-only",
+                                "daily only",
+                                "worker.play.leave.not-playing",
+                                "not playing"),
+                        List.of(),
+                        List.of(viewer)));
+        var lifecycle = new MatchStateMachine();
+        field(MatchStateMachine.class, "state").set(lifecycle, MatchState.RUNNING);
+        set(session, "lifecycle", lifecycle);
+        set(session, "participants", Map.of(id, viewer));
+        set(
+                session,
+                "teammateTeleports",
+                new PlayerTargetTeleports(proxy(Plugin.class, (p, method, args) -> null)));
+        var registry = allocate(WorkerMatchRegistry.class);
+        set(registry, "active", session);
+        var command = new WorkerPlayCommand(registry);
+        var messages = new ArrayList<String>();
+        var player =
+                proxy(
+                        org.bukkit.entity.Player.class,
+                        (p, method, args) -> {
+                            if (method.getName().equals("getUniqueId")) return id;
+                            if (method.getName().equals("sendMessage")) {
+                                messages.add(
+                                        PlainTextComponentSerializer.plainText()
+                                                .serialize(
+                                                        (net.kyori.adventure.text.Component)
+                                                                args[0]));
+                                return null;
+                            }
+                            throw new AssertionError(method.getName());
+                        });
+        var emitted = new LinkedBlockingQueue<MatchEvent>();
+        try (var outbox =
+                new DurableEventOutbox(
+                        event -> {
+                            emitted.add(event);
+                            return CompletableFuture.completedFuture(
+                                    new DeliveryReceipt(event.messageId(), "events", "1-0", 1));
+                        },
+                        directory)) {
+            outbox.initialize();
+            set(session, "events", outbox);
+            var cc =
+                    new org.bukkit.command.Command("cc") {
+                        public boolean execute(
+                                org.bukkit.command.CommandSender sender,
+                                String label,
+                                String[] args) {
+                            return true;
+                        }
+                    };
+            String denial = mode.eventLike() ? "denied" : "daily only";
+            for (String subcommand : List.of("play", "spectate")) {
+                assertTrue(command.onCommand(player, cc, "cc", new String[] {subcommand, "leave"}));
+                if (subcommand.equals("play") && mode != MatchRunMode.DAILY) {
+                    assertEquals(denial, messages.getLast());
+                    continue;
+                }
+                assertEquals("leaving", messages.getLast());
+                var event = emitted.poll(5, TimeUnit.SECONDS);
+                assertNotNull(event);
+                assertEquals(MatchEventType.PLAYER_LEFT, event.type());
+                assertEquals(
+                        Map.of("playerId", id.toString(), "intent", "spectator-leave"),
+                        event.attributes());
+            }
+            set(
+                    session,
+                    "participants",
+                    Map.of(id, new PlayerSnapshot(id, "player", ParticipantRole.PLAYER, 1)));
+            command.onCommand(player, cc, "cc", new String[] {"spectate", "leave"});
+            assertEquals("not playing", messages.getLast());
+            command.onCommand(player, cc, "cc", new String[] {"play", "leave"});
+            if (mode == MatchRunMode.DAILY) {
+                assertEquals("leaving", messages.getLast());
+                var event = emitted.poll(5, TimeUnit.SECONDS);
+                assertNotNull(event);
+                assertEquals(MatchEventType.PLAYER_LEFT, event.type());
+                assertEquals(
+                        Map.of("playerId", id.toString(), "intent", "voluntary"),
+                        event.attributes());
+            } else {
+                assertEquals(denial, messages.getLast());
+            }
+            assertTrue(emitted.isEmpty());
+        }
+    }
+
     @Test
     void spectatorTemplateArgumentsPreserveFrozenPrefixAsLiteralText() throws Exception {
         var session = allocate(WorkerMatchSession.class);

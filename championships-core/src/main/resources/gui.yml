@@ -54,7 +54,7 @@ map-editor:
               title: "第一场地公共重生点"
               lore:
                 - "只编辑第一场地出生位置，其余三份地图自动平移点位"
-    frostbite:
+    frostbite-showdown:
       menus:
         prepare:
           items:
@@ -684,7 +684,7 @@ map-editor:
                   glint: true
             option-double:
               title: "连续两道解题门"
-              lore: ["第二次加速后开放；各门按阶段出题，两道合计一个解题配额", "点击选择"]
+              lore: ["第一道门须在20%航程后；各门按阶段出题，两道合计一个解题配额", "点击选择"]
               material: "COMPARATOR"
               states:
                 selected:
@@ -933,6 +933,56 @@ map-editor:
               lore: ["左三格 → 关闭 → 右三格 → 中央三格", "点击选择"]
               material: "IRON_DOOR"
               states: { selected: { title: "侧门切分（当前）", glint: true } }
+            option-lighthouse-beam:
+              title: "灯塔巡航"
+              lore: ["左三格 → 左中两格 → 右中两格 → 右三格", "点击选择"]
+              material: "LANTERN"
+              states: { selected: { title: "灯塔巡航（当前）", glint: true } }
+            option-tide-fan:
+              title: "潮汐开扇"
+              lore: ["中央单格 → 中央三格 → 中央五格 → 两端单格", "点击选择"]
+              material: "NAUTILUS_SHELL"
+              states: { selected: { title: "潮汐开扇（当前）", glint: true } }
+            option-lock-chamber:
+              title: "船闸蓄水"
+              lore: ["左半开 → 左半开 → 全开 → 右内两格", "点击选择"]
+              material: "IRON_DOOR"
+              states: { selected: { title: "船闸蓄水（当前）", glint: true } }
+            option-pilot-lights:
+              title: "领航双灯"
+              lore: ["两灯并行向右移三拍，第四拍开放两灯之间", "点击选择"]
+              material: "SEA_LANTERN"
+              states: { selected: { title: "领航双灯（当前）", glint: true } }
+            option-ferry-crossing:
+              title: "摆渡折返"
+              lore: ["左岸两格 → 中间五格 → 右岸两格 → 中央单格", "点击选择"]
+              material: "SPRUCE_BOAT"
+              states: { selected: { title: "摆渡折返（当前）", glint: true } }
+            option-reef-channel:
+              title: "穿礁水道"
+              lore: ["只封左内一格 → 只封右内一格 → 只封中央 → 全开", "点击选择"]
+              material: "BRAIN_CORAL_BLOCK"
+              states: { selected: { title: "穿礁水道（当前）", glint: true } }
+            option-buoy-triangle:
+              title: "三角浮标"
+              lore: ["三个间隔航标 → 左半开 → 两侧单格 → 右半开", "点击选择"]
+              material: "BELL"
+              states: { selected: { title: "三角浮标（当前）", glint: true } }
+            option-flood-tide:
+              title: "涨潮漫滩"
+              lore: ["左中两格 → 左侧五格 → 全开 → 右侧五格", "点击选择"]
+              material: "HEART_OF_THE_SEA"
+              states: { selected: { title: "涨潮漫滩（当前）", glint: true } }
+            option-harbor-bell:
+              title: "港钟长鸣"
+              lore: ["中间五格保持两拍 → 两侧双格 → 中央单格", "点击选择"]
+              material: "NOTE_BLOCK"
+              states: { selected: { title: "港钟长鸣（当前）", glint: true } }
+            option-river-braid:
+              title: "辫流水径"
+              lore: ["左右支流向内合拢，再向两岸分开", "点击选择"]
+              material: "KELP"
+              states: { selected: { title: "辫流水径（当前）", glint: true } }
             option-center-echo:
               title: "中庭回声"
               lore: ["中央三格 → 左岸两格 → 中央三格 → 右岸两格", "点击选择"]
@@ -2863,7 +2913,10 @@ spectator:
       riptide:
         material: OAK_BOAT
         color: "&#55ffff"
-      frostbite:
+      frostbite-conquest:
+        material: LODESTONE
+        color: "&#82ddf0"
+      frostbite-showdown:
         material: BLUE_ICE
         color: "&#55ffff"
       laserbox:
@@ -6814,7 +6867,43 @@ voting:
                   - ""
                   - "&#ffaa00&l★ 当前领跑"
                   - "&#fff566点击投给这个游戏"
-          frostbite:
+          frostbite-conquest:
+            material: LODESTONE
+            title: "&#ededed&l霜冻纷争"
+            states:
+              available:
+                lore:
+                  - "&#696969冻结 • 多队争点"
+                  - "&#a0a0a0据点人数领先时得分，三轮累计"
+                  - ""
+                  - "%bar%"
+                  - "&#ededed%votes%票 &#696969• %percentage%%"
+                  - ""
+                  - "&#55ff55点击投票"
+              selected:
+                title: "&#55ffff&l✓ 霜冻纷争"
+                glint: true
+                lore:
+                  - "&#696969冻结 • 多队争点"
+                  - "&#a0a0a0协作救援，守住内圈与中央"
+                  - ""
+                  - "%bar%"
+                  - "&#ededed%votes%票 &#696969• %percentage%%"
+                  - ""
+                  - "&#55ffff&l✓ 我的选择"
+                  - "&#696969点击其他游戏即可改票"
+              leading:
+                title: "&#ffaa00&l★ 霜冻纷争"
+                lore:
+                  - "&#696969冻结 • 多队争点"
+                  - "&#a0a0a0协作救援，守住内圈与中央"
+                  - ""
+                  - "%bar%"
+                  - "&#ededed%votes%票 &#696969• %percentage%%"
+                  - ""
+                  - "&#ffaa00&l★ 当前领跑"
+                  - "&#fff566点击投给这个游戏"
+          frostbite-showdown:
             material: BLUE_ICE
             title: "&#ededed&l霜冻决斗"
             states:

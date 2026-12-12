@@ -84,6 +84,9 @@ public final class DailyMessages {
     @ConfigOption(path = "daily.not-in-play")
     public static String DAILY_NOT_IN_PLAY;
 
+    @ConfigOption(path = "daily.leave-daily-only")
+    public static String DAILY_LEAVE_DAILY_ONLY;
+
     @ConfigOption(path = "daily.play-left")
     public static String DAILY_PLAY_LEFT;
 

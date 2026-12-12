@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.api.game.acerace.config.AceRaceCourseLoader;
 import ink.ziip.championshipscore.api.game.acerace.editor.AceRaceEditorPreview;
+import ink.ziip.championshipscore.api.game.acerace.geometry.AceRaceSpeedStations;
 import ink.ziip.championshipscore.api.game.acerace.mechanics.AceRaceEquipment;
 import ink.ziip.championshipscore.api.game.acerace.mechanics.AceRaceLaunchPads;
 import ink.ziip.championshipscore.api.game.acerace.model.AceRaceCourse;
@@ -87,12 +88,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     private static final int DEPTH_STRIDER_LEVEL = 3;
     private static final int DOLPHINS_GRACE_DEPTH_STRIDER_LEVEL = 1;
     private static final double RIPTIDE_EXTRA_MULTIPLIER = 0.01D;
-    private static final int SPEED_STATION_RADIUS = 2;
-    private static final int WATER_SPEED_STATION_RADIUS = 4;
-    private static final double SPEED_STATION_RADIUS_SQUARED =
-            SPEED_STATION_RADIUS * SPEED_STATION_RADIUS;
-    private static final double WATER_SPEED_STATION_RADIUS_SQUARED =
-            WATER_SPEED_STATION_RADIUS * WATER_SPEED_STATION_RADIUS;
     private static final long RACER_VISIBILITY_HIDDEN_AFTER_START_TICKS = 60L * 20L;
     private static final double RACER_VISIBILITY_DISTANCE_SQUARED = 8D * 8D;
     private static final long RACER_VISIBILITY_UPDATE_TICKS = 1L;
@@ -694,29 +689,9 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
 
     private void handleRedSpeedStation(
             @NotNull Player player, @NotNull Location previous, @NotNull Location current) {
-        // The first movement packet after a pad launch can arrive while the client is still
-        // transitioning
-        // into the pool, before Player#isInWater() reflects the new feet block. Include both
-        // endpoints so
-        // the wider water-ring radius is used on that transition tick as well.
+        // A pad launch can enter a pool before isInWater reflects the new feet block.
         boolean inWater = player.isInWater() || isWaterAt(previous) || isWaterAt(current);
-        int radius = inWater ? WATER_SPEED_STATION_RADIUS : SPEED_STATION_RADIUS;
-        double radiusSquared =
-                inWater ? WATER_SPEED_STATION_RADIUS_SQUARED : SPEED_STATION_RADIUS_SQUARED;
-        boolean currentlyNear =
-                isNearStation(current, Material.RED_GLAZED_TERRACOTTA, radius, radiusSquared);
-        boolean crossedStation =
-                currentlyNear
-                        || isNearStationAlongPath(
-                                previous,
-                                current,
-                                Material.RED_GLAZED_TERRACOTTA,
-                                radius,
-                                radiusSquared);
-        // Refresh while the player remains inside the station, and still grant one full pulse when
-        // a
-        // high-speed movement crosses the station between two movement packets.
-        if (crossedStation) {
+        if (AceRaceSpeedStations.crossed(previous, current, inWater)) {
             player.addPotionEffect(
                     new PotionEffect(
                             PotionEffectType.SPEED,
@@ -951,51 +926,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     private static boolean hasTrident(@NotNull Player player) {
         for (ItemStack item : player.getInventory().getContents()) {
             if (item != null && item.getType() == Material.TRIDENT) return true;
-        }
-        return false;
-    }
-
-    private boolean isNearStationAlongPath(
-            @NotNull Location previous,
-            @NotNull Location current,
-            @NotNull Material stationMaterial,
-            int radius,
-            double radiusSquared) {
-        if (previous.getWorld() == null || !previous.getWorld().equals(current.getWorld()))
-            return false;
-        Vector movement = current.toVector().subtract(previous.toVector());
-        if (movement.lengthSquared() <= 1D) return false;
-        int samples = Math.min(128, Math.max(1, (int) Math.ceil(movement.length())));
-        // The current endpoint was already checked above. Only long movement packets need interior
-        // samples; ordinary sub-block movement therefore keeps the same single station lookup cost.
-        for (int sample = 1; sample < samples; sample++) {
-            Location location =
-                    previous.clone().add(movement.clone().multiply(sample / (double) samples));
-            if (isNearStation(location, stationMaterial, radius, radiusSquared)) return true;
-        }
-        return false;
-    }
-
-    private boolean isNearStation(
-            @NotNull Location location,
-            @NotNull Material stationMaterial,
-            int radius,
-            double radiusSquared) {
-        if (location.getWorld() == null) return false;
-        int x = location.getBlockX();
-        int y = location.getBlockY();
-        int z = location.getBlockZ();
-        for (int blockX = x - radius; blockX <= x + radius; blockX++) {
-            for (int blockY = y - radius; blockY <= y + radius; blockY++) {
-                for (int blockZ = z - radius; blockZ <= z + radius; blockZ++) {
-                    if (location.getWorld().getBlockAt(blockX, blockY, blockZ).getType()
-                            != stationMaterial) continue;
-                    double dx = location.getX() - (blockX + 0.5D);
-                    double dy = location.getY() - (blockY + 0.5D);
-                    double dz = location.getZ() - (blockZ + 0.5D);
-                    if (dx * dx + dy * dy + dz * dz <= radiusSquared) return true;
-                }
-            }
         }
         return false;
     }

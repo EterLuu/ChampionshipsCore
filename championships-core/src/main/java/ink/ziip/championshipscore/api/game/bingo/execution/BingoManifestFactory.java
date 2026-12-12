@@ -340,6 +340,7 @@ public final class BingoManifestFactory {
                         "worker.command.admin-stop-help",
                         "worker.play.leave.not-playing",
                         "worker.play.leave.event-denied",
+                        "worker.play.leave.daily-only",
                         "worker.play.leave.started",
                         "worker.admin.stop.no-active-match",
                         "worker.admin.stop.started",

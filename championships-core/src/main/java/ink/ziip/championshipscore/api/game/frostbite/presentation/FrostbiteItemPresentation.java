@@ -56,7 +56,7 @@ public final class FrostbiteItemPresentation {
         return stack;
     }
 
-    private static String itemTitle(FrostbiteItem type) {
+    public static String itemTitle(FrostbiteItem type) {
         String value =
                 switch (type) {
                     case AVALANCHE -> FrostbiteMessages.FROSTBITE_ITEM_AVALANCHE_TITLE;
@@ -78,7 +78,7 @@ public final class FrostbiteItemPresentation {
         return value == null ? type.title() : value;
     }
 
-    private static String itemDescription(FrostbiteItem type) {
+    public static String itemDescription(FrostbiteItem type) {
         String value =
                 switch (type) {
                     case AVALANCHE -> FrostbiteMessages.FROSTBITE_ITEM_AVALANCHE_DESCRIPTION;

@@ -55,7 +55,9 @@ public class SchedulePlaceholder extends BasePlaceholder {
         if (params.startsWith("round_riptiderush") || params.startsWith("round_raftsurvival")) {
             return String.valueOf(scheduleManager.getRiptideRushScheduleManager().getSubRound());
         }
-        if (params.equals("round_frostbite"))
+        if (params.equals("round_frostbite-conquest"))
+            return String.valueOf(scheduleManager.getConquestRound());
+        if (params.equals("round_frostbite") || params.equals("round_frostbite-showdown"))
             return String.valueOf(scheduleManager.getFrostbiteScheduleManager().getSubRound());
         if (params.startsWith("round_points")) {
             return String.valueOf(

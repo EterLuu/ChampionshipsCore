@@ -52,6 +52,9 @@ public final class GameStartRules {
                 }
             }
             case MULTI_TEAM -> {
+                if (game == GameTypeEnum.FrostbiteConquest && (count < 2 || count > 16))
+                    throw new IllegalArgumentException(
+                            MessageConfig.codeText("conquest.team-count"));
                 if (game == GameTypeEnum.FrostbiteFrenzy && (count < 2 || count > 16)) {
                     throw new IllegalArgumentException(
                             MessageConfig.codeText("game-start-rules.validate-team-count-4"));

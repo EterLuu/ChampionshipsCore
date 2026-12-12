@@ -37,7 +37,7 @@ public class CCConfig extends BaseConfigurationFile {
     static @NotNull List<String> formalEventMaps(
             @org.jetbrains.annotations.Nullable YamlConfiguration source,
             @NotNull GameTypeEnum game) {
-        String path = "formal-events." + game.name() + ".maps";
+        String path = "formal-events." + game.configurationName() + ".maps";
         if (source != null && source.contains(path)) {
             List<String> configured =
                     source.getStringList(path).stream()

@@ -397,22 +397,10 @@ final class WorkerMatchRegistry {
         if (session != null) session.playerLeft(player);
     }
 
-    void requestVoluntaryLeave(Player player) {
-        WorkerMatchSession session;
-        synchronized (this) {
-            session = active;
-        }
-        if (session == null
-                || session.state().terminal()
-                || !session.isPlaying(player.getUniqueId())) {
-            sendConfiguredMessage(player, "worker.play.leave.not-playing");
-            return;
-        }
-        if (session.eventMode()) {
-            sendConfiguredMessage(player, "worker.play.leave.event-denied");
-            return;
-        }
-        session.requestVoluntaryLeave(player);
+    void requestVoluntaryLeave(Player player, boolean spectatorOnly) {
+        WorkerMatchSession session = activeSession();
+        if (session == null) sendConfiguredMessage(player, "worker.play.leave.not-playing");
+        else session.requestVoluntaryLeave(player, spectatorOnly);
     }
 
     /** Snapshot of the live match session, or {@code null} when none was ever prepared. */

@@ -72,7 +72,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     private final Map<UUID, Location> playerSpawnLocations = new ConcurrentHashMap<>();
     private final Set<UUID> eliminatedPlayers = ConcurrentHashMap.newKeySet();
     private final RiptideFloorProtection protectedFloorPlayers = new RiptideFloorProtection();
-    private int speedShieldNoticeUntil;
+    private int shieldExpiryNoticeUntil;
     private final Map<UUID, Integer> shieldNoticeUntil = new ConcurrentHashMap<>();
     private final Set<UUID> raftShields = ConcurrentHashMap.newKeySet();
     private final RiptideRoundLedger roundLedger = new RiptideRoundLedger();
@@ -569,7 +569,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                 completedSteps++;
                 if (courseReveal != null) courseReveal.tick(completedSteps);
                 movementBudget -= 1D;
-                announceSpeedMilestones();
+                announceMilestones();
                 if (beginReachedColorFloor()) break;
                 if (beginReachedDodge()) break;
                 if (passRun != null && passRun.beginReached(completedSteps)) break;
@@ -615,9 +615,9 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                 && dodgeTicksRemaining == 0
                 && !departure.active()
                 && !waitingToDepart) refreshMathTitle();
-        if (colorFloorRun == null && speedShieldNoticeUntil > presentationTicks)
+        if (colorFloorRun == null && shieldExpiryNoticeUntil > presentationTicks)
             sendActionBarToAllGamePlayers(RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK);
-        if (colorFloorRun == null && speedShieldNoticeUntil <= presentationTicks)
+        if (colorFloorRun == null && shieldExpiryNoticeUntil <= presentationTicks)
             shieldNoticeUntil.forEach(
                     (uuid, until) -> {
                         Player player = Bukkit.getPlayer(uuid);
@@ -645,29 +645,28 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         return getGameConfig().speedAtProgress(progress);
     }
 
-    private void announceSpeedMilestones() {
+    private void announceMilestones() {
         double progress = completedSteps / (double) geometry.totalSteps();
-        int speedStage = Math.min(4, (int) Math.floor(progress * 5 + 1e-9));
+        int speedStage = RiptideDifficulty.speedStage(progress);
         if (speedStage > announcedSpeedStage) {
             announcedSpeedStage = speedStage;
-            if (speedStage == 2) {
-                raftShields.clear();
-                speedShieldNoticeUntil = presentationTicks + 40;
-                for (UUID uuid : gamePlayers) {
-                    Player player = Bukkit.getPlayer(uuid);
-                    if (player != null
-                            && !eliminatedPlayers.contains(uuid)
-                            && isGameplayParticipant(player)) {
-                        player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1F, 1F);
-                    }
+            sendActionBarToAllGamePlayers(RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
+        }
+        if (completedSteps == RiptideDifficulty.shieldBreakStep(geometry.totalSteps())) {
+            raftShields.clear();
+            shieldExpiryNoticeUntil = presentationTicks + 40;
+            for (UUID uuid : gamePlayers) {
+                Player player = Bukkit.getPlayer(uuid);
+                if (player != null
+                        && !eliminatedPlayers.contains(uuid)
+                        && isGameplayParticipant(player)) {
+                    player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1F, 1F);
                 }
-                sendActionBarToAllGamePlayers(RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK);
-            } else
-                sendActionBarToAllGamePlayers(
-                        RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
+            }
+            sendActionBarToAllGamePlayers(RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK);
         }
         boolean showingQuestion = !mathTitles.isEmpty() || colorFloorRun != null;
-        if (!boostAnnounced && progress >= 0.20D) {
+        if (!boostAnnounced && speedStage >= 1) {
             boostAnnounced = true;
             if (!showingQuestion)
                 sendTitleToAllGamePlayers(
@@ -675,7 +674,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                         RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
             playSoundToAllGamePlayers(Sound.BLOCK_NOTE_BLOCK_PLING, 1F, 1.4F);
         }
-        if (!finalSprintAnnounced && progress >= 0.80D) {
+        if (!finalSprintAnnounced && speedStage == RiptideDifficulty.SPRINT_STAGE) {
             finalSprintAnnounced = true;
             if (!showingQuestion)
                 sendTitleToAllGamePlayers(
@@ -950,7 +949,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                 player.sendActionBar(
                         RiptidePresentation.floorActionbar(
                                 actionbar,
-                                speedShieldNoticeUntil > presentationTicks,
+                                shieldExpiryNoticeUntil > presentationTicks,
                                 shieldNoticeUntil.getOrDefault(uuid, 0) > presentationTicks));
             }
         }
@@ -1125,7 +1124,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                         .distinct()
                         .toList();
         if (geometry != null
-                && completedSteps / (double) geometry.totalSteps() < 0.40D
+                && completedSteps < RiptideDifficulty.shieldBreakStep(geometry.totalSteps())
                 && !Objects.equals(reason, RiptideRushMessages.RIPTIDE_RUSH_REASON_DISCONNECTED)
                 && !Objects.equals(reason, RiptideRushMessages.RIPTIDE_RUSH_REASON_FELL)) {
             List<UUID> rescued = new ArrayList<>();
@@ -1268,7 +1267,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         clearDodgeRun();
         rosterSizeAtStart = 0;
         presentationTicks = 0;
-        speedShieldNoticeUntil = 0;
+        shieldExpiryNoticeUntil = 0;
         boostAnnounced = false;
         announcedSpeedStage = 0;
         finalSprintAnnounced = false;

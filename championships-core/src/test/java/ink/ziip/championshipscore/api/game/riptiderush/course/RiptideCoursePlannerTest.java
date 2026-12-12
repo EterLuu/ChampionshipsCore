@@ -104,7 +104,9 @@ class RiptideCoursePlannerTest {
             var g = c.resolveGeometry();
             var floor = RiptideLevelTemplate.create("floor", RiptideLevelType.COLOR_FLOOR);
             var math = RiptideLevelTemplate.create("math", RiptideLevelType.MATH);
-            int[][] approaches = {{50, 9}, {150, 12}, {250, 15}, {350, 18}, {450, 21}};
+            int[][] approaches = {
+                {30, 9}, {80, 11}, {150, 13}, {220, 15}, {290, 17}, {350, 19}, {425, 21}
+            };
             for (int[] approach : approaches) {
                 var stopped =
                         new RiptideCoursePlan.Level(1, approach[0], floor, "COPPER", 0, false, 1);
@@ -121,13 +123,13 @@ class RiptideCoursePlannerTest {
         }
 
         @Test
-        void fourAccelerationsShareExactBoundariesAndStayBelowSprinting() throws Exception {
+        void accelerationUsesExactBoundariesAndStaysBelowSprinting() throws Exception {
             var c = config();
             var g = c.resolveGeometry();
-            double[] speeds = {2.2, 2.95, 3.7, 4.45, 5.2};
-            for (int step :
-                    List.of(0, 99, 100, 101, 199, 200, 201, 299, 300, 301, 399, 400, 401, 500)) {
-                double expected = speeds[Math.min(step / 100, 4)];
+            int[] starts = {60, 130, 200, 275, 340, 400};
+            for (int step = 0; step <= 500; step++) {
+                double expected = 2.2;
+                for (int start : starts) if (step >= start) expected += .5;
                 assertEquals(expected, RiptideCoursePlanner.speedAt(c, g, step), 1E-9);
                 assertTrue(expected < 5.6);
             }
@@ -589,7 +591,7 @@ class RiptideCoursePlannerTest {
             for (long seed : List.of(1L, -17L, 5L)) {
                 var plan = RiptideCoursePlanner.plan(c, seed);
                 assertEquals(
-                        30,
+                        32,
                         plan.levels().stream()
                                 .map(RiptideCoursePlan.Level::number)
                                 .distinct()

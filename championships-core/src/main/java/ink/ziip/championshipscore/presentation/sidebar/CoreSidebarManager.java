@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.api.game.bingo.game.BingoRound;
 import ink.ziip.championshipscore.api.game.bingo.runtime.BingoArea;
 import ink.ziip.championshipscore.api.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.api.game.frostbite.runtime.FrostbiteArea;
+import ink.ziip.championshipscore.api.game.frostbiteconquest.runtime.ConquestArea;
 import ink.ziip.championshipscore.api.game.hotycodydusky.runtime.HotyCodyDuskyTeamArea;
 import ink.ziip.championshipscore.api.game.iamnotarobot.runtime.RobotArea;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
@@ -297,6 +298,10 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                                 }));
                 continue;
             }
+            if ("{ranking}".equals(raw) && instance instanceof ConquestArea conquest) {
+                lines.addAll(conquest.rankingRows());
+                continue;
+            }
             if ("{ranking}".equals(raw) && instance instanceof BingoArea bingo) {
                 lines.addAll(renderLocalBingoRanking(config, bingo, game, viewerTeam));
                 continue;
@@ -367,6 +372,12 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                     "riptide.challenge",
                     config.value("riptide.challenge." + key, "-")
                             .replace("{round}", area.getColorFloorRoundProgress()));
+        } else if (instance instanceof ConquestArea area) {
+            values.put("conquest.score", area.teamScore(viewer));
+            values.put("conquest.state", area.playerState(viewer));
+            values.put("conquest.round", Integer.toString(area.roundNumber()));
+            values.put("conquest.rounds", area.isFormalEventRun() ? "3" : "1");
+            values.put("conquest.next", area.nextEventLine());
         } else if (instance instanceof FrostbiteArea area) {
             values.put(
                     "frostbite.kills",

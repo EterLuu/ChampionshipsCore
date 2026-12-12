@@ -13,10 +13,10 @@ ACTION="dry-run"
 ENABLE_RCON=0
 RECREATE_WEB=0
 
-CORE_DIR="${CC_ROTATE_CORE_DIR:-/home/minecraft/minecraft/cc-core}"
-BINGO_DIR="${CC_ROTATE_BINGO_DIR:-/home/minecraft/minecraft/cc-bingo}"
-BUNGEE_DIR="${CC_ROTATE_BUNGEE_DIR:-/home/minecraft/minecraft/cc-bungeecord}"
-WEB_DIR="${CC_ROTATE_WEB_DIR:-/home/minecraft/minecraft/cc-web}"
+CORE_DIR="${CC_ROTATE_CORE_DIR:-/servers/cc-core}"
+BINGO_DIR="${CC_ROTATE_BINGO_DIR:-/servers/cc-bingo}"
+BUNGEE_DIR="${CC_ROTATE_BUNGEE_DIR:-/servers/cc-bungeecord}"
+WEB_DIR="${CC_ROTATE_WEB_DIR:-/servers/cc-web}"
 SECRETS_FILE="${CC_ROTATE_SECRETS_FILE:-/data/cc-production-secrets.env}"
 BOT_SECRETS_FILE="${CC_ROTATE_BOT_SECRETS_FILE:-/data/cc-bot-secrets.env}"
 BOT_ENV_FILE="${CC_ROTATE_BOT_ENV_FILE:-/data/cc-bot-harness.env}"

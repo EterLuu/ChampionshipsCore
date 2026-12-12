@@ -15,7 +15,9 @@ AuthBridge 在 Paper 上同步 AuthMe 账号、BCrypt 密码和身份控制任�
 mvn -B -ntp -pl championships-auth-bridge,championships-auth-proxy -am clean package
 ```
 
-把各模块 `target/` 中的插件 JAR 分别安装到 Paper 与 BungeeCord 的 `plugins/`，启动生成配置后停止服务端，再填写配置。
+首次安装时，把各模块 `target/` 中的插件 JAR 分别安装到 Paper 与 BungeeCord 的 `plugins/`，启动生成配置后停止服务端，再填写配置。
+
+后续按[插件升级](../../README.md#插件升级)分别更新两端。AuthBridge 的同名 JAR 放入 Paper 的 `plugins/update/`。AuthProxy 直接替换 BungeeCord 的 `plugins/` 根目录下的同名 JAR，完整重启代理后核对 `proxy.log.0` 中的 AuthProxy 启用记录和监听状态。
 
 ## 配置
 

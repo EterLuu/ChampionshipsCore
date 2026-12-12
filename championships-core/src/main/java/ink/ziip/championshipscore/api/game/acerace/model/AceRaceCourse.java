@@ -41,12 +41,16 @@ public record AceRaceCourse(
     /** Ordered by actual travel, not configuration order; already captured markers are omitted. */
     public List<Integer> crossedRespawns(
             Location previous, Location current, Set<Integer> captured) {
-        List<Crossing> crossings = new ArrayList<>();
+        List<Crossing> crossings = null;
         for (int index = 0; index < respawns.size(); index++) {
             if (captured.contains(index)) continue;
             double progress = respawns.get(index).point().crossingProgress(previous, current);
-            if (progress >= 0D) crossings.add(new Crossing(index, progress));
+            if (progress < 0D) continue;
+            if (crossings == null) crossings = new ArrayList<>(2);
+            crossings.add(new Crossing(index, progress));
         }
+        if (crossings == null) return List.of();
+        if (crossings.size() == 1) return List.of(crossings.getFirst().index());
         crossings.sort(Comparator.comparingDouble(Crossing::progress));
         return crossings.stream().map(Crossing::index).toList();
     }

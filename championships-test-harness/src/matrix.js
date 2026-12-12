@@ -43,7 +43,8 @@ const SIGNATURE_ACTIONS = {
   dodgebolt: ['look', 'use-item'],
   acerace: ['move', 'sprint', 'jump', 'look'],
   riptide: ['move', 'sprint', 'jump'],
-  frostbite: ['look', 'use-item'],
+  'frostbite-conquest': ['move', 'look', 'attack'],
+  'frostbite-showdown': ['look', 'use-item'],
   laserbox: ['look', 'swing', 'use-item'],
   sulfursoccer: ['attack', 'use-item'],
 };
@@ -58,7 +59,8 @@ const SERVER_EVIDENCE = {
   parkourwarrior: ['scoreboard'], hotycodydusky: ['entity-spawn', 'entity-destroy', 'item', 'scoreboard'],
   buildmart: ['block-change', 'item', 'scoreboard'], dodgebolt: ['entity-destroy', 'scoreboard'],
   acerace: ['scoreboard'], riptide: ['entity-destroy', 'scoreboard'],
-  frostbite: ['item', 'scoreboard'], laserbox: ['entity-destroy', 'scoreboard'],
+  'frostbite-conquest': ['entity-spawn', 'item', 'scoreboard'],
+  'frostbite-showdown': ['item', 'scoreboard'], laserbox: ['entity-destroy', 'scoreboard'],
   sulfursoccer: ['entity-spawn', 'scoreboard'],
 };
 
@@ -159,8 +161,13 @@ const MATRIX_DEFINITIONS = {
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'survival', 'top-three'],
     checks: ['five-stages', 'raft', 'water-elimination', 'round-state'],
   },
-  frostbite: {
-    token: 'frostbite', topology: 'multi-team', mechanism: 'freeze-cycle',
+  'frostbite-conquest': {
+    token: 'frostbite-conquest', topology: 'multi-team', mechanism: 'capture-point',
+    actions: ['move', 'look', 'attack'], disconnect: ['PREPARATION', 'PROGRESS', 'END'],
+    score: ['points'], checks: ['capture-point', 'supply-run', 'team-rescue', 'elimination'],
+  },
+  'frostbite-showdown': {
+    token: 'frostbite-showdown', topology: 'multi-team', mechanism: 'freeze-cycle',
     actions: ['look', 'use-item'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'survival'],
     checks: ['freeze-unfreeze', 'equipment-clear', 'death-recovery'],

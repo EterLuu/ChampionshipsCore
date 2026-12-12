@@ -296,3 +296,18 @@ test('wall contacts leave room for the full Java player box on both sides of a b
     assert.equal(pos.x + side * radius, face);
   }
 });
+
+test('a rescue can hold crouch across client ticks until the next movement decision', () => {
+  const { movement, pos } = fixture();
+  for (let decision = 0; decision < 6; decision++) {
+    movement.beginDecision();
+    movement.holdSneak();
+    for (let frame = 0; frame < 4; frame++) {
+      movement.tick(pos);
+      assert.equal(movement.keys.shift, true);
+    }
+  }
+  movement.beginDecision();
+  movement.tick(pos);
+  assert.equal(movement.keys.shift, false);
+});

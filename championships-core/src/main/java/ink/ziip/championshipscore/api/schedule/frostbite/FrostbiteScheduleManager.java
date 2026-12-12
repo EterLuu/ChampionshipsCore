@@ -19,7 +19,9 @@ public final class FrostbiteScheduleManager extends BaseSingleGameSchedule {
                             FormalEventMapResolver.maps(plugin, gameTypeEnum), getTotalRounds());
             if (roundMaps.isEmpty()) {
                 plugin.getLogger()
-                        .warning(MessageConfig.codeText("frostbite-schedule-manager.start-game-1"));
+                        .warning(
+                                MessageConfig.codeText(
+                                        "frostbite-schedule-manager.no-maps", gameTypeEnum));
                 return false;
             }
         }
@@ -27,8 +29,17 @@ public final class FrostbiteScheduleManager extends BaseSingleGameSchedule {
     }
 
     public FrostbiteScheduleManager(ChampionshipsCore plugin, FrostbiteScheduleHandler handler) {
-        super(plugin, handler, GameTypeEnum.FrostbiteFrenzy);
+        this(plugin, handler, GameTypeEnum.FrostbiteFrenzy);
+    }
+
+    public FrostbiteScheduleManager(
+            ChampionshipsCore plugin, FrostbiteScheduleHandler handler, GameTypeEnum game) {
+        super(plugin, handler, game);
         handler.setScheduleManager(this);
+    }
+
+    boolean owns(GameTypeEnum game) {
+        return gameTypeEnum == game;
     }
 
     @Override

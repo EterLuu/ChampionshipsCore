@@ -148,7 +148,17 @@ public record RiptideLevelTemplate(
                             "NARROW_WIDE",
                             "CHECKER_PULSE",
                             "SIDE_LOCK",
-                            "CENTER_ECHO");
+                            "CENTER_ECHO",
+                            "LIGHTHOUSE_BEAM",
+                            "TIDE_FAN",
+                            "LOCK_CHAMBER",
+                            "PILOT_LIGHTS",
+                            "FERRY_CROSSING",
+                            "REEF_CHANNEL",
+                            "BUOY_TRIANGLE",
+                            "FLOOD_TIDE",
+                            "HARBOR_BELL",
+                            "RIVER_BRAID");
         };
     }
 
@@ -229,6 +239,19 @@ public record RiptideLevelTemplate(
                     MessageConfig.codeText("riptide-level-template.variant-name-60");
             case "SIDE_LOCK" -> MessageConfig.codeText("riptide-level-template.variant-name-61");
             case "CENTER_ECHO" -> MessageConfig.codeText("riptide-level-template.variant-name-62");
+            case "LIGHTHOUSE_BEAM" ->
+                    MessageConfig.codeText("riptide-level-template.variant-name-63");
+            case "TIDE_FAN" -> MessageConfig.codeText("riptide-level-template.variant-name-64");
+            case "LOCK_CHAMBER" -> MessageConfig.codeText("riptide-level-template.variant-name-65");
+            case "PILOT_LIGHTS" -> MessageConfig.codeText("riptide-level-template.variant-name-66");
+            case "FERRY_CROSSING" ->
+                    MessageConfig.codeText("riptide-level-template.variant-name-67");
+            case "REEF_CHANNEL" -> MessageConfig.codeText("riptide-level-template.variant-name-68");
+            case "BUOY_TRIANGLE" ->
+                    MessageConfig.codeText("riptide-level-template.variant-name-69");
+            case "FLOOD_TIDE" -> MessageConfig.codeText("riptide-level-template.variant-name-70");
+            case "HARBOR_BELL" -> MessageConfig.codeText("riptide-level-template.variant-name-71");
+            case "RIVER_BRAID" -> MessageConfig.codeText("riptide-level-template.variant-name-72");
             default -> variant;
         };
     }

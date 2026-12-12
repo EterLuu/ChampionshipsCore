@@ -21,10 +21,10 @@ course:
     transition-seconds: 1.5
     clearance-blocks: 6
     time-reserve-seconds: 10
-  hitw-catalog-version: 5
+  hitw-catalog-version: 6
   wall-groups: true
   counts:
-    pass: 12
+    pass: 14
     math: 5
     stopped: 8
     rhythm: 5
@@ -45,13 +45,13 @@ generation:
   obstacle-margin: 5
   clear-height: 12
   minimum-level-spacing: 14
-  # Gameplay duration is derived from the acceleration stage.
+  # Gameplay duration is derived from the difficulty stage.
   # Other total durations scale proportionally to ticks; rounding keeps durations non-increasing.
   raft-material: OAK_PLANKS
   obstacle-material: POLISHED_ANDESITE
 movement:
   base-speed: 2.2
-  # Acceleration occurs at 20%, 40%, 60%, 80%.
+  # Acceleration occurs at 12%, 26%, 40%, 55%, 68%, 80%.
   # 5.2 blocks/s remains below a player's normal sprint speed (~5.6 blocks/s).
   final-speed: 5.2
   # Airborne edge margin; physical support uses the full player footprint.
@@ -81,7 +81,7 @@ countdown-block-disappearance:
 rules:
   - - '&#696969==========&r &#ff6b26[&b激流勇进&#ff6b26] &#696969==========&r'
     - '&#ededed跟上木筏穿墙、答题、过节奏门；停船时完成踩色、躲避或侧向墙。'
-    - '&#ededed开局一次护盾，40%航程时破碎；失误出局。正式赛3轮，每轮最多5分30秒。'
+    - '&#ededed开局一次护盾，30%航程时破碎；失误出局。正式赛3轮，每轮最多5分30秒。'
   - - '&#696969==========&r &#fff566积分规则 &#696969==========&r'
     - '&#ededed每有一人先于你出局，你获得&#fff5664分&#ededed。'
     - '&#ededed前三名额外获得&#fff566100/70/30分&#ededed；同时出局并列。'

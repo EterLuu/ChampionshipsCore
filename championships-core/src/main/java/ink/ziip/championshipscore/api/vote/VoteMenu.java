@@ -323,7 +323,8 @@ final class VoteMenu implements Listener {
             case BuildMart -> "build-mart";
             case AceRace -> "ace-race";
             case RiptideRush -> "riptide-rush";
-            case FrostbiteFrenzy -> "frostbite";
+            case FrostbiteFrenzy -> "frostbite-showdown";
+            case FrostbiteConquest -> "frostbite-conquest";
             case LaserBox -> "laserbox";
             default -> "unknown";
         };
@@ -346,6 +347,7 @@ final class VoteMenu implements Listener {
             case AceRace -> Material.ELYTRA;
             case RiptideRush -> Material.OAK_BOAT;
             case FrostbiteFrenzy -> Material.BLUE_ICE;
+            case FrostbiteConquest -> Material.LODESTONE;
             case LaserBox -> Material.CROSSBOW;
             default -> Material.PAPER;
         };

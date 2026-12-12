@@ -61,7 +61,7 @@ class RiptideIntroductionLessonTest {
     }
 
     @Test
-    void teachingSpeedsMatchAllFiveFormalBands() throws Exception {
+    void teachingSpeedsMatchAllFormalBands() throws Exception {
         var config = RiptideTestFixtures.config();
         for (int step = 0; step <= 140; step++)
             assertEquals(

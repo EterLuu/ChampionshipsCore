@@ -22,7 +22,8 @@ const PROFILE_DEFINITIONS = {
   dodgebolt: { kind: 'look', cadenceMs: 180, yawStep: 8, interaction: 'combat', mechanism: 'arrow-round' },
   acerace: { kind: 'walk', cadenceMs: 70, stride: 0.12, sprint: true, jumpEvery: 6, interaction: 'look', mechanism: 'checkpoint-race' },
   riptide: { kind: 'walk', cadenceMs: 70, stride: 0.12, sprint: true, jumpEvery: 8, interaction: 'use-item', mechanism: 'raft-stage' },
-  frostbite: { kind: 'look', cadenceMs: 180, yawStep: 6, interaction: 'use-item', mechanism: 'freeze-cycle' },
+  'frostbite-conquest': { kind: 'walk', cadenceMs: 200, interaction: 'attack', markers: { activePlay: /^争夺开始$/ } },
+  'frostbite-showdown': { kind: 'look', cadenceMs: 180, yawStep: 6, interaction: 'use-item', mechanism: 'freeze-cycle' },
   laserbox: { kind: 'look', cadenceMs: 180, yawStep: 8, interaction: 'swing', mechanism: 'two-target-laser' },
   craftingfeast: { kind: 'walk', cadenceMs: 150, stride: 0.12, interaction: 'entity', mechanism: 'take-order' },
   sulfursoccer: { kind: 'walk', cadenceMs: 100, stride: 0.08, sprint: true, jumpEvery: 10, targetEntityTypes: ['sulfur_cube'], interaction: 'combat', mechanism: 'kick-pearl-score' },
@@ -53,7 +54,7 @@ const GAME_TITLES = new Map(Object.entries({
   '激光乱斗': 'lasershowdown', '空岛乱斗': 'skywars', '去到另一边': 'tgttos',
   '龙蛋狂欢': 'dragoneggcarnival', '跑路战士': 'parkourwarrior', '烫手鳕鱼': 'hotycodydusky',
   '匹配赛建': 'buildmart', '躲避箭': 'dodgebolt', '王牌竞速': 'acerace', '激流勇进': 'riptide',
-  '霜冻决斗': 'frostbite', '激光方盒': 'laserbox', '硫方足球': 'sulfursoccer', '合成盛宴': 'craftingfeast',
+  '霜冻纷争': 'frostbite-conquest', '霜冻纷争 · Frostbite Conquest': 'frostbite-conquest', '争夺开始': 'frostbite-conquest', '霜冻决斗': 'frostbite-showdown', '激光方盒': 'laserbox', '硫方足球': 'sulfursoccer', '合成盛宴': 'craftingfeast',
 }));
 
 function announcedGame(packetName, text) {
@@ -452,7 +453,76 @@ const GAME_BEHAVIORS = {
     return 1;
   },
 
-  frostbite(ctx, profile) {
+  'frostbite-conquest'(ctx) {
+    const supply = ctx.hotbar[0]?.name;
+    if (ctx.memory.drawingSupply !== supply || ctx.inventory?.[5]?.name === 'ice') {
+      ctx.memory.drawnAt = null;
+      ctx.memory.drawingSupply = supply;
+    }
+    if (ctx.inventory?.[5]?.name === 'ice') return 0;
+    const visible = [...ctx.entities.values()];
+    const closest = predicate => visible.filter(predicate)
+      .sort((a, b) => distanceTo(ctx, a) - distanceTo(ctx, b))[0];
+    const open = e => e.type === 'text_display' && /^(最外圈 [1-8]|内圈 [1-4]|中央)\s/.test(e.text || '');
+    const core = visible.find(e => open(e) && e.text.startsWith('中央'));
+    const point = (ctx.index % 4 !== 0 && core) || closest(open);
+    const loot = closest(e => e.type === 'item_display' && e.displayItem === 'gold_block');
+    const ally = closest(e => e.type === 'player' && e.helmet === 'ice'
+      && e.legColor != null && e.legColor === ctx.legColor);
+    const enemy = closest(e => (e.type === 'player' || e.type === 'mannequin') && e.helmet === 'leather_helmet'
+      && e.legColor != null && e.legColor !== ctx.legColor);
+    const runner = ctx.index % 4 === 0;
+    const target = ally && distanceTo(ctx, ally) < 10 ? ally
+      : enemy && distanceTo(ctx, enemy) < 8 ? enemy : runner && loot && !supply && distanceTo(ctx, loot) < 32 ? loot : point;
+    const allyRange = supply === 'echo_shard' ? 16 : supply === 'crossbow' ? 24 : 32;
+    const rescueShot = ally && distanceTo(ctx, ally) <= allyRange && ['crossbow', 'echo_shard'].includes(supply);
+    if (supply && (['glow_ink_sac', 'sugar', 'ender_chest'].includes(supply) || (supply === 'snowball' && enemy && distanceTo(ctx, enemy) <= 18) || (supply === 'blaze_rod' && enemy && distanceTo(ctx,enemy) < 9) || (supply === 'armor_stand' && enemy && distanceTo(ctx, enemy) < 10)
+      || (supply === 'bow' && enemy && distanceTo(ctx, enemy) <= 32) || rescueShot)) {
+      ctx.selectHeldSlot(0);
+      if (rescueShot || enemy) aimAt(ctx, rescueShot ? ally : enemy);
+      const useSupply = () => {
+        const ranged = supply === 'bow' || supply === 'crossbow';
+        if (ranged && ctx.memory.drawnAt != null) {
+          if (ctx.tick - ctx.memory.drawnAt < (supply === 'crossbow' ? 30 : 14)) return;
+          packets.releaseItem(ctx.client, ctx.nextSequence());
+          if (supply === 'crossbow') doUse(ctx, 'team-item');
+          ctx.memory.drawnAt = null;
+        } else {
+          doUse(ctx,'team-item');
+          if (ranged) ctx.memory.drawnAt = ctx.tick;
+        }
+      };
+      if (ctx.afterMove) ctx.afterMove(useSupply);
+      else useSupply();
+      return 1;
+    }
+    if ((target === ally || target === enemy) && target && distanceTo(ctx,target) <= 2.9) {
+      if (ctx.heldSlot !== 0) ctx.selectHeldSlot(0);
+      aimAt(ctx,target);
+      const strike = () => doAttack(ctx,target.entityId,target === ally ? 'team-rescue' : 'freeze-cycle');
+      if (ctx.afterMove) ctx.afterMove(strike,target);
+      else strike();
+      return 1;
+    }
+    if (target) {
+      const goal = { x: target.x, y: target.y - (target === point ? 3.8 : target === loot ? 1 : 0), z: target.z };
+      if (Math.hypot(goal.x - ctx.position.x, goal.z - ctx.position.z) > (target === loot ? 0.8 : 2)) {
+        const way = ctx.navigate(goal, 'conquest-' + target.entityId);
+        if (way) {
+          const yaw = way.angle * 180 / Math.PI - 90;
+          packets.positionLook(ctx.client, { ...ctx.position, yaw, x: ctx.position.x + 0.26 * Math.cos(way.angle),
+            z: ctx.position.z + 0.26 * Math.sin(way.angle) }, true);
+          if (way.jump) packets.input(ctx.client, { forward: true, jump: true });
+          ctx.record('actionTypes', 'move');
+          recordMechanism(ctx, target === loot ? 'supply-run' : target === ally ? 'team-rescue' : 'capture-point');
+          return 1;
+        }
+      }
+    }
+    return 0;
+  },
+
+  'frostbite-showdown'(ctx, profile) {
     const target = ctx.nearestEntity(16, ['player']);
     const location = locationOf(ctx, target);
     if (location) aimAt(ctx, location);

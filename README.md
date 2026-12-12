@@ -54,7 +54,7 @@ FAWE 的 Bukkit 与 Core API 使用同一版本。Core 的插件描述未声明 
    mvn -B -ntp -pl championships-core -am clean package
    ```
 
-3. 将 `target/ChampionshipsCore-1.3-SNAPSHOT.jar` 与上表列出的三个必需插件放入服务端 `plugins/`，启动一次生成配置，再停止服务端。
+3. 首次安装时，将 `target/ChampionshipsCore-1.3-SNAPSHOT.jar` 与上表列出的三个必需插件放入服务端 `plugins/`，启动一次生成配置，再停止服务端。
 4. 编辑 `plugins/ChampionshipsCore/config.yml`，填写数据库凭据、身份模式和大厅位置。下方配置是需要合并到生成文件中的示例，保留其他生成项：
 
    ```yaml
@@ -95,7 +95,7 @@ mvn -B clean package
 
 主要可部署产物如下，版本后缀以当前 POM 为准：
 
-| 插件 | 产物 | 安装位置 |
+| 插件 | 产物 | 首次安装位置 |
 | --- | --- | --- |
 | Core | `target/ChampionshipsCore-1.3-SNAPSHOT.jar` | Paper 的 `plugins/` |
 | Bingo Worker（可选） | `championships-bingo-worker/target/championships-bingo-worker-1.3-SNAPSHOT.jar` | 独立 Folia 的 `plugins/` |
@@ -104,7 +104,19 @@ mvn -B clean package
 
 内部 common、engine、platform 与 Redis 模块会打包进对应插件，无需单独安装。LoadTest 仅用于可丢弃的测试环境，见 [压测插件说明](championships-bingo-loadtest/README.md)。
 
-升级时停止相关服务器并替换对应 JAR，再重启以加载新类。共享协议或玩家可见行为改变时，Core 与 Worker 应使用配套构建。配置升级按资源模板核对，保留已有自定义值。
+### 插件升级
+
+构建并测试受影响的模块。共享协议或玩家可见行为改变时，Core 与 Worker 使用配套构建。配置按模板增量调整，保留自定义值。
+
+| 平台 | 插件 | 更新方式 |
+| --- | --- | --- |
+| Paper | Core、AuthBridge | 将同名 JAR 放入 `plugins/update/` |
+| Folia | Bingo Worker | 将同名 JAR 放入 `plugins/update/` |
+| BungeeCord | AuthProxy | 直接替换 `plugins/` 根目录中已安装的 AuthProxy JAR |
+
+Paper 和 Folia 的 `bukkit.yml` 应设置 `settings.update-folder: update`。保留这两类实例的运行 JAR 和其他插件的待更新文件。BungeeCord 不会自动应用更新目录中的插件，AuthProxy 无需暂存。
+
+检查在线人数和比赛状态，在空闲时重启受影响的实例。通过本次启动日志确认插件加载成功、服务就绪。Paper 和 Folia 还要核对暂存包是否已处理，BungeeCord 则要核对 `proxy.log.0` 中的 AuthProxy 启用记录和代理监听状态。
 
 ## 配置
 
