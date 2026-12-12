@@ -7,6 +7,8 @@ import java.util.function.BooleanSupplier;
  * Owns preparation callbacks, while the session remains the authority for match state and roles.
  */
 final class WorkerPreparation implements AutoCloseable {
+    private static final long OPERATION_TIMEOUT_TICKS = 60L * 20L;
+
     interface Host {
         boolean valid();
 
@@ -157,6 +159,18 @@ final class WorkerPreparation implements AutoCloseable {
         if (!valid(run)) return;
         long sequence = ++run.sequence;
         try {
+            run.cancel =
+                    host.later(
+                            () -> {
+                                if (valid(run) && run.sequence == sequence)
+                                    fail(
+                                            run,
+                                            reason,
+                                            new java.util.concurrent.TimeoutException(
+                                                    "Bingo preparation made no progress for 60"
+                                                        + " seconds"));
+                            },
+                            OPERATION_TIMEOUT_TICKS);
             operation
                     .get()
                     .whenComplete(
@@ -169,6 +183,8 @@ final class WorkerPreparation implements AutoCloseable {
                                                 // Duplicate callbacks cannot advance the same stage
                                                 // twice.
                                                 run.sequence++;
+                                                run.cancel.run();
+                                                run.cancel = null;
                                                 if (failure != null) fail(run, reason, failure);
                                                 else perform(run, next);
                                             });
