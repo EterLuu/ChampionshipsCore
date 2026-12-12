@@ -216,7 +216,7 @@ public final class DailyManager extends BaseManager {
             message(requester, DailyMessages.DAILY_UNAVAILABLE);
             return false;
         }
-        if (testOwnsPlayer(requester.getUniqueId())) {
+        if (inEditorOrTest(requester.getUniqueId())) {
             message(requester, DailyMessages.DAILY_ALREADY_PLAYING);
             return false;
         }
@@ -247,7 +247,7 @@ public final class DailyManager extends BaseManager {
         for (UUID uuid : joining) {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null
-                    || testOwnsPlayer(uuid)
+                    || inEditorOrTest(uuid)
                     || sessions.get(uuid) != null
                     || plugin.getGameManager().getBasePlayerArea(uuid) != null
                     || plugin.getGameManager().isWaitingForNextRound(uuid)) {
@@ -445,6 +445,11 @@ public final class DailyManager extends BaseManager {
                         });
     }
 
+    /** Covers a pending queue start too, until the group is committed to its session. */
+    public boolean ownsPlayer(UUID player) {
+        return isQueued(player) || sessions.get(player) != null;
+    }
+
     public boolean isQueued(UUID player) {
         return queueByPlayer.containsKey(player);
     }
@@ -526,21 +531,21 @@ public final class DailyManager extends BaseManager {
 
     /** Whether a player is currently eligible to receive the lobby entry item or join a party. */
     boolean canJoinParty(@NotNull UUID player) {
+        return Bukkit.getPlayer(player) != null && !isQueued(player) && availableInLobby(player);
+    }
+
+    private boolean availableInLobby(UUID player) {
         return isDailyLobby()
-                && !testOwnsPlayer(player)
-                && Bukkit.getPlayer(player) != null
-                && !isQueued(player)
+                && !inEditorOrTest(player)
                 && sessions.get(player) == null
-                && plugin.getGameManager().getBasePlayerArea(player) == null
-                && plugin.getGameManager().getPlayerSpectatorStatus(player) == null
-                && !plugin.getGameManager().isWaitingForNextRound(player);
+                && !plugin.getGameManager().hasGameAssignment(player);
     }
 
     /** Stable Party-menu state; {@code null} means the player can currently be invited. */
     @Nullable
     PartyUnavailableReason partyUnavailableReason(@NotNull UUID player) {
         if (Bukkit.getPlayer(player) == null) return PartyUnavailableReason.OFFLINE;
-        if (testOwnsPlayer(player)) return PartyUnavailableReason.IN_GAME;
+        if (inEditorOrTest(player)) return PartyUnavailableReason.IN_GAME;
         if (partyManager.getParty(player) != null) return PartyUnavailableReason.IN_PARTY;
         if (isQueued(player)) return PartyUnavailableReason.QUEUED;
         if (sessions.get(player) != null
@@ -576,13 +581,7 @@ public final class DailyManager extends BaseManager {
     }
 
     private boolean canReceiveLobbyItem(@NotNull Player player) {
-        UUID uuid = player.getUniqueId();
-        return isDailyLobby()
-                && !testOwnsPlayer(uuid)
-                && sessions.get(uuid) == null
-                && plugin.getGameManager().getBasePlayerArea(uuid) == null
-                && plugin.getGameManager().getPlayerSpectatorStatus(uuid) == null
-                && !plugin.getGameManager().isWaitingForNextRound(uuid);
+        return availableInLobby(player.getUniqueId());
     }
 
     /** Reconciles lobby-owned presentation after another lifecycle takes or releases a player. */
@@ -642,6 +641,7 @@ public final class DailyManager extends BaseManager {
         if (starts.pending(queue.game())) return;
         for (UUID uuid : queue.players()) {
             if (Bukkit.getPlayer(uuid) == null
+                    || inEditorOrTest(uuid)
                     || plugin.getGameManager().getBasePlayerArea(uuid) != null
                     || plugin.getGameManager().isWaitingForNextRound(uuid)) {
                 DailyParty party = partyManager.getParty(uuid);
@@ -799,14 +799,17 @@ public final class DailyManager extends BaseManager {
     private void syncLobbyIdentity(@NotNull Player player) {
         boolean neutralLobbyIdentity =
                 isDailyLobby()
-                        && !testOwnsPlayer(player.getUniqueId())
+                        && !inEditorOrTest(player.getUniqueId())
                         && sessions.get(player.getUniqueId()) == null
-                        && plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) == null;
+                        && plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) == null
+                        && !plugin.getGameManager().isWaitingForNextRound(player.getUniqueId());
         if (neutralLobbyIdentity) plugin.getTeamManager().applyDailyLobbyIdentity(player);
         else plugin.getTeamManager().clearDailyLobbyIdentity(player);
     }
 
-    private boolean testOwnsPlayer(UUID uuid) {
+    private boolean inEditorOrTest(UUID uuid) {
+        var editor = plugin.getPrepareSessionManager();
+        if (editor != null && editor.isEditing(uuid)) return true;
         var tests = plugin.getTestSessionManager();
         return tests != null && tests.ownsRosterMember(uuid);
     }

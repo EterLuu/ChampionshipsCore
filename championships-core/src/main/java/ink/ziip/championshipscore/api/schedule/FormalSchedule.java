@@ -17,6 +17,8 @@ public interface FormalSchedule {
 
     boolean hasNextRound();
 
+    boolean usesMap(String name);
+
     void endSchedule();
 
     default String startFailureReason() {

@@ -7,7 +7,6 @@ import ink.ziip.championshipscore.api.game.instance.GameRun;
 import ink.ziip.championshipscore.api.game.instance.RunResult;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import lombok.Getter;
@@ -74,7 +73,6 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
         subRound = 0;
         scheduleGeneration++;
         try {
-            scheduleManager.addRound(gameTypeEnum);
             countdown(true);
         } catch (RuntimeException failure) {
             endSchedule();
@@ -101,6 +99,11 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
     @Override
     public boolean hasNextRound() {
         return enabled && subRound < getTotalRounds();
+    }
+
+    @Override
+    public boolean usesMap(String name) {
+        return enabled && maps.stream().anyMatch(name::equalsIgnoreCase);
     }
 
     public String getArea() {
@@ -141,60 +144,56 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
             }
             prepared =
                     first
-                            ? CompletableFuture.completedFuture(true)
+                            ? scheduleManager.registerSchedule(gameTypeEnum)
                             : Objects.requireNonNull(prepareNextRound());
         } catch (RuntimeException error) {
             reject(generation, error);
             return;
         }
         int number = first ? 1 : subRound;
-        clock =
-                plugin.getServer()
-                        .getScheduler()
-                        .runTaskTimer(
-                                plugin,
-                                new Runnable() {
-                                    int seconds = RoundPresentation.COUNTDOWN_SECONDS;
+        var countdown = new Countdown(generation, number);
+        clock = plugin.getServer().getScheduler().runTaskTimer(plugin, countdown, 0L, 20L);
+        prepared.whenComplete(
+                (ready, error) ->
+                        onMain(
+                                generation,
+                                () -> {
+                                    if (error != null || !Boolean.TRUE.equals(ready))
+                                        reject(generation, error);
+                                    else countdown.ready();
+                                }));
+    }
 
-                                    @Override
-                                    public void run() {
-                                        if (!enabled
-                                                || generation != scheduleGeneration
-                                                || seconds < 0) return;
-                                        scheduleManager
-                                                .presentation()
-                                                .countdown(gameTypeEnum, number, seconds);
-                                        if (seconds == RoundPresentation.COUNTDOWN_SECONDS) {
-                                            announceMatchups(number);
-                                            CoreMessages.sendMessageToAllPlayers(
-                                                    first
-                                                            ? scheduleManager.getScheduleStrings(
-                                                                    gameTypeEnum)
-                                                            : CoreMessages.getMessage(
-                                                                    ScheduleMessageConfig
-                                                                            .NEXT_ROUND_SOON));
-                                        }
-                                        if (first && seconds == 5)
-                                            CoreMessages.sendMessageToAllPlayers(
-                                                    scheduleManager.getSchedulePointsStrings(
-                                                            gameTypeEnum));
-                                        if (seconds-- != 0) return;
-                                        cancelClock();
-                                        prepared.whenComplete(
-                                                (ready, error) ->
-                                                        onMain(
-                                                                generation,
-                                                                () -> {
-                                                                    if (error != null
-                                                                            || !Boolean.TRUE.equals(
-                                                                                    ready))
-                                                                        reject(generation, error);
-                                                                    else startRound();
-                                                                }));
-                                    }
-                                },
-                                0L,
-                                20L);
+    /** A round opens once, after both its full countdown and its own prerequisite. */
+    private final class Countdown implements Runnable {
+        private final long generation;
+        private final int number;
+        private int seconds = RoundPresentation.COUNTDOWN_SECONDS;
+        private boolean prepared;
+
+        Countdown(long generation, int number) {
+            this.generation = generation;
+            this.number = number;
+        }
+
+        void ready() {
+            prepared = true;
+            if (seconds < 0) startRound();
+        }
+
+        @Override
+        public void run() {
+            if (!enabled || generation != scheduleGeneration || seconds < 0) return;
+            try {
+                scheduleManager.presentation().countdown(gameTypeEnum, number, seconds);
+                if (seconds == RoundPresentation.COUNTDOWN_SECONDS) announceMatchups(number);
+                if (seconds-- != 0) return;
+                cancelClock();
+                if (prepared) startRound();
+            } catch (RuntimeException error) {
+                reject(generation, error);
+            }
+        }
     }
 
     private void onMain(long generation, Runnable action) {

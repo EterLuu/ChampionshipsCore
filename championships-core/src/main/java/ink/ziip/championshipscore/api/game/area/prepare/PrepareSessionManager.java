@@ -79,7 +79,12 @@ public class PrepareSessionManager extends BaseManager {
     }
 
     private boolean mayEnter(Player player) {
-        if (!plugin.getGameManager().hasGameAssignment(player.getUniqueId())) return true;
+        UUID id = player.getUniqueId();
+        var daily = plugin.getDailyManager();
+        var tests = plugin.getTestSessionManager();
+        if (!plugin.getGameManager().hasGameAssignment(id)
+                && (daily == null || !daily.ownsPlayer(id))
+                && (tests == null || !tests.ownsRosterMember(id))) return true;
         CoreMessages.sendAdminError(
                 player, MessageConfig.codeText("prepare-session-manager.player-busy"));
         return false;

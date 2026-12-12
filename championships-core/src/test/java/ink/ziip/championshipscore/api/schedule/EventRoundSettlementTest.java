@@ -16,23 +16,45 @@ import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 class EventRoundSettlementTest {
     @Test
+    void returningTheRosterDoesNotMeanTheWorldHasFinishedRestoring() throws Exception {
+        Area first = area(), second = area();
+        var firstRestore = first.delayedRestore();
+        var secondRestore = second.delayedRestore();
+        var settlement = new EventRoundSettlement(List.of(first, second));
+        var ready = settlement.release(true);
+        assertFalse(ready.isDone());
+        firstRestore.complete(true);
+        assertFalse(ready.isDone());
+        secondRestore.complete(true);
+        assertTrue(ready.join());
+    }
+
+    @Test
+    void asynchronousFailureNeverAdvancesAndStillWaitsForTheOtherSlot() throws Exception {
+        Area first = area(), second = area();
+        var firstRestore = first.delayedRestore();
+        var secondRestore = second.delayedRestore();
+        var ready = new EventRoundSettlement(List.of(first, second)).release(true);
+        firstRestore.complete(false);
+        assertFalse(ready.isDone());
+        secondRestore.complete(true);
+        assertFalse(ready.join());
+        assertEquals(1, second.resets);
+    }
+
+    @Test
     void currentFinishedRunsReleaseOnceBeforeAdvancing() throws Exception {
         Area first = area(), second = area();
         var settlement = new EventRoundSettlement(List.of(first, second));
-        AtomicInteger advanced = new AtomicInteger();
-        settlement.complete(
-                true,
-                () -> {
-                    assertEquals(1, first.resets);
-                    assertEquals(1, second.resets);
-                    advanced.incrementAndGet();
-                });
-        settlement.complete(true, advanced::incrementAndGet);
-        assertEquals(1, advanced.get());
+        assertTrue(settlement.release(true).join());
+        assertFalse(settlement.release(true).join());
+        assertEquals(1, first.resets);
+        assertEquals(1, second.resets);
         assertTrue(first.held);
         assertTrue(second.held);
     }
@@ -51,7 +73,7 @@ class EventRoundSettlementTest {
                         });
         settlement.cancel();
         settlement.attach(task);
-        settlement.complete(true, () -> fail("Cancelled settlement advanced the event"));
+        assertFalse(settlement.release(true).join());
         assertEquals(1, cancellations.get());
         assertEquals(0, area.resets);
     }
@@ -66,7 +88,7 @@ class EventRoundSettlementTest {
                 case "disposed" -> set(area, "disposed", true);
                 case "stage" -> set(area, "gameStageEnum", GameStageEnum.PROGRESS);
             }
-            settlement.complete(true, () -> fail(state));
+            assertFalse(settlement.release(true).join(), state);
             assertEquals(0, area.resets, state);
         }
     }
@@ -76,7 +98,7 @@ class EventRoundSettlementTest {
         Area original = area(), replaced = area();
         var settlement = new EventRoundSettlement(List.of(original, replaced));
         set(replaced, "startGeneration", 3L);
-        settlement.complete(true, () -> fail("An incomplete round advanced"));
+        assertFalse(settlement.release(true).join());
         assertEquals(1, original.resets);
         assertFalse(original.held);
         assertEquals(0, replaced.resets);
@@ -89,11 +111,10 @@ class EventRoundSettlementTest {
         var settlement = new EventRoundSettlement(List.of(broken, other));
         var failure =
                 assertThrows(
-                        IllegalStateException.class,
-                        () ->
-                                settlement.complete(
-                                        true, () -> fail("Reset failure advanced the event")));
-        assertEquals("restore failed", failure.getMessage());
+                        java.util.concurrent.CompletionException.class,
+                        () -> settlement.release(true).join());
+        assertInstanceOf(IllegalStateException.class, failure.getCause());
+        assertEquals("restore failed", failure.getCause().getMessage());
         assertEquals(1, other.resets);
         assertFalse(other.held);
     }
@@ -163,6 +184,15 @@ class EventRoundSettlementTest {
         int resets;
         boolean held;
         boolean failReset;
+
+        CompletableFuture<Boolean> delayedRestore() throws Exception {
+            var restoring = new CompletableFuture<Boolean>();
+            set(
+                    field(BaseGameInstance.class, "mapLifecycle").get(this),
+                    "activeMapOperation",
+                    restoring);
+            return restoring;
+        }
 
         void openResults() {
             beginPostGameSettlement();

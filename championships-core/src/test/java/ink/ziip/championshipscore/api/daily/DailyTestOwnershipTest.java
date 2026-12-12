@@ -5,6 +5,8 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
+import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -28,6 +30,31 @@ class DailyTestOwnershipTest {
     @org.junit.jupiter.api.BeforeEach
     void enableGameTestsForFixture() {
         ink.ziip.championshipscore.configuration.config.CCConfig.TEST_ENABLED = true;
+    }
+
+    @Test
+    void editorKeepsItsIdentityAndCannotBeTakenToTheLobbyByAnInvitationOrQueue() throws Exception {
+        try (var f = new Fixture()) {
+            DailyMessages.DAILY_ALREADY_PLAYING = "busy";
+            DailyMessages.DAILY_PREFIX = "";
+            DailyMessages.DAILY_PREFIXED = "%message%";
+            var editor = allocate(PrepareSessionManager.class);
+            set(editor, "sessions", Map.of(f.ordinaryId, allocate(PrepareSession.class)));
+            set(f.plugin, "prepareSessionManager", editor);
+            assertFalse(f.daily.canJoinParty(f.ordinaryId));
+            assertEquals(
+                    DailyManager.PartyUnavailableReason.IN_GAME,
+                    f.daily.partyUnavailableReason(f.ordinaryId));
+            assertFalse(f.daily.selectGame(f.ordinary, GameTypeEnum.AceRace));
+            assertFalse(f.daily.isQueued(f.ordinaryId));
+            var item = DailyManager.class.getDeclaredMethod("canReceiveLobbyItem", Player.class);
+            item.setAccessible(true);
+            assertEquals(false, item.invoke(f.daily, f.ordinary));
+            var sync = DailyManager.class.getDeclaredMethod("syncLobbyIdentity", Player.class);
+            sync.setAccessible(true);
+            sync.invoke(f.daily, f.ordinary);
+            assertEquals(List.of(f.ordinaryId), f.teams.cleared);
+        }
     }
 
     @Test

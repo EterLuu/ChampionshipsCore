@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.ConfigurationStateExtension;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
+import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.junit.jupiter.api.Test;
@@ -19,26 +20,61 @@ import java.util.List;
 @ExtendWith(ConfigurationStateExtension.class)
 class RoundMatchupsTest {
     @Test
+    void everyOrdinaryScheduleUsesItsCurrentMessagesAfterReload() throws Exception {
+        var config =
+                new ScheduleMessageConfig(
+                        allocate(ink.ziip.championshipscore.ChampionshipsCore.class));
+        org.bukkit.configuration.file.YamlConfiguration yaml;
+        try (var reader =
+                new java.io.InputStreamReader(
+                        getClass().getResourceAsStream("/schedule-message.yml"),
+                        java.nio.charset.StandardCharsets.UTF_8)) {
+            yaml = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(reader);
+        }
+        config.loadFromConfiguration(yaml);
+        for (var game : FormalScheduleRegistry.supportedGames()) {
+            var messages = RoundPresentation.Announcement.forGame(game);
+            assertNotNull(messages.introduction(), game.name());
+            assertNotNull(messages.points(), game.name());
+        }
+        yaml.set("sky-blockle", List.of("edited"));
+        yaml.set("sky-blockle-points", List.of());
+        config.loadFromConfiguration(yaml);
+        assertEquals(
+                new RoundPresentation.Announcement(List.of("edited"), List.of()),
+                RoundPresentation.Announcement.forGame(GameTypeEnum.SkyBlockle));
+        assertNotEquals(
+                List.of("edited"),
+                RoundPresentation.Announcement.forGame(GameTypeEnum.SkyWars).introduction());
+    }
+
+    @Test
     void releasingAnEarlierGameCannotClearTheActiveCountdown() throws ReflectiveOperationException {
         GameMessages.GAME_BATTLE_BOX = "Battle Box";
+        GameMessages.GAME_DODGEBOLT = "Dodgebolt";
+        GameMessages.GAME_DRAGON_EGG_CARNIVAL = "Carnival";
+        GameMessages.GAME_SULFUR_SOCCER = "Soccer";
         GameMessages.GAME_PARKOUR_TAG = "Parkour Tag";
         GameMessages.GAME_ROUND_PREPARATION_ACTION_BAR = "%game% %round% %time%";
         var server = field(org.bukkit.Bukkit.class, "server");
         var previous = server.get(null);
-        var clears = new java.util.concurrent.atomic.AtomicInteger();
-        var bar =
-                proxy(
-                        org.bukkit.boss.BossBar.class,
-                        (p, m, a) ->
-                                switch (m.getName()) {
-                                    case "getPlayers" -> List.of();
-                                    case "setTitle", "setProgress" -> null;
-                                    case "removeAll" -> {
-                                        clears.incrementAndGet();
-                                        yield null;
-                                    }
-                                    default -> throw new AssertionError(m);
-                                });
+        ScheduleMessageConfig.BATTLE_BOX = List.of("battle-box");
+        var clears = new java.util.ArrayList<String>();
+        var created = new java.util.ArrayList<String>();
+        java.util.function.Function<String, org.bukkit.boss.BossBar> makeBar =
+                title ->
+                        proxy(
+                                org.bukkit.boss.BossBar.class,
+                                (p, m, a) ->
+                                        switch (m.getName()) {
+                                            case "getPlayers" -> List.of();
+                                            case "setTitle", "setProgress" -> null;
+                                            case "removeAll" -> {
+                                                clears.add(title);
+                                                yield null;
+                                            }
+                                            default -> throw new AssertionError(m);
+                                        });
         try {
             server.set(
                     null,
@@ -47,17 +83,30 @@ class RoundMatchupsTest {
                             (p, m, a) ->
                                     switch (m.getName()) {
                                         case "getOnlinePlayers" -> List.of();
-                                        case "createBossBar" -> bar;
+                                        case "createBossBar" -> {
+                                            created.add((String) a[0]);
+                                            yield makeBar.apply((String) a[0]);
+                                        }
                                         default -> throw new AssertionError(m);
                                     }));
             var view = new RoundPresentation();
             view.countdown(GameTypeEnum.BattleBox, 1, 10);
             view.countdown(GameTypeEnum.ParkourTag, 1, 9);
+            view.countdown(GameTypeEnum.BattleBox, 1, 8);
+            assertEquals(2, created.size());
+            assertTrue(created.get(0).contains("Battle Box"));
+            assertTrue(created.get(1).contains("Parkour Tag"));
             view.clear(GameTypeEnum.BattleBox);
-            assertEquals(0, clears.get());
+            assertEquals(List.of(created.get(0)), clears);
             view.countdown(GameTypeEnum.ParkourTag, 1, 0);
             view.clear();
-            assertEquals(1, clears.get());
+            assertEquals(created, clears);
+            for (var game : ink.ziip.championshipscore.api.finale.FinaleGameRegistry.gameTypes()) {
+                view.showClock(game, 1, 10);
+                view.showClock(game, 1, 5);
+                view.clear(game);
+            }
+            assertEquals(created, clears);
         } finally {
             server.set(null, previous);
         }

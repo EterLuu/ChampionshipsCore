@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.model.*;
+import ink.ziip.championshipscore.api.rank.RankManager;
 import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
 
 import org.bukkit.*;
@@ -22,6 +23,73 @@ import java.util.concurrent.*;
 import java.util.logging.Logger;
 
 class RoundScheduleTest {
+    @Test
+    void registrationMayTakeLongerThanTheFirstCountdown() throws Exception {
+        try (var f = new PreparationFixture()) {
+            var schedule = new Single(f.plugin);
+            var rank = allocate(Rank.class);
+            rank.next = new CompletableFuture<>();
+            set(f.plugin, "rankManager", rank);
+            assertTrue(schedule.startGame());
+            f.tick(11);
+            assertTrue(f.game.starts.isEmpty(), "Waiting for the scoring registration");
+            assertTrue(schedule.isEnabled());
+            rank.next.complete(UUID.randomUUID());
+            assertEquals(1, f.game.starts.size());
+        }
+    }
+
+    @Test
+    void stoppedRegistrationCannotOpenOrCancelTheFollowingSchedule() throws Exception {
+        try (var f = new PreparationFixture()) {
+            var schedule = new Single(f.plugin);
+            var rank = allocate(Rank.class);
+            var original = new CompletableFuture<UUID>();
+            rank.next = original;
+            set(f.plugin, "rankManager", rank);
+            assertTrue(schedule.startGame());
+            f.tick(11);
+            schedule.endSchedule();
+            rank.next = new CompletableFuture<>();
+            assertTrue(schedule.startGame());
+            f.tick(11);
+            original.completeExceptionally(new IllegalStateException("old rejection"));
+            assertTrue(schedule.isEnabled());
+            assertTrue(f.game.starts.isEmpty());
+            rank.next.complete(UUID.randomUUID());
+            assertEquals(1, f.game.starts.size());
+        }
+    }
+
+    @Test
+    void failedRegistrationCancelsTheClockWithoutWaitingForAStart() throws Exception {
+        try (var f = new PreparationFixture()) {
+            var schedule = new Single(f.plugin);
+            var rank = allocate(Rank.class);
+            rank.next = new CompletableFuture<>();
+            set(f.plugin, "rankManager", rank);
+            assertTrue(schedule.startGame());
+            rank.next.completeExceptionally(new IllegalStateException("registration failed"));
+            f.tick(11);
+            assertFalse(schedule.isEnabled());
+            assertTrue(f.game.starts.isEmpty());
+            assertNull(f.plugin.getScheduleManager().sessionId(GameTypeEnum.AceRace));
+        }
+    }
+
+    private static final class Rank extends RankManager {
+        Rank() {
+            super(null);
+        }
+
+        CompletableFuture<UUID> next;
+
+        @Override
+        public CompletableFuture<UUID> openScoringRun(GameTypeEnum game) {
+            return next;
+        }
+    }
+
     @Test
     void mapPoliciesKeepOriginalRoundCounts() {
         var maps = List.of("A", "B");
@@ -144,6 +212,9 @@ class RoundScheduleTest {
             game.starts = new ArrayList<>();
             set(game, "admission", game.recording());
             set(plugin, "gameManager", game);
+            var rank = allocate(Rank.class);
+            rank.next = CompletableFuture.completedFuture(UUID.randomUUID());
+            set(plugin, "rankManager", rank);
             var owner = new Owner(plugin);
             set(plugin, "scheduleManager", owner);
             var schedule = new Single(plugin);
@@ -202,9 +273,6 @@ class RoundScheduleTest {
             super(p);
         }
 
-        @Override
-        public void addRound(GameTypeEnum g) {}
-
         private final RoundPresentation view =
                 new RoundPresentation() {
                     @Override
@@ -262,12 +330,13 @@ class RoundScheduleTest {
         final Field serverField = field(Bukkit.class, "server");
         final Object previousServer = serverField.get(null);
         final List<String> previousMessage = ScheduleMessageConfig.NEXT_ROUND_SOON;
+        final ChampionshipsCore plugin;
         final AsyncGame game;
         final Preparing schedule;
         Runnable clock;
 
         PreparationFixture() throws Exception {
-            var plugin = allocate(ChampionshipsCore.class);
+            plugin = allocate(ChampionshipsCore.class);
             set(plugin, "logger", Logger.getAnonymousLogger());
             BukkitTask task = proxy(BukkitTask.class, (p, m, a) -> null);
             BukkitScheduler scheduler =
@@ -316,7 +385,7 @@ class RoundScheduleTest {
         }
 
         Single(ChampionshipsCore p) {
-            super(p, GameTypeEnum.Bingo);
+            super(p, GameTypeEnum.AceRace);
         }
 
         @Override

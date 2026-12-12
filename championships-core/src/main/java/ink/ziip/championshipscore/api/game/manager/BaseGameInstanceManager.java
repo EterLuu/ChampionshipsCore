@@ -371,12 +371,16 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
     public synchronized boolean canEditMap(String name) {
         if (renaming(name)) return false;
         List<T> copies = ownedMapInstances(name);
-        return !copies.isEmpty()
-                && copies.stream()
-                        .allMatch(
-                                copy ->
-                                        copy.getGameStageEnum() == GameStageEnum.WAITING
-                                                && !copy.hasPendingPreparation());
+        if (copies.isEmpty()) return false;
+        var schedules = plugin.getScheduleManager();
+        if (schedules != null && schedules.usesMap(copies.getFirst().getGameTypeEnum(), name))
+            return false;
+        return copies.stream()
+                .allMatch(
+                        copy ->
+                                !copy.isDisposed()
+                                        && copy.getGameStageEnum() == GameStageEnum.WAITING
+                                        && !copy.hasPendingPreparation());
     }
 
     public synchronized boolean bindMapWorld(String name, World world) {

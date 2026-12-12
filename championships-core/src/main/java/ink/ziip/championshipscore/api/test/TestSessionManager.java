@@ -622,16 +622,16 @@ public final class TestSessionManager extends BaseManager {
         requireEnabled();
         Objects.requireNonNull(developer, "developer");
         requirePreparation();
+        UUID id = developer.getUniqueId();
         if (plugin != null
-                && (plugin.getGameManager().getBasePlayerArea(developer.getUniqueId()) != null
-                        || plugin.getGameManager().getPlayerSpectatorStatus(developer.getUniqueId())
-                                != null
-                        || (plugin.getDailyManager() != null
-                                && (plugin.getDailyManager().isQueued(developer.getUniqueId())
-                                        || plugin.getDailyManager().session(developer.getUniqueId())
-                                                != null))))
+                && (plugin.getGameManager().hasGameAssignment(id)
+                        || plugin.getPrepareSessionManager() != null
+                                && plugin.getPrepareSessionManager().isEditing(id)
+                        || plugin.getDailyManager() != null
+                                && plugin.getDailyManager().ownsPlayer(id)))
             throw new IllegalStateException(
-                    "leave the current game, queue or spectator area before joining a test team");
+                    "Leave the current game, queue, spectator area or map editor before joining a"
+                            + " test team");
         if (active.roster().snapshot().stream()
                 .anyMatch(
                         seat ->
