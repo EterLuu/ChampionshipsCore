@@ -100,7 +100,7 @@ public final class CardItemListener extends BaseListener {
                                     CardView.open(
                                             player,
                                             card,
-                                            round.displayInfo(),
+                                            round,
                                             msg.component("card.spectator_map_name"),
                                             null,
                                             null));
@@ -122,7 +122,7 @@ public final class CardItemListener extends BaseListener {
                                 CardView.open(
                                         player,
                                         card,
-                                        round.displayInfo(),
+                                        round,
                                         msg.component("card.map_name", team.getName()),
                                         BingoTeamAdapter.id(team),
                                         round.parallaxDisplayOrder(team)));

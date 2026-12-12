@@ -6161,7 +6161,7 @@ games:
             material: MAP
             title: "&#ff55ff&l宾果卡片"
             lore:
-              - "&#a0a0a0率先完成连线或整张卡片即可获胜"
+              - "%win-hint%"
           task:
             material: TASK
             title: "%task%"

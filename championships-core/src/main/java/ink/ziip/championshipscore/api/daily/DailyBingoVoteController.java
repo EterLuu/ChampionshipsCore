@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.api.daily;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.bingo.util.BingoRuleText;
 import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -42,40 +43,7 @@ import java.util.concurrent.ThreadLocalRandom;
 final class DailyBingoVoteController {
     private static final LegacyComponentSerializer LEGACY =
             LegacyComponentSerializer.legacySection();
-    // Keep the dynamically selected menu keys visible to the language-resource contract test.
-    private static final List<String> MENU_LANGUAGE_KEYS =
-            List.of(
-                    "mode.domination.name",
-                    "mode.domination.lore",
-                    "mode.speedrun.name",
-                    "mode.speedrun.lore",
-                    "mode.quantity.name",
-                    "mode.quantity.lore",
-                    "mode.points.name",
-                    "mode.points.lore",
-                    "mode.random.name",
-                    "mode.random.lore",
-                    "card_difficulty.easy.name",
-                    "card_difficulty.easy.lore",
-                    "card_difficulty.lite.name",
-                    "card_difficulty.lite.lore",
-                    "card_difficulty.normal.name",
-                    "card_difficulty.normal.lore",
-                    "card_difficulty.hard.name",
-                    "card_difficulty.hard.lore",
-                    "card_difficulty.extreme.name",
-                    "card_difficulty.extreme.lore");
-    // Worker sources use these shared Bingo locale keys, but the Core resource contract test scans
-    // Core sources only.
-    private static final List<String> WORKER_SPECTATOR_LANGUAGE_KEYS =
-            List.of(
-                    "spectator.teleport.name",
-                    "spectator.teleport.hint",
-                    "spectator.teleport.menu_title",
-                    "spectator.teleport.player",
-                    "spectator.teleport.team",
-                    "spectator.teleport.click",
-                    "spectator.teleport.none");
+    private static final List<Integer> WIN_LINES = List.of(1, 2, 3, 4, 5);
 
     enum Phase {
         MODE,
@@ -188,8 +156,17 @@ final class DailyBingoVoteController {
         }
     }
 
+    private boolean allowed(ModeChoice choice) {
+        return choice != ModeChoice.POINTS || teams.size() >= 4;
+    }
+
+    private boolean allowed(BingoDifficulty choice) {
+        return choice != BingoDifficulty.EXTREME
+                || teams.stream().allMatch(team -> team.getMembers().size() > 1);
+    }
+
     private void castMode(Player player, ModeChoice choice) {
-        if (choice == ModeChoice.POINTS && teams.size() < 4) return;
+        if (!allowed(choice)) return;
         modeVotes.put(player.getUniqueId(), choice);
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
         open(player, Phase.DIFFICULTY);
@@ -197,8 +174,7 @@ final class DailyBingoVoteController {
     }
 
     private void castDifficulty(Player player, BingoDifficulty choice) {
-        boolean hasSoloTeam = teams.stream().anyMatch(team -> team.getMembers().size() <= 1);
-        if (choice == BingoDifficulty.EXTREME && hasSoloTeam) return;
+        if (!allowed(choice)) return;
         difficultyVotes.put(player.getUniqueId(), choice);
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
         open(player, Phase.LINES);
@@ -206,7 +182,7 @@ final class DailyBingoVoteController {
     }
 
     private void castLines(Player player, int lines) {
-        if (lines < 1 || lines > 5) return;
+        if (!WIN_LINES.contains(lines)) return;
         lineVotes.put(player.getUniqueId(), lines);
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
         refreshOpenMenus();
@@ -299,7 +275,7 @@ final class DailyBingoVoteController {
         switch (phase) {
             case MODE, DIFFICULTY, LINES -> {
                 List<ModeChoice> choices = new ArrayList<>(List.of(ModeChoice.values()));
-                if (teams.size() < 4) choices.remove(ModeChoice.POINTS);
+                choices.removeIf(choice -> !allowed(choice));
                 ModeChoice winner = winner(choices, modeVotes);
                 boolean randomized = winner == ModeChoice.RANDOM;
                 if (randomized) {
@@ -317,8 +293,7 @@ final class DailyBingoVoteController {
                                                 + ".name")));
                 List<BingoDifficulty> difficultyChoices =
                         new ArrayList<>(List.of(BingoDifficulty.values()));
-                if (teams.stream().anyMatch(team -> team.getMembers().size() <= 1))
-                    difficultyChoices.remove(BingoDifficulty.EXTREME);
+                difficultyChoices.removeIf(choice -> !allowed(choice));
                 selectedDifficulty = winner(difficultyChoices, difficultyVotes);
                 broadcast(
                         messages.tr(
@@ -327,10 +302,7 @@ final class DailyBingoVoteController {
                                         "card_difficulty."
                                                 + selectedDifficulty.name().toLowerCase(Locale.ROOT)
                                                 + ".name")));
-                int lines =
-                        selectedMode == BingoMode.SPEEDRUN
-                                ? winner(List.of(1, 2, 3, 4, 5), lineVotes)
-                                : 1;
+                int lines = selectedMode == BingoMode.SPEEDRUN ? winner(WIN_LINES, lineVotes) : 1;
                 if (selectedMode == BingoMode.SPEEDRUN)
                     broadcast(messages.tr("lines_vote.result", lines));
                 complete(lines);
@@ -452,7 +424,7 @@ final class DailyBingoVoteController {
                 switch (menu.phase) {
                     case MODE -> List.of(ModeChoice.values());
                     case DIFFICULTY -> List.of(BingoDifficulty.values());
-                    case LINES -> List.of(1, 2, 3, 4, 5);
+                    case LINES -> WIN_LINES;
                     case GENESIS -> genesisOptions.getOrDefault(viewer, List.of());
                 };
         menu.render(choices, choice -> optionItem(menu.phase, viewer, choice));
@@ -485,26 +457,24 @@ final class DailyBingoVoteController {
         int light = 0;
         switch (page) {
             case MODE -> {
-                id = "modes." + ((ModeChoice) choice).name().toLowerCase(Locale.ROOT);
-                String key = "mode." + ((ModeChoice) choice).name().toLowerCase(Locale.ROOT);
+                var mode = (ModeChoice) choice;
+                String key = mode.name().toLowerCase(Locale.ROOT);
+                id = "modes." + key;
                 prefix = "vote";
-                name = messages.tr(key + ".name");
-                description = messages.lines(key + ".lore");
+                name = messages.tr("mode." + key + ".name");
+                description = messages.lines("mode." + key + ".lore");
                 votes = modeVotes;
-                locked = choice == ModeChoice.POINTS && teams.size() < 4;
+                locked = !allowed(mode);
             }
             case DIFFICULTY -> {
-                id = "difficulties." + ((BingoDifficulty) choice).name().toLowerCase(Locale.ROOT);
-                String key =
-                        "card_difficulty."
-                                + ((BingoDifficulty) choice).name().toLowerCase(Locale.ROOT);
+                var difficulty = (BingoDifficulty) choice;
+                String key = difficulty.name().toLowerCase(Locale.ROOT);
+                id = "difficulties." + key;
                 prefix = "difficulty_vote";
-                name = messages.tr(key + ".name");
-                description = messages.lines(key + ".lore");
+                name = messages.tr("card_difficulty." + key + ".name");
+                description = BingoRuleText.difficultyLore(messages, difficulty);
                 votes = difficultyVotes;
-                locked =
-                        choice == BingoDifficulty.EXTREME
-                                && teams.stream().anyMatch(team -> team.getMembers().size() <= 1);
+                locked = !allowed(difficulty);
             }
             case LINES -> {
                 id = "lines";

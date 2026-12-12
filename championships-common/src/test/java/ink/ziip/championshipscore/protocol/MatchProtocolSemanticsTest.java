@@ -183,6 +183,6 @@ class MatchProtocolSemanticsTest {
         BingoVariantRules rules =
                 new BingoVariantRules(
                         BingoMode.DOMINATION, BingoDifficulty.NORMAL, 1, BingoRemix.SCALE);
-        assertEquals(3300, rules.durationSeconds(600));
+        assertEquals(3300, rules.dailyDurationSeconds());
     }
 }

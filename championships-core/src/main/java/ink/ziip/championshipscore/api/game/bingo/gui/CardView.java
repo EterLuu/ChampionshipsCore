@@ -2,7 +2,8 @@ package ink.ziip.championshipscore.api.game.bingo.gui;
 
 import ink.ziip.championshipscore.api.game.bingo.card.BingoCard;
 import ink.ziip.championshipscore.api.game.bingo.config.BingoCardMenuConfig;
-import ink.ziip.championshipscore.api.game.bingo.task.CardDisplayInfo;
+import ink.ziip.championshipscore.api.game.bingo.game.BingoRound;
+import ink.ziip.championshipscore.api.game.bingo.util.BingoRuleText;
 import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
 import ink.ziip.championshipscore.platform.bukkit.gui.BingoCardMenu;
 import ink.ziip.championshipscore.platform.bukkit.gui.BingoTaskItems;
@@ -21,7 +22,7 @@ public final class CardView {
     public static void open(
             Player player,
             BingoCard card,
-            CardDisplayInfo displayInfo,
+            BingoRound round,
             Component title,
             String viewerTeamId,
             int[] order) {
@@ -38,10 +39,10 @@ public final class CardView {
                         "%card-title%",
                         messages.tr("card.title"),
                         "%win-hint%",
-                        messages.tr("card.win_hint")),
+                        BingoRuleText.winHint(messages, round.variant())),
                 java.util.stream.IntStream.range(0, card.getTasks().size())
                         .mapToObj(slot -> card.atDisplaySlot(slot, order))
-                        .map(task -> task.toItem(displayInfo, viewerTeamId, tasks))
+                        .map(task -> task.toItem(round.displayInfo(), viewerTeamId, tasks))
                         .toList());
     }
 }

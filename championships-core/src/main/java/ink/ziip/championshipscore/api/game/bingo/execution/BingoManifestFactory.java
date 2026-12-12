@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.api.game.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.api.game.bingo.game.BingoRound;
 import ink.ziip.championshipscore.api.game.bingo.game.BingoRoundPlan;
 import ink.ziip.championshipscore.api.game.bingo.task.GameTask;
+import ink.ziip.championshipscore.api.game.bingo.util.BingoRuleText;
 import ink.ziip.championshipscore.api.game.bingo.util.BingoTeamAdapter;
 import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
@@ -101,7 +102,7 @@ public final class BingoManifestFactory {
                                 : BingoIntroductionMode.ADVENTURE,
                         location(introductionSpawn),
                         location(spectatorSpawn),
-                        presentation(runMode));
+                        presentation(runMode, variant));
 
         List<TeamSnapshot> teamSnapshots = new ArrayList<>();
         List<PlayerSnapshot> participants = new ArrayList<>();
@@ -224,9 +225,10 @@ public final class BingoManifestFactory {
         return new BingoDeck(base, teamCards, playerCards, batches);
     }
 
-    private BingoPresentation presentation(GameRunMode runMode) {
+    BingoPresentation presentation(GameRunMode runMode, BingoVariantRules variant) {
         MessageService lang = MessageService.global();
         Map<String, String> messages = new java.util.LinkedHashMap<>();
+        messages.put("card.win_hint", BingoRuleText.winHint(lang, variant));
         messages.put("duration.seconds", MessageConfig.codeText("duration.seconds"));
         messages.put(
                 "duration.minutes-seconds", MessageConfig.codeText("duration.minutes-seconds"));
@@ -307,7 +309,6 @@ public final class BingoManifestFactory {
         for (String key :
                 List.of(
                         "card.title",
-                        "card.win_hint",
                         "card.map_name",
                         "card.spectator_map_name",
                         "card.map_hint",
