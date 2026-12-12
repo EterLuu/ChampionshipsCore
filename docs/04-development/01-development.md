@@ -28,9 +28,13 @@ Laser 类游戏统一使用中立的 `api/game/laser/` 枪械包：`model/LaserG
 
 常规比赛计时由每次准入的 `GameRun.clock` 负责。玩法通过 `roundClock().start` 提供时长、每秒展示和结束动作。初值立即生效，之后每 20 tick 扣 1 秒。需要在计时开始后再挂接其他任务时，先检查返回值。初始展示中结束、零秒到期或计时已被替换时不得继续启动旧任务。通过 `getTimer()` 读取剩余时间。取消保留结算需要的读数，新局重新计时。玩法自有的多阶段计分规则及最终开赛倒计时继续独立管理。详见[比赛计时、Bingo 进度与卡片交互](10-round-clock-and-progress.md)。
 
+`GameRun.tasks` 按阶段持有本局的延迟和周期任务。进行阶段用 `eachGameTick` 或 `laterInGame`。指定间隔或其他阶段用 `roundTasks().repeat` 和 `roundTasks().later`，传入允许执行的阶段。阶段变化会撤销全部旧任务，返回的 `Handle` 用于提前结束单项工作。跨阶段的复活和重连仍走玩家恢复入口。玩法负责实体和临时地形的回收。详见[按阶段调度与跨局清理](12-phase-tasks-and-worker-results.md)。
+
 `GamePreload` 按预热请求持有区块票据，批量准入再等待共享开赛条件。`RunScores` 保存开局名单和积分，提交前封存。`GameSettlement` 在当前局收到预写日志确认后发布结果，并管理结果展示、测试回调与释放。玩法只通过 `resetArea` 恢复自己的资源。同步恢复失败必须上报，异步恢复交给 `GameMapLifecycle`。清理名单、计时条和回到等待阶段由公共流程负责。正式赛的对阵与下一轮倒计时由 `RoundPresentation` 展示。
 
 Worker 的 `WorkerArrivals` 核对会话、角色和连接，在本次放置成功后登记到场。`WorkerPlayerRecovery` 管理离线位置、复活与重连，角色释放时一并清理。`WorkerMatchClock` 持有比赛计时、PVP 保护期、换题任务和倒计时条。已排队的回调也要复查当前局和阶段。结果展示期间保持旁观身份和保护，禁止继续计分。普通场次在展示结束后释放名单，正式赛等 Core 发出接续或退场指令。详见[场地和远端会话的资源管理](08-runtime-ownership.md)。
+
+`WorkerTravel` 管理传送菜单与候选名单，`WorkerSpectatorTeleports` 按原始连接和角色快照管理每次观众传送。`WorkerBoard.finish` 冻结赛果，`WorkerMatchSession` 负责发布结束事件。计分、卡片与侧栏共用冻结结果。游戏介绍和远端 Bingo 的介绍快照见[天空游戏与游戏介绍](11-sky-islands-and-introductions.md)。
 
 `WorkerDeparture` 在普通场次等待实体清理完成、回程请求提交和重置请求安排后才允许替换。`WorkerRoundHandoff` 在连续正式赛中持有前后两场的引用，双方任一匹配的中止命令均可取消交接。只保留下一轮仍在名单中的人员，旧回程请求必须检查连接和当前归属。交接清理失败时退回旧名单并向 Core 报告准备失败。详见[比赛交接、玩家恢复与开局准入](09-match-handoff.md)。
 
@@ -92,8 +96,6 @@ LocationConfig.write(configuration, "spawn", player.getLocation());
 ## 配置字段归属
 
 每个游戏在 `rules.yml` 中使用唯一的 `GameTypeEnum.commandName()` 键。`ConfigurationManager` 先验证全部游戏介绍，其他配置成功后再发布新快照。远程 Bingo 在创建 manifest 时冻结相同的介绍。新增游戏时同步更新模板和展示契约。
-
-`GameRun.tasks` 持有进行阶段的逐刻和延迟任务。`eachGameTick`、`laterInGame` 与普通倒计时一起在阶段切换、回调失效或本局释放时取消。玩法负责本局数据和实体的回收。详见[天空游戏、游戏介绍与任务归属](11-sky-islands-and-introductions.md)。
 
 一个 YAML 文件可以通过 `@ConfigSections` 显式声明多个静态字段分组，`ConfigurationFields` 是加载、保存及校验工具共用的 schema 入口。分组不单独读文件或重载，全部字段先转换校验再发布；重复路径、分组中的实例字段和 final 配置字段在赋值前拒绝。分组沿用已有缺省回退、显式空值、颜色及坐标转换，不改变 YAML 键或用户自定义值。
 

@@ -30,7 +30,6 @@ import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionType;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -48,7 +47,6 @@ import java.util.logging.Level;
  * time.
  */
 public class BattleBoxArea extends BasePairedGameInstance {
-    private BukkitTask woolCheckerTask;
 
     @Getter private final int copyIndex;
     private BattleBoxMatch match;
@@ -164,8 +162,6 @@ public class BattleBoxArea extends BasePairedGameInstance {
         match = null;
         matchWinner = null;
         playerWeaponKit.clear();
-
-        woolCheckerTask = null;
     }
 
     /**
@@ -232,19 +228,15 @@ public class BattleBoxArea extends BasePairedGameInstance {
                         },
                         this::endGame)) return;
 
-        woolCheckerTask =
-                scheduler.runTaskTimer(
-                        plugin,
-                        () -> {
-                            if (match == null || match.isFinished()) return;
-                            if (match.countWool().complete()) {
-                                finishMatch();
-                                endGame();
-                                if (woolCheckerTask != null) woolCheckerTask.cancel();
-                            }
-                        },
-                        0,
-                        1L);
+        eachGameTick(
+                0,
+                () -> {
+                    if (match == null || match.isFinished()) return;
+                    if (match.countWool().complete()) {
+                        finishMatch();
+                        endGame();
+                    }
+                });
     }
 
     /**
@@ -270,7 +262,6 @@ public class BattleBoxArea extends BasePairedGameInstance {
             return;
 
         roundClock().cancel();
-        if (woolCheckerTask != null) woolCheckerTask.cancel();
 
         if (isSettlementAllowed() && match != null) calculatePoints(match);
 

@@ -104,7 +104,6 @@ class TNTRunTerrainTest {
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
             set(area, "gamePlayers", new ArrayList<>(List.of(person.id)));
             set(area, "deathPlayer", new ArrayList<>());
-            set(area, "rainTnt", new HashSet<>());
             set(area, "gameConfig", allocate(TNTRunConfig.class));
         }
 

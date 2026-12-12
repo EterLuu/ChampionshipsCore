@@ -135,7 +135,7 @@ final class WorkerPlayerRecovery implements AutoCloseable {
                                         world -> session.isBingoWorldName(world.getName()),
                                         () -> respawnLocation(id));
         Runnable restore = () -> restore(player, expected);
-        if (death) session.travel().cancelSpectatorTeleport(id);
+        if (death) session.travel().forget(id);
         var pending =
                 death
                         ? respawns.death(player, expected, current, destination, restore)
@@ -192,6 +192,7 @@ final class WorkerPlayerRecovery implements AutoCloseable {
         if (snapshot.role() == ParticipantRole.SPECTATOR)
             session.spectators().applySpectatorState(player);
         else {
+            session.showSidebar(player, snapshot);
             SpectatorStateService.clear(player);
             player.setGameMode(GameMode.ADVENTURE);
         }

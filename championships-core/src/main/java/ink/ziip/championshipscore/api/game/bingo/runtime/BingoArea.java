@@ -53,7 +53,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.map.MapView;
 import org.bukkit.potion.PotionEffect;
-import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -86,12 +85,6 @@ public class BingoArea extends BaseMultiTeamGameInstance {
 
     private BingoFireworkSupply fireworkSupply;
 
-    /**
-     * Scheduled re-enable of world PvP after the 3-minute grace; cancelled if the round ends early.
-     */
-    private BukkitTask pvpEnableTask;
-
-    private BukkitTask remixTask;
     private boolean pvpEnabled;
 
     /**
@@ -146,10 +139,6 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         if (progressChecks != null) progressChecks.clear();
         cancelScatter();
         roundClock().cancel();
-        if (pvpEnableTask != null) pvpEnableTask.cancel();
-        if (remixTask != null) remixTask.cancel();
-        pvpEnableTask = null;
-        remixTask = null;
     }
 
     private void cancelScatter() {
@@ -410,17 +399,13 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         // Same-team friendly fire stays cancelled in BingoHandler throughout the whole round.
         setBingoPvP(false);
         pvpEnabled = false;
-        if (pvpEnableTask != null) pvpEnableTask.cancel();
-        pvpEnableTask =
-                scheduler.runTaskLater(
-                        plugin,
-                        () -> {
-                            pvpEnableTask = null;
-                            setBingoPvP(true);
-                            pvpEnabled = true;
-                            sendActionBarToAllGamePlayers(BingoMessages.BINGO_PVP_STARTED);
-                        },
-                        PVP_GRACE_TICKS);
+        laterInGame(
+                PVP_GRACE_TICKS,
+                () -> {
+                    setBingoPvP(true);
+                    pvpEnabled = true;
+                    sendActionBarToAllGamePlayers(BingoMessages.BINGO_PVP_STARTED);
+                });
 
         if (!roundClock()
                 .start(
@@ -470,16 +455,16 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     }
 
     private void startTimedRemix() {
-        if (remixTask != null) remixTask.cancel();
         var timing = RemixSchedule.forRemix(activeVariant.remix());
         if (timing.isEmpty()) return;
         var scheduledRound = round;
-        remixTask =
-                scheduler.runTaskTimer(
-                        plugin,
+        roundTasks()
+                .repeat(
+                        GameStageEnum.PROGRESS,
+                        timing.get().delayTicks(),
+                        timing.get().periodTicks(),
                         () -> {
-                            if (round != scheduledRound
-                                    || getGameStageEnum() != GameStageEnum.PROGRESS) return;
+                            if (round != scheduledRound) return;
                             var change = scheduledRound.advanceRemix();
                             if (!change.cells().isEmpty()) {
                                 String key =
@@ -502,9 +487,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                 sendMessageToAllGamePlayers(MessageConfig.codeText(key));
                             }
                             if (change.end() != null) endGame();
-                        },
-                        timing.get().delayTicks(),
-                        timing.get().periodTicks());
+                        });
     }
 
     /** Inventory changes settle next tick; duplicate events retain the first scheduled check. */
@@ -726,14 +709,10 @@ public class BingoArea extends BaseMultiTeamGameInstance {
             if (completion.end() == ink.ziip.championshipscore.bingo.engine.BingoBoard.End.WIN)
                 winningTeam = team;
             BingoRound completedRound = round;
-            long generation = captureGameGeneration();
-            scheduler.runTask(
-                    plugin,
+            laterInGame(
+                    1L,
                     () -> {
-                        if (!isDisposed()
-                                && generation == captureGameGeneration()
-                                && round == completedRound
-                                && getGameStageEnum() == GameStageEnum.PROGRESS) endGame();
+                        if (round == completedRound) endGame();
                     });
         }
     }

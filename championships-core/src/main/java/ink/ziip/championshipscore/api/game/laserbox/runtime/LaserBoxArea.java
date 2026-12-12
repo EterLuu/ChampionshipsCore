@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.game.laserbox.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.arena.GamePickup;
+import ink.ziip.championshipscore.api.game.instance.RoundTasks;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.laser.mechanics.LaserGunMechanics;
 import ink.ziip.championshipscore.api.game.laser.mechanics.LaserShotEngine;
@@ -42,11 +43,9 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 import java.util.*;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
 
 /**
@@ -70,7 +69,6 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     private final Map<Block, BlockData> smokeOriginals = new HashMap<>();
     private final Map<Block, Set<UUID>> smokeOwners = new HashMap<>();
     private final List<Strike> strikes = new ArrayList<>();
-    private final Map<UUID, Drop> drops = new HashMap<>();
     private final Map<UUID, LaserGun> selectedGuns = new HashMap<>();
 
     /** Players currently receiving LaserBox's movement speed effect. */
@@ -82,15 +80,14 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     private LaserZoom zoom;
 
     private final GamePickup.Hints pickupHints = new GamePickup.Hints();
-    private final ArrayDeque<String> supplyPool = new ArrayDeque<>();
     private LaserBoxRound round;
     private LaserBoxIntroductionRun introductionRun;
     private ChampionshipTeam matchWinner;
-    private BukkitTask tickTask;
+    private RoundTasks.Handle introductionTick;
     private boolean firstRoundGunSelectionWindow;
     private int timer;
     private int strikeCooldown;
-    private List<Location> supplyLocations = List.of();
+    private LaserBoxSupplies supplies;
     private final int copyIndex;
     private LaserBoxGeometry geometry;
     private LaserNameTags nameTags;
@@ -105,23 +102,6 @@ public final class LaserBoxArea extends BasePairedGameInstance {
             int start,
             int expires,
             SmokeExpansion expansion) {}
-
-    private record Drop(Item item, GamePickup display, int supplySlot) {
-        void remove() {
-            item.remove();
-            display.remove();
-        }
-
-        boolean update(int tick) {
-            if (!item.isValid() || !display.isValid()) {
-                remove();
-                return false;
-            }
-            display.follow(item.getLocation().add(0, .35, 0));
-            display.tick(tick);
-            return true;
-        }
-    }
 
     private record Strike(Location location, UUID owner, boolean right, int expires) {}
 
@@ -257,7 +237,8 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         if (introductionRun == null) return;
         round = new LaserBoxRound();
         timer = INTRODUCTION_DURATION;
-        tickTask = scheduler.runTaskTimer(plugin, this::tick, 1L, 1L);
+        introductionTick =
+                roundTasks().repeat(GameStageEnum.PREPARATION, 1L, 1L, this::tickIntroduction);
     }
 
     @Override
@@ -265,8 +246,8 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         for (Player player : players()) player.getInventory().clear();
         if (introductionRun != null) introductionRun.close();
         introductionRun = null;
-        if (tickTask != null) tickTask.cancel();
-        tickTask = null;
+        if (introductionTick != null) introductionTick.cancel();
+        introductionTick = null;
         for (Player player : players()) clearMovementSpeed(player);
         protection.clear();
         movementSpeed.clear();
@@ -583,16 +564,18 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         matchWinner = null;
         hideNameTags();
         timer = getGameConfig().getTimer();
-        supplyLocations =
-                geometry.supplyPoints().stream()
-                        .map(vector -> vector.toLocation(Bukkit.getWorld(getWorldName())))
-                        .toList();
+        supplies =
+                new LaserBoxSupplies(
+                        geometry.supplyPoints().stream()
+                                .map(vector -> vector.toLocation(Bukkit.getWorld(getWorldName())))
+                                .toList(),
+                        itemKey);
         for (Player player : players()) {
             player.closeInventory();
             spawnPlayer(player, false);
         }
         updateHud();
-        tickTask = scheduler.runTaskTimer(plugin, this::tick, 1, 1);
+        eachGameTick(1L, this::tick);
     }
 
     private void spawnPlayer(Player player, boolean protect) {
@@ -1010,7 +993,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                         && !kind.equals("laser")
                         && !kind.equals("ammo")
                         && stack.getType() != Material.SPECTRAL_ARROW
-                        && gun(stack) == null) spawnDrop(victim.getLocation(), stack.clone(), -1);
+                        && gun(stack) == null) supplies.drop(victim.getLocation(), stack.clone());
             }
         }
         pickupHints.clear(id);
@@ -1173,44 +1156,12 @@ public final class LaserBoxArea extends BasePairedGameInstance {
 
     boolean owns(Entity entity) {
         return grenades.containsKey(entity.getUniqueId())
-                || drops.containsKey(entity.getUniqueId())
+                || (supplies != null && supplies.owns(entity))
                 || LaserKillFeedback.isKillFirework(entity, itemKey);
     }
 
-    private void spawnDrop(Location location, ItemStack stack, int supplySlot) {
-        // Keep the native pickup volume, gravity and lifetime. Only the display is visible.
-        Item item =
-                location.getWorld()
-                        .dropItem(
-                                location,
-                                stack,
-                                drop -> {
-                                    drop.setPersistent(false);
-                                    drop.setVisibleByDefault(false);
-                                    drop.setInvulnerable(true);
-                                    drop.setPickupDelay(0);
-                                    if (supplySlot >= 0) {
-                                        drop.setVelocity(new Vector());
-                                        drop.setGravity(false);
-                                    }
-                                });
-        try {
-            GamePickup display =
-                    new GamePickup(
-                            item.getLocation().add(0, .35, 0),
-                            stack,
-                            GamePickup.Motion.FLOAT_AND_SPIN,
-                            true);
-            drops.put(item.getUniqueId(), new Drop(item, display, supplySlot));
-        } catch (RuntimeException failure) {
-            item.remove();
-            throw failure;
-        }
-    }
-
     void pickup(Player player, Item item, int remaining) {
-        Drop drop = drops.get(item.getUniqueId());
-        if (drop == null || !active(player) || !drop.display().isValid()) return;
+        if (supplies == null || !active(player) || !supplies.available(item)) return;
         ItemStack stack = item.getItemStack();
         String kind = type(stack);
         if ("shield".equals(kind)) {
@@ -1225,10 +1176,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
             }
         }
         if (remaining > 0) item.setItemStack(stack.asQuantity(remaining));
-        else {
-            drops.remove(item.getUniqueId());
-            drop.remove();
-        }
+        else supplies.remove(item);
         player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1, 1);
         syncChestplate(player);
         var name = stack.effectiveName();
@@ -1256,10 +1204,6 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     }
 
     private void tick() {
-        if (isIntroductionCombat()) {
-            tickIntroduction();
-            return;
-        }
         if (!live()) return;
         round.advance();
         if (round.tick() % 5 == 0) enforceNameTagsHidden();
@@ -1314,26 +1258,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
             if (!live()) return;
         }
         tickSmoke(round.tick());
-        if (round.tick() % 2 == 0) drops.values().removeIf(drop -> !drop.update(round.tick()));
-        if (round.tick() % 400 == 0) {
-            Set<Integer> occupied = new HashSet<>();
-            for (Drop drop : drops.values()) occupied.add(drop.supplySlot());
-            List<Integer> free = new ArrayList<>();
-            for (int i = 0; i < supplyLocations.size(); i++) if (!occupied.contains(i)) free.add(i);
-            if (!free.isEmpty()) {
-                var random = ThreadLocalRandom.current();
-                int slot = free.get(random.nextInt(free.size()));
-                if (supplyPool.isEmpty()) {
-                    List<String> kinds =
-                            new ArrayList<>(List.of("shield", "grenade", "strike", "reveal"));
-                    Collections.shuffle(kinds, random);
-                    supplyPool.addAll(kinds);
-                }
-                String kind = supplyPool.removeFirst();
-                Location location = supplyLocations.get(slot);
-                spawnDrop(location, LaserEquipmentItems.box(kind, itemKey), slot);
-            }
-        }
+        supplies.tick(round.tick());
         if (round.tick() % 20 == 0) {
             timer = Math.max(0, getGameConfig().getTimer() - round.tick() / 20);
             updateHud();
@@ -1448,18 +1373,17 @@ public final class LaserBoxArea extends BasePairedGameInstance {
 
     private void cleanup() {
         if (round != null) round.finish();
-        if (tickTask != null) tickTask.cancel();
-        tickTask = null;
+        if (introductionTick != null) introductionTick.cancel();
+        introductionTick = null;
         if (introductionRun != null) introductionRun.close();
         introductionRun = null;
         grenades.values().forEach(g -> g.entity().remove());
         grenades.clear();
         clearSmoke();
         strikes.clear();
-        drops.values().forEach(Drop::remove);
-        drops.clear();
+        if (supplies != null) supplies.clear();
+        supplies = null;
         pickupHints.clear();
-        supplyPool.clear();
         protection.clear();
         strikeCooldown = 0;
         for (Player player : players()) {
@@ -1575,14 +1499,14 @@ public final class LaserBoxArea extends BasePairedGameInstance {
             round.disconnect(player.getUniqueId());
             introductionRun.disconnected(player.getUniqueId());
             player.setRespawnLocation(introductionRespawn(player), true);
-            long generation = captureGameGeneration();
-            scheduler.runTask(
-                    plugin,
+            var lesson = introductionRun;
+            scheduleParticipantRecovery(
+                    player,
                     () -> {
-                        if (!isCurrentParticipantConnection(generation, player)
-                                || !isIntroductionCombat()) return;
-                        player.spigot().respawn();
-                    });
+                        if (introductionRun == lesson && isIntroductionCombat())
+                            player.spigot().respawn();
+                    },
+                    1L);
         } else player.setRespawnLocation(getSpectatorSpawnLocation(), true);
     }
 

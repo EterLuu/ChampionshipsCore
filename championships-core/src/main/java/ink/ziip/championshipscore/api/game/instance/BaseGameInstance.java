@@ -784,12 +784,16 @@ public abstract class BaseGameInstance {
         return run.clock;
     }
 
+    protected final RoundTasks roundTasks() {
+        return run.tasks;
+    }
+
     protected final void eachGameTick(long delay, Runnable action) {
-        run.tasks.schedule(delay, 1L, action);
+        run.tasks.repeat(GameStageEnum.PROGRESS, delay, 1L, action);
     }
 
     protected final void laterInGame(long delay, Runnable action) {
-        run.tasks.schedule(delay, 0L, action);
+        run.tasks.later(GameStageEnum.PROGRESS, delay, action);
     }
 
     public void cancelFinalCountdown() {

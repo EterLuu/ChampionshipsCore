@@ -38,7 +38,6 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 import java.util.*;
@@ -71,7 +70,6 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     private final SliderMaps maps;
     private SliderMaps.Edition edition;
     private World editionWorld;
-    private BukkitTask clock;
     private int startTick, remaining;
 
     public RobotArea(ChampionshipsCore plugin, RobotConfig config, SliderMaps maps) {
@@ -374,12 +372,12 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     private void begin() {
         for (var lane : lanes) startGate(lane, true);
         startTick = Bukkit.getCurrentTick();
-        long generation = captureGameGeneration();
-        clock =
-                scheduler.runTaskTimer(
-                        plugin,
+        roundTasks()
+                .repeat(
+                        GameStageEnum.PROGRESS,
+                        1L,
+                        2L,
                         () -> {
-                            if (!running() || generation != captureGameGeneration()) return;
                             int tick = elapsed();
                             if (expired(tick)) {
                                 endGame();
@@ -396,9 +394,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                             }
                             for (var lane : lanes) sample(lane, tick);
                             if (lanes.stream().allMatch(l -> l.run.finished())) endGame();
-                        },
-                        1L,
-                        2L);
+                        });
     }
 
     private int elapsed() {
@@ -1216,7 +1212,6 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         digs.clear();
         if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
             return;
-        stopClock();
         maps.release(edition, editionWorld);
         editionWorld = null;
         edition = null;
@@ -1246,18 +1241,10 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                 });
     }
 
-    private void stopClock() {
-        if (clock != null) {
-            clock.cancel();
-            clock = null;
-        }
-    }
-
     @Override
     public void resetArea() {
         setup.clear();
         digs.clear();
-        stopClock();
         maps.release(edition, editionWorld);
         editionWorld = null;
         edition = null;

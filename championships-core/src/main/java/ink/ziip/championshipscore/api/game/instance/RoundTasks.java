@@ -8,8 +8,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Main-thread gameplay tasks, retired together on a phase change or admission invalidation. */
-final class RoundTasks {
+/**
+ * Main-thread tasks for a single phase, retired together on a phase change or admission
+ * invalidation.
+ */
+public final class RoundTasks {
+    /** Cancel an individual operation that finishes before its phase. */
+    @FunctionalInterface
+    public interface Handle {
+        void cancel();
+    }
+
     private final GameRun owner;
     private final BaseGameInstance area;
     private final Set<Entry> pending = new HashSet<>();
@@ -19,9 +28,18 @@ final class RoundTasks {
         this.owner = owner;
     }
 
-    void schedule(long delay, long period, Runnable action) {
-        if (!area.ownsRun(owner) || area.getGameStageEnum() != GameStageEnum.PROGRESS) return;
-        Entry request = new Entry(action, period > 0);
+    public Handle later(GameStageEnum phase, long delay, Runnable action) {
+        return schedule(phase, delay, 0L, action);
+    }
+
+    public Handle repeat(GameStageEnum phase, long delay, long period, Runnable action) {
+        if (period < 1L) throw new IllegalArgumentException("Expected a positive tick interval");
+        return schedule(phase, delay, period, action);
+    }
+
+    private Handle schedule(GameStageEnum phase, long delay, long period, Runnable action) {
+        if (!area.ownsRun(owner) || area.getGameStageEnum() != phase) return () -> {};
+        Entry request = new Entry(phase, action, period > 0);
         pending.add(request);
         try {
             var task =
@@ -30,6 +48,7 @@ final class RoundTasks {
                             : area.scheduler.runTaskLater(area.plugin, request, delay);
             if (request.current()) request.handle = task;
             else task.cancel();
+            return request;
         } catch (RuntimeException | Error error) {
             request.cancel();
             throw error;
@@ -40,13 +59,15 @@ final class RoundTasks {
         for (var entry : List.copyOf(pending)) entry.cancel();
     }
 
-    private final class Entry implements Runnable {
+    private final class Entry implements Runnable, Handle {
+        private final GameStageEnum phase;
         private final long generation = area.captureGameGeneration();
         private final Runnable action;
         private final boolean repeats;
         private BukkitTask handle;
 
-        Entry(Runnable action, boolean repeats) {
+        Entry(GameStageEnum phase, Runnable action, boolean repeats) {
+            this.phase = phase;
             this.action = action;
             this.repeats = repeats;
         }
@@ -55,10 +76,11 @@ final class RoundTasks {
             return pending.contains(this)
                     && area.ownsRun(owner)
                     && area.captureGameGeneration() == generation
-                    && area.getGameStageEnum() == GameStageEnum.PROGRESS;
+                    && area.getGameStageEnum() == phase;
         }
 
-        void cancel() {
+        @Override
+        public void cancel() {
             if (pending.remove(this) && handle != null) handle.cancel();
         }
 

@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.dodgebolt.config.DodgeboltConfig;
 import ink.ziip.championshipscore.api.game.dodgebolt.mechanics.DodgeboltShrinkQueue;
 import ink.ziip.championshipscore.api.game.dodgebolt.model.DodgeboltSide;
+import ink.ziip.championshipscore.api.game.instance.RoundTasks;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -34,7 +35,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
@@ -81,11 +81,9 @@ public final class DodgeboltArea extends BasePairedGameInstance {
     private int shrinkWarningSeconds;
     private boolean shrinkWarningVisible;
     private ChampionshipTeam firstRoundArrowTeam;
-    private BukkitTask flightMonitorTask;
-    private BukkitTask shrinkTask;
-    private BukkitTask championFireworksTask;
-    private BukkitTask roundTransitionTask;
-    private long roundTransitionGeneration;
+    private RoundTasks.Handle shrinkTask;
+    private RoundTasks.Handle championFireworksTask;
+    private RoundTasks.Handle roundTransitionTask;
 
     public DodgeboltArea(
             ChampionshipsCore plugin, DodgeboltConfig config, boolean firstTime, String areaName) {
@@ -292,16 +290,10 @@ public final class DodgeboltArea extends BasePairedGameInstance {
             eliminate(hitPlayer, true);
         }
         if (getGameStageEnum() == GameStageEnum.PROGRESS && !roundWon()) {
-            long game = captureGameGeneration();
-            long transition = roundTransitionGeneration;
-            scheduler.runTask(
-                    plugin,
+            laterInGame(
+                    1L,
                     () -> {
-                        if (game == captureGameGeneration()
-                                && transition == roundTransitionGeneration
-                                && !isDisposed()
-                                && getGameStageEnum() == GameStageEnum.PROGRESS
-                                && !roundWon()) spawnArrowToken(flight.destination);
+                        if (!roundWon()) spawnArrowToken(flight.destination);
                     });
         }
     }
@@ -434,12 +426,9 @@ public final class DodgeboltArea extends BasePairedGameInstance {
 
     private void finishRound(DodgeboltSide winner) {
         if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
-        roundTransitionGeneration++;
         transitionTo(GameStageEnum.STOPPING);
         cleanupRoundEntities();
         shrinkQueue.clear();
-        cancelTask(shrinkTask);
-        shrinkTask = null;
         if (winner == DodgeboltSide.RIGHT) rightWins++;
         else leftWins++;
         ChampionshipTeam winningTeam = teamOf(winner);
@@ -533,26 +522,24 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         shrinkWarningVisible = false;
         sendShrinkWarningActionBar(shrinkWarningSeconds);
         shrinkTask =
-                scheduler.runTaskTimer(
-                        plugin,
-                        () -> {
-                            if (getGameStageEnum() != GameStageEnum.PROGRESS) {
-                                cancelShrinkWarning();
-                                return;
-                            }
-                            if (paused) return;
+                roundTasks()
+                        .repeat(
+                                GameStageEnum.PROGRESS,
+                                6L,
+                                6L,
+                                () -> {
+                                    if (paused) return;
 
-                            shrinkWarningTicks += 6;
-                            int remainingSeconds = Math.max(1, (60 - shrinkWarningTicks + 19) / 20);
-                            if (remainingSeconds != shrinkWarningSeconds) {
-                                shrinkWarningSeconds = remainingSeconds;
-                                sendShrinkWarningActionBar(remainingSeconds);
-                            }
-                            setShrinkWarningVisible(!shrinkWarningVisible);
-                            if (shrinkWarningTicks >= 60) completeShrinkWarning();
-                        },
-                        6L,
-                        6L);
+                                    shrinkWarningTicks += 6;
+                                    int remainingSeconds =
+                                            Math.max(1, (60 - shrinkWarningTicks + 19) / 20);
+                                    if (remainingSeconds != shrinkWarningSeconds) {
+                                        shrinkWarningSeconds = remainingSeconds;
+                                        sendShrinkWarningActionBar(remainingSeconds);
+                                    }
+                                    setShrinkWarningVisible(!shrinkWarningVisible);
+                                    if (shrinkWarningTicks >= 60) completeShrinkWarning();
+                                });
     }
 
     private void prepareShrinkWarning() {
@@ -920,31 +907,25 @@ public final class DodgeboltArea extends BasePairedGameInstance {
     }
 
     private void startFlightMonitor() {
-        cancelTask(flightMonitorTask);
-        flightMonitorTask =
-                scheduler.runTaskTimer(
-                        plugin,
-                        () -> {
-                            if (paused || getGameStageEnum() != GameStageEnum.PROGRESS) return;
-                            for (Flight flight : new ArrayList<>(flights.values())) {
-                                flight.ticks++;
-                                Arrow arrow = flight.arrow;
-                                if (!arrow.isValid()
-                                        || arrow.isDead()
-                                        || flight.ticks > PROJECTILE_MAX_TICKS
-                                        || notInArea(arrow.getLocation())) {
-                                    resolveProjectile(arrow, null);
-                                }
-                            }
-                        },
-                        1L,
-                        1L);
+        eachGameTick(
+                1L,
+                () -> {
+                    if (paused || getGameStageEnum() != GameStageEnum.PROGRESS) return;
+                    for (Flight flight : new ArrayList<>(flights.values())) {
+                        flight.ticks++;
+                        Arrow arrow = flight.arrow;
+                        if (!arrow.isValid()
+                                || arrow.isDead()
+                                || flight.ticks > PROJECTILE_MAX_TICKS
+                                || notInArea(arrow.getLocation())) {
+                            resolveProjectile(arrow, null);
+                        }
+                    }
+                });
     }
 
     private void cleanupRoundEntities() {
         cancelShrinkWarning();
-        cancelTask(flightMonitorTask);
-        flightMonitorTask = null;
         for (Flight flight : flights.values()) flight.arrow.remove();
         flights.clear();
         World world = getSpectatorSpawnLocation().getWorld();
@@ -963,32 +944,23 @@ public final class DodgeboltArea extends BasePairedGameInstance {
 
     private void scheduleRoundTransition(Runnable action, long delay) {
         cancelTask(roundTransitionTask);
-        long transition = ++roundTransitionGeneration;
-        long game = captureGameGeneration();
         roundTransitionTask =
-                scheduler.runTaskLater(
-                        plugin,
-                        () -> {
-                            if (transition != roundTransitionGeneration
-                                    || game != captureGameGeneration()
-                                    || isDisposed()
-                                    || getGameStageEnum() != GameStageEnum.STOPPING) return;
-                            roundTransitionTask = null;
-                            action.run();
-                        },
-                        delay);
+                roundTasks()
+                        .later(
+                                GameStageEnum.STOPPING,
+                                delay,
+                                () -> {
+                                    roundTransitionTask = null;
+                                    action.run();
+                                });
     }
 
     private void cancelRoundTasks() {
-        roundTransitionGeneration++;
         cancelTask(roundTransitionTask);
         roundTransitionTask = null;
         cancelIntroduction();
         cancelFinalCountdown();
-        cancelTask(flightMonitorTask);
-        cancelShrinkWarning();
         cancelTask(championFireworksTask);
-        flightMonitorTask = null;
         championFireworksTask = null;
         cleanupRoundEntities();
     }
@@ -1038,38 +1010,42 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         Vector max = Vector.getMaximum(areaMin, areaMax);
         final int[] elapsed = {0};
         championFireworksTask =
-                scheduler.runTaskTimer(
-                        plugin,
-                        () -> {
-                            if (elapsed[0] > 200 || origin.getWorld() == null) {
-                                cancelTask(championFireworksTask);
-                                championFireworksTask = null;
-                                return;
-                            }
-                            ThreadLocalRandom random = ThreadLocalRandom.current();
-                            Location location =
-                                    new Location(
-                                            origin.getWorld(),
-                                            randomCoordinate(random, min.getX(), max.getX() + 1),
-                                            randomCoordinate(
-                                                    random, min.getY() + 1, max.getY() + 1),
-                                            randomCoordinate(random, min.getZ(), max.getZ() + 1));
-                            Firework firework = origin.getWorld().spawn(location, Firework.class);
-                            FireworkMeta meta = firework.getFireworkMeta();
-                            meta.addEffect(
-                                    FireworkEffect.builder()
-                                            .withColor(finalColor)
-                                            .withFade(Color.WHITE)
-                                            .with(FireworkEffect.Type.BALL_LARGE)
-                                            .trail(true)
-                                            .flicker(true)
-                                            .build());
-                            meta.setPower(1);
-                            firework.setFireworkMeta(meta);
-                            elapsed[0] += 10;
-                        },
-                        0L,
-                        10L);
+                roundTasks()
+                        .repeat(
+                                GameStageEnum.END,
+                                0L,
+                                10L,
+                                () -> {
+                                    if (elapsed[0] > 200 || origin.getWorld() == null) {
+                                        cancelTask(championFireworksTask);
+                                        championFireworksTask = null;
+                                        return;
+                                    }
+                                    ThreadLocalRandom random = ThreadLocalRandom.current();
+                                    Location location =
+                                            new Location(
+                                                    origin.getWorld(),
+                                                    randomCoordinate(
+                                                            random, min.getX(), max.getX() + 1),
+                                                    randomCoordinate(
+                                                            random, min.getY() + 1, max.getY() + 1),
+                                                    randomCoordinate(
+                                                            random, min.getZ(), max.getZ() + 1));
+                                    Firework firework =
+                                            origin.getWorld().spawn(location, Firework.class);
+                                    FireworkMeta meta = firework.getFireworkMeta();
+                                    meta.addEffect(
+                                            FireworkEffect.builder()
+                                                    .withColor(finalColor)
+                                                    .withFade(Color.WHITE)
+                                                    .with(FireworkEffect.Type.BALL_LARGE)
+                                                    .trail(true)
+                                                    .flicker(true)
+                                                    .build());
+                                    meta.setPower(1);
+                                    firework.setFireworkMeta(meta);
+                                    elapsed[0] += 10;
+                                });
     }
 
     private static double randomCoordinate(
@@ -1268,7 +1244,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
             player.teleport(LocationConfig.readLocation(spawns.getFirst()));
     }
 
-    private static void cancelTask(@Nullable BukkitTask task) {
+    private static void cancelTask(@Nullable RoundTasks.Handle task) {
         if (task != null) task.cancel();
     }
 

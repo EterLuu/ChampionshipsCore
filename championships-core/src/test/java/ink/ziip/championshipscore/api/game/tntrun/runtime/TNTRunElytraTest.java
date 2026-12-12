@@ -229,7 +229,6 @@ class TNTRunElytraTest {
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
             set(area, "gamePlayers", new ArrayList<UUID>());
             set(area, "deathPlayer", new ArrayList<UUID>());
-            set(area, "rainTnt", new HashSet<>());
             area.messages = new ArrayList<>();
             TNTRunMessages.TNT_RUN_BOSS_BAR = "%time%";
             TNTRunMessages.TNT_RUN_BOSS_BAR_TNT_RAIN = "%time% %rain-time%";

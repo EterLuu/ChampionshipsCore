@@ -41,7 +41,6 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -81,16 +80,13 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
     }
 
     @Getter private int timer;
-    private BukkitTask startGameProgressTask;
-    private BukkitTask dragonReadyTask;
+    private boolean waitingForDragon;
     @Getter private int rightTeamPoints;
     @Getter private int leftTeamPoints;
     private ChampionshipTeam winningTeam;
 
-    private final Map<UUID, Integer> deathCounts = new HashMap<>();
+    private final DragonRespawns respawns = new DragonRespawns();
     private final Set<UUID> kitIssued = new HashSet<>();
-    private final Map<UUID, Long> respawnReadyAt = new HashMap<>();
-    private final Map<UUID, BukkitTask> respawnTasks = new HashMap<>();
     private final Set<UUID> creditedCrystals = new HashSet<>();
     private final Map<ChampionshipTeam, Integer> teamCrystalCounts = new HashMap<>();
     private final Map<UUID, Integer> deliveredCrystalRewards = new HashMap<>();
@@ -141,13 +137,9 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
         rightTeamPoints = 0;
         leftTeamPoints = 0;
         winningTeam = null;
-        startGameProgressTask = null;
-        if (dragonReadyTask != null) dragonReadyTask.cancel();
-        dragonReadyTask = null;
-        cancelRespawnTasks();
-        deathCounts.clear();
+        waitingForDragon = false;
+        respawns.clear();
         kitIssued.clear();
-        respawnReadyAt.clear();
         creditedCrystals.clear();
         teamCrystalCounts.clear();
         deliveredCrystalRewards.clear();
@@ -208,23 +200,17 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
             startFightCountdown();
             return;
         }
-        if (dragonReadyTask != null) dragonReadyTask.cancel();
-        dragonReadyTask =
-                scheduler.runTaskTimer(
-                        plugin,
-                        () -> {
-                            if (getGameStageEnum() != GameStageEnum.PREPARATION) {
-                                dragonReadyTask.cancel();
-                                dragonReadyTask = null;
-                                return;
-                            }
-                            if (!isVanillaDragonReady()) return;
-                            dragonReadyTask.cancel();
-                            dragonReadyTask = null;
-                            startFightCountdown();
-                        },
+        waitingForDragon = true;
+        roundTasks()
+                .repeat(
+                        GameStageEnum.PREPARATION,
                         0L,
-                        20L);
+                        20L,
+                        () -> {
+                            if (!isVanillaDragonReady()) return;
+                            waitingForDragon = false;
+                            startFightCountdown();
+                        });
     }
 
     private boolean isVanillaDragonReady() {
@@ -248,15 +234,15 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
     private void beginGameProgress() {
         timer = 0;
         updateFightBossBar();
-        startGameProgressTask =
-                scheduler.runTaskTimer(
-                        plugin,
+        roundTasks()
+                .repeat(
+                        GameStageEnum.PROGRESS,
+                        20L,
+                        20L,
                         () -> {
                             timer++;
                             updateFightBossBar();
-                        },
-                        20L,
-                        20L);
+                        });
     }
 
     private void updateFightBossBar() {
@@ -400,8 +386,9 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
     }
 
     public void recordCrystalDestroyed(@NotNull Player player, @NotNull UUID crystalId) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || !creditedCrystals.add(crystalId))
-            return;
+        if (getGameStageEnum() != GameStageEnum.PROGRESS
+                || !isGameplayParticipant(player)
+                || !creditedCrystals.add(crystalId)) return;
         ChampionshipTeam team = teamOf(player);
         if (team == null) return;
 
@@ -458,10 +445,6 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
                 0, (int) Math.floor(after / threshold) - (int) Math.floor(before / threshold));
     }
 
-    static int respawnDelaySeconds(int deathNumber) {
-        return Math.min(30, Math.max(1, deathNumber) * 5);
-    }
-
     static int platformCenterX(boolean vanillaSide) {
         return vanillaSide ? VANILLA_PLATFORM_X : MIRRORED_PLATFORM_X;
     }
@@ -474,6 +457,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
                         PotionEffectType.WEAKNESS,
                         PotionEffectType.HUNGER);
         for (Player player : team.getOnlinePlayers()) {
+            if (!isGameplayParticipant(player)) continue;
             for (PotionEffectType type : effects)
                 player.addPotionEffect(new PotionEffect(type, 8 * 20, 0));
         }
@@ -498,24 +482,24 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
             return;
         }
 
-        int deathNumber = deathCounts.merge(player.getUniqueId(), 1, Integer::sum);
-        int delaySeconds = respawnDelaySeconds(deathNumber);
-        long readyAt = System.currentTimeMillis() + delaySeconds * 1000L;
-        respawnReadyAt.put(player.getUniqueId(), readyAt);
-        scheduleRespawnRelease(player.getUniqueId(), delaySeconds * 20L);
-
+        var cooldown = respawns.begin(player.getUniqueId(), System.currentTimeMillis());
+        scheduleRelease(cooldown);
         scheduleParticipantRespawn(
                 player,
                 () ->
                         scheduleParticipantRecovery(
-                                player, () -> enterRespawnCooldown(player, delaySeconds), 1L));
-
+                                player, () -> showCooldown(player, cooldown), 1L));
         announceDeath(player);
     }
 
-    private void enterRespawnCooldown(@NotNull Player player, int delaySeconds) {
+    private void showCooldown(Player player, DragonRespawns.Cooldown cooldown) {
         if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || !respawnReadyAt.containsKey(player.getUniqueId())) return;
+                || respawns.pending(player.getUniqueId()) != cooldown) return;
+        int delaySeconds = cooldown.secondsLeft(System.currentTimeMillis());
+        if (delaySeconds == 0) {
+            releaseRespawn(cooldown);
+            return;
+        }
         plugin.getGameManager()
                 .getSpectatorManager()
                 .enterParticipantSpectator(player, this, getCentralCooldownLocation());
@@ -525,40 +509,23 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
                         "%time%", String.valueOf(delaySeconds)));
     }
 
-    private void scheduleRespawnRelease(@NotNull UUID playerId, long delayTicks) {
-        BukkitTask previous = respawnTasks.remove(playerId);
-        if (previous != null) previous.cancel();
-        long generation = captureGameGeneration();
-        Long deadline = respawnReadyAt.get(playerId);
-        respawnTasks.put(
-                playerId,
-                scheduler.runTaskLater(
-                        plugin,
-                        () -> {
-                            if (!isDisposed()
-                                    && generation == captureGameGeneration()
-                                    && java.util.Objects.equals(
-                                            deadline, respawnReadyAt.get(playerId)))
-                                releaseRespawn(playerId);
-                        },
-                        Math.max(1L, delayTicks)));
+    private void scheduleRelease(DragonRespawns.Cooldown cooldown) {
+        long ticks = cooldown.ticksLeft(System.currentTimeMillis());
+        laterInGame(Math.max(1L, ticks), () -> releaseRespawn(cooldown));
     }
 
-    private void releaseRespawn(@NotNull UUID playerId) {
-        respawnTasks.remove(playerId);
-        Long readyAt = respawnReadyAt.get(playerId);
-        if (readyAt == null || getGameStageEnum() != GameStageEnum.PROGRESS) return;
-        long remaining = readyAt - System.currentTimeMillis();
-        if (remaining > 50L) {
-            scheduleRespawnRelease(playerId, Math.max(1L, (remaining + 49L) / 50L));
+    private void releaseRespawn(DragonRespawns.Cooldown cooldown) {
+        if (getGameStageEnum() != GameStageEnum.PROGRESS
+                || respawns.pending(cooldown.player()) != cooldown) return;
+        long now = System.currentTimeMillis();
+        if (cooldown.ticksLeft(now) > 0) {
+            scheduleRelease(cooldown);
             return;
         }
-
-        Player player = Bukkit.getPlayer(playerId);
+        Player player = Bukkit.getPlayer(cooldown.player());
         if (player == null
-                || !player.isOnline()
-                || !isCurrentParticipantConnection(captureGameGeneration(), player)) return;
-        respawnReadyAt.remove(playerId);
+                || !isCurrentParticipantConnection(captureGameGeneration(), player)
+                || !respawns.consume(cooldown, now)) return;
         plugin.getGameManager().getSpectatorManager().resumeParticipant(player, this);
         teleportPlayerToTeamPlatform(player);
         player.setGameMode(GameMode.SURVIVAL);
@@ -624,15 +591,9 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
                 }
                 syncCrystalRewards(player, team);
             }
-            Long readyAt = respawnReadyAt.get(player.getUniqueId());
-            if (readyAt != null) {
-                long remaining = readyAt - System.currentTimeMillis();
-                if (remaining <= 0L) releaseRespawn(player.getUniqueId());
-                else {
-                    enterRespawnCooldown(player, (int) Math.ceil(remaining / 1000D));
-                    scheduleRespawnRelease(
-                            player.getUniqueId(), Math.max(1L, (remaining + 49L) / 50L));
-                }
+            var cooldown = respawns.pending(player.getUniqueId());
+            if (cooldown != null) {
+                showCooldown(player, cooldown);
             } else {
                 teleportPlayerToTeamPlatform(player);
                 player.setGameMode(GameMode.SURVIVAL);
@@ -642,7 +603,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
 
         if (getGameStageEnum() == GameStageEnum.PREPARATION
                 || getGameStageEnum() == GameStageEnum.COUNTDOWN) {
-            if ((getGameStageEnum() == GameStageEnum.COUNTDOWN || dragonReadyTask != null)
+            if ((getGameStageEnum() == GameStageEnum.COUNTDOWN || waitingForDragon)
                     && !kitIssued.contains(player.getUniqueId())) {
                 ChampionshipTeam team = teamOf(player);
                 if (team != null) {
@@ -931,11 +892,6 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
             for (Player player : team.getOnlinePlayers()) player.removeScoreboardTag("final");
     }
 
-    private void cancelRespawnTasks() {
-        for (BukkitTask task : respawnTasks.values()) task.cancel();
-        respawnTasks.clear();
-    }
-
     @Override
     public Location getSpectatorSpawnLocation() {
         return gameConfig.getSpectatorSpawnPoint();
@@ -946,13 +902,9 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
         if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
             return;
 
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
-        if (dragonReadyTask != null) dragonReadyTask.cancel();
-        startGameProgressTask = null;
-        dragonReadyTask = null;
+        waitingForDragon = false;
         cancelFinalCountdown();
-        cancelRespawnTasks();
-        respawnReadyAt.clear();
+        respawns.clear();
 
         removeFinalTagFromTeam(rightChampionshipTeam);
         removeFinalTagFromTeam(leftChampionshipTeam);

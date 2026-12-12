@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.api.game.parkourtag.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.instance.RoundTasks;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
@@ -31,7 +32,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 // import org.bukkit.potion.PotionEffect;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -60,7 +60,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
     private ChampionshipTeam matchWinner;
 
     /** Chasers currently revealed by an Ender Eye; each entry owns its expiry task. */
-    private final Map<UUID, BukkitTask> temporaryChaserGlowTasks = new HashMap<>();
+    private final Map<UUID, RoundTasks.Handle> temporaryChaserGlowTasks = new HashMap<>();
 
     private boolean parkourTagGlowsActive;
 
@@ -613,24 +613,25 @@ public class ParkourTagArea extends BasePairedGameInstance {
 
     private void revealChaser(@NotNull Player chaser) {
         UUID uuid = chaser.getUniqueId();
-        BukkitTask previous = temporaryChaserGlowTasks.remove(uuid);
+        RoundTasks.Handle previous = temporaryChaserGlowTasks.remove(uuid);
         if (previous != null) previous.cancel();
 
-        BukkitTask task =
-                scheduler.runTaskLater(
-                        plugin,
-                        () -> {
-                            temporaryChaserGlowTasks.remove(uuid);
-                            syncAllParkourTagGlows();
-                        },
-                        60L);
+        RoundTasks.Handle task =
+                roundTasks()
+                        .later(
+                                GameStageEnum.PROGRESS,
+                                60L,
+                                () -> {
+                                    temporaryChaserGlowTasks.remove(uuid);
+                                    syncAllParkourTagGlows();
+                                });
         temporaryChaserGlowTasks.put(uuid, task);
         syncAllParkourTagGlows();
     }
 
     private void clearParkourTagGlows() {
         parkourTagGlowsActive = false;
-        for (BukkitTask task : temporaryChaserGlowTasks.values()) task.cancel();
+        for (RoundTasks.Handle task : temporaryChaserGlowTasks.values()) task.cancel();
         temporaryChaserGlowTasks.clear();
 
         ParkourTagMatch current = match;
@@ -741,6 +742,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
      * Ender eye use: glows the opposing chaser and cooldowns the user's team's escapee ender eyes.
      */
     public void useEnderEye(@NotNull Player player) {
+        if (getGameStageEnum() != GameStageEnum.PROGRESS || !isGameplayParticipant(player)) return;
         ParkourTagMatch match = matchOf(player);
         if (match == null) return;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
@@ -929,7 +931,8 @@ public class ParkourTagArea extends BasePairedGameInstance {
         if (notAreaPlayer(player)) return;
 
         // Recreate target/viewer entity-id relationships after the reconnecting client has spawned.
-        scheduler.runTaskLater(plugin, this::syncAllParkourTagGlows, 2L);
+        if (parkourTagGlowsActive)
+            scheduleParticipantRecovery(player, this::syncAllParkourTagGlows, 2L);
 
         if (getGameStageEnum() == GameStageEnum.PREPARATION) {
             teleportPlayerToPrepareSpotLocation(player);
@@ -957,7 +960,13 @@ public class ParkourTagArea extends BasePairedGameInstance {
                     player.getUniqueId().equals(match.getRightAreaChaser())
                             ? match.getRightAreaChaserSpawn()
                             : match.getLeftAreaChaserSpawn());
-            scheduler.runTask(plugin, () -> player.setGameMode(GameMode.ADVENTURE));
+            scheduleGameplayAction(
+                    player,
+                    () -> {
+                        if (getGameStageEnum() == GameStageEnum.PROGRESS && isChaser(player))
+                            player.setGameMode(GameMode.ADVENTURE);
+                    },
+                    1L);
             return;
         }
 
@@ -974,7 +983,15 @@ public class ParkourTagArea extends BasePairedGameInstance {
     @Override
     protected void applySpectatorGameMode(@NotNull Player player) {
         super.applySpectatorGameMode(player);
-        scheduler.runTask(plugin, () -> syncGlowForViewer(player));
+        roundTasks()
+                .later(
+                        getGameStageEnum(),
+                        1L,
+                        () -> {
+                            if (player.isOnline()
+                                    && Bukkit.getPlayer(player.getUniqueId()) == player
+                                    && isSpectator(player)) syncGlowForViewer(player);
+                        });
     }
 
     @Override

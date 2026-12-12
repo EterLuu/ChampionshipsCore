@@ -405,13 +405,9 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         finishLife(player.getUniqueId());
         spawnSelector.died(player.getUniqueId(), player.getLocation());
         playerRespawnTick.put(player.getUniqueId(), laserTick + 80);
-        long generation = captureGameGeneration();
-        scheduler.runTask(
-                plugin,
+        scheduleParticipantRespawn(
+                player,
                 () -> {
-                    if (!isCurrentParticipantConnection(generation, player)
-                            || !gamePlayers.contains(player.getUniqueId())) return;
-                    event.getEntity().spigot().respawn();
                     if (getGameStageEnum() == GameStageEnum.PROGRESS)
                         plugin.getGameManager()
                                 .getSpectatorManager()

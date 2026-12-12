@@ -48,6 +48,8 @@ final class WorkerBoard {
     private final BingoBoard board;
     private final Map<Integer, List<WorkerTaskCompletion>> completionsByCell = new HashMap<>();
     private volatile WorkerObjectives objectives;
+    private Integer wonByRule;
+    private volatile WorkerOutcome outcome;
     private final Map<UUID, WorkerObjectives> differentialObjectives = new HashMap<>();
 
     WorkerBoard(MatchManifest manifest) {
@@ -72,15 +74,17 @@ final class WorkerBoard {
 
     synchronized Optional<Completion> complete(
             PlayerSnapshot player, int cell, WorkerObjectives observed, long tick) {
-        if (observed != objectivesFor(player.uuid())) return Optional.empty();
+        if (outcome != null || observed != objectivesFor(player.uuid())) return Optional.empty();
         var accepted = board.complete(board.revision(), player.teamId(), player.uuid(), cell, tick);
         if (accepted.isEmpty()) return Optional.empty();
         var decision = accepted.orElseThrow();
+        if (board.end() == BingoBoard.End.WIN) wonByRule = player.teamId();
         recordTaskCompletion(player, decision.observation());
         return Optional.of(new Completion(decision, board.end()));
     }
 
     synchronized Optional<Update> advance() {
+        if (outcome != null) return Optional.empty();
         var batches = manifest.deck().variations();
         boolean variation = manifest.scoring().variant().remix() == BingoRemix.VARIATION;
         if (variation && board.revision() >= batches.size()) return Optional.empty();
@@ -107,7 +111,19 @@ final class WorkerBoard {
     }
 
     BingoResult result() {
-        return scoring.result();
+        var frozen = outcome;
+        return frozen == null ? scoring.result() : frozen.result();
+    }
+
+    synchronized WorkerOutcome finish(String reason) {
+        if (outcome == null)
+            outcome = WorkerOutcome.decide(scoring.result(), teams, wonByRule, reason);
+        return outcome;
+    }
+
+    synchronized Integer winnerTeamId() {
+        if (outcome == null) return wonByRule;
+        return outcome.winner() == null ? null : outcome.winner().id();
     }
 
     synchronized View view(Integer team, UUID player) {
