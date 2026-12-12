@@ -22,7 +22,6 @@ import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideDodgeEnt
 import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideDodgeRun;
 import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideMathRun;
 import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptidePassRun;
-import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideQuestionDisplay;
 import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideRaftBlocks;
 import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideRhythmRun;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -48,7 +47,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
@@ -67,11 +65,10 @@ import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 
 public final class RiptideRushArea extends BaseMultiTeamGameInstance {
+    private final RiptideNotices notices = new RiptideNotices();
     private final Map<UUID, Location> playerSpawnLocations = new ConcurrentHashMap<>();
     private final Set<UUID> eliminatedPlayers = ConcurrentHashMap.newKeySet();
     private final RiptideFloorProtection protectedFloorPlayers = new RiptideFloorProtection();
-    private int shieldExpiryNoticeUntil;
-    private final Map<UUID, Integer> shieldNoticeUntil = new ConcurrentHashMap<>();
     private final Set<UUID> raftShields = ConcurrentHashMap.newKeySet();
     private final RiptideRoundLedger roundLedger = new RiptideRoundLedger();
     private final Random random = new Random();
@@ -80,13 +77,11 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     private final Map<UUID, RiptideMathRun> mathRuns = new ConcurrentHashMap<>();
     private final Map<UUID, List<RiptideMathRun.Answer>> pendingMathAnswers =
             new ConcurrentHashMap<>();
-    private final Map<UUID, RiptideMathRun.Gate> mathTitles = new ConcurrentHashMap<>();
     private final Map<UUID, RiptideFallCheck> fallChecks = new ConcurrentHashMap<>();
     private final RiptideDeparture departure = new RiptideDeparture();
     private RiptideMathRun spectatorMathRun;
     private List<Integer> colorFloorSteps = List.of();
     private RiptideCourseGeometry geometry;
-    private BukkitTask movementTask;
     private double movementBudget;
     private int completedSteps;
     private int nextColorFloorStage;
@@ -104,7 +99,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     private RiptideCoursePlan coursePlan;
     private long generationEpoch;
     private int rosterSizeAtStart;
-    private int presentationTicks;
     private boolean boostAnnounced;
     private int announcedSpeedStage;
     private boolean finalSprintAnnounced;
@@ -436,7 +430,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         roundLedger.start(starters);
         rosterSizeAtStart = starters.size();
         protectedFloorPlayers.clear();
-        shieldNoticeUntil.clear();
+        notices.reset();
         raftShields.clear();
         raftShields.addAll(starters);
 
@@ -456,7 +450,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                             refreshGameBar();
                         },
                         this::endGame)) return;
-        movementTask = scheduler.runTaskTimer(plugin, this::tickCourse, 0L, 1L);
+        eachGameTick(0L, this::tickCourse);
     }
 
     private void checkFallenPlayers() {
@@ -590,7 +584,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             }
             if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
         }
-        presentationTicks++;
+        notices.advance();
         if ((passRun != null && passRun.active())
                 || colorFloorTicksRemaining > 0
                 || dodgeTicksRemaining > 0
@@ -604,16 +598,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                 && dodgeTicksRemaining == 0
                 && !departure.active()
                 && !waitingToDepart) refreshMathTitle();
-        if (colorFloorRun == null && shieldExpiryNoticeUntil > presentationTicks)
-            sendActionBarToAllGamePlayers(RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK);
-        if (colorFloorRun == null && shieldExpiryNoticeUntil <= presentationTicks)
-            shieldNoticeUntil.forEach(
-                    (uuid, until) -> {
-                        Player player = Bukkit.getPlayer(uuid);
-                        if (until > presentationTicks && player != null)
-                            CoreMessages.sendActionBar(
-                                    player, RiptideRushMessages.RIPTIDE_RUSH_SHIELD_BROKEN);
-                    });
+        if (colorFloorRun == null) notices.showShields(this::sendActionBarToAllGamePlayers);
         if (dodgeTicksRemaining > 0) refreshDodgePresentation();
         if (departure.active() || waitingToDepart)
             sendActionBarToAllGamePlayers(
@@ -643,7 +628,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         }
         if (completedSteps == RiptideDifficulty.shieldBreakStep(geometry.totalSteps())) {
             raftShields.clear();
-            shieldExpiryNoticeUntil = presentationTicks + 40;
+            notices.expireTeamShields();
             for (UUID uuid : gamePlayers) {
                 Player player = Bukkit.getPlayer(uuid);
                 if (player != null
@@ -654,7 +639,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             }
             sendActionBarToAllGamePlayers(RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK);
         }
-        boolean showingQuestion = !mathTitles.isEmpty() || colorFloorRun != null;
+        boolean showingQuestion = notices.hasQuestion() || colorFloorRun != null;
         if (!boostAnnounced && speedStage >= 1) {
             boostAnnounced = true;
             if (!showingQuestion)
@@ -696,7 +681,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             if (answers == null) answers = new ArrayList<>();
             answers.addAll(run.sample(player.getLocation()));
             for (RiptideMathRun.Answer answer : answers) {
-                clearMathTitle(uuid);
+                notices.clearMathTitle(uuid);
                 var question = answer.gate().question();
                 logGame(
                         Level.INFO,
@@ -741,7 +726,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             return false;
         protectedFloorPlayers.clear();
         nextColorFloorStage++;
-        clearMathTitle();
+        notices.clearMathTitle();
         colorFloorTicksRemaining =
                 RiptideColorFloorRun.INTRO_TICKS
                         + RiptideDifficulty.floorTicks(completedSteps, geometry.totalSteps());
@@ -858,7 +843,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                 || completedSteps < geometry.stoppedStep(dodgeStages.get(nextDodgeStage).step()))
             return false;
         var stage = dodgeStages.get(nextDodgeStage++);
-        clearMathTitle();
+        notices.clearMathTitle();
         int phase = RiptideDifficulty.stage(completedSteps, geometry.totalSteps());
         dodgeRun =
                 new RiptideDodgeRun(
@@ -938,8 +923,8 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                 player.sendActionBar(
                         RiptidePresentation.floorActionbar(
                                 actionbar,
-                                shieldExpiryNoticeUntil > presentationTicks,
-                                shieldNoticeUntil.getOrDefault(uuid, 0) > presentationTicks));
+                                notices.teamShieldNotice(),
+                                notices.personalShieldNotice(uuid)));
             }
         }
         for (var spectator : getOnlineCCSpectators()) {
@@ -1009,7 +994,10 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     private void refreshMathTitle() {
         boolean sideSweepImminent =
                 passRun != null && passRun.startsWithin(completedSteps, currentSpeed());
-        if (sideSweepImminent) clearMathTitle();
+        if (sideSweepImminent) {
+            notices.clearMathTitle();
+            return;
+        }
         for (UUID uuid : gamePlayers) {
             Player player = Bukkit.getPlayer(uuid);
             RiptideMathRun run = mathRuns.get(uuid);
@@ -1017,15 +1005,14 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                     || run == null
                     || eliminatedPlayers.contains(uuid)
                     || !isGameplayParticipant(player)) continue;
-            if (sideSweepImminent) continue;
-            updateMathTitle(
+            notices.updateMathTitle(
                     player,
                     run.preview(
                             player.getLocation(),
                             completedSteps,
                             currentSpeed(),
                             getGameConfig().getMathPreviewBlocks(),
-                            presentationTicks,
+                            notices.ticks(),
                             colorFloorTicksRemaining > 0));
         }
         if (spectatorMathRun == null) return;
@@ -1037,42 +1024,20 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                         completedSteps,
                         currentSpeed(),
                         getGameConfig().getMathPreviewBlocks(),
-                        presentationTicks,
+                        notices.ticks(),
                         colorFloorTicksRemaining > 0);
         Set<UUID> recipients = new java.util.HashSet<>();
         for (var spectator : getOnlineCCSpectators()) {
             Player player = spectator.getPlayer();
             if (player != null) {
                 recipients.add(player.getUniqueId());
-                updateMathTitle(player, preview);
+                notices.updateMathTitle(player, preview);
             }
         }
-        for (UUID uuid : List.copyOf(mathTitles.keySet())) {
-            if ((!gamePlayers.contains(uuid) || eliminatedPlayers.contains(uuid))
-                    && !recipients.contains(uuid)) clearMathTitle(uuid);
-        }
-    }
-
-    private void updateMathTitle(Player player, RiptideMathRun.Gate preview) {
-        UUID uuid = player.getUniqueId();
-        if (preview == null) {
-            clearMathTitle(uuid);
-            return;
-        }
-        if (preview.equals(mathTitles.get(uuid)) && presentationTicks % 10 != 0) return;
-        mathTitles.put(uuid, preview);
-        var display = RiptideQuestionDisplay.of(preview.question(), preview.level());
-        player.sendTitle(display.title(), display.subtitle(), 0, 11, 0);
-    }
-
-    private void clearMathTitle() {
-        for (UUID uuid : List.copyOf(mathTitles.keySet())) clearMathTitle(uuid);
-    }
-
-    private void clearMathTitle(UUID uuid) {
-        if (mathTitles.remove(uuid) == null) return;
-        Player player = Bukkit.getPlayer(uuid);
-        if (player != null) player.resetTitle();
+        notices.retainTitles(
+                uuid ->
+                        gamePlayers.contains(uuid) && !eliminatedPlayers.contains(uuid)
+                                || recipients.contains(uuid));
     }
 
     /** MONITOR only records; all feedback and elimination happen in the following course tick. */
@@ -1088,12 +1053,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             pendingMathAnswers
                     .computeIfAbsent(player.getUniqueId(), key -> new ArrayList<>())
                     .addAll(answers);
-    }
-
-    private void announceShieldBroken(Player player) {
-        shieldNoticeUntil.put(player.getUniqueId(), presentationTicks + 40);
-        player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_ITEM_BREAK, 1F, 1F);
-        CoreMessages.sendActionBar(player, RiptideRushMessages.RIPTIDE_RUSH_SHIELD_BROKEN);
     }
 
     private synchronized void eliminateBatch(
@@ -1140,8 +1099,8 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                     if (run != null) run.recoverAt(player.getLocation());
                     pendingMathAnswers.remove(uuid);
                     fallChecks.remove(uuid);
-                    clearMathTitle(uuid);
-                    announceShieldBroken(player);
+                    notices.clearMathTitle(uuid);
+                    notices.announceShieldBroken(player);
                 }
             }
             eligible = eligible.stream().filter(uuid -> !rescued.contains(uuid)).toList();
@@ -1152,7 +1111,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         eliminatedPlayers.addAll(newlyEliminated);
         roundLedger.eliminate(newlyEliminated);
         for (UUID uuid : newlyEliminated) {
-            clearMathTitle(uuid);
+            notices.clearMathTitle(uuid);
             mathRuns.remove(uuid);
             pendingMathAnswers.remove(uuid);
             fallChecks.remove(uuid);
@@ -1237,7 +1196,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         playerSpawnLocations.clear();
         eliminatedPlayers.clear();
         protectedFloorPlayers.clear();
-        shieldNoticeUntil.clear();
+        notices.reset();
         raftShields.clear();
         roundLedger.clear();
         fallChecks.clear();
@@ -1255,8 +1214,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         colorFloorTicksRemaining = 0;
         clearDodgeRun();
         rosterSizeAtStart = 0;
-        presentationTicks = 0;
-        shieldExpiryNoticeUntil = 0;
         boostAnnounced = false;
         announcedSpeedStage = 0;
         finalSprintAnnounced = false;
@@ -1297,7 +1254,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         RiptideCourseGenerator.cancel(Bukkit.getWorld(getWorldName()));
         finishColorFloor();
         clearDodgeRun();
-        clearMathTitle();
+        notices.clearMathTitle();
         mathRuns.clear();
         pendingMathAnswers.clear();
         fallChecks.clear();
@@ -1308,8 +1265,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             restoreSpawnCollision(uuid);
         teamCollisions.close();
         roundClock().cancel();
-        if (movementTask != null) movementTask.cancel();
-        movementTask = null;
     }
 
     @Override
@@ -1508,7 +1463,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             return passRun.sideMathActive() ? "side-math" : "side-sweep";
         if (colorFloorRun != null) return "color-floor";
         if (dodgeTicksRemaining > 0) return "dodge";
-        if (!mathTitles.isEmpty()) return "math";
+        if (notices.hasQuestion()) return "math";
         if (coursePlan != null) {
             for (var level : coursePlan.levels()) {
                 if (!level.stopsRaft()

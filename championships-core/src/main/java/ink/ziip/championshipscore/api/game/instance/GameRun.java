@@ -18,6 +18,7 @@ final class GameRun {
     volatile GameExecutionContext context;
     final GameSettlement settlement;
     final RoundClock clock;
+    final RoundTasks tasks;
     final RunScores scores = new RunScores();
     Stop stop = Stop.NORMAL;
     boolean nextRound;
@@ -26,8 +27,14 @@ final class GameRun {
 
     GameRun(BaseGameInstance area, GameRunMode mode) {
         clock = new RoundClock(area, this);
+        tasks = new RoundTasks(area, this);
         settlement = new GameSettlement(area, this);
         context = GameExecutionContext.forRunMode(mode);
+    }
+
+    void cancelPhase() {
+        clock.cancel();
+        tasks.clear();
     }
 
     void observe(Consumer<RunResult> listener) {

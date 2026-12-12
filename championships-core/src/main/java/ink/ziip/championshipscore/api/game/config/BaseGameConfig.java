@@ -273,13 +273,6 @@ public abstract class BaseGameConfig extends BaseConfigurationFile {
         countdownBlockDisappearanceMode = mode == null ? "RANDOM" : mode;
     }
 
-    /**
-     * Rule sections broadcast one-by-one in chat during the introduction phase; each inner list is
-     * one message block. Leave empty to skip the introduction.
-     */
-    @ConfigOption(path = "rules", nullable = true)
-    protected List<List<String>> rules;
-
     public abstract String getAreaName();
 
     public abstract String getFolderName();

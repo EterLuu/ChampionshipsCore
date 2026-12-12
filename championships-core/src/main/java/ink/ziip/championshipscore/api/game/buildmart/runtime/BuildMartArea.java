@@ -6,9 +6,7 @@ import ink.ziip.championshipscore.api.game.buildmart.blueprint.BuildMartBlueprin
 import ink.ziip.championshipscore.api.game.buildmart.blueprint.BuildMartOrderPool;
 import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.api.game.buildmart.geometry.BuildMartMapGeometry;
-import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartJumpPads;
 import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartMaterialDisplays;
-import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartMaterialRefillScheduler;
 import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartScorer;
 import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartSelfMapRenderer;
 import ink.ziip.championshipscore.api.game.buildmart.mechanics.GoldenBlueprintScheduler;
@@ -53,7 +51,6 @@ import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.MapMeta;
 import org.bukkit.map.MapView;
-import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
@@ -81,9 +78,6 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
      * slot).
      */
     @Getter private BuildMartBlueprint currentGolden;
-
-    /** Round id, bumped each progress start so stale delayed auto-refresh tasks bail out. */
-    private int roundId;
 
     /**
      * Seconds after a normal build completes before a fresh blueprint is auto-assigned to its plot.
@@ -115,9 +109,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
     private final BuildMartMaterialDisplays materialDisplays = new BuildMartMaterialDisplays();
     private MapView equipmentMap;
 
-    private BuildMartMaterialRefillScheduler materialRefillScheduler;
-    private BukkitTask jumpPadTask;
-    private BuildMartJumpPads jumpPads;
+    private BuildMartResources resources;
 
     public BuildMartArea(ChampionshipsCore plugin, BuildMartConfig buildMartConfig) {
         super(plugin, GameTypeEnum.BuildMart, new BuildMartHandler(plugin), buildMartConfig);
@@ -188,8 +180,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         materialDisplays.clear();
         clearEquipmentMapRenderer();
         roundClock().cancel();
-        clearMaterialRefills();
-        clearJumpPads();
+        resources = null;
         restoreMapRegion();
         teamStates.clear();
         normalBlueprintSequence = List.of();
@@ -302,8 +293,6 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         giveStartingEquipment();
         changeGameModelForAllGamePlayers(GameMode.SURVIVAL);
 
-        roundId++;
-
         // Build the live per-team state from the seats assigned during formal preparation.
         materialDisplays.clear();
         teamStates.clear();
@@ -363,25 +352,13 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                         getGameConfig().getTimer(),
                         getGameConfig().getGoldenRefreshSeconds(),
                         this::rotateGoldenBlueprint);
-        clearMaterialRefills();
-        refillMaterialZones();
-        int scheduledRound = roundId;
-        materialRefillScheduler =
-                new BuildMartMaterialRefillScheduler(
-                        scheduler,
-                        plugin,
-                        zone -> {
-                            if (getGameStageEnum() != GameStageEnum.PROGRESS
-                                    || roundId != scheduledRound) return;
-                            World world = Bukkit.getWorld(getWorldName());
-                            if (world != null) restoreMaterialZone(world, zone);
-                        });
-        clearJumpPads();
-        World world = Bukkit.getWorld(getWorldName());
-        if (world != null && !getGameConfig().getJumpPads().isEmpty()) {
-            jumpPads = new BuildMartJumpPads(world, getGameConfig().getJumpPads());
-            jumpPadTask = scheduler.runTaskTimer(plugin, this::applyJumpPads, 1L, 1L);
-        }
+        var world = java.util.Objects.requireNonNull(Bukkit.getWorld(getWorldName()));
+        restoreMaterialZones(world);
+        var current =
+                new BuildMartResources(
+                        world, getGameConfig(), zone -> restoreMaterialZone(world, zone));
+        resources = current;
+        eachGameTick(1L, () -> current.tick(gamePlayers, this::isManagedSpectator));
         roundClock()
                 .start(
                         getGameConfig().getTimer(),
@@ -397,15 +374,6 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                                     bossBarTitle(), seconds, getGameConfig().getTimer());
                         },
                         this::endGame);
-    }
-
-    /** Restores every configured resource cuboid from its saved WorldEdit block snapshot. */
-    private void refillMaterialZones() {
-        if (getGameStageEnum() != GameStageEnum.COUNTDOWN
-                && getGameStageEnum() != GameStageEnum.PROGRESS) return;
-        World world = Bukkit.getWorld(getWorldName());
-        if (world == null) return;
-        restoreMaterialZones(world);
     }
 
     private void restoreMaterialZones(@NotNull World world) {
@@ -436,17 +404,8 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
     /** Records a successful player harvest only for the resource cuboids containing that block. */
     public void onMaterialHarvest(@NotNull org.bukkit.block.Block block) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || materialRefillScheduler == null
-                || !block.getWorld().getName().equals(getWorldName())) return;
-        for (BuildMartMaterialZone zone : getGameConfig().getMaterialZones()) {
-            if (inMaterialVolume(zone, block)) materialRefillScheduler.onHarvest(zone);
-        }
-    }
-
-    private void clearMaterialRefills() {
-        if (materialRefillScheduler != null) materialRefillScheduler.clear();
-        materialRefillScheduler = null;
+        if (getGameStageEnum() == GameStageEnum.PROGRESS && resources != null)
+            resources.harvest(block);
     }
 
     /** Gives each participant the fixed Build Mart kit at the start of the live round. */
@@ -567,28 +526,6 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         ItemStack item = unbreakable(new ItemStack(Material.SHEARS));
         item.addUnsafeEnchantment(Enchants.get(EnchantmentKeys.EFFICIENCY), 3);
         return item;
-    }
-
-    /** Confirms grounded contacts before applying each pad's one-time upward/forward impulse. */
-    private void applyJumpPads() {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || jumpPads == null) return;
-        for (UUID uuid : gamePlayers) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player == null || isManagedSpectator(player)) jumpPads.forget(uuid);
-            else if (jumpPads.sample(player))
-                player.playSound(
-                        player.getLocation(),
-                        org.bukkit.Sound.ENTITY_FIREWORK_ROCKET_LAUNCH,
-                        .8F,
-                        1.35F);
-        }
-    }
-
-    private void clearJumpPads() {
-        if (jumpPadTask != null) jumpPadTask.cancel();
-        jumpPadTask = null;
-        if (jumpPads != null) jumpPads.clear();
-        jumpPads = null;
     }
 
     /** Timer-bar title showing the round time left and the live golden-window countdown. */
@@ -747,12 +684,9 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
      * ended, the slot was reassigned, or the slot has since been filled.
      */
     private void scheduleAutoRefresh(ChampionshipTeam team, BuildSlot slot) {
-        final int scheduledRound = roundId;
-        scheduler.runTaskLater(
-                plugin,
+        laterInGame(
+                AUTO_REFRESH_SECONDS * 20L,
                 () -> {
-                    if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
-                    if (roundId != scheduledRound) return;
                     TeamBuildState state = teamStates.get(team);
                     if (state == null || !state.getNormalSlots().contains(slot)) return;
                     if (!slot.isEmpty()) return;
@@ -766,8 +700,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                             BuildMartMessages.BUILD_MART_BLUEPRINT_AUTO_REFRESHED
                                     .replace("%blueprint%", next.getDisplayName())
                                     .replace("%stars%", String.valueOf(next.getStars())));
-                },
-                AUTO_REFRESH_SECONDS * 20L);
+                });
     }
 
     private void refreshMaterialDisplay(ChampionshipTeam team, BuildSlot slot) {
@@ -1113,7 +1046,8 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         }
         if (!from.getWorld().getName().equals(getWorldName())) return false;
         for (BuildMartMaterialZone zone : getGameConfig().getMaterialZones()) {
-            if (inMaterialVolume(zone, from) && inMaterialVolume(zone, to)) return true;
+            if (BuildMartResources.contains(zone, from) && BuildMartResources.contains(zone, to))
+                return true;
         }
         return false;
     }
@@ -1122,16 +1056,6 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             Location anchor, org.bukkit.block.Block from, org.bukkit.block.Block to) {
         return matchesBuildArea(anchor, from.getWorld(), from.getX(), from.getY(), from.getZ())
                 && matchesBuildArea(anchor, to.getWorld(), to.getX(), to.getY(), to.getZ());
-    }
-
-    private static boolean inMaterialVolume(
-            BuildMartMaterialZone zone, org.bukkit.block.Block block) {
-        return block.getX() >= zone.minX()
-                && block.getX() <= zone.maxX()
-                && block.getY() >= zone.minY()
-                && block.getY() <= zone.maxY()
-                && block.getZ() >= zone.minZ()
-                && block.getZ() <= zone.maxZ();
     }
 
     private static boolean matchesBuildArea(
@@ -1204,6 +1128,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
     @Override
     public void dispose() {
+        resources = null;
         playerSpawns.clear();
         super.dispose();
     }
@@ -1247,8 +1172,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         clearEquipmentMapRenderer();
 
         roundClock().cancel();
-        clearMaterialRefills();
-        clearJumpPads();
+        resources = null;
         goldenBlueprintScheduler = null;
         goldenConfirmation.clear();
 

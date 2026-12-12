@@ -32,7 +32,7 @@ import lombok.Getter;
     RiptideRushMessages.class,
     ScoreMessages.class,
     ServerMessages.class,
-    SkyWarsMessages.class,
+    SkyIslandMessages.class,
     SulfurSoccerMessages.class,
     TGTTOSMessages.class,
     TNTRunMessages.class,

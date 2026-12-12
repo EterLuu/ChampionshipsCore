@@ -32,9 +32,12 @@ class RoundClockTest {
                 proxy(
                         BukkitScheduler.class,
                         (p, m, a) -> {
-                            assertEquals("runTaskTimer", m.getName());
-                            assertEquals(20L, a[2]);
-                            assertEquals(20L, a[3]);
+                            if (m.getName().equals("runTaskTimer")) {
+                                if ((long) a[3] != 1L) {
+                                    assertEquals(20L, a[2]);
+                                    assertEquals(20L, a[3]);
+                                }
+                            } else assertEquals("runTaskLater", m.getName());
                             if (reject) throw new IllegalStateException("rejected");
                             int index = ticks.size();
                             ticks.add((Runnable) a[1]);
@@ -47,6 +50,39 @@ class RoundClockTest {
                                         return null;
                                     });
                         }));
+    }
+
+    @Test
+    void queuedGameTasksCannotOutliveAdmissionOrConsumeNewTasks() throws Exception {
+        var count = new AtomicInteger();
+        area.eachGameTick(1, count::incrementAndGet);
+        area.laterInGame(2, () -> fail("cancelled delay"));
+        ticks.getFirst().run();
+        area.invalidateParticipantCallbacks();
+        assertEquals(Set.of(0, 1), cancelled);
+        set(area, "gameStageEnum", GameStageEnum.WAITING);
+        area.prepareRunMode(GameRunMode.TEST);
+        set(area, "gameStageEnum", GameStageEnum.PROGRESS);
+        area.laterInGame(2, count::incrementAndGet);
+        ticks.forEach(Runnable::run);
+        ticks.forEach(Runnable::run);
+        assertEquals(2, count.get());
+    }
+
+    @Test
+    void taskCancelsItselfDuringRegistrationAndFailureDoesNotRepeat() {
+        immediate = true;
+        area.eachGameTick(0, area::invalidateParticipantCallbacks);
+        assertEquals(Set.of(0), cancelled);
+        immediate = false;
+        area.eachGameTick(
+                1,
+                () -> {
+                    throw new IllegalArgumentException();
+                });
+        assertThrows(IllegalArgumentException.class, ticks.getLast()::run);
+        ticks.getLast().run();
+        assertEquals(Set.of(0, 1), cancelled);
     }
 
     @Test

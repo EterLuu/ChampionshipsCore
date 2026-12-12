@@ -20,6 +20,7 @@ final class FormalScheduleRegistry {
                 Set.of(
                         GameTypeEnum.LaserShowdown,
                         GameTypeEnum.SkyWars,
+                        GameTypeEnum.SkyBlockle,
                         GameTypeEnum.TNTRun,
                         GameTypeEnum.TGTTOS,
                         GameTypeEnum.BattleBox,

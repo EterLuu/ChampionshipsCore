@@ -13,6 +13,7 @@ const PROFILE_DEFINITIONS = {
   battlebox: { kind: 'look', cadenceMs: 180, yawStep: 7, sprint: true, jumpEvery: 16, interaction: 'combat', mechanism: 'weapon-combat' },
   lasershowdown: { kind: 'look', cadenceMs: 180, yawStep: 8, interaction: 'swing', mechanism: 'laser-shot' },
   skywars: { kind: 'walk', cadenceMs: 100, stride: 0.08, sprint: true, jumpEvery: 10, interaction: 'use-item', mechanism: 'resource-combat' },
+  skyblockle: { kind: 'walk', cadenceMs: 100, stride: 0.08, sprint: true, jumpEvery: 10, interaction: 'use-item', mechanism: 'resource-combat' },
   tgttos: { kind: 'walk', cadenceMs: 70, stride: 0.12, sprint: true, jumpEvery: 5, interaction: 'look', mechanism: 'parkour-finish' },
   dragoneggcarnival: { kind: 'walk', cadenceMs: 100, stride: 0.08, sprint: true, jumpEvery: 14, interaction: 'entity', mechanism: 'egg-objective' },
   parkourwarrior: { kind: 'walk', cadenceMs: 70, stride: 0.1, sprint: true, jumpEvery: 4, interaction: 'look', mechanism: 'checkpoint' },
@@ -51,7 +52,7 @@ if (Object.keys(GAME_PROFILES).some(game => !supportedMatrixGames().includes(gam
 const GAME_TITLES = new Map(Object.entries({
   '人机验证': 'iamnotarobot', 'I am not a ROBOT': 'iamnotarobot',
   '宾果飞速': 'bingo', '跑酷追击': 'parkourtag', '斗战方框': 'battlebox', 'TNT飞跃': 'tntrun',
-  '激光乱斗': 'lasershowdown', '空岛乱斗': 'skywars', '去到另一边': 'tgttos',
+  '激光乱斗': 'lasershowdown', '空岛乱斗': 'skywars', '空岛生存战': 'skyblockle', '去到另一边': 'tgttos',
   '龙蛋狂欢': 'dragoneggcarnival', '跑路战士': 'parkourwarrior', '烫手鳕鱼': 'hotycodydusky',
   '匹配赛建': 'buildmart', '躲避箭': 'dodgebolt', '王牌竞速': 'acerace', '激流勇进': 'riptide',
   '霜冻纷争': 'frostbite-conquest', '霜冻纷争 · Frostbite Conquest': 'frostbite-conquest', '争夺开始': 'frostbite-conquest', '霜冻决斗': 'frostbite-showdown', '激光方盒': 'laserbox', '硫方足球': 'sulfursoccer', '合成盛宴': 'craftingfeast',
@@ -293,6 +294,22 @@ function laserFighter(ctx, profile) {
   return 1;
 }
 
+function playSkyIsland(ctx, profile) {
+    const target = ctx.nearestEntity(16, ['player']);
+    const location = locationOf(ctx, target);
+    if (target != null && location && distanceTo(ctx, location) <= 4.5) {
+      selectWeapon(ctx);
+      doAttack(ctx, target, 'resource-combat');
+    } else if (location) {
+      selectWeapon(ctx);
+      stepToward(ctx, location, profile, 0.25);
+    } else {
+      walkPattern(ctx, profile);
+    }
+    if ((ctx.step || 0) % 6 === 0) doUse(ctx, 'resource-combat');
+    return 1;
+  }
+
 const GAME_BEHAVIORS = {
   iamnotarobot(ctx, profile) {
     if (!ctx.allowWorldMutation) return 0;
@@ -377,21 +394,8 @@ const GAME_BEHAVIORS = {
   lasershowdown(ctx, profile) { return laserFighter(ctx, profile); },
   laserbox(ctx, profile) { return laserFighter(ctx, profile); },
 
-  skywars(ctx, profile) {
-    const target = ctx.nearestEntity(16, ['player']);
-    const location = locationOf(ctx, target);
-    if (target != null && location && distanceTo(ctx, location) <= 4.5) {
-      selectWeapon(ctx);
-      doAttack(ctx, target, 'resource-combat');
-    } else if (location) {
-      selectWeapon(ctx);
-      stepToward(ctx, location, profile, 0.25);
-    } else {
-      walkPattern(ctx, profile);
-    }
-    if ((ctx.step || 0) % 6 === 0) doUse(ctx, 'resource-combat');
-    return 1;
-  },
+  skywars: playSkyIsland,
+  skyblockle: playSkyIsland,
 
   dragoneggcarnival(ctx, profile) {
     const target = ctx.nearestEntity(24);

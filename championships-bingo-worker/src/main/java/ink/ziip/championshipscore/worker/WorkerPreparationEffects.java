@@ -75,7 +75,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
                 (player, snapshot) -> {
                     if (snapshot.role() == ParticipantRole.PLAYER)
                         session.recovery().waitingMode(player, true);
-                    else session.applySpectatorState(player);
+                    else session.spectators().applySpectatorState(player);
                     Location destination = session.introductionLocation();
                     if (destination != null) player.teleportAsync(destination);
                     session.showTitle(
@@ -129,7 +129,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
                 current,
                 (player, snapshot) -> {
                     if (snapshot.role() == ParticipantRole.SPECTATOR) {
-                        session.applySpectatorState(player);
+                        session.spectators().applySpectatorState(player);
                     } else {
                         player.getInventory().clear();
                         PlayerStateService.clearEffects(player);
@@ -192,7 +192,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
                                 player,
                                 () -> {
                                     if (session.currentPreparationPlayer(current, player, snapshot))
-                                        session.applySpectatorState(player);
+                                        session.spectators().applySpectatorState(player);
                                 }));
             } else {
                 preparations.add(

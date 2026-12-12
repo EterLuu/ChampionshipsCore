@@ -15,10 +15,10 @@ public final class MapEditorMessages {
     @ConfigOption(path = "map-editor-tntrun.spawn-set")
     public static String MAP_EDITOR_TNT_SPAWN_SET;
 
-    @ConfigOption(path = "map-editor-skywars.map-boundaries-set")
+    @ConfigOption(path = "map-editor-sky-island.map-boundaries-set")
     public static String MAP_EDITOR_SW_MAP_BOUNDARIES_SET;
 
-    @ConfigOption(path = "map-editor-skywars.border-center-set")
+    @ConfigOption(path = "map-editor-sky-island.border-center-set")
     public static String MAP_EDITOR_SW_BORDER_CENTER_SET;
 
     @ConfigOption(path = "map-editor-tgttos.area-type-set")

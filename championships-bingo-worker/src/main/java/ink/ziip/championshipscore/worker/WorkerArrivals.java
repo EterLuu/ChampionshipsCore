@@ -96,14 +96,14 @@ final class WorkerArrivals {
         if (!spectator) session.showSidebar(player, snapshot);
         boolean introducing = session.state() == MatchState.COUNTDOWN && session.introducing();
         player.getInventory().clear();
-        if (spectator) session.applySpectatorState(player);
+        if (spectator) session.spectators().applySpectatorState(player);
         else session.recovery().waitingMode(player, introducing);
         var destination =
                 introducing ? session.introductionLocation() : session.spectatorLocation();
         if (destination == null) return CompletableFuture.completedFuture(false);
         var teleport =
                 spectator
-                        ? session.teleportSpectator(player, destination, null)
+                        ? session.travel().teleportSpectator(player, destination, null)
                         : player.teleportAsync(destination);
         return afterPlacement(player, snapshot, teleport);
     }

@@ -1,0 +1,48 @@
+dont-edit-this:
+  version: 6
+name: area
+world-name:
+prepare:
+  published: false
+  dirty: true
+  revision: 0
+  published-at:
+  world-built: false
+countdown-block-disappearance:
+  pos1:
+  pos2:
+  mode: RANDOM
+timer: 960
+area-pos1:
+area-pos2:
+boundary-center-point:
+spectator-spawn-point:
+team-spawn-points: [ ]
+glass-cage: true
+#边界标准（对应16分钟赛制文档）：初始水平240、上下±50（以中心Y=76换算为绝对Y，
+#新地图需按自己的中心Y调整这三个高度）；开局5分钟（剩余11:00）开始分阶段收缩，
+#每阶段30秒内缩到目标值，最后10秒完全闭合。
+boundary:
+  default-height: 126
+  middle-height: 76
+  lowest-height: 26
+  radius: 240
+shrink-time:
+- 660:630:150:126
+- 540:510:110:126
+- 420:390:80:106
+- 300:270:65:96
+- 180:150:45:86
+- 90:60:30:86
+- 60:10:0:76
+time:
+  disable-health-regain: 20
+  # Spawn 4 minutes after the start of the 16-minute round (12:00 remaining).
+  spawn-happy-ghast: 720
+scoring:
+  kill: 40
+  survive: 50
+  player-elimination-survival: 8
+  team-elimination-survival: 4
+
+introduction-spawn-point:

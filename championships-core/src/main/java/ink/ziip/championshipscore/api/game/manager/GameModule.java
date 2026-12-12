@@ -18,7 +18,7 @@ import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.parkourtag.ParkourTagManager;
 import ink.ziip.championshipscore.api.game.parkourwarrior.ParkourWarriorManager;
 import ink.ziip.championshipscore.api.game.riptiderush.RiptideRushManager;
-import ink.ziip.championshipscore.api.game.skywars.SkyWarsManager;
+import ink.ziip.championshipscore.api.game.skyisland.SkyIslandManager;
 import ink.ziip.championshipscore.api.game.sulfursoccer.SulfurSoccerManager;
 import ink.ziip.championshipscore.api.game.tgttos.TGTTOSManager;
 import ink.ziip.championshipscore.api.game.tntrun.TNTRunManager;
@@ -43,8 +43,15 @@ public final class GameModule<M extends BaseGameInstanceManager<?>> {
     public static final GameModule<ParkourTagManager> PARKOUR_TAG =
             new GameModule<>(
                     GameTypeEnum.ParkourTag, ParkourTagManager.class, ParkourTagManager::new);
-    public static final GameModule<SkyWarsManager> SKY_WARS =
-            new GameModule<>(GameTypeEnum.SkyWars, SkyWarsManager.class, SkyWarsManager::new);
+    public static final GameModule<SkyIslandManager> SKY_WARS = skyIsland(GameTypeEnum.SkyWars);
+    public static final GameModule<SkyIslandManager> SKY_BLOCKLE =
+            skyIsland(GameTypeEnum.SkyBlockle);
+
+    private static GameModule<SkyIslandManager> skyIsland(GameTypeEnum game) {
+        return new GameModule<>(
+                game, SkyIslandManager.class, plugin -> new SkyIslandManager(plugin, game));
+    }
+
     public static final GameModule<TGTTOSManager> TGTTOS =
             new GameModule<>(GameTypeEnum.TGTTOS, TGTTOSManager.class, TGTTOSManager::new);
     public static final GameModule<TNTRunManager> TNT_RUN =

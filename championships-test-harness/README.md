@@ -91,6 +91,8 @@ Provision 接口成功后默认等待 `CC_TEST_WEB_PROVISION_SETTLE_MS=15000` �
 
 ## 比赛常驻 Bot
 
+空岛乱斗 `skywars` 和空岛生存战 `skyblockle` 有各自的场景和游戏标题，复用资源收集与战斗行为。原生验收时分别检查短局连续缩圈、长局分段缩圈和乐魂。
+
 让 Bot 作为正常比赛玩家保持在线时使用 resident 模式：
 
 ```text

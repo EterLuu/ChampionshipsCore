@@ -315,6 +315,7 @@ final class VoteMenu implements Listener {
             case TNTRun -> "tnt-run";
             case LaserShowdown -> "laser-showdown";
             case SkyWars -> "sky-wars";
+            case SkyBlockle -> "sky-blockle";
             case TGTTOS -> "tgttos";
             case ParkourWarrior -> "parkour-warrior";
             case HotyCodyDusky -> "hoty-cody-dusky";
@@ -338,6 +339,7 @@ final class VoteMenu implements Listener {
             case TNTRun -> Material.TNT;
             case LaserShowdown -> Material.CROSSBOW;
             case SkyWars -> Material.GRASS_BLOCK;
+            case SkyBlockle -> Material.OAK_SAPLING;
             case TGTTOS -> Material.FEATHER;
             case ParkourWarrior -> Material.IRON_BOOTS;
             case HotyCodyDusky -> Material.COD;

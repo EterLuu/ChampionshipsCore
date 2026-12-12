@@ -35,6 +35,7 @@ const SIGNATURE_ACTIONS = {
   battlebox: ['attack', 'use-item'],
   lasershowdown: ['look', 'swing', 'use-item'],
   skywars: ['move', 'use-item', 'attack'],
+  skyblockle: ['move', 'use-item', 'attack'],
   tgttos: ['move', 'sprint', 'jump', 'look'],
   dragoneggcarnival: ['entity-interact'],
   parkourwarrior: ['move', 'sprint', 'jump', 'look'],
@@ -55,6 +56,7 @@ const SERVER_EVIDENCE = {
   bingo: ['item', 'scoreboard'], tntrun: ['block-change', 'scoreboard'],
   parkourtag: ['entity-destroy', 'scoreboard'], battlebox: ['entity-destroy', 'scoreboard'],
   lasershowdown: ['entity-destroy', 'scoreboard'], skywars: ['item', 'entity-destroy', 'scoreboard'],
+  skyblockle: ['item', 'entity-destroy', 'scoreboard'],
   tgttos: ['scoreboard'], dragoneggcarnival: ['entity-spawn', 'scoreboard'],
   parkourwarrior: ['scoreboard'], hotycodydusky: ['entity-spawn', 'entity-destroy', 'item', 'scoreboard'],
   buildmart: ['block-change', 'item', 'scoreboard'], dodgebolt: ['entity-destroy', 'scoreboard'],
@@ -112,6 +114,12 @@ const MATRIX_DEFINITIONS = {
     actions: ['move', 'sprint', 'jump', 'use-item', 'attack'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'eliminations'],
     checks: ['resource-pickup', 'combat', 'void-elimination', 'second-round'],
+  },
+  skyblockle: {
+    token: 'skyblockle', topology: 'multi-team', mechanism: 'resource-combat',
+    actions: ['move', 'sprint', 'jump', 'use-item', 'attack'],
+    disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'eliminations'],
+    checks: ['resource-pickup', 'combat', 'void-elimination', 'border-shrink'],
   },
   tgttos: {
     token: 'tgttos', topology: 'multi-team', mechanism: 'parkour-finish',

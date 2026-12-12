@@ -38,7 +38,11 @@ TNT飞跃保存 0 号赛道模板时同时记录选区边界。模板选区决�
 
 ## 赛前规则介绍
 
-正式赛程可在比赛准备前安排规则介绍，手动 `game start` 不触发此阶段。`rules` 是分段播报的文本列表，`introduction-spawn-point` 指定参观点；该点留空时使用地图观战出生点。要跳过地图规则介绍，将 `rules` 设为 `[]`。具体轮次由该游戏赛程管理器安排。
+正式赛程可以在比赛准备前安排介绍，手动 `game start` 跳过该阶段。`rules.yml` 按游戏命令标识组织，所有地图共用本游戏的介绍。地图只配置参观点 `introduction-spawn-point`、参观模式及玩法专属的交互教学选项。参观点留空时使用观战出生点。交互教学启用后沿用玩法的教学流程。
+
+每个游戏按 `goal`、`play`、`score`、`tips` 的顺序播报。每节填写 1 至 4 行纯文本，每行最多 32 个字符。全局 `titles` 控制四个标题，每个最多 10 个字符。系统统一添加游戏名、页码、颜色和项目符号。修改后用 `/cc admin reload --confirm` 重新加载。缺少游戏、未知键、超长行或内嵌配色会拒绝本次配置更新。已有的播报和远端比赛使用启动时取得的内容。
+
+空岛两项游戏使用不同的地图目录和正式赛地图列表。`shrink-time` 按剩余时间从高到低列出收缩阶段，每项依次填写开始秒数、结束秒数、目标半径和目标上界高度，用英文冒号分隔并加引号。初始上下限必须包含可玩的地形。下界按上界到中心高度的剩余比例同步收拢。两段之间保持边界不动。
 
 Riptide 的关卡配置和试玩见 [关卡指南](06-riptide-stage-mechanics.md)，编辑侧栏校验与完整规划的区别见 [编辑性能指南](../05-validation/05-riptide-editor-performance.md)。
 
@@ -98,7 +102,9 @@ bingo/
   lang/
   tags/
   tierlists/
-skywars/variants/default.yml    # 可复制修改的规则方案
+rules.yml                       # 全部游戏的赛前介绍
+skywars/area1.yml               # 空岛乱斗
+skyblockle/area2.yml            # 空岛生存战，世界名仍为 skywars_area2
 ```
 
 BattleBox、ParkourTag、LaserBox、LaserShowdown、Frostbite、HotyCodyDusky 与 TNTRun 的场地模板位于各自目录的 `schematics/<地图>/arena.schem`。资源和配置模板位于源码 `championships-core/src/main/resources/`；目录并不意味着仓库附带可直接开赛的完整地图。

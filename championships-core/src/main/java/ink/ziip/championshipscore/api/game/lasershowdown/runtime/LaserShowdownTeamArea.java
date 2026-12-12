@@ -38,7 +38,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
@@ -70,7 +69,6 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
     private final Map<UUID, Integer> playerIndividualKills = new ConcurrentHashMap<>();
     private final LaserSpawnSelector spawnSelector = new LaserSpawnSelector();
     private List<String> teamRank = new ArrayList<>();
-    private BukkitTask laserTickTask;
     private int laserTick;
     private LaserZoom zoom;
     private LaserNameTags nameTags;
@@ -175,13 +173,11 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
     public void resetArea() {
         if (respawnGlow != null) respawnGlow.clear();
         roundClock().cancel();
-        if (laserTickTask != null) laserTickTask.cancel();
         for (Player player : players()) clearLaserEffects(player);
         bulletSlowUntil.clear();
         if (zoom != null) zoom.close();
         zoom = null;
         restoreNameTags();
-        laserTickTask = null;
         cleanDroppedItems();
 
         playerLives.clear();
@@ -322,7 +318,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
                             calculateCurrentRank();
                         },
                         this::endGame)) return;
-        laserTickTask = scheduler.runTaskTimer(plugin, this::tickLaserCombat, 1L, 1L);
+        eachGameTick(1L, this::tickLaserCombat);
     }
 
     @Override
@@ -341,7 +337,6 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
             return;
 
         roundClock().cancel();
-        if (laserTickTask != null) laserTickTask.cancel();
         for (Player player : players()) clearLaserEffects(player);
         if (zoom != null) zoom.close();
         zoom = null;
@@ -1225,7 +1220,6 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
     public void dispose() {
         if (respawnGlow != null) respawnGlow.clear();
         roundClock().cancel();
-        if (laserTickTask != null) laserTickTask.cancel();
         for (Player player : players()) clearLaserEffects(player);
         if (zoom != null) zoom.close();
         zoom = null;

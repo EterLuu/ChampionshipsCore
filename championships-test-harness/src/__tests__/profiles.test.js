@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { GAME_PROFILES, actionProfile, runProfileTick, supportedGameProfiles } = require('../profiles');
 
 test('every matrix game has a data driven profile and mechanism contract', () => {
-  assert.equal(supportedGameProfiles().length, 20);
+  assert.equal(supportedGameProfiles().length, 21);
   for (const profile of Object.values(GAME_PROFILES)) {
     assert.ok(profile.cadenceMs > 0);
     assert.ok(profile.mechanism);

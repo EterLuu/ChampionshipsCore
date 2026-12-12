@@ -495,6 +495,8 @@ public class ScheduleManager extends BaseManager {
             return CoreMessages.getMessage(ScheduleMessageConfig.LASER_SHOWDOWN);
         if (gameTypeEnum == GameTypeEnum.SkyWars)
             return CoreMessages.getMessage(ScheduleMessageConfig.SKY_WARS);
+        if (gameTypeEnum == GameTypeEnum.SkyBlockle)
+            return CoreMessages.getMessage(ScheduleMessageConfig.SKY_BLOCKLE);
         if (gameTypeEnum == GameTypeEnum.ParkourWarrior)
             return CoreMessages.getMessage(ScheduleMessageConfig.PARKOUR_WARRIOR);
         if (gameTypeEnum == GameTypeEnum.Bingo)
@@ -534,6 +536,8 @@ public class ScheduleManager extends BaseManager {
             return CoreMessages.getMessage(ScheduleMessageConfig.LASER_SHOWDOWN_POINTS);
         if (gameTypeEnum == GameTypeEnum.SkyWars)
             return CoreMessages.getMessage(ScheduleMessageConfig.SKY_WARS_POINTS);
+        if (gameTypeEnum == GameTypeEnum.SkyBlockle)
+            return CoreMessages.getMessage(ScheduleMessageConfig.SKY_BLOCKLE_POINTS);
         if (gameTypeEnum == GameTypeEnum.ParkourWarrior)
             return CoreMessages.getMessage(ScheduleMessageConfig.PARKOUR_WARRIOR_POINTS);
         if (gameTypeEnum == GameTypeEnum.Bingo)

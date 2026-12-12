@@ -378,7 +378,7 @@ public abstract class BaseGameInstance {
     public void prepareRunMode(@NotNull GameRunMode mode) {
         if (getGameStageEnum() != GameStageEnum.WAITING || disposed)
             throw new IllegalStateException("Cannot admit an active or disposed slot");
-        run.clock.cancel();
+        run.cancelPhase();
         run = new GameRun(this, mode);
     }
 
@@ -389,7 +389,7 @@ public abstract class BaseGameInstance {
             if (!previous.allows(next))
                 throw new IllegalStateException(
                         "Invalid stage transition " + previous.name() + " -> " + next.name());
-            run.clock.cancel();
+            run.cancelPhase();
             gameStageEnum = next;
         }
         if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidateAll();
@@ -563,7 +563,10 @@ public abstract class BaseGameInstance {
             resetGame();
             plugin.getDailyManager().onInstanceReturnedToLobby(this);
         } finally {
-            if (run == releasing) run = new GameRun(this, GameRunMode.GAME);
+            if (run == releasing) {
+                releasing.cancelPhase();
+                run = new GameRun(this, GameRunMode.GAME);
+            }
         }
     }
 
@@ -584,10 +587,10 @@ public abstract class BaseGameInstance {
     }
 
     /**
-     * Runs the optional rule-introduction phase. When the area config provides at least one rule
-     * section, every player is teleported to its introduction spawn, falling back to the spectator
-     * spawn when no dedicated point is configured. Players remain in PREPARATION and use adventure
-     * mode while the rule sections are broadcast one at a time in chat over {@link
+     * Runs the optional rule-introduction phase. When the game provides at least one rule section,
+     * every player is teleported to its introduction spawn, falling back to the spectator spawn
+     * when no dedicated point is configured. Players remain in PREPARATION and use adventure mode
+     * while the rule sections are broadcast one at a time in chat over {@link
      * #getIntroductionDurationSeconds()} seconds; afterwards {@code onComplete} (the normal
      * preparation: spawn assignment + countdown) runs. Without rules the introduction is skipped
      * and {@code onComplete} runs immediately.
@@ -601,12 +604,8 @@ public abstract class BaseGameInstance {
         return preparation;
     }
 
-    /**
-     * Variant-aware games override this without coupling the base lifecycle to a concrete config
-     * model.
-     */
     protected List<List<String>> getIntroductionRules() {
-        return gameConfig.getRules();
+        return plugin.getConfigurationManager().introductions().sections(getGameTypeEnum());
     }
 
     /** Duration is captured by the shared preparation request, including interactive lessons. */
@@ -785,6 +784,14 @@ public abstract class BaseGameInstance {
         return run.clock;
     }
 
+    protected final void eachGameTick(long delay, Runnable action) {
+        run.tasks.schedule(delay, 1L, action);
+    }
+
+    protected final void laterInGame(long delay, Runnable action) {
+        run.tasks.schedule(delay, 0L, action);
+    }
+
     public void cancelFinalCountdown() {
         if (preparation != null) preparation.cancelCountdown();
         countdownBlockDisappearance.cancel();
@@ -949,7 +956,7 @@ public abstract class BaseGameInstance {
     }
 
     protected final void invalidateParticipantCallbacks() {
-        run.clock.cancel();
+        run.cancelPhase();
         cancelParticipantCallbacks();
         startGeneration++;
         preload.close();

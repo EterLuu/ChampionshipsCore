@@ -105,6 +105,9 @@ public final class GameMessages {
     @ConfigOption(path = "game.skywars")
     public static String GAME_SKY_WARS;
 
+    @ConfigOption(path = "game.skyblockle")
+    public static String GAME_SKY_BLOCKLE;
+
     @ConfigOption(path = "game.tgttos")
     public static String GAME_TGTTOS;
 

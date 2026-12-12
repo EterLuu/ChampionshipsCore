@@ -388,6 +388,7 @@ game:
   tntrun: TNT飞跃
   lasershowdown: 激光乱斗
   skywars: 空岛乱斗
+  skyblockle: 空岛生存战
   tgttos: 去到另一边
   dragoneggcarnival: 龙蛋狂欢
   parkourwarrior: 跑路战士
@@ -591,38 +592,38 @@ parkourtag:
     use-feather: "&#bababa[&#fff566跑酷追击&#bababa]&#ededed 速度II&#ff6b26 6秒"
     use-wind-charge: "&#bababa[&#fff566跑酷追击&#bababa]&#ededed 追击者浮空&#ff6b261.5秒"
     use-wind-charge-failed: "&#bababa[&#ff6b26跑酷追击&#bababa]&#ededed 本场已使用"
-skywars:
-  start-preparation: "&#bababa[&#fff566空岛乱斗&#bababa]&#ededed 出生岛就位"
-  start-preparation-title: "&#fff566&l空岛乱斗"
+sky-island:
+  start-preparation: "&#bababa[&#fff566%game%&#bababa]&#ededed 出生岛就位"
+  start-preparation-title: "&#fff566&l%game%"
   start-preparation-subtitle: "&#ededed出生岛就位 &#bababa•&#ff6b26 准备"
-  game-start-soon-title: "&#fff566&l空岛乱斗"
-  game-start-title: "&#ff6b26&l空岛乱斗"
+  game-start-soon-title: "&#fff566&l%game%"
+  game-start-title: "&#ff6b26&l%game%"
   game-start-subtitle: "&#fff566&l开始生存"
-  game-end-title: "&#fff566&l空岛乱斗"
+  game-end-title: "&#fff566&l%game%"
   game-end-subtitle: "&#ededed本场结束 &#bababa•&#ff6b26 积分结算中"
-  kill-player: "&#bababa[&#fff566空岛乱斗&#bababa] %killer%&#ff6b26 →&#ededed %player%"
-  kill-team-player: "&#bababa[&#fff566空岛乱斗&#bababa] %killer%&#ff6b26误伤&#ededed%player%"
-  kill-player-by-creeper: "&#bababa[&#fff566空岛乱斗&#bababa] %killer%&#ff6b26苦力怕→&#ededed %player%"
-  kill-player-by-void: "&#bababa[&#fff566空岛乱斗&#bababa] %killer%&#ff6b26击落&#ededed%player%"
-  player-death: "&#bababa[&#fff566空岛乱斗&#bababa]&#ededed %player%&#ff6b26出局"
-  player-death-by-void: "&#bababa[&#fff566空岛乱斗&#bababa]&#ededed %player%&#ff6b26坠入虚空"
-  player-create-portal: "&#bababa[&#fff566空岛乱斗&#bababa]&#ededed %player%&#696969无法创建传送门"
-  player-leave: "&#bababa[&#fff566空岛乱斗&#bababa]&#ededed %player%&#696969离场，计为出局"
-  whole-team-was-killed: "&#bababa[&#fff566空岛乱斗&#bababa] %team%&#ff6b26全队出局"
-  board-shrink: "&#bababa[&#fff566空岛乱斗&#bababa]&#ff6b26 边界开始收缩"
-  board-shrink-count-down: "&#fff566空岛乱斗 &#bababa•&#ededed 边界将在&#ff6b26%time%秒&#ededed后收缩"
-  boss-bar: "&#fff566空岛乱斗 &#bababa•&#ededed 剩余&#ff6b26%time%"
-  boss-bar-shrink: "&#fff566空岛乱斗 &#bababa•&#ededed 剩余&#ff6b26%time% &#bababa•&#ff6b26 边界收缩中&#ededed%shrink-time%"
-  boss-bar-drain: "&#fff566空岛乱斗 &#bababa•&#ededed 剩余&#ff6b26%time% &#bababa•&#ff6b26 生命持续流失"
-  boss-bar-shrink-drain: "&#fff566空岛乱斗 &#bababa•&#ededed 剩余&#ff6b26%time% &#bababa•&#ff6b26 边界收缩中&#ededed%shrink-time% &#bababa•&#ff6b26 生命持续流失"
-  stop-board-shrink: "&#bababa[&#fff566空岛乱斗&#bababa]&#ededed 边界收缩完成"
-  happy-ghast-spawned: "&#bababa[&#fff566空岛乱斗&#bababa]&#ededed 各存活队伍的快乐恶魂已在出生岛生成"
-  happy-ghast-count-down: "&#fff566空岛乱斗 &#bababa•&#ededed 快乐恶魂将在&#ff6b26%time%秒&#ededed后生成"
-  happy-ghast-spawned-action-bar: "&#fff566空岛乱斗 &#bababa•&#ff6b26 快乐恶魂已生成"
-  deduct-food-level: "&#bababa[&#fff566空岛乱斗&#bababa]&#ff6b26 生存阶段 &#bababa•&#ededed 生命将持续流失"
-  health-drain-count-down: "&#fff566空岛乱斗 &#bababa•&#ededed 生命流失将在&#ff6b26%time%秒&#ededed后开始"
-  out-of-border: "&#fff566空岛乱斗 &#bababa•&#ff6b26 返回边界内"
-  wrong-team-ghast: "&#fff566空岛乱斗 &#bababa• &#ff6b26这不是你们队的乐魂"
+  kill-player: "&#bababa[&#fff566%game%&#bababa] %killer%&#ff6b26 →&#ededed %player%"
+  kill-team-player: "&#bababa[&#fff566%game%&#bababa] %killer%&#ff6b26误伤&#ededed%player%"
+  kill-player-by-creeper: "&#bababa[&#fff566%game%&#bababa] %killer%&#ff6b26苦力怕→&#ededed %player%"
+  kill-player-by-void: "&#bababa[&#fff566%game%&#bababa] %killer%&#ff6b26击落&#ededed%player%"
+  player-death: "&#bababa[&#fff566%game%&#bababa]&#ededed %player%&#ff6b26出局"
+  player-death-by-void: "&#bababa[&#fff566%game%&#bababa]&#ededed %player%&#ff6b26坠入虚空"
+  player-create-portal: "&#bababa[&#fff566%game%&#bababa]&#ededed %player%&#696969无法创建传送门"
+  player-leave: "&#bababa[&#fff566%game%&#bababa]&#ededed %player%&#696969离场，计为出局"
+  whole-team-was-killed: "&#bababa[&#fff566%game%&#bababa] %team%&#ff6b26全队出局"
+  board-shrink: "&#bababa[&#fff566%game%&#bababa]&#ff6b26 边界开始收缩"
+  board-shrink-count-down: "&#fff566%game% &#bababa•&#ededed 边界将在&#ff6b26%time%秒&#ededed后收缩"
+  boss-bar: "&#fff566%game% &#bababa•&#ededed 剩余&#ff6b26%time%"
+  boss-bar-shrink: "&#fff566%game% &#bababa•&#ededed 剩余&#ff6b26%time% &#bababa•&#ff6b26 边界收缩中&#ededed%shrink-time%"
+  boss-bar-drain: "&#fff566%game% &#bababa•&#ededed 剩余&#ff6b26%time% &#bababa•&#ff6b26 生命持续流失"
+  boss-bar-shrink-drain: "&#fff566%game% &#bababa•&#ededed 剩余&#ff6b26%time% &#bababa•&#ff6b26 边界收缩中&#ededed%shrink-time% &#bababa•&#ff6b26 生命持续流失"
+  stop-board-shrink: "&#bababa[&#fff566%game%&#bababa]&#ededed 边界收缩完成"
+  happy-ghast-spawned: "&#bababa[&#fff566%game%&#bababa]&#ededed 各存活队伍的快乐恶魂已在出生岛生成"
+  happy-ghast-count-down: "&#fff566%game% &#bababa•&#ededed 快乐恶魂将在&#ff6b26%time%秒&#ededed后生成"
+  happy-ghast-spawned-action-bar: "&#fff566%game% &#bababa•&#ff6b26 快乐恶魂已生成"
+  deduct-food-level: "&#bababa[&#fff566%game%&#bababa]&#ff6b26 生存阶段 &#bababa•&#ededed 生命将持续流失"
+  health-drain-count-down: "&#fff566%game% &#bababa•&#ededed 生命流失将在&#ff6b26%time%秒&#ededed后开始"
+  out-of-border: "&#fff566%game% &#bababa•&#ff6b26 返回边界内"
+  wrong-team-ghast: "&#fff566%game% &#bababa• &#ff6b26这不是你们队的乐魂"
 tgttos:
   return-reason:
     accident: "发生事故"
@@ -1174,7 +1175,7 @@ map-editor-tntrun:
   elimination-height-set: "已设置淘汰高度：Y=%height%；玩家低于此高度时出局。"
   elimination-height-invalid: 请输入有效的Y坐标，支持负数和小数。
   spawn-set: 已设置0号赛道出生点。
-map-editor-skywars:
+map-editor-sky-island:
   map-boundaries-set: 已设置地图边界。
   border-center-set: 已设置边界中心点。
 map-editor-tgttos:
@@ -2451,9 +2452,7 @@ code-text:
     show-color-floor-round-1: "踩色"
     tick-color-floor-1: "地板判定"
     begin-reached-dodge-1: "躲避"
-  sky-wars-team-area:
-    reload-shrink-times-1: "配置"
-    reload-shrink-times-2: "无效的边界收缩配置=%arg1%"
+  sky-island:
     start-game-progress-1: "玩家"
     start-game-progress-2: "玩家=%arg1% uuid=%arg2% 状态=离线，计入淘汰"
     add-team-death-player-1: "淘汰"
@@ -2466,13 +2465,6 @@ code-text:
     spawn-team-happy-ghasts-4: "队伍=%arg1% 颜色=%arg2% 未找到对应挽具"
     spawn-team-happy-ghasts-5: "队伍=%arg1% 已生成快乐恶魂，挽具=%arg2%"
     kill-team-happy-ghast-1: "队伍=%arg1% 已淘汰，对应快乐恶魂死亡"
-  sky-wars-variant-registry:
-    load-1: "加载"
-    load-2: "无法加载变体配置"
-    resolve-1: "配置"
-    resolve-2: "变体"
-    resolve-3: "找不到 variant=%arg1%，回退到 inline"
-    load-variant-1: "文件=%arg1%"
   arena-selection:
     text-1: "子场地编号必须为正整数且不能重复"
     parse-1: "子场地使用 all 或从 1 开始的编号，例如 1、1,3"

@@ -173,7 +173,8 @@ public class BattleBoxMatch {
         for (String color : TeamColors.names()) {
             if (!color.equalsIgnoreCase(right.getColorName())
                     && !color.equalsIgnoreCase(left.getColorName())) {
-                Material candidate = Material.getMaterial(color.toUpperCase() + "_WOOL");
+                Material candidate =
+                        Material.getMaterial(color.toUpperCase(java.util.Locale.ROOT) + "_WOOL");
                 if (candidate != null) {
                     material = candidate;
                     break;
@@ -184,6 +185,6 @@ public class BattleBoxMatch {
     }
 
     private static Material woolOf(ChampionshipTeam team) {
-        return Material.getMaterial(team.getColorName() + "_WOOL");
+        return team.coloredMaterial("WOOL");
     }
 }

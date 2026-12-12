@@ -265,8 +265,12 @@ public class ChampionshipTeam {
         }
     }
 
+    public Material coloredMaterial(String suffix) {
+        return Material.getMaterial(colorName.toUpperCase(java.util.Locale.ROOT) + "_" + suffix);
+    }
+
     public ItemStack getWool() {
-        Material woolMaterial = Material.getMaterial(colorName + "_WOOL");
+        Material woolMaterial = coloredMaterial("WOOL");
         if (woolMaterial == null) return null;
         ItemStack wool = new ItemStack(woolMaterial);
         wool.setAmount(64);
@@ -274,7 +278,7 @@ public class ChampionshipTeam {
     }
 
     public ItemStack getConcrete() {
-        Material concreteMaterial = Material.getMaterial(colorName + "_CONCRETE");
+        Material concreteMaterial = coloredMaterial("CONCRETE");
         if (concreteMaterial == null) return null;
         ItemStack concrete = new ItemStack(concreteMaterial);
         concrete.setAmount(64);
