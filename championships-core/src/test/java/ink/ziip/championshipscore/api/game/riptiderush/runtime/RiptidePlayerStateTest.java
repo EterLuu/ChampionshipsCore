@@ -97,7 +97,15 @@ class RiptidePlayerStateTest {
             set(area, "eliminatedPlayers", Set.of());
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
             set(area, "geometry", g);
-            set(area, "mathRuns", Map.of(id, new RiptideMathRun(g, List.of(), g.centerAt(0))));
+            var math = new RiptideMathSession(area, new RiptideNotices());
+            set(area, "math", math);
+            set(
+                    math,
+                    "tracks",
+                    Map.of(
+                            id,
+                            new RiptideMathSession.Track(
+                                    new RiptideMathRun(g, List.of(), g.centerAt(0)))));
             var checks = new java.util.HashMap<UUID, RiptideFallCheck>();
             set(area, "fallChecks", checks);
             Player player =

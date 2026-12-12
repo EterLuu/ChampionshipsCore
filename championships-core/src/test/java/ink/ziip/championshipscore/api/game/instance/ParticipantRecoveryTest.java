@@ -29,8 +29,13 @@ class ParticipantRecoveryTest {
                 new ChampionshipTeam(
                         1, "red", "red", "#ff0000", Set.of(admitted, excluded), null) {};
         set(area, "rightChampionshipTeam", team);
-        set(area, "partialRoster", true);
-        set(area, "forcedParticipants", Set.of(admitted));
+        var opponent = UUID.randomUUID();
+        set(
+                area,
+                "roster",
+                ink.ziip.championshipscore.api.game.dodgebolt.runtime.DodgeboltRoster.select(
+                                team.getMembers(), Set.of(opponent), Set.of(admitted, opponent))
+                        .orElseThrow());
         new ParticipantFixture(games).claim(area, admitted);
         var calls = new ArrayList<String>();
         var inventory =
@@ -63,6 +68,7 @@ class ParticipantRecoveryTest {
                             (p, m, a) ->
                                     switch (m.getName()) {
                                         case "getPlayer" -> {
+                                            if (opponent.equals(a[0])) yield null;
                                             assertEquals(admitted, a[0]);
                                             yield player;
                                         }
@@ -72,7 +78,7 @@ class ParticipantRecoveryTest {
             area.recovery().setMode(GameMode.SURVIVAL);
             area.recovery().clearInventories();
             area.audience().participantSound(null, 1F, 1F);
-            assertEquals(Set.of(admitted), area.audience().viewers());
+            assertEquals(Set.of(admitted, opponent), area.audience().viewers());
             assertEquals(List.of("setGameMode", "clear", "playSound"), calls);
         } finally {
             server.set(null, previous);
