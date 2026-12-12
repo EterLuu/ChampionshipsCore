@@ -117,29 +117,6 @@ public final class SafeScatterService {
                                                 world, minX, maxX, minZ, maxZ, triesLeft - 1));
     }
 
-    public void performScatterAsync(
-            World world, List<Player> players, int radius, int maxTries, Runnable onComplete) {
-        performScatterAsync(world, players, radius, 0, maxTries, onComplete);
-    }
-
-    public void performScatterAsync(
-            World world,
-            List<Player> players,
-            int radius,
-            int jitter,
-            int maxTries,
-            Runnable onComplete) {
-        scatterWithResult(
-                world,
-                players,
-                radius,
-                jitter,
-                maxTries,
-                ignored -> {
-                    if (onComplete != null) onComplete.run();
-                });
-    }
-
     /**
      * Reports connections that were not placed, including retired entities and rejected teleports.
      */
