@@ -74,7 +74,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
                 current,
                 (player, snapshot) -> {
                     if (snapshot.role() == ParticipantRole.PLAYER)
-                        session.applyIntroductionMode(player);
+                        session.recovery().waitingMode(player, true);
                     else session.applySpectatorState(player);
                     Location destination = session.introductionLocation();
                     if (destination != null) player.teleportAsync(destination);
@@ -116,7 +116,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
                         "%time%",
                         WorkerPresentationService.bossBarTime(
                                 manifest.runtimeRules().presentation(), remaining));
-        session.updateTimerBossBar(preparation, remaining, duration);
+        session.clock().show(preparation, remaining, duration);
     }
 
     @Override
@@ -156,8 +156,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
                         "%time%",
                         WorkerPresentationService.bossBarTime(
                                 manifest.runtimeRules().presentation(), remaining));
-        session.updateTimerBossBar(
-                preparation, remaining, manifest.runtimeRules().preparationSeconds());
+        session.clock().show(preparation, remaining, manifest.runtimeRules().preparationSeconds());
     }
 
     @Override
@@ -202,7 +201,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
                                 () -> {
                                     if (session.currentPreparationPlayer(
                                             current, player, snapshot)) {
-                                        session.prepareParticipantOnce(player, snapshot);
+                                        session.recovery().prepareOnce(player, snapshot);
                                     }
                                 }));
             }
@@ -242,7 +241,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
 
     @Override
     public void hideTimer() {
-        session.hideTimerBossBar();
+        session.clock().hide();
     }
 
     @Override

@@ -25,9 +25,8 @@ record WorkerParticipantAccess(
     }
 
     boolean owned() {
-        return !released
-                && role != null
-                && (!phase.terminal() || coreSettlement && phase == MatchState.FINISHED);
+        // A result is terminal for scoring, but viewers remain attached until the return route.
+        return !released && role != null && phase != MatchState.ABORTED;
     }
 
     boolean playing() {

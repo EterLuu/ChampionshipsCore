@@ -356,8 +356,6 @@ class WorkerMatchSessionTest {
         var session = allocate(WorkerMatchSession.class);
         set(session, "lifecycle", lifecycle);
         set(session, "participants", Map.of());
-        var update = WorkerMatchSession.class.getDeclaredMethod("updateRunningTimer");
-        update.setAccessible(true);
         for (var entry : Map.of(700, "11分40秒", 61, "1分1秒", 60, "60秒").entrySet()) {
             var manifest =
                     new MatchManifest(
@@ -382,16 +380,16 @@ class WorkerMatchSessionTest {
                             List.of(),
                             List.of());
             set(session, "manifest", manifest);
-            set(session, "startedAtMillis", System.currentTimeMillis());
-            set(session, "pvpEnabled", false);
-            update.invoke(session);
-            BossBar bar = (BossBar) field(WorkerMatchSession.class, "timerBossBar").get(session);
+            var clock = new WorkerMatchClock(session, null, manifest, () -> 0);
+            clock.markStarted();
+            clock.tick();
+            BossBar bar = clock.bar();
             assertEquals(
                     "剩余" + entry.getValue() + " • PvP保护2分10秒",
                     PlainTextComponentSerializer.plainText().serialize(bar.name()));
             assertEquals(1F, bar.progress());
-            set(session, "pvpEnabled", true);
-            update.invoke(session);
+            set(clock, "pvpEnabled", true);
+            clock.tick();
             assertEquals(
                     "剩余" + entry.getValue() + " • PvP已开启",
                     PlainTextComponentSerializer.plainText().serialize(bar.name()));
@@ -399,7 +397,8 @@ class WorkerMatchSessionTest {
     }
 
     @Test
-    void formalSettlementRetainsRosterAndProtectionUntilExplicitRelease() throws Exception {
+    void resultDisplayRetainsSpectatorPresentationAndProtectionUntilReleaseInEveryMode()
+            throws Exception {
         UUID player = UUID.randomUUID(), viewer = UUID.randomUUID();
         var roster =
                 List.of(
@@ -409,14 +408,20 @@ class WorkerMatchSessionTest {
             var session = finishedSession(waitingManifest(mode, roster));
             session.awaitCoreSettlement(true);
             assertEquals(mode.formalEvent(), session.awaitingEventSettlement());
-            assertEquals(mode.formalEvent(), session.owns(player));
-            assertEquals(mode.formalEvent(), session.isProtectedParticipant(player));
+            assertTrue(session.showingResults());
+            assertFalse(session.readyForReplacement());
+            assertTrue(session.owns(player));
+            assertTrue(session.isManagedSpectator(viewer));
+            assertTrue(session.isProtectedParticipant(player));
             assertEquals(mode.formalEvent(), session.isEventWaitingPlayer(player));
-            assertEquals(mode.formalEvent(), session.isSpectator(viewer));
+            assertTrue(session.isSpectator(viewer));
             assertFalse(session.isRunningPlayer(player));
             assertFalse(session.isPlaying(player));
             assertFalse(session.isEventWaitingPlayer(viewer));
             set(session, "released", true);
+            assertFalse(session.showingResults());
+            assertEquals(!mode.test(), session.readyForReplacement());
+            assertFalse(session.isManagedSpectator(viewer));
             assertFalse(session.owns(player));
             assertFalse(session.isSpectator(viewer));
             assertFalse(session.awaitingEventSettlement());
@@ -459,6 +464,55 @@ class WorkerMatchSessionTest {
                                 java.time.Clock.systemUTC())));
         set(session, "released", true);
         assertFalse(session.canContinueEvent(next, command));
+    }
+
+    @Test
+    void cancellingTheMatchRetiresAlreadyQueuedTimerAndHeartbeatCallbacks() throws Exception {
+        var session = allocate(WorkerMatchSession.class);
+        var manifest = waitingManifest(MatchRunMode.EVENT, List.of());
+        var phase = new MatchStateMachine();
+        field(MatchStateMachine.class, "state").set(phase, MatchState.COUNTDOWN);
+        set(session, "lifecycle", phase);
+        var time = new java.util.concurrent.atomic.AtomicLong();
+        var cancelled = new java.util.concurrent.atomic.AtomicInteger();
+        var queued = new ArrayList<Runnable>();
+        var global =
+                proxy(
+                        io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler.class,
+                        (p, m, a) -> {
+                            @SuppressWarnings("unchecked")
+                            var callback = (java.util.function.Consumer<Object>) a[1];
+                            queued.add(() -> callback.accept(null));
+                            return proxy(
+                                    io.papermc.paper.threadedregions.scheduler.ScheduledTask.class,
+                                    (task, method, args) -> {
+                                        assertEquals("cancel", method.getName());
+                                        cancelled.incrementAndGet();
+                                        return null;
+                                    });
+                        });
+        var server = proxy(org.bukkit.Server.class, (p, m, a) -> global);
+        var plugin = proxy(Plugin.class, (p, m, a) -> server);
+        var clock =
+                new WorkerMatchClock(session, new PlatformScheduler(plugin), manifest, time::get);
+        clock.countdown();
+        clock.countdown();
+        assertEquals(2, queued.size());
+        clock.markStarted();
+        phase.transitionTo(MatchState.RUNNING);
+        clock.start();
+        clock.start();
+        assertEquals(5, queued.size());
+        time.set(149_999_999);
+        assertEquals(2, clock.elapsedTicks());
+        clock.close();
+        clock.close();
+        assertEquals(queued.size(), cancelled.get());
+        // The simulated scheduler already dispatched the work before it saw cancellation.
+        queued.forEach(Runnable::run);
+        clock.start();
+        assertEquals(5, queued.size());
+        assertNull(clock.bar());
     }
 
     private static MatchManifest waitingManifest(MatchRunMode mode, List<PlayerSnapshot> roster) {
@@ -580,6 +634,7 @@ class WorkerMatchSessionTest {
                             int.class,
                             WorkerObjectives.class);
             accept.setAccessible(true);
+            set(session, "clock", new WorkerMatchClock(session, null, null, () -> 0));
             var observed = new WorkerObjectives(List.of());
             var board = allocate(WorkerBoard.class);
             set(session, "board", board);
