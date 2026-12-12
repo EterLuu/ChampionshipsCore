@@ -15,6 +15,8 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.sql.*;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Logger;
 
@@ -128,17 +130,21 @@ class ScoreRunIntegrationTest {
         statement.execute(
                 "INSERT INTO teams(name,colorName,colorCode) VALUES ('original','red','#ff0000')");
         var teams = new TeamDaoImpl(source, Logger.getAnonymousLogger());
-        var member = new TeamImportEntry.Member(UUID.randomUUID(), "newPlayer");
+        assertEquals(Map.of(), teams.readRoster().getFirst().members());
+        var member = new TeamImportEntry.Member(UUID.randomUUID(), "newPlayer", true);
         var red = new TeamImportEntry("changed", "red", "#ff0000", List.of(member));
         assertTrue(teams.replaceAllTeams(List.of(red), false));
         assertEquals(List.of(active), scores(dao));
-        assertEquals(1, teams.getTeamListIfAvailable().orElseThrow().getFirst().getId());
+        assertEquals(1, teams.readRoster().getFirst().id());
+        var imported = teams.readRoster().getFirst();
+        assertEquals(Map.of(member.uuid(), member.username()), imported.members());
+        assertEquals(Set.of(member.uuid()), imported.substitutes());
         // A duplicate member fails after deleting the previous standings. The entire import must
         // roll back.
         var invalid = new TeamImportEntry("other", "blue", "#0000ff", List.of(member));
         assertFalse(teams.replaceAllTeams(List.of(red, invalid), true));
         assertEquals(List.of(active), scores(dao));
-        assertEquals(1, teams.getTeamListIfAvailable().orElseThrow().getFirst().getId());
+        assertEquals(1, teams.readRoster().getFirst().id());
         assertTrue(teams.replaceAllTeams(List.of(red), true));
         assertTrue(dao.getGameStatusList().orElseThrow().isEmpty());
         assertTrue(scores(dao).isEmpty());

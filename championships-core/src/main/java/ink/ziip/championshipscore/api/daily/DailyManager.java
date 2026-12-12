@@ -248,8 +248,7 @@ public final class DailyManager extends BaseManager {
             if (player == null
                     || inEditorOrTest(uuid)
                     || sessions.get(uuid) != null
-                    || plugin.getGameManager().getBasePlayerArea(uuid) != null
-                    || plugin.getGameManager().isWaitingForNextRound(uuid)) {
+                    || plugin.getGameManager().hasParticipantAssignment(uuid)) {
                 message(requester, DailyMessages.DAILY_PARTY_MEMBER_UNAVAILABLE);
                 return false;
             }
@@ -536,7 +535,7 @@ public final class DailyManager extends BaseManager {
             return PartyUnavailableReason.IN_GAME;
         if (plugin.getGameManager().getPlayerSpectatorStatus(player) != null)
             return PartyUnavailableReason.SPECTATING;
-        if (plugin.getGameManager().isWaitingForNextRound(player))
+        if (plugin.getGameManager().hasParticipantAssignment(player))
             return PartyUnavailableReason.SETTLING;
         return isDailyLobby() ? null : PartyUnavailableReason.MODE_CLOSED;
     }
@@ -625,8 +624,7 @@ public final class DailyManager extends BaseManager {
         for (UUID uuid : queue.players()) {
             if (Bukkit.getPlayer(uuid) == null
                     || inEditorOrTest(uuid)
-                    || plugin.getGameManager().getBasePlayerArea(uuid) != null
-                    || plugin.getGameManager().isWaitingForNextRound(uuid)) {
+                    || plugin.getGameManager().hasParticipantAssignment(uuid)) {
                 DailyParty party = partyManager.getParty(uuid);
                 if (party != null) pauseParty(party, DailyMessages.DAILY_QUEUE_PAUSED_MEMBER);
                 else leaveQueue(uuid, false);
@@ -780,8 +778,7 @@ public final class DailyManager extends BaseManager {
                 isDailyLobby()
                         && !inEditorOrTest(player.getUniqueId())
                         && sessions.get(player.getUniqueId()) == null
-                        && plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) == null
-                        && !plugin.getGameManager().isWaitingForNextRound(player.getUniqueId());
+                        && !plugin.getGameManager().hasParticipantAssignment(player.getUniqueId());
         if (neutralLobbyIdentity) plugin.getTeamManager().applyDailyLobbyIdentity(player);
         else plugin.getTeamManager().clearDailyLobbyIdentity(player);
     }

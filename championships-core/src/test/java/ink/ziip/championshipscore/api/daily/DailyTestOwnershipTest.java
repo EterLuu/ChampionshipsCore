@@ -109,6 +109,7 @@ class DailyTestOwnershipTest {
             teams.cleared = new ArrayList<>();
             var games = allocate(GameManager.class);
             new ParticipantFixture(games);
+            set(games, "plugin", plugin);
             set(plugin, "gameManager", games);
             set(plugin, "teamManager", teams);
             set(plugin, "testSessionManager", tests);

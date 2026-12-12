@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
+import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.game.start.GameStartArguments;
@@ -27,6 +28,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 
@@ -59,7 +61,7 @@ public class ScheduleManager extends BaseManager {
         var selected = selection(game);
         return selected == null
                 ? List.copyOf(plugin.getTeamManager().getTeamList())
-                : selected.teams();
+                : selected.roster().teams();
     }
 
     public ArenaSelection selectedArenas(GameTypeEnum game) {
@@ -305,6 +307,32 @@ public class ScheduleManager extends BaseManager {
         if (requested != null && requested.game == game) return requested.usesMap(name);
         var schedule = schedules.get(game);
         return schedule != null && schedule.usesMap(name);
+    }
+
+    /**
+     * Before a slot is admitted, the accepted plan already owns its registered teams and players.
+     */
+    public boolean reservesTeam(ChampionshipTeam team, @Nullable GameTypeEnum admittingEvent) {
+        return reserved(admittingEvent, roster -> roster.includes(team));
+    }
+
+    public boolean reservesPlayer(UUID player, @Nullable GameTypeEnum admittingEvent) {
+        return reserved(admittingEvent, roster -> roster.includes(player));
+    }
+
+    private boolean reserved(
+            @Nullable GameTypeEnum admittingEvent, Predicate<EventRoster> overlaps) {
+        var request = finale;
+        if (request != null
+                && request.game != admittingEvent
+                && request.roster() != null
+                && overlaps.test(request.roster())) return true;
+        for (var schedule : schedules.values()) {
+            var plan = schedule.selection();
+            if (plan != null && plan.game() != admittingEvent && overlaps.test(plan.roster()))
+                return true;
+        }
+        return false;
     }
 
     public boolean hasRunningFormalEvent() {

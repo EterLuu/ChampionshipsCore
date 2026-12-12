@@ -809,6 +809,7 @@ class TestSessionLifecycleTest {
             set(plugin, "teamManager", teams);
             set(plugin, "playerManager", players);
             set(plugin, "gameManager", games);
+            set(games, "plugin", plugin);
             set(plugin, "rankManager", rank);
             rank.accepted = CompletableFuture.completedFuture(true);
             manager.load();

@@ -45,7 +45,7 @@ public final class LifecycleTasks implements AutoCloseable {
     public <T> CompletableFuture<T> supply(java.util.function.Supplier<T> action) {
         try {
             Token token = token();
-            return token.dispatchValue(token.executor, action);
+            return token.supply(action);
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
         }
@@ -153,6 +153,10 @@ public final class LifecycleTasks implements AutoCloseable {
                 completion.completeExceptionally(failure);
             }
             return completion;
+        }
+
+        public <T> CompletableFuture<T> supply(java.util.function.Supplier<T> action) {
+            return dispatchValue(executor, action);
         }
 
         /** Submits work to this lifetime's single bounded executor. */

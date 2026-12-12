@@ -368,6 +368,55 @@ class GameStartServiceTest {
     }
 
     @Test
+    void beforeAdmissionAnEventProtectsItsTeamsAndPlayersWithoutClaimingAnArea() throws Exception {
+        var game = GameTypeEnum.AceRace;
+        withFixture(
+                game,
+                f -> {
+                    var schedule = new RecordingSchedule(f.plugin, game);
+                    set(f.plugin, "scheduleManager", schedule);
+                    var request =
+                            GameStartArguments.parse(
+                                    new String[] {"acerace", "Chosen", "team-1", "team-2"}, true);
+                    assertEquals(
+                            ScheduleManager.EventAction.STARTED,
+                            schedule.startOrStopFormalEvent(request));
+                    var seats = schedule.participatingTeams(game);
+                    var player = seats.getFirst().getMembers().iterator().next();
+                    var temporary = new RosterTeam(-1, "team-1", Set.of(player));
+                    var other = List.of(f.teams.get(2));
+                    var admission = f.manager.admission();
+                    assertNull(f.manager.getBasePlayerArea(player));
+                    assertNull(f.manager.getTeamCurrentArea(seats.getFirst()));
+                    assertNull(admission.validateTeams(game, seats, true, GameRunMode.EVENT));
+                    assertNull(
+                            admission.validateTeams(
+                                    GameTypeEnum.SkyWars, other, true, GameRunMode.EVENT));
+                    assertNotNull(
+                            admission.validateTeams(
+                                    GameTypeEnum.SkyWars, seats, true, GameRunMode.EVENT));
+                    assertNotNull(admission.validateTeams(game, seats, false, GameRunMode.GAME));
+                    assertNotNull(
+                            admission.validateTeams(
+                                    game, List.of(temporary), false, GameRunMode.DAILY));
+                    assertNotNull(
+                            admission.validateTeams(
+                                    game, List.of(temporary), false, GameRunMode.TEST_EVENT));
+                    assertTrue(f.manager.hasGameAssignment(player));
+                    assertTrue(f.manager.isTeamInUse(seats.getFirst()));
+                    assertFalse(f.manager.isTeamInUse(other.getFirst()));
+                    assertFalse(f.manager.isTeamInUse(temporary));
+                    schedule.endGameSchedule(game);
+                    assertFalse(f.manager.isTeamInUse(seats.getFirst()));
+                    assertFalse(f.manager.hasParticipantAssignment(player));
+                    assertNull(admission.validateTeams(game, seats, false, GameRunMode.GAME));
+                    assertNull(
+                            admission.validateTeams(
+                                    game, List.of(temporary), false, GameRunMode.DAILY));
+                });
+    }
+
+    @Test
     void registeredFishMapOutsideTheFormalPoolCanStillStartManually() throws Exception {
         var game = GameTypeEnum.HotyCodyDusky;
         withFixture(

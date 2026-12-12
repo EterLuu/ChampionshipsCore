@@ -12,6 +12,8 @@ import ink.ziip.championshipscore.api.game.battlebox.config.BattleBoxConfig;
 import ink.ziip.championshipscore.api.game.battlebox.runtime.BattleBoxArea;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.model.*;
+import ink.ziip.championshipscore.api.game.start.ArenaSelection;
+import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.rank.PointSubmission;
 import ink.ziip.championshipscore.api.rank.RankManager;
@@ -56,7 +58,12 @@ class FormalRunTest {
             super(plugin, GAME);
         }
 
-        void open(Area... copies) {
+        void open(Area... copies) throws Exception {
+            set(
+                    this,
+                    "selection",
+                    new EventStartSelection(
+                            GAME, List.of("arena"), List.of(), ArenaSelection.all()));
             enabled = true;
             areas = List.of(copies);
             var schedules = (SM) scheduleManager;

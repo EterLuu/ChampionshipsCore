@@ -84,21 +84,10 @@ public class GameAdmission {
                                 leftChampionshipTeam,
                                 forcePartialDodgeboltRoster)
                         : null;
-        if (readiness != null && readiness.failure() != null) return false;
-        boolean usePartialRoster = forcePartialDodgeboltRoster && readiness != null;
         var finalists = List.of(rightChampionshipTeam, leftChampionshipTeam);
-        if (validateRoster(
-                        gameTypeEnum,
-                        finalists,
-                        showIntroduction,
-                        runMode,
-                        team -> {
-                            if (!usePartialRoster) return team.getMembers();
-                            return team == rightChampionshipTeam
-                                    ? readiness.right()
-                                    : readiness.left();
-                        })
+        if (validateFinalists(gameTypeEnum, finalists, showIntroduction, runMode, readiness)
                 != null) return false;
+        boolean usePartialRoster = forcePartialDodgeboltRoster && readiness != null;
 
         BaseGameInstanceManager<? extends BaseGameInstance> manager =
                 games.getAreaManager(gameTypeEnum);
@@ -411,6 +400,34 @@ public class GameAdmission {
         }
     }
 
+    public @Nullable String validateEventFinalists(
+            GameTypeEnum game, ChampionshipTeam right, ChampionshipTeam left, boolean partial) {
+        return validateFinalists(
+                game,
+                List.of(right, left),
+                true,
+                GameRunMode.EVENT,
+                FinaleRoster.capture(game, right, left, partial));
+    }
+
+    private @Nullable String validateFinalists(
+            GameTypeEnum game,
+            List<ChampionshipTeam> finalists,
+            boolean introduction,
+            GameRunMode mode,
+            @Nullable FinaleRoster readiness) {
+        if (readiness != null && readiness.failure() != null) return readiness.failure();
+        return validateRoster(
+                game,
+                finalists,
+                introduction,
+                mode,
+                team -> {
+                    if (readiness == null) return team.getMembers();
+                    return team == finalists.getFirst() ? readiness.right() : readiness.left();
+                });
+    }
+
     public @Nullable String validateTeams(
             GameTypeEnum game,
             List<ChampionshipTeam> teams,
@@ -430,6 +447,8 @@ public class GameAdmission {
             boolean introduction,
             GameRunMode mode,
             java.util.function.Function<ChampionshipTeam, Collection<UUID>> members) {
+        var schedules = games.core().getScheduleManager();
+        var admittingEvent = mode == GameRunMode.EVENT ? game : null;
         Set<Integer> ids = new HashSet<>();
         Set<UUID> roster = new HashSet<>();
         for (var team : teams) {
@@ -443,13 +462,15 @@ public class GameAdmission {
                 return MessageConfig.codeText("conquest.team-size", team.getName());
             if (game == GameTypeEnum.IAmNotARobot && selected.size() != EntryTrack.COUNT)
                 return MessageConfig.codeText("robot.team-size", team.getName(), selected.size());
-            if (games.participants.teamBusy(team))
+            if (games.participants.teamBusy(team)
+                    || schedules != null && schedules.reservesTeam(team, admittingEvent))
                 return MessageConfig.codeText(
                         "game-manager.validate-start-teams-3", team.getName());
             for (UUID id : selected) {
                 if (!roster.add(id))
                     return MessageConfig.codeText("game-manager.validate-start-teams-4", id);
-                if (isPlayerUnavailableForStart(id, game, introduction, mode))
+                if (schedules != null && schedules.reservesPlayer(id, admittingEvent)
+                        || isPlayerUnavailableForStart(id, game, introduction, mode))
                     return MessageConfig.codeText("game-manager.validate-start-teams-5", id);
             }
         }

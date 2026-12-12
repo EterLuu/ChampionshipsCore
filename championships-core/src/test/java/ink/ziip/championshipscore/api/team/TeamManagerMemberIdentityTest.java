@@ -5,8 +5,10 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.player.PlayerManager;
 import ink.ziip.championshipscore.api.player.identity.PlayerUuidLookupException;
 import ink.ziip.championshipscore.api.team.entry.TeamMemberEntry;
@@ -49,13 +51,16 @@ class TeamManagerMemberIdentityTest {
     }
 
     private static class Games extends GameManager {
+        ChampionshipTeam busy;
+        BaseGameInstance area;
+
         Games() {
             super(null);
         }
 
         @Override
         public BaseGameInstance getTeamCurrentArea(ChampionshipTeam team) {
-            return null;
+            return team == busy ? area : null;
         }
 
         @Override
@@ -113,6 +118,7 @@ class TeamManagerMemberIdentityTest {
         final Object previous = field(Bukkit.class, "server").get(null);
         final TeamManager manager = allocate(TeamManager.class);
         final Players players = allocate(Players.class);
+        final Games games = allocate(Games.class);
         final Dao dao = new Dao();
         final Map<String, ChampionshipTeam> teams = new ConcurrentHashMap<>();
         final Map<UUID, Player> online = new ConcurrentHashMap<>();
@@ -144,7 +150,8 @@ class TeamManagerMemberIdentityTest {
             var core = allocate(ChampionshipsCore.class);
             set(core, "server", server);
             set(core, "playerManager", players);
-            set(core, "gameManager", allocate(Games.class));
+            set(core, "gameManager", games);
+            set(games, "plugin", core);
             set(core, "visibilityManager", allocate(PlayerVisibilityManager.class));
             var redis = allocate(RedisManager.class);
             set(redis, "stopping", new AtomicBoolean(true));
@@ -201,6 +208,55 @@ class TeamManagerMemberIdentityTest {
 
     private static <T> T await(CompletionStage<T> result) throws Exception {
         return result.toCompletableFuture().get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void capturedSeatsRemainReservedEvenIfAPlayerIdentityChangesBeforeOpening() throws Exception {
+        try (var f = new Fixture()) {
+            var original = UUID.randomUUID();
+            var replacement = UUID.randomUUID();
+            var team = f.team(7, "registered", Map.of(original, "Alice"));
+            var reserved = new EventRoster(List.of(team));
+            assertTrue(reserved.unchanged());
+            team.deleteMember(original);
+            team.addMember(replacement, "Alice");
+            assertTrue(reserved.includes(original));
+            assertFalse(reserved.includes(replacement));
+            assertFalse(reserved.unchanged());
+        }
+    }
+
+    @Test
+    void activeTeamRejectsAddsBeforeIdentityLookup() throws Exception {
+        try (var f = new Fixture()) {
+            var team = f.team(7, "locked", Map.of());
+            f.games.busy = team;
+            f.games.area = allocate(AceRaceArea.class);
+            var result = f.manager.addTeamMember("Alice", team);
+            assertEquals(0, f.players.calls);
+            assertEquals(
+                    TeamManager.MemberAddResult.TEAM_ACTIVE, result.toCompletableFuture().join());
+            assertFalse(f.manager.isMutationPending(team));
+            assertEquals(0, f.dao.writes);
+        }
+    }
+
+    @Test
+    void activeTeamRejectsRemovalsBeforeDatabaseWrites() throws Exception {
+        try (var f = new Fixture()) {
+            var id = UUID.randomUUID();
+            var team = f.team(7, "locked", Map.of(id, "Alice"));
+            f.games.busy = team;
+            f.games.area = allocate(AceRaceArea.class);
+            assertFalse(
+                    f.manager
+                            .deleteTeamMember(id, team)
+                            .toCompletableFuture()
+                            .get(3, TimeUnit.SECONDS));
+            assertEquals(0, f.dao.writes);
+            assertTrue(team.isTeamMember(id));
+            assertFalse(f.manager.isMutationPending(team));
+        }
     }
 
     @Test

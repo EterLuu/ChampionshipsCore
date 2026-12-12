@@ -1,7 +1,7 @@
 package ink.ziip.championshipscore.database.team;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.team.entry.TeamEntry;
+import ink.ziip.championshipscore.api.team.entry.FormalTeamSnapshot;
 import ink.ziip.championshipscore.api.team.entry.TeamImportEntry;
 import ink.ziip.championshipscore.api.team.entry.TeamMemberEntry;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
@@ -30,37 +30,40 @@ public class TeamDaoImpl implements TeamDao {
     }
 
     @Override
-    public List<TeamEntry> getTeamList() {
-        return getTeamListIfAvailable().orElseGet(Collections::emptyList);
-    }
-
-    /** Distinguishes a valid empty championship from a failed reconciliation query. */
-    public Optional<List<TeamEntry>> getTeamListIfAvailable() {
-        try (Connection connection = connections.open()) {
-            try (PreparedStatement statement =
-                    connection.prepareStatement(
-                            """
-                            SELECT `id`, `name`, `colorName`, `colorCode`
-                            FROM `teams`
-                            """)) {
-
-                List<TeamEntry> teamEntries = new ArrayList<>();
-
-                final ResultSet resultSet = statement.executeQuery();
-                while (resultSet.next()) {
-                    int id = resultSet.getInt("id");
-                    String name = resultSet.getString("name");
-                    String colorName = resultSet.getString("colorName");
-                    String colorCode = resultSet.getString("colorCode");
-                    teamEntries.add(new TeamEntry(id, name, colorName, colorCode));
-                }
-                return Optional.of(List.copyOf(teamEntries));
+    public List<FormalTeamSnapshot> readRoster() {
+        try (Connection connection = connections.open();
+                PreparedStatement statement =
+                        connection.prepareStatement(
+                                """
+                                SELECT t.id, t.name, t.colorName, t.colorCode, m.uuid, m.username, m.isSubstitute
+                                FROM teams t LEFT JOIN team_members m ON m.teamId = t.id
+                                ORDER BY t.id, m.uuid
+                                """);
+                ResultSet rows = statement.executeQuery()) {
+            List<FormalTeamSnapshot> roster = new ArrayList<>();
+            boolean more = rows.next();
+            while (more) {
+                int id = rows.getInt("id");
+                String name = rows.getString("name");
+                String color = rows.getString("colorName");
+                String code = rows.getString("colorCode");
+                Map<UUID, String> members = new LinkedHashMap<>();
+                Set<UUID> substitutes = new HashSet<>();
+                do {
+                    String uuid = rows.getString("uuid");
+                    if (uuid != null) {
+                        UUID player = UUID.fromString(uuid);
+                        members.put(player, rows.getString("username"));
+                        if (rows.getBoolean("isSubstitute")) substitutes.add(player);
+                    }
+                    more = rows.next();
+                } while (more && rows.getInt("id") == id);
+                roster.add(new FormalTeamSnapshot(id, name, color, code, members, substitutes));
             }
-        } catch (SQLException exception) {
-            logFailure(
-                    MessageConfig.codeText("team-dao-impl.get-team-list-if-available-1"),
-                    exception);
-            return Optional.empty();
+            return List.copyOf(roster);
+        } catch (SQLException failure) {
+            throw new IllegalStateException(
+                    MessageConfig.codeText("team-dao-impl.get-team-list-if-available-1"), failure);
         }
     }
 
@@ -98,25 +101,6 @@ public class TeamDaoImpl implements TeamDao {
     }
 
     @Override
-    public void deleteTeam(int teamId) {
-        try (Connection connection = connections.open()) {
-            try (PreparedStatement statement =
-                    connection.prepareStatement(
-                            """
-                            DELETE
-                            FROM `teams`
-                            WHERE `id`=?
-                            """)) {
-                statement.setInt(1, teamId);
-
-                statement.executeUpdate();
-            }
-        } catch (SQLException exception) {
-            logFailure(MessageConfig.codeText("team-dao-impl.delete-team-1"), exception);
-        }
-    }
-
-    @Override
     public boolean deleteTeamCascade(int teamId) {
         try (Connection connection = connections.open()) {
             connection.setAutoCommit(false);
@@ -150,51 +134,6 @@ public class TeamDaoImpl implements TeamDao {
     }
 
     @Override
-    public Set<TeamMemberEntry> getTeamMembers(int teamId) {
-        return getTeamMembersIfAvailable(teamId).orElseGet(Collections::emptySet);
-    }
-
-    /** Distinguishes a team with no members from a failed reconciliation query. */
-    public Optional<Set<TeamMemberEntry>> getTeamMembersIfAvailable(int teamId) {
-        try (Connection connection = connections.open()) {
-            try (PreparedStatement statement =
-                    connection.prepareStatement(
-                            """
-                            SELECT `id`, `uuid`, `username`, `teamId`, `isSubstitute`
-                            FROM `team_members`
-                            WHERE `teamId`=?
-                            """)) {
-                statement.setInt(1, teamId);
-
-                Set<TeamMemberEntry> members = new HashSet<>();
-
-                final ResultSet resultSet = statement.executeQuery();
-                while (resultSet.next()) {
-                    int id = resultSet.getInt("id");
-                    UUID uuid = UUID.fromString(resultSet.getString("uuid"));
-                    String username = resultSet.getString("username");
-
-                    TeamMemberEntry teamMemberEntry =
-                            new TeamMemberEntry(
-                                    id,
-                                    uuid,
-                                    username,
-                                    teamId,
-                                    resultSet.getBoolean("isSubstitute"));
-                    members.add(teamMemberEntry);
-                }
-
-                return Optional.of(Set.copyOf(members));
-            }
-        } catch (SQLException exception) {
-            logFailure(
-                    MessageConfig.codeText("team-dao-impl.get-team-members-if-available-1"),
-                    exception);
-            return Optional.empty();
-        }
-    }
-
-    @Override
     @Nullable
     public Set<TeamMemberEntry> getTeamMembers(@NotNull String username) {
         try (Connection connection = connections.open()) {
@@ -223,44 +162,6 @@ public class TeamDaoImpl implements TeamDao {
         } catch (SQLException | IllegalArgumentException exception) {
             logFailure(MessageConfig.codeText("team-dao-impl.get-team-members-1"), exception);
             return null;
-        }
-    }
-
-    @Override
-    public void deleteTeamMembers(int teamId) {
-        try (Connection connection = connections.open()) {
-            try (PreparedStatement statement =
-                    connection.prepareStatement(
-                            """
-                            DELETE
-                            FROM `team_members`
-                            WHERE `teamId`=?
-                            """)) {
-                statement.setInt(1, teamId);
-
-                statement.executeUpdate();
-            }
-        } catch (SQLException exception) {
-            logFailure(MessageConfig.codeText("team-dao-impl.delete-team-members-1"), exception);
-        }
-    }
-
-    @Override
-    public void deleteTeamMember(UUID uuid) {
-        try (Connection connection = connections.open()) {
-            try (PreparedStatement statement =
-                    connection.prepareStatement(
-                            """
-                            DELETE
-                            FROM `team_members`
-                            WHERE `uuid`=?
-                            """)) {
-                statement.setString(1, uuid.toString());
-
-                statement.executeUpdate();
-            }
-        } catch (SQLException exception) {
-            logFailure(MessageConfig.codeText("team-dao-impl.delete-team-member-1"), exception);
         }
     }
 
