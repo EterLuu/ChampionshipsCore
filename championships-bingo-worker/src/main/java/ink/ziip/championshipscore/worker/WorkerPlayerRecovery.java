@@ -135,7 +135,7 @@ final class WorkerPlayerRecovery implements AutoCloseable {
                                         world -> session.isBingoWorldName(world.getName()),
                                         () -> respawnLocation(id));
         Runnable restore = () -> restore(player, expected);
-        if (death) session.cancelSpectatorTeleport(id);
+        if (death) session.travel().cancelSpectatorTeleport(id);
         var pending =
                 death
                         ? respawns.death(player, expected, current, destination, restore)
@@ -164,13 +164,14 @@ final class WorkerPlayerRecovery implements AutoCloseable {
         session.showSidebar(player, snapshot);
         session.clock().restore(player);
         if (session.introducing()) {
-            if (snapshot.role() == ParticipantRole.SPECTATOR) session.applySpectatorState(player);
+            if (snapshot.role() == ParticipantRole.SPECTATOR)
+                session.spectators().applySpectatorState(player);
             else waitingMode(player, true);
             return restoreQuitLocation(player, last);
         }
         if (snapshot.role() == ParticipantRole.SPECTATOR) {
-            session.applySpectatorState(player);
-            return session.teleportSpectator(player, session.spectatorLocation(), null);
+            session.spectators().applySpectatorState(player);
+            return session.travel().teleportSpectator(player, session.spectatorLocation(), null);
         }
         if (!session.roundPrepared()) {
             waitingMode(player, false);
@@ -188,7 +189,8 @@ final class WorkerPlayerRecovery implements AutoCloseable {
         player.setFireTicks(0);
         player.setFallDistance(0);
         PlayerStateService.resetVitals(player);
-        if (snapshot.role() == ParticipantRole.SPECTATOR) session.applySpectatorState(player);
+        if (snapshot.role() == ParticipantRole.SPECTATOR)
+            session.spectators().applySpectatorState(player);
         else {
             SpectatorStateService.clear(player);
             player.setGameMode(GameMode.ADVENTURE);

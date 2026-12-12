@@ -98,7 +98,9 @@ public final class BingoManifestFactory {
                         daily ? List.of() : config.getPermanentEffects(),
                         showIntroduction,
                         45,
-                        config.getRules() == null ? List.of() : config.getRules(),
+                        plugin.getConfigurationManager()
+                                .introductions()
+                                .sections(GameTypeEnum.Bingo),
                         config.getIntroductionGameMode() == org.bukkit.GameMode.SPECTATOR
                                 ? BingoIntroductionMode.SPECTATOR
                                 : BingoIntroductionMode.ADVENTURE,

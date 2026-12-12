@@ -14,6 +14,7 @@ public enum GameTypeEnum {
     TNTRun,
     LaserShowdown,
     SkyWars,
+    SkyBlockle,
     TGTTOS,
     DragonEggCarnival,
     ParkourWarrior,
@@ -71,6 +72,7 @@ public enum GameTypeEnum {
             case TNTRun -> GameMessages.GAME_TNT_RUN;
             case LaserShowdown -> GameMessages.GAME_LASER_SHOWDOWN;
             case SkyWars -> GameMessages.GAME_SKY_WARS;
+            case SkyBlockle -> GameMessages.GAME_SKY_BLOCKLE;
             case TGTTOS -> GameMessages.GAME_TGTTOS;
             case DragonEggCarnival -> GameMessages.GAME_DRAGON_EGG_CARNIVAL;
             case ParkourWarrior -> GameMessages.PARKOUR_WARRIOR;

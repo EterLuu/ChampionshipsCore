@@ -1,0 +1,113 @@
+package ink.ziip.championshipscore.api.game.area.prepare;
+
+import ink.ziip.championshipscore.api.game.area.prepare.step.ConfirmWorldStep;
+import ink.ziip.championshipscore.api.game.area.prepare.step.ListStep;
+import ink.ziip.championshipscore.api.game.area.prepare.step.StandAndRunStep;
+import ink.ziip.championshipscore.api.game.area.prepare.step.WeSelectionStep;
+import ink.ziip.championshipscore.api.game.setup.SetupTarget;
+import ink.ziip.championshipscore.api.game.skyisland.config.SkyIslandConfig;
+import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
+import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.presentation.text.CoreMessages;
+
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Guided setup for one directly edited sky island map. */
+public final class SkyIslandPrepareFlow extends SnapshotMapPrepareFlow {
+    public SkyIslandPrepareFlow() {
+        super(World.Environment.NORMAL);
+    }
+
+    @Override
+    public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
+        List<PrepareStep> steps = new ArrayList<>();
+        steps.add(
+                new ConfirmWorldStep(
+                        player -> isInCorrectWorld(player, target), target.worldName()));
+        steps.add(
+                new WeSelectionStep(
+                        "area_pos",
+                        LegacyText.component(
+                                GuiConfig.text(
+                                        "map-editor.menus.step-list.games.sky-wars.items.map-borders.title")),
+                        LegacyText.component(
+                                GuiConfig.line(
+                                        "map-editor.menus.step-list.games.sky-wars.items.map-borders.lore",
+                                        0)),
+                        Material.BEDROCK,
+                        t -> cfg(t).getAreaPos1() != null && cfg(t).getAreaPos2() != null,
+                        (t, v) -> {
+                            cfg(t).setAreaPos1(v[0]);
+                            cfg(t).setAreaPos2(v[1]);
+                        },
+                        CoreMessages.formatAdminSuccess(
+                                MapEditorMessages.MAP_EDITOR_SW_MAP_BOUNDARIES_SET)));
+        steps.add(
+                new StandAndRunStep(
+                        "boundary_center",
+                        LegacyText.component(
+                                GuiConfig.text(
+                                        "map-editor.menus.step-list.games.sky-wars.items.border-center.title")),
+                        LegacyText.component(
+                                GuiConfig.line(
+                                        "map-editor.menus.step-list.games.sky-wars.items.border-center.lore",
+                                        0)),
+                        Material.COMPASS,
+                        t -> cfg(t).getBoundaryCenterPoint() != null,
+                        (t, l) -> cfg(t).setBoundaryCenterPoint(l),
+                        CoreMessages.formatAdminSuccess(
+                                MapEditorMessages.MAP_EDITOR_SW_BORDER_CENTER_SET)));
+        steps.add(
+                new StandAndRunStep(
+                        "spectator_spawn",
+                        LegacyText.component(
+                                GuiConfig.text(
+                                        "map-editor.menus.step-list.items.spectator-spawn.title")),
+                        LegacyText.component(
+                                GuiConfig.line(
+                                        "map-editor.menus.step-list.items.spectator-spawn.lore",
+                                        0)),
+                        Material.ENDER_EYE,
+                        t -> cfg(t).getSpectatorSpawnPoint() != null,
+                        (t, l) -> cfg(t).setSpectatorSpawnPoint(l),
+                        CoreMessages.formatAdminSuccess(
+                                MapEditorMessages.MAP_EDITOR_STEP_SPECTATOR_SPAWN_POINT_SET)));
+        steps.add(
+                new ListStep(
+                        "team_spawn_points",
+                        LegacyText.component(
+                                GuiConfig.text(
+                                        "map-editor.menus.step-list.games.sky-wars.items.team-spawn.title")),
+                        LegacyText.component(
+                                GuiConfig.line(
+                                        "map-editor.menus.step-list.games.sky-wars.items.team-spawn.lore",
+                                        0)),
+                        Material.LIME_WOOL,
+                        t -> list(t),
+                        (t, values) -> cfg(t).setTeamSpawnPoints(values),
+                        t -> list(t).isEmpty(),
+                        (t, s) -> {
+                            List<String> l = list(t);
+                            l.add(s);
+                            cfg(t).setTeamSpawnPoints(l);
+                        },
+                        t -> cfg(t).setTeamSpawnPoints(new ArrayList<>()),
+                        t -> list(t).size()));
+        return steps;
+    }
+
+    private static SkyIslandConfig cfg(SetupTarget target) {
+        return (SkyIslandConfig) target.config();
+    }
+
+    private static List<String> list(SetupTarget target) {
+        List<String> list = cfg(target).getTeamSpawnPoints();
+        return list == null ? new ArrayList<>() : new ArrayList<>(list);
+    }
+}

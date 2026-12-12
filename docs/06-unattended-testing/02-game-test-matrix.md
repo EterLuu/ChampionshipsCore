@@ -59,7 +59,8 @@ npm run connect
 | ParkourTag | `parkourtag` / 双队副本 | 移动、sprint、跳跃、追击/视角、道具使用、右键追逐按钮 | 追逐者分配、触碰淘汰、轮间恢复 | PREPARATION（分配后）、PROGRESS（追逐中）、END | 生存时间、追逐者得分、轮间累计和队伍恢复 | 可执行 profile；原生行为待验收 |
 | BattleBox | `battlebox` / 双队副本 | 视角、跳跃、冲刺、选武器、攻击、物品使用、右键套件告示牌 | 武器使用、伤害、回合结束、装备清理 | COUNTDOWN、PROGRESS（战斗中）、END（回合结束后） | 回合胜负、击杀/队伍分、复位后第二回合 | 可执行 profile；原生行为待验收 |
 | LaserShowdown | `lasershowdown` / 多队实例 | 视角、挥手左键射击、右键使用/瞄准 | 激光发射、命中、死亡保护、旁观 | PROGRESS、END | 命中/淘汰分、结算排名和旁观恢复 | 可执行 profile；原生行为待验收 |
-| SkyWars | `skywars` / 多队实例 | 移动、sprint、跳跃、投掷物使用、近战 | 资源拾取、战斗、虚空/淘汰、重置 | PREPARATION、PROGRESS（资源/战斗中）、END | 淘汰分、队伍排名、地图恢复和第二场 | 可执行 profile；原生行为待验收 |
+| SkyWars | `skywars` / 多队实例 | 移动、sprint、跳跃、投掷物使用、近战 | 连续缩圈、资源拾取、战斗、虚空/淘汰、重置 | PREPARATION、PROGRESS（资源/战斗中）、END | 淘汰分、队伍排名、地图恢复和第二场 | 可执行 profile；原生行为待验收 |
+| SkyBlockle | `skyblockle` / 多队实例 | 移动、sprint、跳跃、投掷物使用、近战 | 分段缩圈、乐魂、战斗、虚空/淘汰、重置 | PREPARATION、PROGRESS（资源/战斗中）、END | 淘汰分、队伍排名、地图恢复和第二场 | 可执行 profile；原生行为待验收 |
 | TGTTOS | `tgttos` / 多队实例 | sprint、跳跃、跑图移动、终点视角 | 完成顺序、终点检测、传送和轮间切图 | COUNTDOWN、PROGRESS（跑图中）、END（终点后） | 完成顺序分、轮间累计、地图切换 | 可执行 profile；原生行为待验收 |
 | DragonEggCarnival | `dragoneggcarnival` / 决赛拓扑 | 移动、跳跃、走近目标交互 | 前二队伍准入、目标拾取/提交、观众恢复 | PREPARATION（准入前）、PROGRESS、END | 目标分、决赛胜负、非准入队伍不能进入 | 可执行 profile；原生行为待验收 |
 | ParkourWarrior | `parkourwarrior` / 分区实例 | sprint、跳跃、检查点方向 | 房间进入、检查点、完成顺序 | PREPARATION（房间分配后）、PROGRESS、END | 检查点和完成顺序分、房间清理 | 可执行 profile；原生行为待验收 |
@@ -79,7 +80,7 @@ npm run connect
 
 CI 读取 Harness JSON 报告和 Core/Test Event 状态，至少要求：
 
-没有运行中的 Minecraft 服时，先执行 `npm run test:scenarios`，它对 20 个 profile 运行阶段、动作、重连、计分包和结束状态的客户端模拟场景；接着在真实地图上执行本矩阵的原生断言。
+没有运行中的 Minecraft 服时，先执行 `npm run test:scenarios`，它对 21 个 profile 运行阶段、动作、重连、计分包和结束状态的客户端模拟场景；接着在真实地图上执行本矩阵的原生断言。
 
 - roster 与预期 Bot 完全一致；所有 Bot 在终点仍已登录、在线、世界就绪；意外断线、死亡或重复 UUID 使测试失败。
 - `phaseTransitions` 包含矩阵要求的阶段；`injectedDisconnects` 等于预期注入次数；重连后的 `playLogins`、传送确认、队伍和身份与断线前一致。

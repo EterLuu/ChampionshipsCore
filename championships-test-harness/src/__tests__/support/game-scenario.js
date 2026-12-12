@@ -48,6 +48,7 @@ const ENTITY_TYPES = {
   laserbox: 'player',
   dodgebolt: 'player',
   skywars: 'player',
+  skyblockle: 'player',
   'frostbite-showdown': 'player',
   'frostbite-conquest': 'player',
   hotycodydusky: 'player',

@@ -11,7 +11,8 @@
 | BattleBox | 伤害、填羊毛、死亡、重连和回合恢复 |
 | TNTRun | 延迟脚下方块、坠落、死亡、重连与边界 |
 | LaserShowdown | 命中、计分、出生池和延迟复活 |
-| SkyWars | 边界伤害、淘汰、骑乘、实体与结束清理 |
+| SkyWars | 连续缩圈、边界伤害、淘汰与结束清理 |
+| SkyBlockle | 分段缩圈、乐魂权限、骑乘、淘汰与实体清理 |
 | TGTTOS | 终点直接入口、物理、伤害与移动 |
 | DragonEggCarnival | 临时死亡、恢复、完成与重连 |
 | ParkourWarrior | 检查点直接入口、完成、死亡恢复与队友显示 |

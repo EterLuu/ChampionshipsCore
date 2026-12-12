@@ -204,7 +204,7 @@ boards:
       title: '{style.title}'
       lines:
         - '#ff0808当前游戏：#ff7373空岛乱斗'
-        - '#dfff2b轮次：#f6ffa8%schedule_round_skywars%/3'
+        - '#dfff2b轮次：#f6ffa8%schedule_round_skywars%'
         - ''
         - '#1da4ad场地状态：#f6ffa8{game.status}'
         - '&f边界距离：&c%skywars_player_border_distance_[areaName]%'
@@ -213,19 +213,20 @@ boards:
         - '&f剩余存活玩家：#ff6e26%skywars_area_survived_players_[areaName]%'
         - ''
         - '{style.footer}'
-      maps:
-        area2:
-          lines:
-            - '#ff0808当前游戏：#ff7373空岛乱斗'
-            - '#dfff2b轮次：#f6ffa8%schedule_round_skywars%/1'
-            - ''
-            - '#1da4ad场地状态：#f6ffa8{game.status}'
-            - '&f边界距离：&c%skywars_player_border_distance_[areaName]%'
-            - ''
-            - '&f剩余存活队伍：#ff6e26%skywars_area_survived_teams_[areaName]%'
-            - '&f剩余存活玩家：#ff6e26%skywars_area_survived_players_[areaName]%'
-            - ''
-            - '{style.footer}'
+
+    SkyBlockle:
+      title: '{style.title}'
+      lines:
+        - '#ff0808当前游戏：#ff7373空岛生存战'
+        - '#dfff2b轮次：#f6ffa8%schedule_round_skyblockle%'
+        - ''
+        - '#1da4ad场地状态：#f6ffa8{game.status}'
+        - '&f边界距离：&c%skyblockle_player_border_distance_[areaName]%'
+        - ''
+        - '&f剩余存活队伍：#ff6e26%skyblockle_area_survived_teams_[areaName]%'
+        - '&f剩余存活玩家：#ff6e26%skyblockle_area_survived_players_[areaName]%'
+        - ''
+        - '{style.footer}'
 
     HotyCodyDusky:
       title: '{style.title}'

@@ -8,7 +8,6 @@ import static ink.ziip.championshipscore.worker.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
-import ink.ziip.championshipscore.platform.bukkit.player.PlayerTargetTeleports;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.*;
 import ink.ziip.championshipscore.protocol.transport.DeliveryReceipt;
@@ -64,8 +63,8 @@ class WorkerMatchSessionTest {
         set(session, "participants", Map.of(id, viewer));
         set(
                 session,
-                "teammateTeleports",
-                new PlayerTargetTeleports(proxy(Plugin.class, (p, method, args) -> null)));
+                "travel",
+                new WorkerTravel(session, proxy(Plugin.class, (p, method, args) -> null), null));
         var registry = allocate(WorkerMatchRegistry.class);
         set(registry, "active", session);
         var command = new WorkerPlayCommand(registry);
@@ -143,6 +142,29 @@ class WorkerMatchSessionTest {
     }
 
     @Test
+    void spectatorDestinationRejectsReplacementAndRetiredRoles() throws Exception {
+        var session = allocate(WorkerMatchSession.class);
+        var state = new MatchStateMachine();
+        set(state, "state", MatchState.RUNNING);
+        set(session, "lifecycle", state);
+        var target = new PlayerSnapshot(UUID.randomUUID(), "Target", ParticipantRole.PLAYER, 1);
+        var roster = new HashMap<UUID, PlayerSnapshot>();
+        set(session, "participants", roster);
+        var dest = new WorkerTravel.Destination(null, null, target, true);
+        assertFalse(dest.current(session));
+        roster.put(
+                target.uuid(),
+                new PlayerSnapshot(
+                        target.uuid(), target.username(), target.role(), target.teamId()));
+        assertFalse(dest.current(session));
+        roster.put(target.uuid(), target);
+        set(state, "state", MatchState.FINISHED);
+        assertFalse(dest.current(session));
+        set(session, "released", true);
+        assertFalse(dest.current(session));
+    }
+
+    @Test
     void spectatorTemplateArgumentsPreserveFrozenPrefixAsLiteralText() throws Exception {
         var session = allocate(WorkerMatchSession.class);
         set(
@@ -162,12 +184,7 @@ class WorkerMatchSessionTest {
                                     if (method.getName().equals("getFlySpeed")) return .15F;
                                     throw new AssertionError(method.getName());
                                 });
-        var method =
-                WorkerMatchSession.class.getDeclaredMethod(
-                        "spectatorControlValues", org.bukkit.entity.Player.class);
-        method.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        var values = (Map<String, String>) method.invoke(session, player);
+        var values = WorkerSpectators.spectatorControlValues(session.manifest(), player);
         assertEquals(
                 "&dPrefix %speed% 15%",
                 ink.ziip.championshipscore.shared.presentation.MessageTemplate.render(
@@ -218,12 +235,6 @@ class WorkerMatchSessionTest {
 
     @Test
     void legacyRootStylesMatchOldOverridesAndPreserveChildColors() throws Exception {
-        var method =
-                WorkerMatchSession.class.getDeclaredMethod(
-                        "legacyControlStyle",
-                        net.kyori.adventure.text.Component.class,
-                        String.class);
-        method.setAccessible(true);
         var text =
                 ink.ziip.championshipscore.platform.bukkit.text.LegacyText.component(
                                 "&dRoot &bChild")
@@ -231,10 +242,10 @@ class WorkerMatchSessionTest {
         var expected =
                 text.color(net.kyori.adventure.text.format.NamedTextColor.GREEN)
                         .decorate(net.kyori.adventure.text.format.TextDecoration.BOLD);
-        assertEquals(expected, method.invoke(null, text, "teleport.title"));
+        assertEquals(expected, WorkerSpectators.legacyControlStyle(text, "teleport.title"));
         assertEquals(
                 text.color(net.kyori.adventure.text.format.NamedTextColor.GRAY),
-                method.invoke(null, text, "teleport.hint"));
+                WorkerSpectators.legacyControlStyle(text, "teleport.hint"));
     }
 
     @Test
@@ -640,11 +651,7 @@ class WorkerMatchSessionTest {
         private static boolean teammates(
                 WorkerMatchSession session, PlayerSnapshot source, PlayerSnapshot target)
                 throws Exception {
-            var method =
-                    WorkerMatchSession.class.getDeclaredMethod(
-                            "currentTeammates", PlayerSnapshot.class, PlayerSnapshot.class);
-            method.setAccessible(true);
-            return (boolean) method.invoke(session, source, target);
+            return session.currentTeammates(source, target);
         }
     }
 

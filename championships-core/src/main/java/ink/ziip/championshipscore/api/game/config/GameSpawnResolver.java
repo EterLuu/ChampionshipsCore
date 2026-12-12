@@ -10,7 +10,7 @@ import ink.ziip.championshipscore.api.game.lasershowdown.config.LaserShowdownCon
 import ink.ziip.championshipscore.api.game.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.api.game.parkourwarrior.config.ParkourWarriorConfig;
 import ink.ziip.championshipscore.api.game.riptiderush.config.RiptideRushConfig;
-import ink.ziip.championshipscore.api.game.skywars.config.SkyWarsConfig;
+import ink.ziip.championshipscore.api.game.skyisland.config.SkyIslandConfig;
 import ink.ziip.championshipscore.api.game.tgttos.config.TGTTOSConfig;
 import ink.ziip.championshipscore.api.game.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.configuration.location.LocationConfig;
@@ -40,7 +40,7 @@ public final class GameSpawnResolver {
                                     c.getLeftAreaChaserSpawnPoint(),
                                     firstString(c.getRightAreaEscapeeSpawnPoints()),
                                     firstString(c.getLeftAreaEscapeeSpawnPoints()));
-                    case SkyWarsConfig c -> firstString(c.getTeamSpawnPoints());
+                    case SkyIslandConfig c -> firstString(c.getTeamSpawnPoints());
                     case TGTTOSConfig c -> tgttosSpawn(c);
                     case TNTRunConfig c -> firstString(c.getPlayerSpawnPoints());
                     case BuildMartConfig c -> {

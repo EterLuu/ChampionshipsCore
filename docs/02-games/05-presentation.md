@@ -55,7 +55,7 @@ Core 与 Worker 的比赛聊天使用 `玩家名 <队名> » 消息` 格式，�
 %<游戏前缀>_area_timer_[场地]%
 ```
 
-可用前缀为 `battlebox`、`parkourtag`、`tntrun`、`skywars`、`tgttos`、`lasershowdown`、`decarnival`、`parkourwarrior`、`hotycodydusky`、`bingo`、`buildmart`、`dodgebolt` 和 `acerace`。各游戏还提供存活人数、队伍、对手、角色、击杀和检查点等专属变量。`riptide`、`frostbite` 和 `laserbox` 的内置侧栏使用模板值，不提供同名的 PAPI expansion。
+可用前缀为 `battlebox`、`parkourtag`、`tntrun`、`skywars`、`skyblockle`、`tgttos`、`lasershowdown`、`decarnival`、`parkourwarrior`、`hotycodydusky`、`bingo`、`buildmart`、`dodgebolt` 和 `acerace`。各游戏还提供存活人数、队伍、对手、角色、击杀和检查点等专属变量。`riptide`、`frostbite` 和 `laserbox` 的内置侧栏使用模板值，不提供同名的 PAPI expansion。
 
 `[areaName]` 是通用场地变量支持的特殊标记，表示查看者当前参赛或旁观的运行实例。例如 `%acerace_area_timer_[areaName]%` 读取查看者的比赛计时；指定真实地图名时读取该地图，同图副本中的参赛者匹配自己的实例。
 

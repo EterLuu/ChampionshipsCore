@@ -17,6 +17,28 @@ public class ConfigurationManager extends BaseConfigurationManager {
         getConfigs().add(new GuiConfig(plugin));
     }
 
+    private volatile GameIntroductions introductions;
+
+    public GameIntroductions introductions() {
+        return introductions;
+    }
+
+    @Override
+    public boolean reload() {
+        GameIntroductions candidate;
+        try {
+            candidate = GameIntroductions.load(plugin);
+        } catch (java.io.IOException
+                | org.bukkit.configuration.InvalidConfigurationException
+                | RuntimeException e) {
+            plugin.getLogger().log(java.util.logging.Level.SEVERE, "Invalid rules.yml", e);
+            return false;
+        }
+        if (!super.reload()) return false;
+        introductions = candidate;
+        return true;
+    }
+
     public CCConfig getCCConfig() {
         for (BaseConfigurationFile configurationFile : getConfigs()) {
             if (configurationFile instanceof CCConfig) return (CCConfig) configurationFile;

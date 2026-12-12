@@ -1,7 +1,5 @@
 package ink.ziip.championshipscore.worker;
 
-import static ink.ziip.championshipscore.worker.WorkerPresentationService.teamColor;
-
 import ink.ziip.championshipscore.bingo.engine.BingoResult;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
@@ -10,11 +8,9 @@ import ink.ziip.championshipscore.platform.bukkit.bingo.FrozenBingoTaskText;
 import ink.ziip.championshipscore.platform.bukkit.gui.BingoTaskItems;
 import ink.ziip.championshipscore.platform.bukkit.gui.InventoryItems;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
-import ink.ziip.championshipscore.platform.bukkit.player.PlayerTargetTeleports;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamService;
-import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
 import ink.ziip.championshipscore.protocol.BingoContentCatalog;
 import ink.ziip.championshipscore.protocol.BingoIntroductionMode;
@@ -39,28 +35,21 @@ import ink.ziip.championshipscore.shared.presentation.SpectatorControlsPresentat
 
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
 
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Instrument;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Note;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +57,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
@@ -88,10 +76,19 @@ final class WorkerMatchSession {
     }
 
     private final PlatformScheduler scheduler;
-    private final PlayerTargetTeleports teammateTeleports;
+    private final WorkerTravel travel;
+    private final WorkerSpectators spectators;
+
+    WorkerTravel travel() {
+        return travel;
+    }
+
+    WorkerSpectators spectators() {
+        return spectators;
+    }
+
     private final WorkerPlayerRecovery recovery;
     private final WorkerCards cards;
-    private final NamespacedKey spectatorControlKey;
     private final WorkerTeamScatterService scatter;
     private final MatchStateMachine lifecycle = new MatchStateMachine();
     private final WorkerBoard board;
@@ -114,16 +111,11 @@ final class WorkerMatchSession {
         return arrivals;
     }
 
-    private final Map<UUID, CompletableFuture<Boolean>> spectatorTeleports =
-            new ConcurrentHashMap<>();
-
     private long eventSeq;
     private final WorkerPreparation preparation;
     private volatile boolean roundPrepared;
     private volatile Integer winnerTeamId;
     private final AtomicBoolean sidebarRefreshPending = new AtomicBoolean();
-    private static final float MIN_SPECTATOR_SPEED = 0.05F;
-    private static final float MAX_SPECTATOR_SPEED = 1.0F;
 
     WorkerMatchSession(
             Plugin plugin,
@@ -149,7 +141,8 @@ final class WorkerMatchSession {
                         });
         ink.ziip.championshipscore.shared.presentation.PlayerTextFormat.from(
                 manifest.runtimeRules().presentation().messages());
-        spectatorControls().items().values().forEach(InventoryItems::material);
+        var controls = SpectatorControlsPresentation.from(manifest.runtimeRules().presentation());
+        controls.items().values().forEach(InventoryItems::material);
         var cardMenu = BingoCardPresentation.from(manifest.runtimeRules().presentation());
         cardMenu.layout(manifest.scoring().cardWidth());
         InventoryItems.material(cardMenu.info());
@@ -171,6 +164,7 @@ final class WorkerMatchSession {
                     .items()
                     .values()
                     .forEach(InventoryItems::material);
+        spectators = new WorkerSpectators(this, plugin, controls);
         this.events = events;
         this.returnRouter = returnRouter;
         this.worlds = worlds;
@@ -180,15 +174,14 @@ final class WorkerMatchSession {
                         this, plugin, config, returnRouter, events, worldReset, journal, active);
         this.scheduler = new PlatformScheduler(plugin);
         clock = new WorkerMatchClock(this, scheduler, manifest, System::nanoTime);
-        this.teammateTeleports = new PlayerTargetTeleports(plugin);
+        travel = new WorkerTravel(this, plugin, scheduler);
         this.cards =
                 new WorkerCards(
                         new NamespacedKey(plugin, "bingo_card"),
                         manifest,
-                        spectatorControls().cardSlot(),
+                        spectators.cardSlot(),
                         (team, player) -> new WorkerCardMapRenderer(manifest, team, player, this),
                         Bukkit::createMap);
-        this.spectatorControlKey = new NamespacedKey(plugin, "spectator_control");
         this.scatter = new WorkerTeamScatterService(plugin);
         arrivals = new WorkerArrivals(this, plugin, scheduler, teamProjection);
         recovery = new WorkerPlayerRecovery(this, plugin, scheduler, manifest, config, scatter);
@@ -607,7 +600,7 @@ final class WorkerMatchSession {
         forEachOnlineParticipant(
                 (player, snapshot) -> {
                     if (snapshot.role() == ParticipantRole.SPECTATOR) {
-                        applySpectatorState(player);
+                        spectators.applySpectatorState(player);
                     }
                 });
     }
@@ -714,36 +707,11 @@ final class WorkerMatchSession {
         synchronized (this) {
             lifecycle.transitionTo(MatchState.FINISHED);
         }
-        TeamSnapshot winner =
-                winnerTeamId == null ? resolveWinner(result) : teams.get(winnerTeamId);
+        Integer winnerId = winnerTeamId == null ? result.winnerTeamId() : winnerTeamId;
+        TeamSnapshot winner = winnerId == null ? null : teams.get(winnerId);
         winnerTeamId = winner == null ? null : winner.id();
-        updateSidebar();
-        Component winnerMessage =
-                winner == null
-                        ? null
-                        : message(
-                                        "bingo.game-winner",
-                                        "%points%",
-                                        Integer.toString(
-                                                result.teamScores().getOrDefault(winner.id(), 0)))
-                                .replaceText(
-                                        builder ->
-                                                builder.matchLiteral("%team%")
-                                                        .replacement(
-                                                                LegacyText.component(
-                                                                        winner.name(),
-                                                                        teamColor(winner))));
-        Component endTitle = message("game.completion-title");
-        Component endSubtitle = message("bingo.game-end-subtitle");
-        // Spectators are part of the frozen participant roster, so they receive the same
-        // authoritative
-        // winner/chat/title result as players before the return route starts.
-        forEachOnlineParticipant(
-                (player, snapshot) -> {
-                    if (winnerMessage != null) player.sendMessage(winnerMessage);
-                    player.sendActionBar(message("game.end-action-bar", "%game%", gameName()));
-                    showTitle(player, endTitle, endSubtitle, 1, 20, 1);
-                });
+        renderSidebar(result, MatchState.FINISHED);
+        WorkerResultDisplay.show(this, result, winner);
         // Match Core's post-game result display window; otherwise the proxy transfer hides the
         // winner/end title in the same tick it is sent.
         if (coreSettlement) forEachOnlineParticipant(recovery::waiting);
@@ -800,8 +768,7 @@ final class WorkerMatchSession {
         UUID playerId = player.getUniqueId();
         progress.blocks().forget(playerId);
         if (!owns(playerId)) return;
-        cancelSpectatorTeleport(playerId);
-        teammateTeleports.cancelPlayer(playerId);
+        travel.forget(playerId);
         recovery.left(player);
         sidebar.hide(player);
         scheduler.runGlobal(this::reconcileVisibility);
@@ -824,7 +791,7 @@ final class WorkerMatchSession {
                 player.sendMessage(message("worker.play.leave.not-playing"));
                 return;
             }
-            teammateTeleports.cancelPlayer(id);
+            travel.cancelTeammateTeleports(id);
         }
         player.sendMessage(message("worker.play.leave.started"));
         emit(
@@ -879,20 +846,9 @@ final class WorkerMatchSession {
                 .thenApply(ignored -> true);
     }
 
-    void openTeammates(Player player) {
-        var source = participants.get(player.getUniqueId());
-        if (!canUseTeammateCompass(player, source)) return;
-        WorkerMenuService.openTeammates(
-                player,
-                manifest,
-                this,
-                () -> canUseTeammateCompass(player, source),
-                () -> teammates(source),
-                target -> teleportToTeammate(player, source, target));
-    }
-
-    private synchronized boolean currentTeammates(PlayerSnapshot source, PlayerSnapshot target) {
+    synchronized boolean currentTeammates(PlayerSnapshot source, PlayerSnapshot target) {
         return source != null
+                && !released
                 && lifecycle.state() == MatchState.RUNNING
                 && plugin.isEnabled()
                 && participants.get(source.uuid()) == source
@@ -904,223 +860,11 @@ final class WorkerMatchSession {
                                 && source.teamId().equals(target.teamId()));
     }
 
-    private boolean canUseTeammateCompass(Player player, PlayerSnapshot expected) {
-        return currentTeammates(expected, null)
-                && player.isOnline()
-                && Bukkit.getPlayer(expected.uuid()) == player
-                && !player.isDead()
-                && player.getGameMode() != GameMode.SPECTATOR
-                && isBingoWorldName(player.getWorld().getName());
-    }
-
-    private List<PlayerSnapshot> teammates(PlayerSnapshot source) {
-        return participants.values().stream()
-                .filter(target -> !target.uuid().equals(source.uuid()))
-                .filter(target -> currentTeammates(source, target))
-                .filter(
-                        target -> {
-                            Player online = Bukkit.getPlayer(target.uuid());
-                            return online != null && online.isOnline();
-                        })
-                .toList();
-    }
-
-    void openSpectatorTargets(Player player) {
-        PlayerSnapshot snapshot = participants.get(player.getUniqueId());
-        if (snapshot == null
-                || snapshot.role() != ParticipantRole.SPECTATOR
-                || !owns(player.getUniqueId())) return;
-        WorkerMenuService.openSpectatorTargets(
-                player,
-                manifest,
-                this,
-                () -> currentSpectator(snapshot),
-                () -> List.copyOf(participants.values()),
-                targetId -> {
-                    if (!targetId.equals(player.getUniqueId())
-                            && participants.containsKey(targetId)
-                            && currentSpectator(snapshot))
-                        teleportSpectator(player, null, targetId, snapshot);
-                });
-    }
-
-    private synchronized boolean currentSpectator(PlayerSnapshot expected) {
+    synchronized boolean currentSpectator(PlayerSnapshot expected) {
         return plugin.isEnabled()
                 && participants.get(expected.uuid()) == expected
                 && expected.role() == ParticipantRole.SPECTATOR
                 && owns(expected.uuid());
-    }
-
-    CompletableFuture<Boolean> teleportSpectator(
-            Player player, Location fallback, UUID selectedTarget) {
-        return teleportSpectator(
-                player, fallback, selectedTarget, participants.get(player.getUniqueId()));
-    }
-
-    private CompletableFuture<Boolean> teleportSpectator(
-            Player player, Location fallback, UUID selectedTarget, PlayerSnapshot source) {
-        UUID viewer = player.getUniqueId();
-        if (source == null
-                || participants.get(viewer) != source
-                || source.role() != ParticipantRole.SPECTATOR
-                || !owns(viewer)) return CompletableFuture.completedFuture(false);
-        CompletableFuture<Boolean> result = new CompletableFuture<>();
-        var previous = spectatorTeleports.put(viewer, result);
-        if (previous != null) previous.complete(false);
-        List<UUID> candidates = new ArrayList<>();
-        if (selectedTarget != null) candidates.add(selectedTarget);
-        else if (lifecycle.state() == MatchState.RUNNING) {
-            participants.values().stream()
-                    .filter(candidate -> candidate.role() == ParticipantRole.PLAYER)
-                    .map(PlayerSnapshot::uuid)
-                    .forEach(candidates::add);
-            Collections.shuffle(candidates);
-        }
-        captureSpectatorDestination(candidates, 0, fallback, selectedTarget == null)
-                .thenCompose(
-                        location -> {
-                            if (location == null || location.getWorld() == null)
-                                return CompletableFuture.<Location>completedFuture(null);
-                            return location.getWorld()
-                                    .getChunkAtAsync(location)
-                                    .thenApply(chunk -> location);
-                        })
-                .whenComplete(
-                        (location, failure) -> {
-                            if (failure != null) result.completeExceptionally(failure);
-                            else if (location == null || !plugin.isEnabled())
-                                result.complete(false);
-                            else queueSpectatorTeleport(player, source, location, result);
-                        });
-        result.whenComplete((success, error) -> spectatorTeleports.remove(viewer, result));
-        return result;
-    }
-
-    private void queueSpectatorTeleport(
-            Player player,
-            PlayerSnapshot source,
-            Location location,
-            CompletableFuture<Boolean> result) {
-        try {
-            boolean accepted =
-                    scheduler.runEntity(
-                            player,
-                            () -> applySpectatorTeleport(player, source, location, result),
-                            () -> result.complete(false));
-            if (!accepted) result.complete(false);
-        } catch (org.bukkit.plugin.IllegalPluginAccessException stopped) {
-            result.complete(false);
-        }
-    }
-
-    private void applySpectatorTeleport(
-            Player player,
-            PlayerSnapshot source,
-            Location location,
-            CompletableFuture<Boolean> result) {
-        UUID viewer = source.uuid();
-        if (result.isDone()
-                || spectatorTeleports.get(viewer) != result
-                || participants.get(viewer) != source
-                || !owns(viewer)
-                || !plugin.isEnabled()
-                || Bukkit.getPlayer(viewer) != player
-                || !player.isOnline()) {
-            result.complete(false);
-            return;
-        }
-        try {
-            player.teleportAsync(location)
-                    .whenComplete(
-                            (success, failure) -> {
-                                if (failure != null) result.completeExceptionally(failure);
-                                else result.complete(Boolean.TRUE.equals(success));
-                            });
-        } catch (RuntimeException failure) {
-            result.completeExceptionally(failure);
-        }
-    }
-
-    private CompletableFuture<Location> captureSpectatorDestination(
-            List<UUID> candidates, int index, Location fallback, boolean requireGameplay) {
-        if (index >= candidates.size()) return CompletableFuture.completedFuture(fallback);
-        UUID targetId = candidates.get(index);
-        Player target = Bukkit.getPlayer(targetId);
-        if (target == null)
-            return captureSpectatorDestination(candidates, index + 1, fallback, requireGameplay);
-        return scheduler
-                .supplyEntity(
-                        target,
-                        () -> {
-                            if (!target.isOnline()
-                                    || Bukkit.getPlayer(targetId) != target
-                                    || !participants.containsKey(targetId)) return null;
-                            if (requireGameplay
-                                    && (!isPlaying(targetId)
-                                            || target.getGameMode() == GameMode.SPECTATOR
-                                            || target.isDead())) return null;
-                            return target.getLocation();
-                        })
-                .thenCompose(
-                        location ->
-                                location != null
-                                        ? CompletableFuture.completedFuture(location)
-                                        : captureSpectatorDestination(
-                                                candidates, index + 1, fallback, requireGameplay));
-    }
-
-    void cancelSpectatorTeleport(UUID playerId) {
-        var pending = spectatorTeleports.remove(playerId);
-        if (pending != null) pending.complete(false);
-    }
-
-    void cancelTeammateTeleports(UUID player) {
-        teammateTeleports.cancelPlayer(player);
-    }
-
-    private void teleportToTeammate(Player player, PlayerSnapshot source, UUID targetId) {
-        if (!canUseTeammateCompass(player, source)) return;
-        teammateTeleports.cancel(player.getUniqueId());
-        PlayerSnapshot target = participants.get(targetId);
-        if (target == null || targetId.equals(source.uuid()) || !currentTeammates(source, target))
-            return;
-        if (Bukkit.getPlayer(targetId) == null) {
-            player.sendMessage(message("compass.target_offline"));
-            return;
-        }
-        teammateTeleports
-                .request(
-                        player,
-                        targetId,
-                        () -> canUseTeammateCompass(player, source),
-                        online ->
-                                currentTeammates(source, target)
-                                        && canUseTeammateCompass(online, target),
-                        () -> currentTeammates(source, target),
-                        () ->
-                                player.sendMessage(
-                                        message("compass.teleport_success")
-                                                .replaceText(
-                                                        builder ->
-                                                                builder.matchLiteral("{0}")
-                                                                        .replacement(
-                                                                                Component.text(
-                                                                                        target
-                                                                                                .username(),
-                                                                                        teamColor(
-                                                                                                teams
-                                                                                                        .get(
-                                                                                                                target
-                                                                                                                        .teamId())))))))
-                .exceptionally(
-                        failure -> {
-                            plugin.getLogger()
-                                    .log(
-                                            Level.WARNING,
-                                            "Unable to teleport Bingo teammate",
-                                            failure);
-                            return false;
-                        });
     }
 
     Integer winnerTeamId() {
@@ -1161,155 +905,6 @@ final class WorkerMatchSession {
         progress.prepare(player, preserveInventory);
     }
 
-    void applySpectatorState(Player player) {
-        PlayerSnapshot snapshot = participants.get(player.getUniqueId());
-        if (snapshot == null || !currentSpectator(snapshot)) return;
-        // Late viewers need their private sidebar before the periodic refresh.
-        showSidebar(player, snapshot);
-        SpectatorStateService.apply(player, true);
-        applySpectatorControls(player);
-        if (roundPrepared) cards.ensureSpectatorCards(player);
-    }
-
-    boolean handleSpectatorControl(Player player, ItemStack control, boolean rightClick) {
-        PlayerSnapshot snapshot = participants.get(player.getUniqueId());
-        if (snapshot == null || snapshot.role() != ParticipantRole.SPECTATOR || control == null)
-            return false;
-        ItemMeta meta = control.getItemMeta();
-        if (meta == null) return false;
-        String action =
-                meta.getPersistentDataContainer()
-                        .get(spectatorControlKey, PersistentDataType.STRING);
-        if (action == null) return false;
-        if (action.equals("teleport")) {
-            if (rightClick) openSpectatorTargets(player);
-            return true;
-        }
-        if (action.equals("speed")) {
-            float delta = rightClick ? -.05F : .05F;
-            player.setFlySpeed(
-                    Math.max(
-                            MIN_SPECTATOR_SPEED,
-                            Math.min(MAX_SPECTATOR_SPEED, player.getFlySpeed() + delta)));
-            applySpectatorControls(player);
-            var controls = spectatorControls();
-            Component feedback =
-                    InventoryItems.text(controls.speedFeedback(), spectatorControlValues(player));
-            if (legacySpectatorControls())
-                feedback =
-                        legacyControlStyle(
-                                message(
-                                        "spectator.speed.feedback",
-                                        "%speed%",
-                                        spectatorSpeed(player)),
-                                "speed.feedback");
-            spectatorFeedback(player, feedback, delta > 0 ? 1.25F : 0.8F);
-            return true;
-        }
-        return false;
-    }
-
-    private SpectatorControlsPresentation spectatorControls() {
-        return SpectatorControlsPresentation.from(manifest.runtimeRules().presentation());
-    }
-
-    private boolean legacySpectatorControls() {
-        return !manifest.runtimeRules()
-                .presentation()
-                .messages()
-                .containsKey(SpectatorControlsPresentation.PREFIX + "version");
-    }
-
-    private static Component legacyControlStyle(Component text, String style) {
-        return text.style(
-                text.style()
-                        .merge(
-                                LegacyText.component(
-                                                SpectatorControlsPresentation.legacyStyle(style))
-                                        .style(),
-                                net.kyori.adventure.text.format.Style.Merge.Strategy.ALWAYS));
-    }
-
-    private void applySpectatorControls(Player player) {
-        var controls = spectatorControls();
-        var values = spectatorControlValues(player);
-        for (String action : SpectatorControlsPresentation.CONTROLS) {
-            ItemStack item;
-            if (legacySpectatorControls()) {
-                var template = controls.items().get(action);
-                var name =
-                        legacyControlStyle(
-                                action.equals("speed")
-                                        ? message(
-                                                "spectator.speed.name",
-                                                "%speed%",
-                                                spectatorSpeed(player))
-                                        : message("spectator.teleport.name"),
-                                action + ".title");
-                List<Component> lore =
-                        action.equals("teleport")
-                                ? List.of(
-                                        legacyControlStyle(
-                                                message("spectator.teleport.hint"),
-                                                "teleport.hint"))
-                                : List.of(
-                                        legacyControlStyle(
-                                                message("spectator.speed.faster"), "speed.faster"),
-                                        legacyControlStyle(
-                                                message("spectator.speed.slower"), "speed.slower"));
-                item = spectatorControl(InventoryItems.material(template), action, name, lore);
-            } else {
-                item = InventoryItems.render(controls.items().get(action), values);
-                item.editMeta(
-                        meta ->
-                                meta.getPersistentDataContainer()
-                                        .set(
-                                                spectatorControlKey,
-                                                PersistentDataType.STRING,
-                                                action));
-            }
-            player.getInventory().setItem(controls.slots().get(action), item);
-        }
-    }
-
-    private ItemStack spectatorControl(
-            Material material, String action, Component name, List<Component> lore) {
-        ItemStack item = new ItemStack(material);
-        ItemMeta meta = item.getItemMeta();
-        meta.displayName(
-                name.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
-        meta.lore(
-                lore.stream()
-                        .map(
-                                line ->
-                                        line.decorationIfAbsent(
-                                                TextDecoration.ITALIC, TextDecoration.State.FALSE))
-                        .toList());
-        meta.getPersistentDataContainer()
-                .set(spectatorControlKey, PersistentDataType.STRING, action);
-        item.setItemMeta(meta);
-        return item;
-    }
-
-    private static String spectatorSpeed(Player player) {
-        return Math.round(player.getFlySpeed() * 100F) + "%";
-    }
-
-    private Map<String, String> spectatorControlValues(Player player) {
-        return Map.of(
-                "%speed%", spectatorSpeed(player),
-                "%prefix%",
-                        manifest.runtimeRules()
-                                .presentation()
-                                .messages()
-                                .getOrDefault("prefix", ""));
-    }
-
-    private static void spectatorFeedback(Player player, Component message, float pitch) {
-        player.sendActionBar(message);
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, pitch);
-    }
-
     synchronized Set<UUID> removeRoles(Set<UUID> ids, ParticipantRole role) {
         if (released) return Set.of();
         var removed = new java.util.LinkedHashSet<UUID>();
@@ -1325,8 +920,7 @@ final class WorkerMatchSession {
         progress.blocks().forget(id);
         arrivals.forget(id);
         recovery.forget(id);
-        cancelSpectatorTeleport(id);
-        teammateTeleports.cancelPlayer(id);
+        travel.forget(id);
         releaseVisibilityForTarget(id);
         departure.removed(id);
     }
@@ -1386,9 +980,7 @@ final class WorkerMatchSession {
     private void cancelTasks() {
         if (preparation != null) preparation.close();
         recovery.close();
-        teammateTeleports.close();
-        for (UUID viewer : List.copyOf(spectatorTeleports.keySet()))
-            cancelSpectatorTeleport(viewer);
+        travel.close();
         scatter.cancelPending();
         clock.close();
     }
@@ -1406,10 +998,15 @@ final class WorkerMatchSession {
     }
 
     private void updateSidebar() {
-        BingoResult result = board.result();
-        MatchState currentState = state();
+        renderSidebar(board.result(), state());
+    }
+
+    private void renderSidebar(BingoResult result, MatchState currentState) {
         forEachOnlineParticipant(
-                (player, snapshot) -> sidebar.render(player, snapshot, result, currentState));
+                (player, snapshot) -> {
+                    if (state() == currentState)
+                        sidebar.render(player, snapshot, result, currentState);
+                });
     }
 
     void requestSidebarUpdate() {
@@ -1430,11 +1027,6 @@ final class WorkerMatchSession {
     Component message(String key, String... replacements) {
         return WorkerPresentationService.message(
                 manifest.runtimeRules().presentation(), key, replacements);
-    }
-
-    private TeamSnapshot resolveWinner(BingoResult result) {
-        Integer winnerId = result.winnerTeamId();
-        return winnerId == null ? null : teams.get(winnerId);
     }
 
     String gameName() {

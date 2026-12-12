@@ -52,6 +52,12 @@ public class ScheduleMessageConfig extends BaseConfigurationFile {
     @ConfigOption(path = "sky-wars-points")
     public static List<String> SKY_WARS_POINTS;
 
+    @ConfigOption(path = "sky-blockle")
+    public static List<String> SKY_BLOCKLE;
+
+    @ConfigOption(path = "sky-blockle-points")
+    public static List<String> SKY_BLOCKLE_POINTS;
+
     @ConfigOption(path = "tgttos")
     public static List<String> TGTTOS;
 

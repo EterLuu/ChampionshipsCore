@@ -41,7 +41,7 @@ class VoteMenuTest {
                         .filter(game -> !FinaleGameRegistry.isRegistered(game))
                         .toList();
         var layout = VoteMenu.layout(54);
-        assertEquals(17, games.size());
+        assertEquals(18, games.size());
         assertTrue(games.contains(GameTypeEnum.FrostbiteConquest));
         assertTrue(games.contains(GameTypeEnum.IAmNotARobot));
         assertTrue(games.contains(GameTypeEnum.CraftingFeast));
@@ -52,7 +52,7 @@ class VoteMenuTest {
             for (int slot : layout.pageSlots(page, games.size()))
                 seen.add(games.get(layout.index(page, slot, games.size())));
         assertEquals(games, seen);
-        assertEquals(List.of(10, 11, 12, 13, 14), layout.pageSlots(1, games.size()));
+        assertEquals(List.of(10, 11, 12, 13, 14, 15), layout.pageSlots(1, games.size()));
     }
 
     @Test

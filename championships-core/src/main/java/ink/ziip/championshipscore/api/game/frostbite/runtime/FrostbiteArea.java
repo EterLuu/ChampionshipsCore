@@ -25,7 +25,6 @@ import org.bukkit.event.player.*;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.*;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
@@ -103,7 +102,6 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     private final NamespacedKey itemKey;
     private Map<Integer, List<Location>> roundSpawns = Map.of();
     private FrostbiteRound round;
-    private BukkitTask tickTask;
     private int tick;
     private boolean ending;
     private boolean ownTeleport;
@@ -245,7 +243,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
 
     private void begin() {
         round.seats().keySet().forEach(id -> round.heat(id, getGameConfig().getHeatSeconds() * 20));
-        tickTask = scheduler.runTaskTimer(plugin, this::tickRound, 1, 1);
+        eachGameTick(1L, this::tickRound);
         roundClock()
                 .start(
                         getGameConfig().getTimer(),
@@ -1174,9 +1172,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     }
 
     private void stopRuntime() {
-        if (tickTask != null) tickTask.cancel();
         roundClock().cancel();
-        tickTask = null;
         for (UUID id : List.copyOf(gamePlayers)) cleanupPlayer(id);
         for (UUID id : shots.keySet()) {
             Entity entity = Bukkit.getEntity(id);

@@ -2,12 +2,14 @@ package ink.ziip.championshipscore.integration.papi;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 
 public class PlaceholderManager extends BaseManager {
     private BattleBoxPlaceholder battleBoxPlaceholder;
     private ParkourTagPlaceholder parkourTagPlaceholder;
     private DragonEggCarnivalPlaceholder dragonEggCarnivalPlaceholder;
-    private SkyWarsPlaceholder skyWarsPlaceholder;
+    private SkyIslandPlaceholder skyWarsPlaceholder;
+    private SkyIslandPlaceholder skyBlocklePlaceholder;
     private LaserShowdownPlaceholder laserShowdownPlaceholder;
     private TGTTOSPlaceholder tgttosPlaceholder;
     private TNTRunPlaceholder tntRunPlaceholder;
@@ -32,7 +34,8 @@ public class PlaceholderManager extends BaseManager {
         battleBoxPlaceholder = new BattleBoxPlaceholder(plugin);
         parkourTagPlaceholder = new ParkourTagPlaceholder(plugin);
         dragonEggCarnivalPlaceholder = new DragonEggCarnivalPlaceholder(plugin);
-        skyWarsPlaceholder = new SkyWarsPlaceholder(plugin);
+        skyWarsPlaceholder = new SkyIslandPlaceholder(plugin, GameModule.SKY_WARS);
+        skyBlocklePlaceholder = new SkyIslandPlaceholder(plugin, GameModule.SKY_BLOCKLE);
         laserShowdownPlaceholder = new LaserShowdownPlaceholder(plugin);
         tgttosPlaceholder = new TGTTOSPlaceholder(plugin);
         tntRunPlaceholder = new TNTRunPlaceholder(plugin);
@@ -52,6 +55,7 @@ public class PlaceholderManager extends BaseManager {
         parkourTagPlaceholder.register();
         dragonEggCarnivalPlaceholder.register();
         skyWarsPlaceholder.register();
+        skyBlocklePlaceholder.register();
         laserShowdownPlaceholder.register();
         tgttosPlaceholder.register();
         tntRunPlaceholder.register();
@@ -74,6 +78,7 @@ public class PlaceholderManager extends BaseManager {
         parkourTagPlaceholder.unregister();
         dragonEggCarnivalPlaceholder.unregister();
         skyWarsPlaceholder.unregister();
+        skyBlocklePlaceholder.unregister();
         laserShowdownPlaceholder.unregister();
         tgttosPlaceholder.unregister();
         tntRunPlaceholder.unregister();

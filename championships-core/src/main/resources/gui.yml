@@ -2886,6 +2886,9 @@ spectator:
       skywars:
         material: GRASS_BLOCK
         color: "&#ffff55"
+      skyblockle:
+        material: OAK_SAPLING
+        color: "&#ffff55"
       tgttos:
         material: FEATHER
         color: "&#ff55ff"
@@ -6645,6 +6648,42 @@ voting:
                 lore:
                   - "&#696969生存 • 团队战"
                   - "&#a0a0a0搜集空岛资源，在收缩边界中交战"
+                  - ""
+                  - "%bar%"
+                  - "&#ededed%votes%票 &#696969• %percentage%%"
+                  - ""
+                  - "&#ffaa00&l★ 当前领跑"
+                  - "&#fff566点击投给这个游戏"
+          sky-blockle:
+            material: OAK_SAPLING
+            title: "&#ededed&l空岛生存战"
+            states:
+              available:
+                lore:
+                  - "&#696969生存 • 团队战"
+                  - "&#a0a0a0骑乘乐魂，在分段收缩的空域中生存"
+                  - ""
+                  - "%bar%"
+                  - "&#ededed%votes%票 &#696969• %percentage%%"
+                  - ""
+                  - "&#55ff55点击投票"
+              selected:
+                title: "&#55ffff&l✓ 空岛生存战"
+                glint: true
+                lore:
+                  - "&#696969生存 • 团队战"
+                  - "&#a0a0a0骑乘乐魂，在分段收缩的空域中生存"
+                  - ""
+                  - "%bar%"
+                  - "&#ededed%votes%票 &#696969• %percentage%%"
+                  - ""
+                  - "&#55ffff&l✓ 我的选择"
+                  - "&#696969点击其他游戏即可改票"
+              leading:
+                title: "&#ffaa00&l★ 空岛生存战"
+                lore:
+                  - "&#696969生存 • 团队战"
+                  - "&#a0a0a0骑乘乐魂，在分段收缩的空域中生存"
                   - ""
                   - "%bar%"
                   - "&#ededed%votes%票 &#696969• %percentage%%"

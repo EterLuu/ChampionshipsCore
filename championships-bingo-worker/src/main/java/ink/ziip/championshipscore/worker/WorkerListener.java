@@ -748,7 +748,7 @@ final class WorkerListener implements Listener {
                             || session.state() != phase
                             || !session.connected(player, member)
                             || !session.owns(member.uuid())) return;
-                    if (selectedTeam == null) session.openTeammates(player);
+                    if (selectedTeam == null) session.travel().openTeammates(player);
                     else session.cards().open(player, member, selectedTeam, session.board());
                 },
                 1L);

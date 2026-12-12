@@ -109,7 +109,8 @@ public class PrepareSessionManager extends BaseManager {
                         .BuildMartPrepareFlow());
         flows.put(GameTypeEnum.CraftingFeast, new CraftingFeastPrepareFlow());
         flows.put(GameTypeEnum.IAmNotARobot, new RobotPrepareFlow());
-        flows.put(GameTypeEnum.SkyWars, new SkyWarsPrepareFlow());
+        flows.put(GameTypeEnum.SkyWars, new SkyIslandPrepareFlow());
+        flows.put(GameTypeEnum.SkyBlockle, new SkyIslandPrepareFlow());
         flows.put(GameTypeEnum.TGTTOS, new TGTTOSPrepareFlow());
         flows.put(GameTypeEnum.DragonEggCarnival, new DragonEggCarnivalPrepareFlow());
         flows.put(GameTypeEnum.LaserShowdown, new LaserShowdownPrepareFlow());

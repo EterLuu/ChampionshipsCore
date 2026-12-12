@@ -229,7 +229,7 @@ class GamePreparationTest {
             AtomicInteger complete = new AtomicInteger();
             f.introduction(complete::incrementAndGet);
             var intro = f.last();
-            f.config.rules.clear();
+            f.area.rules.clear();
             assertTrue(f.area.isIntroductionPhase());
             f.ticks(intro, 90);
             assertEquals(0, complete.get());
@@ -267,7 +267,7 @@ class GamePreparationTest {
     void interactiveLessonRunsWithoutChatRulesAndReceivesOneStopHook() throws Exception {
         try (var f = new Fixture(directory)) {
             f.area.interactive = true;
-            f.config.rules.clear();
+            f.area.rules.clear();
             f.introduction(() -> {});
             f.ticks(f.last(), 91);
             f.area.cancelIntroduction();
@@ -612,16 +612,8 @@ class GamePreparationTest {
     }
 
     private static final class Config extends ParkourWarriorConfig {
-        final List<List<String>> rules =
-                new ArrayList<>(List.of(List.of("one"), List.of("two"), List.of("three")));
-
         Config(ChampionshipsCore plugin) {
             super(plugin, "fixture");
-        }
-
-        @Override
-        public List<List<String>> getRules() {
-            return rules;
         }
 
         @Override
@@ -631,6 +623,14 @@ class GamePreparationTest {
     }
 
     private static final class Area extends BaseGameInstance {
+        final List<List<String>> rules =
+                new ArrayList<>(List.of(List.of("one"), List.of("two"), List.of("three")));
+
+        @Override
+        protected List<List<String>> getIntroductionRules() {
+            return rules;
+        }
+
         final List<String> errors = new ArrayList<>();
         final List<String> titles = new ArrayList<>();
         final List<String> sections = new ArrayList<>();

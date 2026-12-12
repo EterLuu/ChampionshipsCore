@@ -634,7 +634,8 @@ final class WorkerMatchRegistry {
         synchronized (this) {
             session = active;
         }
-        return session != null && session.handleSpectatorControl(player, item, rightClick);
+        return session != null
+                && session.spectators().handleSpectatorControl(player, item, rightClick);
     }
 
     boolean isProtectedParticipant(UUID playerId) {
@@ -661,7 +662,7 @@ final class WorkerMatchRegistry {
         synchronized (this) {
             session = active;
         }
-        if (session != null) session.cancelTeammateTeleports(player);
+        if (session != null) session.travel().cancelTeammateTeleports(player);
     }
 
     synchronized boolean sameTeam(UUID first, UUID second) {
