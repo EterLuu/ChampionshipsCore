@@ -11,24 +11,16 @@ import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 import ink.ziip.championshipscore.api.game.start.GameStartArguments;
 import ink.ziip.championshipscore.api.game.start.GameStartService;
-import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
-import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Sound;
-import org.bukkit.boss.BarColor;
-import org.bukkit.boss.BarStyle;
-import org.bukkit.boss.BossBar;
 import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -40,28 +32,6 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 
 public class ScheduleManager extends BaseManager {
-    /** Announces the actual pairings, including rounds generated from the latest standings. */
-    public void announceRoundMatchups(GameTypeEnum game, int round, List<TwoVTwoVector> pairs) {
-        CoreMessages.sendMessageToAllPlayers(roundMatchups(game, round, pairs));
-    }
-
-    static String roundMatchups(GameTypeEnum game, int round, List<TwoVTwoVector> pairs) {
-        List<String> lines = new ArrayList<>();
-        lines.add(MessageConfig.codeText("schedule-manager.round-matchups-border"));
-        lines.add(MessageConfig.codeText("schedule-manager.round-matchups-header", game, round));
-        for (int i = 0; i < pairs.size(); i++) {
-            var pair = pairs.get(i);
-            lines.add(
-                    MessageConfig.codeText(
-                            "schedule-manager.round-matchups-pair",
-                            i + 1,
-                            pair.getTeamOne().getColoredName(),
-                            pair.getTeamTwo().getColoredName()));
-        }
-        lines.add(MessageConfig.codeText("schedule-manager.round-matchups-border"));
-        return CoreMessages.getMessage(lines);
-    }
-
     private final Map<GameTypeEnum, EventStartSelection> startSelections =
             new EnumMap<>(GameTypeEnum.class);
 
@@ -96,7 +66,7 @@ public class ScheduleManager extends BaseManager {
         if (game == GameTypeEnum.Bingo && plugin.getRemoteBingoManager() != null)
             plugin.getRemoteBingoManager().releaseFinishedEventMatches();
         clearStartSelection(game);
-        clearRoundPreparationCountdown();
+        presentation().clear(game);
         plugin.getGameManager().getSpectatorManager().routes().releaseEvent(game);
         plugin.getGameManager().releaseRoundTransitionHolds(game);
     }
@@ -150,8 +120,6 @@ public class ScheduleManager extends BaseManager {
         return action;
     }
 
-    static final int COUNTDOWN_SECONDS = 10;
-
     public enum EventAction {
         STARTED,
         STOPPED,
@@ -174,7 +142,12 @@ public class ScheduleManager extends BaseManager {
     private EventUndo pendingUndo;
     private CompletableFuture<?> pendingChange;
 
-    private BossBar roundPreparationBar;
+    private final RoundPresentation presentation = new RoundPresentation();
+
+    RoundPresentation presentation() {
+        return presentation;
+    }
+
     private final Map<GameTypeEnum, EventRoundSettlement> roundSettlements =
             new EnumMap<>(GameTypeEnum.class);
 
@@ -213,7 +186,7 @@ public class ScheduleManager extends BaseManager {
         startSelections.clear();
         scoringRuns.clear();
 
-        clearRoundPreparationCountdown();
+        presentation().clear();
         schedules.values().forEach(FormalSchedule::unload);
         schedules = Map.of();
     }
@@ -434,50 +407,13 @@ public class ScheduleManager extends BaseManager {
         plugin.getRankManager().broadcastFinalRankings(gameType);
     }
 
-    /** Shows a global round-transition countdown in one persistent boss bar. */
-    public void showRoundPreparationCountdown(GameTypeEnum gameType, int round, int seconds) {
-        if (seconds <= 0) {
-            clearRoundPreparationCountdown();
-            return;
-        }
-        String roundValue = String.valueOf(Math.max(1, round));
-        String secondsValue = CoreMessages.bossBarTime(seconds);
-        String title =
-                LegacyText.translateColorCodes(
-                        MessageTemplate.render(
-                                GameMessages.GAME_ROUND_PREPARATION_ACTION_BAR,
-                                Map.of(
-                                        "%game%",
-                                        gameType.toString(),
-                                        "%round%",
-                                        roundValue,
-                                        "%time%",
-                                        secondsValue)));
-        if (roundPreparationBar == null)
-            roundPreparationBar = Bukkit.createBossBar(title, BarColor.YELLOW, BarStyle.SOLID);
-        roundPreparationBar.setTitle(title);
-        int duration = COUNTDOWN_SECONDS;
-        roundPreparationBar.setProgress(Math.max(0D, Math.min(1D, seconds / (double) duration)));
-        Set<Player> online = new HashSet<>(Bukkit.getOnlinePlayers());
-        for (Player current : new ArrayList<>(roundPreparationBar.getPlayers())) {
-            if (!online.contains(current)) roundPreparationBar.removePlayer(current);
-        }
-        for (Player player : online) roundPreparationBar.addPlayer(player);
-    }
-
-    public void clearRoundPreparationCountdown() {
-        if (roundPreparationBar == null) return;
-        roundPreparationBar.removeAll();
-        roundPreparationBar = null;
-    }
-
     /** Invalidate progression before releasing any admitted arenas. */
     public void endGameSchedule(GameTypeEnum gameTypeEnum) {
         cancelRoundSettlement(gameTypeEnum);
         FormalSchedule schedule = schedules.get(gameTypeEnum);
         if (schedule != null && schedule.isEnabled()) schedule.endSchedule();
         if (finale != null && finale.game == gameTypeEnum) finale.cancel();
-        clearRoundPreparationCountdown();
+        presentation().clear(gameTypeEnum);
     }
 
     /** Resolve the latest database row, stop only its formal arenas, then invalidate scores. */

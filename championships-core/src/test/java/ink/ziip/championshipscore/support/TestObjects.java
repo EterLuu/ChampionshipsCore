@@ -28,24 +28,11 @@ public final class TestObjects {
     public static <T> T allocate(Class<T> type) throws ReflectiveOperationException {
         var unsafe = (sun.misc.Unsafe) field(sun.misc.Unsafe.class, "theUnsafe").get(null);
         T fixture = type.cast(unsafe.allocateInstance(type));
-        if (fixture instanceof ink.ziip.championshipscore.api.game.instance.BaseGameInstance) {
-            var constructor =
-                    field(type, "run")
-                            .getType()
-                            .getDeclaredConstructor(
-                                    ink.ziip.championshipscore.api.game.model.GameRunMode.class);
-            constructor.setAccessible(true);
-            set(
-                    fixture,
-                    "run",
-                    constructor.newInstance(
-                            ink.ziip.championshipscore.api.game.model.GameRunMode.GAME));
+        if (fixture instanceof ink.ziip.championshipscore.api.game.instance.BaseGameInstance area)
+            ink.ziip.championshipscore.api.game.instance.InstanceFixture.initialize(area);
+        if (fixture instanceof ink.ziip.championshipscore.api.game.manager.GameManager games) {
+            ink.ziip.championshipscore.api.game.manager.GameManagerFixture.initialize(games);
         }
-        if (fixture instanceof ink.ziip.championshipscore.api.game.manager.GameManager games)
-            set(
-                    games,
-                    "spectatorManager",
-                    new ink.ziip.championshipscore.api.game.spectate.SpectatorManager(null, games));
         return fixture;
     }
 

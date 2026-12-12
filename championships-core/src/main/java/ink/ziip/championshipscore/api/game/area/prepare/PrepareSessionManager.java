@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.api.game.area.prepare.gui.AreaListGui;
 import ink.ziip.championshipscore.api.game.area.prepare.gui.ListStepGui;
 import ink.ziip.championshipscore.api.game.area.prepare.gui.StepMenuGui;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
@@ -493,8 +494,8 @@ public class PrepareSessionManager extends BaseManager {
     public boolean canStart(GameTypeEnum game, String map, GameRunMode mode) {
         if ((mode == GameRunMode.TEST || mode == GameRunMode.TEST_EVENT)
                 && game == GameTypeEnum.Bingo
-                && plugin.getGameManager().getBingoManager() != null
-                && plugin.getGameManager().getBingoManager().remoteExecutionConfigured()) {
+                && plugin.getGameManager().manager(GameModule.BINGO) != null
+                && plugin.getGameManager().manager(GameModule.BINGO).remoteExecutionConfigured()) {
             return true;
         }
         return canStart(game, map);

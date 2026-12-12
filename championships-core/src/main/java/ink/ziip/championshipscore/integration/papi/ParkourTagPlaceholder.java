@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.integration.papi;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagArea;
 import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagMatch;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -25,7 +26,7 @@ public class ParkourTagPlaceholder extends BaseGamePlaceholder<ParkourTagArea> {
 
     @Override
     protected BaseGameInstanceManager<ParkourTagArea> getManager() {
-        return plugin.getGameManager().getParkourTagManager();
+        return plugin.getGameManager().manager(GameModule.PARKOUR_TAG);
     }
 
     @Override

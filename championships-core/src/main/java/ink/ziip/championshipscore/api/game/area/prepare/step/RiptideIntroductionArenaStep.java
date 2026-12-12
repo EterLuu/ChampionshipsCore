@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareStep;
 import ink.ziip.championshipscore.api.game.area.prepare.StepCaptureType;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideIntroductionArena;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
@@ -54,7 +55,7 @@ public final class RiptideIntroductionArenaStep extends PrepareStep {
                 session.getPlugin().isLoaded() && session.getPlugin().getGameManager() != null
                         ? session.getPlugin()
                                 .getGameManager()
-                                .getRiptideRushManager()
+                                .manager(GameModule.RIPTIDE_RUSH)
                                 .getIntroductionArena()
                         : null;
         Location destination = arena == null ? null : arena.editorSpawn();

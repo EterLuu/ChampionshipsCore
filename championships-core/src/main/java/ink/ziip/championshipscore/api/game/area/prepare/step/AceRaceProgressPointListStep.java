@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.api.game.area.prepare.StepCaptureType;
 import ink.ziip.championshipscore.api.game.area.prepare.gui.AceRaceEquipmentGui;
 import ink.ziip.championshipscore.api.game.area.prepare.gui.AnvilInputGui;
 import ink.ziip.championshipscore.api.game.area.prepare.gui.ListStepGui;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.setup.SetupTarget;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.GuiText;
@@ -53,7 +54,7 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
         AceRaceArea area =
                 session.getPlugin()
                         .getGameManager()
-                        .getAceRaceManager()
+                        .manager(GameModule.ACE_RACE)
                         .getArea(session.getAreaName());
         if (area != null) area.loadCoursePoints();
     }

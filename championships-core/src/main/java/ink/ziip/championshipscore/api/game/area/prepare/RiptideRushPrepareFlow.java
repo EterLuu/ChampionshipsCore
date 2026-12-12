@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.game.area.prepare;
 import ink.ziip.championshipscore.api.game.area.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.api.game.area.prepare.step.RiptideCourseEditorStep;
 import ink.ziip.championshipscore.api.game.area.prepare.step.RiptideIntroductionArenaStep;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseGenerator;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseGeometry;
@@ -184,6 +185,9 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
 
     private static void saveIntroductionArena(PrepareSession session) {
         if (!session.getPlugin().isLoaded() || session.getPlugin().getGameManager() == null) return;
-        session.getPlugin().getGameManager().getRiptideRushManager().saveIntroductionArena();
+        session.getPlugin()
+                .getGameManager()
+                .manager(GameModule.RIPTIDE_RUSH)
+                .saveIntroductionArena();
     }
 }

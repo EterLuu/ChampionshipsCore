@@ -18,6 +18,7 @@ import ink.ziip.championshipscore.api.game.buildmart.reference.ReferenceBuilder;
 import ink.ziip.championshipscore.api.game.buildmart.state.BuildSlot;
 import ink.ziip.championshipscore.api.game.buildmart.state.TeamBuildState;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.spatial.TeleportPositions;
@@ -707,7 +708,8 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
     /** Builds the round's shared, pre-shuffled normal blueprint sequence. */
     private void prepareNormalBlueprintSequence() {
-        BuildMartOrderPool pool = plugin.getGameManager().getBuildMartManager().getOrderPool();
+        BuildMartOrderPool pool =
+                plugin.getGameManager().manager(GameModule.BUILD_MART).getOrderPool();
         if (pool == null) {
             normalBlueprintSequence = List.of();
         } else {
@@ -955,7 +957,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
         BuildMartBlueprint next =
                 plugin.getGameManager()
-                        .getBuildMartManager()
+                        .manager(GameModule.BUILD_MART)
                         .getOrderPool()
                         .randomGolden(activeNormalBlueprintIds());
         if (next == null) return;

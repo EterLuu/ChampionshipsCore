@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.daily.adapter;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyGameAdapter;
 import ink.ziip.championshipscore.api.game.decarnival.runtime.DragonEggCarnivalArea;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -56,7 +57,11 @@ public final class DragonEggCarnivalDailyGameAdapter implements DailyGameAdapter
     }
 
     private @NotNull List<DragonEggCarnivalArea> candidates() {
-        return plugin.getGameManager().getDragonEggCarnivalManager().getRuntimeInstances().stream()
+        return plugin
+                .getGameManager()
+                .manager(GameModule.DRAGON_EGG_CARNIVAL)
+                .getRuntimeInstances()
+                .stream()
                 .filter(area -> area.getGameStageEnum() == GameStageEnum.WAITING)
                 .filter(area -> plugin.getDailyManager().session(area) == null)
                 .filter(

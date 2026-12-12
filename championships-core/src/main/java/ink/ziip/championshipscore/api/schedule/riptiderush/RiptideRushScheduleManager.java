@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.api.schedule.riptiderush;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideRushArea;
 import ink.ziip.championshipscore.api.schedule.RoundSchedule;
@@ -19,7 +20,7 @@ public final class RiptideRushScheduleManager extends RoundSchedule {
 
     @Override
     protected CompletionStage<Boolean> prepareNextRound() {
-        upcomingArea = plugin.getGameManager().getRiptideRushManager().getArea(getArea());
+        upcomingArea = plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH).getArea(getArea());
         return upcomingArea == null
                 ? CompletableFuture.completedFuture(false)
                 : upcomingArea.prepareUpcomingEventRound();

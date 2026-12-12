@@ -30,6 +30,7 @@ class BaseGameInstanceWaitingTest {
                     assertEquals(nextRound ? 0 : 1, f.area.spectatorReleases, game.name());
                     assertSame(f.arena, f.playerWorld);
                     assertEquals(1, f.area.resets);
+                    assertEquals(GameStageEnum.WAITING, f.area.getGameStageEnum());
                     f.area.completePostGame(nextRound);
                     assertEquals(1, f.area.resets, "Settlement must be idempotent");
                 }
@@ -60,13 +61,14 @@ class BaseGameInstanceWaitingTest {
                     case "connection" -> f.connected = false;
                     case "owner" -> f.manager.owner = null;
                     case "stage" -> set(f.area, "gameStageEnum", GameStageEnum.PROGRESS);
-                    case "released" -> f.area.cancelPostGameRoutingBeforeStart();
+                    case "released" -> f.area.completePostGame(true);
                     case "disposed" -> set(f.area, "disposed", true);
                     case "unloaded" -> set(f.plugin, "loaded", false);
                 }
+                int sanitized = f.area.sanitizations, moved = f.teleports;
                 assertFalse(f.area.restorePostGameParticipant(f.player), stale);
-                assertEquals(0, f.area.sanitizations, stale);
-                assertEquals(0, f.teleports, stale);
+                assertEquals(sanitized, f.area.sanitizations, stale);
+                assertEquals(moved, f.teleports, stale);
             }
         }
     }
@@ -139,6 +141,7 @@ class BaseGameInstanceWaitingTest {
             set(plugin, "dailyManager", daily);
             set(area, "plugin", plugin);
             set(area, "gameStageEnum", GameStageEnum.END);
+            ink.ziip.championshipscore.api.game.instance.InstanceFixture.enableReset(area);
             area.openResults();
             var blocks = allocate(CountdownBlockDisappearance.class);
             set(blocks, "snapshots", new ArrayList<>());
@@ -184,7 +187,10 @@ class BaseGameInstanceWaitingTest {
             spectatorReleases++;
         }
 
-        public void resetGame() {
+        protected void logGame(java.util.logging.Level level, String event, String message) {}
+
+        @Override
+        public void resetArea() {
             resets++;
         }
     }
@@ -200,8 +206,6 @@ class BaseGameInstanceWaitingTest {
         public BaseGameInstance getBasePlayerArea(UUID id) {
             return owner;
         }
-
-        public void holdSpectatorsForNextRound(BaseGameInstance area) {}
 
         public void releaseInstanceParticipants(BaseGameInstance area) {
             if (area.isRoundTransitionPending()) {

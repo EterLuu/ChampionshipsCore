@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.game.parkourwarrior.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -115,27 +116,6 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
     @Override
     public int getCopyIndex() {
         return copyIndex;
-    }
-
-    @Override
-    public void resetGame() {
-        invalidateParticipantCallbacks();
-        plugin.getVisibilityManager().releaseAll(getGamePlayers(), visibilityOwner);
-        cancelIntroduction();
-        cancelFinalCountdown();
-        resetBaseArea();
-        playerPoints.clear();
-        clearSettlementParticipants();
-        playerCheckpointProgress.clear();
-        playerLastCheckpoint.clear();
-        playerSpawnLocations.clear();
-        finishedPlayers.clear();
-        gamePointsMultiplier.clear();
-        playerFinalPointMultiplier.clear();
-        timedOut = false;
-        progressStartNanos = 0L;
-
-        transitionTo(GameStageEnum.WAITING);
     }
 
     public void loadCheckpoints() {
@@ -722,7 +702,11 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         // Concurrent DAILY copies share the global collision switch; only the last running copy may
         // restore it, otherwise players of the still-running copy would start pushing each other.
         boolean anotherCopyRunning =
-                plugin.getGameManager().getParkourWarriorManager().getRuntimeInstances().stream()
+                plugin
+                        .getGameManager()
+                        .manager(GameModule.PARKOUR_WARRIOR)
+                        .getRuntimeInstances()
+                        .stream()
                         .anyMatch(
                                 area ->
                                         area != this
@@ -764,7 +748,16 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
 
     @Override
     public void resetArea() {
+        plugin.getVisibilityManager().releaseAll(getGamePlayers(), visibilityOwner);
         startGameProgressTask = null;
+        playerCheckpointProgress.clear();
+        playerLastCheckpoint.clear();
+        playerSpawnLocations.clear();
+        finishedPlayers.clear();
+        gamePointsMultiplier.clear();
+        playerFinalPointMultiplier.clear();
+        timedOut = false;
+        progressStartNanos = 0L;
     }
 
     @Override

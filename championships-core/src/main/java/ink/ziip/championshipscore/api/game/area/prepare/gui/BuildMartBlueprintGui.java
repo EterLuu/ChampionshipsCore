@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.area.prepare.buildmart.BuildMartBlueprintWorkshop;
 import ink.ziip.championshipscore.api.game.buildmart.blueprint.BuildMartBlueprint;
 import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.gui.MenuId;
 import ink.ziip.championshipscore.api.gui.MenuInventory;
 import ink.ziip.championshipscore.api.gui.MenuLayout;
@@ -77,7 +78,7 @@ public final class BuildMartBlueprintGui {
                 session
                         .getPlugin()
                         .getGameManager()
-                        .getBuildMartManager()
+                        .manager(GameModule.BUILD_MART)
                         .getOrderPool()
                         .getAll()
                         .stream()
@@ -180,7 +181,7 @@ public final class BuildMartBlueprintGui {
                         if (session
                                 .getPlugin()
                                 .getGameManager()
-                                .getBuildMartManager()
+                                .manager(GameModule.BUILD_MART)
                                 .getOrderPool()
                                 .getAll()
                                 .stream()
@@ -199,7 +200,7 @@ public final class BuildMartBlueprintGui {
             var current =
                     session.getPlugin()
                             .getGameManager()
-                            .getBuildMartManager()
+                            .manager(GameModule.BUILD_MART)
                             .getOrderPool()
                             .byId(id);
             if (current == null) {

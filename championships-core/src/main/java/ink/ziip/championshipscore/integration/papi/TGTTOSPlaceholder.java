@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.integration.papi;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.tgttos.runtime.TGTTOSTeamArea;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
 
@@ -21,7 +22,7 @@ public class TGTTOSPlaceholder extends BaseGamePlaceholder<TGTTOSTeamArea> {
 
     @Override
     protected BaseGameInstanceManager<TGTTOSTeamArea> getManager() {
-        return plugin.getGameManager().getTgttosManager();
+        return plugin.getGameManager().manager(GameModule.TGTTOS);
     }
 
     @Override

@@ -41,9 +41,7 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
     }
 
     @Override
-    public void resetBaseArea() {
-        releaseStartChunks();
-        resetArea();
+    protected final void clearRoster() {
         gameTeams.clear();
         gamePlayers.clear();
     }
@@ -51,7 +49,6 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
     public boolean tryStartGame(List<ChampionshipTeam> championshipTeams) {
         if (getGameStageEnum() != GameStageEnum.WAITING || !validTeams(championshipTeams))
             return false;
-        cancelPostGameRoutingBeforeStart();
         transitionTo(GameStageEnum.LOADING);
 
         gameTeams.addAll(championshipTeams);
@@ -80,7 +77,6 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
                                                                 team.getMembers()
                                                                         .contains(player))))
             return false;
-        cancelPostGameRoutingBeforeStart();
         transitionTo(GameStageEnum.LOADING);
 
         gameTeams.addAll(championshipTeams);

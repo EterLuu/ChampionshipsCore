@@ -74,7 +74,7 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
             return;
         beginPostGameSettlement();
 
-        reportGameEnd(new SingleGameEndEvent(this), () -> {});
+        finishRemoteGame(new SingleGameEndEvent(this));
     }
 
     public void abortFromRemote() {
@@ -103,10 +103,8 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void resetGame() {
-        boolean nextRound = isRoundTransitionPending();
-        super.resetGame();
-        if (!nextRound) plugin.getGameManager().retireRemoteBingo(this);
+    protected void onArenaReady() {
+        if (!isRoundTransitionPending()) plugin.getGameManager().remoteBingo().retire(this);
     }
 
     @Override

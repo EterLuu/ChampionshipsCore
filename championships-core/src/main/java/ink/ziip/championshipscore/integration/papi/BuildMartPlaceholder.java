@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.api.game.buildmart.blueprint.BuildMartBlueprin
 import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartArea;
 import ink.ziip.championshipscore.api.game.buildmart.state.TeamBuildState;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
 
@@ -24,7 +25,7 @@ public class BuildMartPlaceholder extends BaseGamePlaceholder<BuildMartArea> {
 
     @Override
     protected BaseGameInstanceManager<BuildMartArea> getManager() {
-        return plugin.getGameManager().getBuildMartManager();
+        return plugin.getGameManager().manager(GameModule.BUILD_MART);
     }
 
     @Override

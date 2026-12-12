@@ -6,6 +6,7 @@ import static ink.ziip.championshipscore.support.TestObjects.proxy;
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.acerace.AceRaceManager;
@@ -13,6 +14,9 @@ import ink.ziip.championshipscore.api.game.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.api.game.acerace.model.AceRaceCourse;
 import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
+import ink.ziip.championshipscore.api.game.bingo.BingoManager;
+import ink.ziip.championshipscore.api.game.bingo.config.BingoConfig;
+import ink.ziip.championshipscore.api.game.bingo.runtime.BingoArea;
 import ink.ziip.championshipscore.api.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.api.game.frostbite.FrostbiteManager;
 import ink.ziip.championshipscore.api.game.frostbite.config.FrostbiteConfig;
@@ -24,6 +28,7 @@ import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameI
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.lasershowdown.runtime.LaserShowdownTeamArea;
 import ink.ziip.championshipscore.api.game.manager.*;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.*;
 import ink.ziip.championshipscore.api.game.riptiderush.RiptideRushManager;
@@ -411,7 +416,6 @@ class GameStartServiceTest {
             set(area, "gameStageEnum", GameStageEnum.WAITING);
             set(area, "gameTeams", new ArrayList<ChampionshipTeam>());
             set(area, "gamePlayers", new ArrayList<UUID>());
-            set(area, "startChunkTickets", new HashSet<>());
             BaseGameInstanceManager<?> gameAreas =
                     switch (game) {
                         case FrostbiteFrenzy -> new FrostbiteManager(plugin);
@@ -502,13 +506,7 @@ class GameStartServiceTest {
         withFixture(
                 GameTypeEnum.Bingo,
                 f -> {
-                    var remote = allocate(RemoteBingo.class);
-                    var config =
-                            new ink.ziip.championshipscore.api.game.bingo.config.BingoConfig(
-                                    f.plugin, "Chosen");
-                    set(remote, "remoteAreaConfigs", Map.of("Chosen", config));
-                    set(remote, "areas", new ConcurrentHashMap<>());
-                    set(f.manager, "areaManagers", Map.of(GameTypeEnum.Bingo, remote));
+                    var config = registerRemote(f);
                     var prepare = allocate(PrepareSessionManager.class);
                     set(prepare, "plugin", f.plugin);
                     set(prepare, "mapLocks", Map.of());
@@ -539,7 +537,7 @@ class GameStartServiceTest {
                     var prepare = allocate(UnreadyPrepare.class);
                     set(prepare, "plugin", f.plugin);
                     set(f.plugin, "prepareSessionManager", prepare);
-                    set(f.manager, "bingoManager", allocate(RemoteBingo.class));
+                    registerRemote(f);
                     var arguments =
                             GameStartArguments.parse(
                                     new String[] {"bingo", "Chosen", "#1", "#2"}, false);
@@ -597,15 +595,28 @@ class GameStartServiceTest {
                 });
     }
 
-    private static final class RemoteBingo
-            extends ink.ziip.championshipscore.api.game.bingo.BingoManager {
-        private RemoteBingo() {
-            super(null);
+    private static BingoConfig registerRemote(Fixture f) throws ReflectiveOperationException {
+        var remote = new BingoMaps(f.plugin, null);
+        var config = new BingoConfig(f.plugin, "Chosen");
+        set(remote, "remoteAreaConfigs", Map.of("Chosen", config));
+        set(f.manager, "areaManagers", Map.of(GameTypeEnum.Bingo, remote));
+        assertSame(
+                f.manager.getAreaManager(GameTypeEnum.Bingo), f.manager.manager(GameModule.BINGO));
+        return config;
+    }
+
+    private static final class BingoMaps extends BingoManager {
+        private final boolean remote;
+
+        BingoMaps(ChampionshipsCore plugin, BingoArea local) {
+            super(plugin);
+            remote = local == null;
+            if (!remote) registerMapInstances("Chosen", List.of(local));
         }
 
         @Override
         public boolean remoteExecutionConfigured() {
-            return true;
+            return remote;
         }
     }
 
@@ -721,6 +732,10 @@ class GameStartServiceTest {
                     c.setCopies(4);
                     config = c;
                 }
+                case Bingo -> {
+                    area = allocate(BingoArea.class);
+                    config = new BingoConfig(plugin, "Chosen");
+                }
                 case LaserShowdown -> {
                     area = allocate(LaserShowdownTeamArea.class);
                     set(area, "areaLocations", new java.util.ArrayList<>());
@@ -748,9 +763,13 @@ class GameStartServiceTest {
             set(area, "gameConfig", config);
             set(area, "gameStageEnum", GameStageEnum.WAITING);
             set(area, "gameTypeEnum", game);
-            var maps = new Maps(plugin);
-            maps.register(area);
-            set(manager, "areaManagers", Map.of(game, maps));
+            if (area instanceof BingoArea bingo) {
+                set(manager, "areaManagers", Map.of(game, new BingoMaps(plugin, bingo)));
+            } else {
+                var maps = new Maps(plugin);
+                maps.register(area);
+                set(manager, "areaManagers", Map.of(game, maps));
+            }
             var prepare = allocate(ReadyPrepare.class);
             set(prepare, "plugin", plugin);
             set(plugin, "prepareSessionManager", prepare);

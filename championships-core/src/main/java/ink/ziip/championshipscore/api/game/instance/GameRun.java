@@ -8,14 +8,6 @@ import java.util.function.Consumer;
 
 /** One admission. The slot may already be serving a different run when a restore completes. */
 final class GameRun {
-    enum Phase {
-        ACTIVE,
-        SETTLING,
-        JOURNALING,
-        DISPLAYING,
-        RELEASING
-    }
-
     enum Stop {
         NORMAL,
         EMERGENCY,
@@ -24,18 +16,16 @@ final class GameRun {
     }
 
     volatile GameExecutionContext context;
-    Phase phase = Phase.ACTIVE;
+    final GameSettlement settlement;
+    final RunScores scores = new RunScores();
     Stop stop = Stop.NORMAL;
     boolean nextRound;
     private Consumer<RunResult> observer;
     private RunResult result;
 
-    GameRun(GameRunMode mode) {
+    GameRun(BaseGameInstance area, GameRunMode mode) {
+        settlement = new GameSettlement(area, this);
         context = GameExecutionContext.forRunMode(mode);
-    }
-
-    boolean pending() {
-        return phase == Phase.SETTLING || phase == Phase.JOURNALING || phase == Phase.DISPLAYING;
     }
 
     void observe(Consumer<RunResult> listener) {

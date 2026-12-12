@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.game.acerace.editor;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.acerace.model.AceRaceProgressPoint;
 import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
@@ -287,7 +288,7 @@ public final class AceRaceEditorPreview implements AutoCloseable {
                             && Objects.equals(
                                     session.getAreaName(), area.getGameConfig().getAreaName())
                             && plugin.getGameManager()
-                                            .getAceRaceManager()
+                                            .manager(GameModule.ACE_RACE)
                                             .getArea(session.getAreaName())
                                     == area
                     ? session

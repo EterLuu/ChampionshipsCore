@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.api.game.area.prepare.step.AceRaceRespawnPoint
 import ink.ziip.championshipscore.api.game.area.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.api.game.area.prepare.step.StandAndRunStep;
 import ink.ziip.championshipscore.api.game.area.prepare.step.WeSelectionStep;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.setup.SetupTarget;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
@@ -86,7 +87,7 @@ public final class AceRacePrepareFlow extends PrepareFlowDefinition {
         AceRaceArea area =
                 session.getPlugin()
                         .getGameManager()
-                        .getAceRaceManager()
+                        .manager(GameModule.ACE_RACE)
                         .getArea(session.getAreaName());
         if (area != null) area.disableMapEditPreview(session);
     }

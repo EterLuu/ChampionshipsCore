@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.daily.adapter;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyGameAdapter;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 
@@ -48,7 +49,7 @@ public final class BingoDailyGameAdapter implements DailyGameAdapter {
             @NotNull ink.ziip.championshipscore.protocol.BingoVariantRules variant) {
         var teams = request.teams();
         List<String> maps =
-                plugin.getGameManager().getBingoManager().getAreaNameList().stream()
+                plugin.getGameManager().manager(GameModule.BINGO).getAreaNameList().stream()
                         .sorted()
                         .toList();
         CompletionStage<StartResult> attempt = CompletableFuture.completedFuture(null);

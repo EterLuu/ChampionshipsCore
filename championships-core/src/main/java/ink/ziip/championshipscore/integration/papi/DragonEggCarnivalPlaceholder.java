@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.integration.papi;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.decarnival.runtime.DragonEggCarnivalArea;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
@@ -22,7 +23,7 @@ public class DragonEggCarnivalPlaceholder extends BaseGamePlaceholder<DragonEggC
 
     @Override
     protected BaseGameInstanceManager<DragonEggCarnivalArea> getManager() {
-        return plugin.getGameManager().getDragonEggCarnivalManager();
+        return plugin.getGameManager().manager(GameModule.DRAGON_EGG_CARNIVAL);
     }
 
     @Override

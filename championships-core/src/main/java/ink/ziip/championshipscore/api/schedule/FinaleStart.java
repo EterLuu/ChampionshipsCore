@@ -28,7 +28,7 @@ final class FinaleStart {
     private final CommandSender requester;
     private final boolean forcePartialRoster;
     private BukkitTask clock;
-    private int seconds = 10;
+    private int seconds = RoundPresentation.COUNTDOWN_SECONDS;
 
     FinaleStart(
             ChampionshipsCore plugin,
@@ -195,9 +195,9 @@ final class FinaleStart {
                                 () -> {
                                     if (!owner.owns(this)) return;
                                     try {
-                                        owner.showRoundPreparationCountdown(game, 1, seconds);
+                                        owner.presentation().countdown(game, 1, seconds);
                                         if (game == GameTypeEnum.DragonEggCarnival) {
-                                            if (seconds == 10)
+                                            if (seconds == RoundPresentation.COUNTDOWN_SECONDS)
                                                 CoreMessages.sendMessageToAllPlayers(
                                                         CoreMessages.getMessage(
                                                                         ScheduleMessageConfig
@@ -265,7 +265,7 @@ final class FinaleStart {
         if (clock != null) {
             clock.cancel();
             clock = null;
-            owner.clearRoundPreparationCountdown();
+            owner.presentation().clear(game);
         }
     }
 

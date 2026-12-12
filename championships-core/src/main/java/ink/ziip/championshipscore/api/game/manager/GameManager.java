@@ -5,46 +5,27 @@ import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.ChampionshipPermissions;
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.finale.FinaleRoster;
-import ink.ziip.championshipscore.api.game.acerace.AceRaceManager;
-import ink.ziip.championshipscore.api.game.battlebox.BattleBoxManager;
 import ink.ziip.championshipscore.api.game.battlebox.runtime.BattleBoxArea;
-import ink.ziip.championshipscore.api.game.bingo.BingoManager;
 import ink.ziip.championshipscore.api.game.bingo.execution.BingoExecutionRouter;
 import ink.ziip.championshipscore.api.game.bingo.execution.BingoStartRequest;
 import ink.ziip.championshipscore.api.game.bingo.execution.LocalBingoExecutionGateway;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.bingo.runtime.BingoArea;
-import ink.ziip.championshipscore.api.game.buildmart.BuildMartManager;
-import ink.ziip.championshipscore.api.game.craftingfeast.CraftingFeastManager;
-import ink.ziip.championshipscore.api.game.decarnival.DragonEggCarnivalManager;
-import ink.ziip.championshipscore.api.game.dodgebolt.DodgeboltManager;
 import ink.ziip.championshipscore.api.game.dodgebolt.runtime.DodgeboltArea;
-import ink.ziip.championshipscore.api.game.frostbite.FrostbiteManager;
-import ink.ziip.championshipscore.api.game.hotycodydusky.HotyCodyDuskyManager;
-import ink.ziip.championshipscore.api.game.iamnotarobot.RobotManager;
 import ink.ziip.championshipscore.api.game.iamnotarobot.geometry.EntryTrack;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
-import ink.ziip.championshipscore.api.game.laserbox.LaserBoxManager;
-import ink.ziip.championshipscore.api.game.lasershowdown.LaserShowdownManager;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.game.parkourtag.ParkourTagManager;
 import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagArea;
-import ink.ziip.championshipscore.api.game.parkourwarrior.ParkourWarriorManager;
-import ink.ziip.championshipscore.api.game.riptiderush.RiptideRushManager;
-import ink.ziip.championshipscore.api.game.skywars.SkyWarsManager;
 import ink.ziip.championshipscore.api.game.spectate.SpectateMenu;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.game.start.GameStartRules;
 import ink.ziip.championshipscore.api.game.start.SubArenaSupport;
-import ink.ziip.championshipscore.api.game.sulfursoccer.SulfurSoccerManager;
-import ink.ziip.championshipscore.api.game.tgttos.TGTTOSManager;
-import ink.ziip.championshipscore.api.game.tntrun.TNTRunManager;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.command.MainCommand;
@@ -64,7 +45,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 public class GameManager extends BaseManager {
@@ -87,37 +67,22 @@ public class GameManager extends BaseManager {
             int remoteMatchesStopped) {}
 
     private final ParticipantRegistry participants = new ParticipantRegistry();
-    private final Map<UUID, RemoteBingoInstance> remoteBingoInstances = new ConcurrentHashMap<>();
+    private final RemoteBingoSlots remoteBingo = new RemoteBingoSlots(plugin, this);
+
+    public RemoteBingoSlots remoteBingo() {
+        return remoteBingo;
+    }
+
     private final GameHotReload hotReload = new GameHotReload(new ReloadHost());
     private final GameManagerHandler gameManagerHandler;
     private final SpectateMenu spectateMenu;
     @Getter private final SpectatorManager spectatorManager;
-    @Getter private final BattleBoxManager battleBoxManager;
-    @Getter private final ParkourTagManager parkourTagManager;
-    @Getter private final SkyWarsManager skyWarsManager;
-    @Getter private final TGTTOSManager tgttosManager;
-    @Getter private final TNTRunManager tntRunManager;
-    @Getter private final DragonEggCarnivalManager dragonEggCarnivalManager;
-    @Getter private final LaserShowdownManager laserShowdownManager;
-    @Getter private final ParkourWarriorManager parkourWarriorManager;
-    @Getter private final HotyCodyDuskyManager hotyCodyDuskyManager;
-    @Getter private final BingoManager bingoManager;
     @Getter private final BingoExecutionRouter bingoExecutionRouter;
-    @Getter private final CraftingFeastManager craftingFeastManager;
-    @Getter private final BuildMartManager buildMartManager;
-    @Getter private final DodgeboltManager dodgeboltManager;
-    @Getter private final AceRaceManager aceRaceManager;
-    @Getter private final RiptideRushManager riptideRushManager;
-    @Getter private final FrostbiteManager frostbiteManager;
-    @Getter private final LaserBoxManager laserBoxManager;
-    @Getter private final SulfurSoccerManager sulfurSoccerManager;
+    private final Map<GameTypeEnum, BaseGameInstanceManager<?>> areaManagers;
 
-    /**
-     * Registry mapping each game type to its area manager. Drives the generic {@code join*}
-     * dispatch so adding a game only requires registering it here.
-     */
-    private final Map<GameTypeEnum, BaseGameInstanceManager<? extends BaseGameInstance>>
-            areaManagers = new EnumMap<>(GameTypeEnum.class);
+    public <M extends BaseGameInstanceManager<?>> M manager(GameModule<M> module) {
+        return module.resolve(areaManagers);
+    }
 
     /** Lazily parsed from {@link CCConfig#ENABLED_GAMES}; see {@link #getEnabledGames()}. */
     private Set<GameTypeEnum> enabledGames;
@@ -132,48 +97,7 @@ public class GameManager extends BaseManager {
         gameManagerHandler = new GameManagerHandler(championshipsCore);
         spectateMenu = new SpectateMenu(championshipsCore, this);
         spectatorManager = new SpectatorManager(championshipsCore, this);
-        battleBoxManager = new BattleBoxManager(plugin);
-        parkourTagManager = new ParkourTagManager(plugin);
-        skyWarsManager = new SkyWarsManager(plugin);
-        tgttosManager = new TGTTOSManager(plugin);
-        tntRunManager = new TNTRunManager(plugin);
-        dragonEggCarnivalManager = new DragonEggCarnivalManager(plugin);
-        laserShowdownManager = new LaserShowdownManager(plugin);
-        parkourWarriorManager = new ParkourWarriorManager(plugin);
-        hotyCodyDuskyManager = new HotyCodyDuskyManager(plugin);
-        bingoManager = new BingoManager(plugin);
-        craftingFeastManager = new CraftingFeastManager(plugin);
-        buildMartManager = new BuildMartManager(plugin);
-        dodgeboltManager = new DodgeboltManager(plugin);
-        aceRaceManager = new AceRaceManager(plugin);
-        riptideRushManager = new RiptideRushManager(plugin);
-        frostbiteManager = new FrostbiteManager(plugin);
-        laserBoxManager = new LaserBoxManager(plugin);
-        sulfurSoccerManager = new SulfurSoccerManager(plugin);
-
-        areaManagers.put(GameTypeEnum.Bingo, bingoManager);
-        areaManagers.put(GameTypeEnum.CraftingFeast, craftingFeastManager);
-        areaManagers.put(GameTypeEnum.IAmNotARobot, new RobotManager(plugin));
-        areaManagers.put(GameTypeEnum.BuildMart, buildMartManager);
-        areaManagers.put(GameTypeEnum.BattleBox, battleBoxManager);
-        areaManagers.put(GameTypeEnum.ParkourTag, parkourTagManager);
-        areaManagers.put(GameTypeEnum.SkyWars, skyWarsManager);
-        areaManagers.put(GameTypeEnum.TGTTOS, tgttosManager);
-        areaManagers.put(GameTypeEnum.TNTRun, tntRunManager);
-        areaManagers.put(GameTypeEnum.DragonEggCarnival, dragonEggCarnivalManager);
-        areaManagers.put(GameTypeEnum.LaserShowdown, laserShowdownManager);
-        areaManagers.put(GameTypeEnum.ParkourWarrior, parkourWarriorManager);
-        areaManagers.put(GameTypeEnum.HotyCodyDusky, hotyCodyDuskyManager);
-        areaManagers.put(GameTypeEnum.Dodgebolt, dodgeboltManager);
-        areaManagers.put(GameTypeEnum.AceRace, aceRaceManager);
-        areaManagers.put(GameTypeEnum.RiptideRush, riptideRushManager);
-        areaManagers.put(
-                GameTypeEnum.FrostbiteConquest,
-                new ink.ziip.championshipscore.api.game.frostbiteconquest.ConquestManager(plugin));
-        areaManagers.put(GameTypeEnum.FrostbiteFrenzy, frostbiteManager);
-        areaManagers.put(GameTypeEnum.LaserBox, laserBoxManager);
-        areaManagers.put(GameTypeEnum.SulfurSoccer, sulfurSoccerManager);
-
+        areaManagers = GameModule.createAll(plugin);
         bingoExecutionRouter =
                 new BingoExecutionRouter(
                         new LocalBingoExecutionGateway(
@@ -182,7 +106,7 @@ public class GameManager extends BaseManager {
     }
 
     private boolean startLocalBingo(@NotNull BingoStartRequest request) {
-        BingoArea area = bingoManager.getArea(request.area());
+        BingoArea area = manager(GameModule.BINGO).getArea(request.area());
         if (area == null) return false;
         area.prepareVariantForNextStart(request.variant());
         boolean started =
@@ -356,7 +280,7 @@ public class GameManager extends BaseManager {
 
         public int activeRemoteMatches() {
             return (int)
-                    remoteBingoInstances.values().stream()
+                    remoteBingo.snapshot().stream()
                             .filter(
                                     instance ->
                                             instance.getGameStageEnum() != GameStageEnum.WAITING)
@@ -465,8 +389,7 @@ public class GameManager extends BaseManager {
         }
         loadedGameManagers.clear();
         enabledGames = null;
-        remoteBingoInstances.values().forEach(RemoteBingoInstance::dispose);
-        remoteBingoInstances.clear();
+        remoteBingo.close();
         participants.clear();
 
         gameManagerHandler.unRegister();
@@ -491,7 +414,7 @@ public class GameManager extends BaseManager {
      */
     public void forceEndEventAreas(@NotNull GameTypeEnum gameTypeEnum) {
         if (gameTypeEnum == GameTypeEnum.Bingo) {
-            for (var remote : List.copyOf(remoteBingoInstances.values())) {
+            for (var remote : remoteBingo.snapshot()) {
                 if (!remote.isFormalEventRun()) continue;
                 if (remote.isPostGamePending()) remote.completePostGame(false);
                 else
@@ -520,7 +443,7 @@ public class GameManager extends BaseManager {
         List<BaseGameInstance> areas = new ArrayList<>();
         var manager = areaManagers.get(game);
         if (manager != null) areas.addAll(manager.getRuntimeInstances());
-        if (game == GameTypeEnum.Bingo) areas.addAll(remoteBingoInstances.values());
+        if (game == GameTypeEnum.Bingo) areas.addAll(remoteBingo.snapshot());
         return abortEventAreas(game, areas);
     }
 
@@ -582,7 +505,7 @@ public class GameManager extends BaseManager {
     public @NotNull List<BaseGameInstance> getStoppableInstances() {
         return GameInstanceCatalog.select(
                 areaManagers,
-                remoteBingoInstances.values(),
+                remoteBingo.snapshot(),
                 loadedGameManagers::contains,
                 game -> true,
                 instance -> isStoppableStage(instance.getGameStageEnum()),
@@ -681,8 +604,7 @@ public class GameManager extends BaseManager {
     }
 
     private boolean isRegisteredRuntimeInstance(@NotNull BaseGameInstance target) {
-        if (target instanceof RemoteBingoInstance remote)
-            return remoteBingoInstances.get(remote.matchId()) == remote;
+        if (target instanceof RemoteBingoInstance remote) return remoteBingo.owns(remote);
         BaseGameInstanceManager<? extends BaseGameInstance> manager =
                 areaManagers.get(target.getGameTypeEnum());
         return manager != null
@@ -888,93 +810,6 @@ public class GameManager extends BaseManager {
                 .orElse(null);
     }
 
-    /** Atomically reserves the normal team/player ownership maps for one remote Bingo execution. */
-    public synchronized boolean reserveRemoteBingo(
-            @NotNull RemoteBingoInstance instance,
-            @NotNull GameRunMode runMode,
-            boolean showIntroduction) {
-        return reserveRemoteBingo(
-                instance, runMode, showIntroduction, plugin.getTeamManager().getTeamList());
-    }
-
-    public synchronized boolean reserveRemoteBingo(
-            @NotNull RemoteBingoInstance instance,
-            @NotNull GameRunMode runMode,
-            boolean showIntroduction,
-            @NotNull List<ChampionshipTeam> teams) {
-        if (!registrationReady(GameTypeEnum.Bingo, runMode)) return false;
-        if (remoteBingoInstances.containsKey(instance.matchId())
-                || !canReserveRemoteBingo(runMode, showIntroduction, teams)) return false;
-        if (!instance.reserve(teams, runMode)) return false;
-
-        try {
-            claimStart(instance, teams, showIntroduction);
-        } catch (RuntimeException failure) {
-            instance.dispose();
-            throw failure;
-        }
-        remoteBingoInstances.put(instance.matchId(), instance);
-        return true;
-    }
-
-    /**
-     * Checks the same ownership constraints as {@link #reserveRemoteBingo} without changing them.
-     */
-    public synchronized boolean canReserveRemoteBingo(
-            @NotNull GameRunMode runMode, boolean showIntroduction) {
-        return canReserveRemoteBingo(
-                runMode, showIntroduction, plugin.getTeamManager().getTeamList());
-    }
-
-    public synchronized boolean canReserveRemoteBingo(
-            @NotNull GameRunMode runMode,
-            boolean showIntroduction,
-            @NotNull List<ChampionshipTeam> teams) {
-        if (!isGameEnabled(GameTypeEnum.Bingo)) return false;
-        for (ChampionshipTeam team : teams) {
-            if (participants.teamBusy(team)) return false;
-            for (UUID playerId : team.getMembers()) {
-                if (isPlayerUnavailableForStart(
-                        playerId, GameTypeEnum.Bingo, showIntroduction, runMode)) return false;
-            }
-        }
-        return true;
-    }
-
-    /** Carries previously admitted viewers into the next remote event round. */
-    public synchronized Set<UUID> reserveRemoteBingoSpectators(
-            @NotNull RemoteBingoInstance instance) {
-        var result = spectatorManager.routes().adoptRemote(instance);
-        retireCompletedRemoteRounds();
-        return Set.copyOf(result);
-    }
-
-    /**
-     * Remote handles are single-use. Only the hand-off between event rounds needs a waiting handle.
-     */
-    public synchronized void retireRemoteBingo(RemoteBingoInstance instance) {
-        if (instance.getGameStageEnum() != GameStageEnum.WAITING
-                || !remoteBingoInstances.remove(instance.matchId(), instance)) return;
-        spectatorManager.routes().forgetArea(instance);
-        instance.dispose();
-    }
-
-    private void retireCompletedRemoteRounds() {
-        for (var remote : List.copyOf(remoteBingoInstances.values()))
-            if (remote.getGameStageEnum() == GameStageEnum.WAITING) retireRemoteBingo(remote);
-    }
-
-    public synchronized void abortRemoteBingo(@NotNull RemoteBingoInstance instance) {
-        if (!remoteBingoInstances.remove(instance.matchId(), instance)) return;
-        releaseInstanceParticipants(instance);
-        spectatorManager.routes().forgetArea(instance);
-        instance.abortFromRemote();
-        if (plugin.getDailyManager() != null) plugin.getDailyManager().abort(instance);
-        instance.dispose();
-        if (instance.getExecutionContext().test() && plugin.getTestSessionManager() != null)
-            plugin.getTestSessionManager().failOwnedSession(instance.getExecutionContext());
-    }
-
     /** Starts copy-based pairings through one validation, ownership and rollback contract. */
     public synchronized @Nullable List<BasePairedGameInstance> joinPairedInstances(
             @NotNull GameTypeEnum game,
@@ -1145,7 +980,7 @@ public class GameManager extends BaseManager {
                             if (player != null) instance.sanitizeParticipantForLobby(player, true);
                             else spectatorManager.onParticipantReleased(id, instance);
                         });
-        if (game == GameTypeEnum.Bingo) retireCompletedRemoteRounds();
+        if (game == GameTypeEnum.Bingo) remoteBingo.retireWaiting();
     }
 
     public boolean restoreNextRoundHold(@NotNull Player player) {
@@ -1246,7 +1081,7 @@ public class GameManager extends BaseManager {
     public List<BaseGameInstance> getSpectatableInstances(@Nullable Player viewer) {
         return GameInstanceCatalog.select(
                 areaManagers,
-                remoteBingoInstances.values(),
+                remoteBingo.snapshot(),
                 loadedGameManagers::contains,
                 this::isGameEnabled,
                 instance ->

@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.api.game.bingo.game.BingoRound;
 import ink.ziip.championshipscore.api.game.bingo.game.BingoRoundPlan;
 import ink.ziip.championshipscore.api.game.bingo.task.GameTask;
 import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -63,7 +64,7 @@ public final class BingoManifestFactory {
             BingoVariantRules variant) {
         var plan =
                 BingoRoundPlan.create(
-                        plugin.getGameManager().getBingoManager().taskGenerator(),
+                        plugin.getGameManager().manager(GameModule.BINGO).taskGenerator(),
                         config,
                         runMode,
                         variant,

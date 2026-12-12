@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.arena.ArenaChunkPreloader;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.riptiderush.config.RiptideRushConfig;
@@ -155,7 +156,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     }
 
     private RiptideIntroductionArena introductionArena() {
-        return plugin.getGameManager().getRiptideRushManager().getIntroductionArena();
+        return plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH).getIntroductionArena();
     }
 
     @Override
@@ -1266,8 +1267,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         announcedSpeedStage = 0;
         finalSprintAnnounced = false;
         ending = false;
-        if (isRoundTransitionPending()) transitionTo(GameStageEnum.WAITING);
-        else preloadMap();
+        if (!isRoundTransitionPending()) preloadMap();
     }
 
     @Override
@@ -1276,17 +1276,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         if (upcomingCourse != null && !isTestRun() && !isFormalEventRun())
             plugin.getScheduleManager().endGameSchedule(GameTypeEnum.RiptideRush);
         return super.abortAndReset();
-    }
-
-    @Override
-    public void resetGame() {
-        invalidateParticipantCallbacks();
-        cancelTasks();
-        cancelIntroduction();
-        cancelFinalCountdown();
-        playerPoints.clear();
-        clearSettlementParticipants();
-        resetBaseArea();
     }
 
     private RiptidePassRun passRun;

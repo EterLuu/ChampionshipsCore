@@ -788,7 +788,7 @@ class GamePreparationTest {
         public void endGame() {}
 
         @Override
-        public void resetBaseArea() {}
+        public void clearRoster() {}
 
         @Override
         public void resetArea() {}

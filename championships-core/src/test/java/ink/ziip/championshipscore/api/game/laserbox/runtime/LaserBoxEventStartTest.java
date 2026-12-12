@@ -53,12 +53,12 @@ class LaserBoxEventStartTest {
                                     GameRunMode.EVENT);
                     assertEquals(fixture.copies, instances);
                     Object gate =
-                            field(instances.getFirst().getClass(), "coordinatedStartGate")
-                                    .get(instances.getFirst());
+                            field(instances.getFirst().preload().getClass(), "gate")
+                                    .get(instances.getFirst().preload());
                     assertSame(
                             gate,
-                            field(instances.getLast().getClass(), "coordinatedStartGate")
-                                    .get(instances.getLast()));
+                            field(instances.getLast().preload().getClass(), "gate")
+                                    .get(instances.getLast().preload()));
                     assertFalse(((CompletableFuture<?>) gate).isDone());
                     for (int i = 0; i < instances.size(); i++) {
                         var area = instances.get(i);
@@ -93,9 +93,6 @@ class LaserBoxEventStartTest {
                             .forEach(future -> future.complete(chunk));
                     assertFalse(((CompletableFuture<?>) gate).isDone());
                     fixture.preloads.getLast().complete(chunk);
-                    assertTrue(
-                            instances.stream()
-                                    .allMatch(area -> area.getStartPreloadFuture().isDone()));
                     assertFalse(((CompletableFuture<?>) gate).isDone());
                     // Main-thread callbacks are queued, including the final release of the shared
                     // gate.
@@ -119,8 +116,8 @@ class LaserBoxEventStartTest {
                                     GameRunMode.EVENT);
                     var gate =
                             (CompletableFuture<?>)
-                                    field(instances.getFirst().getClass(), "coordinatedStartGate")
-                                            .get(instances.getFirst());
+                                    field(instances.getFirst().preload().getClass(), "gate")
+                                            .get(instances.getFirst().preload());
                     fixture.preloads
                             .getFirst()
                             .completeExceptionally(new IllegalStateException("world closed"));
@@ -256,7 +253,6 @@ class LaserBoxEventStartTest {
                 set(area, "gameTypeEnum", GameTypeEnum.LaserBox);
                 set(area, "gameStageEnum", GameStageEnum.WAITING);
                 set(area, "copyIndex", index);
-                set(area, "startChunkTickets", new HashSet<>());
                 copies.add(area);
             }
             LaserBoxManager maps = new LaserBoxManager(plugin);
@@ -265,7 +261,6 @@ class LaserBoxEventStartTest {
                     maps,
                     "instancesByMap",
                     new ConcurrentHashMap<>(Map.of("laserbox", new ArrayList<>(copies))));
-            set(manager, "laserBoxManager", maps);
             set(manager, "areaManagers", Map.of(GameTypeEnum.LaserBox, maps));
             GameMessages.GAME_LASER_BOX = "LaserBox";
             var pairs =

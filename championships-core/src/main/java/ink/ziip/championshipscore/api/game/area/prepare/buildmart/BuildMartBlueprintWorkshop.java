@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartCopperPolicy;
 import ink.ziip.championshipscore.api.game.buildmart.reference.ReferenceBuilder;
 import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartMaterialManifest;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.configuration.config.message.BuildMartMessages;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
@@ -360,7 +361,7 @@ public final class BuildMartBlueprintWorkshop {
                                 () -> {
                                     session.getPlugin()
                                             .getGameManager()
-                                            .getBuildMartManager()
+                                            .manager(GameModule.BUILD_MART)
                                             .updateBlueprint(saved);
                                     if (!active()) return;
                                     if (!invisible.isEmpty())

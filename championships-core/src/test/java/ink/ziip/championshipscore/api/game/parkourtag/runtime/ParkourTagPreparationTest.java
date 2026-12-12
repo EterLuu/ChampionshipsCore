@@ -165,7 +165,12 @@ class ParkourTagPreparationTest {
         var plugin = allocate(ChampionshipsCore.class);
         var manager = new ParkourTagManager(null);
         var gameManager = allocate(GameManager.class);
-        set(gameManager, "parkourTagManager", manager);
+        set(
+                gameManager,
+                "areaManagers",
+                java.util.Map.of(
+                        ink.ziip.championshipscore.api.game.model.GameTypeEnum.ParkourTag,
+                        manager));
         set(plugin, "gameManager", gameManager);
         var area = allocate(TestArea.class);
         set(area, "plugin", plugin);

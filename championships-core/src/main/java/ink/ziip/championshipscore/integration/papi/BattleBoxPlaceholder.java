@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.api.game.battlebox.model.BBWeaponKitEnum;
 import ink.ziip.championshipscore.api.game.battlebox.runtime.BattleBoxArea;
 import ink.ziip.championshipscore.api.game.battlebox.runtime.BattleBoxMatch;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
 
@@ -24,7 +25,7 @@ public class BattleBoxPlaceholder extends BaseGamePlaceholder<BattleBoxArea> {
 
     @Override
     protected BaseGameInstanceManager<BattleBoxArea> getManager() {
-        return plugin.getGameManager().getBattleBoxManager();
+        return plugin.getGameManager().manager(GameModule.BATTLE_BOX);
     }
 
     @Override

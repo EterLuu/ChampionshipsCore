@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.game.parkourtag.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.parkourtag.ParkourTagManager;
@@ -305,7 +306,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
      * manager.
      */
     private void assignChasers(ParkourTagMatch match) {
-        ParkourTagManager manager = plugin.getGameManager().getParkourTagManager();
+        ParkourTagManager manager = plugin.getGameManager().manager(GameModule.PARKOUR_TAG);
 
         if (match.getRightAreaChaser() == null) {
             match.setRightAreaChaser(manager.getTeamChaser(match.getRight()));
@@ -716,7 +717,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
         UUID uuid = player.getUniqueId();
         ParkourTagMatch match = matchOf(player);
         if (match == null) return;
-        ParkourTagManager manager = plugin.getGameManager().getParkourTagManager();
+        ParkourTagManager manager = plugin.getGameManager().manager(GameModule.PARKOUR_TAG);
         if (!manager.canBeChaser(uuid)) {
             player.sendMessage(
                     LegacyText.translateColorCodes(
@@ -739,7 +740,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
         int remaining =
                 CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES
                         - plugin.getGameManager()
-                                .getParkourTagManager()
+                                .manager(GameModule.PARKOUR_TAG)
                                 .getChaserTimes(player.getUniqueId());
         String message =
                 remaining <= 0
@@ -757,7 +758,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
                         0,
                         CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES
                                 - plugin.getGameManager()
-                                        .getParkourTagManager()
+                                        .manager(GameModule.PARKOUR_TAG)
                                         .getChaserTimes(uuid)
                                 - 1);
         String message =
@@ -776,7 +777,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
         if (match == null) return;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team == null) return;
-        if (!plugin.getGameManager().getParkourTagManager().canUseEnderEye(team)) {
+        if (!plugin.getGameManager().manager(GameModule.PARKOUR_TAG).canUseEnderEye(team)) {
             player.sendMessage(ParkourTagMessages.PARKOUR_TAG_KITS_USE_ENDER_EYE_FAILED);
             return;
         }
@@ -796,7 +797,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
             }
         }
         if (chaser != null) revealChaser(chaser);
-        plugin.getGameManager().getParkourTagManager().setEnderEyeUsedTimes(team);
+        plugin.getGameManager().manager(GameModule.PARKOUR_TAG).setEnderEyeUsedTimes(team);
     }
 
     /** Resolves player-vs-player damage. Returns true if the event should be cancelled. */

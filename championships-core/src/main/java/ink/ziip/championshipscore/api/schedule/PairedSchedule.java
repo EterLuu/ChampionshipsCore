@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.laserbox.runtime.LaserBoxArea;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -81,7 +82,7 @@ final class PairedSchedule extends RoundSchedule {
             return reject(invalid.getMessage());
         }
         if (gameTypeEnum == GameTypeEnum.ParkourTag)
-            plugin.getGameManager().getParkourTagManager().resetEventState();
+            plugin.getGameManager().manager(GameModule.PARKOUR_TAG).resetEventState();
         teams = List.copyOf(draw);
         rounds.addAll(seeded);
         rounds.forEach(pairs -> FormalPairingScheduler.rememberOpponents(pairs, opponents));
@@ -111,7 +112,7 @@ final class PairedSchedule extends RoundSchedule {
 
     @Override
     protected void announceMatchups(int number) {
-        scheduleManager.announceRoundMatchups(gameTypeEnum, number, rounds.get(number - 1));
+        scheduleManager.presentation().announce(gameTypeEnum, number, rounds.get(number - 1));
     }
 
     @Override

@@ -20,6 +20,7 @@ import ink.ziip.championshipscore.api.game.laser.runtime.LaserWeaponState;
 import ink.ziip.championshipscore.api.game.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.api.game.laserbox.geometry.LaserBoxGeometry;
 import ink.ziip.championshipscore.api.game.laserbox.mechanics.SmokeExpansion;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.spatial.ReplicatedSpatialLayout;
@@ -203,7 +204,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     }
 
     private LaserBoxIntroductionArena introductionArena() {
-        var manager = plugin.getGameManager().getLaserBoxManager();
+        var manager = plugin.getGameManager().manager(GameModule.LASER_BOX);
         return manager == null ? null : manager.getIntroductionArena();
     }
 

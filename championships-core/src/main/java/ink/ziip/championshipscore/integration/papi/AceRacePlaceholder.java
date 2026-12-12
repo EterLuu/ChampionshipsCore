@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.integration.papi;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
 
 import org.bukkit.OfflinePlayer;
@@ -21,7 +22,7 @@ public class AceRacePlaceholder extends BaseGamePlaceholder<AceRaceArea> {
 
     @Override
     protected BaseGameInstanceManager<AceRaceArea> getManager() {
-        return plugin.getGameManager().getAceRaceManager();
+        return plugin.getGameManager().manager(GameModule.ACE_RACE);
     }
 
     @Override

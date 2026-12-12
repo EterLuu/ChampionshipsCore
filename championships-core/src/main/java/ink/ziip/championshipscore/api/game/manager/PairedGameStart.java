@@ -172,7 +172,7 @@ final class PairedGameStart {
 
                         @Override
                         public void arm(CompletableFuture<Void> gate) {
-                            instance.coordinateStartWith(gate);
+                            instance.preload().coordinate(gate);
                         }
 
                         @Override
@@ -198,18 +198,12 @@ final class PairedGameStart {
 
                         @Override
                         public boolean awaiting(CompletableFuture<Void> gate) {
-                            return withdrawn || instance.awaitingStart(gate);
+                            return withdrawn || instance.preload().awaiting(gate);
                         }
 
                         @Override
                         public CompletableFuture<Void> ready() {
-                            var readiness = instance.getStartPreloadFuture().copy();
-                            instance.onPreloadWithdrawal(
-                                    () -> {
-                                        withdrawn = true;
-                                        readiness.complete(null);
-                                    });
-                            return readiness;
+                            return instance.preload().readiness(() -> withdrawn = true);
                         }
                     });
         }

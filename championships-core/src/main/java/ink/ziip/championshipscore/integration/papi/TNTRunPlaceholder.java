@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.integration.papi;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.tntrun.runtime.TNTRunTeamArea;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
@@ -21,7 +22,7 @@ public class TNTRunPlaceholder extends BaseGamePlaceholder<TNTRunTeamArea> {
 
     @Override
     protected BaseGameInstanceManager<TNTRunTeamArea> getManager() {
-        return plugin.getGameManager().getTntRunManager();
+        return plugin.getGameManager().manager(GameModule.TNT_RUN);
     }
 
     @Override

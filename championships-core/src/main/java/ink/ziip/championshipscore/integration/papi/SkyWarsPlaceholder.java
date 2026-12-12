@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.integration.papi;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.skywars.runtime.SkyWarsTeamArea;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
@@ -22,7 +23,7 @@ public class SkyWarsPlaceholder extends BaseGamePlaceholder<SkyWarsTeamArea> {
 
     @Override
     protected BaseGameInstanceManager<SkyWarsTeamArea> getManager() {
-        return plugin.getGameManager().getSkyWarsManager();
+        return plugin.getGameManager().manager(GameModule.SKY_WARS);
     }
 
     @Override

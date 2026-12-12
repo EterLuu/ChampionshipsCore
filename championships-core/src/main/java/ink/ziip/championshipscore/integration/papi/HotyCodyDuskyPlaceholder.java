@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.integration.papi;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.hotycodydusky.runtime.HotyCodyDuskyTeamArea;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
@@ -21,7 +22,7 @@ public class HotyCodyDuskyPlaceholder extends BaseGamePlaceholder<HotyCodyDuskyT
 
     @Override
     protected BaseGameInstanceManager<HotyCodyDuskyTeamArea> getManager() {
-        return plugin.getGameManager().getHotyCodyDuskyManager();
+        return plugin.getGameManager().manager(GameModule.HOTY_CODY_DUSKY);
     }
 
     @Override

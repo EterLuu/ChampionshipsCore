@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareStep;
 import ink.ziip.championshipscore.api.game.area.prepare.StepCaptureType;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.setup.SetupTarget;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
@@ -57,6 +58,6 @@ public final class AceRaceMapPreviewStep extends PrepareStep {
     private static AceRaceArea area(PrepareSession session) {
         if (session == null) return null;
         SetupTarget target = session.getTarget();
-        return target.plugin().getGameManager().getAceRaceManager().getArea(target.name());
+        return target.plugin().getGameManager().manager(GameModule.ACE_RACE).getArea(target.name());
     }
 }
