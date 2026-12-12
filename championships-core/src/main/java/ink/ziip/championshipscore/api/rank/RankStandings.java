@@ -1,10 +1,11 @@
 package ink.ziip.championshipscore.api.rank;
 
-import static ink.ziip.championshipscore.api.rank.RankManager.SCORING_GAMES;
-
+import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.rank.entry.PlayerPointEntry;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+
+import org.jetbrains.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -17,6 +18,25 @@ record RankStandings(
         Board<UUID> players,
         Map<GameTypeEnum, Double> totals,
         Map<GameTypeEnum, Double> weights) {
+
+    /** Registered finale games decide the champion and never alter regular-season ranking data. */
+    static final Set<GameTypeEnum> SCORING_GAMES =
+            Collections.unmodifiableSet(
+                    EnumSet.complementOf(EnumSet.copyOf(FinaleGameRegistry.gameTypes())));
+
+    static double configuredPointMultiple(int round, List<Double> multipliers) {
+        if (round < 1 || multipliers == null || round > multipliers.size()) return 0D;
+        Double multiplier = multipliers.get(round - 1);
+        return multiplier == null ? 0D : multiplier;
+    }
+
+    static boolean isScoringGame(@Nullable GameTypeEnum gameTypeEnum) {
+        return gameTypeEnum != null && SCORING_GAMES.contains(gameTypeEnum);
+    }
+
+    static double rounded(double value) {
+        return BigDecimal.valueOf(value).setScale(4, RoundingMode.HALF_UP).doubleValue();
+    }
 
     static final RankStandings EMPTY =
             new RankStandings(
@@ -33,8 +53,7 @@ record RankStandings(
 
         private static <K> Board<K> from(Map<K, Score> scores) {
             List<Map.Entry<K, Double>> rows = new ArrayList<>(scores.size());
-            scores.forEach(
-                    (key, score) -> rows.add(Map.entry(key, RankManager.rounded(score.value))));
+            scores.forEach((key, score) -> rows.add(Map.entry(key, rounded(score.value))));
             rows.sort(Map.Entry.comparingByValue());
             Collections.reverse(rows);
             Map<K, Integer> ranks = new HashMap<>();
@@ -91,8 +110,7 @@ record RankStandings(
             GameTypeEnum type = game.getKey();
             double weight = weight(totals.getOrDefault(type, 0D));
             weights.put(type, weight);
-            double multiplier =
-                    RankManager.configuredPointMultiple(order.getOrDefault(type, -1), multipliers);
+            double multiplier = configuredPointMultiple(order.getOrDefault(type, -1), multipliers);
             for (PlayerPointEntry entry : game.getValue()) {
                 double points =
                         weighted ? entry.getPoints() * multiplier * weight : entry.getPoints();

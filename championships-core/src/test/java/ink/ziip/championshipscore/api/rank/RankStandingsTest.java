@@ -51,7 +51,7 @@ class RankStandingsTest {
             ScoreMessages.RANK_PLAYER_BOARD_BAR = "Top";
             ScoreMessages.RANK_PLAYER_BOARD_ROW = "%player_rank% %player% %player_point%";
             List<String> lines =
-                    RankManager.renderPlayerBoard(
+                    RankPresentation.renderPlayerBoard(
                                     board.rows(), id -> "p" + id.getLeastSignificantBits())
                             .lines()
                             .toList();

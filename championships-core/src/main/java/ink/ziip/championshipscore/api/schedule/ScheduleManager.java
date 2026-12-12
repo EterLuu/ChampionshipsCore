@@ -430,7 +430,7 @@ public class ScheduleManager extends BaseManager {
                 GameMessages.GAME_ROUND_END_TITLE.replace("%game%", gameType.toString()),
                 GameMessages.GAME_ROUND_END_SUBTITLE,
                 60);
-        plugin.getRankManager().broadcastFinalRankings(gameType, () -> {});
+        plugin.getRankManager().broadcastFinalRankings(gameType);
     }
 
     /** Shows a global round-transition countdown in one persistent boss bar. */
