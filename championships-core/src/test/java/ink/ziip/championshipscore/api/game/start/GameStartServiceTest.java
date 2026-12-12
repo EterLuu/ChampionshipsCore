@@ -439,7 +439,7 @@ class GameStartServiceTest {
 
             // Reject outsiders before detaching spectators or changing any match ownership.
             set(manager, "playerSpectatorStatus", new ConcurrentHashMap<>(Map.of(ADMIN, area)));
-            assertFalse(manager.joinSingleTeamAreaForAllTeams(game, ROSTER_MAP, List.of(ADMIN)));
+            assertFalse(area.tryStartGame(List.of(red, blue), List.of(ADMIN)));
             assertFalse(area.tryStartGame(List.of(red, blue), List.of(RED_ONLINE, ADMIN)));
             assertEquals(GameStageEnum.WAITING, area.getGameStageEnum());
             assertTrue(area.getParticipantUniqueIds().isEmpty());
@@ -830,24 +830,14 @@ class GameStartServiceTest {
         }
 
         @Override
-        public boolean joinDodgeboltArea(
+        public boolean startFinale(
+                GameTypeEnum game,
                 String map,
                 ChampionshipTeam right,
                 ChampionshipTeam left,
                 ChampionshipTeam seed,
                 boolean intro,
                 boolean force,
-                GameRunMode mode) {
-            return record(map, List.of(right, left), mode);
-        }
-
-        @Override
-        public boolean joinTeamArea(
-                GameTypeEnum g,
-                String map,
-                ChampionshipTeam right,
-                ChampionshipTeam left,
-                boolean intro,
                 GameRunMode mode) {
             return record(map, List.of(right, left), mode);
         }

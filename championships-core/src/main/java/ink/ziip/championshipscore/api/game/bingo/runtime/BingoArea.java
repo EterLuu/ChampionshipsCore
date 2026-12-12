@@ -130,7 +130,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         getGameHandler().setBingoArea(this);
         getGameHandler().register();
 
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     @Override
@@ -955,9 +955,8 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         cleanInventoryForAllGamePlayers();
         announceGameEnd(BingoMessages.BINGO_GAME_END_TITLE, BingoMessages.BINGO_GAME_END_SUBTITLE);
 
-        setGameStageEnum(GameStageEnum.END);
-
         beginPostGameSettlement();
+
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
 

@@ -259,7 +259,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         config.setAreaName(areaName);
         if (firstTime) {
             getGameHandler().register();
-            setGameStageEnum(GameStageEnum.WAITING);
+            transitionTo(GameStageEnum.WAITING);
         }
     }
 
@@ -1207,11 +1207,11 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         flushEliminations();
         cancelTasks();
         if (isSettlementAllowed()) calculatePoints();
-        setGameStageEnum(GameStageEnum.END);
+        beginPostGameSettlement();
         announceGameEnd(
                 RiptideRushMessages.RIPTIDE_RUSH_GAME_END_TITLE,
                 RiptideRushMessages.RIPTIDE_RUSH_GAME_END_SUBTITLE);
-        beginPostGameSettlement();
+
         if (!isFormalEventRun()
                 || !plugin.getScheduleManager().hasNextRound(GameTypeEnum.RiptideRush)) {
             changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
@@ -1264,14 +1264,14 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         announcedSpeedStage = 0;
         finalSprintAnnounced = false;
         ending = false;
-        if (isRoundTransitionPending()) setGameStageEnum(GameStageEnum.WAITING);
+        if (isRoundTransitionPending()) transitionTo(GameStageEnum.WAITING);
         else preloadMap();
     }
 
     @Override
     public java.util.concurrent.CompletableFuture<Boolean> abortAndReset() {
         if (!Bukkit.isPrimaryThread()) return super.abortAndReset();
-        if (isFormalEventRun() || (upcomingCourse != null && !isTestRun()))
+        if (upcomingCourse != null && !isTestRun() && !isFormalEventRun())
             plugin.getScheduleManager().endGameSchedule(GameTypeEnum.RiptideRush);
         return super.abortAndReset();
     }

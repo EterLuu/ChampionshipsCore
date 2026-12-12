@@ -151,7 +151,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         getGameHandler().setAceRaceArea(this);
         getGameHandler().register();
         loadCoursePoints();
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     @Override
@@ -1065,8 +1065,8 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         announceGameEnd(
                 AceRaceMessages.ACE_RACE_GAME_END_TITLE,
                 AceRaceMessages.ACE_RACE_GAME_END_SUBTITLE);
-        setGameStageEnum(GameStageEnum.END);
         beginPostGameSettlement();
+
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
         if (isSettlementAllowed()) sendMessageToAllGamePlayers(getTeamPointsRank());

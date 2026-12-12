@@ -727,16 +727,12 @@ public class RankManager extends BaseManager {
      * Resolves finalists only after every score write submitted before this call has reached the
      * cache.
      */
-    public void withFreshTeamLeaderboard(
-            java.util.function.Consumer<List<Map.Entry<ChampionshipTeam, Double>>> callback) {
-        enqueueRankTask(
+    public CompletionStage<List<Map.Entry<ChampionshipTeam, Double>>> freshTeamLeaderboard() {
+        return rankTasks.supply(
                 () -> {
+                    flushScoreJournal();
                     refreshRankingsNow();
-                    List<Map.Entry<ChampionshipTeam, Double>> snapshot = getTeamLeaderboard();
-                    var token = rankTasks.token();
-                    token.dispatch(
-                            task -> scheduler.runTask(plugin, task),
-                            () -> token.publish(() -> callback.accept(snapshot)));
+                    return getTeamLeaderboard();
                 });
     }
 

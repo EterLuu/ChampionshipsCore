@@ -118,7 +118,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         config.setAreaName(name);
         if (firstTime) {
             getGameHandler().register();
-            setGameStageEnum(GameStageEnum.WAITING);
+            transitionTo(GameStageEnum.WAITING);
         }
     }
 
@@ -181,9 +181,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
             getGameConfig().validate();
             int index =
                     isFormalEventRun()
-                            ? plugin.getScheduleManager()
-                                            .getFrostbiteScheduleManager()
-                                            .getSubRound()
+                            ? plugin.getScheduleManager().roundNumber(GameTypeEnum.FrostbiteFrenzy)
                                     - 1
                             : 0;
             var ordered =
@@ -1122,8 +1120,8 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         ending = true;
         if (getGameStageEnum() != GameStageEnum.PROGRESS) {
             stopRuntime();
-            setGameStageEnum(GameStageEnum.END);
             beginPostGameSettlement();
+
             completePostGame(false);
             return;
         }
@@ -1140,10 +1138,10 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                             });
             sendMessageToAllGamePlayers(getTeamPointsRank());
         }
-        setGameStageEnum(GameStageEnum.END);
+        beginPostGameSettlement();
         announceGameEnd(
                 FrostbiteMessages.FROSTBITE_END_TITLE, FrostbiteMessages.FROSTBITE_END_SUBTITLE);
-        beginPostGameSettlement();
+
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
         finishGameSettlement();
@@ -1230,13 +1228,6 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     public void dispose() {
         stopRuntime();
         super.dispose();
-    }
-
-    @Override
-    public java.util.concurrent.CompletableFuture<Boolean> abortAndReset() {
-        if (Bukkit.isPrimaryThread() && isFormalEventRun())
-            plugin.getScheduleManager().endGameSchedule(GameTypeEnum.FrostbiteFrenzy);
-        return super.abortAndReset();
     }
 
     @Override

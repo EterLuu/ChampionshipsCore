@@ -79,7 +79,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         this.maps = maps;
         ((RobotHandler) gameHandler).area = this;
         gameHandler.register();
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     @Override
@@ -1223,7 +1223,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         maps.release(edition, editionWorld);
         editionWorld = null;
         edition = null;
-        setGameStageEnum(GameStageEnum.END);
+        beginPostGameSettlement();
         for (var lane : lanes) {
             retireSliderHall(lane);
             lane.joint.interrupt();
@@ -1243,7 +1243,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         }
         announceGameEnd(text("end"), text("end-hint"));
         sendMessageToAllGamePlayers(getTeamPointsRank());
-        beginPostGameSettlement();
+
         finishGameSettlement();
     }
 

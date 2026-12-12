@@ -100,6 +100,14 @@ class FormalScheduleRegistryTest {
     }
 
     private static final class RecordingSchedule implements FormalSchedule {
+        public int getSubRound() {
+            return 0;
+        }
+
+        public void track(ink.ziip.championshipscore.api.game.instance.BaseGameInstance area) {
+            fail();
+        }
+
         boolean accept;
         boolean enabled;
         int stops;
@@ -144,17 +152,38 @@ class FormalScheduleRegistryTest {
         var manager = new ScheduleManager(plugin);
         set(plugin, "scheduleManager", manager);
         manager.load();
-        assertNotNull(manager.getBattleBoxScheduleManager());
-        var first = manager.getBattleBoxScheduleManager();
+        assertNotNull(
+                ((java.util.Map<?, ?>)
+                                ink.ziip.championshipscore.support.TestObjects.field(
+                                                ScheduleManager.class, "schedules")
+                                        .get(manager))
+                        .get(GameTypeEnum.BattleBox));
+        var first =
+                ((java.util.Map<?, ?>)
+                                ink.ziip.championshipscore.support.TestObjects.field(
+                                                ScheduleManager.class, "schedules")
+                                        .get(manager))
+                        .get(GameTypeEnum.BattleBox);
         for (var game : FormalScheduleRegistry.supportedGames()) {
             assertTrue(manager.supportsFormalEvent(game), game.name());
             assertFalse(manager.isFormalEventRunning(game), game.name());
             assertFalse(manager.hasNextRound(game), game.name());
         }
         manager.unload();
-        assertNull(manager.getBattleBoxScheduleManager());
+        assertNull(
+                ((java.util.Map<?, ?>)
+                                ink.ziip.championshipscore.support.TestObjects.field(
+                                                ScheduleManager.class, "schedules")
+                                        .get(manager))
+                        .get(GameTypeEnum.BattleBox));
         manager.load();
-        assertNotSame(first, manager.getBattleBoxScheduleManager());
+        assertNotSame(
+                first,
+                ((java.util.Map<?, ?>)
+                                ink.ziip.championshipscore.support.TestObjects.field(
+                                                ScheduleManager.class, "schedules")
+                                        .get(manager))
+                        .get(GameTypeEnum.BattleBox));
         manager.unload();
     }
 }

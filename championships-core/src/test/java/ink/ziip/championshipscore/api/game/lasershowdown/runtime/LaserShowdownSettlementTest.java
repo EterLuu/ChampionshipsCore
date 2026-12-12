@@ -19,7 +19,7 @@ class LaserShowdownSettlementTest {
             var area = allocate(Area.class);
             area.awards = new HashMap<>();
             Team a = new Team(1), b = new Team(2), c = new Team(3), d = new Team(4);
-            set(area, "runMode", mode);
+            ink.ziip.championshipscore.support.TestObjects.gameMode(area, mode);
             set(area, "gameTeams", List.of(d, b, a, c));
             set(area, "teamShootTimes", Map.of(a, 8, b, 8, c, 2));
             area.calculatePoints();

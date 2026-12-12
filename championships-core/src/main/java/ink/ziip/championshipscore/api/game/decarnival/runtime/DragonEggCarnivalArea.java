@@ -115,7 +115,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
 
         if (firstTime) {
             getGameHandler().register();
-            setGameStageEnum(GameStageEnum.WAITING);
+            transitionTo(GameStageEnum.WAITING);
         }
     }
 
@@ -959,8 +959,8 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
         announceGameEnd(
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_END_TITLE,
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_END_SUBTITLE);
-        setGameStageEnum(GameStageEnum.END);
         beginPostGameSettlement();
+
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
 

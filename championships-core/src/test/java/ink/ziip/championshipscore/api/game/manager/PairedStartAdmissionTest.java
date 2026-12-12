@@ -32,7 +32,7 @@ class PairedStartAdmissionTest {
     void sixTeamsFillThreeCopiesAndRetainUnrelatedRunningMatch() throws Exception {
         withFixture(
                 f -> {
-                    f.slots.getFirst().setGameStageEnum(GameStageEnum.PROGRESS);
+                    set(f.slots.getFirst(), "gameStageEnum", GameStageEnum.PROGRESS);
                     var unrelated = new TestTeam(99);
                     f.registry.claim(
                             f.slots.getFirst(), List.of(unrelated), unrelated.getMembers());
@@ -59,7 +59,7 @@ class PairedStartAdmissionTest {
                     f -> {
                         var unrelated = new TestTeam(99);
                         var busy = f.slots.getLast();
-                        busy.setGameStageEnum(GameStageEnum.PROGRESS);
+                        set(busy, "gameStageEnum", GameStageEnum.PROGRESS);
                         f.registry.claim(busy, List.of(unrelated), unrelated.getMembers());
                         f.slots.get(1).reject = true;
                         f.slots.get(1).throwing = throwing;
@@ -87,7 +87,7 @@ class PairedStartAdmissionTest {
     void explicitBusyCopyAndOverlappingRostersAreRejectedBeforeMutation() throws Exception {
         withFixture(
                 f -> {
-                    f.slots.get(1).setGameStageEnum(GameStageEnum.PROGRESS);
+                    set(f.slots.get(1), "gameStageEnum", GameStageEnum.PROGRESS);
                     assertNull(start(f, f.pairs.subList(0, 2), ArenaSelection.parse("1,2")));
                     var samePlayer = new TestTeam(91, f.pairs.getFirst().getTeamOne().getMembers());
                     assertNull(
@@ -198,7 +198,7 @@ class PairedStartAdmissionTest {
         @Override
         public boolean tryStartGame(ChampionshipTeam right, ChampionshipTeam left) {
             attempts++;
-            setGameStageEnum(GameStageEnum.LOADING);
+            transitionTo(GameStageEnum.LOADING);
             if (throwing) throw new IllegalStateException("test refusal");
             if (reject) return false;
             rightChampionshipTeam = right;
@@ -209,7 +209,7 @@ class PairedStartAdmissionTest {
         @Override
         public CompletableFuture<Boolean> abortAndReset() {
             aborts++;
-            setGameStageEnum(GameStageEnum.WAITING);
+            transitionTo(GameStageEnum.WAITING);
             rightChampionshipTeam = null;
             leftChampionshipTeam = null;
             return CompletableFuture.completedFuture(true);

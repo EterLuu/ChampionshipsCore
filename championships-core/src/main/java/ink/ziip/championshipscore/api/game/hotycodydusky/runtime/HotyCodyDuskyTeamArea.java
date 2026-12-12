@@ -67,7 +67,7 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
         getGameHandler().setHotyCodyDuskyArea(this);
         getGameHandler().register();
 
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     private void stopWaveClock() {
@@ -256,13 +256,12 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
 
         if (isSettlementAllowed()) calculatePoints();
 
-        setGameStageEnum(GameStageEnum.END);
+        beginPostGameSettlement();
 
         announceGameEnd(
                 HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_END_TITLE,
                 HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_END_SUBTITLE);
 
-        beginPostGameSettlement();
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
         resetPlayerHealthFoodEffectLevelInventory();

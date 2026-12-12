@@ -77,7 +77,7 @@ public class BattleBoxArea extends BasePairedGameInstance {
 
         getGameHandler().register();
 
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     @Override
@@ -284,9 +284,8 @@ public class BattleBoxArea extends BasePairedGameInstance {
                 BattleBoxMessages.BATTLE_BOX_GAME_END_TITLE,
                 BattleBoxMessages.BATTLE_BOX_GAME_END_SUBTITLE);
 
-        setGameStageEnum(GameStageEnum.END);
-
         beginPostGameSettlement();
+
         resetPlayerHealthFoodEffectLevelInventory();
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
@@ -335,6 +334,7 @@ public class BattleBoxArea extends BasePairedGameInstance {
 
     /** Winner of the most recently settled match; {@code null} means a draw or no result. */
     @Nullable
+    @Override
     public ChampionshipTeam getMatchWinner() {
         return matchWinner;
     }

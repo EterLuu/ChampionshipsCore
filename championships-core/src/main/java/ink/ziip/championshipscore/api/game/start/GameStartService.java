@@ -192,24 +192,16 @@ public final class GameStartService {
             } else if (GameStartRules.topology(game) == GameStartRules.Topology.PAIRED_FINAL) {
                 arguments.arenas().resolve(1);
                 started =
-                        game == GameTypeEnum.Dodgebolt
-                                ? plugin.getGameManager()
-                                        .joinDodgeboltArea(
-                                                map,
-                                                teams.get(0),
-                                                teams.get(1),
-                                                teams.get(0),
-                                                false,
-                                                false,
-                                                runMode)
-                                : plugin.getGameManager()
-                                        .joinTeamArea(
-                                                game,
-                                                map,
-                                                teams.get(0),
-                                                teams.get(1),
-                                                false,
-                                                runMode);
+                        plugin.getGameManager()
+                                .startFinale(
+                                        game,
+                                        map,
+                                        teams.get(0),
+                                        teams.get(1),
+                                        teams.get(0),
+                                        false,
+                                        false,
+                                        runMode);
             } else {
                 List<? extends BaseGameInstance> pool = manager.getMapInstances(map);
                 BaseGameInstance selected =

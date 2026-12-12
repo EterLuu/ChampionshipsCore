@@ -124,7 +124,7 @@ class GamePreparationTest {
             try (var f = new Fixture(directory)) {
                 f.countdown(0, true, () -> fail(invalid));
                 switch (invalid) {
-                    case "stage" -> f.area.setGameStageEnum(GameStageEnum.END);
+                    case "stage" -> f.area.fixtureStage(GameStageEnum.END);
                     case "generation" -> f.area.nextGeneration();
                     case "plugin" -> set(f.plugin, "loaded", false);
                     case "dispose" -> f.area.dispose();
@@ -141,7 +141,7 @@ class GamePreparationTest {
         for (GameStageEnum stage :
                 List.of(GameStageEnum.END, GameStageEnum.WAITING, GameStageEnum.LOADING)) {
             try (var f = new Fixture(directory)) {
-                f.area.setGameStageEnum(stage);
+                f.area.fixtureStage(stage);
                 f.countdown(0, true, () -> fail("not an admitted start"));
                 assertTrue(f.tasks.isEmpty());
                 assertEquals(stage, f.area.getGameStageEnum());
@@ -156,7 +156,7 @@ class GamePreparationTest {
             f.countdown(0, true, () -> fail("rejected scheduling"));
             assertEquals(1, f.area.aborts);
             f.reject = false;
-            f.area.setGameStageEnum(GameStageEnum.PREPARATION);
+            f.area.fixtureStage(GameStageEnum.PREPARATION);
             f.countdown(
                     0,
                     true,
@@ -189,9 +189,10 @@ class GamePreparationTest {
             f.area.startGamePreparation();
             assertTrue(f.tasks.isEmpty());
             assertEquals(0, f.area.formalStarts);
-            f.area.setupHook = () -> f.area.setGameStageEnum(GameStageEnum.END);
+            f.area.setupHook = () -> f.area.fixtureStage(GameStageEnum.END);
             f.area.startGamePreparation();
             assertTrue(f.tasks.isEmpty());
+            f.area.fixtureStage(GameStageEnum.LOADING);
             f.area.setupHook = () -> {};
             f.area.setIntroductionEnabledForNextStart(true);
             f.area.startGamePreparation();
@@ -204,9 +205,9 @@ class GamePreparationTest {
     @Test
     void duplicateSettlementAndReentrantResetCannotScheduleASecondRelease() throws Exception {
         try (var f = new Fixture(directory)) {
-            f.area.setGameStageEnum(GameStageEnum.WAITING);
+            f.area.fixtureStage(GameStageEnum.WAITING);
             f.area.prepareRunMode(GameRunMode.GAME);
-            f.area.setGameStageEnum(GameStageEnum.END);
+            f.area.fixtureStage(GameStageEnum.END);
             f.area.beginPostGameSettlement();
             var event = new ink.ziip.championshipscore.api.event.ChampionshipsCoreEvent() {};
             f.onEvent =
@@ -247,9 +248,9 @@ class GamePreparationTest {
     @EnumSource(GameRunMode.class)
     void introductionsAreArmedOnlyForEventShapedRuns(GameRunMode mode) throws Exception {
         try (var f = new Fixture(directory)) {
-            f.area.setGameStageEnum(GameStageEnum.WAITING);
+            f.area.fixtureStage(GameStageEnum.WAITING);
             f.area.prepareRunMode(mode);
-            f.area.setGameStageEnum(GameStageEnum.PREPARATION);
+            f.area.fixtureStage(GameStageEnum.PREPARATION);
             AtomicInteger complete = new AtomicInteger();
             f.area.setIntroductionEnabledForNextStart(true);
             f.area.startGameIntroduction(complete::incrementAndGet);
@@ -578,9 +579,9 @@ class GamePreparationTest {
             config = new Config(plugin);
             config.setSpectatorSpawnPoint(new Location(world[0], 0, 0, 0));
             area = new Area(plugin, config);
-            area.setGameStageEnum(GameStageEnum.WAITING);
+            area.fixtureStage(GameStageEnum.WAITING);
             area.prepareRunMode(GameRunMode.EVENT);
-            area.setGameStageEnum(GameStageEnum.PREPARATION);
+            area.fixtureStage(GameStageEnum.PREPARATION);
         }
 
         Task last() {
@@ -656,9 +657,12 @@ class GamePreparationTest {
             invalidateParticipantCallbacks();
         }
 
-        @Override
-        public void setGameStageEnum(GameStageEnum stage) {
-            gameStageEnum = stage;
+        void fixtureStage(GameStageEnum stage) {
+            try {
+                ink.ziip.championshipscore.support.TestObjects.set(this, "gameStageEnum", stage);
+            } catch (ReflectiveOperationException ex) {
+                throw new AssertionError(ex);
+            }
         }
 
         @Override
@@ -738,7 +742,7 @@ class GamePreparationTest {
         @Override
         public CompletableFuture<Boolean> abortAndReset() {
             aborts++;
-            setGameStageEnum(GameStageEnum.END);
+            transitionTo(GameStageEnum.END);
             return CompletableFuture.completedFuture(true);
         }
 

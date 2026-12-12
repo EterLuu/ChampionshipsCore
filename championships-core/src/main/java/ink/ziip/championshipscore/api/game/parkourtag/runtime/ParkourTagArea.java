@@ -84,7 +84,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
         getGameHandler().setParkourTagArea(this);
         getGameHandler().register();
 
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     @Override
@@ -402,9 +402,8 @@ public class ParkourTagArea extends BasePairedGameInstance {
                 ParkourTagMessages.PARKOUR_TAG_GAME_END_TITLE,
                 ParkourTagMessages.PARKOUR_TAG_GAME_END_SUBTITLE);
 
-        setGameStageEnum(GameStageEnum.END);
-
         beginPostGameSettlement();
+
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
 
@@ -476,6 +475,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
 
     /** Winner of the most recently settled match; {@code null} means a draw or no result. */
     @Nullable
+    @Override
     public ChampionshipTeam getMatchWinner() {
         return matchWinner;
     }

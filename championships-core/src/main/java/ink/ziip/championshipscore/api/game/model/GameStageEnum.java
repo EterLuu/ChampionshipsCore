@@ -11,6 +11,31 @@ public enum GameStageEnum {
     STOPPING,
     END;
 
+    public boolean allows(GameStageEnum to) {
+        if (this == to) return true;
+        return switch (this) {
+            case WAITING ->
+                    to == GameStageEnum.END
+                            || to == GameStageEnum.LOADING
+                            || to == GameStageEnum.PREPARATION;
+            case LOADING ->
+                    to == GameStageEnum.PREPARATION
+                            || to == GameStageEnum.END
+                            || to == GameStageEnum.WAITING;
+            case PREPARATION -> to == GameStageEnum.COUNTDOWN || to == GameStageEnum.END;
+            case COUNTDOWN ->
+                    to == GameStageEnum.STOPPING
+                            || to == GameStageEnum.PROGRESS
+                            || to == GameStageEnum.END;
+            case PROGRESS ->
+                    to == GameStageEnum.COUNTDOWN
+                            || to == GameStageEnum.STOPPING
+                            || to == GameStageEnum.END;
+            case STOPPING -> to == GameStageEnum.COUNTDOWN || to == GameStageEnum.END;
+            case END -> to == GameStageEnum.LOADING || to == GameStageEnum.WAITING;
+        };
+    }
+
     @Override
     public String toString() {
         if (this == WAITING) return GameMessages.AREA_STATUS_WAITING;

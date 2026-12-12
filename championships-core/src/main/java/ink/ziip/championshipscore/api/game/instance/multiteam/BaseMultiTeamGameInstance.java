@@ -52,7 +52,7 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
         if (getGameStageEnum() != GameStageEnum.WAITING || !validTeams(championshipTeams))
             return false;
         cancelPostGameRoutingBeforeStart();
-        setGameStageEnum(GameStageEnum.LOADING);
+        transitionTo(GameStageEnum.LOADING);
 
         gameTeams.addAll(championshipTeams);
 
@@ -81,7 +81,7 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
                                                                         .contains(player))))
             return false;
         cancelPostGameRoutingBeforeStart();
-        setGameStageEnum(GameStageEnum.LOADING);
+        transitionTo(GameStageEnum.LOADING);
 
         gameTeams.addAll(championshipTeams);
 

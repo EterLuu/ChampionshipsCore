@@ -52,7 +52,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         getGameHandler().setTgttosTeamArea(this);
         getGameHandler().register();
 
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     @Override
@@ -181,8 +181,6 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
 
         announceGameEnd(
                 TGTTOSMessages.TGTTOS_GAME_END_TITLE, TGTTOSMessages.TGTTOS_GAME_END_SUBTITLE);
-
-        setGameStageEnum(GameStageEnum.END);
 
         beginPostGameSettlement();
 

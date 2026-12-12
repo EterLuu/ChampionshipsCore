@@ -158,7 +158,7 @@ final class GamePreparation {
         try {
             instance.clearGameTimerBossBar();
             instance.changeLevelForAllGamePlayers(0);
-            instance.setGameStageEnum(GameStageEnum.COUNTDOWN);
+            instance.transitionTo(GameStageEnum.COUNTDOWN);
             if (!currentCountdown(run)) return;
             instance.countdownBlockDisappearance.start(run.remaining);
             instance.logGame(
@@ -203,7 +203,7 @@ final class GamePreparation {
             }
             countdown = null;
             run.stop();
-            if (transitionToProgress) instance.setGameStageEnum(GameStageEnum.PROGRESS);
+            if (transitionToProgress) instance.transitionTo(GameStageEnum.PROGRESS);
             if (!belongsToCurrentRun(run)) return;
             onStart.run();
             if (transitionToProgress

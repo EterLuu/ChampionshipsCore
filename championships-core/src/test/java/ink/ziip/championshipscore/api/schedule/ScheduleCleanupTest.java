@@ -7,10 +7,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.schedule.battlebox.BattleBoxScheduleManager;
-import ink.ziip.championshipscore.api.schedule.hotycodydusky.HotyCodyDuskyScheduleManager;
-import ink.ziip.championshipscore.api.schedule.laserbox.LaserBoxScheduleManager;
-import ink.ziip.championshipscore.api.schedule.parkourtag.ParkourTagScheduleManager;
 
 import org.bukkit.Server;
 import org.bukkit.scheduler.BukkitScheduler;
@@ -40,9 +36,9 @@ class ScheduleCleanupTest {
             names = {"BattleBox", "ParkourTag"})
     void failedPairingStartUsesTheSameCompleteCleanup(GameTypeEnum game) throws Exception {
         var f = new Fixture(game);
-        var abort = f.manager.getClass().getDeclaredMethod("abortSchedule", String.class);
-        abort.setAccessible(true);
-        abort.invoke(f.manager, "fixture failed start");
+        var reject = RoundSchedule.class.getDeclaredMethod("reject", long.class, Throwable.class);
+        reject.setAccessible(true);
+        reject.invoke(f.manager, 0L, new IllegalStateException("fixture failed start"));
         f.assertReleased();
     }
 
@@ -67,14 +63,8 @@ class ScheduleCleanupTest {
             games.participants = new ArrayList<>();
             set(plugin, "gameManager", games);
             set(plugin, "scheduleManager", new ScheduleManager(plugin));
-            manager =
-                    switch (game) {
-                        case BattleBox -> new BattleBoxScheduleManager(plugin);
-                        case ParkourTag -> new ParkourTagScheduleManager(plugin);
-                        case HotyCodyDusky -> new HotyCodyDuskyScheduleManager(plugin);
-                        case LaserBox -> new LaserBoxScheduleManager(plugin);
-                        default -> throw new AssertionError(game);
-                    };
+            manager = FormalScheduleRegistry.create(plugin).get(game);
+            set(manager, "enabled", true);
             BukkitTask task =
                     proxy(
                             BukkitTask.class,
@@ -83,17 +73,13 @@ class ScheduleCleanupTest {
                                 return null;
                             });
             set(manager, "enabled", true);
-            if (game == GameTypeEnum.LaserBox) set(manager, "countdownTask", task);
-            else {
-                set(manager, "firstStartTask", task);
-                set(manager, "startTask", task);
-            }
+            set(manager, "clock", task);
         }
 
         void assertReleased() throws Exception {
             assertEquals(List.of(game), games.participants);
             assertEquals(List.of(game), games.spectators);
-            assertEquals(game == GameTypeEnum.LaserBox ? 1 : 2, cancellations.get());
+            assertEquals(1, cancellations.get());
             assertFalse((boolean) manager.getClass().getMethod("isEnabled").invoke(manager));
         }
     }

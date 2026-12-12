@@ -44,8 +44,13 @@ class LaserBoxEventStartTest {
         withFixture(
                 fixture -> {
                     var instances =
-                            fixture.manager.joinLaserBoxInstances(
-                                    "laserbox", fixture.pairs, true, GameRunMode.EVENT);
+                            fixture.manager.joinPairedInstances(
+                                    GameTypeEnum.LaserBox,
+                                    "laserbox",
+                                    fixture.pairs,
+                                    ink.ziip.championshipscore.api.game.start.ArenaSelection.all(),
+                                    true,
+                                    GameRunMode.EVENT);
                     assertEquals(fixture.copies, instances);
                     Object gate =
                             field(instances.getFirst().getClass(), "coordinatedStartGate")
@@ -105,8 +110,13 @@ class LaserBoxEventStartTest {
         withFixture(
                 fixture -> {
                     var instances =
-                            fixture.manager.joinLaserBoxInstances(
-                                    "laserbox", fixture.pairs, true, GameRunMode.EVENT);
+                            fixture.manager.joinPairedInstances(
+                                    GameTypeEnum.LaserBox,
+                                    "laserbox",
+                                    fixture.pairs,
+                                    ink.ziip.championshipscore.api.game.start.ArenaSelection.all(),
+                                    true,
+                                    GameRunMode.EVENT);
                     var gate =
                             (CompletableFuture<?>)
                                     field(instances.getFirst().getClass(), "coordinatedStartGate")
@@ -130,15 +140,22 @@ class LaserBoxEventStartTest {
         withFixture(
                 fixture -> {
                     assertNull(
-                            fixture.manager.joinLaserBoxInstances(
+                            fixture.manager.joinPairedInstances(
+                                    GameTypeEnum.LaserBox,
                                     "laserbox",
                                     List.of(fixture.pairs.getFirst(), fixture.pairs.getFirst()),
+                                    ink.ziip.championshipscore.api.game.start.ArenaSelection.all(),
                                     true,
                                     GameRunMode.EVENT));
                     set(fixture.copies.getLast(), "gameStageEnum", GameStageEnum.PROGRESS);
                     assertNull(
-                            fixture.manager.joinLaserBoxInstances(
-                                    "laserbox", fixture.pairs, true, GameRunMode.EVENT));
+                            fixture.manager.joinPairedInstances(
+                                    GameTypeEnum.LaserBox,
+                                    "laserbox",
+                                    fixture.pairs,
+                                    ink.ziip.championshipscore.api.game.start.ArenaSelection.all(),
+                                    true,
+                                    GameRunMode.EVENT));
                     for (var pair : fixture.pairs)
                         for (var team : List.of(pair.getTeamOne(), pair.getTeamTwo()))
                             for (UUID id : team.getMembers())

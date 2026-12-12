@@ -131,7 +131,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
      */
     public void initializeForSetup() {
         getGameHandler().register();
-        setGameStageEnum(GameStageEnum.WAITING);
+        transitionTo(GameStageEnum.WAITING);
     }
 
     @Override
@@ -1263,9 +1263,8 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                 BuildMartMessages.BUILD_MART_GAME_END_TITLE,
                 BuildMartMessages.BUILD_MART_GAME_END_SUBTITLE);
 
-        setGameStageEnum(GameStageEnum.END);
-
         beginPostGameSettlement();
+
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
 

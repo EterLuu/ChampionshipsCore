@@ -24,7 +24,7 @@ class TestSettlementIsolationTest {
         assertTrue(area.isSettlementAllowed(), mode.name());
         assertEquals(mode == GameRunMode.EVENT, area.isFormalEventRun());
 
-        set(area, "settlementSuppressed", true);
+        set(field(area.getClass(), "run").get(area), "stop", GameRun.Stop.ABORT);
         // Applying owner metadata must never cancel an abort's scoring suppression.
         area.applyExecutionContext(GameExecutionContext.forRunMode(mode));
         assertFalse(area.isSettlementAllowed());

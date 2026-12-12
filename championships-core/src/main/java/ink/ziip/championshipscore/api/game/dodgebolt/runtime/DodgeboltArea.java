@@ -96,7 +96,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         config.setAreaName(areaName);
         if (firstTime) {
             getGameHandler().register();
-            setGameStageEnum(GameStageEnum.WAITING);
+            transitionTo(GameStageEnum.WAITING);
         }
     }
 
@@ -404,11 +404,12 @@ public final class DodgeboltArea extends BasePairedGameInstance {
     }
 
     public boolean restartCurrentRound() {
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return false;
+        if (getGameStageEnum() != GameStageEnum.PROGRESS
+                && getGameStageEnum() != GameStageEnum.COUNTDOWN
+                && getGameStageEnum() != GameStageEnum.STOPPING) return false;
         cancelRoundTasks();
         paused = false;
-        setGameStageEnum(GameStageEnum.STOPPING);
+        transitionTo(GameStageEnum.STOPPING);
         sendMessageToAllGamePlayers(DodgeboltMessages.DODGEBOLT_ROUND_RESTARTED);
         scheduleRoundTransition(() -> prepareRound(5), 20L);
         return true;
@@ -434,7 +435,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
     private void finishRound(DodgeboltSide winner) {
         if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
         roundTransitionGeneration++;
-        setGameStageEnum(GameStageEnum.STOPPING);
+        transitionTo(GameStageEnum.STOPPING);
         cleanupRoundEntities();
         shrinkQueue.clear();
         cancelTask(shrinkTask);
@@ -478,7 +479,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
             return;
         cancelRoundTasks();
-        setGameStageEnum(GameStageEnum.END);
+        beginPostGameSettlement();
         if (isSettlementAllowed() && champion != null) {
             String score = rightWins + " - " + leftWins;
             CoreMessages.sendMessageToAllPlayers(
@@ -503,7 +504,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         restoreParticipantCollisions();
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
-        beginPostGameSettlement();
+
         finishGameSettlement();
     }
 

@@ -94,7 +94,7 @@ class GameManagerSpectatorFocusTest {
                     old.addSpectatorWithoutTeleport(spectator);
                     set(manager, "playerSpectatorStatus", new HashMap<>(Map.of(spectator, old)));
                     manager.holdSpectatorsForNextRound(old);
-                    set(old, "runMode", GameRunMode.GAME);
+                    ink.ziip.championshipscore.support.TestObjects.gameMode(old, GameRunMode.GAME);
                     manager.releaseEventSpectatorsForGame(GameTypeEnum.SkyWars);
                     assertTrue(old.getSpectatorUniqueIds().isEmpty());
                     assertEquals(
@@ -175,7 +175,7 @@ class GameManagerSpectatorFocusTest {
         var area = allocate(LaserBoxArea.class);
         set(area, "gameTypeEnum", game);
         set(area, "gameStageEnum", stage);
-        set(area, "runMode", mode);
+        ink.ziip.championshipscore.support.TestObjects.gameMode(area, mode);
         set(area, "spectators", new HashSet<UUID>());
         return area;
     }
