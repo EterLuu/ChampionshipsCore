@@ -101,6 +101,11 @@ final class PairedSchedule extends RoundSchedule {
     }
 
     @Override
+    public boolean usesMap(String name) {
+        return enabled && name.equalsIgnoreCase(map);
+    }
+
+    @Override
     public String getArea() {
         return map;
     }

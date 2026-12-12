@@ -16,10 +16,10 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
-import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
+import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.command.CommandSender;
 import org.bukkit.scheduler.BukkitScheduler;
@@ -220,24 +220,11 @@ public class ScheduleManager extends BaseManager {
         schedules = Map.of();
     }
 
-    public void addRound(GameTypeEnum game) {
+    /** The first countdown and the asynchronous rank registration can run in parallel. */
+    CompletionStage<Boolean> registerSchedule(GameTypeEnum game) {
         var registration = new Registration(plugin.getRankManager().openScoringRun(game));
         registrations.put(game, registration);
-        registration
-                .scoringRun()
-                .whenComplete(
-                        (id, failure) -> {
-                            if (failure == null || !plugin.isLoaded()) return;
-                            plugin.getLogger()
-                                    .log(Level.SEVERE, "Cannot register game: " + game, failure);
-                            scheduler.runTask(
-                                    plugin,
-                                    () -> {
-                                        if (registrations.get(game) == registration)
-                                            abortFormalEvent(
-                                                    game, "Scoring run registration failed");
-                                    });
-                        });
+        return registration.scoringRun().thenApply(Objects::nonNull);
     }
 
     /**
@@ -349,6 +336,16 @@ public class ScheduleManager extends BaseManager {
         return schedule != null && schedule.isEnabled();
     }
 
+    /**
+     * Includes the first countdown and intermissions, when the selected map may still look idle.
+     */
+    public boolean usesMap(GameTypeEnum game, String name) {
+        var requested = finale;
+        if (requested != null && requested.game == game) return requested.usesMap(name);
+        var schedule = schedules.get(game);
+        return schedule != null && schedule.usesMap(name);
+    }
+
     public boolean hasRunningFormalEvent() {
         if (pendingChange != null || pendingUndo != null) return true;
         for (GameTypeEnum game : GameTypeEnum.values()) {
@@ -405,32 +402,22 @@ public class ScheduleManager extends BaseManager {
             settlement.attach(
                     scheduler.runTaskLater(
                             plugin,
-                            () -> {
-                                if (!roundSettlements.remove(gameType, settlement)) return;
-                                try {
-                                    if (!settlement.complete(
-                                            hasNextRound && isFormalEventRunning(gameType),
-                                            afterSettlement))
-                                        abortFormalEvent(
-                                                gameType, "Arena was replaced during settlement");
-                                } catch (RuntimeException failure) {
-                                    plugin.getLogger()
-                                            .log(
-                                                    Level.SEVERE,
-                                                    "Round settlement failed for "
-                                                            + gameType.name(),
-                                                    failure);
-                                    abortFormalEvent(gameType, "Round settlement failed");
-                                }
-                            },
+                            () -> releaseRound(gameType, settlement, hasNextRound, afterSettlement),
                             Math.max(0L, resultDisplayTicks)));
         } catch (RuntimeException rejected) {
             if (roundSettlements.remove(gameType, settlement)) {
-                try {
-                    settlement.complete(false, () -> {});
-                } catch (RuntimeException cleanup) {
-                    if (cleanup != rejected) rejected.addSuppressed(cleanup);
-                }
+                settlement
+                        .release(false)
+                        .whenComplete(
+                                (ok, error) -> {
+                                    if (error != null)
+                                        plugin.getLogger()
+                                                .log(
+                                                        Level.SEVERE,
+                                                        "Arena cleanup failed for "
+                                                                + gameType.name(),
+                                                        error);
+                                });
                 abortFormalEvent(gameType, "Cannot schedule result display");
             }
             throw rejected;
@@ -448,6 +435,41 @@ public class ScheduleManager extends BaseManager {
                 GameMessages.GAME_ROUND_END_SUBTITLE,
                 60);
         plugin.getRankManager().broadcastFinalRankings(gameType);
+    }
+
+    private void releaseRound(
+            GameTypeEnum game, EventRoundSettlement settlement, boolean next, Runnable advance) {
+        if (roundSettlements.get(game) != settlement) return;
+        var restored = settlement.release(next && isFormalEventRunning(game));
+        restored.whenComplete(
+                (ok, failure) -> {
+                    Runnable finish =
+                            () -> {
+                                if (!roundSettlements.remove(game, settlement)) return;
+                                try {
+                                    if (failure != null)
+                                        throw new IllegalStateException(
+                                                "Arena restoration failed", failure);
+                                    if (!Boolean.TRUE.equals(ok)) {
+                                        abortFormalEvent(
+                                                game,
+                                                "Arena was replaced or failed to restore during"
+                                                        + " settlement");
+                                        return;
+                                    }
+                                    advance.run();
+                                } catch (RuntimeException error) {
+                                    plugin.getLogger()
+                                            .log(
+                                                    Level.SEVERE,
+                                                    "Round settlement failed for " + game.name(),
+                                                    error);
+                                    abortFormalEvent(game, "Round settlement failed");
+                                }
+                            };
+                    if (Bukkit.isPrimaryThread()) finish.run();
+                    else if (plugin.isEnabled()) scheduler.runTask(plugin, finish);
+                });
     }
 
     /** Invalidate progression before releasing any admitted arenas. */
@@ -523,87 +545,5 @@ public class ScheduleManager extends BaseManager {
 
         finale = new FinaleStart(plugin, this, gameType, requester, forcePartialRoster);
         finale.select(requestedArea, requestedRight, requestedLeft);
-    }
-
-    public String getScheduleStrings(GameTypeEnum gameTypeEnum) {
-        if (gameTypeEnum == GameTypeEnum.CraftingFeast)
-            return CoreMessages.getMessage(ScheduleMessageConfig.CRAFTING_FEAST);
-        if (gameTypeEnum == GameTypeEnum.IAmNotARobot)
-            return CoreMessages.getMessage(ScheduleMessageConfig.ROBOT);
-        if (gameTypeEnum == GameTypeEnum.TNTRun)
-            return CoreMessages.getMessage(ScheduleMessageConfig.TNT_RUN);
-        if (gameTypeEnum == GameTypeEnum.TGTTOS)
-            return CoreMessages.getMessage(ScheduleMessageConfig.TGTTOS);
-        if (gameTypeEnum == GameTypeEnum.LaserShowdown)
-            return CoreMessages.getMessage(ScheduleMessageConfig.LASER_SHOWDOWN);
-        if (gameTypeEnum == GameTypeEnum.SkyWars)
-            return CoreMessages.getMessage(ScheduleMessageConfig.SKY_WARS);
-        if (gameTypeEnum == GameTypeEnum.SkyBlockle)
-            return CoreMessages.getMessage(ScheduleMessageConfig.SKY_BLOCKLE);
-        if (gameTypeEnum == GameTypeEnum.ParkourWarrior)
-            return CoreMessages.getMessage(ScheduleMessageConfig.PARKOUR_WARRIOR);
-        if (gameTypeEnum == GameTypeEnum.Bingo)
-            return CoreMessages.getMessage(ScheduleMessageConfig.BINGO);
-        if (gameTypeEnum == GameTypeEnum.AceRace)
-            return CoreMessages.getMessage(ScheduleMessageConfig.ACE_RACE);
-        if (gameTypeEnum == GameTypeEnum.BuildMart)
-            return CoreMessages.getMessage(ScheduleMessageConfig.BUILD_MART);
-        if (gameTypeEnum == GameTypeEnum.RiptideRush)
-            return CoreMessages.getMessage(ScheduleMessageConfig.RIPTIDE_RUSH);
-
-        if (gameTypeEnum == GameTypeEnum.FrostbiteFrenzy)
-            return CoreMessages.getMessage(ScheduleMessageConfig.FROSTBITE);
-        if (gameTypeEnum == GameTypeEnum.FrostbiteConquest)
-            return CoreMessages.getMessage(ScheduleMessageConfig.CONQUEST);
-        if (gameTypeEnum == GameTypeEnum.LaserBox)
-            return CoreMessages.getMessage(ScheduleMessageConfig.LASER_BOX);
-        if (gameTypeEnum == GameTypeEnum.HotyCodyDusky)
-            return CoreMessages.getMessage(ScheduleMessageConfig.HOTY_CODY_DUSKY);
-        if (gameTypeEnum == GameTypeEnum.BattleBox)
-            return CoreMessages.getMessage(ScheduleMessageConfig.BATTLE_BOX);
-        if (gameTypeEnum == GameTypeEnum.ParkourTag)
-            return CoreMessages.getMessage(ScheduleMessageConfig.PARKOUR_TAG);
-        return "";
-    }
-
-    public String getSchedulePointsStrings(GameTypeEnum gameTypeEnum) {
-        if (gameTypeEnum == GameTypeEnum.CraftingFeast)
-            return CoreMessages.getMessage(ScheduleMessageConfig.CRAFTING_FEAST_POINTS);
-        if (gameTypeEnum == GameTypeEnum.IAmNotARobot)
-            return CoreMessages.getMessage(ScheduleMessageConfig.ROBOT_POINTS);
-        if (gameTypeEnum == GameTypeEnum.TNTRun)
-            return CoreMessages.getMessage(ScheduleMessageConfig.TNT_RUN_POINTS);
-        if (gameTypeEnum == GameTypeEnum.TGTTOS)
-            return CoreMessages.getMessage(ScheduleMessageConfig.TGTTOS_POINTS);
-        if (gameTypeEnum == GameTypeEnum.LaserShowdown)
-            return CoreMessages.getMessage(ScheduleMessageConfig.LASER_SHOWDOWN_POINTS);
-        if (gameTypeEnum == GameTypeEnum.SkyWars)
-            return CoreMessages.getMessage(ScheduleMessageConfig.SKY_WARS_POINTS);
-        if (gameTypeEnum == GameTypeEnum.SkyBlockle)
-            return CoreMessages.getMessage(ScheduleMessageConfig.SKY_BLOCKLE_POINTS);
-        if (gameTypeEnum == GameTypeEnum.ParkourWarrior)
-            return CoreMessages.getMessage(ScheduleMessageConfig.PARKOUR_WARRIOR_POINTS);
-        if (gameTypeEnum == GameTypeEnum.Bingo)
-            return CoreMessages.getMessage(ScheduleMessageConfig.BINGO_POINTS);
-        if (gameTypeEnum == GameTypeEnum.AceRace)
-            return CoreMessages.getMessage(ScheduleMessageConfig.ACE_RACE_POINTS);
-        if (gameTypeEnum == GameTypeEnum.BuildMart)
-            return CoreMessages.getMessage(ScheduleMessageConfig.BUILD_MART_POINTS);
-        if (gameTypeEnum == GameTypeEnum.RiptideRush)
-            return CoreMessages.getMessage(ScheduleMessageConfig.RIPTIDE_RUSH_POINTS);
-
-        if (gameTypeEnum == GameTypeEnum.FrostbiteFrenzy)
-            return CoreMessages.getMessage(ScheduleMessageConfig.FROSTBITE_POINTS);
-        if (gameTypeEnum == GameTypeEnum.FrostbiteConquest)
-            return CoreMessages.getMessage(ScheduleMessageConfig.CONQUEST_POINTS);
-        if (gameTypeEnum == GameTypeEnum.LaserBox)
-            return CoreMessages.getMessage(ScheduleMessageConfig.LASER_BOX_POINTS);
-        if (gameTypeEnum == GameTypeEnum.HotyCodyDusky)
-            return CoreMessages.getMessage(ScheduleMessageConfig.HOTY_CODY_DUSKY_POINTS);
-        if (gameTypeEnum == GameTypeEnum.BattleBox)
-            return CoreMessages.getMessage(ScheduleMessageConfig.BATTLE_BOX_POINTS);
-        if (gameTypeEnum == GameTypeEnum.ParkourTag)
-            return CoreMessages.getMessage(ScheduleMessageConfig.PARKOUR_TAG_POINTS);
-        return "";
     }
 }

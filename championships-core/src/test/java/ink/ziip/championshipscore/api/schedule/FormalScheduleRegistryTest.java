@@ -154,6 +154,10 @@ class FormalScheduleRegistryTest {
             return enabled;
         }
 
+        public boolean usesMap(String name) {
+            return enabled && "chosen".equals(name);
+        }
+
         public boolean hasNextRound() {
             return enabled;
         }

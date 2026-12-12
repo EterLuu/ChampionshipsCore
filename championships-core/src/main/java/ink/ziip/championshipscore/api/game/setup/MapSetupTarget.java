@@ -28,12 +28,12 @@ public record MapSetupTarget(
 
     @Override
     public boolean bindWorld(@NotNull World world) {
-        return manager.bindMapWorld(name, world);
+        return manager.getMapConfig(name) == config && manager.bindMapWorld(name, world);
     }
 
     @Override
     public boolean canSaveMap() {
-        return manager.canEditMap(name);
+        return manager.getMapConfig(name) == config && manager.canEditMap(name);
     }
 
     @Override
@@ -41,6 +41,8 @@ public record MapSetupTarget(
         ink.ziip.championshipscore.api.game.instance.BaseGameInstance representative =
                 manager.getArea(name);
         return representative == null
+                        || representative.getGameConfig() != config
+                        || !manager.canEditMap(name)
                 ? CompletableFuture.completedFuture(false)
                 : representative.saveMap(environment);
     }

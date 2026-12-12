@@ -1,13 +1,16 @@
 package ink.ziip.championshipscore.api.game.manager;
 
-import static ink.ziip.championshipscore.support.TestObjects.allocate;
+import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
+import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagArea;
+import ink.ziip.championshipscore.api.schedule.RoundSchedule;
+import ink.ziip.championshipscore.api.schedule.ScheduleManager;
 
 import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.Test;
@@ -21,6 +24,53 @@ import java.util.function.IntFunction;
 
 class BaseGameInstanceManagerTest {
     @TempDir Path directory;
+
+    @Test
+    void idleCopiesRemainProtectedThroughoutTheirOwnFormalSchedule() throws Exception {
+        var plugin = plugin();
+        var manager = new Manager(plugin);
+        var game = GameTypeEnum.ParkourTag;
+        var schedules = allocate(ScheduleManager.class);
+        set(plugin, "scheduleManager", schedules);
+        var round = new RoundSchedule(plugin, game);
+        set(round, "enabled", true);
+        set(round, "maps", List.of("first", "next"));
+        set(schedules, "schedules", java.util.Map.of(game, round));
+        for (String name : List.of("first", "next", "other")) {
+            var area = area(new ParkourTagConfig(plugin, name));
+            set(area, "gameTypeEnum", game);
+            manager.register(name, List.of(area));
+        }
+        assertFalse(manager.getSetupTarget(game, "next").canSaveMap());
+        assertFalse(manager.deleteArea("first"));
+        assertFalse(manager.canRenameArea("next"));
+        assertTrue(manager.canEditMap("other"));
+        set(round, "enabled", false);
+        assertTrue(manager.canEditMap("first"));
+        assertTrue(manager.canEditMap("next"));
+    }
+
+    @Test
+    void oldEditorCannotPublishOrBindAnUnrelatedMapReusingItsName() throws Exception {
+        var plugin = plugin();
+        var manager = new Manager(plugin);
+        var game = GameTypeEnum.ParkourTag;
+        assertTrue(manager.addArea("same", "world"));
+        var stale = manager.getSetupTarget(game, "same");
+        assertTrue(stale.canSaveMap());
+        assertTrue(manager.deleteArea("same"));
+        assertTrue(manager.addArea("same", "other"));
+        assertFalse(stale.canSaveMap());
+        assertFalse(
+                stale.bindWorld(
+                        proxy(
+                                org.bukkit.World.class,
+                                (p, m, a) -> {
+                                    throw new AssertionError(m);
+                                })));
+        assertFalse(stale.saveMap(org.bukkit.World.Environment.NORMAL).join());
+        assertTrue(manager.getSetupTarget(game, "same").canSaveMap());
+    }
 
     @Test
     void registrationKeepsOwnedCopiesAndPublishesReadOnlySnapshots() throws Exception {

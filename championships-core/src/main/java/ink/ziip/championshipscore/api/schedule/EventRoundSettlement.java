@@ -1,19 +1,27 @@
 package ink.ziip.championshipscore.api.schedule;
 
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.api.game.instance.GameRun;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 
 import org.bukkit.scheduler.BukkitTask;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
-/** Owns the result-display task and the exact arena runs it may release. */
+/** The result window owns the exact runs until every arena has finished restoring. */
 final class EventRoundSettlement {
-    private record FinishedRun(BaseGameInstance instance, long generation) {
+    private record FinishedRun(GameRun run, long generation) {
+        FinishedRun(BaseGameInstance area) {
+            this(area.currentRun(), area.captureGameGeneration());
+        }
+
         boolean isCurrent() {
-            return instance.captureGameGeneration() == generation
-                    && !instance.isDisposed()
-                    && instance.getGameStageEnum() == GameStageEnum.END;
+            return run.isCurrent()
+                    && run.area().captureGameGeneration() == generation
+                    && run.area().getGameStageEnum() == GameStageEnum.END
+                    && run.area().isPostGamePending();
         }
     }
 
@@ -22,12 +30,7 @@ final class EventRoundSettlement {
     private boolean closed;
 
     EventRoundSettlement(List<BaseGameInstance> instances) {
-        runs =
-                instances.stream()
-                        .map(
-                                instance ->
-                                        new FinishedRun(instance, instance.captureGameGeneration()))
-                        .toList();
+        runs = instances.stream().map(FinishedRun::new).toList();
     }
 
     void attach(BukkitTask task) {
@@ -40,26 +43,33 @@ final class EventRoundSettlement {
         if (task != null) task.cancel();
     }
 
-    boolean complete(boolean nextRound, Runnable afterSettlement) {
-        if (closed) return true;
+    CompletableFuture<Boolean> release(boolean nextRound) {
+        if (closed) return CompletableFuture.completedFuture(false);
         closed = true;
-        boolean allCurrent = runs.stream().allMatch(FinishedRun::isCurrent);
-        RuntimeException failure = null;
-        for (FinishedRun run : runs) {
-            if (!run.isCurrent()) {
-                allCurrent = false;
+        boolean intact = runs.stream().allMatch(FinishedRun::isCurrent);
+        var restores = new ArrayList<CompletableFuture<Boolean>>();
+        for (FinishedRun finished : runs) {
+            if (!finished.isCurrent()) {
+                intact = false;
                 continue;
             }
+            GameRun run = finished.run();
             try {
-                run.instance().completePostGame(nextRound && allCurrent);
+                run.area().completePostGame(nextRound && intact);
+                var restore = run.restoration();
+                restores.add(restore);
+                if (restore.isCompletedExceptionally()
+                        || restore.isDone() && !Boolean.TRUE.equals(restore.getNow(false)))
+                    intact = false;
             } catch (RuntimeException error) {
-                allCurrent = false;
-                if (failure == null) failure = error;
-                else if (error != failure) failure.addSuppressed(error);
+                intact = false;
+                restores.add(CompletableFuture.failedFuture(error));
             }
         }
-        if (failure != null) throw failure;
-        if (allCurrent) afterSettlement.run();
-        return allCurrent;
+        boolean allReleased = intact;
+        return CompletableFuture.allOf(restores.toArray(CompletableFuture[]::new))
+                .thenApply(
+                        ignored ->
+                                allReleased && restores.stream().allMatch(CompletableFuture::join));
     }
 }

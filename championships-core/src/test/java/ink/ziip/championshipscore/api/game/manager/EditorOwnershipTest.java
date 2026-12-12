@@ -89,9 +89,16 @@ class EditorOwnershipTest {
             editor.enterSession(player, GameTypeEnum.SkyWars, "other");
             registry.endEvent(GameTypeEnum.RiptideRush);
             assertFalse(manager.hasGameAssignment(id));
+            var daily = allocate(ink.ziip.championshipscore.api.daily.DailyManager.class);
+            set(daily, "queueByPlayer", Map.of(id, GameTypeEnum.AceRace));
+            set(core, "dailyManager", daily);
+            editor.enterSession(player, GameTypeEnum.SkyWars, "other");
+            editor.createAndEnter(player, GameTypeEnum.SkyWars, "other");
+            assertFalse(editor.isEditing(id));
+            set(core, "dailyManager", null);
             SpectatorFixture.assign(manager, id, area);
             editor.enterSession(player, GameTypeEnum.SkyWars, "other");
-            assertEquals(4, messages.size());
+            assertEquals(6, messages.size());
             assertFalse(editor.isEditing(id));
         } finally {
             bukkit.set(null, original);

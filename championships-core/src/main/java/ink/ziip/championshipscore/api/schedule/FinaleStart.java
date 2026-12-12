@@ -28,6 +28,12 @@ final class FinaleStart {
     private final CommandSender requester;
     private final boolean forcePartialRoster;
     private BukkitTask clock;
+    private String map;
+
+    boolean usesMap(String name) {
+        return name.equalsIgnoreCase(map);
+    }
+
     private int seconds = RoundPresentation.COUNTDOWN_SECONDS;
 
     FinaleStart(
@@ -121,6 +127,7 @@ final class FinaleStart {
                             Map.of("%game%", game.name(), "%map%", area)));
             return;
         }
+        map = area;
         var finalists = resolveFinalists(board, requestedRight, requestedLeft, requester);
         if (finalists == null) return;
         var right = finalists.right();
@@ -195,7 +202,7 @@ final class FinaleStart {
                                 () -> {
                                     if (!owner.owns(this)) return;
                                     try {
-                                        owner.presentation().countdown(game, 1, seconds);
+                                        owner.presentation().showClock(game, 1, seconds);
                                         if (game == GameTypeEnum.DragonEggCarnival) {
                                             if (seconds == RoundPresentation.COUNTDOWN_SECONDS)
                                                 CoreMessages.sendMessageToAllPlayers(
