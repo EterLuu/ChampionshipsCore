@@ -198,7 +198,7 @@ class RiptideFinalStageTest {
             var plan = RiptideCoursePlanner.plan(c, seed);
             assertTrue(plan.estimatedTicks() < c.getTimer() * 20, "seed=" + seed);
             assertEquals(
-                    30,
+                    c.getPassCount() + c.getMathCount() + c.getRhythmCount() + c.getStoppedCount(),
                     plan.levels().stream().map(RiptideCoursePlan.Level::number).distinct().count());
             for (var type : RiptideLevelType.values())
                 assertEquals(

@@ -34,10 +34,10 @@ public final class FrostbitePrepareFlow extends SnapshotMapPrepareFlow {
                         "spectator",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.games.frostbite.menus.prepare.items.spectator.title")),
+                                        "map-editor.games.frostbite-showdown.menus.prepare.items.spectator.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.games.frostbite.menus.prepare.items.spectator.lore",
+                                        "map-editor.games.frostbite-showdown.menus.prepare.items.spectator.lore",
                                         0)),
                         Material.ENDER_EYE,
                         t -> cfg(t).getSpectatorSpawnPoint() != null,
@@ -53,11 +53,12 @@ public final class FrostbitePrepareFlow extends SnapshotMapPrepareFlow {
                 LegacyText.component(
                         GuiConfig.text(
                                 spawn
-                                        ? "map-editor.games.frostbite.menus.prepare.items.spawns.title"
-                                        : "map-editor.games.frostbite.menus.prepare.items.items.title")),
+                                        ? "map-editor.games.frostbite-showdown.menus.prepare.items.spawns.title"
+                                        : "map-editor.games.frostbite-showdown.menus.prepare.items.items.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.games.frostbite.menus.prepare.items.points.lore", 0)),
+                                "map-editor.games.frostbite-showdown.menus.prepare.items.points.lore",
+                                0)),
                 spawn ? Material.ENDER_PEARL : Material.GOLD_BLOCK,
                 t -> spawn ? cfg(t).getSpawnPoints() : cfg(t).getItemPoints(),
                 (t, list) -> {

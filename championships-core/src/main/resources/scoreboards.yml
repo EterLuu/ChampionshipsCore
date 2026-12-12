@@ -393,11 +393,16 @@ boards:
         - ''
         - '{style.footer}'
 
-    FrostbiteFrenzy:
+    frostbite-conquest:
+      title: '&#bff6ff霜冻纷争 &7· &f本轮积分排名'
+      lines:
+        - '{ranking}'
+
+    frostbite-showdown:
       title: '{style.title}'
       lines:
         - '#ff0808当前游戏：#ff7373霜冻决斗'
-        - '#dfff2b轮次：#f6ffa8%schedule_round_frostbite%/3'
+        - '#dfff2b轮次：#f6ffa8%schedule_round_frostbite-showdown%/3'
         - ''
         - '#1da4ad场地状态：#f6ffa8{game.status}'
         - ''

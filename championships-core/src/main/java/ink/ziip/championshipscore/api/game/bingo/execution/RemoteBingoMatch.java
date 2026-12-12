@@ -519,6 +519,30 @@ final class RemoteBingoMatch {
     }
 
     private CompletionStage<Boolean> onPlayerLeft(MatchEvent event) {
+        if ("spectator-leave".equals(event.attributes().get("intent"))) {
+            UUID id = UUID.fromString(required(event, "playerId"));
+            synchronized (this) {
+                if (roleOf(id) != ParticipantRole.SPECTATOR && !removedSpectators.contains(id))
+                    return CompletableFuture.completedFuture(true);
+                forgetSpectator(id);
+            }
+            instance.onlyRemoveSpectatorFromList(id);
+            plugin.getGameManager().clearSpectatorStatus(id, instance);
+            // Clear Core ownership before the Worker returns the viewer. Waiting for its
+            // SPECTATOR_REMOVED acknowledgement here would block the same ordered event stream.
+            var command =
+                    MatchMessages.command(
+                            manifest.matchId(),
+                            manifest.epoch(),
+                            MatchCommandType.REMOVE_SPECTATOR,
+                            Map.of(
+                                    "playerId",
+                                    id.toString(),
+                                    "requestId",
+                                    event.messageId().toString()),
+                            Clock.systemUTC());
+            return commands.publishCommand(command).thenApply(ignored -> true);
+        }
         if (!"voluntary".equals(event.attributes().get("intent")))
             return CompletableFuture.completedFuture(true);
         UUID playerId = UUID.fromString(required(event, "playerId"));
@@ -772,12 +796,9 @@ final class RemoteBingoMatch {
             if (!frozenSpectator && !addedSpectators.contains(playerId)) {
                 return CompletableFuture.completedFuture(true);
             }
-            removedSpectators.add(playerId);
-            addedSpectators.remove(playerId);
+            forgetSpectator(playerId);
             if (lifecycle.state().terminal()) return CompletableFuture.completedFuture(true);
         }
-        var superseded = spectatorAddAcks.remove(playerId);
-        if (superseded != null) superseded.acknowledged().complete(false);
         MatchCommand remove =
                 spectatorCommand(
                         manifest.matchId(),
@@ -789,6 +810,13 @@ final class RemoteBingoMatch {
         return commands.publishCommand(remove)
                 .thenCompose(ignored -> pending.acknowledged().orTimeout(10, TimeUnit.SECONDS))
                 .whenComplete((ignored, failure) -> spectatorRemoveAcks.remove(playerId, pending));
+    }
+
+    private synchronized void forgetSpectator(UUID playerId) {
+        removedSpectators.add(playerId);
+        addedSpectators.remove(playerId);
+        var superseded = spectatorAddAcks.remove(playerId);
+        if (superseded != null) superseded.acknowledged().complete(false);
     }
 
     static MatchCommand spectatorCommand(

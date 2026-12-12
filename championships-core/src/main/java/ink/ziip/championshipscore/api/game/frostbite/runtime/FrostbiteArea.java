@@ -102,6 +102,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     private final Map<UUID, Integer> fullPickupHintAt = new HashMap<>();
     private final Random random = new Random();
     private final NamespacedKey itemKey;
+    private Map<Integer, List<Location>> roundSpawns = Map.of();
     private FrostbiteRound round;
     private BukkitTask tickTask;
     private BukkitTask timerTask;
@@ -203,6 +204,10 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                                     .toList(),
                             index,
                             getSelectedArenaIndices(4));
+            Map<Integer, List<Location>> spawns = new HashMap<>();
+            for (int arena : getSelectedArenaIndices(4))
+                spawns.put(arena, getGameConfig().spawns(arena));
+            roundSpawns = Map.copyOf(spawns);
             tick = 0;
             ending = false;
             resetPlayerHealthFoodEffectLevelInventory();
@@ -316,8 +321,9 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                 continue;
             }
             if (!isGameplayParticipant(p)) continue;
-            if (!getGameConfig().contains(p.getLocation(), arena(id))
-                    || p.getLocation().getY() < getGameConfig().getArenaMin().getY() + 1
+            Location location = p.getLocation();
+            if (!getGameConfig().contains(location, arena(id))
+                    || location.getY() < getGameConfig().getArenaMin().getY() + 1
                     || p.isInWater()
                     || p.isInLava()) {
                 awardKill(round.die(id), id);
@@ -476,7 +482,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
 
     private void spawn(Player p, boolean heat) {
         int a = arena(p.getUniqueId());
-        List<Location> candidates = new ArrayList<>(getGameConfig().spawns(a));
+        List<Location> candidates = new ArrayList<>(roundSpawns.get(a));
         Collections.shuffle(candidates, random);
         List<Location> enemies =
                 round.seats().keySet().stream()
@@ -503,7 +509,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         }
         if (selected == null)
             throw new IllegalStateException(MessageConfig.codeText("frostbite-area.spawn-1"));
-        teleport(p, selected);
+        teleport(p, selected.clone());
         p.setVelocity(new Vector());
         p.setFallDistance(0);
         p.setHealth(20);
@@ -1195,6 +1201,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         pickups.forEach(point -> point.display().remove());
         pickups.clear();
         pickupArenaOffsets.clear();
+        roundSpawns = Map.of();
         freezeLocations.clear();
         meleeCooldown.clear();
         useCooldown.clear();

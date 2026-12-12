@@ -3,6 +3,10 @@ const { VerificationPickaxe } = require('./profiles/verification-pickaxe');
 const { actionProfile, announcedGame, runProfileTick } = require('./profiles');
 const { packetText, PhaseTracker } = require('./phase');
 
+function dyedColor(item) {
+  return item?.components?.find(component => component.type === 'dyed_color')?.data;
+}
+
 function dialogNbt(values) {
   const value = {};
   for (const [key, item] of Object.entries(values)) value[key] = { type: 'string', value: item };
@@ -227,7 +231,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
               targetBlock: state.targetBlock,
               recentBlocks: state.recentBlocks,
               entities: state.entities,
-              memory, tick,
+              memory, tick, legColor: dyedColor(state.inventorySlots[7]),
               pickaxe,
               walkingHeading: (angle, side) => movement.walkingHeading(angle, side),
               fleeFrom: (threats, bearing) => movement.navigator.escapeHeading(movement.player, threats, bearing, tick),
@@ -303,6 +307,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     const entity = state.entities.get(p.entityId);
     if (entity?.type !== 'player' && entity?.type !== 'mannequin') return;
     for (const { slot, item } of p.equipments) {
+      if (slot === 3 && itemName(item) !== 'ice') entity.legColor = dyedColor(item);
       if (slot === 5) entity.helmet = itemName(item);
       if (slot === 0) entity.hand = itemName(item);
     }
@@ -381,7 +386,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     if (slot >= 36 && slot <= 44) state.hotbar[slot - 36] = stack;
   };
   client.on('set_player_inventory', ({ slotId, contents }) => {
-    if (slotId === 36) updateInventory(8, contents);
+    if (slotId >= 36 && slotId <= 39) updateInventory(44 - slotId, contents);
     if (slotId >= 0 && slotId < 36) {
       serverEvidence('item');
       updateInventory(slotId < 9 ? 36 + slotId : slotId, contents);

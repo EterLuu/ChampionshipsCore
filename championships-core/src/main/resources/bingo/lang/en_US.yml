@@ -81,6 +81,7 @@ worker:
     leave:
       not-playing: "&#bababa[&#ff6b26Free Play&#bababa]&#ededed You are not currently playing a game"
       event-denied: "&#bababa[&#ff6b26Event&#bababa]&#ededed You cannot leave an active event match"
+      daily-only: "&#bababa[&#ff6b26Bingo&#bababa]&#ededed /cc play leave is only available in free-play matches"
       started: "&#bababa[&#fff566Free Play&#bababa]&#ededed Leaving the current match"
   admin:
     stop:

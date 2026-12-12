@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { GAME_PROFILES, actionProfile, runProfileTick, supportedGameProfiles } = require('../profiles');
 
 test('every matrix game has a data driven profile and mechanism contract', () => {
-  assert.equal(supportedGameProfiles().length, 19);
+  assert.equal(supportedGameProfiles().length, 20);
   for (const profile of Object.values(GAME_PROFILES)) {
     assert.ok(profile.cadenceMs > 0);
     assert.ok(profile.mechanism);
@@ -66,6 +66,9 @@ test('all game profiles emit protocol-valid progress actions', () => {
       assert.equal(runProfileTick(profile, context), 0, 'world mutation is disabled');
       continue; // The scenario test supplies the round board, terrain and issued tool.
     }
+    if (game === 'frostbite-conquest') {
+      context.entities.set(4, { entityId: 4, type: 'text_display', text: '内圈 1 空闲', x: 10, y: 67.8, z: 0 });
+    }
     if (game === 'parkourtag') context.hotbar[0] = { name: 'feather' };
     if (game === 'dodgebolt') Object.assign(context, { hotbar: [{ name: 'bow' }],
       heldSlot: 0, inventory: { 36: { name: 'arrow' } }, entityLocation: () => context.position });
@@ -103,6 +106,7 @@ function harness(game, options = {}) {
     recentBlocks: options.recentBlocks,
     allowWorldMutation: options.allowWorldMutation === true,
     hotbar: options.hotbar,
+    legColor: options.legColor,
     heldSlot: options.heldSlot ?? 0,
     selectHeldSlot: slot => { writes.push({ name: 'held_item_slot', params: { slotId: slot } }); return true; },
     record: (kind, value) => records.push([kind, value]),
@@ -157,6 +161,21 @@ test('dodgebolt draws the bow and never sends a melee attack', () => {
   assert.equal(shot.params.status, 6, 'releases the charged bow');
   assert.ok(result.names.includes('look'), 'aims before shooting');
   assert.ok(!result.names.includes('attack'), 'dodgebolt has no melee attack');
+});
+
+test('conquest draws an ice bow and separately fires a fully drawn rescue crossbow', () => {
+  for (const [weapon, chargeTicks] of [['bow', 14], ['crossbow', 30]]) {
+    const ally = weapon === 'crossbow';
+    const target = { type: 'player', entityId: 4, x: 3, y: 64, z: 0,
+      helmet: ally ? 'ice' : 'leather_helmet', legColor: ally ? 1 : 2 };
+    const options = { memory: {}, hotbar: [{ name: weapon }], legColor: 1,
+      entities: new Map([[4, target]]) };
+    const input = tick => harness('frostbite-conquest', { ...options, tick })
+      .names.filter(name => name === 'use_item' || name === 'block_dig');
+    assert.deepEqual(input(0), ['use_item']);
+    assert.deepEqual(input(chargeTicks - 1), []);
+    assert.deepEqual(input(chargeTicks), ally ? ['block_dig', 'use_item'] : ['block_dig']);
+  }
 });
 
 test('buildmart digs and places only with world mutation enabled', () => {

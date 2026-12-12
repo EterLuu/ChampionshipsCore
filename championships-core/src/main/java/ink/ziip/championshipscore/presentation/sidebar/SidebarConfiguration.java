@@ -95,7 +95,8 @@ public final class SidebarConfiguration {
         EnumMap<GameTypeEnum, GameTemplate> games = new EnumMap<>(GameTypeEnum.class);
         ConfigurationSection gamesSection = requiredSection(yaml, "boards.games");
         for (GameTypeEnum gameType : GameTypeEnum.values()) {
-            ConfigurationSection gameSection = findSection(gamesSection, gameType.name());
+            ConfigurationSection gameSection =
+                    findSection(gamesSection, gameType.configurationName());
             if (gameSection == null
                     && gameType == GameTypeEnum.IAmNotARobot
                     && !gamesSection.isSet(gameType.name()))

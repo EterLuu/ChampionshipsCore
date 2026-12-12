@@ -118,10 +118,16 @@ public class ScheduleMessageConfig extends BaseConfigurationFile {
     @ConfigOption(path = "riptide-rush")
     public static List<String> RIPTIDE_RUSH;
 
-    @ConfigOption(path = "frostbite")
+    @ConfigOption(path = "frostbite-conquest")
+    public static List<String> CONQUEST;
+
+    @ConfigOption(path = "frostbite-conquest-points")
+    public static List<String> CONQUEST_POINTS;
+
+    @ConfigOption(path = "frostbite-showdown")
     public static List<String> FROSTBITE;
 
-    @ConfigOption(path = "frostbite-points")
+    @ConfigOption(path = "frostbite-showdown-points")
     public static List<String> FROSTBITE_POINTS;
 
     @ConfigOption(path = "riptide-rush-points")

@@ -178,6 +178,9 @@ public class GameManager extends BaseManager {
         areaManagers.put(GameTypeEnum.Dodgebolt, dodgeboltManager);
         areaManagers.put(GameTypeEnum.AceRace, aceRaceManager);
         areaManagers.put(GameTypeEnum.RiptideRush, riptideRushManager);
+        areaManagers.put(
+                GameTypeEnum.FrostbiteConquest,
+                new ink.ziip.championshipscore.api.game.frostbiteconquest.ConquestManager(plugin));
         areaManagers.put(GameTypeEnum.FrostbiteFrenzy, frostbiteManager);
         areaManagers.put(GameTypeEnum.LaserBox, laserBoxManager);
         areaManagers.put(GameTypeEnum.SulfurSoccer, sulfurSoccerManager);
@@ -298,7 +301,8 @@ public class GameManager extends BaseManager {
                     String trimmed = name.trim();
                     boolean matched = false;
                     for (GameTypeEnum type : GameTypeEnum.values()) {
-                        if (type.name().equalsIgnoreCase(trimmed)) {
+                        if (type.name().equalsIgnoreCase(trimmed)
+                                || type.configurationName().equalsIgnoreCase(trimmed)) {
                             parsed.add(type);
                             matched = true;
                             break;
@@ -1364,6 +1368,8 @@ public class GameManager extends BaseManager {
             if (team.getMembers().isEmpty())
                 return MessageConfig.codeText(
                         "game-manager.validate-start-teams-2", team.getName());
+            if (game == GameTypeEnum.FrostbiteConquest && team.getMembers().size() > 4)
+                return MessageConfig.codeText("conquest.team-size", team.getName());
             if (game == GameTypeEnum.IAmNotARobot && team.getMembers().size() != EntryTrack.COUNT)
                 return MessageConfig.codeText(
                         "robot.team-size", team.getName(), team.getMembers().size());

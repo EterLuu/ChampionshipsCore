@@ -292,7 +292,17 @@ class RiptideRhythmRunTest {
                             "NARROW_WIDE",
                             "CHECKER_PULSE",
                             "SIDE_LOCK",
-                            "CENTER_ECHO");
+                            "CENTER_ECHO",
+                            "LIGHTHOUSE_BEAM",
+                            "TIDE_FAN",
+                            "LOCK_CHAMBER",
+                            "PILOT_LIGHTS",
+                            "FERRY_CROSSING",
+                            "REEF_CHANNEL",
+                            "BUOY_TRIANGLE",
+                            "FLOOD_TIDE",
+                            "HARBOR_BELL",
+                            "RIVER_BRAID");
             var variants = RiptideLevelTemplate.variants(RiptideLevelType.RHYTHM);
             assertTrue(variants.containsAll(additions));
             for (var variant : additions) {
@@ -326,7 +336,7 @@ class RiptideRhythmRunTest {
 
         @Test
         void allPatternsRepeatAndOfferFullBodyPassageAtEverySpeed() {
-            for (double speed : List.of(2.2, 2.95, 3.7, 4.45, 5.2, 5.5)) {
+            for (double speed : List.of(2.2, 2.7, 3.2, 3.7, 4.2, 4.7, 5.2, 5.5)) {
                 int cycle = RiptideRhythmGate.cycleTicks(speed);
                 for (String variant :
                         RiptideLevelTemplate.variants(RiptideLevelType.RHYTHM).stream()
@@ -390,7 +400,7 @@ class RiptideRhythmRunTest {
                             "VERTICAL_WINDOW",
                             "WINDOW_SHUTTER",
                             "STAGGERED_WINDOWS")) {
-                for (double speed : List.of(2.2, 2.95, 3.7, 4.45, 5.2, 5.5)) {
+                for (double speed : List.of(2.2, 2.7, 3.2, 3.7, 4.2, 4.7, 5.2, 5.5)) {
                     int cycle = RiptideRhythmGate.cycleTicks(speed);
                     int previous = -1, duration = 0;
                     var frames = new HashSet<Integer>();

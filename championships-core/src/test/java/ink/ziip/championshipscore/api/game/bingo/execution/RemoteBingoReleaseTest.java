@@ -134,6 +134,72 @@ class RemoteBingoReleaseTest {
     }
 
     @Test
+    void spectatorLeaveClearsOwnershipBeforeReturnAndRetriesWithoutWaitingForWorkerAck()
+            throws Exception {
+        var match = match(MatchRunMode.EVENT, false);
+        var viewer = UUID.randomUUID();
+        var other = UUID.randomUUID();
+        var arena = allocate(RemoteBingoInstance.class);
+        set(arena, "spectators", new HashSet<>(Set.of(viewer, other)));
+        set(match, "instance", arena);
+        set(match, "addedSpectators", new HashSet<>(Set.of(viewer, other)));
+        set(match, "removedSpectators", new HashSet<UUID>());
+        var plugin = allocate(ink.ziip.championshipscore.ChampionshipsCore.class);
+        var manager = allocate(ink.ziip.championshipscore.api.game.manager.GameManager.class);
+        set(plugin, "gameManager", manager);
+        set(manager, "plugin", plugin);
+        set(manager, "playerSpectatorStatus", new HashMap<>(Map.of(viewer, arena, other, arena)));
+        set(manager, "spectatorTransitionHolds", new HashMap<>());
+        set(
+                plugin,
+                "visibilityManager",
+                new ink.ziip.championshipscore.api.visibility.PlayerVisibilityManager(plugin));
+        set(match, "plugin", plugin);
+        var published = new ArrayList<MatchCommand>();
+        set(
+                match,
+                "commands",
+                proxy(
+                        ink.ziip.championshipscore.protocol.transport.MatchCommandPublisher.class,
+                        (p, method, args) -> {
+                            assertEquals("publishCommand", method.getName());
+                            assertNull(match.roleOf(viewer));
+                            assertNull(manager.getPlayerSpectatorStatus(viewer));
+                            published.add((MatchCommand) args[0]);
+                            return published.size() == 1
+                                    ? CompletableFuture.failedFuture(
+                                            new IllegalStateException("offline"))
+                                    : CompletableFuture.completedFuture(null);
+                        }));
+        var event =
+                MatchMessages.event(
+                        match.manifest().matchId(),
+                        1,
+                        1,
+                        MatchEventType.PLAYER_LEFT,
+                        Map.of("playerId", viewer.toString(), "intent", "spectator-leave"),
+                        Clock.systemUTC());
+        var server = field(org.bukkit.Bukkit.class, "server");
+        Object previous = server.get(null);
+        try {
+            server.set(null, proxy(org.bukkit.Server.class, (p, method, args) -> null));
+            assertThrows(
+                    CompletionException.class,
+                    () -> match.apply(event).toCompletableFuture().join());
+            assertTrue(match.apply(event).toCompletableFuture().join());
+            assertTrue(match.apply(event).toCompletableFuture().join());
+        } finally {
+            server.set(null, previous);
+        }
+        assertEquals(2, published.size());
+        assertEquals(published.getFirst().messageId(), published.getLast().messageId());
+        assertEquals(MatchCommandType.REMOVE_SPECTATOR, published.getLast().type());
+        assertEquals(viewer.toString(), published.getLast().attributes().get("playerId"));
+        assertEquals(Set.of(other), arena.getSpectatorUniqueIds());
+        assertSame(arena, manager.getPlayerSpectatorStatus(other));
+    }
+
+    @Test
     void leavingAndReenteringSameMatchCreatesNewCommandIdentities() {
         UUID matchId = UUID.randomUUID();
         Map<String, String> attrs = Map.of("playerId", UUID.randomUUID().toString());

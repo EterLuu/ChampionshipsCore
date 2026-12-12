@@ -229,6 +229,11 @@ public class ScheduleManager extends BaseManager {
         return (RiptideRushScheduleManager) schedules.get(GameTypeEnum.RiptideRush);
     }
 
+    public int getConquestRound() {
+        return ((BaseSingleGameSchedule) schedules.get(GameTypeEnum.FrostbiteConquest))
+                .getSubRound();
+    }
+
     public FrostbiteScheduleManager getFrostbiteScheduleManager() {
         return (FrostbiteScheduleManager) schedules.get(GameTypeEnum.FrostbiteFrenzy);
     }
@@ -1000,6 +1005,8 @@ public class ScheduleManager extends BaseManager {
 
         if (gameTypeEnum == GameTypeEnum.FrostbiteFrenzy)
             return CoreMessages.getMessage(ScheduleMessageConfig.FROSTBITE);
+        if (gameTypeEnum == GameTypeEnum.FrostbiteConquest)
+            return CoreMessages.getMessage(ScheduleMessageConfig.CONQUEST);
         if (gameTypeEnum == GameTypeEnum.LaserBox)
             return CoreMessages.getMessage(ScheduleMessageConfig.LASER_BOX);
         return "";
@@ -1031,6 +1038,8 @@ public class ScheduleManager extends BaseManager {
 
         if (gameTypeEnum == GameTypeEnum.FrostbiteFrenzy)
             return CoreMessages.getMessage(ScheduleMessageConfig.FROSTBITE_POINTS);
+        if (gameTypeEnum == GameTypeEnum.FrostbiteConquest)
+            return CoreMessages.getMessage(ScheduleMessageConfig.CONQUEST_POINTS);
         if (gameTypeEnum == GameTypeEnum.LaserBox)
             return CoreMessages.getMessage(ScheduleMessageConfig.LASER_BOX_POINTS);
         return "";

@@ -334,9 +334,12 @@ final class WorkerMatchSession {
         return lifecycle.state();
     }
 
-    /** True for championship (EVENT) matches, where voluntary mid-match leaving is disabled. */
     boolean eventMode() {
         return manifest.runMode().eventLike();
+    }
+
+    boolean dailyMode() {
+        return manifest.runMode() == MatchRunMode.DAILY;
     }
 
     boolean testRun() {
@@ -739,6 +742,12 @@ final class WorkerMatchSession {
         scheduler.runEntity(
                 player,
                 () -> {
+                    if (released
+                            || participants.get(snapshot.uuid()) != snapshot
+                            || plugin.getServer().getPlayer(snapshot.uuid()) != player) {
+                        result.complete(false);
+                        return;
+                    }
                     PlayerStateService.resetVitals(player);
                     sidebar.show(player);
                     refreshSidebar(player, snapshot);
@@ -1501,13 +1510,32 @@ final class WorkerMatchSession {
         emit(MatchEventType.PLAYER_LEFT, Map.of("playerId", playerId.toString()));
     }
 
-    void requestVoluntaryLeave(Player player) {
-        if (!isPlaying(player.getUniqueId())) return;
-        teammateTeleports.cancelPlayer(player.getUniqueId());
+    void requestVoluntaryLeave(Player player, boolean spectatorOnly) {
+        UUID id = player.getUniqueId();
+        WorkerParticipantAccess access = access(id);
+        if (!spectatorOnly && access.owned() && !dailyMode()) {
+            player.sendMessage(
+                    message(
+                            eventMode()
+                                    ? "worker.play.leave.event-denied"
+                                    : "worker.play.leave.daily-only"));
+            return;
+        }
+        if (!access.spectator()) {
+            if (spectatorOnly || !access.playing()) {
+                player.sendMessage(message("worker.play.leave.not-playing"));
+                return;
+            }
+            teammateTeleports.cancelPlayer(id);
+        }
         player.sendMessage(message("worker.play.leave.started"));
         emit(
                 MatchEventType.PLAYER_LEFT,
-                Map.of("playerId", player.getUniqueId().toString(), "intent", "voluntary"));
+                Map.of(
+                        "playerId",
+                        id.toString(),
+                        "intent",
+                        access.spectator() ? "spectator-leave" : "voluntary"));
     }
 
     CompletionStage<Boolean> removeParticipants(Set<UUID> playerIds) {
@@ -1891,6 +1919,7 @@ final class WorkerMatchSession {
 
     private void restoreParticipantState(Player player, PlayerSnapshot snapshot) {
         if (released
+                || participants.get(snapshot.uuid()) != snapshot
                 || !player.isOnline()
                 || plugin.getServer().getPlayer(snapshot.uuid()) != player) return;
         if (awaitingEventSettlement()) {
@@ -2032,12 +2061,10 @@ final class WorkerMatchSession {
 
     void applySpectatorState(Player player) {
         PlayerSnapshot snapshot = participants.get(player.getUniqueId());
-        if (snapshot != null) {
-            // Spectators may be admitted after the regular arrival pass. Always create and render
-            // their private sidebar here, even when the periodic match refresh has not run yet.
-            sidebar.show(player);
-            refreshSidebar(player, snapshot);
-        }
+        if (snapshot == null || !currentSpectator(snapshot)) return;
+        // Late viewers need their private sidebar before the periodic refresh.
+        sidebar.show(player);
+        refreshSidebar(player, snapshot);
         SpectatorStateService.apply(player, true);
         applySpectatorControls(player);
         if (roundPrepared) cards.ensureSpectatorCards(player);
@@ -2761,6 +2788,7 @@ final class WorkerMatchSession {
                     entry.getKey(),
                     () -> {
                         if (!released
+                                && participants.get(entry.getValue().uuid()) == entry.getValue()
                                 && entry.getKey().isOnline()
                                 && plugin.getServer().getPlayer(entry.getValue().uuid())
                                         == entry.getKey())

@@ -137,6 +137,11 @@ public abstract class BaseGameInstance {
         clearSettlementParticipants();
         clearBossBars();
 
+        // An asynchronous map restore owns the transition back to WAITING once its world is loaded.
+        CompletableFuture<Boolean> restore = mapLifecycle.activeOperation();
+        if (!restore.isDone()
+                || restore.isCompletedExceptionally()
+                || !Boolean.TRUE.equals(restore.getNow(false))) return;
         setGameStageEnum(GameStageEnum.WAITING);
         logGame(
                 Level.INFO,

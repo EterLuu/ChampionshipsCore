@@ -4,7 +4,7 @@
 
 ## 来源与适配
 
-内置 [目录资源](../../championships-core/src/main/resources/riptiderush/hitw-walls.json) 为 v5，包含 354 条 Wiki 来源记录和 10 个 ChampionshipsCore 原创墙体。Wiki 记录来源于 [MCC Island Wiki 的 Hole in the Wall 页面](https://mccisland.wiki/Hole_in_the_Wall) 修订 32764，覆盖 13 个子地图。来源 E/D/X 标签标识来源分组，目录的难度值按有效通行截面积评级。
+内置 [目录资源](../../championships-core/src/main/resources/riptiderush/hitw-walls.json) 为 v6，包含 354 条 Wiki 来源记录和 25 个 ChampionshipsCore 原创墙体。Wiki 记录来源于 [MCC Island Wiki 的 Hole in the Wall 页面](https://mccisland.wiki/Hole_in_the_Wall) 修订 32764，覆盖 13 个子地图。来源 E/D/X 标签标识来源分组，目录的难度值按有效通行截面积评级。
 
 内置建筑快照宽 15 格、高 5 格，包含完整 BlockData 与通行元数据。管理员自建建筑按编辑器尺寸校验，不受该内置尺寸描述约束。保存尺寸、木筏内的可通行区域和实体碰撞空间分别处理，不能用建筑外框宽度代替可通行面积。
 
@@ -26,7 +26,7 @@
 
 ## 原创墙体
 
-以下 10 个墙体同时进入穿越与侧向共用的 PASS 池，每局同一建筑最多使用一次。洞口均位于七格甲板内，支持左右镜像；难度仍按有效通行面积确定。
+这 25 个原创墙体同时进入穿越与侧向共用的 PASS 池，每局同一建筑最多使用一次。洞口均位于七格甲板内，支持左右镜像；难度仍按有效通行面积确定。
 
 | ID | 名称 | 难度 | 通行面积（格²） |
 | --- | --- | --- | --- |
@@ -43,7 +43,27 @@
 
 潮汐拱廊提供中央三格高通道；双港分流提供两侧不同净高的平走口。错阶航道组合半格台阶与一格跳口，高低岔口组合平走口与双格跳口。低桥伏行需要中央潜行；半阶舷窗需要登上半格台阶后潜行。双礁跃门提供左右单格跳口；俯跃双选可选潜行或跳跃；窄阶潜口与偏心锁眼分别考验半阶潜行和偏侧潜行。
 
-已有地图的池是独立快照。加入新设计时，仅添加缺失 ID 的条目，保留原条目、权重、启停、建筑、配额和布局；确认添加后将 `course.hitw-catalog-version` 标为 5。插件不会自动覆盖或补写已保存的池。
+v6 增加了以下 15 个穿越门。
+
+| ID | 名称 | 难度 | 通行面积（格²） | 通行方式 |
+| --- | --- | --- | --- | --- |
+| `riptide_delta_locks` | 三汊船闸 | 1 | 7 | 左侧直行、中线平走或右侧跳槛 |
+| `riptide_quay_steps` | 顺岸石阶 | 1 | 9 | 左侧平走，往右可踏上半格台阶 |
+| `riptide_sail_loft` | 风帆高阁 | 1 | 11 | 左边跳槛，中央三格可直行 |
+| `riptide_mangrove_roots` | 红树盘根 | 1 | 8 | 两边潜行，内圈走半格高窗 |
+| `riptide_fish_market` | 鱼市连廊 | 1 | 7 | 左侧双门直行，右侧双门潜行 |
+| `riptide_weir_bridge` | 堰桥双孔 | 2 | 5.5 | 靠左双格跳槛，靠右单格潜行 |
+| `riptide_signal_box` | 信号亭 | 2 | 4.5 | 左外侧登阶潜行或中央高门直行 |
+| `riptide_ballast_hold` | 压舱水仓 | 2 | 5 | 相邻三孔依次为潜行、平走和登阶潜行 |
+| `riptide_oyster_beds` | 牡蛎浅滩 | 2 | 4 | 两侧各有一个半格门槛的站立窗口 |
+| `riptide_sluice_wheel` | 闸轮轴孔 | 2 | 3.5 | 中央潜行，右邻单格跳跃 |
+| `riptide_gangway_lip` | 舷梯踏口 | 3 | 2 | 左内侧踏上半格，从两格净高的舷口穿过 |
+| `riptide_capstan_eye` | 绞盘轴眼 | 3 | 2 | 右外侧单格跳过一格高的木槛 |
+| `riptide_cabin_hatch` | 船舱检修口 | 3 | 1.5 | 正中登上半格台阶后潜行 |
+| `riptide_lee_scupper` | 背风排水口 | 3 | 1.5 | 贴左舷通过低矮排水口 |
+| `riptide_lookout_slit` | 瞭望侧窗 | 3 | 2.5 | 右内侧单格，踏上半格后从高窗穿过 |
+
+已有地图的池是独立快照。加入新设计时，仅添加缺失 ID 的条目，保留原条目、权重、启停、建筑、配额和布局；确认添加后将 `course.hitw-catalog-version` 标为 6。插件不会自动覆盖或补写已保存的池。
 
 ## 验证
 

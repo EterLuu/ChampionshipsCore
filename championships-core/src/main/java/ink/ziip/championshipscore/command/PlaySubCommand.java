@@ -1,7 +1,11 @@
 package ink.ziip.championshipscore.command;
 
+import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.configuration.config.message.AdminMessages;
+import ink.ziip.championshipscore.configuration.config.message.DailyMessages;
+import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import org.bukkit.command.Command;
@@ -36,13 +40,22 @@ public final class PlaySubCommand extends BaseSubCommand {
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("leave")) {
-            if (!plugin.getDailyManager().leavePlay(player.getUniqueId()))
-                player.sendMessage(
-                        ink.ziip.championshipscore.platform.bukkit.text.LegacyText
-                                .translateColorCodes(
-                                        CoreMessages.dailyMessage(
-                                                ink.ziip.championshipscore.configuration.config
-                                                        .message.DailyMessages.DAILY_NOT_IN_PLAY)));
+            var playerId = player.getUniqueId();
+            if (plugin.getDailyManager().leavePlay(playerId)) return true;
+            var games = plugin.getGameManager();
+            var spectating = games.getPlayerSpectatorStatus(playerId);
+            if (spectating != null
+                    && spectating.getRunMode() == GameRunMode.DAILY
+                    && games.leaveSpectating(player)) {
+                player.sendMessage(GameMessages.SPECTATOR_LEAVING_AREA);
+                return true;
+            }
+            var match = spectating != null ? spectating : games.getBasePlayerArea(playerId);
+            String message =
+                    match != null && match.getRunMode() != GameRunMode.DAILY
+                            ? DailyMessages.DAILY_LEAVE_DAILY_ONLY
+                            : DailyMessages.DAILY_NOT_IN_PLAY;
+            player.sendMessage(LegacyText.translateColorCodes(CoreMessages.dailyMessage(message)));
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("leaderboard")) {

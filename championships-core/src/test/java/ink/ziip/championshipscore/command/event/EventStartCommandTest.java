@@ -52,6 +52,7 @@ class EventStartCommandTest {
                         GameTypeEnum.TNTRun,
                         GameTypeEnum.RiptideRush,
                         GameTypeEnum.FrostbiteFrenzy,
+                        GameTypeEnum.FrostbiteConquest,
                         GameTypeEnum.LaserBox,
                         GameTypeEnum.SulfurSoccer));
         set(plugin, "gameManager", manager);
@@ -89,7 +90,13 @@ class EventStartCommandTest {
     @Test
     void completionWorksBeforeImportAndIncludesAllNewEnabledGames() {
         assertEquals(
-                Set.of("tntrun", "riptide", "frostbite", "laserbox", "sulfursoccer"),
+                Set.of(
+                        "tntrun",
+                        "riptide",
+                        "frostbite-showdown",
+                        "frostbite-conquest",
+                        "laserbox",
+                        "sulfursoccer"),
                 Set.copyOf(
                         new EventMainCommand()
                                 .onTabComplete(sender, null, "cc", new String[] {"start", ""})));
@@ -105,7 +112,12 @@ class EventStartCommandTest {
         new EventStateStore(plugin).markArchived();
         assertTrue(
                 EventCommandSupport.enabledFormalGames()
-                        .containsAll(List.of("riptide", "frostbite", "laserbox")));
+                        .containsAll(
+                                List.of(
+                                        "riptide",
+                                        "frostbite-showdown",
+                                        "frostbite-conquest",
+                                        "laserbox")));
         assertFalse(EventCommandSupport.enabledFormalGames().contains("bingo"));
     }
 
@@ -115,11 +127,13 @@ class EventStartCommandTest {
                 List.of(
                         GameTypeEnum.RiptideRush,
                         GameTypeEnum.FrostbiteFrenzy,
+                        GameTypeEnum.FrostbiteConquest,
                         GameTypeEnum.LaserBox));
         for (GameTypeEnum game :
                 List.of(
                         GameTypeEnum.RiptideRush,
                         GameTypeEnum.FrostbiteFrenzy,
+                        GameTypeEnum.FrostbiteConquest,
                         GameTypeEnum.LaserBox)) {
             schedule.started = null;
             new EventMainCommand()

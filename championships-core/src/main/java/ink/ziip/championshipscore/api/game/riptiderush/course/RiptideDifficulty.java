@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.api.game.riptiderush.course;
 
-/** Difficulty uses the same 20/40/60/80 percent milestones as raft acceleration. */
+/** Course difficulty and raft movement use separate progress schedules. */
 public final class RiptideDifficulty {
     private static final java.util.List<java.util.List<Integer>> FLOOR_ROUNDS =
             java.util.List.of(
@@ -9,6 +9,24 @@ public final class RiptideDifficulty {
                     java.util.List.of(80, 70, 70, 70, 70, 60, 60),
                     java.util.List.of(60, 60, 60, 60, 60, 50, 50),
                     java.util.List.of(60, 50, 50, 40, 40, 40, 40));
+
+    private static final double[] SPEED_MILESTONES = {.12, .26, .40, .55, .68, .80};
+    public static final int SPRINT_STAGE = SPEED_MILESTONES.length;
+
+    /** First whole block at or beyond 30% of the course. */
+    public static int shieldBreakStep(int totalSteps) {
+        return Math.ceilDiv(3 * totalSteps, 10);
+    }
+
+    public static int speedStage(double progress) {
+        int stage = 0;
+        while (stage < SPEED_MILESTONES.length && progress >= SPEED_MILESTONES[stage]) stage++;
+        return stage;
+    }
+
+    public static double speed(double progress, double base, double maximum) {
+        return base + (maximum - base) * speedStage(progress) / SPRINT_STAGE;
+    }
 
     private RiptideDifficulty() {}
 

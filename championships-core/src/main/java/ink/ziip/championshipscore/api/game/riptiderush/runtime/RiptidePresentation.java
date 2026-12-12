@@ -47,11 +47,10 @@ final class RiptidePresentation {
                 actionbar);
     }
 
-    static Component floorActionbar(
-            Component target, boolean accelerationBreak, boolean shieldBreak) {
-        if (!accelerationBreak && !shieldBreak) return target;
+    static Component floorActionbar(Component target, boolean shieldExpired, boolean shieldBreak) {
+        if (!shieldExpired && !shieldBreak) return target;
         return LegacyText.component(
-                        (accelerationBreak
+                        (shieldExpired
                                         ? RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK
                                         : RiptideRushMessages.RIPTIDE_RUSH_SHIELD_BROKEN)
                                 + MessageConfig.codeText("riptide-presentation.floor-separator"))

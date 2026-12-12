@@ -42,14 +42,14 @@ class RiptideHitwCatalogTest {
     @Test
     void allThirteenTabsAndAllDifficultyGroupsAreBundled() throws Exception {
         var templates = RiptideHitwCatalog.templates();
-        assertEquals(364, templates.size());
+        assertEquals(379, templates.size());
         Map<String, RiptideLevelTemplate> byId =
                 templates.stream()
                         .collect(
                                 java.util.stream.Collectors.toMap(
                                         RiptideLevelTemplate::id,
                                         java.util.function.Function.identity()));
-        assertEquals(364, byId.size());
+        assertEquals(379, byId.size());
         for (String map :
                 List.of(
                         "beach",
@@ -96,7 +96,7 @@ class RiptideHitwCatalogTest {
                 RiptideHitwCatalog.templates().stream()
                         .filter(t -> t.id().startsWith("riptide_"))
                         .toList();
-        assertEquals(10, authored.size());
+        assertEquals(25, authored.size());
         assertEquals(
                 Set.of(1, 2, 3),
                 authored.stream()
@@ -107,7 +107,7 @@ class RiptideHitwCatalogTest {
                         .filter(t -> !t.id().startsWith("riptide_"))
                         .map(RiptideLevelTemplate::blueprint)
                         .toList();
-        assertEquals(10, authored.stream().map(RiptideLevelTemplate::blueprint).distinct().count());
+        assertEquals(25, authored.stream().map(RiptideLevelTemplate::blueprint).distinct().count());
         assertTrue(authored.stream().noneMatch(t -> originalBuildings.contains(t.blueprint())));
         var config = RiptideTestFixtures.config();
         config.setTemplates(authored);
@@ -297,7 +297,7 @@ class RiptideHitwCatalogTest {
                 RiptideTestFixtures.config().getLatestVersion(),
                 defaults.getInt("dont-edit-this.version"));
         // Operator marker documented in docs/02-games/07-riptide-hitw-catalog.md.
-        assertEquals(5, defaults.getInt("course.hitw-catalog-version"));
+        assertEquals(6, defaults.getInt("course.hitw-catalog-version"));
         assertFalse(defaults.isSet("course.pool"));
         var config =
                 new RiptideRushConfig(

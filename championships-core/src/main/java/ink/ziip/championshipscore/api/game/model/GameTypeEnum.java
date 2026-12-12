@@ -23,6 +23,7 @@ public enum GameTypeEnum {
     AceRace,
     RiptideRush,
     FrostbiteFrenzy,
+    FrostbiteConquest,
     LaserBox,
     SulfurSoccer,
     CraftingFeast,
@@ -33,9 +34,14 @@ public enum GameTypeEnum {
         return switch (this) {
             case LaserShowdown -> "lasershowdown";
             case RiptideRush -> "riptide";
-            case FrostbiteFrenzy -> "frostbite";
+            case FrostbiteFrenzy -> "frostbite-showdown";
+            case FrostbiteConquest -> "frostbite-conquest";
             default -> name().toLowerCase(Locale.ROOT);
         };
+    }
+
+    public String configurationName() {
+        return this == FrostbiteFrenzy || this == FrostbiteConquest ? commandName() : name();
     }
 
     /**
@@ -44,6 +50,7 @@ public enum GameTypeEnum {
      */
     public static @Nullable GameTypeEnum fromCommand(@NotNull String raw) {
         String normalized = normalize(raw);
+        if (normalized.equals("frostbite")) return FrostbiteFrenzy;
         for (GameTypeEnum game : values()) {
             if (normalize(game.commandName()).equals(normalized)
                     || normalize(game.name()).equals(normalized)) return game;
@@ -75,6 +82,7 @@ public enum GameTypeEnum {
             case AceRace -> GameMessages.GAME_ACE_RACE;
             case RiptideRush -> GameMessages.GAME_RIPTIDE_RUSH;
             case FrostbiteFrenzy -> GameMessages.GAME_FROSTBITE;
+            case FrostbiteConquest -> GameMessages.GAME_FROSTBITE_CONQUEST;
             case LaserBox -> GameMessages.GAME_LASER_BOX;
             case SulfurSoccer -> GameMessages.GAME_SULFUR_SOCCER;
         };

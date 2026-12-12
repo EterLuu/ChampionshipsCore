@@ -18,7 +18,7 @@ import java.util.Random;
 
 /** Bounded, deterministic planning. No world mutation or player state is consulted. */
 public final class RiptideCoursePlanner {
-    public static final int VERSION = 30;
+    public static final int VERSION = 31;
 
     private RiptideCoursePlanner() {}
 
@@ -187,6 +187,9 @@ public final class RiptideCoursePlanner {
             if (levels == null) continue;
             levels = RiptideFinalStage.arrange(config, geometry, levels, random);
             if (levels == null || !RiptideWallGroups.uniqueWalls(levels)) continue;
+            // Group packing can move a gate across a speed milestone within its difficulty band.
+            if (levels.stream().anyMatch(level -> !supportsSpeed(config, geometry, level)))
+                continue;
             int ticks = estimateTicks(config, geometry, levels);
             int reserve = config.isAdaptiveLayout() ? config.getTimeReserveSeconds() : 0;
             if (ticks >= (config.getTimer() - reserve) * 20L) {
@@ -547,6 +550,16 @@ public final class RiptideCoursePlanner {
                 l.opening(),
                 l.mirrored(),
                 l.contentSeed());
+    }
+
+    private static boolean supportsSpeed(
+            RiptideRushConfig c, RiptideCourseGeometry g, RiptideCoursePlan.Level level) {
+        return switch (level.variant()) {
+            case "WEAVE" -> speedAt(c, g, level.step() + 3) <= 2.8;
+            case "DOUBLE" ->
+                    level.isSideSweep() || safeMathPair(c, g, level.template(), level.step());
+            default -> true;
+        };
     }
 
     private static boolean safeMathPair(

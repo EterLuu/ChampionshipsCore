@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCoursePlan;
+import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideDifficulty;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideFinishPlatform;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideHitwCatalog;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideLevelTemplate;
@@ -101,7 +102,7 @@ public class RiptideRushConfig extends BaseGameConfig {
     private boolean wallGroups = true;
 
     @ConfigOption(path = "course.counts.pass")
-    private int passCount = 12;
+    private int passCount = 14;
 
     @ConfigOption(path = "course.counts.math")
     private int mathCount = 5;
@@ -431,11 +432,7 @@ public class RiptideRushConfig extends BaseGameConfig {
     }
 
     public double speedAtProgress(double progress) {
-        int stage =
-                progress >= .8D
-                        ? 4
-                        : progress >= .6D ? 3 : progress >= .4D ? 2 : progress >= .2D ? 1 : 0;
-        return baseSpeed + (finalSpeed - baseSpeed) * stage / 4D;
+        return RiptideDifficulty.speed(progress, baseSpeed, finalSpeed);
     }
 
     @ConfigOption(path = "movement.horizontal-padding")

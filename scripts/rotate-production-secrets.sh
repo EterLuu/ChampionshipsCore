@@ -13,10 +13,10 @@ ACTION="dry-run"
 ENABLE_RCON=0
 RECREATE_WEB=0
 
-CORE_DIR="${CC_ROTATE_CORE_DIR:-instance}"
-BINGO_DIR="${CC_ROTATE_BINGO_DIR:-instance}"
-BUNGEE_DIR="${CC_ROTATE_BUNGEE_DIR:-proxy}"
-WEB_DIR="${CC_ROTATE_WEB_DIR:-web}"
+CORE_DIR="${CC_ROTATE_CORE_DIR:?set deployment directory}"
+BINGO_DIR="${CC_ROTATE_BINGO_DIR:?set deployment directory}"
+BUNGEE_DIR="${CC_ROTATE_BUNGEE_DIR:?set deployment directory}"
+WEB_DIR="${CC_ROTATE_WEB_DIR:?set deployment directory}"
 SECRETS_FILE="${CC_ROTATE_SECRETS_FILE:-/data/cc-production-secrets.env}"
 BOT_SECRETS_FILE="${CC_ROTATE_BOT_SECRETS_FILE:-/data/cc-bot-secrets.env}"
 BOT_ENV_FILE="${CC_ROTATE_BOT_ENV_FILE:-/data/cc-bot-harness.env}"

@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.api.schedule.frostbite;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseListener;
 import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
-import ink.ziip.championshipscore.api.game.frostbite.runtime.FrostbiteArea;
 
 import lombok.Setter;
 
@@ -20,7 +19,7 @@ public final class FrostbiteScheduleHandler extends BaseListener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onGameEnd(SingleGameEndEvent event) {
-        if (event.getGameInstance() instanceof FrostbiteArea
+        if (scheduleManager.owns(event.getGameInstance().getGameTypeEnum())
                 && event.getGameInstance().isFormalEventRun()
                 && scheduleManager.isEnabled()) {
             scheduleManager.nextRound();

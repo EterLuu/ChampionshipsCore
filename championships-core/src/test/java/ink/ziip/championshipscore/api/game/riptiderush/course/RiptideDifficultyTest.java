@@ -12,7 +12,14 @@ import java.util.*;
 class RiptideDifficultyTest {
 
     @Test
-    void passAndSideBandsSwitchAtExactAccelerationTicks() {
+    void shieldsExpireOnTheFirstBlockAtThirtyPercent() {
+        assertEquals(42, RiptideDifficulty.shieldBreakStep(140));
+        assertEquals(150, RiptideDifficulty.shieldBreakStep(500));
+        assertEquals(158, RiptideDifficulty.shieldBreakStep(525));
+    }
+
+    @Test
+    void passAndSideBandsSwitchAtExactFifthsOfTheCourse() {
         for (int total : List.of(500, 503))
             for (int step : boundarySteps(total))
                 for (int difficulty = 1; difficulty <= 3; difficulty++) {

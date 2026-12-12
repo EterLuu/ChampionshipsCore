@@ -138,7 +138,7 @@ final class RiptideChallengeGroups {
                 || RiptideDifficulty.stage(levels.get(first).step(), g.totalSteps())
                         != RiptideDifficulty.stage(levels.get(last).step(), g.totalSteps()))
             return false;
-        // Propagate only within existing acceleration bands. This preserves difficulty and
+        // Propagate only within existing difficulty bands. This preserves difficulty and
         // reserves the final fifth for its separate packing pass.
         for (int i = first - 1; i >= 0; i--) {
             var original = levels.get(i);

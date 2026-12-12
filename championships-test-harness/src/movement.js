@@ -251,6 +251,7 @@ class ClientMovement {
     this.lastGround = !!this.player.onGround;
     this.destination = null;
     this.wantsSprint = false;
+    this.heldSneak = false;
     this.pendingAction = null;
     this.silentTicks = 0;
     this.intent = {};
@@ -270,6 +271,11 @@ class ClientMovement {
 
   beginDecision() {
     this.destination = null;
+    this.heldSneak = false;
+  }
+
+  holdSneak() {
+    this.heldSneak = true;
   }
 
   write(name, data) {
@@ -289,7 +295,8 @@ class ClientMovement {
   }
 
   tick(position, mainHand, offHand) {
-    const { look, jump, shift, afterMove } = this.intent;
+    const { look, jump, afterMove } = this.intent;
+    const shift = this.heldSneak || this.intent.shift;
     this.intent = {};
     const player = this.player;
     if (look) {

@@ -10,7 +10,10 @@ import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideDodgeRun
 
 import java.util.List;
 
-/** A compact race: real buildings, five speed bands and complete, separate stopped challenges. */
+/**
+ * A compact race: real buildings, progressive acceleration and complete, separate stopped
+ * challenges.
+ */
 final class RiptideIntroductionLesson {
     static final int DURATION_TICKS = 1800;
     static final int DEPARTURE_TICK = 80;
@@ -102,7 +105,7 @@ final class RiptideIntroductionLesson {
     }
 
     static double speedAt(int step) {
-        return 2.2 + .75 * RiptideDifficulty.stage(step, COURSE_LENGTH);
+        return RiptideDifficulty.speed(step / (double) COURSE_LENGTH, 2.2, 5.2);
     }
 
     private static int arrival(int step) {

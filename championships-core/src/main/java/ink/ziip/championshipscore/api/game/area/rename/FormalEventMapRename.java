@@ -38,7 +38,7 @@ final class FormalEventMapRename {
             @NotNull GameTypeEnum game,
             @NotNull String oldName,
             @NotNull String newName) {
-        String path = "formal-events." + game.name() + ".maps";
+        String path = "formal-events." + game.configurationName() + ".maps";
         List<String> maps = new ArrayList<>(configuration.getStringList(path));
         boolean changed = false;
         for (int index = 0; index < maps.size(); index++) {

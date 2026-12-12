@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.game.hotycodydusky.runtime;
 
 import com.destroystokyo.paper.profile.ProfileProperty;
 
+import ink.ziip.championshipscore.api.game.arena.PlayerDecoy;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamOverlay;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamService;
@@ -135,24 +136,7 @@ final class BasinAppearance implements AutoCloseable {
     }
 
     static void copy(Player source, Mannequin model, ChampionshipTeam team, boolean marked) {
-        model.setProfile(ResolvableProfile.resolvableProfile(source.getPlayerProfile()));
         var name = Component.text(source.getName(), teamColor(team));
-        model.customName(marked ? FISH.append(name) : name);
-        model.setCustomNameVisible(true);
-        model.setDescription(null);
-        model.setCanPickupItems(false);
-        var inventory = source.getInventory();
-        var gear = model.getEquipment();
-        for (var slot :
-                List.of(
-                        EquipmentSlot.HEAD,
-                        EquipmentSlot.CHEST,
-                        EquipmentSlot.LEGS,
-                        EquipmentSlot.FEET,
-                        EquipmentSlot.HAND,
-                        EquipmentSlot.OFF_HAND)) {
-            var item = inventory.getItem(slot);
-            gear.setItem(slot, item == null ? null : item.clone());
-        }
+        PlayerDecoy.copyAppearance(source, model, marked ? FISH.append(name) : name);
     }
 }

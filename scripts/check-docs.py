@@ -236,7 +236,7 @@ def parse_game_names(message_yml):
     section = re.search(r"^game:[^\S\n]*\n((?:[ \t].*\n|\n|#.*\n)*)", message_yml, re.MULTILINE)
     if not section:
         return {}
-    return dict(re.findall(r"^  ([a-z0-9]+): (.+)$", section[1], re.MULTILINE))
+    return dict(re.findall(r"^  ([a-z0-9-]+): (.+)$", section[1], re.MULTILINE))
 
 
 def check_game_names():

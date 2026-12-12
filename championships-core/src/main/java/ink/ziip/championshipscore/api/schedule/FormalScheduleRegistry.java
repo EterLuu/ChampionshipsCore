@@ -95,6 +95,13 @@ final class FormalScheduleRegistry {
         factories.put(
                 GameTypeEnum.IAmNotARobot,
                 plugin -> new RobotScheduleManager(plugin, new RobotScheduleHandler(plugin)));
+        factories.put(
+                GameTypeEnum.FrostbiteConquest,
+                plugin ->
+                        new FrostbiteScheduleManager(
+                                plugin,
+                                new FrostbiteScheduleHandler(plugin),
+                                GameTypeEnum.FrostbiteConquest));
         factories.put(GameTypeEnum.LaserBox, plugin -> new LaserBoxScheduleManager(plugin));
         FACTORIES = Map.copyOf(factories);
     }

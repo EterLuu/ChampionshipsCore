@@ -101,7 +101,7 @@ Core 和 Worker 的 `test.enabled` 默认都是 `false`。生产与调试共用�
 
 `TEST`/`TEST_EVENT` 通过 `GameExecutionContext` 区分玩法流程与正式赛程所有权：游戏仍执行真实准备、倒计时、玩法、结算和地图恢复，Test Event 由会话按 profile 推进轮次而不接管正式 Schedule；测试上下文允许写入结果、Rank、Redis、事件和远程 match 以便校验，`stop --confirm` 走统一恢复入口，远程 Bingo 等 Worker `RELEASED` 后才释放世界。
 
-Core 与 Worker 的 `test.enabled` 默认关闭；在共用部署中显式开启只打开准入，不会自动创建沙箱或隔离数据，资源冲突仍需由运行安排避免。涉及 common 协议、共享展示、AuthBridge/AuthProxy 或 Worker 释放的版本时，Core、Worker 和认证组件需要配套构建与重启；只修改文档、测试夹具或 Harness 不需要替换生产 JAR。
+Core 与 Worker 的 `test.enabled` 默认关闭；在共用部署中显式开启只打开准入，不会自动创建沙箱或隔离数据，资源冲突仍需由运行安排避免。涉及 common 协议、共享展示、AuthBridge/AuthProxy 或 Worker 释放的版本时，Core、Worker 和认证组件需要配套构建与重启；只修改文档、测试夹具或 Harness 不需要向生产实例投放更新包。
 
 ## 代码位置
 

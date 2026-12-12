@@ -21,15 +21,15 @@ class RiptidePresentationTest {
         var config = ink.ziip.championshipscore.support.MessageConfigurations.defaults();
         var document = new org.bukkit.configuration.file.YamlConfiguration();
         document.set("code-text.riptide-presentation.floor-separator", " &b/ ");
-        document.set("riptiderush.speed-shield-break", "speed");
+        document.set("riptiderush.speed-shield-break", "expired");
         document.set("riptiderush.shield-broken", "shield");
         config.loadFromConfiguration(document);
         Component target = Component.translatable("block.minecraft.red_terracotta");
-        // Acceleration feedback takes precedence over a simultaneously broken shield.
+        // Course-wide expiry takes precedence over an individual break notice.
         Component rendered = RiptidePresentation.floorActionbar(target, true, true);
         assertTrue(rendered.children().contains(target));
         assertTrue(LegacyText.serialize(rendered).contains("/ "));
-        assertTrue(LegacyText.serialize(rendered).contains("speed"));
+        assertTrue(LegacyText.serialize(rendered).contains("expired"));
         assertFalse(LegacyText.serialize(rendered).contains("shield"));
         document.set("code-text.riptide-presentation.floor-separator", "");
         config.loadFromConfiguration(document);

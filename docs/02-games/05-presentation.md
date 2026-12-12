@@ -4,6 +4,8 @@
 
 每个场地在比赛中累计玩家积分，结束时写入数据库。`weighted-score.enabled` 开启后，总榜会应用游戏归一化权重；存在已导入的活动赛事时，轮次倍率使用该赛事的配置，否则回退到 `weighted-score.round-multipliers`；倍率按游戏实际启动的轮次序号取用，超出配置轮数的轮次倍率为 0。`/cc rank info` 可查看动态归一化权重。
 
+`/cc rank playerboard` 显示个人积分榜前 10 名。所有上榜玩家都能通过 `/cc rank` 或 `%cc_player_rank%` 查询自己的完整名次，未上榜时占位符返回 0。
+
 在正式赛事模式中开启 `strict-spectator-rule` 后，正常赛事轮次中的参赛队员不能随意观战；拥有 `cc.refuge` 的裁判或替补不受此限制。DAILY 模式始终跳过该判定。
 
 旁观身份、实体可见性与 Tab 列表遵守 [旁观契约](../04-development/03-spectator-visibility-contract.md)。下面的展示配置不改变玩家的真实角色或游戏资格。

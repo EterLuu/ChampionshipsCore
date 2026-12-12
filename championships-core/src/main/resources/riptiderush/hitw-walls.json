@@ -1,7 +1,7 @@
 {
   "source": "https://mccisland.wiki/Hole_in_the_Wall",
   "revision": 32764,
-  "version": 5,
+  "version": 6,
   "pool": [
     {
       "id": "hitw_beach_d1",
@@ -11388,7 +11388,487 @@
       ],
       "passable-area": 1.5,
       "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_delta_locks",
+      "name": "三汊船闸",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 1,
+      "building": {
+        "schematic": "H4sIAAAAAAACA92QTUvEMBCGp0k/sIsIXrx49eZF8CQUQTx4EBQE97AsS7adtmHTJiQj7v50TzVxZRVWPO6hw4QZJu878EwOkMPRS9liJ0iWHLJXtE7qHgA4h8m9ILGbnN4ySKayohZOGKQPKJuWIPHtI/ZNmE4gfaprhxTswzB8+BqFmkN6p3S5cjlkz0IhEXI47mSPpRU13QhpIXjg7GfmjH0rcWGU6FcuLOJw8euXrDQGq8W3TOlmJtbSFeu51zIO53ubdpLNfIt3vSdxSixntDFYLDWR7i7fBaH1xgarohbKYbDGHK7+sZI2f/sSyCAOJ/UrEA4XHpUxn8w3owzPFUUhRw0YjRqQbWO8gHEcf70DA34C6t2N6eMFAAA=",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": -3.0,
+          "sill": 0,
+          "crouch": false
+        },
+        {
+          "lateral": 0.0,
+          "sill": 0,
+          "crouch": false
+        },
+        {
+          "lateral": 3.0,
+          "sill": 1,
+          "crouch": false
+        }
+      ],
+      "passable-area": 7.0,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_quay_steps",
+      "name": "顺岸石阶",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 1,
+      "building": {
+        "schematic": "H4sIAAAAAAACA91QTUvEMBR8SfqBXUTw4sWrNy+CJ6EI4sGDoCDoYVmWbPvahm2bkDxx96d7qgmVVVjxuIcOhPeYzEyYZAAZHL0UDXaSVCEgfUXrlO4BQAiY3UuSO+b0lkP8pkpq4IRD8oCqbghivz5iXwd2BslTVTmkYB+G4dNPFmYGyV2ri7XLIH2WLRKhgONO9VhYWdGNVBaCB85+OGfse4FL08p+7UKQgItft2SVMVguv2Wtrudyo1y+WXgtF3C+l7STbBdjves9iWvlak5bg/lKE+nu8kMSWm+sscwr2ToM1kjA1T9W0uZvXwwpROFLfQTC4SAE9y9GnPvOk4QQLAzGJlyQsWkX5CMmWzCKovEcuOAXJzq1MeMFAAA=",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": -2.0,
+          "sill": 0,
+          "crouch": false
+        },
+        {
+          "lateral": -1.0,
+          "sill": 0,
+          "crouch": false
+        },
+        {
+          "lateral": 0.0,
+          "sill": 0.5,
+          "crouch": false
+        },
+        {
+          "lateral": 1.0,
+          "sill": 0.5,
+          "crouch": false
+        }
+      ],
+      "passable-area": 9.0,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_sail_loft",
+      "name": "风帆高阁",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 1,
+      "building": {
+        "schematic": "H4sIAAAAAAACA+2SzUvDQBDFX3bTBFNE8OLFqzcvgichCOLBg6Ag6KGUsk0mydJ8sTti+6d7irtUqlDxWLA47DLD7HsDv2ETIMHBU1ZRo1hnEvEzGau7FoCUGN8qVpvO8bXA6EXnXOFIILojXVaMkSvvqS19d4zooSgssbcPw/DucuBzguim7rKFTRA/qpqYSeKw0S1lRhV8pbSB9+Dkq2d785rRrK9Vu7B+kMTZt1c2uu8pn33K6q6cqKW26XLqtELidGvSRrKarvEutyS2VvMJr3pK5x1z15y/KSbjjCXlaaFqS94aSlz8YuWu/9k3QozQr9SNIOwupBTCL0U45r0MxxX4HxL8A/5ZQLGOvQUMQ3f83THgBzdJ9FrjBQAA",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": -3.0,
+          "sill": 1,
+          "crouch": false
+        },
+        {
+          "lateral": -1.0,
+          "sill": 0,
+          "crouch": false
+        },
+        {
+          "lateral": 0.0,
+          "sill": 0,
+          "crouch": false
+        },
+        {
+          "lateral": 1.0,
+          "sill": 0,
+          "crouch": false
+        }
+      ],
+      "passable-area": 11.0,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_mangrove_roots",
+      "name": "红树盘根",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 1,
+      "building": {
+        "schematic": "H4sIAAAAAAACA91QTUvDQBScZDcNpojgxYtXb14ET0IQxIMHQUGwh1LKNnlJluaL7BPbn+4p7hqpQsVjD3mP5T1mZ2aZjYAIRy9JQZVinQiEr9QZ3dQAhMD0XrHaIae3PoKZTrnAiY/JA+m8YAR2faQ6d+gUk6csM8RO3vf9h52emxEmd2WTrE2E8FmVxEwCx5WuKelUxjdKd3AanP1gpu3eElq2parXxhkJXPy65U63LaXLb1rZ5HO10SbeLCzXFzjfc9pRtosh3vUexZRqNedtS/GqYW6qy3fF1FlhTmmcqdKQk0qBq3+k3LR/6wKEkO5LrQXhcGWj+tK2W0ZZQgQebAfjDeh9BfTGG9AfarQBpZByOId9+BO9OoGX4wUAAA==",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": -3.0,
+          "sill": 0,
+          "crouch": true
+        },
+        {
+          "lateral": -1.0,
+          "sill": 0.5,
+          "crouch": false
+        },
+        {
+          "lateral": 1.0,
+          "sill": 0.5,
+          "crouch": false
+        },
+        {
+          "lateral": 3.0,
+          "sill": 0,
+          "crouch": true
+        }
+      ],
+      "passable-area": 8.0,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_fish_market",
+      "name": "鱼市连廊",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 1,
+      "building": {
+        "schematic": "H4sIAAAAAAACA92QzUvDQBDFX3aTBlNE8OLFqzcvgichCOLBg6Ag2EMpZZtMkqX5Ijti+6d7irtGqlDx2EMeLDPMvjfwmwiIcPSSFFQp1olE+Eqd0U0NQEpM7xWr3eT0ViCY6ZQLnAhMHkjnBSOw7SPVuZtOMXnKMkPs4n3ff9jquRphclc2ydpECJ9VScwkcVzpmpJOZXyjdAeXwdnPzLTdW0LLtlT12rhFEhe/frnTbUvp8ttWNvlcbbSJNwvrFRLne5t2lu1iwLves5hSrea8bSleNcxNdfmumDobzCmNM1UaclFf4uqfKDft37kAIXx3UruCcDhZVAghhmaMclye5wXBeAG9QeMFFIPGC+j7/tc7MOAnRWhBGeMFAAA=",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": -3.0,
+          "sill": 0,
+          "crouch": false
+        },
+        {
+          "lateral": -2.0,
+          "sill": 0,
+          "crouch": false
+        },
+        {
+          "lateral": 2.0,
+          "sill": 0,
+          "crouch": true
+        },
+        {
+          "lateral": 3.0,
+          "sill": 0,
+          "crouch": true
+        }
+      ],
+      "passable-area": 7.0,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_weir_bridge",
+      "name": "堰桥双孔",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 2,
+      "building": {
+        "schematic": "H4sIAAAAAAACA91SPUvEQBScZPOBOUSwsbG1sxGshCCIhYWgIGhxHMde8pIst/kg+8S7n24Vd4mcwonlFRlY3jI7MzCPTYAERy9ZRbVklQnEr9Qb1TYAhMDsXrLcMae3PsI3lXOFEx/RA6myYoT2+khN6dgZoqeiMMTOPgzDp52emwmiO91ma5MgfpaamEnguFYNZb0s+EaqHs6Dsx/OdP17RstOy2ZtXJDAxa9X7lXXUb78lum2nMuNMulmYbW+wPle0k6yXYz1rvckRsvVnLcdpauWua0vPyRTb40l5WkhtSFnDQSu/rFy2/3tCxEjcCu1EYTDQQjfwW5FYJIQwrP/wwu9iRf0JlzQHzHZgkEQjOfABb8APBxrCeMFAAA=",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": -2.0,
+          "sill": 1,
+          "crouch": false
+        },
+        {
+          "lateral": -1.0,
+          "sill": 1,
+          "crouch": false
+        },
+        {
+          "lateral": 2.0,
+          "sill": 0,
+          "crouch": true
+        }
+      ],
+      "passable-area": 5.5,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_signal_box",
+      "name": "信号亭",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 2,
+      "building": {
+        "schematic": "H4sIAAAAAAACA92QzUvDQBDFX3aTBlNE8OLFqzcvgichCOLBg6Ag6KGUsk0mydLNB9kR2z/dU9ylUoWKxx4yzDLL7HsPfpsACY5esopqxTqTiF+pt7ptAEiJ6b1itduc3gpEbzrnCicCkwfSZcWI3PWRmtJvp5g8FYUl9vZhGD7dDPxMMLkzbbayCeJnZYiZJI5r3VDWq4JvlO7hPTj72dmuf89o0RnVrKwPkrj49cq97jrKF98y05YztdY2Xc+dVkic7yXtJJv5Fu96T2KNWs5401G6bJnb+vJDMfXOWFKeFspY8tZQ4uofK7fd374IMUL/pS6CcLiSMhQCQgjHPMpyXEHgOhgvYDB2QLGt0QKGoWt/Dgz4BXoyshjjBQAA",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": -3.0,
+          "sill": 0.5,
+          "crouch": true
+        },
+        {
+          "lateral": 0.0,
+          "sill": 0,
+          "crouch": false
+        }
+      ],
+      "passable-area": 4.5,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_ballast_hold",
+      "name": "压舱水仓",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 2,
+      "building": {
+        "schematic": "H4sIAAAAAAACA91SwUrEMBCdJu0Wu4jgxYtXb14ET0IRxIMHQUFwD8uyZNtpGzZtQjLi7qd7qomVVVjxuIc+CDNM3nvDC8kAMjh6KRpsBcmCQ/qK1kndAQDnML0XJHaT01sGyUyW1MAJg8kDyrohSHz7iF0dplOYPFWVQwryvu8/fI1CzWByp3Sxdhmkz0IhEXI4bmWHhRUV3QhpIWjg7GfmjH0rcGmU6NYuGHG4+HVLVhqD5fKbpnQ9Fxvp8s3CcxmH8z2nHWW7GOJd71GcEqs5bQ3mK02k28t3QWi9sMYyr4RyGKQxh6t/pKTN37oEUojDk3oLhMOBc8b8SsZ85lGC8yhK/A+JxhzwC+MNyAaMNmDM43g4h138CbQ3nTfjBQAA",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": -1.0,
+          "sill": 0,
+          "crouch": true
+        },
+        {
+          "lateral": 0.0,
+          "sill": 0,
+          "crouch": false
+        },
+        {
+          "lateral": 1.0,
+          "sill": 0.5,
+          "crouch": true
+        }
+      ],
+      "passable-area": 5.0,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_oyster_beds",
+      "name": "牡蛎浅滩",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 2,
+      "building": {
+        "schematic": "H4sIAAAAAAACA92QzUvDQBDFX3bzgSkiePHi1ZsXwZMQBPHgQVAQ7KGUsk0mydJ8kR2x/dM9xV0rVah47CEDwwxv3xv4bQzEOHpJS6oV61QieqXe6LYBICUm94rVTjm9FQimOuMSJwLhA+miZAR2faSmcOoE4VOeG2IXH4bhw07PzRjhXdWmKxMjelYVMZPEca0bSnuV843SPVwGZz+a6fq3lBZdpZqVcYckLn69cq+7jrLFt61qi5laa5Os59YrJM73Lu0sm/kW73rPYiq1nPGmo2TZMrf15bti6m2woCzJVWXIRX2Jq3+i3HZ/5wJE8N2X2hOEw5WUwhfCtmUeZUnpwfNsjxgwsIDBiAHFtsYL6Pv+Vx8Y8BNK9wb64wUAAA==",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": -2.0,
+          "sill": 0.5,
+          "crouch": false
+        },
+        {
+          "lateral": 2.0,
+          "sill": 0.5,
+          "crouch": false
+        }
+      ],
+      "passable-area": 4.0,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_sluice_wheel",
+      "name": "闸轮轴孔",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 2,
+      "building": {
+        "schematic": "H4sIAAAAAAACA91QPUsDQRSc3b0PvCCCjY2tnY1gJRyCWFgICoIWIYTN5d3dkvvi9onJT7eKu5xEIWKZ4gYe7zE7MzCbAAmOXrKSas0mU4hfqbembQAohcm9Zr1jTm8lwjez5BInEtEDmaJkhO58pKbw7ATRU55bYm/fbrefbgu/E0R3VZutbIL4WVfETArHtWko63XON9r08B6c/XC2698zmneVblbWBylc/Hrl3nQdLeffsqotpnptbLqeOa1UON9L2kk2s6He9Z7EVnox5U1H6aJlbuvLD83UO2NByzTXlSVvDRSu/rFy2/3tCxEj8F/qIgiHg1JSSrhxnUcJpYQQIYQYdUEx6oJywGgLBkEwzIELfgETYEOG4wUAAA==",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": 0.0,
+          "sill": 0,
+          "crouch": true
+        },
+        {
+          "lateral": 1.0,
+          "sill": 1,
+          "crouch": false
+        }
+      ],
+      "passable-area": 3.5,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_gangway_lip",
+      "name": "舷梯踏口",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 3,
+      "building": {
+        "schematic": "H4sIAAAAAAACA91QTUvDQBSc7CYNpojgxYtXb14ET0IQxIMHQUHQQyllm7wkSzcfZJ/Y/nRPcZdKFSoee8iwy3vMzgzMJkCCo5esolqxziTiV+qtbhsAUmJ6r1jtmNNbgehN51zhRGDyQLqsGJFbH6kpPTvF5KkoLLG3D8Pw6WbgZ4LJnWmzlU0QPytDzCRxXOuGsl4VfKN0D+/B2Q9nu/49o0VnVLOyPkji4tcr97rrKF98y0xbztRa23Q9d1ohcb6XtJNs5tt613sSa9RyxpuO0mXL3NaXH4qpd8aS8rRQxpK3hhJX/1i57f72RYgR+i91EYTDQUohQuHgOo8SUgYBAocxF4zGXVBsMdqCYeiOvwcu+AVBSCpQ4wUAAA==",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": -1.0,
+          "sill": 0.5,
+          "crouch": false
+        }
+      ],
+      "passable-area": 2.0,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_capstan_eye",
+      "name": "绞盘轴眼",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 3,
+      "building": {
+        "schematic": "H4sIAAAAAAACA+1SwUrDQBCdZpIGU0Tw4sWrNy+CJyEI4sGDoCDooZSyTSbJ0k122R2x/XRPcZdIFSoeCxYfLDPMvveWt0wGkMHBU9FQK1gWCOkzWSd1BwCIMLkVLDaT4+sIkhdZcgNHEYzvSNYNQ+Lbe+rqMJ3A+KGqHHGQ933/7uso1AzGN0oXS5dB+igUMRPCYSs7Kqyo+EpIC0EDJ18zZ+xrQXOjRLd0wQjh7NstW2kMlfNPmtL1VKyky1czz40QTrecNpT1bIh3uUVxSiymvDaULzSzbs/fBJP1wprKvBLKUZDGCBe/SFmbn3UJpBCHL/UWBLsDYjTAZ95LII4C/Ir8B/yrAfd9RWOM4+Hs9uEPRqd+7eMFAAA=",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": 2.0,
+          "sill": 1,
+          "crouch": false
+        }
+      ],
+      "passable-area": 2.0,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_cabin_hatch",
+      "name": "船舱检修口",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 3,
+      "building": {
+        "schematic": "H4sIAAAAAAACA91QTUvDQBSc7OYDU0Tw4sWrNy+CJyEI4sGDoCDYQyllm7wkS/NF9ontT/cUd61UoeKxhwwM7zE782A2BmIcvaQl1Yp1KhG9Um902wCQEpN7xWqnnN4KBFOdcYkTgfCBdFEyArs+UlM4dYLwKc8NsYsPw/Bhp+dmjPCuatOViRE9q4qYSeK41g2lvcr5RukeLoOzH810/VtKi65Szcq4QxIXv165111H2eLbVrXFTK21SdZz6xUS53uXdpbNfFvves9iKrWc8aajZNkyt/Xlu2LqbbCgLMlVZchFfYmrf6Lcdn/nAkTw3ZfaE4TDQUohhG9pO48SUnqeB8tRF/RGXVBsMd6Cvu9/8cAFPwG7sHHH4wUAAA==",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": 0.0,
+          "sill": 0.5,
+          "crouch": true
+        }
+      ],
+      "passable-area": 1.5,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_lee_scupper",
+      "name": "背风排水口",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 3,
+      "building": {
+        "schematic": "H4sIAAAAAAACA91STUvDQBScZPOBKSJ48eLVmxfBkxAE8eBBUBD0UErZJi/J0s0H2Se2P91T3G2lChWPPWRgeY/ZmYFZNgESHL1kFdWSVSYQv1JvVNsAEAKTe8lyx5ze+gjfVM4VTnxED6TKihHa9ZGa0rETRE9FYYidfRiGTzs9NxNEd7rNliZB/Cw1MZPAca0aynpZ8I1UPZwHZz+c6fr3jOadls3SuCCBi1+33Kuuo3z+LdNtOZUrZdLVzGp9gfO9pJ1kPdvWu96TGC0XU153lC5a5ra+/JBMvTWWlKeF1IacNRC4+sfKbfe3L0SMwD2pjSAcDraqv4FdRgkhQm+D8Rb0xl7QH/kXDYJgew5c8AsYMyO+4wUAAA==",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": -3.0,
+          "sill": 0,
+          "crouch": true
+        }
+      ],
+      "passable-area": 1.5,
+      "source": "ChampionshipsCore original"
+    },
+    {
+      "id": "riptide_lookout_slit",
+      "name": "瞭望侧窗",
+      "type": "PASS",
+      "variant": "CUSTOM",
+      "enabled": true,
+      "weight": 10,
+      "difficulty": 3,
+      "building": {
+        "schematic": "H4sIAAAAAAACA+1QTUvDQBSc7KYJpojgxYtXb14ET0IQxIMHQUHQQyllm7wkSzcfZJ/Y/nRPcZdKFSoeCxaHXd5jdmZgNgESHDxlFdWKdSYRP1NvddsAkBLjW8VqwxxfC4xedM4VjgSiO9JlxRi59Z6a0rNjRA9FYYm9fRiGdzcDPxNEN6bNFjZB/KgMMZPEYa0bynpV8JXSPbwHJ1+c7frXjGadUc3C+iCJs2+v3Ouuo3z2KTNtOVFLbdPl1GmFxOlW0kaymq7rXW5JrFHzCa86Suctc1ufvymm3hlLytNCGUveGkpc/GLltvvZN0KM0H+piyDsDlIKh1AI13kvIWXggCD4L/hnC4o19rZgGLrj744LfgBbz5x14wUAAA==",
+        "extent": 0,
+        "width": 15,
+        "height": 5,
+        "floor": []
+      },
+      "routes": [
+        {
+          "lateral": 1.0,
+          "sill": 0.5,
+          "crouch": false
+        }
+      ],
+      "passable-area": 2.5,
+      "source": "ChampionshipsCore original"
     }
   ],
-  "authored-count": 10
+  "authored-count": 25
 }

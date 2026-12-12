@@ -20,8 +20,6 @@ import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 import ink.ziip.championshipscore.util.concurrent.LifecycleTasks;
 
-import lombok.Getter;
-
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitScheduler;
@@ -34,8 +32,8 @@ import java.math.RoundingMode;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 
 public class RankManager extends BaseManager {
     public record PointSubmission(
@@ -63,26 +61,25 @@ public class RankManager extends BaseManager {
     private static final long JOIN_RECAP_WINDOW_MILLIS = 10 * 60 * 1000L;
 
     /** Registered finale games decide the champion and never alter regular-season ranking data. */
-    private static final Set<GameTypeEnum> SCORING_GAMES =
+    static final Set<GameTypeEnum> SCORING_GAMES =
             Collections.unmodifiableSet(
                     EnumSet.complementOf(EnumSet.copyOf(FinaleGameRegistry.gameTypes())));
 
-    private final Map<ChampionshipTeam, Double> teamPoints = new ConcurrentHashMap<>();
-    private final Map<UUID, Double> playerPoints = new ConcurrentHashMap<>();
-    private final Map<ChampionshipTeam, Integer> teamRank = new ConcurrentHashMap<>();
-    private final Map<UUID, Integer> playerRank = new ConcurrentHashMap<>();
+    private record Rankings(
+            Map<GameTypeEnum, Integer> order,
+            List<PlayerPointEntry> entries,
+            RankStandings standings,
+            String teamText,
+            String playerText) {
+        private static final Rankings EMPTY =
+                new Rankings(Map.of(), List.of(), RankStandings.EMPTY, "", "");
 
-    /**
-     * Published as one immutable snapshot. Clearing and repopulating a shared map exposed a
-     * transient round 0 to PlaceholderAPI on every periodic database refresh.
-     */
-    private volatile Map<GameTypeEnum, Integer> gameOrder = Map.of();
+        Rankings withOrder(Map<GameTypeEnum, Integer> updated) {
+            return new Rankings(updated, entries, standings, teamText, playerText);
+        }
+    }
 
-    /** The same immutable database snapshot backing all total and per-game presentation paths. */
-    private volatile List<PlayerPointEntry> validPointSnapshot = List.of();
-
-    private final Map<GameTypeEnum, BigDecimal> gameWeight = new ConcurrentHashMap<>();
-    private final Map<GameTypeEnum, Double> gameTotalPoints = new ConcurrentHashMap<>();
+    private volatile Rankings rankings = Rankings.EMPTY;
     private final RankDao rankDao;
     private final BukkitScheduler scheduler = Bukkit.getScheduler();
     private final LifecycleTasks rankTasks = new LifecycleTasks("cc-rank-database", 4096);
@@ -90,12 +87,6 @@ public class RankManager extends BaseManager {
     private final PendingPointTransactionStore pendingPointTransactions;
     private volatile EventStateStore.ActiveEvent activeEvent;
 
-    @Getter
-    private volatile List<Map.Entry<ChampionshipTeam, Double>> teamLeaderboard = new ArrayList<>();
-
-    @Getter private volatile List<Map.Entry<UUID, Double>> playerLeaderboard = new ArrayList<>();
-    @Getter private String teamRankString;
-    @Getter private String playerRankString = "";
     private volatile String latestRankingSummary;
     private volatile long latestRankingSummaryAt;
     private BukkitTask updateTask;
@@ -131,16 +122,7 @@ public class RankManager extends BaseManager {
         updateTask = null;
         rankTasks.close();
         periodicRefreshPending.set(false);
-        validPointSnapshot = List.of();
-        gameOrder = Map.of();
-        teamPoints.clear();
-        playerPoints.clear();
-        teamRank.clear();
-        playerRank.clear();
-        gameWeight.clear();
-        gameTotalPoints.clear();
-        teamLeaderboard = List.of();
-        playerLeaderboard = List.of();
+        rankings = Rankings.EMPTY;
         latestRankingSummary = null;
     }
 
@@ -149,7 +131,7 @@ public class RankManager extends BaseManager {
     }
 
     public int getPlayerRank(@NotNull UUID uuid) {
-        return playerRank.getOrDefault(uuid, 0);
+        return rankings.standings().players().ranks().getOrDefault(uuid, 0);
     }
 
     public double getPlayerPoints(Player player) {
@@ -157,7 +139,7 @@ public class RankManager extends BaseManager {
     }
 
     public double getPlayerPoints(@NotNull UUID uuid) {
-        return playerPoints.getOrDefault(uuid, 0D);
+        return rankings.standings().players().points(uuid, 0D);
     }
 
     public int getPlayerTeamRank(Player player) {
@@ -167,14 +149,16 @@ public class RankManager extends BaseManager {
     public int getPlayerTeamRank(@NotNull UUID uuid) {
         ChampionshipTeam championshipTeam = plugin.getTeamManager().getFormalTeamByPlayer(uuid);
         if (championshipTeam != null) {
-            return teamRank.getOrDefault(championshipTeam, Integer.MAX_VALUE);
+            return rankings.standings()
+                    .teams()
+                    .ranks()
+                    .getOrDefault(championshipTeam, Integer.MAX_VALUE);
         }
         return 0;
     }
 
     public int getRound() {
-        Map<GameTypeEnum, Integer> snapshot = gameOrder;
-        return (int) snapshot.keySet().stream().filter(RankManager::isScoringGame).count();
+        return rankings.order().size();
     }
 
     public double getPlayerTeamPoints(Player player) {
@@ -193,153 +177,58 @@ public class RankManager extends BaseManager {
      * Current cached event total for a team, exposed for immutable cross-server match snapshots.
      */
     public double getTeamPoints(@NotNull ChampionshipTeam championshipTeam) {
-        return teamPoints.getOrDefault(championshipTeam, -1D);
+        return rankings.standings().teams().points(championshipTeam, -1D);
     }
 
-    private void updateTeamPoints(@NotNull List<PlayerPointEntry> pointSnapshot) {
-        EnumMap<GameTypeEnum, Double> refreshedGameTotals = new EnumMap<>(GameTypeEnum.class);
-        for (GameTypeEnum gameTypeEnum : SCORING_GAMES) {
-            refreshedGameTotals.put(gameTypeEnum, 0D);
-        }
-
-        Map<Integer, List<PlayerPointEntry>> pointsByTeamId = new HashMap<>();
-        for (PlayerPointEntry point : pointSnapshot) {
-            pointsByTeamId
-                    .computeIfAbsent(point.getTeamId(), ignored -> new ArrayList<>())
-                    .add(point);
-        }
-        Map<ChampionshipTeam, List<PlayerPointEntry>> entriesByTeam = new HashMap<>();
-        for (ChampionshipTeam championshipTeam : plugin.getTeamManager().getTeamList()) {
-            List<PlayerPointEntry> entries =
-                    pointsByTeamId.getOrDefault(championshipTeam.getId(), List.of());
-            entriesByTeam.put(championshipTeam, entries);
-            for (PlayerPointEntry entry : entries) {
-                if (entry.getValid() == 1 && isScoringGame(entry.getGame())) {
-                    refreshedGameTotals.merge(entry.getGame(), entry.getPoints(), Double::sum);
-                }
-            }
-        }
-
-        gameTotalPoints.clear();
-        gameTotalPoints.putAll(refreshedGameTotals);
-        updateGameWeights();
-
-        for (Map.Entry<ChampionshipTeam, List<PlayerPointEntry>> entry : entriesByTeam.entrySet()) {
-            teamPoints.put(entry.getKey(), calculateFinalPoints(entry.getValue()));
-        }
-        for (ChampionshipTeam championshipTeam : teamPoints.keySet()) {
-            if (!plugin.getTeamManager().getTeamList().contains(championshipTeam))
-                teamPoints.remove(championshipTeam);
-        }
-
-        ArrayList<Map.Entry<ChampionshipTeam, Double>> list;
-        list = new ArrayList<>(teamPoints.entrySet());
-        list.sort(Map.Entry.comparingByValue());
-
-        Collections.reverse(list);
-
-        StringBuilder stringBuilder = new StringBuilder();
-
-        stringBuilder.append(ScoreMessages.RANK_TEAM_BOARD_BAR).append("\n");
-
-        int i = 1;
-        for (Map.Entry<ChampionshipTeam, Double> entry : list) {
-            String row =
-                    MessageTemplate.render(
-                            ScoreMessages.RANK_TEAM_BOARD_ROW,
-                            Map.of(
-                                    "%team_rank%",
-                                    String.valueOf(i),
-                                    "%team%",
-                                    entry.getKey().getColoredName(),
-                                    "%team_point%",
-                                    LegacyText.formatPoints(entry.getValue())));
-
-            stringBuilder.append(row).append("\n");
-
-            teamRank.put(entry.getKey(), i);
-            i++;
-        }
-
-        teamLeaderboard = list;
-        teamRankString = stringBuilder.toString();
+    public List<Map.Entry<ChampionshipTeam, Double>> getTeamLeaderboard() {
+        return rankings.standings().teams().rows();
     }
 
-    private void updatePlayerPoint(@NotNull List<PlayerPointEntry> pointSnapshot) {
-        Map<UUID, List<PlayerPointEntry>> pointsByPlayer = new HashMap<>();
-        for (PlayerPointEntry point : pointSnapshot) {
-            pointsByPlayer
-                    .computeIfAbsent(point.getUuid(), ignored -> new ArrayList<>())
-                    .add(point);
-        }
-        Map<UUID, Double> refreshedPlayerPoints = new HashMap<>();
-        for (ChampionshipTeam championshipTeam : plugin.getTeamManager().getTeamList()) {
-            for (UUID uuid : championshipTeam.getMembers()) {
-                refreshedPlayerPoints.put(
-                        uuid, calculateFinalPoints(pointsByPlayer.getOrDefault(uuid, List.of())));
-            }
-        }
-        playerPoints.keySet().removeIf(uuid -> !refreshedPlayerPoints.containsKey(uuid));
-        playerPoints.putAll(refreshedPlayerPoints);
-        playerRank.clear();
-
-        ArrayList<Map.Entry<UUID, Double>> list;
-        list = new ArrayList<>(playerPoints.entrySet());
-        list.sort(Map.Entry.comparingByValue());
-
-        Collections.reverse(list);
-
-        StringBuilder stringBuilder = new StringBuilder();
-
-        stringBuilder.append(ScoreMessages.RANK_PLAYER_BOARD_BAR).append("\n");
-
-        int i = 1;
-        for (Map.Entry<UUID, Double> entry : list) {
-            String row =
-                    MessageTemplate.render(
-                            ScoreMessages.RANK_PLAYER_BOARD_ROW,
-                            Map.of(
-                                    "%player_rank%",
-                                    String.valueOf(i),
-                                    "%player%",
-                                    CoreMessages.formatPlayerName(entry.getKey()),
-                                    "%player_point%",
-                                    LegacyText.formatPoints(entry.getValue())));
-
-            stringBuilder.append(row).append("\n");
-
-            playerRank.put(entry.getKey(), i);
-            i++;
-            if (i == 11) {
-                playerRankString = stringBuilder.toString();
-                break;
-            }
-        }
-        if (i <= 11) playerRankString = stringBuilder.toString();
-
-        playerLeaderboard = list;
+    public List<Map.Entry<UUID, Double>> getPlayerLeaderboard() {
+        return rankings.standings().players().rows();
     }
 
-    /**
-     * Rebuilds game weights from the complete raw-score snapshot before weighted team totals are
-     * calculated.
-     */
-    private void updateGameWeights() {
-        gameWeight.clear();
-        for (GameTypeEnum gameTypeEnum : SCORING_GAMES) {
-            try {
-                BigDecimal totalNum = BigDecimal.valueOf(15000D).setScale(4, RoundingMode.HALF_UP);
-                BigDecimal weight =
-                        totalNum.divide(
-                                BigDecimal.valueOf(gameTotalPoints.get(gameTypeEnum)),
-                                RoundingMode.HALF_UP);
+    public String getTeamRankString() {
+        return rankings.teamText();
+    }
 
-                if (weight.compareTo(BigDecimal.ZERO) != 0) gameWeight.put(gameTypeEnum, weight);
-                else gameWeight.put(gameTypeEnum, BigDecimal.ONE);
-            } catch (Exception ignored) {
-                gameWeight.put(gameTypeEnum, BigDecimal.ONE);
-            }
+    public String getPlayerRankString() {
+        return rankings.playerText();
+    }
+
+    private static String renderTeamBoard(List<Map.Entry<ChampionshipTeam, Double>> rows) {
+        StringBuilder result = new StringBuilder(ScoreMessages.RANK_TEAM_BOARD_BAR).append("\n");
+        for (int i = 0; i < rows.size(); i++) {
+            result.append(teamRow(i + 1, rows.get(i))).append("\n");
         }
+        return result.toString();
+    }
+
+    private static String teamRow(int rank, Map.Entry<ChampionshipTeam, Double> entry) {
+        return MessageTemplate.render(
+                ScoreMessages.RANK_TEAM_BOARD_ROW,
+                Map.of(
+                        "%team_rank%", String.valueOf(rank),
+                        "%team%", entry.getKey().getColoredName(),
+                        "%team_point%", LegacyText.formatPoints(entry.getValue())));
+    }
+
+    static String renderPlayerBoard(
+            List<Map.Entry<UUID, Double>> rows, Function<UUID, String> playerName) {
+        StringBuilder result = new StringBuilder(ScoreMessages.RANK_PLAYER_BOARD_BAR).append("\n");
+        for (int i = 0; i < Math.min(10, rows.size()); i++) {
+            Map.Entry<UUID, Double> entry = rows.get(i);
+            result.append(
+                            MessageTemplate.render(
+                                    ScoreMessages.RANK_PLAYER_BOARD_ROW,
+                                    Map.of(
+                                            "%player_rank%", String.valueOf(i + 1),
+                                            "%player%", playerName.apply(entry.getKey()),
+                                            "%player_point%",
+                                                    LegacyText.formatPoints(entry.getValue()))))
+                    .append("\n");
+        }
+        return result.toString();
     }
 
     private Map<GameTypeEnum, Integer> queryGameOrder() {
@@ -373,7 +262,7 @@ public class RankManager extends BaseManager {
     }
 
     public int getGameOrder(GameTypeEnum gameTypeEnum) {
-        Integer order = gameOrder.get(gameTypeEnum);
+        Integer order = rankings.order().get(gameTypeEnum);
         if (order == null) return -1;
         return order;
     }
@@ -382,7 +271,7 @@ public class RankManager extends BaseManager {
         enqueueRankTask(
                 () -> {
                     rankDao.resetGameStatus();
-                    rankTasks.token().publish(() -> gameOrder = Map.of());
+                    rankTasks.token().publish(() -> rankings = rankings.withOrder(Map.of()));
                     publishRankChange("game-order-reset");
                 });
     }
@@ -394,7 +283,7 @@ public class RankManager extends BaseManager {
     public GameTypeEnum getLatestGame() {
         GameTypeEnum latest = null;
         int maxOrder = -1;
-        Map<GameTypeEnum, Integer> snapshot = gameOrder;
+        Map<GameTypeEnum, Integer> snapshot = rankings.order();
         for (Map.Entry<GameTypeEnum, Integer> entry : snapshot.entrySet()) {
             if (isScoringGame(entry.getKey()) && entry.getValue() > maxOrder) {
                 maxOrder = entry.getValue();
@@ -418,9 +307,9 @@ public class RankManager extends BaseManager {
                                     () -> {
                                         EnumMap<GameTypeEnum, Integer> updated =
                                                 new EnumMap<>(GameTypeEnum.class);
-                                        updated.putAll(gameOrder);
+                                        updated.putAll(rankings.order());
                                         updated.remove(gameTypeEnum);
-                                        gameOrder = Map.copyOf(updated);
+                                        rankings = rankings.withOrder(Map.copyOf(updated));
                                     });
                     publishRankChange("game-records-deleted");
                 });
@@ -624,15 +513,16 @@ public class RankManager extends BaseManager {
                                 })
                         .toList();
         boolean weighted = Boolean.TRUE.equals(CCConfig.WEIGHTED_SCORE);
+        Rankings snapshot = rankings;
         return buildChampionshipArchiveSnapshot(
-                gameOrder,
+                snapshot.order(),
                 teams,
-                validPointSnapshot,
+                snapshot.entries(),
                 (entry, order) ->
                         weighted
                                 ? entry.getPoints()
                                         * getPointMultiple(order)
-                                        * getGameWeight(entry.getGame())
+                                        * snapshot.standings().gameWeight(entry.getGame())
                                 : entry.getPoints(),
                 warning ->
                         plugin.getLogger()
@@ -830,7 +720,7 @@ public class RankManager extends BaseManager {
                 .toList();
     }
 
-    private static double rounded(double value) {
+    static double rounded(double value) {
         return BigDecimal.valueOf(value).setScale(4, RoundingMode.HALF_UP).doubleValue();
     }
 
@@ -854,8 +744,7 @@ public class RankManager extends BaseManager {
         enqueueRankTask(
                 () -> {
                     refreshRankingsNow();
-                    List<Map.Entry<ChampionshipTeam, Double>> snapshot =
-                            List.copyOf(teamLeaderboard);
+                    List<Map.Entry<ChampionshipTeam, Double>> snapshot = getTeamLeaderboard();
                     var token = rankTasks.token();
                     token.dispatch(
                             task -> scheduler.runTask(plugin, task),
@@ -864,10 +753,7 @@ public class RankManager extends BaseManager {
     }
 
     public double getCachedTeamPoints(@NotNull ChampionshipTeam team) {
-        for (Map.Entry<ChampionshipTeam, Double> entry : teamLeaderboard) {
-            if (entry.getKey().equals(team)) return entry.getValue();
-        }
-        return 0D;
+        return rankings.standings().teams().points(team, 0D);
     }
 
     /** Refreshes caches after all prior score writes and broadcasts a six-line round summary. */
@@ -886,7 +772,10 @@ public class RankManager extends BaseManager {
                 () -> {
                     refreshRankingsNow();
                     List<Map.Entry<ChampionshipTeam, Double>> gameLeaderboard =
-                            getGameTeamLeaderboard(gameTypeEnum);
+                            RankStandings.gameLeaderboard(
+                                    gameTypeEnum,
+                                    plugin.getTeamManager().getTeamList(),
+                                    rankings.entries());
                     String summary = buildFinalRankingSummary(gameTypeEnum, gameLeaderboard);
                     rankTasks
                             .token()
@@ -938,18 +827,7 @@ public class RankManager extends BaseManager {
 
         int rows = Math.min(4, gameLeaderboard.size());
         for (int i = 0; i < rows; i++) {
-            Map.Entry<ChampionshipTeam, Double> entry = gameLeaderboard.get(i);
-            result.append(
-                            MessageTemplate.render(
-                                    ScoreMessages.RANK_TEAM_BOARD_ROW,
-                                    Map.of(
-                                            "%team_rank%",
-                                            String.valueOf(i + 1),
-                                            "%team%",
-                                            entry.getKey().getColoredName(),
-                                            "%team_point%",
-                                            LegacyText.formatPoints(entry.getValue()))))
-                    .append("\n");
+            result.append(teamRow(i + 1, gameLeaderboard.get(i))).append("\n");
         }
 
         result.append(ScoreMessages.RANK_FINAL_RECAP_HINT);
@@ -1018,13 +896,23 @@ public class RankManager extends BaseManager {
                                 () ->
                                         new IllegalStateException(
                                                 "Unable to query valid point snapshot"));
-        token.publish(
-                () -> {
-                    gameOrder = order;
-                    validPointSnapshot = List.copyOf(pointSnapshot);
-                    updateTeamPoints(pointSnapshot);
-                    updatePlayerPoint(pointSnapshot);
-                });
+        token.check();
+        RankStandings standings =
+                RankStandings.calculate(
+                        plugin.getTeamManager().getTeamList(),
+                        pointSnapshot,
+                        order,
+                        Boolean.TRUE.equals(CCConfig.WEIGHTED_SCORE),
+                        roundMultipliers());
+        Rankings next =
+                new Rankings(
+                        order,
+                        List.copyOf(pointSnapshot),
+                        standings,
+                        renderTeamBoard(standings.teams().rows()),
+                        renderPlayerBoard(
+                                standings.players().rows(), CoreMessages::formatPlayerName));
+        token.publish(() -> rankings = next);
     }
 
     /** Runs database work in submission order with a bounded, plugin-owned executor. */
@@ -1043,40 +931,13 @@ public class RankManager extends BaseManager {
                         });
     }
 
-    /**
-     * Applies the same game-normalization weight and round multiplier used by the spreadsheet's K
-     * column.
-     */
-    private double calculateFinalPoints(List<PlayerPointEntry> playerPointEntries) {
-        double points = 0;
-        for (GameTypeEnum gameTypeEnum : SCORING_GAMES) {
-            int gameOrder = getGameOrder(gameTypeEnum);
-            for (PlayerPointEntry playerPointEntry : playerPointEntries) {
-                if (playerPointEntry.getValid() == 1
-                        && playerPointEntry.getGame() == gameTypeEnum) {
-                    if (Boolean.TRUE.equals(CCConfig.WEIGHTED_SCORE)) {
-                        points +=
-                                playerPointEntry.getPoints()
-                                        * getPointMultiple(gameOrder)
-                                        * getGameWeight(gameTypeEnum);
-                    } else points += playerPointEntry.getPoints();
-                }
-            }
-        }
-
-        BigDecimal finalPoints = BigDecimal.valueOf(points).setScale(4, RoundingMode.HALF_UP);
-        finalPoints = finalPoints.setScale(4, RoundingMode.HALF_UP);
-
-        return finalPoints.doubleValue();
+    public double getPointMultiple(int round) {
+        return configuredPointMultiple(round, roundMultipliers());
     }
 
-    public double getPointMultiple(int round) {
+    private List<Double> roundMultipliers() {
         EventStateStore.ActiveEvent event = activeEvent;
-        List<Double> multipliers =
-                event == null
-                        ? CCConfig.WEIGHTED_SCORE_ROUND_MULTIPLIERS
-                        : event.roundMultipliers();
-        return configuredPointMultiple(round, multipliers);
+        return event == null ? CCConfig.WEIGHTED_SCORE_ROUND_MULTIPLIERS : event.roundMultipliers();
     }
 
     public void reloadActiveEventScoring() {
@@ -1089,39 +950,13 @@ public class RankManager extends BaseManager {
         return multiplier == null ? 0D : multiplier;
     }
 
-    private double getTeamPoints(ChampionshipTeam championshipTeam, GameTypeEnum gameTypeEnum) {
-        if (!isScoringGame(gameTypeEnum)) return 0D;
-        double points = 0;
-        for (PlayerPointEntry playerPointEntry : validPointSnapshot) {
-            if (playerPointEntry.getTeamId() == championshipTeam.getId()
-                    && playerPointEntry.getGame() == gameTypeEnum) {
-                points += playerPointEntry.getPoints();
-            }
-        }
-        return points;
-    }
-
-    private List<Map.Entry<ChampionshipTeam, Double>> getGameTeamLeaderboard(
-            GameTypeEnum gameTypeEnum) {
-        Map<ChampionshipTeam, Double> teamGamePoints = new HashMap<>();
-        for (ChampionshipTeam championshipTeam : plugin.getTeamManager().getTeamList()) {
-            teamGamePoints.put(championshipTeam, getTeamPoints(championshipTeam, gameTypeEnum));
-        }
-        List<Map.Entry<ChampionshipTeam, Double>> list = new ArrayList<>(teamGamePoints.entrySet());
-        list.sort(Map.Entry.<ChampionshipTeam, Double>comparingByValue().reversed());
-        return list;
-    }
-
     public double getGameWeight(GameTypeEnum gameTypeEnum) {
         if (!isScoringGame(gameTypeEnum)) return 1D;
-        BigDecimal weight =
-                gameWeight
-                        .getOrDefault(gameTypeEnum, BigDecimal.ONE)
-                        .setScale(4, RoundingMode.HALF_UP);
-        return weight.doubleValue();
+        return rankings.standings().gameWeight(gameTypeEnum);
     }
 
     public String getGameWeightInfo() {
+        RankStandings standings = rankings.standings();
         StringBuilder stringBuilder = new StringBuilder();
 
         stringBuilder.append(ScoreMessages.RANK_GAME_WEIGHT_BAR).append("\n");
@@ -1134,10 +969,10 @@ public class RankManager extends BaseManager {
                                     "%game%",
                                     gameTypeEnum.toString(),
                                     "%weight%",
-                                    String.valueOf(getGameWeight(gameTypeEnum)),
+                                    String.valueOf(standings.gameWeight(gameTypeEnum)),
                                     "%total_point%",
                                     LegacyText.formatPoints(
-                                            gameTotalPoints.getOrDefault(gameTypeEnum, 0D))));
+                                            standings.totals().getOrDefault(gameTypeEnum, 0D))));
 
             stringBuilder.append(row).append("\n");
         }

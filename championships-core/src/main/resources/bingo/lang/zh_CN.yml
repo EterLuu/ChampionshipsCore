@@ -81,6 +81,7 @@ worker:
     leave:
       not-playing: "&#bababa[&#ff6b26自由游玩&#bababa]&#ededed 你当前没有参与任何游戏"
       event-denied: "&#bababa[&#ff6b26赛事&#bababa]&#ededed 正式赛事进行中，无法主动离开"
+      daily-only: "&#bababa[&#ff6b26宾果飞速&#bababa]&#ededed 只有自由游玩对局可以使用 /cc play leave 退出"
       started: "&#bababa[&#fff566自由游玩&#bababa]&#ededed 正在离开当前游戏"
   admin:
     stop:
