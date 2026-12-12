@@ -15,6 +15,8 @@ import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.game.start.GameStartRules;
+import ink.ziip.championshipscore.api.game.start.RoundMap;
+import ink.ziip.championshipscore.api.game.start.StartTargets;
 import ink.ziip.championshipscore.api.game.start.SubArenaSupport;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -179,16 +181,14 @@ public class GameAdmission {
     }
 
     public CompletionStage<Boolean> startEventRound(
-            GameTypeEnum game, String map, boolean introduction) {
+            GameTypeEnum game, RoundMap target, boolean introduction) {
         var teams = startTeams(game, GameRunMode.EVENT);
         if (game == GameTypeEnum.Bingo)
             return games.getBingoExecutionRouter()
-                    .start(new BingoStartRequest(map, introduction, GameRunMode.EVENT, teams));
-        var selection = games.core().getScheduleManager().selectedArenas(game);
-        boolean internal = GameStartRules.internalArenas(game);
-        var slot =
-                findAvailableMultiTeamInstance(
-                        game, map, internal ? ArenaSelection.all() : selection);
+                    .start(
+                            new BingoStartRequest(
+                                    target.name(), introduction, GameRunMode.EVENT, teams));
+        var slot = findAvailableMultiTeamInstance(game, target);
         return CompletableFuture.completedFuture(
                 slot != null
                         && startMulti(
@@ -197,7 +197,36 @@ public class GameAdmission {
                                 introduction,
                                 GameRunMode.EVENT,
                                 teams,
-                                internal ? selection : ArenaSelection.all()));
+                                target.arenas()));
+    }
+
+    /** Both DAILY slot counts and starts must skip reserved and recovering local arenas. */
+    public boolean isDailyCandidate(BaseGameInstance area) {
+        return StartTargets.available(area)
+                && allowedCopy(area, GameRunMode.DAILY)
+                && games.core().getDailyManager().session(area) == null
+                && games.core()
+                        .getPrepareSessionManager()
+                        .canStart(area.getGameTypeEnum(), area.getGameConfig().getConfigName());
+    }
+
+    public boolean allowedCopy(BaseGameInstance instance, GameRunMode mode) {
+        var schedules = games.core().getScheduleManager();
+        return mode == GameRunMode.EVENT
+                || schedules == null
+                || !schedules.reservesCopy(
+                        instance.getGameTypeEnum(),
+                        instance.getGameConfig().getConfigName(),
+                        instance.getCopyIndex());
+    }
+
+    public List<? extends BaseGameInstance> candidates(
+            GameTypeEnum game, String map, GameRunMode mode) {
+        var manager = games.getAreaManager(game);
+        if (manager == null) return List.of();
+        return manager.getMapInstances(map).stream()
+                .filter(area -> allowedCopy(area, mode))
+                .toList();
     }
 
     public boolean canStartBingo(
@@ -217,18 +246,15 @@ public class GameAdmission {
                 .canStart(new BingoStartRequest(map, introduction, mode, teams));
     }
 
-    /**
-     * Resolves one idle runtime copy for a configured multi-team map, rather than always using copy
-     * zero.
-     */
+    /** Recheck the planned copy with the current round's preparation permit. */
     @Nullable
     private BaseMultiTeamGameInstance findAvailableMultiTeamInstance(
-            GameTypeEnum game, String map, ArenaSelection copies) {
+            GameTypeEnum game, RoundMap target) {
         var manager = games.getAreaManager(game);
         var round = contextFor(game, GameRunMode.EVENT);
         if (manager == null || round == null) return null;
         var daily = games.core().getDailyManager();
-        return manager.getMapInstances(map).stream()
+        return manager.getMapInstances(target.name()).stream()
                 .filter(BaseMultiTeamGameInstance.class::isInstance)
                 .map(BaseMultiTeamGameInstance.class::cast)
                 .filter(
@@ -236,13 +262,9 @@ public class GameAdmission {
                                 !instance.isDisposed()
                                         && instance.getGameStageEnum() == GameStageEnum.WAITING
                                         && instance.mayStart(round))
-                .filter(
-                        instance ->
-                                copies.automatic()
-                                        || copies.indices()
-                                                .equals(List.of(instance.getCopyIndex())))
+                .filter(instance -> target.copies().indices().contains(instance.getCopyIndex()))
                 .filter(instance -> daily == null || daily.session(instance) == null)
-                .min(Comparator.comparingInt(BaseGameInstance::getCopyIndex))
+                .findFirst()
                 .orElse(null);
     }
 
@@ -318,6 +340,7 @@ public class GameAdmission {
         boolean start(ArenaSelection selection, java.util.function.BooleanSupplier start) {
             if (area.isDisposed()
                     || area.getGameStageEnum() != GameStageEnum.WAITING
+                    || !allowedCopy(area, context.runMode())
                     || !area.mayStart(context)
                     || !games.isRegisteredRuntimeInstance(area)
                     || games.participants.current(area) != null) return false;

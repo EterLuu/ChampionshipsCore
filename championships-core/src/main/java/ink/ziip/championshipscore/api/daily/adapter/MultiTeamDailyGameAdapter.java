@@ -5,7 +5,6 @@ import ink.ziip.championshipscore.api.daily.DailyGameAdapter;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.lasershowdown.runtime.LaserShowdownTeamArea;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
-import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
@@ -58,15 +57,10 @@ public record MultiTeamDailyGameAdapter(ChampionshipsCore plugin, GameTypeEnum g
         if (manager == null) return Stream.empty();
         return manager.getRuntimeInstances().stream()
                 .map(BaseMultiTeamGameInstance.class::cast)
-                .filter(area -> area.getGameStageEnum() == GameStageEnum.WAITING)
-                .filter(area -> plugin.getDailyManager().session(area) == null)
+                .filter(plugin.getGameManager().admission()::isDailyCandidate)
                 .filter(
                         area ->
                                 !(area instanceof LaserShowdownTeamArea laser)
-                                        || !laser.getPlayableArenaIndices().isEmpty())
-                .filter(
-                        area ->
-                                plugin.getPrepareSessionManager()
-                                        .canStart(game, area.getGameConfig().getConfigName()));
+                                        || !laser.getPlayableArenaIndices().isEmpty());
     }
 }

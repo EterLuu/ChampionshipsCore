@@ -9,8 +9,9 @@ import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagArea;
-import ink.ziip.championshipscore.api.game.start.ArenaSelection;
+import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
+import ink.ziip.championshipscore.api.game.start.RoundMap;
 import ink.ziip.championshipscore.api.schedule.RoundSchedule;
 import ink.ziip.championshipscore.api.schedule.ScheduleManager;
 
@@ -40,7 +41,9 @@ class BaseGameInstanceManagerTest {
                 round,
                 "selection",
                 new EventStartSelection(
-                        game, List.of("first", "next"), List.of(), ArenaSelection.all()));
+                        game,
+                        List.of(RoundMap.single("first"), RoundMap.single("next")),
+                        new EventRoster(List.of())));
         set(schedules, "schedules", java.util.Map.of(game, round));
         for (String name : List.of("first", "next", "other")) {
             var area = area(new ParkourTagConfig(plugin, name));

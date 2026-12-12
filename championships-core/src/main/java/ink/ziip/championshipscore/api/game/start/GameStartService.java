@@ -124,7 +124,11 @@ public final class GameStartService {
                                                 game == GameTypeEnum.Bingo
                                                         || canFit(
                                                                 game,
-                                                                manager.getMapInstances(name),
+                                                                plugin.getGameManager()
+                                                                        .admission()
+                                                                        .candidates(
+                                                                                game, name,
+                                                                                runMode),
                                                                 teams.size(),
                                                                 arguments.arenas()))
                                 .findFirst()
@@ -208,7 +212,8 @@ public final class GameStartService {
                                         false,
                                         runMode);
             } else {
-                List<? extends BaseGameInstance> pool = manager.getMapInstances(map);
+                List<? extends BaseGameInstance> pool =
+                        plugin.getGameManager().admission().candidates(game, map, runMode);
                 BaseGameInstance selected =
                         StartTargets.forGame(game, pool, teams.size(), arguments.arenas())
                                 .getFirst();
@@ -250,7 +255,7 @@ public final class GameStartService {
         }
     }
 
-    public void validateMap(
+    public RoundMap planMap(
             GameTypeEnum game, String map, List<ChampionshipTeam> teams, ArenaSelection arenas) {
         var manager = plugin.getGameManager().getAreaManager(game);
         if (manager == null
@@ -264,8 +269,13 @@ public final class GameStartService {
                     .canStartBingo(map, true, GameRunMode.EVENT, teams))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText("game-start-service.validate-map-1"));
-        } else {
-            StartTargets.forGame(game, manager.getMapInstances(map), teams.size(), arenas);
+            return RoundMap.single(map);
         }
+        var selected =
+                StartTargets.forGame(game, manager.getMapInstances(map), teams.size(), arenas);
+        var copies =
+                new ArenaSelection(selected.stream().map(BaseGameInstance::getCopyIndex).toList());
+        return new RoundMap(
+                map, copies, GameStartRules.internalArenas(game) ? arenas : ArenaSelection.all());
     }
 }

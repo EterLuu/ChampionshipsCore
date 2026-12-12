@@ -1,31 +1,24 @@
 package ink.ziip.championshipscore.api.game.start;
 
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
 import java.util.List;
 import java.util.Objects;
 
-/** Immutable, validated start plan. Each entry is the registration name used for that round. */
-public record EventStartSelection(
-        GameTypeEnum game, List<String> maps, EventRoster roster, ArenaSelection arenas) {
-    public EventStartSelection(
-            GameTypeEnum game,
-            List<String> maps,
-            List<ChampionshipTeam> teams,
-            ArenaSelection arenas) {
-        this(game, maps, new EventRoster(teams), arenas);
-    }
-
+/** One validation result for every round, including the roster and actual selected copies. */
+public record EventStartSelection(GameTypeEnum game, List<RoundMap> rounds, EventRoster roster) {
     public EventStartSelection {
         Objects.requireNonNull(game);
-        Objects.requireNonNull(arenas);
-        maps = List.copyOf(maps);
-        if (maps.isEmpty()) throw new IllegalArgumentException("No rounds for " + game.name());
         Objects.requireNonNull(roster);
+        rounds = List.copyOf(rounds);
+        if (rounds.isEmpty()) throw new IllegalArgumentException("No rounds for " + game.name());
     }
 
     public boolean usesMap(String name) {
-        return maps.stream().anyMatch(name::equalsIgnoreCase);
+        return rounds.stream().anyMatch(target -> name.equalsIgnoreCase(target.name()));
+    }
+
+    public boolean usesCopy(String name, int index) {
+        return rounds.stream().anyMatch(target -> target.uses(name, index));
     }
 }

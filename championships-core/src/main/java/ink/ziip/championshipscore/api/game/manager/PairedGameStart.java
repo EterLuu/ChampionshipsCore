@@ -140,10 +140,8 @@ final class PairedGameStart {
         }
         if (manager.admission().validateTeams(game, List.copyOf(teams), introduction, mode) != null)
             return null;
-        BaseGameInstanceManager<?> areas = manager.getAreaManager(game);
-        if (areas == null) return null;
         List<BasePairedGameInstance> pool =
-                areas.getMapInstances(map).stream()
+                manager.admission().candidates(game, map, mode).stream()
                         .filter(instance -> !instance.isDisposed())
                         .filter(BasePairedGameInstance.class::isInstance)
                         .map(BasePairedGameInstance.class::cast)

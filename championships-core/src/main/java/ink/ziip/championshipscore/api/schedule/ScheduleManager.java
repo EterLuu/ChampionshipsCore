@@ -6,7 +6,6 @@ import ink.ziip.championshipscore.api.finale.FinaleGameDefinition;
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
@@ -64,9 +63,11 @@ public class ScheduleManager extends BaseManager {
                 : selected.roster().teams();
     }
 
-    public ArenaSelection selectedArenas(GameTypeEnum game) {
-        var selected = selection(game);
-        return selected == null ? ArenaSelection.all() : selected.arenas();
+    public boolean reservesCopy(GameTypeEnum game, String map, int copyIndex) {
+        var request = finale;
+        if (request != null && request.game == game) return request.usesMap(map) && copyIndex == 0;
+        var plan = selection(game);
+        return plan != null && plan.usesCopy(map, copyIndex);
     }
 
     public @Nullable EventStartSelection selection(GameTypeEnum game) {

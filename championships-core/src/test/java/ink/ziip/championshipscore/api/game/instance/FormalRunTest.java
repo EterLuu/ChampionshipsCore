@@ -12,9 +12,10 @@ import ink.ziip.championshipscore.api.game.battlebox.config.BattleBoxConfig;
 import ink.ziip.championshipscore.api.game.battlebox.runtime.BattleBoxArea;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.model.*;
-import ink.ziip.championshipscore.api.game.start.ArenaSelection;
+import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
+import ink.ziip.championshipscore.api.game.start.RoundMap;
 import ink.ziip.championshipscore.api.rank.PointSubmission;
 import ink.ziip.championshipscore.api.rank.RankManager;
 import ink.ziip.championshipscore.api.schedule.RoundSchedule;
@@ -26,6 +27,7 @@ import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.*;
 
 import java.util.*;
+import java.util.List;
 import java.util.concurrent.*;
 
 class FormalRunTest {
@@ -63,7 +65,7 @@ class FormalRunTest {
                     this,
                     "selection",
                     new EventStartSelection(
-                            GAME, List.of("arena"), List.of(), ArenaSelection.all()));
+                            GAME, List.of(RoundMap.single("arena")), new EventRoster(List.of())));
             enabled = true;
             areas = List.of(copies);
             var schedules = (SM) scheduleManager;

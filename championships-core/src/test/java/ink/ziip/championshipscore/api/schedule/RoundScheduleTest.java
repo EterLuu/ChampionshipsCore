@@ -10,8 +10,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.model.*;
-import ink.ziip.championshipscore.api.game.start.ArenaSelection;
+import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
+import ink.ziip.championshipscore.api.game.start.RoundMap;
 import ink.ziip.championshipscore.api.rank.RankManager;
 import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
 
@@ -21,13 +22,16 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.*;
 import java.util.*;
+import java.util.List;
 import java.util.concurrent.*;
 import java.util.logging.Logger;
 
 class RoundScheduleTest {
     private static final EventStartSelection SINGLE =
             new EventStartSelection(
-                    GameTypeEnum.AceRace, List.of("Chosen"), List.of(), ArenaSelection.all());
+                    GameTypeEnum.AceRace,
+                    List.of(RoundMap.single("Chosen")),
+                    new EventRoster(List.of()));
 
     @Test
     void pairedPlansReuseOneMapForExactlyTheAvailableOpponents() {
@@ -266,7 +270,7 @@ class RoundScheduleTest {
             return new ink.ziip.championshipscore.api.game.manager.GameAdmission(this) {
                 @Override
                 public CompletionStage<Boolean> startEventRound(
-                        GameTypeEnum g, String map, boolean intro) {
+                        GameTypeEnum g, RoundMap map, boolean intro) {
                     var result = new CompletableFuture<Boolean>();
                     starts.add(result);
                     return result;
@@ -329,11 +333,6 @@ class RoundScheduleTest {
         protected void playNextRoundSound() {}
 
         @Override
-        public String getArea() {
-            return "Chosen";
-        }
-
-        @Override
         public int getTotalRounds() {
             return 3;
         }
@@ -383,9 +382,11 @@ class RoundScheduleTest {
                     "selection",
                     new EventStartSelection(
                             GameTypeEnum.RiptideRush,
-                            List.of("trial", "trial", "trial"),
-                            List.of(),
-                            ArenaSelection.all()));
+                            List.of(
+                                    RoundMap.single("trial"),
+                                    RoundMap.single("trial"),
+                                    RoundMap.single("trial")),
+                            new EventRoster(List.of())));
         }
 
         void tick(int seconds) {

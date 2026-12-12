@@ -20,7 +20,8 @@ public final class RiptideRushScheduleManager extends RoundSchedule {
 
     @Override
     protected CompletionStage<Boolean> prepareNextRound() {
-        var area = plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH).getArea(getArea());
+        var area =
+                plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH).getArea(roundMap().name());
         var owner = scheduleManager.formalRound(gameTypeEnum);
         reservation = area == null || owner == null ? null : area.prepareUpcomingEventRound(owner);
         return reservation == null

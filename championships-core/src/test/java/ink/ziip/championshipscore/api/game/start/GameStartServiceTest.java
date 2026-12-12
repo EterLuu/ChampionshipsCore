@@ -217,7 +217,11 @@ class GameStartServiceTest {
                     assertEquals(
                             ScheduleManager.EventAction.STARTED,
                             schedule.startOrStopFormalEvent(enough));
-                    assertEquals(List.of(2, 0), schedule.selectedArenas(game).indices());
+                    var target = schedule.selection(game).rounds().getFirst();
+                    assertEquals(List.of(2, 0), target.arenas().indices());
+                    assertEquals(List.of(0), target.copies().indices());
+                    assertTrue(schedule.reservesCopy(game, "Chosen", 0));
+                    assertFalse(schedule.reservesCopy(game, "Chosen", 2));
                 });
     }
 
@@ -243,7 +247,12 @@ class GameStartServiceTest {
                     assertEquals(
                             List.of(f.teams.get(1), f.teams.get(0)),
                             schedule.participatingTeams(game));
-                    assertEquals(Set.of("Chosen"), Set.copyOf(schedule.selection(game).maps()));
+                    assertEquals(
+                            Set.of("Chosen"),
+                            Set.copyOf(
+                                    schedule.selection(game).rounds().stream()
+                                            .map(RoundMap::name)
+                                            .toList()));
                     assertTrue(schedule.usesMap(game, "Chosen"));
                     schedule.endGameSchedule(game);
                     assertFalse(schedule.usesMap(game, "Chosen"));
@@ -305,7 +314,9 @@ class GameStartServiceTest {
                                     : 3;
                     assertEquals(
                             Collections.nCopies(expected, "Chosen"),
-                            schedule.selection(game).maps());
+                            schedule.selection(game).rounds().stream()
+                                    .map(RoundMap::name)
+                                    .toList());
                     assertTrue(schedule.usesMap(game, "Chosen"));
                     assertFalse(schedule.usesMap(game, "unpublished"));
                     assertFalse(schedule.usesMap(game, "other"));
@@ -348,7 +359,11 @@ class GameStartServiceTest {
                     assertEquals(
                             ScheduleManager.EventAction.STARTED,
                             schedule.startOrStopFormalEvent(twoTeamEvent(game)));
-                    assertEquals(List.of("Chosen"), schedule.selection(game).maps());
+                    assertEquals(
+                            List.of("Chosen"),
+                            schedule.selection(game).rounds().stream()
+                                    .map(RoundMap::name)
+                                    .toList());
                 });
     }
 
@@ -365,6 +380,94 @@ class GameStartServiceTest {
         set(config.getCCConfig(), "configuration", document);
         set(plugin, "configurationManager", config);
         return document;
+    }
+
+    private static List<AceRaceArea> raceCopies(Fixture f) throws Exception {
+        var game = GameTypeEnum.AceRace;
+        var first = allocate(AceRaceArea.class);
+        var second = allocate(AceRaceArea.class);
+        for (var copy : List.of(first, second)) {
+            set(copy, "gameStageEnum", GameStageEnum.WAITING);
+            set(copy, "gameConfig", new AceRaceConfig(f.plugin, "Chosen"));
+            set(copy, "gameTypeEnum", game);
+            set(copy, "copyIndex", copy == first ? 0 : 1);
+        }
+        ((Maps) f.manager.getAreaManager(game)).registerCopies(first, second);
+        return List.of(first, second);
+    }
+
+    @Test
+    void anAutomaticEventDoesNotSwitchToAnEarlierCopyWhenItBecomesIdle() throws Exception {
+        var game = GameTypeEnum.AceRace;
+        withFixture(
+                game,
+                f -> {
+                    var copies = raceCopies(f);
+                    var first = copies.getFirst();
+                    var second = copies.getLast();
+                    set(first, "gameStageEnum", GameStageEnum.PROGRESS);
+                    var schedule = new RecordingSchedule(f.plugin, game);
+                    set(f.plugin, "scheduleManager", schedule);
+                    var event =
+                            GameStartArguments.parse(
+                                    new String[] {"acerace", "Chosen", "team-1"}, true);
+                    assertEquals(
+                            ScheduleManager.EventAction.STARTED,
+                            schedule.startOrStopFormalEvent(event));
+                    set(first, "gameStageEnum", GameStageEnum.WAITING);
+                    var target = schedule.selection(game).rounds().getFirst();
+                    assertEquals(List.of(1), target.copies().indices());
+                    for (var mode : GameRunMode.values()) {
+                        assertTrue(f.manager.admission().allowedCopy(first, mode));
+                        assertEquals(
+                                mode == GameRunMode.EVENT,
+                                f.manager.admission().allowedCopy(second, mode));
+                    }
+                    assertTrue(
+                            f.manager
+                                    .admission()
+                                    .startEventRound(game, target, true)
+                                    .toCompletableFuture()
+                                    .join());
+                    assertSame(second, f.manager.selected);
+                });
+    }
+
+    @Test
+    void anAcceptedEventKeepsItsExactCopyWhileTheOtherRemainsAvailable() throws Exception {
+        var game = GameTypeEnum.AceRace;
+        withFixture(
+                game,
+                f -> {
+                    var copies = raceCopies(f);
+                    var first = copies.getFirst();
+                    var second = copies.getLast();
+                    var schedule = new RecordingSchedule(f.plugin, game);
+                    set(f.plugin, "scheduleManager", schedule);
+                    var event =
+                            GameStartArguments.parse(
+                                    new String[] {"acerace", "Chosen", "team-1", "--arena", "1"},
+                                    true);
+                    assertEquals(
+                            ScheduleManager.EventAction.STARTED,
+                            schedule.startOrStopFormalEvent(event));
+                    var service = new GameStartService(f.plugin);
+                    var firstOnly =
+                            GameStartArguments.parse(
+                                    new String[] {"acerace", "Chosen", "team-2", "--arena", "1"},
+                                    false);
+                    var other =
+                            GameStartArguments.parse(
+                                    new String[] {"acerace", "Chosen", "team-2"}, false);
+                    assertFalse(
+                            service.startManual(firstOnly).toCompletableFuture().join().started());
+                    assertTrue(service.startManual(other).toCompletableFuture().join().started());
+                    assertSame(second, f.manager.selected);
+                    schedule.endGameSchedule(game);
+                    assertTrue(
+                            service.startManual(firstOnly).toCompletableFuture().join().started());
+                    assertSame(first, f.manager.selected);
+                });
     }
 
     @Test
@@ -698,7 +801,7 @@ class GameStartServiceTest {
                     assertThrows(
                             IllegalArgumentException.class,
                             () ->
-                                    service.validateMap(
+                                    service.planMap(
                                             GameTypeEnum.Bingo,
                                             "Chosen",
                                             f.teams.subList(0, 2),
@@ -1027,6 +1130,13 @@ class GameStartServiceTest {
     private static final class RecordingSchedule extends ScheduleManager {
         EventStartSelection selected;
         int dispatches;
+        private final GameExecutionContext firstRound =
+                GameExecutionContext.formalRun(UUID.randomUUID(), UUID.randomUUID(), 1);
+
+        @Override
+        public GameExecutionContext formalRound(GameTypeEnum game) {
+            return selection(game) == null ? null : firstRound;
+        }
 
         RecordingSchedule(ChampionshipsCore p, GameTypeEnum game) throws Exception {
             super(p);
@@ -1060,6 +1170,7 @@ class GameStartServiceTest {
         List<ChampionshipTeam> requested;
         GameRunMode mode;
         boolean failBingo;
+        BaseGameInstance selected;
         ArenaSelection selection;
 
         private RecordingManager() {
@@ -1084,6 +1195,7 @@ class GameStartServiceTest {
                         List<ChampionshipTeam> teams,
                         ArenaSelection selection) {
                     RecordingManager.this.selection = selection;
+                    RecordingManager.this.selected = area;
                     return record(area.getGameConfig().getConfigName(), teams, mode);
                 }
 
@@ -1153,6 +1265,10 @@ class GameStartServiceTest {
     private static final class Maps extends BaseGameInstanceManager<BaseGameInstance> {
         Maps(ChampionshipsCore p) {
             super(p);
+        }
+
+        void registerCopies(BaseGameInstance... areas) {
+            registerMapInstances("Chosen", List.of(areas));
         }
 
         void register(BaseGameInstance area) {

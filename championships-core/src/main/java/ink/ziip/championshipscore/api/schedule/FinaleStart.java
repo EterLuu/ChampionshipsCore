@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.start.EventRoster;
+import ink.ziip.championshipscore.api.game.start.StartTargets;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
@@ -133,7 +134,9 @@ final class FinaleStart {
                                 ? configured
                                 : FinaleGameRegistry.definition(game).defaultArea();
         BaseGameInstance instance = finaleArea(game, area);
-        if (instance == null || !plugin.getPrepareSessionManager().canStart(game, area)) {
+        if (instance == null
+                || !StartTargets.available(instance)
+                || !plugin.getPrepareSessionManager().canStart(game, area)) {
             CoreMessages.sendAdminError(
                     requester,
                     MessageTemplate.render(
