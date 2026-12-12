@@ -206,7 +206,8 @@ public class TeamDaoImpl implements TeamDao {
     }
 
     @Override
-    public boolean moveTeamMember(int teamId, @NotNull UUID uuid, @NotNull String username) {
+    public boolean moveTeamMember(
+            int sourceTeamId, int teamId, @NotNull UUID uuid, @NotNull String username) {
         try (Connection connection = connections.open()) {
             connection.setAutoCommit(false);
             try {
@@ -229,27 +230,20 @@ public class TeamDaoImpl implements TeamDao {
                         }
                     }
                 }
-                try (PreparedStatement delete =
+                try (PreparedStatement move =
                         connection.prepareStatement(
                                 """
-                                DELETE FROM `team_members`
-                                WHERE `uuid`=?
+                                UPDATE team_members SET teamId=?,username=?
+                                WHERE uuid=? AND teamId=?
                                 """)) {
-                    delete.setString(1, uuid.toString());
-                    delete.executeUpdate();
-                }
-                try (PreparedStatement insert =
-                        connection.prepareStatement(
-                                """
-                                INSERT INTO `team_members` (`uuid`, `username`, `teamId`)
-                                VALUES (?,?,?)
-                                """)) {
-                    insert.setString(1, uuid.toString());
-                    insert.setString(2, username);
-                    insert.setInt(3, teamId);
-                    if (insert.executeUpdate() != 1)
-                        throw new SQLException(
-                                MessageConfig.codeText("team-dao-impl.move-team-member-2"));
+                    move.setInt(1, teamId);
+                    move.setString(2, username);
+                    move.setString(3, uuid.toString());
+                    move.setInt(4, sourceTeamId);
+                    if (move.executeUpdate() != 1) {
+                        connection.rollback();
+                        return false;
+                    }
                 }
                 connection.commit();
                 return true;

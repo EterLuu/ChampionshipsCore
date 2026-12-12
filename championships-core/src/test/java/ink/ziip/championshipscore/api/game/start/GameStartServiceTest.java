@@ -535,8 +535,7 @@ class GameStartServiceTest {
                     teamManager,
                     "cachedTeams",
                     new ConcurrentHashMap<>(Map.of("red", red, "blue", blue)));
-            set(teamManager, "pendingMemberTeamIds", Set.of());
-            set(teamManager, "pendingTeamDeletions", Set.of());
+            set(teamManager, "pendingTeamIds", Set.of());
             set(plugin, "teamManager", teamManager);
 
             BaseGameConfig config =
@@ -838,8 +837,7 @@ class GameStartServiceTest {
                                     teams.get(1),
                                     "team-3",
                                     teams.get(2))));
-            set(teamManager, "pendingMemberTeamIds", Set.of());
-            set(teamManager, "pendingTeamDeletions", Set.of());
+            set(teamManager, "pendingTeamIds", Set.of());
             set(plugin, "teamManager", teamManager);
             BaseGameInstance area;
             BaseGameConfig config;

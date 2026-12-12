@@ -3022,7 +3022,6 @@ code-text:
     delete-team-members-2: "按队伍编号和 UUID 删除成员"
     add-team-member-1: "新增队伍成员"
     move-team-member-1: "迁移队伍成员"
-    move-team-member-2: "队伍成员迁移未插入唯一记录"
     replace-all-teams-1: "整表导入赛事队伍"
     replace-all-teams-2: "队伍未插入唯一记录: %arg1%"
     replace-all-teams-3: "队伍缺少自增 ID: %arg1%"
