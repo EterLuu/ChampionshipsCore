@@ -1,5 +1,6 @@
-package ink.ziip.championshipscore.api.test;
+package ink.ziip.championshipscore.support;
 
+import ink.ziip.championshipscore.api.test.TestSessionManager;
 import ink.ziip.championshipscore.auth.TestLeaseToken;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 

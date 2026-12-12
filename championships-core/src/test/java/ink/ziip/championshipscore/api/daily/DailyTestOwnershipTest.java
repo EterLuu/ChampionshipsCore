@@ -13,9 +13,9 @@ import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.model.ServerMode;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.api.test.*;
-import ink.ziip.championshipscore.api.test.TestLeaseFixture;
 import ink.ziip.championshipscore.configuration.ConfigurationStateExtension;
 import ink.ziip.championshipscore.configuration.config.message.DailyMessages;
+import ink.ziip.championshipscore.support.TestLeaseFixture;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Server;

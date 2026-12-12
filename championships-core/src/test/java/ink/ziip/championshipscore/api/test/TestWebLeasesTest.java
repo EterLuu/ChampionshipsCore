@@ -10,6 +10,7 @@ import com.sun.net.httpserver.HttpServer;
 import ink.ziip.championshipscore.auth.TestLeaseToken;
 import ink.ziip.championshipscore.configuration.ConfigurationStateExtension;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
+import ink.ziip.championshipscore.support.TestLeaseFixture;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
