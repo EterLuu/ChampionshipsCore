@@ -276,41 +276,43 @@ public class RankManager extends BaseManager {
                 });
     }
 
-    /**
-     * @return the game type with the highest round order (the most recently started game), or null
-     *     if none.
-     */
-    public GameTypeEnum getLatestGame() {
-        GameTypeEnum latest = null;
-        int maxOrder = -1;
-        Map<GameTypeEnum, Integer> snapshot = rankings.order();
-        for (Map.Entry<GameTypeEnum, Integer> entry : snapshot.entrySet()) {
-            if (isScoringGame(entry.getKey()) && entry.getValue() > maxOrder) {
-                maxOrder = entry.getValue();
-                latest = entry.getKey();
-            }
-        }
-        return latest;
+    /** Resolve the target behind queued writes, never from a possibly stale display snapshot. */
+    public CompletionStage<Optional<GameStatusEntry>> latestGame() {
+        return rankTasks.supply(
+                () ->
+                        rankDao
+                                .getGameStatusList()
+                                .orElseThrow(
+                                        () ->
+                                                new IllegalStateException(
+                                                        "Unable to query game order"))
+                                .stream()
+                                .filter(status -> isScoringGame(status.getGame()))
+                                .max(
+                                        Comparator.comparingInt(GameStatusEntry::getOrder)
+                                                .thenComparingInt(GameStatusEntry::getId)));
     }
 
-    /**
-     * Deletes one game's status entry + soft-deletes (valid=0) all its point records, and drops it
-     * from the in-memory order map.
-     */
-    public void deleteGameRecords(GameTypeEnum gameTypeEnum) {
-        enqueueRankTask(
+    public CompletionStage<Void> undoGame(GameStatusEntry target) {
+        return rankTasks.submit(
                 () -> {
-                    rankDao.deleteGameRecords(gameTypeEnum);
-                    rankTasks
-                            .token()
-                            .publish(
-                                    () -> {
-                                        EnumMap<GameTypeEnum, Integer> updated =
-                                                new EnumMap<>(GameTypeEnum.class);
-                                        updated.putAll(rankings.order());
-                                        updated.remove(gameTypeEnum);
-                                        rankings = rankings.withOrder(Map.copyOf(updated));
-                                    });
+                    var pending = pendingPointTransactions.pendingForUndo(target.getGame());
+                    rankDao.undoGame(target, pending);
+                    var token = rankTasks.token();
+                    token.check();
+                    pendingPointTransactions.completeAll(
+                            pending.stream().map(PlayerPointEntry::getTransactionId).toList());
+                    token.publish(
+                            () -> {
+                                latestRankingSummary = null;
+                                var order = new EnumMap<GameTypeEnum, Integer>(GameTypeEnum.class);
+                                order.putAll(rankings.order());
+                                order.remove(target.getGame());
+                                rankings = rankings.withOrder(Map.copyOf(order));
+                            });
+                    // A refresh failure after commit must not invite a second undo of the preceding
+                    // game.
+                    enqueueRankTask(this::refreshRankingsNow);
                     publishRankChange("game-records-deleted");
                 });
     }

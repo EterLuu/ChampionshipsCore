@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.api.game.arena;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.start.StartReadiness;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -123,7 +124,7 @@ public final class ArenaChunkPreloader {
                                         return applied;
                                     }));
         }
-        return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
+        return StartReadiness.all(futures);
     }
 
     public static void release(

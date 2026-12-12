@@ -110,6 +110,36 @@ class PairedGameStartTest {
         assertTrue(a.gate.isCompletedExceptionally());
     }
 
+    @Test
+    void failedPreloadFailsEveryCopyWithoutWaitingForHungSibling() {
+        Slot a = new Slot(), b = new Slot();
+        assertTrue(PairedGameStart.execute(List.of(a, b), Runnable::run));
+        var failure = new IllegalStateException("preload");
+        a.ready.completeExceptionally(failure);
+        assertSame(
+                failure,
+                assertThrows(java.util.concurrent.CompletionException.class, b.gate::join)
+                        .getCause());
+        b.ready.complete(null);
+        assertSame(
+                failure,
+                assertThrows(java.util.concurrent.CompletionException.class, b.gate::join)
+                        .getCause());
+    }
+
+    @Test
+    void resetBeforeMainThreadReleaseInvalidatesTheWholeBatch() {
+        Slot a = new Slot(), b = new Slot();
+        List<Runnable> queued = new ArrayList<>();
+        assertTrue(PairedGameStart.execute(List.of(a, b), queued::add));
+        a.ready.complete(null);
+        b.ready.complete(null);
+        b.arm(new CompletableFuture<>());
+        queued.getFirst().run();
+        assertTrue(a.gate.isCancelled());
+        assertFalse(b.gate.isDone());
+    }
+
     private static class Slot implements PairedGameStart.Slot {
         CompletableFuture<Void> gate;
         final CompletableFuture<Void> ready = new CompletableFuture<>();
@@ -140,6 +170,11 @@ class PairedGameStartTest {
             rollbacks++;
             claimed = false;
             if (failRollback) throw new IllegalStateException("rollback");
+        }
+
+        @Override
+        public boolean awaiting(CompletableFuture<Void> expected) {
+            return gate == expected;
         }
 
         @Override

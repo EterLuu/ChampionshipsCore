@@ -240,6 +240,9 @@ public final class EventMessages {
     @ConfigOption(path = "event.undo.unavailable")
     public static String EVENT_UNDO_UNAVAILABLE;
 
-    @ConfigOption(path = "event.undo.started")
-    public static String EVENT_UNDO_STARTED;
+    @ConfigOption(path = "event.undo.done")
+    public static String EVENT_UNDO_DONE;
+
+    @ConfigOption(path = "event.undo.failed")
+    public static String EVENT_UNDO_FAILED;
 }

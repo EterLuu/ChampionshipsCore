@@ -114,6 +114,12 @@ final class PendingPointTransactionStore {
         return List.copyOf(pending.values());
     }
 
+    synchronized List<PlayerPointEntry> pendingForUndo(GameTypeEnum game) {
+        if (!unreadable.isEmpty() || (dirty && !save()))
+            throw new IllegalStateException("Cannot verify the score journal for undo");
+        return pending.values().stream().filter(entry -> entry.getGame() == game).toList();
+    }
+
     synchronized void complete(@NotNull UUID transactionId) {
         completeAll(List.of(transactionId));
     }

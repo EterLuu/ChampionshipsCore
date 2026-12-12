@@ -62,7 +62,11 @@ class PendingPointTransactionStoreTest {
         assertTrue(
                 store.snapshotForRetry().isEmpty(),
                 "Do not send an undurable batch to the database");
+        assertThrows(
+                IllegalStateException.class, () -> store.pendingForUndo(GameTypeEnum.RiptideRush));
         Files.delete(parent);
+        assertEquals(List.of(original), store.pendingForUndo(GameTypeEnum.RiptideRush));
+        assertTrue(store.pendingForUndo(GameTypeEnum.Bingo).isEmpty());
         assertEquals(List.of(original), store.snapshotForRetry());
         assertTrue(store.stageAll(List.of(entry(original.getTransactionId(), 999))));
         var recovered = new PendingPointTransactionStore(file, logger).load();

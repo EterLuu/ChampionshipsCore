@@ -33,7 +33,7 @@ public interface RankDao {
     void resetGameStatus();
 
     /** Deletes status and invalidates points in one transaction; throws if it cannot commit. */
-    void deleteGameRecords(GameTypeEnum gameTypeEnum);
+    void undoGame(GameStatusEntry target, List<PlayerPointEntry> pending);
 
     void deletePlayerPoints(UUID uuid, GameTypeEnum gameTypeEnum);
 

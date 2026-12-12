@@ -128,7 +128,8 @@ event:
   not-running: "该正式比赛当前未运行：&#fff566%game%&#ededed。"
   undo:
     unavailable: 没有可撤销的正式比赛。
-    started: "正在撤销&#fff566%game%&#696969 •&#ededed 约3秒后清除轮次与成绩。"
+    done: "已撤销&#fff566%game%&#ededed 的正式比赛轮次与成绩。"
+    failed: "未能确认撤销结果，请检查赛程与服务器日志。"
 auth:
   identity-verification-failed: "&c无法验证玩家身份，请确认服务器 UUID 模式与登录代理配置一致。"
 dont-edit-this:
@@ -2162,7 +2163,6 @@ code-text:
     start-game-preparation-after-preload-1: "区块"
     start-game-preparation-after-preload-2: "开始异步预热落地区域，目标点=%arg1%"
     start-game-preparation-after-preload-3: "落地区域预热完成，区块票=%arg1%"
-    start-game-preparation-after-preload-4: "预热未完全成功，将使用已加载区块 | %arg1%"
     prepare-arena-selection-1: "比赛实例正在使用，不能修改子场地选择"
     add-player-points-1: "积分"
     add-player-points-2: "忽略空玩家 UUID 的积分变更=%arg1%"

@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyRecordType;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.rank.RankManager.PointSubmission;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.bingo.engine.BingoResult;
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
@@ -614,14 +615,16 @@ final class RemoteBingoMatch {
         return true;
     }
 
-    private CompletionStage<Boolean> finish(MatchEvent event) {
+    private synchronized CompletionStage<Boolean> finish(MatchEvent event) {
+        // Order the last score submission with abortLocally, including late Redis deliveries.
+        if (lifecycle.state() != MatchState.RUNNING)
+            return CompletableFuture.completedFuture(false);
         BingoResult local = scoring.result();
         if (!local.resultHash().equals(required(event, "resultHash"))) {
             throw new IllegalStateException(
                     "Worker/Core Bingo result hash mismatch for " + manifest.matchId());
         }
-        List<ink.ziip.championshipscore.api.rank.RankManager.PointSubmission> submissions =
-                new ArrayList<>();
+        List<PointSubmission> submissions = new ArrayList<>();
         if (instance.isFormalEventRun() || manifest.runMode().test()) {
             for (PendingAward pending : pendingAwards) {
                 PlayerAward award = pending.award();
@@ -633,7 +636,7 @@ final class RemoteBingoMatch {
                                 award.playerId(),
                                 award.kind());
                 submissions.add(
-                        new ink.ziip.championshipscore.api.rank.RankManager.PointSubmission(
+                        new PointSubmission(
                                 transactionId,
                                 award.playerId(),
                                 null,
@@ -659,7 +662,6 @@ final class RemoteBingoMatch {
             lifecycle.transitionTo(MatchState.FINISHED);
             completeSpectatorAcks(false);
         }
-        if (instance.isFormalEventRun()) plugin.getRankManager().refreshAfterPendingPointWrites();
         instance.completeFromRemote();
         terminal.complete(null);
         return true;

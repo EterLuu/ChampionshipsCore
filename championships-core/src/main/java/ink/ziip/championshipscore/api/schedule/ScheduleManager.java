@@ -46,6 +46,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 public class ScheduleManager extends BaseManager {
     /** Announces the actual pairings, including rounds generated from the latest standings. */
@@ -181,6 +183,7 @@ public class ScheduleManager extends BaseManager {
     private BukkitTask dragonEggCarnivalTransitionTask;
     private BukkitTask sulfurSoccerTransitionTask;
     private GameTypeEnum pendingFinaleRequest;
+    private EventUndo pendingUndo;
     private long finaleRequestGeneration;
     private BossBar roundPreparationBar;
     private final Map<GameTypeEnum, Set<BaseGameInstance>> pendingEventInstances =
@@ -250,6 +253,8 @@ public class ScheduleManager extends BaseManager {
 
     @Override
     public void unload() {
+        if (pendingUndo != null) pendingUndo.cancel();
+        pendingUndo = null;
         roundSettlements.values().forEach(EventRoundSettlement::cancel);
         roundSettlements.clear();
         if (dodgeboltTransitionTask != null) dodgeboltTransitionTask.cancel();
@@ -296,6 +301,7 @@ public class ScheduleManager extends BaseManager {
             stopFormalEvent(gameTypeEnum);
             return EventAction.STOPPED;
         }
+        if (pendingUndo != null) return EventAction.UNAVAILABLE;
         FormalSchedule schedule = schedules.get(gameTypeEnum);
         if (schedule == null) return EventAction.UNSUPPORTED;
         return schedule.startGame() ? EventAction.STARTED : EventAction.UNAVAILABLE;
@@ -469,7 +475,11 @@ public class ScheduleManager extends BaseManager {
                         },
                         Math.max(0L, resultDisplayTicks)));
 
-        if (hasNextRound) return;
+        // Every copy has submitted its rows. The last round already refreshes in the broadcast.
+        if (hasNextRound) {
+            plugin.getRankManager().refreshAfterPendingPointWrites();
+            return;
+        }
 
         CoreMessages.playSoundToAllPlayers(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1, 1F);
         CoreMessages.sendTitleToAllPlayers(
@@ -544,24 +554,25 @@ public class ScheduleManager extends BaseManager {
         clearRoundPreparationCountdown();
     }
 
-    /**
-     * Undo the most recently started game: stop its schedule, force-end its running areas, then
-     * (after a short delay so the area's async score recording lands first) clear its status entry
-     * + point records.
-     *
-     * @return the game that was undone, or null if no round exists.
-     */
-    public GameTypeEnum deleteLatestGame() {
-        GameTypeEnum latest = plugin.getRankManager().getLatestGame();
-        if (latest == null) return null;
-        endGameSchedule(latest);
-        plugin.getGameManager().forceEndAreas(latest);
-        // force-end -> endGame -> addPlayerPoints (async). Delay the soft-delete so those INSERTs
-        // land
-        // before UPDATE ... SET valid=0, otherwise late inserts survive with valid=1.
-        scheduler.runTaskLaterAsynchronously(
-                plugin, () -> plugin.getRankManager().deleteGameRecords(latest), 60L);
-        return latest;
+    /** Resolve the latest database row, stop only its formal arenas, then invalidate scores. */
+    public CompletionStage<Optional<GameTypeEnum>> undoLatestGame() {
+        if (pendingUndo != null || pendingFinaleRequest != null)
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("Another event operation is pending"));
+        var rank = plugin.getRankManager();
+        var request = new EventUndo(action -> scheduler.runTask(plugin, action));
+        pendingUndo = request;
+        return request.execute(
+                        rank::latestGame,
+                        game -> {
+                            endGameSchedule(game);
+                            return plugin.getGameManager().abortEventAreas(game);
+                        },
+                        rank::undoGame)
+                .whenComplete(
+                        (ignored, failure) -> {
+                            if (pendingUndo == request) pendingUndo = null;
+                        });
     }
 
     /**
@@ -600,7 +611,7 @@ public class ScheduleManager extends BaseManager {
                             "%game%", gameType.name()));
             return;
         }
-        if (isAnyFinaleRunning()) {
+        if (pendingUndo != null || isAnyFinaleRunning()) {
             CoreMessages.sendAdminError(requester, EventMessages.SCHEDULE_FINALE_OTHER_RUNNING);
             return;
         }
