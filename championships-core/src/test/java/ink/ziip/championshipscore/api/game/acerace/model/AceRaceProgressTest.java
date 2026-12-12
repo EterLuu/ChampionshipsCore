@@ -14,7 +14,8 @@ class AceRaceProgressTest {
         List<UUID> roster = List.of(a, b, c);
         assertEquals(new AceRaceProgress.PlacementRange(1, 3), progress.placement(a, roster, 4));
         progress.reachPoint(b, 4);
-        progress.completeLap(a);
+        progress.startLap(a, 0);
+        progress.completeLap(a, 1);
         assertEquals(new AceRaceProgress.PlacementRange(1, 2), progress.placement(a, roster, 4));
         assertEquals(new AceRaceProgress.PlacementRange(1, 2), progress.placement(b, roster, 4));
         assertEquals(1, progress.finish(c));
@@ -36,7 +37,8 @@ class AceRaceProgressTest {
         var advanced = progress.placements(roster, 4);
         assertNotSame(first, advanced);
         assertSame(advanced, progress.placements(roster, 4));
-        progress.completeLap(b);
+        progress.startLap(b, 0);
+        progress.completeLap(b, 1);
         assertEquals(1, progress.placement(b, roster, 4).first());
         assertEquals(2, progress.placement(b, roster, 0).first());
         progress.finish(a);
@@ -48,5 +50,46 @@ class AceRaceProgressTest {
         assertTrue(progress.finishedPlayers().isEmpty());
         assertEquals(0, progress.completedLaps(b));
         assertEquals(0, progress.nextPoint(a));
+    }
+
+    @Test
+    void turnsOnlyCountTowardsTotalAndFinishingFreezesTheClock() {
+        var race = new AceRaceProgress();
+        UUID player = UUID.randomUUID();
+        long s = 1_000_000_000L;
+        race.startLap(player, s);
+        race.startLap(player, 2 * s);
+        assertEquals(2, race.currentLapSeconds(player, 3 * s));
+        assertEquals(
+                new AceRaceProgress.Lap(1, 2500, 2500), race.completeLap(player, 3 * s + s / 2));
+        assertFalse(race.lapRunning(player));
+        assertEquals(0, race.currentLapSeconds(player, 4 * s));
+        assertThrows(IllegalStateException.class, () -> race.completeLap(player, 4 * s));
+        race.startLap(player, 5 * s);
+        race.completeLap(player, 8 * s);
+        race.startLap(player, 9 * s);
+        assertEquals(new AceRaceProgress.Lap(3, 4000, 12000), race.completeLap(player, 13 * s));
+        race.finish(player);
+        race.startLap(player, 14 * s);
+        assertFalse(race.lapRunning(player));
+        assertEquals(4, race.currentLapSeconds(player, 100 * s));
+        assertEquals(2500, race.lapMillis(player, 1).orElseThrow());
+        assertEquals(3000, race.lapMillis(player, 2).orElseThrow());
+        assertTrue(race.lapMillis(player, 4).isEmpty());
+    }
+
+    @Test
+    void resetClearsEachClockAndTimesCannotBeNegative() {
+        var race = new AceRaceProgress();
+        UUID first = UUID.randomUUID(), other = UUID.randomUUID();
+        race.startLap(first, 10);
+        race.startLap(other, 12);
+        assertEquals(new AceRaceProgress.Lap(1, 0, 0), race.completeLap(first, -9_000_000L));
+        assertTrue(race.lapRunning(other));
+        assertTrue(race.lapMillis(other, 1).isEmpty());
+        race.reset();
+        assertTrue(race.lapMillis(first, 1).isEmpty());
+        assertFalse(race.lapRunning(other));
+        assertEquals(0, race.completedLaps(first));
     }
 }
