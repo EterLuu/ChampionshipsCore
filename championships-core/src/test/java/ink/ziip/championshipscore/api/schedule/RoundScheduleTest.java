@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.model.*;
+import ink.ziip.championshipscore.api.game.start.ArenaSelection;
+import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 import ink.ziip.championshipscore.api.rank.RankManager;
 import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
 
@@ -23,14 +25,31 @@ import java.util.concurrent.*;
 import java.util.logging.Logger;
 
 class RoundScheduleTest {
+    private static final EventStartSelection SINGLE =
+            new EventStartSelection(
+                    GameTypeEnum.AceRace, List.of("Chosen"), List.of(), ArenaSelection.all());
+
+    @Test
+    void pairedPlansReuseOneMapForExactlyTheAvailableOpponents() {
+        for (var game :
+                List.of(GameTypeEnum.LaserBox, GameTypeEnum.ParkourTag, GameTypeEnum.BattleBox)) {
+            assertEquals(
+                    Collections.nCopies(3, "A"),
+                    FormalEventMapResolver.roundMaps(game, List.of("A", "B"), 4));
+            assertEquals(
+                    Collections.nCopies(9, "A"),
+                    FormalEventMapResolver.roundMaps(game, List.of("A", "B"), 12));
+        }
+    }
+
     @Test
     void registrationMayTakeLongerThanTheFirstCountdown() throws Exception {
         try (var f = new PreparationFixture()) {
-            var schedule = new Single(f.plugin);
+            var schedule = new RoundSchedule(f.plugin, GameTypeEnum.AceRace);
             var rank = allocate(Rank.class);
             rank.next = new CompletableFuture<>();
             set(f.plugin, "rankManager", rank);
-            assertTrue(schedule.startGame());
+            assertTrue(schedule.startGame(SINGLE));
             f.tick(11);
             assertTrue(f.game.starts.isEmpty(), "Waiting for the scoring registration");
             assertTrue(schedule.isEnabled());
@@ -42,16 +61,16 @@ class RoundScheduleTest {
     @Test
     void stoppedRegistrationCannotOpenOrCancelTheFollowingSchedule() throws Exception {
         try (var f = new PreparationFixture()) {
-            var schedule = new Single(f.plugin);
+            var schedule = new RoundSchedule(f.plugin, GameTypeEnum.AceRace);
             var rank = allocate(Rank.class);
             var original = new CompletableFuture<UUID>();
             rank.next = original;
             set(f.plugin, "rankManager", rank);
-            assertTrue(schedule.startGame());
+            assertTrue(schedule.startGame(SINGLE));
             f.tick(11);
             schedule.endSchedule();
             rank.next = new CompletableFuture<>();
-            assertTrue(schedule.startGame());
+            assertTrue(schedule.startGame(SINGLE));
             f.tick(11);
             original.completeExceptionally(new IllegalStateException("old rejection"));
             assertTrue(schedule.isEnabled());
@@ -64,11 +83,11 @@ class RoundScheduleTest {
     @Test
     void failedRegistrationCancelsTheClockWithoutWaitingForAStart() throws Exception {
         try (var f = new PreparationFixture()) {
-            var schedule = new Single(f.plugin);
+            var schedule = new RoundSchedule(f.plugin, GameTypeEnum.AceRace);
             var rank = allocate(Rank.class);
             rank.next = new CompletableFuture<>();
             set(f.plugin, "rankManager", rank);
-            assertTrue(schedule.startGame());
+            assertTrue(schedule.startGame(SINGLE));
             rank.next.completeExceptionally(new IllegalStateException("registration failed"));
             f.tick(11);
             assertFalse(schedule.isEnabled());
@@ -99,10 +118,10 @@ class RoundScheduleTest {
                         GameTypeEnum.FrostbiteConquest,
                         GameTypeEnum.RiptideRush,
                         GameTypeEnum.HotyCodyDusky))
-            assertEquals(List.of("A", "B", "A"), RoundSchedule.roundMaps(game, maps));
+            assertEquals(List.of("A", "B", "A"), FormalEventMapResolver.roundMaps(game, maps, 4));
         for (var game : List.of(GameTypeEnum.TNTRun, GameTypeEnum.LaserShowdown))
-            assertEquals(List.of("A", "A", "A"), RoundSchedule.roundMaps(game, maps));
-        assertEquals(maps, RoundSchedule.roundMaps(GameTypeEnum.SkyWars, maps));
+            assertEquals(List.of("A", "A", "A"), FormalEventMapResolver.roundMaps(game, maps, 4));
+        assertEquals(maps, FormalEventMapResolver.roundMaps(GameTypeEnum.SkyWars, maps, 4));
     }
 
     @Test
@@ -217,12 +236,12 @@ class RoundScheduleTest {
             set(plugin, "rankManager", rank);
             var owner = new Owner(plugin);
             set(plugin, "scheduleManager", owner);
-            var schedule = new Single(plugin);
-            schedule.startGame();
+            var schedule = new RoundSchedule(plugin, GameTypeEnum.AceRace);
+            schedule.startGame(SINGLE);
             schedule.startRound();
             var old = game.starts.getFirst();
             schedule.endSchedule();
-            schedule.startGame();
+            schedule.startGame(SINGLE);
             schedule.startRound();
             old.complete(false);
             assertTrue(schedule.isEnabled());
@@ -369,27 +388,6 @@ class RoundScheduleTest {
         public void close() throws Exception {
             ScheduleMessageConfig.NEXT_ROUND_SOON = previousMessage;
             serverField.set(null, previousServer);
-        }
-    }
-
-    private static final class Single extends RoundSchedule {
-        @Override
-        protected boolean prepareSchedule() {
-            return true;
-        }
-
-        Single(ChampionshipsCore p) {
-            super(p, GameTypeEnum.AceRace);
-        }
-
-        @Override
-        public String getArea() {
-            return "Chosen";
-        }
-
-        @Override
-        public int getTotalRounds() {
-            return 1;
         }
     }
 }

@@ -256,12 +256,7 @@ class EventStartCommandTest {
         @Override
         public EventAction startOrStopFormalEvent(
                 ink.ziip.championshipscore.api.game.start.GameStartArguments arguments) {
-            return startOrStopFormalEvent(arguments.game());
-        }
-
-        @Override
-        public EventAction startOrStopFormalEvent(GameTypeEnum game) {
-            started = game;
+            started = arguments.game();
             return action == null ? EventAction.STARTED : action;
         }
 

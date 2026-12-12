@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.start.ArenaSelection;
+import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 
 import org.bukkit.Server;
 import org.bukkit.scheduler.BukkitScheduler;
@@ -36,14 +38,14 @@ class FormalScheduleRegistryTest {
             set(manager, "schedules", java.util.Map.of(game, schedule));
             assertEquals(
                     ScheduleManager.EventAction.UNAVAILABLE,
-                    manager.startOrStopFormalEvent(game),
+                    manager.startSchedule(plan(game)),
                     game.name());
             assertEquals("rejected", manager.getFormalEventStartFailure(game));
             assertFalse(manager.isFormalEventRunning(game));
             schedule.accept = true;
             assertEquals(
                     ScheduleManager.EventAction.STARTED,
-                    manager.startOrStopFormalEvent(game),
+                    manager.startSchedule(plan(game)),
                     game.name());
             assertTrue(manager.isFormalEventRunning(game));
             assertTrue(manager.hasNextRound(game));
@@ -89,10 +91,10 @@ class FormalScheduleRegistryTest {
                         .isCompletedExceptionally());
         result.complete(true);
         assertFalse(pending.isDone());
-        assertEquals(ScheduleManager.EventAction.UNAVAILABLE, manager.startOrStopFormalEvent(game));
+        assertEquals(ScheduleManager.EventAction.UNAVAILABLE, manager.startSchedule(plan(game)));
         queued.removeFirst().run();
         assertTrue(pending.join());
-        assertEquals(ScheduleManager.EventAction.STARTED, manager.startOrStopFormalEvent(game));
+        assertEquals(ScheduleManager.EventAction.STARTED, manager.startSchedule(plan(game)));
         assertTrue(
                 manager.changeIdleEvent(() -> result)
                         .toCompletableFuture()
@@ -128,6 +130,11 @@ class FormalScheduleRegistryTest {
         assertFalse(manager.hasRunningFormalEvent());
     }
 
+    private static EventStartSelection plan(GameTypeEnum game) {
+        return new EventStartSelection(
+                game, java.util.List.of("chosen"), java.util.List.of(), ArenaSelection.all());
+    }
+
     private static final class RecordingSchedule implements FormalSchedule {
         public int getSubRound() {
             return 0;
@@ -145,17 +152,20 @@ class FormalScheduleRegistryTest {
 
         public void unload() {}
 
-        public boolean startGame() {
+        private EventStartSelection plan;
+
+        public EventStartSelection selection() {
+            return plan;
+        }
+
+        public boolean startGame(EventStartSelection selection) {
+            plan = accept ? selection : null;
             enabled = accept;
             return enabled;
         }
 
         public boolean isEnabled() {
             return enabled;
-        }
-
-        public boolean usesMap(String name) {
-            return enabled && "chosen".equals(name);
         }
 
         public boolean hasNextRound() {
@@ -165,6 +175,7 @@ class FormalScheduleRegistryTest {
         public void endSchedule() {
             stops++;
             enabled = false;
+            plan = null;
         }
 
         public String startFailureReason() {

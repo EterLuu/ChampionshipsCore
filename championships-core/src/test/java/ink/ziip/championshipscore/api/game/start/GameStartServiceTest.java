@@ -37,6 +37,7 @@ import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideRushArea;
 import ink.ziip.championshipscore.api.game.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.api.game.tntrun.runtime.TNTRunTeamArea;
 import ink.ziip.championshipscore.api.schedule.FormalEventMapResolver;
+import ink.ziip.championshipscore.api.schedule.FormalSchedule;
 import ink.ziip.championshipscore.api.schedule.ScheduleManager;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.*;
@@ -189,7 +190,7 @@ class GameStartServiceTest {
         withFixture(
                 game,
                 f -> {
-                    var schedule = new RecordingSchedule(f.plugin);
+                    var schedule = new RecordingSchedule(f.plugin, game);
                     set(f.plugin, "scheduleManager", schedule);
                     var insufficient =
                             GameStartArguments.parse(
@@ -200,7 +201,7 @@ class GameStartServiceTest {
                     assertThrows(
                             IllegalArgumentException.class,
                             () -> schedule.startOrStopFormalEvent(insufficient));
-                    assertNull(schedule.selectedMap(game));
+                    assertNull(schedule.selection(game));
                     assertEquals(0, schedule.dispatches);
 
                     var enough =
@@ -231,7 +232,7 @@ class GameStartServiceTest {
         withFixture(
                 game,
                 f -> {
-                    var schedule = new RecordingSchedule(f.plugin);
+                    var schedule = new RecordingSchedule(f.plugin, game);
                     set(f.plugin, "scheduleManager", schedule);
                     var arguments =
                             GameStartArguments.parse(
@@ -243,16 +244,11 @@ class GameStartServiceTest {
                     assertEquals(
                             List.of(f.teams.get(1), f.teams.get(0)),
                             schedule.participatingTeams(game));
-                    assertEquals("Chosen", schedule.selectedMap(game));
-                    assertEquals(
-                            List.of("Chosen", "Chosen"),
-                            List.of(
-                                    ink.ziip.championshipscore.api.schedule.FormalEventMapResolver
-                                            .map(f.plugin, game, 1),
-                                    ink.ziip.championshipscore.api.schedule.FormalEventMapResolver
-                                            .map(f.plugin, game, 3)));
-                    schedule.clearStartSelection(game);
-                    schedule.running = false;
+                    assertEquals(Set.of("Chosen"), Set.copyOf(schedule.selection(game).maps()));
+                    assertTrue(schedule.usesMap(game, "Chosen"));
+                    schedule.endGameSchedule(game);
+                    assertFalse(schedule.usesMap(game, "Chosen"));
+                    assertNull(schedule.selection(game));
                     var invalid =
                             GameStartArguments.parse(
                                     new String[] {
@@ -267,9 +263,109 @@ class GameStartServiceTest {
                     assertThrows(
                             IllegalArgumentException.class,
                             () -> schedule.startOrStopFormalEvent(invalid));
-                    assertNull(schedule.selectedMap(game));
+                    assertNull(schedule.selection(game));
                     assertEquals(1, schedule.dispatches);
                 });
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = GameTypeEnum.class,
+            names = {
+                "LaserShowdown",
+                "TNTRun",
+                "BattleBox",
+                "ParkourTag",
+                "LaserBox",
+                "FrostbiteFrenzy",
+                "FrostbiteConquest",
+                "HotyCodyDusky",
+                "RiptideRush"
+            })
+    void unusedMapsCannotBlockTheScheduledRounds(GameTypeEnum game) throws Exception {
+        withFixture(
+                game,
+                f -> {
+                    var schedule = new RecordingSchedule(f.plugin, game);
+                    set(f.plugin, "scheduleManager", schedule);
+                    var config =
+                            mapPool(
+                                    f.plugin,
+                                    game,
+                                    List.of("chosen", "Chosen", "CHOSEN", "unpublished"));
+                    var args = twoTeamEvent(game);
+                    assertEquals(
+                            ScheduleManager.EventAction.STARTED,
+                            schedule.startOrStopFormalEvent(args));
+                    config.set(
+                            "formal-events." + game.configurationName() + ".maps",
+                            List.of("other"));
+                    var expected =
+                            GameStartRules.topology(game) == GameStartRules.Topology.PAIRED_COPIES
+                                    ? 1
+                                    : 3;
+                    assertEquals(
+                            Collections.nCopies(expected, "Chosen"),
+                            schedule.selection(game).maps());
+                    assertTrue(schedule.usesMap(game, "Chosen"));
+                    assertFalse(schedule.usesMap(game, "unpublished"));
+                    assertFalse(schedule.usesMap(game, "other"));
+                    assertEquals(1, schedule.dispatches);
+                });
+    }
+
+    @org.junit.jupiter.api.Test
+    void anUnreadyMapStillBlocksTheRoundInWhichItWillBePlayed() throws Exception {
+        var game = GameTypeEnum.SkyWars;
+        withFixture(
+                game,
+                f -> {
+                    var schedule = new RecordingSchedule(f.plugin, game);
+                    set(f.plugin, "scheduleManager", schedule);
+                    mapPool(f.plugin, game, List.of("chosen", "unpublished"));
+                    assertThrows(
+                            IllegalArgumentException.class,
+                            () -> schedule.startOrStopFormalEvent(twoTeamEvent(game)));
+                    assertEquals(0, schedule.dispatches);
+                });
+    }
+
+    @org.junit.jupiter.api.Test
+    void laserBoxChoosesOneViableAutomaticMapButNeverSubstitutesAConfiguredMap() throws Exception {
+        var game = GameTypeEnum.LaserBox;
+        withFixture(
+                game,
+                f -> {
+                    var schedule = new RecordingSchedule(f.plugin, game);
+                    set(f.plugin, "scheduleManager", schedule);
+                    var maps = (Maps) f.manager.getAreaManager(game);
+                    maps.register("A_locked", allocate(RiptideRushArea.class));
+                    mapPool(f.plugin, game, List.of("A_locked", "Chosen"));
+                    assertThrows(
+                            IllegalArgumentException.class,
+                            () -> schedule.startOrStopFormalEvent(twoTeamEvent(game)));
+                    assertEquals(0, schedule.dispatches);
+                    mapPool(f.plugin, game, List.of());
+                    assertEquals(
+                            ScheduleManager.EventAction.STARTED,
+                            schedule.startOrStopFormalEvent(twoTeamEvent(game)));
+                    assertEquals(List.of("Chosen"), schedule.selection(game).maps());
+                });
+    }
+
+    private static GameStartArguments twoTeamEvent(GameTypeEnum game) {
+        return new GameStartArguments(
+                game, null, List.of("team-1", "team-2"), ArenaSelection.all());
+    }
+
+    private static YamlConfiguration mapPool(
+            ChampionshipsCore plugin, GameTypeEnum game, List<String> pool) throws Exception {
+        var config = new ConfigurationManager(plugin);
+        var document = new YamlConfiguration();
+        document.set("formal-events." + game.configurationName() + ".maps", pool);
+        set(config.getCCConfig(), "configuration", document);
+        set(plugin, "configurationManager", config);
+        return document;
     }
 
     @Test
@@ -278,7 +374,7 @@ class GameStartServiceTest {
         withFixture(
                 game,
                 f -> {
-                    var schedule = new RecordingSchedule(f.plugin);
+                    var schedule = new RecordingSchedule(f.plugin, game);
                     set(f.plugin, "scheduleManager", schedule);
                     var config =
                             f.plugin.getConfigurationManager().getCCConfig().getConfiguration();
@@ -294,7 +390,7 @@ class GameStartServiceTest {
                             IllegalArgumentException.class,
                             () -> schedule.startOrStopFormalEvent(arguments));
                     assertEquals(0, schedule.dispatches);
-                    assertNull(schedule.selectedMap(game));
+                    assertNull(schedule.selection(game));
                     assertTrue(
                             new GameStartService(f.plugin)
                                     .startManual(arguments)
@@ -849,23 +945,33 @@ class GameStartServiceTest {
     }
 
     private static final class RecordingSchedule extends ScheduleManager {
-        boolean running;
+        EventStartSelection selected;
         int dispatches;
 
-        RecordingSchedule(ChampionshipsCore p) {
+        RecordingSchedule(ChampionshipsCore p, GameTypeEnum game) throws Exception {
             super(p);
-        }
-
-        @Override
-        public boolean isFormalEventRunning(GameTypeEnum g) {
-            return running;
-        }
-
-        @Override
-        public EventAction startOrStopFormalEvent(GameTypeEnum g) {
-            dispatches++;
-            running = !running;
-            return running ? EventAction.STARTED : EventAction.STOPPED;
+            var schedule =
+                    ink.ziip.championshipscore.support.TestObjects.proxy(
+                            FormalSchedule.class,
+                            (self, method, args) ->
+                                    switch (method.getName()) {
+                                        case "startGame" -> {
+                                            dispatches++;
+                                            selected = (EventStartSelection) args[0];
+                                            yield true;
+                                        }
+                                        case "selection" -> selected;
+                                        case "isEnabled" -> selected != null;
+                                        case "usesMap" ->
+                                                selected != null
+                                                        && selected.usesMap((String) args[0]);
+                                        case "endSchedule" -> {
+                                            selected = null;
+                                            yield null;
+                                        }
+                                        default -> throw new AssertionError(method.getName());
+                                    });
+            set(this, "schedules", Map.of(game, schedule));
         }
     }
 
@@ -970,7 +1076,11 @@ class GameStartServiceTest {
         }
 
         void register(BaseGameInstance area) {
-            registerMapInstances("Chosen", List.of(area));
+            register("Chosen", area);
+        }
+
+        void register(String name, BaseGameInstance area) {
+            registerMapInstances(name, List.of(area));
         }
 
         @Override

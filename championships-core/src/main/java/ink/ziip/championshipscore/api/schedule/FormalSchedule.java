@@ -1,23 +1,32 @@
 package ink.ziip.championshipscore.api.schedule;
 
+import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.api.game.start.EventStartSelection;
+
 /** Operations owned by a formal game's existing schedule and lifecycle. */
 public interface FormalSchedule {
     int getSubRound();
 
-    void track(ink.ziip.championshipscore.api.game.instance.BaseGameInstance instance);
+    void track(BaseGameInstance instance);
 
     void load();
 
     void unload();
 
     /** Returns whether the schedule accepted the start and remains enabled. */
-    boolean startGame();
+    boolean startGame(EventStartSelection selection);
+
+    @org.jetbrains.annotations.Nullable
+    EventStartSelection selection();
 
     boolean isEnabled();
 
     boolean hasNextRound();
 
-    boolean usesMap(String name);
+    default boolean usesMap(String name) {
+        var current = selection();
+        return isEnabled() && current != null && current.usesMap(name);
+    }
 
     void endSchedule();
 
