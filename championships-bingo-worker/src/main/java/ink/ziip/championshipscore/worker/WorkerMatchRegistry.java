@@ -174,7 +174,8 @@ final class WorkerMatchRegistry {
                                     session.removeParticipants(
                                             parsePlayers(command.attributes().get("players"))));
             case SHUTDOWN_WHEN_IDLE ->
-                    CompletableFuture.completedFuture(active == null || active.state().terminal());
+                    CompletableFuture.completedFuture(
+                            active == null || active.readyForReplacement());
         };
     }
 
@@ -194,9 +195,6 @@ final class WorkerMatchRegistry {
             if (active.matchId().equals(command.matchId()) && active.epoch() == command.epoch()) {
                 return active.prepare();
             }
-            if (!active.state().terminal()) return CompletableFuture.completedFuture(false);
-            if (active.testRun() && !active.testResourcesReleased())
-                return CompletableFuture.completedFuture(false);
             if (active.awaitingEventSettlement()) {
                 if (!active.canContinueEvent(manifest, command))
                     return CompletableFuture.completedFuture(false);
@@ -225,6 +223,7 @@ final class WorkerMatchRegistry {
                                 .thenCompose(stage -> stage);
                 return roundHandoff;
             }
+            if (!active.readyForReplacement()) return CompletableFuture.completedFuture(false);
             active.closeTestRelease();
         }
         return activate(manifest, command, false);
@@ -350,29 +349,34 @@ final class WorkerMatchRegistry {
         }
         if (session != null && session.owns(player.getUniqueId())) {
             returnRouter.cancel(player.getUniqueId());
-            CompletionStage<Boolean> admission = session.playerArrived(player);
+            var id = player.getUniqueId();
+            var expected = session.participant(id);
+            java.util.function.BooleanSupplier current =
+                    () ->
+                            expected != null
+                                    && activeSession() == session
+                                    && session.current(expected)
+                                    && session.owns(id)
+                                    && plugin.getServer().getPlayer(id) == player;
+            CompletionStage<Boolean> admission = session.arrivals().admit(player, expected);
             if (session.testRun()) {
                 // A Folia entity teleport can remain pending while a large TEST roster is
                 // loading chunks. Return the player through the existing router so Core can
                 // issue a fresh route instead of waiting for the match arrival timeout.
                 admission = admission.toCompletableFuture().orTimeout(10L, TimeUnit.SECONDS);
             }
-            admission
-                    .thenAccept(
-                            accepted -> {
-                                if (!accepted) returnRouter.request(player);
-                            })
-                    .exceptionally(
-                            error -> {
-                                plugin.getLogger()
-                                        .warning(
-                                                "Unable to admit Bingo player "
-                                                        + player.getUniqueId()
-                                                        + ": "
-                                                        + error.getMessage());
-                                returnRouter.request(player);
-                                return null;
-                            });
+            admission.whenComplete(
+                    (accepted, error) -> {
+                        if (Boolean.TRUE.equals(accepted) || !current.getAsBoolean()) return;
+                        if (error != null)
+                            plugin.getLogger()
+                                    .warning(
+                                            "Unable to admit Bingo player "
+                                                    + id
+                                                    + ": "
+                                                    + error.getMessage());
+                        returnRouter.request(id, current);
+                    });
             return;
         }
         scheduler.runEntity(
@@ -531,7 +535,7 @@ final class WorkerMatchRegistry {
         synchronized (this) {
             session = active;
         }
-        return session == null ? null : session.respawnLocation(event);
+        return session == null ? null : session.recovery().respawnLocation(event);
     }
 
     void recoverRespawn(Player player, boolean death) {
@@ -540,7 +544,7 @@ final class WorkerMatchRegistry {
             session = active;
         }
         if (session != null)
-            session.recoverRespawn(player, death, () -> activeSession() == session);
+            session.recovery().recover(player, death, () -> activeSession() == session);
     }
 
     boolean clearsInventoryOnDeath(Player player) {
@@ -556,7 +560,7 @@ final class WorkerMatchRegistry {
         synchronized (this) {
             session = active;
         }
-        if (session != null) session.cancelRespawnRecovery();
+        if (session != null) session.recovery().close();
     }
 
     boolean isPlaying(UUID playerId) {
@@ -743,7 +747,7 @@ final class WorkerMatchRegistry {
         }
         if (session != null) {
             try {
-                if (!session.state().terminal() || session.awaitingEventSettlement())
+                if (!session.state().terminal() || session.showingResults())
                     return session.abort("worker-shutdown");
             } finally {
                 session.closeTestRelease();
