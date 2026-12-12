@@ -37,9 +37,9 @@ def find_violations(root: Path) -> list[tuple[Path, int, str]]:
             if path.name not in VISIBILITY_OWNERS:
                 for match in VISIBILITY_CALL.finditer(text):
                     call = " ".join(match[0].split())
-                    # Ace Race's private name displays are TextDisplay entities, not player bodies.
-                    if path.name == "AceRaceArea.java" and call in {
-                        "showEntity(plugin, ensureRacerNameDisplay(target));",
+                    # DisplayAudience accepts only Bukkit Display targets at compile time.
+                    if path.name == "DisplayAudience.java" and call in {
+                        "showEntity(plugin, display);",
                         "hideEntity(plugin, display);",
                     }:
                         continue
