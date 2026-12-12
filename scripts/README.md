@@ -19,7 +19,9 @@ python3 scripts/check-source-layout.py
 python3 scripts/check-docs.py
 ```
 
-`check-docs.py` 校验文档中的相对链接、仓库内文件路径、项目类名、点号配置键，游戏指南与 `rules.yml` 的游戏列表、README 的游戏数量以及 `message.yml` 中的显示名。命令与配置名称由 `GameTypeEnumTest` 按实际注册值核对。
+`check-docs.py` 校验本地文件、页内与跨文档标题链接。标题按 Markdown 的 `#` 至 `######` 形式识别，支持中文、编码后的链接和重复标题。按行核对 Markdown 表格列数，命令参数中的竖线需要用反斜线转义。代码围栏中的示例不参与标题、链接、表格与行内代码引用检查。脚本还检查文档引用的仓库路径、项目类型和配置键，核对[游戏指南](../docs/02-games/01-games.md)、`rules.yml`、`message.yml` 与 README 的游戏数量和显示名。
+
+`GameTypeEnumTest` 按注册值核对游戏指南的命令和配置名。`FormalEventMapResolverTest` 将[游戏接入表](../docs/04-development/14-game-integration.md#游戏接入表)与启动类型、内部分区、正式轮次和日常适配器逐项比对。改动游戏注册、规则或表格结构时从仓库根执行[定向测试](../docs/04-development/02-testing.md#运行)。
 
 省略 `--check` 会格式化 Java 文件。格式器在用户缓存目录保存固定版本的 JAR，每次使用前校验 SHA-256，不在仓库保存工具二进制。
 

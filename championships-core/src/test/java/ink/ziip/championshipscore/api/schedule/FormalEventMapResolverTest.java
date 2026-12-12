@@ -3,13 +3,83 @@ package ink.ziip.championshipscore.api.schedule;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import ink.ziip.championshipscore.api.daily.DailyGameRegistry;
+import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
+import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.start.GameStartRules;
+
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 class FormalEventMapResolverTest {
+    @Test
+    void integrationGuideCoversTheRegisteredTopologyAndRoundPlans() throws IOException {
+        var root = Path.of("").toAbsolutePath();
+        if (root.endsWith("championships-core")) root = root.getParent();
+        var guide = Files.readString(root.resolve("docs/04-development/14-game-integration.md"));
+        var rows =
+                guide.lines()
+                        .dropWhile(line -> !line.equals("## 游戏接入表"))
+                        .skip(1)
+                        .takeWhile(line -> !line.startsWith("## "))
+                        .filter(line -> line.startsWith("| `"))
+                        .map(line -> line.split("[|]"))
+                        .collect(
+                                Collectors.toMap(
+                                        cells ->
+                                                GameTypeEnum.valueOf(
+                                                        cells[1].strip().replace("`", "")),
+                                        cells -> cells));
+        assertEquals(EnumSet.allOf(GameTypeEnum.class), rows.keySet());
+        rows.forEach(
+                (game, cells) -> {
+                    var topology = GameStartRules.topology(game);
+                    String label =
+                            switch (topology) {
+                                case PAIRED_COPIES -> "双队副本";
+                                case PAIRED_FINAL -> "决赛";
+                                case MULTI_TEAM -> "多队";
+                            };
+                    assertEquals("`" + game.commandName() + "`", cells[2].strip(), game.name());
+                    assertEquals(label, cells[3].strip(), game.name());
+                    assertEquals(
+                            GameStartRules.internalArenas(game) ? "是" : "否",
+                            cells[4].strip(),
+                            game.name());
+                    assertEquals(
+                            DailyGameRegistry.supportedGames().contains(game) ? "有" : "无",
+                            cells[6].strip(),
+                            game.name());
+                    String rotation = cells[5].strip();
+                    if (FinaleGameRegistry.isRegistered(game)) {
+                        assertEquals("决赛", rotation, game.name());
+                        return;
+                    }
+                    var maps = List.of("a", "b");
+                    List<String> expected =
+                            switch (rotation) {
+                                case "按序" -> maps;
+                                case "首图三轮" -> List.of("a", "a", "a");
+                                case "循环三轮" -> List.of("a", "b", "a");
+                                case "配对" ->
+                                        Collections.nCopies(
+                                                FormalPairingScheduler.totalRounds(6), "a");
+                                default -> throw new AssertionError(game.name() + " " + rotation);
+                            };
+                    assertEquals(
+                            expected, FormalEventMapResolver.roundMaps(game, maps, 6), game.name());
+                });
+    }
+
     @Test
     void roundSelectionCyclesUpToThreeMapsAndLeavesAnEmptySelectionEmpty() {
         var examples =
