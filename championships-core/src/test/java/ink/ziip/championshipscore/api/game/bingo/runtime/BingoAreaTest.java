@@ -27,6 +27,12 @@ import java.util.*;
 import java.util.function.Consumer;
 
 class BingoAreaTest {
+    private static BingoRound newRound() throws Exception {
+        var round = allocate(BingoRound.class);
+        set(round, "layoutToken", new Object());
+        return round;
+    }
+
     @Nested
     class ProgressChecks {
         @Test
@@ -35,12 +41,28 @@ class BingoAreaTest {
                 f.area.requestProgressCheck(f.player);
                 f.area.requestProgressCheck(f.player);
                 assertEquals(1, f.tasks.size());
-                set(f.area, "round", allocate(BingoRound.class));
+                set(f.area, "round", newRound());
                 f.area.requestProgressCheck(f.player);
                 f.tasks.getFirst().run();
                 assertEquals(0, f.area.scans);
                 f.area.requestProgressCheck(f.player);
                 assertEquals(2, f.tasks.size());
+                f.tasks.getLast().run();
+                assertEquals(1, f.area.scans);
+            }
+        }
+
+        @Test
+        void oldLayoutCannotClaimAReplacementOrConsumeItsCheck() throws Exception {
+            try (var f = new Fixture()) {
+                var round = newRound();
+                set(f.area, "round", round);
+                f.area.requestProgressCheck(f.player);
+                set(round, "layoutToken", new Object());
+                f.area.requestProgressCheck(f.player);
+                assertEquals(2, f.tasks.size());
+                f.tasks.getFirst().run();
+                assertEquals(0, f.area.scans);
                 f.tasks.getLast().run();
                 assertEquals(1, f.area.scans);
             }
@@ -261,7 +283,7 @@ class BingoAreaTest {
             set(area, "plugin", plugin);
             set(area, "gamePlayers", List.of(id));
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
-            set(area, "round", allocate(BingoRound.class));
+            set(area, "round", newRound());
             set(area, "lastQuitLocations", new HashMap<>());
             set(area, "progressChecks", new PlayerProgressChecks(schedulingPlugin));
         }

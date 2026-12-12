@@ -123,6 +123,20 @@ class WorkerMatchRegistryTest {
         }
 
         @Test
+        void replacementInvalidatesQueuedObservationAndCanQueueItsOwnCheck() throws Exception {
+            var f = new ProgressFixture();
+            f.registry.requestObserve(f.player);
+            var board = field(WorkerMatchSession.class, "board").get(f.active);
+            set(board, "objectives", new WorkerObjectives(List.of()));
+            f.registry.requestObserve(f.player);
+            assertEquals(2, f.tasks.size());
+            f.tasks.getFirst().run();
+            assertEquals(0, f.observations);
+            f.tasks.getLast().run();
+            assertEquals(1, f.observations);
+        }
+
+        @Test
         void roleAndTerminalStateChangesPreventDeferredObservation() throws Exception {
             for (boolean terminal : List.of(false, true)) {
                 var f = new ProgressFixture();
@@ -259,8 +273,10 @@ class WorkerMatchRegistryTest {
                     "participants",
                     Map.of(id, new PlayerSnapshot(id, "Tester", ParticipantRole.PLAYER, 1)));
             set(session, "permanentEffects", List.of());
-            set(session, "differentialObjectives", Map.of());
-            set(session, "objectives", new WorkerObjectives(List.of()));
+            var board = allocate(WorkerBoard.class);
+            set(session, "board", board);
+            set(board, "differentialObjectives", Map.of());
+            set(board, "objectives", new WorkerObjectives(List.of()));
             return session;
         }
     }

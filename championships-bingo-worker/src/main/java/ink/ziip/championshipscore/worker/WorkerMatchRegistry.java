@@ -467,11 +467,14 @@ final class WorkerMatchRegistry {
     synchronized void requestObserve(Player player) {
         WorkerMatchSession session = active;
         if (session == null || !session.isRunningPlayer(player.getUniqueId())) return;
+        var observed = session.objectivesFor(player.getUniqueId());
         progressChecks.request(
                 player,
-                session,
-                () -> isCurrentRunningSession(session, player.getUniqueId()),
-                () -> session.observe(player));
+                observed,
+                () ->
+                        isCurrentRunningSession(session, player.getUniqueId())
+                                && session.objectivesFor(player.getUniqueId()) == observed,
+                () -> session.observe(player, observed));
     }
 
     private synchronized boolean isCurrentRunningSession(WorkerMatchSession session, UUID player) {
