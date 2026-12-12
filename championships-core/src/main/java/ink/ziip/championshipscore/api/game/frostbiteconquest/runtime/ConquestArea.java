@@ -31,7 +31,6 @@ import org.bukkit.event.player.*;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
@@ -65,7 +64,6 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     }
 
     private final Map<Integer, org.bukkit.entity.TextDisplay> markers = new HashMap<>();
-    private BukkitTask clock;
 
     public ConquestArea(
             ChampionshipsCore plugin, ConquestConfig config, boolean draft, String name) {
@@ -159,15 +157,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
                     MessageConfig.codeText("conquest.start-subtitle"),
                     () -> {
                         createMarkers();
-                        var current = round;
-                        clock =
-                                scheduler.runTaskTimer(
-                                        plugin,
-                                        () -> {
-                                            if (round == current && inProgress()) step();
-                                        },
-                                        1L,
-                                        1L);
+                        eachGameTick(1L, this::step);
                     });
         } catch (RuntimeException failure) {
             plugin.getLogger().log(Level.SEVERE, "Cannot prepare Frostbite Conquest", failure);
@@ -902,13 +892,13 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         if (getGameStageEnum() == GameStageEnum.END || getGameStageEnum() == GameStageEnum.WAITING)
             return;
         if (!inProgress()) {
-            stopClock();
+            clearArenaEffects();
             beginPostGameSettlement();
 
             completePostGame(false);
             return;
         }
-        stopClock();
+        clearArenaEffects();
         beginPostGameSettlement();
         if (isSettlementAllowed()) {
             for (int t = 0; t < members.size(); t++) {
@@ -927,7 +917,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
                 });
     }
 
-    private void stopClock() {
+    private void clearArenaEffects() {
         if (works != null) works.restore();
         works = null;
         captureActions = Map.of();
@@ -955,13 +945,11 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         for (var id : List.copyOf(scoutUntil.keySet())) clearScout(id);
         markers.values().forEach(org.bukkit.entity.Entity::remove);
         markers.clear();
-        if (clock != null) clock.cancel();
-        clock = null;
     }
 
     @Override
     public void resetArea() {
-        stopClock();
+        clearArenaEffects();
         round = null;
         tick = 0;
         rankingRows = List.of();
@@ -971,7 +959,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
 
     @Override
     public void dispose() {
-        stopClock();
+        clearArenaEffects();
         round = null;
         floorPlan.dispose();
         super.dispose();

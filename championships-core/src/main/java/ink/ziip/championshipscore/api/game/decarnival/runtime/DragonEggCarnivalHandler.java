@@ -94,20 +94,19 @@ public class DragonEggCarnivalHandler extends BaseListener {
         if (dragonEggCarnivalArea.notInArea(crystal.getLocation())) return;
         Player player = causingPlayer(event);
         if (player == null) player = crystalChainAttacker(event);
-        if (player == null || dragonEggCarnivalArea.notAreaPlayer(player)) return;
+        if (player == null || !dragonEggCarnivalArea.isGameplayParticipant(player)) return;
         crystalAttackers.put(crystal.getUniqueId(), player.getUniqueId());
         Player creditedPlayer = player;
 
-        plugin.getServer()
-                .getScheduler()
-                .runTask(
-                        plugin,
-                        () -> {
-                            if (!crystal.isValid() || crystal.isDead()) {
-                                dragonEggCarnivalArea.recordCrystalDestroyed(
-                                        creditedPlayer, crystal.getUniqueId());
-                            }
-                        });
+        dragonEggCarnivalArea.scheduleGameplayAction(
+                creditedPlayer,
+                () -> {
+                    if (!crystal.isValid() || crystal.isDead()) {
+                        dragonEggCarnivalArea.recordCrystalDestroyed(
+                                creditedPlayer, crystal.getUniqueId());
+                    }
+                },
+                1L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

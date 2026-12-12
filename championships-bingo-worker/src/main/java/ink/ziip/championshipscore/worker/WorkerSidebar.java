@@ -43,7 +43,7 @@ final class WorkerSidebar {
     }
 
     void show(Player player) {
-        sidebar.show(player);
+        if (!sidebar.isShown(player)) sidebar.show(player);
     }
 
     void hide(Player player) {

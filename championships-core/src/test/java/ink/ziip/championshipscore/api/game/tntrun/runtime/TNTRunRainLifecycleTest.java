@@ -66,6 +66,23 @@ class TNTRunRainLifecycleTest {
         }
     }
 
+    @Test
+    void replacedWaveRetiresEntitiesAndQueuedTrackerCannotActOnANewWave() throws Exception {
+        try (var f = new Fixture()) {
+            f.start();
+            f.async();
+            f.commits.getFirst().run();
+            f.start();
+            assertEquals(12, f.removed);
+            f.async();
+            f.commits.getLast().run();
+            f.trackers.getFirst().run();
+            assertEquals(12, f.removed);
+            f.stop();
+            assertEquals(24, f.removed);
+        }
+    }
+
     private static final class Area extends TNTRunTeamArea {
         Area() {
             super(null, null, false, "test");
@@ -177,7 +194,6 @@ class TNTRunRainLifecycleTest {
             set(area, "scheduler", scheduler);
             set(area, "gameConfig", config);
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
-            set(area, "rainTnt", new HashSet<>());
         }
 
         void start() throws Exception {

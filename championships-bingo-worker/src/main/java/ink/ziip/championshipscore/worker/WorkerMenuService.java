@@ -16,7 +16,6 @@ import ink.ziip.championshipscore.shared.presentation.PlayerListPresentation;
 
 import net.kyori.adventure.text.Component;
 
-import org.bukkit.Bukkit;
 import org.bukkit.advancement.Advancement;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -230,11 +229,6 @@ final class WorkerMenuService {
                 () ->
                         participants.get().stream()
                                 .filter(candidate -> !candidate.uuid().equals(player.getUniqueId()))
-                                .filter(
-                                        candidate -> {
-                                            Player online = Bukkit.getPlayer(candidate.uuid());
-                                            return online != null && online.isOnline();
-                                        })
                                 .sorted(
                                         java.util.Comparator.comparing(
                                                 PlayerSnapshot::username,

@@ -98,8 +98,10 @@ public final class SharedSidebar {
     }
 
     public void hide(Player player) {
-        Viewer viewer = viewers.remove(player.getUniqueId());
-        if (viewer != null) delete(viewer.board());
+        UUID id = player.getUniqueId();
+        Viewer viewer = viewers.get(id);
+        if (viewer != null && viewer.player() == player && viewers.remove(id, viewer))
+            delete(viewer.board());
     }
 
     /**

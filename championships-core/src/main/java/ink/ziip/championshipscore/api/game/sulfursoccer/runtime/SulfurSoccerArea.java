@@ -28,7 +28,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
@@ -54,8 +53,6 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
     private BoundingBox field;
     private BoundingBox rightGoal;
     private BoundingBox leftGoal;
-    private BukkitTask tickTask;
-    private BukkitTask kickoffTask;
     private boolean paused;
     private boolean manuallyPaused;
     private Location pausedBallLocation;
@@ -455,17 +452,12 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                                         : SulfurSoccerMessages.SULFUR_SOCCER_RESTART_TITLE,
                                 "",
                                 this::beginPlay);
-        if (showGoal) {
-            transitionTo(GameStageEnum.COUNTDOWN);
-            kickoffTask =
-                    scheduler.runTaskLater(
-                            plugin,
-                            () -> {
-                                kickoffTask = null;
-                                if (getGameStageEnum() == GameStageEnum.COUNTDOWN) countdown.run();
-                            },
-                            40L);
-        } else countdown.run();
+        transitionTo(GameStageEnum.COUNTDOWN);
+        // Regulation continues through goal celebrations and restart countdowns.
+        if (!openingKickoff || isEventRun())
+            roundTasks().repeat(GameStageEnum.COUNTDOWN, 1L, 1L, this::tick);
+        if (showGoal) roundTasks().later(GameStageEnum.COUNTDOWN, 40L, countdown);
+        else countdown.run();
     }
 
     private void beginPlay() {
@@ -475,7 +467,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         paused = manuallyPaused || !everyoneOnline();
         if (firstKickoff) startPearlCooldown();
         spawnBall();
-        if (tickTask == null) tickTask = scheduler.runTaskTimer(plugin, this::tick, 1L, 1L);
+        eachGameTick(1L, this::tick);
         updateScore();
     }
 
@@ -500,7 +492,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         for (Player player : players()) restorePlayer(player);
         startPearlCooldown();
         spawnBall();
-        tickTask = scheduler.runTaskTimer(plugin, this::tick, 1L, 1L);
+        roundTasks().repeat(GameStageEnum.PREPARATION, 1L, 1L, this::tick);
         sendMessageToAllGamePlayers(SulfurSoccerMessages.SULFUR_SOCCER_WARMUP_START);
         updateScore();
     }
@@ -579,8 +571,6 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         refreshPauseState();
         if (!paused && !isShootout() && match.tickRegulation()) {
             cancelFinalCountdown();
-            if (kickoffTask != null) kickoffTask.cancel();
-            kickoffTask = null;
             removeBall();
             removePearls();
             if (match.winner() != null) {
@@ -701,7 +691,10 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                         .filter(leftChampionshipTeam.getMembers()::contains)
                         .toList();
         shootout = new SulfurSoccerShootout(right, left);
-        transitionTo(GameStageEnum.PROGRESS);
+        if (getGameStageEnum() != GameStageEnum.PROGRESS) {
+            transitionTo(GameStageEnum.PROGRESS);
+            eachGameTick(1L, this::tick);
+        }
         sendMessageToAllGamePlayers(scoreText(SulfurSoccerMessages.SULFUR_SOCCER_SHOOTOUT_START));
         preparePenalty();
     }
@@ -925,18 +918,19 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         pearls.put(pearl.getUniqueId(), pearl);
         player.setCooldown(Material.ENDER_PEARL, PEARL_COOLDOWN_TICKS);
         long generation = pearlGeneration;
-        long game = captureGameGeneration();
         // Vanilla consumes the item and writes its own cooldown after the launch event finishes.
-        scheduler.runTask(
-                plugin,
-                () -> {
-                    if (generation == pearlGeneration
-                            && isPlayPhase()
-                            && !isShootout()
-                            && player.isOnline()
-                            && isCurrentParticipantConnection(game, player)
-                            && isGameplayParticipant(player)) givePearl(player);
-                });
+        long game = captureGameGeneration();
+        roundTasks()
+                .later(
+                        getGameStageEnum(),
+                        1L,
+                        () -> {
+                            if (generation == pearlGeneration
+                                    && isPlayPhase()
+                                    && !isShootout()
+                                    && isCurrentParticipantConnection(game, player)
+                                    && isGameplayParticipant(player)) givePearl(player);
+                        });
     }
 
     public boolean validPearlDestination(Location destination) {
@@ -1050,10 +1044,6 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
     }
 
     private void cleanup() {
-        if (tickTask != null) tickTask.cancel();
-        if (kickoffTask != null) kickoffTask.cancel();
-        tickTask = null;
-        kickoffTask = null;
         removeBall();
         removePearls();
         penaltyBarrier.clear();

@@ -21,6 +21,7 @@ class RoundClockTest {
     private final List<Runnable> ticks = new ArrayList<>();
     private final Set<Integer> cancelled = new HashSet<>();
     private boolean reject, immediate;
+    private final List<Long> periods = new ArrayList<>();
 
     RoundClockTest() throws ReflectiveOperationException {
         area = allocate(BattleBoxArea.class);
@@ -33,10 +34,8 @@ class RoundClockTest {
                         BukkitScheduler.class,
                         (p, m, a) -> {
                             if (m.getName().equals("runTaskTimer")) {
-                                if ((long) a[3] != 1L) {
-                                    assertEquals(20L, a[2]);
-                                    assertEquals(20L, a[3]);
-                                }
+                                periods.add((long) a[3]);
+                                if ((long) a[3] == 20L) assertEquals(20L, a[2]);
                             } else assertEquals("runTaskLater", m.getName());
                             if (reject) throw new IllegalStateException("rejected");
                             int index = ticks.size();
@@ -83,6 +82,46 @@ class RoundClockTest {
         assertThrows(IllegalArgumentException.class, ticks.getLast()::run);
         ticks.getLast().run();
         assertEquals(Set.of(0, 1), cancelled);
+    }
+
+    @Test
+    void changesRetirePreparationAndCancelledHandlesCannotClearReplacementTasks() throws Exception {
+        set(area, "gameStageEnum", GameStageEnum.PREPARATION);
+        var tasks = area.roundTasks();
+        var progress = new AtomicInteger();
+        tasks.repeat(GameStageEnum.PROGRESS, 1, 5, () -> fail("wrong phase"));
+        tasks.repeat(
+                GameStageEnum.PREPARATION, 1, 2, () -> area.transitionTo(GameStageEnum.COUNTDOWN));
+        assertEquals(1, ticks.size());
+        ticks.getFirst().run();
+        var kickoff = tasks.later(GameStageEnum.COUNTDOWN, 40, () -> fail("cancelled kickoff"));
+        kickoff.cancel();
+        kickoff.cancel();
+        area.transitionTo(GameStageEnum.PROGRESS);
+        tasks.repeat(GameStageEnum.PROGRESS, 5, 5, progress::incrementAndGet);
+        ticks.forEach(Runnable::run);
+        assertEquals(List.of(2L, 5L), periods);
+        assertEquals(Set.of(0, 1), cancelled);
+        assertEquals(1, progress.get());
+        area.transitionTo(GameStageEnum.STOPPING);
+        area.transitionTo(GameStageEnum.COUNTDOWN);
+        area.transitionTo(GameStageEnum.PROGRESS);
+        ticks.forEach(Runnable::run);
+        assertEquals(1, progress.get());
+        assertEquals(Set.of(0, 1, 2), cancelled);
+    }
+
+    @Test
+    void schedulerRejectionAndInvalidIntervalsLeaveNoPendingWork() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> area.roundTasks().repeat(GameStageEnum.PROGRESS, 1L, 0L, () -> fail()));
+        reject = true;
+        assertThrows(IllegalStateException.class, () -> area.laterInGame(1L, () -> fail()));
+        reject = false;
+        area.invalidateParticipantCallbacks();
+        assertTrue(cancelled.isEmpty());
+        assertTrue(ticks.isEmpty());
     }
 
     @Test

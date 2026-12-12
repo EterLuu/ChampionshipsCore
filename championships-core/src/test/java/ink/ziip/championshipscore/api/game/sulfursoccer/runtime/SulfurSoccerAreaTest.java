@@ -123,7 +123,8 @@ class SulfurSoccerAreaTest {
                                     BukkitScheduler.class.getClassLoader(),
                                     new Class<?>[] {BukkitScheduler.class},
                                     (p, m, a) -> {
-                                        assertEquals("runTask", m.getName());
+                                        assertEquals("runTaskLater", m.getName());
+                                        assertEquals(1L, a[2]);
                                         tasks.add((Runnable) a[1]);
                                         return null;
                                     });
@@ -259,9 +260,11 @@ class SulfurSoccerAreaTest {
             assertEquals(List.of(160), cooldowns);
             set("pearlGeneration", 1L);
             assertDoesNotThrow(tasks.getFirst()::run);
-            set("pearlGeneration", 0L);
+            set("pearls", new HashMap<UUID, EnderPearl>());
+            area.recordPearlLaunch(player, pearl);
+            assertEquals(2, tasks.size());
             set("gameStageEnum", GameStageEnum.END);
-            assertDoesNotThrow(tasks.getFirst()::run);
+            assertDoesNotThrow(tasks.getLast()::run);
         }
 
         @Test

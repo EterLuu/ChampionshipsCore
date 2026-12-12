@@ -60,7 +60,7 @@ final class WorkerCardMapRenderer extends MapRenderer {
     public void render(@NotNull MapView view, @NotNull MapCanvas canvas, @NotNull Player player) {
         var card = session.board().view(viewerTeam, viewerPlayer);
         var completions = card.claims();
-        Integer winner = session.winnerTeamId();
+        Integer winner = session.board().winnerTeamId();
         int[] displayOrder = winner == null ? card.order() : null;
         var renderedTasks = card.tasks();
         String signature =

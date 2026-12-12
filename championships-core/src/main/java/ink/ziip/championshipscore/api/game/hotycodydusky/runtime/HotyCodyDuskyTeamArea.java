@@ -24,7 +24,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
@@ -50,7 +49,6 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
     private final Map<UUID, Integer> shieldHintTicks = new HashMap<>();
     private final Map<UUID, Integer> pendingHolderSpeedTicks = new HashMap<>();
     private final Map<ChampionshipTeam, Integer> teamDeathPlayers = new ConcurrentHashMap<>();
-    private BukkitTask startGameProgressTask;
     private final Map<UUID, Integer> playerArenas = new HashMap<>();
     private long holderGeneration;
 
@@ -93,8 +91,6 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
         shieldHintTicks.clear();
         pendingHolderSpeedTicks.clear();
         holderGeneration++;
-        if (startGameProgressTask != null) startGameProgressTask.cancel();
-        startGameProgressTask = null;
         wave = new CodyWave();
     }
 
@@ -385,24 +381,17 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
         terrain = new PurpleArenaRun(this, plugin);
         items = new BasinItemRun(this, plugin.getGlowingEntities());
         if (!startScatter()) return;
-        startGameProgressTask =
-                scheduler.runTaskTimer(
-                        plugin,
-                        () -> {
-                            if (generation == holderGeneration
-                                    && getGameStageEnum() == GameStageEnum.PROGRESS) {
-                                wave.nextServerTick();
-                                runTicks++;
-                                tickPendingHolderSpeed();
-                                if (items != null) items.tickEffects(runTicks);
-                                terrain.tick(runTicks);
-                                if (runTicks % 2 == 0) tickBoundaries();
-                                if (generation == holderGeneration && runTicks % 20 == 0)
-                                    tickWave();
-                            }
-                        },
-                        1L,
-                        1L);
+        eachGameTick(
+                1L,
+                () -> {
+                    wave.nextServerTick();
+                    runTicks++;
+                    tickPendingHolderSpeed();
+                    if (items != null) items.tickEffects(runTicks);
+                    terrain.tick(runTicks);
+                    if (runTicks % 2 == 0) tickBoundaries();
+                    if (generation == holderGeneration && runTicks % 20 == 0) tickWave();
+                });
     }
 
     private boolean startScatter() {
@@ -1166,15 +1155,10 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
         boolean preparation =
                 getGameStageEnum() == GameStageEnum.PREPARATION
                         || getGameStageEnum() == GameStageEnum.COUNTDOWN;
-        scheduler.runTask(
-                plugin,
+        scheduleParticipantRespawn(
+                player,
                 () -> {
-                    if (generation != holderGeneration
-                            || Bukkit.getPlayer(id) != player
-                            || !gamePlayers.contains(id)
-                            || !plugin.isLoaded()
-                            || getGameStageEnum() == GameStageEnum.WAITING) return;
-                    player.spigot().respawn();
+                    if (generation != holderGeneration) return;
                     if (preparation
                             && !deathPlayer.contains(id)
                             && isGameplayParticipant(player)

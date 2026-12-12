@@ -150,7 +150,7 @@ class WorkerMatchSessionTest {
         var target = new PlayerSnapshot(UUID.randomUUID(), "Target", ParticipantRole.PLAYER, 1);
         var roster = new HashMap<UUID, PlayerSnapshot>();
         set(session, "participants", roster);
-        var dest = new WorkerTravel.Destination(null, null, target, true);
+        var dest = new WorkerSpectatorTeleports.Destination(null, null, target, true);
         assertFalse(dest.current(session));
         roster.put(
                 target.uuid(),
@@ -325,6 +325,22 @@ class WorkerMatchSessionTest {
                 BingoDeck.shared(List.of(new BingoTaskSpec(0, "stone", "item", taskAttributes))),
                 teams,
                 players);
+    }
+
+    @Test
+    void ruleVictoryPrecedesPointsAndZeroPointsDoNotInventAWinner() {
+        var red = new TeamSnapshot(1, "Red", "red", "&c", List.of(UUID.randomUUID()), 0);
+        var blue = new TeamSnapshot(2, "Blue", "blue", "&9", List.of(UUID.randomUUID()), 0);
+        var teams = Map.of(1, red, 2, blue);
+        var result =
+                new ink.ziip.championshipscore.bingo.engine.BingoResult(
+                        4, false, Map.of(1, 20, 2, 20), Map.of(), Map.of(1, 40L, 2, 30L), "hash");
+        assertSame(red, WorkerOutcome.decide(result, teams, 1, "win-condition").winner());
+        assertSame(blue, WorkerOutcome.decide(result, teams, null, "timer").winner());
+        var empty =
+                new ink.ziip.championshipscore.bingo.engine.BingoResult(
+                        0, false, Map.of(1, 0, 2, 0), Map.of(), Map.of(), "empty");
+        assertNull(WorkerOutcome.decide(empty, teams, null, "force-end").winner());
     }
 
     @Test
@@ -551,6 +567,7 @@ class WorkerMatchSessionTest {
         set(cards, "cardViews", new HashMap<>());
         set(cards, "playerCardViews", new HashMap<>());
         set(session, "cards", cards);
+        set(session, "travel", new WorkerTravel(session, plugin, new PlatformScheduler(plugin)));
         WorkerConfig config =
                 new WorkerConfig(
                         true,
@@ -783,6 +800,15 @@ class WorkerMatchSessionTest {
                 assertEquals(7384, completion.seconds());
             }
             assertTrue(live.complete(player, 1, observed, 147690).isPresent());
+            var outcome = live.finish("force-end");
+            assertSame(outcome, live.finish("timer"));
+            assertSame(outcome.result(), live.result());
+            assertEquals("force-end", outcome.reason());
+            assertEquals("2", outcome.attributes().get("lastCompletionSeq"));
+            assertEquals(outcome.result().resultHash(), outcome.attributes().get("resultHash"));
+            assertEquals(outcome.winner().id(), live.winnerTeamId());
+            assertTrue(live.complete(player, 2, observed, 147700).isEmpty());
+            assertTrue(live.advance().isEmpty());
             assertFalse(frozen.containsKey(1));
             assertEquals(List.of(2, 1, 3), frozen.get(0));
         }

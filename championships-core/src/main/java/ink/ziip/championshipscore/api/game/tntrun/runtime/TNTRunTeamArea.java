@@ -21,18 +21,13 @@ import lombok.Getter;
 
 import org.bukkit.*;
 import org.bukkit.block.Block;
-import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.TNTPrimed;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.CraftingInventory;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.plugin.IllegalPluginAccessException;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
@@ -42,7 +37,6 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
 public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
@@ -54,10 +48,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     @Getter private final Map<UUID, Location> playerSpawnLocations = new ConcurrentHashMap<>();
     @Getter private final List<UUID> deathPlayer = new CopyOnWriteArrayList<>();
     private TNTRunFloorTracker floorTracker;
-    private BukkitTask tntGeneratorTask;
-    private final Set<TNTPrimed> rainTnt = new HashSet<>();
-    private BukkitTask rainTntTracker;
-    private AtomicBoolean rainActive;
+    private TNTRunRain rain;
     private int terrainGeneration;
 
     public TNTRunTeamArea(
@@ -123,8 +114,6 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
         cancelTerrainTasks();
         playerSpawnLocations.clear();
         deathPlayer.clear();
-
-        tntGeneratorTask = null;
 
         // Restore only this map's copies. Unloading the physical world would interrupt other maps
         // that
@@ -392,91 +381,19 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                                                 box.getMaxZ()))
                         .toList();
         if (origins.isEmpty() || bounds.isEmpty()) return;
-        if (rainActive != null) rainActive.set(false);
-        if (tntGeneratorTask != null) tntGeneratorTask.cancel();
-        AtomicBoolean active = new AtomicBoolean(true);
-        rainActive = active;
-        int generation = terrainGeneration;
-        tntGeneratorTask =
-                new BukkitRunnable() {
-                    private int remainingWaves = TNT_RAIN_DURATION_SECONDS;
-
-                    @Override
-                    public synchronized void run() {
-                        if (!active.get()) {
-                            cancel();
-                            return;
-                        }
-                        // Only coordinate values cross this boundary; entities and worlds stay on
-                        // Paper's tick thread.
-                        List<TNTRunRainPattern.Point> wave =
-                                TNTRunRainPattern.select(
-                                        origins, bounds, ThreadLocalRandom.current());
-                        try {
-                            scheduler.runTask(
-                                    plugin,
-                                    () -> {
-                                        if (!active.get()
-                                                || generation != terrainGeneration
-                                                || isDisposed()
-                                                || getGameStageEnum() != GameStageEnum.PROGRESS)
-                                            return;
-                                        World world = Bukkit.getWorld(worldName);
-                                        if (world == null) return;
-                                        for (TNTRunRainPattern.Point point : wave) {
-                                            spawnRainTnt(
-                                                    new Location(
-                                                            world, point.x(), point.y(), point.z()),
-                                                    generation);
-                                        }
-                                    });
-                        } catch (IllegalPluginAccessException stopping) {
-                            active.set(false);
-                            cancel();
-                            return;
-                        }
-                        if (--remainingWaves == 0) cancel();
-                    }
-                }.runTaskTimerAsynchronously(plugin, 0L, 20L);
-    }
-
-    private void spawnRainTnt(Location location, int generation) {
-        World world = location.getWorld();
-        if (world == null) return;
-        TNTPrimed tnt = (TNTPrimed) world.spawnEntity(location, EntityType.TNT);
-        tnt.setFuseTicks(200);
-        rainTnt.add(tnt);
-        if (rainTntTracker != null) return;
-        rainTntTracker =
-                new BukkitRunnable() {
-                    @Override
-                    public void run() {
-                        if (generation != terrainGeneration
-                                || isDisposed()
-                                || getGameStageEnum() != GameStageEnum.PROGRESS) {
-                            cancel();
-                            return;
-                        }
-                        Iterator<TNTPrimed> iterator = rainTnt.iterator();
-                        while (iterator.hasNext()) {
-                            TNTPrimed currentTnt = iterator.next();
-                            if (!currentTnt.isValid()) {
-                                iterator.remove();
-                                continue;
-                            }
-                            Location current = currentTnt.getLocation();
-                            if (currentTnt.getFuseTicks() > 0
-                                    && (getBlockUnderLocation(current, 0.8) != null
-                                            || notInArea(current))) {
-                                currentTnt.setFuseTicks(0);
-                            }
-                        }
-                        if (rainTnt.isEmpty()) {
-                            rainTntTracker = null;
-                            cancel();
-                        }
-                    }
-                }.runTaskTimer(plugin, 0L, 1L);
+        if (rain != null) rain.close();
+        long generation = captureGameGeneration();
+        int terrain = terrainGeneration;
+        rain =
+                new TNTRunRain(
+                        plugin,
+                        scheduler,
+                        roundTasks(),
+                        () -> isCurrentProgress(generation, terrain),
+                        location ->
+                                getBlockUnderLocation(location, 0.8) != null
+                                        || notInArea(location));
+        rain.start(worldName, origins, bounds, TNT_RAIN_DURATION_SECONDS);
     }
 
     private void cancelTerrainTasks() {
@@ -484,12 +401,8 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
         roundClock().cancel();
         if (floorTracker != null) floorTracker.close();
         floorTracker = null;
-        if (tntGeneratorTask != null) tntGeneratorTask.cancel();
-        if (rainActive != null) rainActive.set(false);
-        if (rainTntTracker != null) rainTntTracker.cancel();
-        rainTntTracker = null;
-        rainTnt.forEach(TNTPrimed::remove);
-        rainTnt.clear();
+        if (rain != null) rain.close();
+        rain = null;
     }
 
     @Override
@@ -655,12 +568,9 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
             addDeathPlayer(player);
         }
 
-        long generation = captureGameGeneration();
-        scheduler.runTask(
-                plugin,
+        scheduleParticipantRespawn(
+                player,
                 () -> {
-                    if (!isCurrentParticipantConnection(generation, player)) return;
-                    player.spigot().respawn();
                     player.setFallDistance(0f);
                     if (preGameDeath) {
                         teleportPlayerToSpawnPoint(player);

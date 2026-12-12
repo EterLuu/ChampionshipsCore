@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.worker;
 
-import ink.ziip.championshipscore.bingo.engine.BingoResult;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoWorldRules;
@@ -50,7 +49,6 @@ import org.bukkit.plugin.Plugin;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -114,7 +112,6 @@ final class WorkerMatchSession {
     private long eventSeq;
     private final WorkerPreparation preparation;
     private volatile boolean roundPrepared;
-    private volatile Integer winnerTeamId;
     private final AtomicBoolean sidebarRefreshPending = new AtomicBoolean();
 
     WorkerMatchSession(
@@ -245,6 +242,7 @@ final class WorkerMatchSession {
 
     void detachRoster() {
         released = true;
+        travel.close();
         cards.closeViews();
         clearVisibility();
         teamProjection.clear();
@@ -273,10 +271,12 @@ final class WorkerMatchSession {
         return !released && participants.get(snapshot.uuid()) == snapshot;
     }
 
+    Player onlinePlayer(UUID id) {
+        return plugin.getServer().getPlayer(id);
+    }
+
     boolean connected(Player player, PlayerSnapshot snapshot) {
-        return current(snapshot)
-                && player.isOnline()
-                && plugin.getServer().getPlayer(snapshot.uuid()) == player;
+        return current(snapshot) && player.isOnline() && onlinePlayer(snapshot.uuid()) == player;
     }
 
     boolean introducing() {
@@ -653,9 +653,7 @@ final class WorkerMatchSession {
     }
 
     // Reserve and enqueue under the same lock as scoring, cancellation and final settlement.
-    synchronized void publishCompletion(WorkerBoard.Completion completion, PlayerSnapshot player) {
-        if (completion.end() == ink.ziip.championshipscore.bingo.engine.BingoBoard.End.WIN)
-            winnerTeamId = player.teamId();
+    synchronized void publishCompletion(WorkerBoard.Completion completion) {
         var observation = completion.decision().observation();
         var event = MatchMessages.taskCompleted(observation, ++eventSeq, Clock.systemUTC());
         events.publishEvent(event)
@@ -684,7 +682,7 @@ final class WorkerMatchSession {
     }
 
     CompletionStage<Boolean> finish(String reason) {
-        BingoResult result;
+        WorkerOutcome outcome;
         synchronized (this) {
             if (lifecycle.state() == MatchState.FINISHED
                     || lifecycle.state() == MatchState.ABORTED) {
@@ -693,29 +691,23 @@ final class WorkerMatchSession {
             if (lifecycle.state() != MatchState.RUNNING)
                 return CompletableFuture.completedFuture(false);
             lifecycle.transitionTo(MatchState.SETTLING);
-            result = board.result();
+            outcome = board.finish(reason);
         }
         cancelTasks();
         worlds.freeze();
         setPvp(true);
-        Map<String, String> attributes = new LinkedHashMap<>();
-        attributes.put("reason", reason);
-        attributes.put("resultHash", result.resultHash());
-        attributes.put("lastCompletionSeq", Long.toString(result.finalSeq()));
-        attributes.put("teamScores", result.teamScores().toString());
-        CompletionStage<MatchEvent> published = emit(MatchEventType.FINISHED, attributes);
+        CompletionStage<MatchEvent> published;
         synchronized (this) {
+            // An abort may have taken ownership while cleanup ran outside the session lock.
+            if (lifecycle.state() != MatchState.SETTLING || released)
+                return CompletableFuture.completedFuture(false);
             lifecycle.transitionTo(MatchState.FINISHED);
+            published = emit(MatchEventType.FINISHED, outcome.attributes());
         }
-        Integer winnerId = winnerTeamId == null ? result.winnerTeamId() : winnerTeamId;
-        TeamSnapshot winner = winnerId == null ? null : teams.get(winnerId);
-        winnerTeamId = winner == null ? null : winner.id();
-        renderSidebar(result, MatchState.FINISHED);
-        WorkerResultDisplay.show(this, result, winner);
+        WorkerResultDisplay.show(this, outcome);
         // Match Core's post-game result display window; otherwise the proxy transfer hides the
         // winner/end title in the same tick it is sent.
-        if (coreSettlement) forEachOnlineParticipant(recovery::waiting);
-        else scheduler.runGlobalLater(departure::release, 200L);
+        if (!coreSettlement) scheduler.runGlobalLater(departure::release, 200L);
         return published.thenApply(ignored -> true);
     }
 
@@ -791,8 +783,8 @@ final class WorkerMatchSession {
                 player.sendMessage(message("worker.play.leave.not-playing"));
                 return;
             }
-            travel.cancelTeammateTeleports(id);
         }
+        travel.forget(id);
         player.sendMessage(message("worker.play.leave.started"));
         emit(
                 MatchEventType.PLAYER_LEFT,
@@ -865,10 +857,6 @@ final class WorkerMatchSession {
                 && participants.get(expected.uuid()) == expected
                 && expected.role() == ParticipantRole.SPECTATOR
                 && owns(expected.uuid());
-    }
-
-    Integer winnerTeamId() {
-        return winnerTeamId;
     }
 
     boolean isBingoWorldName(String name) {
@@ -980,7 +968,7 @@ final class WorkerMatchSession {
     private void cancelTasks() {
         if (preparation != null) preparation.close();
         recovery.close();
-        travel.close();
+        travel.clear();
         scatter.cancelPending();
         clock.close();
     }
@@ -998,10 +986,8 @@ final class WorkerMatchSession {
     }
 
     private void updateSidebar() {
-        renderSidebar(board.result(), state());
-    }
-
-    private void renderSidebar(BingoResult result, MatchState currentState) {
+        var currentState = state();
+        var result = board.result();
         forEachOnlineParticipant(
                 (player, snapshot) -> {
                     if (state() == currentState)
@@ -1010,11 +996,12 @@ final class WorkerMatchSession {
     }
 
     void requestSidebarUpdate() {
-        if (!sidebarRefreshPending.compareAndSet(false, true)) return;
+        if (released || state().terminal() || !sidebarRefreshPending.compareAndSet(false, true))
+            return;
         scheduler.runGlobalLater(
                 () -> {
                     sidebarRefreshPending.set(false);
-                    updateSidebar();
+                    if (!released && !state().terminal()) updateSidebar();
                 },
                 1L);
     }
@@ -1121,11 +1108,7 @@ final class WorkerMatchSession {
             scheduler.runEntity(
                     entry.getKey(),
                     () -> {
-                        if (!released
-                                && participants.get(entry.getValue().uuid()) == entry.getValue()
-                                && entry.getKey().isOnline()
-                                && plugin.getServer().getPlayer(entry.getValue().uuid())
-                                        == entry.getKey())
+                        if (connected(entry.getKey(), entry.getValue()))
                             action.accept(entry.getKey(), entry.getValue());
                     });
         }

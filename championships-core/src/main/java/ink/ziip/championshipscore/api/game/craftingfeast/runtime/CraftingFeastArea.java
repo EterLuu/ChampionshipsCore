@@ -14,7 +14,6 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.*;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
 
 import java.util.*;
@@ -23,7 +22,6 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     private final List<FeastRestaurant> restaurants = new ArrayList<>();
     private final FeastEnclosure enclosure = new FeastEnclosure();
     private final FeastRecipeBook recipeBook = new FeastRecipeBook();
-    private BukkitTask task;
     private FeastOrderSequence sequence;
     private int timer;
     private int ticks;
@@ -293,12 +291,12 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
                         config.getSpecialChancePercent(),
                         config.vipGuestList());
         restaurants.forEach(FeastRestaurant::arrive);
-        long generation = captureGameGeneration();
-        task =
-                scheduler.runTaskTimer(
-                        plugin,
+        roundTasks()
+                .repeat(
+                        GameStageEnum.PROGRESS,
+                        5L,
+                        5L,
                         () -> {
-                            if (generation != captureGameGeneration() || !running()) return;
                             ticks += 5;
                             boolean second = ticks % 20 == 0;
                             if (second) {
@@ -335,9 +333,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
                                 }
                             }
                             restaurants.forEach(restaurant -> restaurant.tick(second));
-                        },
-                        5L,
-                        5L);
+                        });
     }
 
     void forEachRestaurant(java.util.function.Consumer<FeastRestaurant> action) {
@@ -544,10 +540,6 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     private void stopRuntime() {
         recipeBook.close();
         enclosure.close();
-        if (task != null) {
-            task.cancel();
-            task = null;
-        }
         if (lesson != null) {
             lesson.close();
             lesson = null;

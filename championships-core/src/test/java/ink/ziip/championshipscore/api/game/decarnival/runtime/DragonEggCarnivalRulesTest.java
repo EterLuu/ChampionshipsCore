@@ -1,16 +1,52 @@
 package ink.ziip.championshipscore.api.game.decarnival.runtime;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.UUID;
+
 class DragonEggCarnivalRulesTest {
     @ParameterizedTest(name = "death {0} -> {1}s")
     @CsvSource({"1, 5", "2, 10", "3, 15", "6, 30", "12, 30"})
     void respawnDelayIncreasesByFiveSecondsAndCapsAtThirty(int deaths, int seconds) {
-        assertEquals(seconds, DragonEggCarnivalArea.respawnDelaySeconds(deaths));
+        var respawns = new DragonRespawns();
+        var id = UUID.randomUUID();
+        for (int i = 0; i < deaths; i++) respawns.begin(id, 1000);
+        assertEquals(seconds, respawns.pending(id).secondsLeft(1000));
+        assertEquals(seconds * 20L, respawns.pending(id).ticksLeft(1000));
+    }
+
+    @Test
+    void reconnectUsesTheSameDeadlineAndCannotReleaseTwice() {
+        var respawns = new DragonRespawns();
+        var player = UUID.randomUUID();
+        var first = respawns.begin(player, 1000);
+        assertSame(first, respawns.pending(player));
+        assertEquals(1, first.secondsLeft(5999));
+        assertEquals(1, first.ticksLeft(5999));
+        assertFalse(respawns.consume(first, 5999));
+        assertTrue(respawns.consume(first, 6099));
+        assertFalse(respawns.consume(first, 6100));
+        assertNull(respawns.pending(player));
+        var second = respawns.begin(player, 6100);
+        assertEquals(10, second.secondsLeft(6100));
+        assertFalse(respawns.consume(first, 20000));
+        assertSame(second, respawns.pending(player));
+    }
+
+    @Test
+    void identicalDeadlinesInAnotherRoundDoNotAcceptTheOldCallback() {
+        var respawns = new DragonRespawns();
+        var player = UUID.randomUUID();
+        var old = respawns.begin(player, 0);
+        respawns.clear();
+        var next = respawns.begin(player, 0);
+        assertEquals(old, next);
+        assertFalse(respawns.consume(old, 5000));
+        assertTrue(respawns.consume(next, 5000));
     }
 
     @Test
