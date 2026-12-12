@@ -137,8 +137,6 @@ public class BingoHandler extends BaseListener {
         } else if (type.isEdible()) {
             bingoArea.onEventSignal(player, "eat", type.name());
             bingoArea.recordEventDistinct(player, "eat_unique", type.name());
-            if (BingoEventSignals.isSoup(type))
-                bingoArea.recordEventDistinct(player, "eat_all:SOUPS", type.name());
         }
     }
 
@@ -222,6 +220,7 @@ public class BingoHandler extends BaseListener {
                     1L);
         } else if (type == Material.CAKE && player.getFoodLevel() < 20) {
             bingoArea.onEventSignal(player, "eat", "CAKE");
+            bingoArea.recordEventDistinct(player, "eat_unique", "CAKE");
         }
     }
 

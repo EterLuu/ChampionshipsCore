@@ -402,13 +402,84 @@ class WorkerObjectivesTest {
 
         assertEquals(
                 java.util.List.of(5),
-                objectives.matchingEventSignal(player, "eat", "cookie", cell -> true));
+                objectives.matchingEventSignal("eat", "cookie", cell -> true));
         assertTrue(objectives.matching(player, cell -> true).isEmpty());
         objectives.recordDistinct(player, "craft_unique", "STONE_PICKAXE");
         objectives.recordDistinct(player, "craft_unique", "STONE_PICKAXE");
         assertTrue(objectives.matching(player, cell -> true).isEmpty());
         objectives.recordDistinct(player, "craft_unique", "FURNACE");
         assertEquals(java.util.List.of(6), objectives.matching(player, cell -> true));
+    }
+
+    @Test
+    void eventOnlyUpdatesUseConfiguredFoodSetsAndSkipUnrelatedInventoryAndStatistics() {
+        var playerId = UUID.randomUUID();
+        var player =
+                proxy(
+                        Player.class,
+                        (method, args) -> {
+                            assertEquals("getUniqueId", method.getName());
+                            return playerId;
+                        });
+        var food =
+                new BingoTaskSpec(
+                        2,
+                        "fruit",
+                        "event",
+                        Map.of(
+                                "trigger",
+                                "eat_all",
+                                "param",
+                                "FRUIT",
+                                "members",
+                                "APPLE,GLOW_BERRIES",
+                                "count",
+                                "2"));
+        var objectives =
+                new WorkerObjectives(
+                        List.of(
+                                new BingoTaskSpec(0, "torch", "item", Map.of("material", "TORCH")),
+                                new BingoTaskSpec(
+                                        1, "jump", "statistic", Map.of("statistic", "JUMP")),
+                                food));
+        objectives.recordDistinct(player, "eat_unique", "BEETROOT_SOUP");
+        objectives.recordDistinct(player, "eat_unique", "APPLE");
+        objectives.recordDistinct(player, "eat_unique", "APPLE");
+        assertEquals(List.of(), objectives.matchingEvents(player, i -> true));
+        assertEquals(List.of(), objectives.matchingEventSignal("eat_all", "FRUIT", i -> true));
+        var next = objectives.nextLayout(List.of(food));
+        next.recordDistinct(player, "eat_unique", "GLOW_BERRIES");
+        assertEquals(List.of(), next.matchingEvents(player, i -> false));
+        assertEquals(List.of(2), next.matchingEvents(player, i -> true));
+        var other =
+                next.nextLayout(
+                        List.of(
+                                new BingoTaskSpec(
+                                        2,
+                                        "greens",
+                                        "event",
+                                        Map.of(
+                                                "trigger",
+                                                "eat_all",
+                                                "param",
+                                                "FRUIT",
+                                                "members",
+                                                "MELON_SLICE,SWEET_BERRIES",
+                                                "count",
+                                                "2"))));
+        assertEquals(List.of(), other.matchingEvents(player, i -> true));
+    }
+
+    @Test
+    void rejectsUnknownAndCountedOneShotEventsAtCompilation() {
+        for (var attrs :
+                List.of(
+                        Map.of("trigger", "invalid"),
+                        Map.of("trigger", "eat", "param", "COOKIE", "count", "2"),
+                        Map.of("trigger", "eat_unique", "count", "0"))) {
+            var spec = new BingoTaskSpec(0, "invalid", "event", attrs);
+            assertThrows(IllegalArgumentException.class, () -> new WorkerObjectives(List.of(spec)));
+        }
     }
 
     @Test

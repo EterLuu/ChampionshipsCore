@@ -212,61 +212,46 @@ public final class TaskPoolSpec {
                         }
                     }
                     case EVENT -> {
-                        // key is "<trigger>:<param>"; members (non-empty only for set-based
-                        // triggers
-                        // unique_collect/all_collect) carry the glob-expanded family.
                         String[] parts = e.key().split(":", 2);
-                        String trigger =
-                                (parts.length >= 1 ? parts[0] : "")
-                                        .toLowerCase(java.util.Locale.ROOT);
+                        String trigger = parts[0].toLowerCase(java.util.Locale.ROOT);
                         String param = parts.length == 2 ? parts[1] : "";
-                        if (!EventTask.KNOWN_TRIGGERS.contains(trigger)) {
-                            ChampionshipsCore.getInstance()
-                                    .getLogger()
-                                    .warning(
-                                            gameLog(
-                                                    MessageConfig.codeText(
-                                                            "task-pool-spec.to-pool-7", trigger)));
-                        } else {
-                            java.util.Set<Material> memberSet = new java.util.LinkedHashSet<>();
-                            for (String m : e.members()) {
-                                try {
-                                    Material mat = Material.valueOf(m);
-                                    if (mat.isItem()) memberSet.add(mat);
-                                } catch (IllegalArgumentException ignored) {
-                                    /* skip unknown member */
-                                }
+                        java.util.Set<Material> memberSet = new java.util.LinkedHashSet<>();
+                        for (String m : e.members()) {
+                            try {
+                                Material mat = Material.valueOf(m);
+                                if (mat.isItem()) memberSet.add(mat);
+                            } catch (IllegalArgumentException ignored) {
+                                /* skip unknown member */
                             }
-                            java.util.Set<EventSubject> subjectSet =
-                                    new java.util.LinkedHashSet<>();
-                            for (String m : e.members()) {
-                                subjectSet.add(
-                                        switch (trigger) {
-                                            case "visit_biomes" -> EventSubject.biome(m);
-                                            case "kill_family", "kill_unique", "enrage" ->
-                                                    EventSubject.entityType(m);
-                                            default -> EventSubject.material(m);
-                                        });
-                            }
-                            Material icon = null;
-                            if (!memberSet.isEmpty()) {
-                                try {
-                                    icon = Material.valueOf(param);
-                                } catch (IllegalArgumentException ignored) {
-                                }
-                            }
-                            b.event(
-                                    new EventTask(
-                                            trigger,
-                                            param,
-                                            e.count(),
-                                            e.dimension(),
-                                            memberSet,
-                                            icon,
-                                            subjectSet),
-                                    difficulty,
-                                    e.category());
                         }
+                        java.util.Set<EventSubject> subjectSet = new java.util.LinkedHashSet<>();
+                        for (String m : e.members()) {
+                            subjectSet.add(
+                                    switch (trigger) {
+                                        case "visit_biomes" -> EventSubject.biome(m);
+                                        case "kill_family", "kill_unique", "enrage" ->
+                                                EventSubject.entityType(m);
+                                        default -> EventSubject.material(m);
+                                    });
+                        }
+                        Material icon = null;
+                        if (!memberSet.isEmpty()) {
+                            try {
+                                icon = Material.valueOf(param);
+                            } catch (IllegalArgumentException ignored) {
+                            }
+                        }
+                        b.event(
+                                new EventTask(
+                                        trigger,
+                                        param,
+                                        e.count(),
+                                        e.dimension(),
+                                        memberSet,
+                                        icon,
+                                        subjectSet),
+                                difficulty,
+                                e.category());
                     }
                 }
             } catch (IllegalArgumentException ex) {

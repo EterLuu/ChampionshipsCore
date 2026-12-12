@@ -601,7 +601,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     void recordEventDistinct(Player player, String bucket, String value) {
         var check = observe(player);
         if (check == null) return;
-        round.eventTracker().recordDistinct(player, bucket, value);
+        round.eventTracker().recordDistinct(player.getUniqueId(), bucket, value);
         pollEvents(player, check);
     }
 
@@ -620,7 +620,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     void recordEventCount(Player player, String bucket) {
         var check = observe(player);
         if (check == null) return;
-        round.eventTracker().increment(player, bucket);
+        round.eventTracker().increment(player.getUniqueId(), bucket);
         pollEvents(player, check);
     }
 

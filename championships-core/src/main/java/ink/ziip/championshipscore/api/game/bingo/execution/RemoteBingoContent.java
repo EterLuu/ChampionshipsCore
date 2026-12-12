@@ -91,6 +91,7 @@ public final class RemoteBingoContent {
                         String[] parts = entry.key().split(":", 2);
                         String trigger = parts[0];
                         attributes.put("trigger", trigger);
+                        attributes.put("count", Integer.toString(entry.count()));
                         attributes.put("param", parts.length == 2 ? parts[1] : "");
                         if (!entry.members().isEmpty()) {
                             String subjectKind =

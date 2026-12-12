@@ -84,16 +84,23 @@ public final class BingoContentCatalog {
     }
 
     private boolean supportsEvent(Map<String, String> values) {
+        BingoEventTrigger trigger;
+        try {
+            trigger = BingoEventTrigger.parse(values.get("trigger"));
+            trigger.validateCount(Integer.parseInt(values.getOrDefault("count", "1")));
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
         String param = values.getOrDefault("param", "");
         if (param.isBlank() || Set.of("ANY", "*", "ALL").contains(param.toUpperCase(Locale.ROOT)))
             return true;
-        return switch (values.getOrDefault("trigger", "")) {
-            case "eat", "use" -> contains("materials", param);
-            case "drink" -> param.equals("WATER_BOTTLE") || contains("materials", param);
-            case "break_item" ->
+        return switch (trigger) {
+            case EAT, USE -> contains("materials", param);
+            case DRINK -> param.equals("WATER_BOTTLE") || contains("materials", param);
+            case BREAK_ITEM ->
                     Set.of("TOOL", "ARMOR").contains(param) || contains("materials", param);
-            case "place" -> param.equals("HANGING_SIGN") || contains("materials", param);
-            case "wear", "wear_duration" ->
+            case PLACE -> param.equals("HANGING_SIGN") || contains("materials", param);
+            case WEAR, WEAR_DURATION ->
                     Set.of(
                                             "LEATHER",
                                             "COPPER",
@@ -105,12 +112,12 @@ public final class BingoContentCatalog {
                                             "NETHERITE")
                                     .contains(param)
                             || contains("materials", param);
-            case "tame", "breed", "leash", "ride", "spy" -> contains("entities", param);
-            case "name" ->
+            case TAME, BREED, LEASH, SPY -> contains("entities", param);
+            case NAME ->
                     Set.of("SHEEP_JEB", "IRON_GOLEM_DINNERBONE", "GHAST_DINNERBONE").contains(param)
                             || contains("entities", param);
-            case "effect" -> contains("effects", param);
-            case "die" ->
+            case EFFECT -> contains("effects", param);
+            case DIE ->
                     contains("damage-causes", param)
                             || contains("entities", param)
                             || contains("materials", param)

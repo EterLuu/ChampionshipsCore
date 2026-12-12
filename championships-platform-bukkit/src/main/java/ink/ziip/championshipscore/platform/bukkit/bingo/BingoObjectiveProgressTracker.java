@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.platform.bukkit.bingo;
 
+import org.bukkit.Material;
 import org.bukkit.advancement.Advancement;
 
 import java.util.Map;
@@ -10,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
 /** Thread-safe match-scoped implementation of Bingo objective counters. */
-public class BingoObjectiveProgressTracker implements BingoObjectiveProgress {
+public final class BingoObjectiveProgressTracker {
     private final Map<String, Map<UUID, Set<String>>> distinct = new ConcurrentHashMap<>();
     private final Map<String, Map<UUID, Integer>> counts = new ConcurrentHashMap<>();
     private final Map<String, Map<UUID, Long>> elapsedMillis = new ConcurrentHashMap<>();
@@ -25,16 +26,24 @@ public class BingoObjectiveProgressTracker implements BingoObjectiveProgress {
         this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime");
     }
 
-    @Override
     public void recordDistinct(UUID playerId, String bucket, String value) {
         distinct.computeIfAbsent(bucket, ignored -> new ConcurrentHashMap<>())
                 .computeIfAbsent(playerId, ignored -> ConcurrentHashMap.newKeySet())
                 .add(value);
     }
 
-    @Override
     public int distinctCount(UUID playerId, String bucket) {
         return distinct.getOrDefault(bucket, Map.of()).getOrDefault(playerId, Set.of()).size();
+    }
+
+    boolean ateAtLeast(UUID playerId, Set<Material> members, int threshold) {
+        var eaten = distinct.getOrDefault("eat_unique", Map.of()).getOrDefault(playerId, Set.of());
+        if (eaten.size() < threshold) return false;
+        int count = 0;
+        for (var member : members) {
+            if (eaten.contains(member.name()) && ++count >= threshold) return true;
+        }
+        return false;
     }
 
     /** Recipe unlocks and repeat awards of the same key are not additional advancements. */
@@ -46,18 +55,15 @@ public class BingoObjectiveProgressTracker implements BingoObjectiveProgress {
                 .add(key.asString())) increment(playerId, "advancement_count");
     }
 
-    @Override
     public void increment(UUID playerId, String bucket) {
         counts.computeIfAbsent(bucket, ignored -> new ConcurrentHashMap<>())
                 .merge(playerId, 1, Integer::sum);
     }
 
-    @Override
     public int count(UUID playerId, String bucket) {
         return counts.getOrDefault(bucket, Map.of()).getOrDefault(playerId, 0);
     }
 
-    @Override
     public long observeElapsed(UUID playerId, String bucket, boolean active) {
         Map<UUID, Long> observations =
                 observedAt.computeIfAbsent(bucket, ignored -> new ConcurrentHashMap<>());

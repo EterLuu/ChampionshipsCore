@@ -13,7 +13,7 @@ class BingoEventObjectiveRuleTest {
     void objectiveRulesValidateAndDefensivelyCopyCollections() {
         Set<Material> members = new HashSet<>(Set.of(Material.FURNACE));
         BingoEventObjectiveRule rule =
-                new BingoEventObjectiveRule("all_collect", null, 1, members, null);
+                BingoEventObjectiveRule.compile("all_collect", null, 1, members, null);
         members.add(Material.SMOKER);
 
         assertEquals("", rule.param());
@@ -21,9 +21,9 @@ class BingoEventObjectiveRuleTest {
         assertEquals(Set.of(), rule.biomeKeys());
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new BingoEventObjectiveRule(" ", "", 1, Set.of(), Set.of()));
+                () -> BingoEventObjectiveRule.compile(" ", "", 1, Set.of(), Set.of()));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new BingoEventObjectiveRule("wear", "", 0, Set.of(), Set.of()));
+                () -> BingoEventObjectiveRule.compile("wear", "", 0, Set.of(), Set.of()));
     }
 }

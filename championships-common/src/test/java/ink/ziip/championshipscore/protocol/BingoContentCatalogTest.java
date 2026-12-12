@@ -59,6 +59,15 @@ class BingoContentCatalogTest {
                                         Map.of("statistic", "UNKNOWN_STATISTIC"))));
     }
 
+    @Test
+    void rejectsUnroutableEventTasksEvenWithoutAParameter() {
+        assertFalse(supports("event", Map.of("trigger", "unknown")));
+        assertFalse(supports("event", Map.of("trigger", "eat", "param", "COOKIE", "count", "2")));
+        assertFalse(supports("event", Map.of("trigger", "craft_unique", "count", "invalid")));
+        assertTrue(supports("event", Map.of("trigger", "craft_unique", "count", "2")));
+        assertTrue(supports("event", Map.of("trigger", "toot_goat_horn")));
+    }
+
     private boolean supports(String type, Map<String, String> attributes) {
         return catalog.supports(new BingoTaskSpec(0, "test", type, attributes));
     }

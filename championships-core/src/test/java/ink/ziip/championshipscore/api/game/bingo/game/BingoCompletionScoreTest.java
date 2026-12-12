@@ -141,14 +141,30 @@ class BingoCompletionScoreTest {
     }
 
     @Test
+    void variationRetiresPreviousSignalsWithoutResettingEarnedCounters() {
+        var f = new Fixture(CardSize.X3, BingoMode.POINTS, BingoRemix.VARIATION);
+        var tasks = f.round.card().getTasks();
+        var oldSignal = ((EventTask) tasks.get(0).data).param();
+        tasks.get(1).data = new EventTask("craft_unique", "", 1, Dimension.OVERWORLD);
+        var player = player(RED);
+        f.round.eventTracker().recordDistinct(RED, "craft_unique", "FURNACE");
+        assertTrue(f.round.tryCompleteEventSignal(player, f.red, "craft_unique", "", 1).isEmpty());
+        assertEquals(1, f.round.tryCompletePollableEvents(player, f.red, 2).size());
+        f.round.advanceRemix();
+        assertTrue(f.round.tryCompleteEventSignal(player, f.red, "eat", oldSignal, 3).isEmpty());
+        assertEquals(1, f.round.eventTracker().distinctCount(RED, "craft_unique"));
+        assertTrue(f.complete(RED, 0, 4).isPresent());
+    }
+
+    @Test
     void aSingleStatisticScanReturnsIndependentDecisionsForEveryCompletedCell() {
         var f = new Fixture(CardSize.X3, BingoMode.POINTS, BingoRemix.NONE);
-        f.complete(RED, 0, 1).orElseThrow();
-        f.complete(RED, 1, 2).orElseThrow();
         f.round.card().getTasks().get(2).data =
                 new StatisticTask(new StatisticHandle(Statistic.JUMP), 2);
         f.round.card().getTasks().get(3).data =
                 new StatisticTask(new StatisticHandle(Statistic.DEATHS), 1);
+        f.complete(RED, 0, 1).orElseThrow();
+        f.complete(RED, 1, 2).orElseThrow();
         for (var member : List.of(RED, BLUE))
             f.round.ensureLayoutBaselines(
                     proxy(

@@ -98,7 +98,6 @@ final class WorkerProgress {
         for (int cell :
                 check.objectives()
                         .matchingEventSignal(
-                                check.player(),
                                 trigger,
                                 param == null ? "" : param,
                                 index -> board.canAttempt(check.member().teamId(), index)))
@@ -139,7 +138,12 @@ final class WorkerProgress {
             if (!current(check)) return;
             update.accept(check.objectives());
         }
-        observe(check);
+        if (!current(check)) return;
+        int team = check.member().teamId();
+        for (int cell :
+                check.objectives()
+                        .matchingEvents(check.player(), index -> board.canAttempt(team, index)))
+            acceptCompletion(check, cell);
     }
 
     void acceptCompletion(Check check, int cellIndex) {
