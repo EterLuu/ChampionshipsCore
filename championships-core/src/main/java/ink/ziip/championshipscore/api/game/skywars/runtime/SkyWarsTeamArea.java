@@ -118,16 +118,6 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void resetGame() {
-        invalidateParticipantCallbacks();
-        cancelIntroduction();
-        cancelFinalCountdown();
-        resetBaseArea();
-        playerPoints.clear();
-        clearSettlementParticipants();
-    }
-
-    @Override
     public Location getSpectatorSpawnLocation() {
         return mapGeometry().getBoundaryCenter();
     }

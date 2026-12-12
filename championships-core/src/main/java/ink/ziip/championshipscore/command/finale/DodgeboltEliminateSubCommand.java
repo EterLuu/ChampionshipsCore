@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.command.finale;
 
 import ink.ziip.championshipscore.api.game.dodgebolt.runtime.DodgeboltArea;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.command.BaseSubCommand;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
@@ -35,7 +36,7 @@ final class DodgeboltEliminateSubCommand extends BaseSubCommand {
             sendUsage(sender);
             return true;
         }
-        DodgeboltArea area = plugin.getGameManager().getDodgeboltManager().getArea(args[0]);
+        DodgeboltArea area = plugin.getGameManager().manager(GameModule.DODGEBOLT).getArea(args[0]);
         Player player = Bukkit.getPlayerExact(args[1]);
         if (area == null || player == null || !area.eliminate(player, false))
             CoreMessages.sendAdminError(sender, EventMessages.FINALE_DODGEBOLT_ELIMINATION_INVALID);
@@ -55,7 +56,8 @@ final class DodgeboltEliminateSubCommand extends BaseSubCommand {
             @NotNull String[] args) {
         if (args.length == 1)
             return filterStartsWith(
-                    plugin.getGameManager().getDodgeboltManager().getAreaNameList(), args[0]);
+                    plugin.getGameManager().manager(GameModule.DODGEBOLT).getAreaNameList(),
+                    args[0]);
         if (args.length == 2) {
             List<String> names = new ArrayList<>();
             for (Player player : Bukkit.getOnlinePlayers()) names.add(player.getName());

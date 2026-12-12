@@ -129,9 +129,7 @@ class FormalRunTest {
 
         public void changeGameModelForAllGamePlayers(GameMode m) {}
 
-        public void resetGame() {
-            transitionTo(GameStageEnum.WAITING);
-        }
+        public void resetArea() {}
 
         protected void announceGameEnd(String t, String s) {
             announcements++;
@@ -158,7 +156,6 @@ class FormalRunTest {
             rightChampionshipTeam = new Team(1);
             leftChampionshipTeam = new Team(2);
             set(this, "gameConfig", allocate(BattleBoxConfig.class));
-            set(this, "playerPoints", new HashMap<>());
             set(this, "mapLifecycle", new GameMapLifecycle(this));
             set(this, "countdownBlockDisappearance", new CountdownBlockDisappearance(core, this));
             set(this, "bossBars", new HashMap<>());

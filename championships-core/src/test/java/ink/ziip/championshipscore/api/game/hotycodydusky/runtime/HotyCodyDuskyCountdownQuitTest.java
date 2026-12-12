@@ -34,7 +34,6 @@ class HotyCodyDuskyCountdownQuitTest {
         set(area, "gamePlayers", new ArrayList<>(List.of(id, other)));
         set(area, "deathPlayer", new ArrayList<>());
         set(area, "playerDeadTimes", new HashMap<>());
-        set(area, "playerPoints", new HashMap<>());
         set(area, "gameStageEnum", GameStageEnum.COUNTDOWN);
         Player player = proxy(Player.class, (p, m, a) -> id);
         var event = new PlayerQuitEvent(player, (String) null);
@@ -44,6 +43,6 @@ class HotyCodyDuskyCountdownQuitTest {
         assertEquals(1, area.getSurvivedPlayerNums());
         assertEquals(Map.of(team, 1), field(area.getClass(), "teamDeathPlayers").get(area));
         assertTrue(((Map<?, ?>) field(area.getClass(), "playerDeadTimes").get(area)).isEmpty());
-        assertTrue(((Map<?, ?>) field(area.getClass(), "playerPoints").get(area)).isEmpty());
+        assertTrue(area.getPlayerPointsSnapshot().isEmpty());
     }
 }

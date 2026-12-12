@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.api.daily.adapter.MultiTeamDailyGameAdapter;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -502,17 +503,23 @@ public final class DailyManager extends BaseManager {
     Set<String> knownMaps(@NotNull GameTypeEnum game) {
         Set<String> maps = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         if (game == GameTypeEnum.Bingo)
-            maps.addAll(plugin.getGameManager().getBingoManager().getAreaNameList());
+            maps.addAll(plugin.getGameManager().manager(GameModule.BINGO).getAreaNameList());
         else if (game == GameTypeEnum.AceRace)
-            maps.addAll(plugin.getGameManager().getAceRaceManager().getAreaNameList());
+            maps.addAll(plugin.getGameManager().manager(GameModule.ACE_RACE).getAreaNameList());
         else if (game == GameTypeEnum.DragonEggCarnival)
-            maps.addAll(plugin.getGameManager().getDragonEggCarnivalManager().getAreaNameList());
+            maps.addAll(
+                    plugin.getGameManager()
+                            .manager(GameModule.DRAGON_EGG_CARNIVAL)
+                            .getAreaNameList());
         else if (game == GameTypeEnum.ParkourWarrior)
-            maps.addAll(plugin.getGameManager().getParkourWarriorManager().getAreaNameList());
+            maps.addAll(
+                    plugin.getGameManager().manager(GameModule.PARKOUR_WARRIOR).getAreaNameList());
         else if (game == GameTypeEnum.LaserShowdown)
-            maps.addAll(plugin.getGameManager().getLaserShowdownManager().getAreaNameList());
+            maps.addAll(
+                    plugin.getGameManager().manager(GameModule.LASER_SHOWDOWN).getAreaNameList());
         if (game == GameTypeEnum.CraftingFeast)
-            maps.addAll(plugin.getGameManager().getCraftingFeastManager().getAreaNameList());
+            maps.addAll(
+                    plugin.getGameManager().manager(GameModule.CRAFTING_FEAST).getAreaNameList());
         maps.addAll(statsManager.recordMaps(game));
         return Set.copyOf(maps);
     }

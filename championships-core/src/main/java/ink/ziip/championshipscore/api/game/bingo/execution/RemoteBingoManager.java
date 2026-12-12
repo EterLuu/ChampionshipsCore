@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.game.bingo.execution;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.game.bingo.config.BingoConfig;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.database.bingo.RemoteBingoStore;
@@ -92,7 +93,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
             shutdownStarted = false;
             shutdownFuture = CompletableFuture.completedFuture(null);
         }
-        if (!plugin.getGameManager().getBingoManager().remoteExecutionConfigured()) return;
+        if (!plugin.getGameManager().manager(GameModule.BINGO).remoteExecutionConfigured()) return;
         configuredWorkerId = CCConfig.BINGO_WORKER_ID;
         configuredProxyChannel = CCConfig.BINGO_PROXY_CHANNEL;
         transportLifecycleActive = true;
@@ -173,8 +174,10 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                         || request.runMode()
                                 == ink.ziip.championshipscore.api.game.model.GameRunMode.TEST_EVENT)
                 && !Boolean.TRUE.equals(CCConfig.TEST_ENABLED)) return false;
-        if (!ready || !plugin.getGameManager().getBingoManager().isTaskPoolReady()) return false;
-        return plugin.getGameManager().getBingoManager().getRemoteConfig(request.area()) != null
+        if (!ready || !plugin.getGameManager().manager(GameModule.BINGO).isTaskPoolReady())
+            return false;
+        return plugin.getGameManager().manager(GameModule.BINGO).getRemoteConfig(request.area())
+                        != null
                 && plugin.getPrepareSessionManager()
                         .canStart(GameTypeEnum.Bingo, request.area(), request.runMode())
                 && pendingStarts.isEmpty()
@@ -185,29 +188,29 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                                                 || (match.manifest().runMode().test()
                                                         && !match.resourcesReleased()))
                 && plugin.getGameManager()
-                        .canReserveRemoteBingo(
-                                request.runMode(), request.showIntroduction(), teams(request));
+                        .remoteBingo()
+                        .available(request.runMode(), request.showIntroduction(), teams(request));
     }
 
     @Override
     public CompletionStage<Boolean> start(BingoStartRequest request) {
         if (!canStart(request)) return CompletableFuture.completedFuture(false);
         BingoConfig config =
-                plugin.getGameManager().getBingoManager().getRemoteConfig(request.area());
+                plugin.getGameManager().manager(GameModule.BINGO).getRemoteConfig(request.area());
         if (config == null) return CompletableFuture.completedFuture(false);
 
         UUID matchId = UUID.randomUUID();
         long epoch = 1L;
         RemoteBingoInstance instance = new RemoteBingoInstance(plugin, config, matchId, epoch);
         if (!plugin.getGameManager()
-                .reserveRemoteBingo(
-                        instance, request.runMode(), request.showIntroduction(), teams(request))) {
+                .remoteBingo()
+                .reserve(instance, request.runMode(), request.showIntroduction(), teams(request))) {
             instance.dispose();
             return CompletableFuture.completedFuture(false);
         }
-        Set<UUID> spectators = plugin.getGameManager().reserveRemoteBingoSpectators(instance);
         MatchManifest manifest;
         try {
+            Set<UUID> spectators = plugin.getGameManager().remoteBingo().adoptSpectators(instance);
             manifest =
                     manifests.create(
                             matchId,
@@ -221,7 +224,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                             request.variant());
         } catch (RuntimeException failure) {
             plugin.getLogger().log(Level.SEVERE, "Unable to freeze remote Bingo manifest", failure);
-            plugin.getGameManager().abortRemoteBingo(instance);
+            plugin.getGameManager().remoteBingo().abort(instance);
             return CompletableFuture.completedFuture(false);
         }
         CompletableFuture<Boolean> result = new CompletableFuture<>();
@@ -292,13 +295,13 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
         if (failure != null) {
             plugin.getLogger()
                     .log(Level.SEVERE, "Unable to persist remote Bingo manifest", failure);
-            plugin.getGameManager().abortRemoteBingo(pending.instance());
+            plugin.getGameManager().remoteBingo().abort(pending.instance());
             discardTestMatch(manifest.matchId());
             pending.result().complete(false);
             return;
         }
         if (pending.cancelled().get() || !ready || !transportLifecycleActive) {
-            plugin.getGameManager().abortRemoteBingo(pending.instance());
+            plugin.getGameManager().remoteBingo().abort(pending.instance());
             CompletionStage<Void> stateUpdate =
                     updateStateAsync(manifest.matchId(), manifest.epoch(), MatchState.ABORTED);
             discardTestMatch(manifest.matchId());
@@ -343,7 +346,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                             Level.SEVERE,
                             "Unable to activate persisted remote Bingo",
                             activationFailure);
-            plugin.getGameManager().abortRemoteBingo(pending.instance());
+            plugin.getGameManager().remoteBingo().abort(pending.instance());
             CompletionStage<Void> stateUpdate =
                     updateStateAsync(manifest.matchId(), manifest.epoch(), MatchState.ABORTED);
             discardTestMatch(manifest.matchId());
@@ -361,7 +364,8 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
         java.util.List<CompletableFuture<?>> publications = new java.util.ArrayList<>();
         for (PendingStart pending : Set.copyOf(pendingStarts.values())) {
             pending.cancelled().set(true);
-            scheduler.runGlobal(() -> plugin.getGameManager().abortRemoteBingo(pending.instance()));
+            scheduler.runGlobal(
+                    () -> plugin.getGameManager().remoteBingo().abort(pending.instance()));
             publications.add(pending.result().handle((ignored, failure) -> null));
         }
         for (RemoteBingoMatch match : Set.copyOf(matches.values())) {
@@ -388,7 +392,8 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
         if (pending != null) {
             if (normalSettlement || !pending.cancelled().compareAndSet(false, true))
                 return CompletableFuture.completedFuture(false);
-            scheduler.runGlobal(() -> plugin.getGameManager().abortRemoteBingo(pending.instance()));
+            scheduler.runGlobal(
+                    () -> plugin.getGameManager().remoteBingo().abort(pending.instance()));
             return CompletableFuture.completedFuture(true);
         }
 
@@ -623,7 +628,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                                     == ink.ziip.championshipscore.protocol.MatchEventType.ABORTED;
             if (failed) {
                 scheduler.runGlobal(
-                        () -> plugin.getGameManager().abortRemoteBingo(match.instance()));
+                        () -> plugin.getGameManager().remoteBingo().abort(match.instance()));
             }
             // A terminal score/state is not proof that Folia released its players/worlds.
             // Retain test ownership through RELEASED and explicit TestSession cleanup.
@@ -652,7 +657,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                     || event.type() == ink.ziip.championshipscore.protocol.MatchEventType.ABORTED) {
                 matches.remove(event.matchId(), match);
                 scheduler.runGlobal(
-                        () -> plugin.getGameManager().abortRemoteBingo(match.instance()));
+                        () -> plugin.getGameManager().remoteBingo().abort(match.instance()));
             } else if (event.type() == ink.ziip.championshipscore.protocol.MatchEventType.FINISHED
                     && !match.manifest().runMode().formalEvent()) {
                 matches.remove(event.matchId(), match);
@@ -745,7 +750,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                                                     publishFailure);
                                 }
                             });
-        plugin.getGameManager().abortRemoteBingo(match.instance());
+        plugin.getGameManager().remoteBingo().abort(match.instance());
         CompletionStage<Void> stateUpdate =
                 updateStateAsync(
                         match.manifest().matchId(), match.manifest().epoch(), MatchState.ABORTED);
@@ -976,7 +981,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
     public void abortDailyDisconnected(@NotNull RemoteBingoInstance instance) {
         RemoteBingoMatch match = matches.get(instance.matchId());
         if (match == null || match.state().terminal()) {
-            plugin.getGameManager().abortRemoteBingo(instance);
+            plugin.getGameManager().remoteBingo().abort(instance);
             return;
         }
         failMatch(match, "daily-all-players-disconnected", null);
@@ -1008,7 +1013,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
         plugin.getGameManager().getBingoExecutionRouter().activateLocal();
         for (PendingStart pending : Set.copyOf(pendingStarts.values())) {
             pending.cancelled().set(true);
-            plugin.getGameManager().abortRemoteBingo(pending.instance());
+            plugin.getGameManager().remoteBingo().abort(pending.instance());
             pending.result().complete(false);
         }
         pendingStarts.clear();

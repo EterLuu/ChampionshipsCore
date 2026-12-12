@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.command.admin;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.command.BaseSubCommand;
 import ink.ziip.championshipscore.configuration.config.message.AdminMessages;
@@ -152,7 +153,7 @@ public class AdminReloadSubCommand extends BaseSubCommand {
             return;
         }
         plugin.getGameManager()
-                .getBingoManager()
+                .manager(GameModule.BINGO)
                 .reloadContentConfiguration()
                 .whenComplete(
                         (bingoReady, bingoFailure) ->

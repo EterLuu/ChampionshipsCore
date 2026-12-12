@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.integration.papi;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.craftingfeast.runtime.CraftingFeastArea;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.bukkit.OfflinePlayer;
@@ -19,7 +20,7 @@ public final class CraftingFeastPlaceholder extends BaseGamePlaceholder<Crafting
 
     @Override
     protected BaseGameInstanceManager<CraftingFeastArea> getManager() {
-        return plugin.getGameManager().getCraftingFeastManager();
+        return plugin.getGameManager().manager(GameModule.CRAFTING_FEAST);
     }
 
     @Override

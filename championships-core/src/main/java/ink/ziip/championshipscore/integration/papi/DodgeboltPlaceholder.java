@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.dodgebolt.model.DodgeboltSide;
 import ink.ziip.championshipscore.api.game.dodgebolt.runtime.DodgeboltArea;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
 
@@ -22,7 +23,7 @@ public class DodgeboltPlaceholder extends BaseGamePlaceholder<DodgeboltArea> {
 
     @Override
     protected BaseGameInstanceManager<DodgeboltArea> getManager() {
-        return plugin.getGameManager().getDodgeboltManager();
+        return plugin.getGameManager().manager(GameModule.DODGEBOLT);
     }
 
     @Override

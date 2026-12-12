@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.daily;
 import static ink.ziip.championshipscore.api.gui.GuiMenu.clickSound;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.gui.MenuId;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
@@ -216,24 +217,30 @@ public final class DailyGameMenu {
     private List<String> mapNames(GameTypeEnum game) {
         List<String> maps =
                 game == GameTypeEnum.CraftingFeast
-                        ? plugin.getGameManager().getCraftingFeastManager().getAreaNameList()
+                        ? plugin.getGameManager()
+                                .manager(GameModule.CRAFTING_FEAST)
+                                .getAreaNameList()
                         : game == GameTypeEnum.Bingo
-                                ? plugin.getGameManager().getBingoManager().getAreaNameList()
+                                ? plugin.getGameManager()
+                                        .manager(GameModule.BINGO)
+                                        .getAreaNameList()
                                 : game == GameTypeEnum.AceRace
                                         ? plugin.getGameManager()
-                                                .getAceRaceManager()
+                                                .manager(GameModule.ACE_RACE)
                                                 .getAreaNameList()
                                         : game == GameTypeEnum.DragonEggCarnival
                                                 ? plugin.getGameManager()
-                                                        .getDragonEggCarnivalManager()
+                                                        .manager(GameModule.DRAGON_EGG_CARNIVAL)
                                                         .getAreaNameList()
                                                 : game == GameTypeEnum.ParkourWarrior
                                                         ? plugin.getGameManager()
-                                                                .getParkourWarriorManager()
+                                                                .manager(GameModule.PARKOUR_WARRIOR)
                                                                 .getAreaNameList()
                                                         : game == GameTypeEnum.LaserShowdown
                                                                 ? plugin.getGameManager()
-                                                                        .getLaserShowdownManager()
+                                                                        .manager(
+                                                                                GameModule
+                                                                                        .LASER_SHOWDOWN)
                                                                         .getAreaNameList()
                                                                 : List.of();
         return maps.stream()

@@ -140,12 +140,8 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                                 getGameConfig().getConfigName()),
                         "arena.schem");
         if (world == null || !schematic.isFile() || getGameConfig().getCopies() < 1) {
-            logGame(
-                    Level.SEVERE,
-                    MessageConfig.codeText("tnt-run-team-area.reset-area-1"),
+            throw new IllegalStateException(
                     MessageConfig.codeText("tnt-run-team-area.reset-area-2"));
-            transitionTo(GameStageEnum.END);
-            return;
         }
         try {
             ArenaPreparer.restoreCopies(
@@ -154,25 +150,12 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                     schematic,
                     getGameConfig().getCopyGrid(),
                     getGameConfig().getCopies());
-            transitionTo(GameStageEnum.WAITING);
         } catch (Exception exception) {
-            logGame(
-                    Level.SEVERE,
-                    MessageConfig.codeText("tnt-run-team-area.reset-area-1"),
+            throw new IllegalStateException(
                     MessageConfig.codeText(
-                            "tnt-run-team-area.reset-area-3", exception.getMessage()));
-            transitionTo(GameStageEnum.END);
+                            "tnt-run-team-area.reset-area-3", exception.getMessage()),
+                    exception);
         }
-    }
-
-    @Override
-    public void resetGame() {
-        invalidateParticipantCallbacks();
-        cancelIntroduction();
-        cancelFinalCountdown();
-        playerPoints.clear();
-        clearSettlementParticipants();
-        resetBaseArea();
     }
 
     @Override

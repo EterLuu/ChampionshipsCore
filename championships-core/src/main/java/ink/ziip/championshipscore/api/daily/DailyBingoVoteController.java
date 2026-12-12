@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.daily;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
@@ -235,8 +236,8 @@ final class DailyBingoVoteController {
         CompletableFuture<BingoVariantRules> currentVote = result;
         secondsLeft =
                 next == Phase.GENESIS
-                        ? plugin.getGameManager().getBingoManager().dailyGenesisSeconds()
-                        : plugin.getGameManager().getBingoManager().dailyVoteSeconds();
+                        ? plugin.getGameManager().manager(GameModule.BINGO).dailyGenesisSeconds()
+                        : plugin.getGameManager().manager(GameModule.BINGO).dailyVoteSeconds();
         phaseDuration = secondsLeft;
         MessageService messages = MessageService.global();
         int phaseSeconds = secondsLeft;
@@ -353,7 +354,7 @@ final class DailyBingoVoteController {
     private void complete(int winLines) {
         selectedWinLines = winLines;
         BingoRemix remix = BingoRemix.NONE;
-        var manager = plugin.getGameManager().getBingoManager();
+        var manager = plugin.getGameManager().manager(GameModule.BINGO);
         if (manager.dailyRemixEnabled()
                 && ThreadLocalRandom.current().nextDouble() < manager.dailyRemixChance()) {
             remix = BingoRemix.random();
@@ -408,7 +409,7 @@ final class DailyBingoVoteController {
     }
 
     private void prepareGenesisOptions() {
-        var manager = plugin.getGameManager().getBingoManager();
+        var manager = plugin.getGameManager().manager(GameModule.BINGO);
         List<Material> source = new ArrayList<>(manager.taskGenerator().genesisItems());
         for (UUID voter : voters) {
             java.util.Collections.shuffle(source);

@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.api.game.buildmart.blueprint.BuildMartBlueprin
 import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartCopperPolicy;
 import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartMaterialManifest;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.command.BaseSubCommand;
 import ink.ziip.championshipscore.configuration.config.message.BuildMartMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
@@ -142,7 +143,7 @@ public final class BuildMartBlueprintCreateSubCommand extends BaseSubCommand {
             return true;
         }
 
-        BuildMartManager manager = plugin.getGameManager().getBuildMartManager();
+        BuildMartManager manager = plugin.getGameManager().manager(GameModule.BUILD_MART);
         BuildMartConfig config = BuildMartBlueprintAuditSubCommand.resolveConfig(manager, null);
         BuildMartMaterialManifest.AuditInventory inventory =
                 config == null

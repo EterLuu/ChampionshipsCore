@@ -150,16 +150,17 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
                         .runTaskTimer(
                                 plugin,
                                 new Runnable() {
-                                    int seconds = ScheduleManager.COUNTDOWN_SECONDS;
+                                    int seconds = RoundPresentation.COUNTDOWN_SECONDS;
 
                                     @Override
                                     public void run() {
                                         if (!enabled
                                                 || generation != scheduleGeneration
                                                 || seconds < 0) return;
-                                        scheduleManager.showRoundPreparationCountdown(
-                                                gameTypeEnum, number, seconds);
-                                        if (seconds == ScheduleManager.COUNTDOWN_SECONDS) {
+                                        scheduleManager
+                                                .presentation()
+                                                .countdown(gameTypeEnum, number, seconds);
+                                        if (seconds == RoundPresentation.COUNTDOWN_SECONDS) {
                                             announceMatchups(number);
                                             CoreMessages.sendMessageToAllPlayers(
                                                     first

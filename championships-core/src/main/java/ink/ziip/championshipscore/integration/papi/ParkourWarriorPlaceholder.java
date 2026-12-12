@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.integration.papi;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.parkourwarrior.model.PKWCheckPointTypeEnum;
 import ink.ziip.championshipscore.api.game.parkourwarrior.runtime.ParkourWarriorTeamArea;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
@@ -22,7 +23,7 @@ public class ParkourWarriorPlaceholder extends BaseGamePlaceholder<ParkourWarrio
 
     @Override
     protected BaseGameInstanceManager<ParkourWarriorTeamArea> getManager() {
-        return plugin.getGameManager().getParkourWarriorManager();
+        return plugin.getGameManager().manager(GameModule.PARKOUR_WARRIOR);
     }
 
     @Override

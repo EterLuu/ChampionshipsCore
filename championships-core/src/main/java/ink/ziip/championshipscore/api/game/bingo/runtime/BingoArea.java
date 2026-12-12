@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.api.game.bingo.mechanics.BingoStarterKit;
 import ink.ziip.championshipscore.api.game.bingo.task.GameTask;
 import ink.ziip.championshipscore.api.game.bingo.util.BingoTeamAdapter;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -296,7 +297,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
 
         var plan =
                 BingoRoundPlan.create(
-                        plugin.getGameManager().getBingoManager().taskGenerator(),
+                        plugin.getGameManager().manager(GameModule.BINGO).taskGenerator(),
                         getGameConfig(),
                         getRunMode(),
                         preparedVariant,

@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.bingo.game.BingoRound;
 import ink.ziip.championshipscore.api.game.bingo.runtime.BingoArea;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
@@ -44,7 +45,7 @@ public class BingoPlaceholder extends BaseGamePlaceholder<BingoArea> {
 
     @Override
     protected BaseGameInstanceManager<BingoArea> getManager() {
-        return plugin.getGameManager().getBingoManager();
+        return plugin.getGameManager().manager(GameModule.BINGO);
     }
 
     @Override

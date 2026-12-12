@@ -67,7 +67,7 @@ class TestEventOrchestratorTest {
 
     private static BaseGameInstance instance(UUID player, double points) throws Exception {
         var area = allocate(TNTRunTeamArea.class);
-        set(area, "playerPoints", new HashMap<>(Map.of(player, points)));
+        ink.ziip.championshipscore.api.game.instance.InstanceFixture.award(area, player, points);
         return area;
     }
 }

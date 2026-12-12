@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.command.finale;
 
 import ink.ziip.championshipscore.api.finale.FinaleGameDefinition;
 import ink.ziip.championshipscore.api.finale.FinaleRoster;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
@@ -52,7 +53,7 @@ final class FinaleDirectStartSubCommand extends BaseFinaleStartSubCommand {
         ChampionshipTeam higher = null;
         if (definition.gameType()
                 == ink.ziip.championshipscore.api.game.model.GameTypeEnum.Dodgebolt) {
-            if (plugin.getGameManager().getDodgeboltManager().getArea(args[0]) == null) {
+            if (plugin.getGameManager().manager(GameModule.DODGEBOLT).getArea(args[0]) == null) {
                 CoreMessages.sendAdminError(sender, EventMessages.FINALE_DIRECT_START_INVALID);
                 return true;
             }

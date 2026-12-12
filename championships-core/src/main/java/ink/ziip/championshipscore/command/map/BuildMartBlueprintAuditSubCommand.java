@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.api.game.buildmart.blueprint.BuildMartBlueprin
 import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartArea;
 import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartMaterialManifest;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.command.BaseSubCommand;
 import ink.ziip.championshipscore.configuration.config.message.BuildMartMessages;
@@ -49,7 +50,7 @@ public final class BuildMartBlueprintAuditSubCommand extends BaseSubCommand {
             sendUsage(sender);
             return true;
         }
-        BuildMartManager manager = plugin.getGameManager().getBuildMartManager();
+        BuildMartManager manager = plugin.getGameManager().manager(GameModule.BUILD_MART);
         String areaName = args.length >= 2 && !isInteger(args[1]) ? args[1] : null;
         BuildMartConfig config = resolveConfig(manager, areaName);
         if (areaName != null && config == null) {
@@ -267,7 +268,7 @@ public final class BuildMartBlueprintAuditSubCommand extends BaseSubCommand {
             @NotNull String label,
             @NotNull String[] args) {
         if (!plugin.getGameManager().isGameEnabled(GameTypeEnum.BuildMart)) return List.of();
-        BuildMartManager manager = plugin.getGameManager().getBuildMartManager();
+        BuildMartManager manager = plugin.getGameManager().manager(GameModule.BUILD_MART);
         if (args.length == 1) {
             List<String> values = new ArrayList<>();
             values.add("all");

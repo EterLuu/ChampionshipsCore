@@ -525,7 +525,7 @@ class ParkourWarriorMovementTest {
 
         @Override
         public void addPlayerPoints(UUID id, double points) {
-            playerPoints.merge(id, points, Double::sum);
+            ink.ziip.championshipscore.api.game.instance.InstanceFixture.award(this, id, points);
         }
     }
 }

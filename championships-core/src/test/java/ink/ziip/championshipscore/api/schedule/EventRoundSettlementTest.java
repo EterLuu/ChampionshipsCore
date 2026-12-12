@@ -105,7 +105,12 @@ class EventRoundSettlementTest {
         var daily = new DailyManager(plugin, null);
         set(plugin, "dailyManager", daily);
         set(area, "plugin", plugin);
+        set(
+                area,
+                "gameTypeEnum",
+                ink.ziip.championshipscore.api.game.model.GameTypeEnum.ParkourWarrior);
         set(area, "gameStageEnum", GameStageEnum.END);
+        ink.ziip.championshipscore.api.game.instance.InstanceFixture.enableReset(area);
         area.openResults();
         var blocks = allocate(CountdownBlockDisappearance.class);
         set(blocks, "snapshots", new ArrayList<>());
@@ -132,7 +137,10 @@ class EventRoundSettlementTest {
         }
 
         @Override
-        public void resetGame() {
+        protected void logGame(java.util.logging.Level level, String event, String message) {}
+
+        @Override
+        public void resetArea() {
             resets++;
             if (failReset) throw new IllegalStateException("restore failed");
         }

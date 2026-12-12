@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.game.area.prepare.step;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareStep;
 import ink.ziip.championshipscore.api.game.area.prepare.StepCaptureType;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.parkourwarrior.config.ParkourWarriorConfig;
 import ink.ziip.championshipscore.api.game.parkourwarrior.runtime.ParkourWarriorTeamArea;
 import ink.ziip.championshipscore.api.game.setup.SetupTarget;
@@ -48,7 +49,7 @@ public final class CheckpointListStep extends PrepareStep {
         ParkourWarriorTeamArea area =
                 session.getPlugin()
                         .getGameManager()
-                        .getParkourWarriorManager()
+                        .manager(GameModule.PARKOUR_WARRIOR)
                         .getArea(session.getAreaName());
         if (area != null) area.loadCheckpoints();
     }

@@ -50,9 +50,7 @@ public abstract class BasePairedGameInstance extends BaseGameInstance {
     }
 
     @Override
-    public void resetBaseArea() {
-        releaseStartChunks();
-        resetArea();
+    protected final void clearRoster() {
         rightChampionshipTeam = null;
         leftChampionshipTeam = null;
     }
@@ -68,7 +66,6 @@ public abstract class BasePairedGameInstance extends BaseGameInstance {
                 || !Collections.disjoint(
                         rightChampionshipTeam.getMembers(), leftChampionshipTeam.getMembers()))
             return false;
-        cancelPostGameRoutingBeforeStart();
         transitionTo(GameStageEnum.LOADING);
 
         this.rightChampionshipTeam = rightChampionshipTeam;

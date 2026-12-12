@@ -79,7 +79,8 @@ class PairedStartAdmissionTest {
                                         unrelated.getMembers().iterator().next()));
                         assertReleased(f);
                         for (var slot : f.slots)
-                            assertNull(field(slot.getClass(), "coordinatedStartGate").get(slot));
+                            assertNull(
+                                    field(slot.preload().getClass(), "gate").get(slot.preload()));
                     });
     }
 
@@ -163,11 +164,11 @@ class PairedStartAdmissionTest {
             for (int i = 0; i < 4; i++) {
                 var slot = allocate(Slot.class);
                 set(slot, "plugin", plugin);
+                set(slot, "scheduler", scheduler);
                 set(slot, "gameConfig", config);
                 set(slot, "gameTypeEnum", GameTypeEnum.ParkourTag);
                 set(slot, "gameStageEnum", GameStageEnum.WAITING);
                 set(slot, "copyIndex", i);
-                set(slot, "startPreloadFuture", CompletableFuture.completedFuture(null));
                 slots.add(slot);
             }
             var maps = new ParkourTagManager(plugin);
@@ -201,7 +202,18 @@ class PairedStartAdmissionTest {
             if (reject) return false;
             rightChampionshipTeam = right;
             leftChampionshipTeam = left;
+            startGamePreparationAfterPreload();
             return true;
+        }
+
+        @Override
+        protected java.util.Collection<org.bukkit.Location> getStartPreloadLocations() {
+            return List.of();
+        }
+
+        @Override
+        protected org.bukkit.Location resolveIntroductionSpawnPoint() {
+            return null;
         }
 
         @Override

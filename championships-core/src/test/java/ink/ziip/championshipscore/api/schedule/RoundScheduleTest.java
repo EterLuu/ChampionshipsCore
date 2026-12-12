@@ -199,11 +199,16 @@ class RoundScheduleTest {
         @Override
         public void addRound(GameTypeEnum g) {}
 
-        @Override
-        public void clearRoundPreparationCountdown() {}
+        private final RoundPresentation view =
+                new RoundPresentation() {
+                    @Override
+                    void countdown(GameTypeEnum g, int round, int seconds) {}
+                };
 
         @Override
-        public void showRoundPreparationCountdown(GameTypeEnum g, int round, int seconds) {}
+        RoundPresentation presentation() {
+            return view;
+        }
 
         @Override
         public void settleEventRound(

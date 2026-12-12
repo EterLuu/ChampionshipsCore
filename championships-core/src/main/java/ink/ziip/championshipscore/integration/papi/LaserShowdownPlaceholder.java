@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.integration.papi;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.lasershowdown.runtime.LaserShowdownTeamArea;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
 
 import org.bukkit.OfflinePlayer;
@@ -21,7 +22,7 @@ public class LaserShowdownPlaceholder extends BaseGamePlaceholder<LaserShowdownT
 
     @Override
     protected BaseGameInstanceManager<LaserShowdownTeamArea> getManager() {
-        return plugin.getGameManager().getLaserShowdownManager();
+        return plugin.getGameManager().manager(GameModule.LASER_SHOWDOWN);
     }
 
     @Override

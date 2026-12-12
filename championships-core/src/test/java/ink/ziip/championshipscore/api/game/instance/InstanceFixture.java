@@ -1,0 +1,38 @@
+package ink.ziip.championshipscore.api.game.instance;
+
+import static ink.ziip.championshipscore.support.TestObjects.set;
+
+import ink.ziip.championshipscore.api.game.model.GameRunMode;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+
+/** Instance fields used by constructor-free game doubles. */
+public final class InstanceFixture {
+    private InstanceFixture() {}
+
+    public static void initialize(BaseGameInstance area) throws ReflectiveOperationException {
+        set(area, "run", new GameRun(area, GameRunMode.GAME));
+        set(area, "preload", new GamePreload(area));
+        set(area, "bossBars", new HashMap<>());
+    }
+
+    public static void award(BaseGameInstance area, java.util.UUID player, double points) {
+        try {
+            var run =
+                    (GameRun)
+                            ink.ziip.championshipscore.support.TestObjects.field(
+                                            area.getClass(), "run")
+                                    .get(area);
+            run.scores.award(player, points);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    public static void enableReset(BaseGameInstance area) throws ReflectiveOperationException {
+        set(area, "mapLifecycle", new GameMapLifecycle(area));
+        set(area, "gamePlayers", new ArrayList<>());
+        set(area, "gameTeams", new ArrayList<>());
+    }
+}
