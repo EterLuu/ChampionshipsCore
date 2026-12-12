@@ -181,7 +181,7 @@ class WorkerMatchClockTest {
                                 task.cellIndex(),
                                 task.taskId(),
                                 task.taskType(),
-                                Map.of("material", "STONE", "display.name", "\"Stone\"")));
+                                WorkerTaskDisplayTest.stone()));
         return new MatchManifest(
                 base.protocolVersion(),
                 base.matchId(),

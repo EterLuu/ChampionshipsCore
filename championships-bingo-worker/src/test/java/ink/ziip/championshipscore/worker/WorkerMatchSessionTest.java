@@ -234,7 +234,7 @@ class WorkerMatchSessionTest {
     }
 
     static Stream<Arguments> malformedFrozenPresentation() {
-        var stone = Map.of("material", "STONE");
+        var stone = WorkerTaskDisplayTest.stone();
         return Stream.of(
                 Arguments.of(
                         Map.of("gui.spectator-controls.speed.title", "broken"),
@@ -799,7 +799,7 @@ class WorkerMatchSessionTest {
                                                     i,
                                                     "item-" + i,
                                                     "item",
-                                                    Map.of("material", "STONE", "count", "1")))
+                                                    WorkerTaskDisplayTest.stone()))
                             .toList();
             var scoring =
                     new BingoScoringRules(
