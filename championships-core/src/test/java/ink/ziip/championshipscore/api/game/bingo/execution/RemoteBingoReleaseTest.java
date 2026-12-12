@@ -4,8 +4,8 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.api.test.TestLeaseFixture;
 import ink.ziip.championshipscore.protocol.*;
+import ink.ziip.championshipscore.support.TestLeaseFixture;
 
 import org.junit.jupiter.api.Test;
 

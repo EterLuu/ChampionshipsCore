@@ -24,6 +24,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.api.test.auth.TestAuthGateway;
 import ink.ziip.championshipscore.api.visibility.PlayerVisibilityManager;
+import ink.ziip.championshipscore.support.TestLeaseFixture;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
