@@ -87,8 +87,39 @@ class ScoreJournalTest {
     }
 
     @Test
-    void rejectedDiskWriteDoesNotReachSql() throws Exception {
-        Path parent = Files.createFile(directory.resolve("file"));
+    void retainedBatchIsAcknowledgedOnlyAfterTheSameFrozenRowsBecomeDurable() throws Exception {
+        Path parent = Files.createFile(directory.resolve("blocked"));
+        var store = new PendingPointTransactionStore(parent.resolve("scores.yml"), logger);
+        var row = entry(UUID.randomUUID(), 17);
+        var writes = new CopyOnWriteArrayList<UUID>();
+        var dao =
+                proxy(
+                        RankDao.class,
+                        (p, m, a) -> {
+                            assertEquals("addPlayerPoints", m.getName());
+                            for (var value : (List<?>) a[0])
+                                writes.add(((PlayerPointEntry) value).getTransactionId());
+                            return true;
+                        });
+        try (var tasks = new LifecycleTasks("disk-test", 8)) {
+            tasks.start();
+            var journal = new ScoreJournal(store, dao, tasks, () -> {}, logger);
+            var ack = journal.append(List.of(row)).toCompletableFuture();
+            tasks.submit(journal::retry).join();
+            assertFalse(ack.isDone(), "the store retained this batch and can still pay it");
+            assertTrue(writes.isEmpty());
+            assertThrows(CompletionException.class, () -> tasks.submit(journal::flush).join());
+            Files.delete(parent);
+            tasks.submit(journal::retry).join();
+            assertTrue(ack.get(3, TimeUnit.SECONDS));
+            tasks.submit(journal::retry).join();
+            assertEquals(List.of(row.getTransactionId()), writes);
+        }
+    }
+
+    @Test
+    void anInvalidBatchFailsImmediatelyAndUnloadCancelsOnlyOutstandingWaits() throws Exception {
+        Path parent = Files.createFile(directory.resolve("blocked"));
         var store = new PendingPointTransactionStore(parent.resolve("scores.yml"), logger);
         var dao =
                 proxy(
@@ -96,14 +127,20 @@ class ScoreJournalTest {
                         (p, m, a) -> {
                             throw new AssertionError(m);
                         });
-        try (var tasks = new LifecycleTasks("disk-test", 8)) {
-            tasks.start();
-            var journal = new ScoreJournal(store, dao, tasks, () -> fail("no publish"), logger);
-            assertFalse(
-                    journal.append(List.of(entry(UUID.randomUUID(), 1)))
-                            .toCompletableFuture()
-                            .join());
-            assertThrows(CompletionException.class, () -> tasks.submit(journal::flush).join());
+        var tasks = new LifecycleTasks("disk-test", 8);
+        tasks.start();
+        var journal = new ScoreJournal(store, dao, tasks, () -> fail("no publish"), logger);
+        try {
+            assertThrows(
+                    CompletionException.class,
+                    () -> journal.append(List.of(entry(null, 1))).toCompletableFuture().join());
+            var ack = journal.append(List.of(entry(UUID.randomUUID(), 1))).toCompletableFuture();
+            tasks.submit(journal::retry).join();
+            assertFalse(ack.isDone());
+            tasks.close();
+            assertTrue(ack.isCancelled());
+        } finally {
+            tasks.close();
         }
     }
 }
