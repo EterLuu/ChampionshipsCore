@@ -19,7 +19,6 @@ import ink.ziip.championshipscore.shared.presentation.BingoTaskPresentation;
 import java.util.*;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,13 +29,28 @@ import java.util.UUID;
  */
 final class WorkerBoard {
     record View(
+            long revision,
             List<BingoTaskSpec> tasks,
-            Set<Integer> own,
-            Map<Integer, List<Integer>> claims,
             Map<Integer, List<WorkerTaskCompletion>> details,
             Set<Integer> hidden,
             Set<Integer> locked,
-            int[] order) {}
+            List<Integer> order,
+            Integer winner,
+            boolean finished,
+            boolean wonByLines) {
+        int cellAt(int slot) {
+            return order.isEmpty() ? slot : order.get(slot);
+        }
+
+        List<WorkerTaskCompletion> claims(int cell) {
+            return details.getOrDefault(cell, List.of());
+        }
+
+        boolean completed(int cell, int team) {
+            for (var claim : claims(cell)) if (claim.teamId() == team) return true;
+            return false;
+        }
+    }
 
     record Update(BingoBoard.Change change, WorkerObjectives replacement) {}
 
@@ -45,16 +59,17 @@ final class WorkerBoard {
     private final MatchManifest manifest;
     private final Map<Integer, TeamSnapshot> teams;
     private final BingoScoringEngine scoring;
+    private final BingoTaskPresentation taskTheme;
     private final BingoBoard board;
     private final Map<Integer, List<WorkerTaskCompletion>> completionsByCell = new HashMap<>();
     private volatile WorkerObjectives objectives;
-    private Integer wonByRule;
     private volatile WorkerOutcome outcome;
     private final Map<UUID, WorkerObjectives> differentialObjectives = new HashMap<>();
 
     WorkerBoard(MatchManifest manifest) {
         this.manifest = manifest;
         this.teams = manifest.teamsById();
+        taskTheme = BingoTaskPresentation.from(manifest.runtimeRules().presentation());
         scoring = new BingoScoringEngine(manifest);
         board = scoring.liveBoard(manifest.cardSeed(), id -> id);
         objectives = new WorkerObjectives(manifest.deck().base());
@@ -78,7 +93,6 @@ final class WorkerBoard {
         var accepted = board.complete(board.revision(), player.teamId(), player.uuid(), cell, tick);
         if (accepted.isEmpty()) return Optional.empty();
         var decision = accepted.orElseThrow();
-        if (board.end() == BingoBoard.End.WIN) wonByRule = player.teamId();
         recordTaskCompletion(player, decision.observation());
         return Optional.of(new Completion(decision, board.end()));
     }
@@ -116,26 +130,18 @@ final class WorkerBoard {
     }
 
     synchronized WorkerOutcome finish(String reason) {
-        if (outcome == null)
-            outcome = WorkerOutcome.decide(scoring.result(), teams, wonByRule, reason);
+        if (outcome == null) outcome = WorkerOutcome.decide(board.finish(), teams, reason);
         return outcome;
     }
 
-    synchronized Integer winnerTeamId() {
-        if (outcome == null) return wonByRule;
-        return outcome.winner() == null ? null : outcome.winner().id();
+    /** A cache hit allocates no task, claim, menu or layout snapshots. */
+    synchronized View viewIfChanged(Integer team, UUID player, long revision) {
+        if (revision == board.displayRevision()) return null;
+        return view(team, player);
     }
 
     synchronized View view(Integer team, UUID player) {
-        var own = new HashSet<Integer>();
-        if (team != null) for (int cell : scoring.completedIndices(team)) own.add(cell);
-        Map<Integer, List<Integer>> claims = new HashMap<>();
-        Map<Integer, List<WorkerTaskCompletion>> details = new HashMap<>();
-        completionsByCell.forEach(
-                (cell, values) -> {
-                    claims.put(cell, values.stream().map(WorkerTaskCompletion::teamId).toList());
-                    details.put(cell, List.copyOf(values));
-                });
+        int[] order = team == null ? null : board.displayOrder(team);
         var tasks =
                 player != null
                         ? objectivesFor(player).tasks()
@@ -143,19 +149,21 @@ final class WorkerBoard {
                                 ? manifest.deck().teams().getOrDefault(team, objectives.tasks())
                                 : objectives.tasks();
         return new View(
+                board.displayRevision(),
                 tasks,
-                Set.copyOf(own),
-                Map.copyOf(claims),
-                Map.copyOf(details),
+                Map.copyOf(completionsByCell),
                 board.hidden(),
                 board.locked(),
-                team == null ? null : board.displayOrder(team));
+                order == null ? List.of() : Arrays.stream(order).boxed().toList(),
+                outcome == null || outcome.winner() == null ? null : outcome.winner().id(),
+                board.finished(),
+                board.wonByLines());
     }
 
     private void recordTaskCompletion(PlayerSnapshot player, CompletionObservation observation) {
         var identity =
                 BingoTaskItems.playerName(
-                        BingoTaskPresentation.from(manifest.runtimeRules().presentation()),
+                        taskTheme,
                         player.username(),
                         LegacyText.component(
                                 teams.get(player.teamId()).name(),
@@ -166,13 +174,12 @@ final class WorkerBoard {
                         player.uuid(),
                         identity,
                         observation.observedGameTick() / 20);
-        completionsByCell
-                .computeIfAbsent(observation.cellIndex(), ignored -> new ArrayList<>())
-                .add(completion);
+        int cell = observation.cellIndex();
+        var completed = new ArrayList<>(completionsByCell.getOrDefault(cell, List.of()));
+        completed.add(completion);
         if (manifest.scoring().variant().remix() == BingoRemix.COOP) {
             for (TeamSnapshot creditedTeam : manifest.teams()) {
                 int teamId = creditedTeam.id();
-                var completed = completionsByCell.get(observation.cellIndex());
                 if (completed.stream().noneMatch(value -> value.teamId() == teamId))
                     completed.add(
                             new WorkerTaskCompletion(
@@ -182,5 +189,6 @@ final class WorkerBoard {
                                     completion.seconds()));
             }
         }
+        completionsByCell.put(cell, List.copyOf(completed));
     }
 }

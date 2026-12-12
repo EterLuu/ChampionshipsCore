@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.platform.bukkit.world;
 
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 
+import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -30,19 +31,22 @@ public final class SafeScatterService {
     private static final int MAX_CONCURRENT_SEARCHES = 4;
     private static final int MIN_RING_RADIUS = 8;
     private static final double MIN_PLAYER_DISTANCE_SQ = 24 * 24;
-    private static final Set<Biome> WATER_BIOMES =
-            Set.of(
-                    Biome.OCEAN,
-                    Biome.DEEP_OCEAN,
-                    Biome.WARM_OCEAN,
-                    Biome.LUKEWARM_OCEAN,
-                    Biome.DEEP_LUKEWARM_OCEAN,
-                    Biome.COLD_OCEAN,
-                    Biome.DEEP_COLD_OCEAN,
-                    Biome.FROZEN_OCEAN,
-                    Biome.DEEP_FROZEN_OCEAN,
-                    Biome.RIVER,
-                    Biome.FROZEN_RIVER);
+
+    private static final class WaterBiomes {
+        private static final Set<Biome> VALUES =
+                Set.of(
+                        Biome.OCEAN,
+                        Biome.DEEP_OCEAN,
+                        Biome.WARM_OCEAN,
+                        Biome.LUKEWARM_OCEAN,
+                        Biome.DEEP_LUKEWARM_OCEAN,
+                        Biome.COLD_OCEAN,
+                        Biome.DEEP_COLD_OCEAN,
+                        Biome.FROZEN_OCEAN,
+                        Biome.DEEP_FROZEN_OCEAN,
+                        Biome.RIVER,
+                        Biome.FROZEN_RIVER);
+    }
 
     private final PlatformScheduler scheduler;
     private final java.util.logging.Logger logger;
@@ -125,66 +129,86 @@ public final class SafeScatterService {
             int jitter,
             int maxTries,
             Runnable onComplete) {
+        scatterWithResult(
+                world,
+                players,
+                radius,
+                jitter,
+                maxTries,
+                ignored -> {
+                    if (onComplete != null) onComplete.run();
+                });
+    }
+
+    /**
+     * Reports connections that were not placed, including retired entities and rejected teleports.
+     */
+    public void scatterWithResult(
+            World world,
+            List<Player> players,
+            int radius,
+            int jitter,
+            int maxTries,
+            Consumer<List<Player>> onComplete) {
         if (cancelled) return;
-        if (world == null || players.isEmpty()) {
-            if (onComplete != null) onComplete.run();
+        var snapshot = List.copyOf(players);
+        if (world == null || snapshot.isEmpty()) {
+            onComplete.accept(snapshot);
             return;
         }
         int discRadius = Math.max(1, radius);
         int radialJitter = Math.max(0, jitter);
         int tries = Math.max(8, maxTries);
-        logger.info(
-                "Bingo scatter: world="
-                        + world.getName()
-                        + ", players="
-                        + players.size()
-                        + ", radius="
-                        + discRadius
-                        + ", jitter="
-                        + radialJitter
-                        + ", maxTries="
-                        + tries);
-        List<Player> playerSnapshot = List.copyOf(players);
         scheduler
                 .supplyGlobal(() -> world.getSpawnLocation().clone())
-                .thenAccept(
-                        spawn ->
-                                processPlayersAsync(
-                                        world,
-                                        spawn,
-                                        playerSnapshot.size(),
-                                        discRadius,
-                                        radialJitter,
-                                        tries,
-                                        locations -> {
-                                            if (cancelled) return;
-                                            List<CompletableFuture<Void>> teleports =
-                                                    new ArrayList<>();
-                                            for (int i = 0; i < playerSnapshot.size(); i++) {
-                                                Location target =
-                                                        i < locations.size()
-                                                                ? locations.get(i)
-                                                                : spawn;
-                                                teleports.add(
-                                                        teleportReset(
-                                                                playerSnapshot.get(i), target));
-                                            }
-                                            CompletableFuture.allOf(
-                                                            teleports.toArray(
-                                                                    CompletableFuture[]::new))
-                                                    .whenComplete(
-                                                            (ignored, error) -> {
-                                                                if (!cancelled
-                                                                        && onComplete != null)
-                                                                    scheduler.runAt(
-                                                                            spawn,
-                                                                            () -> {
-                                                                                if (!cancelled)
-                                                                                    onComplete
-                                                                                            .run();
-                                                                            });
-                                                            });
-                                        }));
+                .whenComplete(
+                        (spawn, failure) -> {
+                            if (cancelled) return;
+                            if (failure != null) {
+                                logger.log(
+                                        java.util.logging.Level.WARNING,
+                                        "Bingo scatter spawn lookup failed",
+                                        failure);
+                                onComplete.accept(snapshot);
+                                return;
+                            }
+                            processPlayersAsync(
+                                    world,
+                                    spawn,
+                                    snapshot.size(),
+                                    discRadius,
+                                    radialJitter,
+                                    tries,
+                                    locations ->
+                                            placePlayers(snapshot, locations, spawn, onComplete));
+                        });
+    }
+
+    private void placePlayers(
+            List<Player> players,
+            List<Location> locations,
+            Location spawn,
+            Consumer<List<Player>> onComplete) {
+        if (cancelled) return;
+        var teleports = new ArrayList<CompletableFuture<Boolean>>();
+        for (int i = 0; i < players.size(); i++) {
+            teleports.add(teleportReset(players.get(i), locations.get(i)));
+        }
+        CompletableFuture.allOf(teleports.toArray(CompletableFuture[]::new))
+                .thenRun(
+                        () -> {
+                            if (cancelled) return;
+                            List<Player> rejected = new ArrayList<>();
+                            for (int i = 0; i < players.size(); i++) {
+                                if (!Boolean.TRUE.equals(teleports.get(i).getNow(false)))
+                                    rejected.add(players.get(i));
+                            }
+                            scheduler.runAt(
+                                    spawn,
+                                    () -> {
+                                        if (!cancelled) onComplete.accept(List.copyOf(rejected));
+                                    });
+                        });
     }
 
     private void processPlayersAsync(
@@ -240,6 +264,15 @@ public final class SafeScatterService {
         else findSingleSpotAsync(world, spawn, taken, radius, jitter, tries, onLocation);
     }
 
+    /** A synchronous chunk request rejection must settle its slot in the scatter batch too. */
+    private static CompletableFuture<Chunk> loadChunk(Location location) {
+        try {
+            return location.getWorld().getChunkAtAsync(location);
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
     private void findSingleSpotAsync(
             World world,
             Location spawn,
@@ -253,7 +286,7 @@ public final class SafeScatterService {
             logger.warning(
                     "Bingo scatter exhausted safe-location attempts; using spawn fallback in "
                             + world.getName());
-            world.getChunkAtAsync(spawn)
+            loadChunk(spawn)
                     .thenCompose(
                             chunk ->
                                     scheduler.supplyAt(
@@ -276,7 +309,7 @@ public final class SafeScatterService {
         int z = spawn.getBlockZ() + (int) Math.round(Math.sin(angle) * distance);
         Location candidateRegion = new Location(world, x, 0, z);
 
-        world.getChunkAtAsync(candidateRegion)
+        loadChunk(candidateRegion)
                 .thenCompose(
                         chunk -> scheduler.supplyAt(candidateRegion, () -> toTopSafe(world, x, z)))
                 .whenComplete(
@@ -356,7 +389,7 @@ public final class SafeScatterService {
         if (world.getEnvironment() == World.Environment.NETHER) return toNetherSafe(world, x, z);
         int surfaceY = world.getHighestBlockYAt(x, z);
         Biome biome = world.getBiome(x, surfaceY, z);
-        if (biome != null && WATER_BIOMES.contains(biome)) return null;
+        if (biome != null && WaterBiomes.VALUES.contains(biome)) return null;
         Block top = world.getBlockAt(x, surfaceY, z);
         if (top.getType().isAir()) top = world.getBlockAt(x, surfaceY - 1, z);
         int y = top.getY();
@@ -394,10 +427,9 @@ public final class SafeScatterService {
         return safe != null ? safe : spawn.clone().add(0.5, 1.0, 0.5);
     }
 
-    private CompletableFuture<Void> teleportReset(Player player, Location location) {
-        if (cancelled) return CompletableFuture.completedFuture(null);
-        return location.getWorld()
-                .getChunkAtAsync(location)
+    private CompletableFuture<Boolean> teleportReset(Player player, Location location) {
+        if (cancelled) return CompletableFuture.completedFuture(false);
+        return loadChunk(location)
                 .thenCompose(
                         chunk ->
                                 scheduler.supplyEntity(
@@ -413,15 +445,15 @@ public final class SafeScatterService {
                                         : teleport)
                 .thenCompose(
                         success ->
-                                scheduler.runEntityFuture(
+                                scheduler.supplyEntity(
                                         player,
                                         () -> {
-                                            if (!admitted(player)) return;
+                                            if (!admitted(player)) return false;
                                             if (!Boolean.TRUE.equals(success)) {
                                                 logger.warning(
                                                         "Bingo scatter teleport rejected: player="
                                                                 + player.getName());
-                                                return;
+                                                return false;
                                             }
                                             player.setFallDistance(0f);
                                             player.setFireTicks(0);
@@ -436,6 +468,7 @@ public final class SafeScatterService {
                                                             + location.getY()
                                                             + ", z="
                                                             + location.getZ());
+                                            return true;
                                         }))
                 .exceptionally(
                         error -> {
@@ -443,7 +476,7 @@ public final class SafeScatterService {
                                     java.util.logging.Level.WARNING,
                                     "Bingo scatter teleport failed: player=" + player.getUniqueId(),
                                     error);
-                            return null;
+                            return false;
                         });
     }
 

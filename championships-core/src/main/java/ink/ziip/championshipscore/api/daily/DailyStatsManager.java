@@ -120,8 +120,21 @@ public final class DailyStatsManager extends BaseManager {
         return session == null || session.settling() ? null : session;
     }
 
+    public void recordBingoWinner(BaseGameInstance area, @Nullable ChampionshipTeam winner) {
+        var session = active(area);
+        if (session != null && session.game() == GameTypeEnum.Bingo)
+            session.progress().bingoWinner(winner);
+    }
+
     public void recordBingoProgress(
-            BaseGameInstance area, ChampionshipTeam team, long lines, long tasks, long firsts) {
+            BaseGameInstance area,
+            ChampionshipTeam team,
+            long lines,
+            long tasks,
+            long firsts,
+            int cardSize,
+            long gameTick,
+            UUID actor) {
         var session = active(area);
         if (session == null
                 || session.game() != GameTypeEnum.Bingo
@@ -131,6 +144,11 @@ public final class DailyStatsManager extends BaseManager {
                 || firsts < 0) return;
         for (var id : team.getMembers())
             if (session.playing(id)) session.progress().player(id).bingo(lines, tasks, firsts);
+        long millis = gameTick * 50L;
+        if (lines > 0)
+            recordTeamMilestone(area, team, DailyRecordType.BINGO_FIRST_LINE, millis, actor);
+        if (tasks >= cardSize)
+            recordTeamMilestone(area, team, DailyRecordType.BINGO_FULL_CARD, millis, actor);
     }
 
     public void recordDragonDamage(BaseGameInstance area, UUID player, double totalDamage) {

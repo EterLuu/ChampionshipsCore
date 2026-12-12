@@ -16,12 +16,11 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Supplier;
 
-class WorkerTestReleaseTest {
+class WorkerReleaseTest {
     enum Step {
         GLOBAL,
         CLEAR,
         DEPART,
-        WORLDS,
         STAGE,
         RESET,
         PUBLISH
@@ -100,27 +99,25 @@ class WorkerTestReleaseTest {
         f.cleaned.complete(null);
         assertTrue(f.staged.isEmpty());
         f.departed.complete(null);
-        assertEquals(List.of("clear", "depart", "worlds", "stage", "reset"), f.calls);
+        assertEquals(List.of("clear", "depart", "stage", "reset"), f.calls);
         assertFalse(result.isDone());
         assertFalse(f.flow.released());
         assertTrue(f.events.isEmpty());
-        assertEquals(f.worlds, f.staged.getFirst().previousWorlds());
+        assertEquals("reset", f.staged.getFirst().attributes().get("worlds"));
         assertSame(result, f.release());
     }
 
     @Test
-    void failedResetRetriesTheExactPersistedEventAndOriginalWorldUuids() {
+    void failedResetRetriesTheExactPersistedEvent() {
         var f = new Fixture(false);
         f.completeAll();
         f.fail = Step.RESET;
         assertThrows(CompletionException.class, f.release()::join);
         var pending = f.staged.getFirst();
-        f.worlds = worlds();
         f.fail = null;
         assertFalse(f.release().isDone());
         assertSame(pending, f.staged.getLast());
         assertEquals(1, f.reserved);
-        assertEquals(1, Collections.frequency(f.calls, "worlds"));
     }
 
     @Test
@@ -229,20 +226,14 @@ class WorkerTestReleaseTest {
         assertEquals(expected, f.routed);
     }
 
-    private static Map<String, UUID> worlds() {
-        return Map.of(
-                "bingo", UUID.randomUUID(), "nether", UUID.randomUUID(), "end", UUID.randomUUID());
-    }
-
-    private static final class Fixture implements WorkerTestRelease.Effects {
+    private static final class Fixture implements WorkerRelease.Effects {
         final boolean reuse;
-        final WorkerTestRelease flow;
+        final WorkerRelease flow;
         final List<String> calls = new ArrayList<>();
         final List<UUID> ids = new ArrayList<>(List.of(UUID.randomUUID(), UUID.randomUUID()));
         List<UUID> routed;
         final List<MatchEvent> events = new ArrayList<>();
-        final List<WorkerTestReleaseJournal.Pending> staged = new ArrayList<>();
-        Map<String, UUID> worlds = worlds();
+        final List<MatchEvent> staged = new ArrayList<>();
         CompletableFuture<Void> cleaned = new CompletableFuture<>();
         final CompletableFuture<Void> departed = new CompletableFuture<>();
         CompletableFuture<Void> published = new CompletableFuture<>();
@@ -256,7 +247,7 @@ class WorkerTestReleaseTest {
 
         Fixture(boolean reuse) {
             this.reuse = reuse;
-            flow = new WorkerTestRelease(this, reuse);
+            flow = new WorkerRelease(this, reuse);
         }
 
         CompletableFuture<Void> release() {
@@ -323,16 +314,11 @@ class WorkerTestReleaseTest {
             return durable.thenApply(ignored -> event);
         }
 
-        public Map<String, UUID> worldIds() {
-            calls.add("worlds");
-            failAt(Step.WORLDS);
-            return worlds;
-        }
-
-        public void stage(WorkerTestReleaseJournal.Pending pending) {
+        public CompletionStage<Void> stage(MatchEvent pending) {
             calls.add("stage");
             failAt(Step.STAGE);
             staged.add(pending);
+            return CompletableFuture.completedFuture(null);
         }
 
         public void resetWorlds() {

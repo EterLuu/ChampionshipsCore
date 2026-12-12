@@ -4,33 +4,72 @@ import static ink.ziip.championshipscore.worker.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.*;
+import ink.ziip.championshipscore.protocol.transport.DeliveryReceipt;
 
 import io.papermc.paper.threadedregions.scheduler.EntityScheduler;
+import io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler;
 
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Logger;
 
 class WorkerArrivalsTest {
     private final UUID id = UUID.randomUUID();
     private final PlayerSnapshot role = new PlayerSnapshot(id, "Player", ParticipantRole.PLAYER, 1);
     private final Map<UUID, PlayerSnapshot> roster = new HashMap<>(Map.of(id, role));
     private final AtomicReference<Player> connected = new AtomicReference<>();
-    private final Server server = proxy(Server.class, (p, m, a) -> connected.get());
-    private final Plugin plugin = proxy(Plugin.class, (p, m, a) -> server);
+    private final GlobalRegionScheduler global =
+            proxy(GlobalRegionScheduler.class, (p, m, a) -> null);
+    private final Server server =
+            proxy(
+                    Server.class,
+                    (p, m, a) ->
+                            switch (m.getName()) {
+                                case "getPlayer" -> connected.get();
+                                case "getGlobalRegionScheduler" -> global;
+                                case "getMessenger" ->
+                                        proxy(
+                                                org.bukkit.plugin.messaging.Messenger.class,
+                                                (x, y, z) -> null);
+                                default -> throw new AssertionError(m.getName());
+                            });
+    private final Logger logger = Logger.getAnonymousLogger();
+    private final Plugin plugin =
+            proxy(
+                    Plugin.class,
+                    (p, m, a) ->
+                            switch (m.getName()) {
+                                case "getServer" -> server;
+                                case "getLogger" -> logger;
+                                case "isEnabled" -> true;
+                                default -> throw new AssertionError(m.getName());
+                            });
+    private final WorkerReturnRouter router =
+            new WorkerReturnRouter(
+                    plugin, new PluginMessagePlayerRouter(plugin, "BungeeCord"), "core");
+    private boolean active = true;
+    private int returns;
     private final MatchStateMachine state = new MatchStateMachine();
     private final WorkerArrivals arrivals;
     private final WorkerMatchSession session;
 
     WorkerArrivalsTest() throws Exception {
+        logger.setUseParentHandlers(false);
         session = allocate(WorkerMatchSession.class);
+        set(session, "plugin", plugin);
         set(session, "participants", new WorkerRoster(roster));
         set(session, "lifecycle", state);
         set(
@@ -41,7 +80,9 @@ class WorkerArrivalsTest {
         state.transitionTo(MatchState.PREPARING);
         state.transitionTo(MatchState.READY);
         state.transitionTo(MatchState.ROUTING);
-        arrivals = new WorkerArrivals(session, plugin, new PlatformScheduler(plugin), null);
+        arrivals =
+                new WorkerArrivals(
+                        session, plugin, new PlatformScheduler(plugin), null, () -> active);
         set(session, "arrivals", arrivals);
         var clock = new WorkerMatchClock(session, null, session.manifest(), System::nanoTime);
         clock.close();
@@ -82,7 +123,6 @@ class WorkerArrivalsTest {
     void retainedDailySeatMustArriveAndEmptyRosterCannotStart() throws Exception {
         var retained = new PlayerSnapshot(id, "Player", ParticipantRole.PLAYER, 1, false);
         roster.put(id, retained);
-        set(session, "plugin", plugin);
         connected.set(proxy(Player.class, (p, m, a) -> id));
         assertEquals(id.toString(), arrivals.retainOnlinePlayers());
         assertFalse(arrivals.ready());
@@ -93,61 +133,161 @@ class WorkerArrivalsTest {
         assertEquals(MatchState.ROUTING, state.state());
     }
 
+    private Player connect(EntityScheduler entity) {
+        var player =
+                proxy(
+                        Player.class,
+                        (p, m, a) ->
+                                switch (m.getName()) {
+                                    case "getUniqueId" -> id;
+                                    case "getScheduler" -> entity;
+                                    case "isOnline" -> true;
+                                    case "sendPluginMessage" -> {
+                                        returns++;
+                                        yield null;
+                                    }
+                                    default -> throw new AssertionError(m.getName());
+                                });
+        connected.set(player);
+        return player;
+    }
+
+    private Player connect() {
+        return connect(
+                proxy(
+                        EntityScheduler.class,
+                        (p, m, a) -> {
+                            ((Runnable) a[1]).run();
+                            return true;
+                        }));
+    }
+
+    private void useTestMode() throws Exception {
+        var manifest = session.manifest();
+        set(
+                session,
+                "manifest",
+                new MatchManifest(
+                        manifest.protocolVersion(),
+                        manifest.matchId(),
+                        manifest.epoch(),
+                        manifest.createdAtEpochMilli(),
+                        manifest.workerId(),
+                        MatchRunMode.TEST,
+                        manifest.durationSeconds(),
+                        manifest.cardSeed(),
+                        manifest.configHash(),
+                        manifest.scoring(),
+                        manifest.runtimeRules(),
+                        manifest.deck(),
+                        manifest.teams(),
+                        manifest.participants()));
+    }
+
     @Test
-    void rejectedAndRetiredEntityWorkCompletesWithoutAdmitting() {
+    void rejectedAndRetiredEntityWorkDoesNotAdmitAndReturnsTheRetainedPlayer() {
         for (boolean retire : List.of(true, false)) {
-            var entity =
-                    proxy(
-                            EntityScheduler.class,
-                            (p, m, a) -> {
-                                if (retire) ((Runnable) a[2]).run();
-                                return retire;
-                            });
+            var calls = new java.util.concurrent.atomic.AtomicInteger();
             var player =
-                    proxy(
-                            Player.class,
-                            (p, m, a) -> m.getName().equals("getUniqueId") ? id : entity);
-            connected.set(player);
-            var admission = arrivals.admit(player, role).toCompletableFuture();
-            assertTrue(admission.isDone());
-            assertFalse(admission.join());
+                    connect(
+                            proxy(
+                                    EntityScheduler.class,
+                                    (p, m, a) -> {
+                                        if (calls.incrementAndGet() == 1) {
+                                            if (retire) ((Runnable) a[2]).run();
+                                            return retire;
+                                        }
+                                        ((Runnable) a[1]).run();
+                                        return true;
+                                    }));
+            int before = returns;
+            arrivals.admitRetained(router);
+            arrivals.admit(player, role, router);
+            assertEquals(before + 1, returns);
+            assertEquals(2, calls.get());
             assertFalse(arrivals.ready());
         }
     }
 
     @Test
     void reconnectWaitsForSuccessfulPlacementBeforePublishing() {
-        var player = proxy(Player.class, (p, m, a) -> id);
-        connected.set(player);
-        var placement = new CompletableFuture<Boolean>();
-        var admitted = arrivals.afterPlacement(player, role, placement).toCompletableFuture();
-        assertFalse(admitted.isDone());
+        var placement = arrivals.begin(connect(), role, router);
+        assertFalse(placement.isDone());
         assertFalse(arrivals.ready());
         placement.complete(false);
-        assertFalse(admitted.join());
+        assertEquals(1, returns);
         assertFalse(arrivals.ready());
     }
 
     @Test
     void staleTeleportCannotPublishForANewConnectionRoleOrFinishedMatch() {
-        var original = proxy(Player.class, (p, m, a) -> id);
-        connected.set(proxy(Player.class, (p, m, a) -> id));
-        assertFalse(
-                arrivals.afterPlacement(original, role, CompletableFuture.completedFuture(true))
-                        .toCompletableFuture()
-                        .join());
-        connected.set(original);
+        var first = arrivals.begin(connect(), role, router);
+        var second = arrivals.begin(connect(), role, router);
+        assertFalse(first.complete(true));
         roster.put(id, new PlayerSnapshot(id, "Player", ParticipantRole.PLAYER, 1));
-        assertFalse(
-                arrivals.afterPlacement(original, role, CompletableFuture.completedFuture(true))
-                        .toCompletableFuture()
-                        .join());
-        roster.put(id, role);
+        second.complete(true);
+        var third = arrivals.begin(connect(), roster.get(id), router);
         state.transitionTo(MatchState.ABORTED);
-        assertFalse(
-                arrivals.afterPlacement(original, role, CompletableFuture.completedFuture(true))
-                        .toCompletableFuture()
-                        .join());
+        third.complete(true);
         assertFalse(arrivals.ready());
+        assertEquals(0, returns);
+    }
+
+    @Test
+    void timeoutOwnsTheOutcomeEvenIfTheSameConnectionTeleportsLater() throws Exception {
+        useTestMode();
+        var player = connect();
+        var placement = arrivals.begin(player, role, router);
+        assertTrue(placement.completeExceptionally(new TimeoutException()));
+        assertEquals(1, returns);
+        assertFalse(placement.complete(true));
+        arrivals.admitRetained(router);
+        assertFalse(arrivals.ready());
+        assertEquals(1, returns);
+    }
+
+    @Test
+    void newConnectionCannotBeReturnedByPreviousTimeoutOrQuit() {
+        var original = connect();
+        var previous = arrivals.begin(original, role, router);
+        var player = connect();
+        var current = arrivals.begin(player, role, router);
+        arrivals.disconnected(original);
+        previous.completeExceptionally(new TimeoutException());
+        assertFalse(current.isDone());
+        assertNull(arrivals.begin(player, role, router));
+        active = false;
+        current.completeExceptionally(new TimeoutException());
+        assertEquals(0, returns);
+    }
+
+    @Test
+    void delayedPublicationCannotReturnAnAdmittedConnection(@TempDir Path directory)
+            throws Exception {
+        useTestMode();
+        var sent = new CompletableFuture<MatchEvent>();
+        var receipt = new CompletableFuture<DeliveryReceipt>();
+        try (var outbox =
+                new DurableEventOutbox(
+                        event -> {
+                            sent.complete(event);
+                            return receipt;
+                        },
+                        directory)) {
+            outbox.initialize();
+            set(session, "events", new WorkerEvents(session.manifest(), outbox));
+            var player = connect();
+            var placement = arrivals.begin(player, role, router);
+            arrivals.admitRetained(router);
+            assertTrue(placement.complete(true));
+            assertTrue(arrivals.ready());
+            var event = sent.get(3, TimeUnit.SECONDS);
+            assertEquals(MatchEventType.PLAYER_ARRIVED, event.type());
+            assertFalse(placement.completeExceptionally(new TimeoutException()));
+            assertNull(arrivals.begin(player, role, router));
+            assertEquals(0, returns);
+            receipt.complete(new DeliveryReceipt(event.messageId(), "events", "1-0", 1));
+            outbox.closeGracefully(java.time.Duration.ofSeconds(2));
+        }
     }
 }

@@ -88,13 +88,15 @@ final class WorkerMatchClock implements AutoCloseable {
         tasks.add(
                 scheduler.runGlobalLater(
                         () -> {
-                            if (running()) session.finish("timer");
+                            if (running() && expired(elapsedTicks())) session.finish("timer");
                         },
                         manifest.durationSeconds() * 20L));
         tasks.add(scheduler.runGlobalTimer(this::tick, 1L, 20L));
         tasks.add(
                 scheduler.runGlobalLater(
-                        this::enablePvp,
+                        () -> {
+                            if (running()) updateProtection(elapsedTicks());
+                        },
                         Math.max(1L, manifest.runtimeRules().pvpGraceSeconds() * 20L)));
         RemixSchedule.forRemix(manifest.scoring().variant().remix())
                 .ifPresent(
@@ -102,15 +104,16 @@ final class WorkerMatchClock implements AutoCloseable {
                                 tasks.add(
                                         scheduler.runGlobalTimer(
                                                 () -> {
-                                                    if (running())
+                                                    if (running() && !expired(elapsedTicks()))
                                                         session.progress().advanceRemix();
                                                 },
                                                 timing.delayTicks(),
                                                 timing.periodTicks())));
     }
 
-    void enablePvp() {
-        if (!running() || pvpEnabled) return;
+    private void updateProtection(long tick) {
+        if (pvpEnabled || expired(tick) || tick < manifest.runtimeRules().pvpGraceSeconds() * 20L)
+            return;
         session.worlds().setPvp(true);
         pvpEnabled = true;
         session.forEachOnlineParticipant(
@@ -121,6 +124,10 @@ final class WorkerMatchClock implements AutoCloseable {
 
     long elapsedTicks() {
         return Math.max(0L, (nanos.getAsLong() - started) / 50_000_000L);
+    }
+
+    boolean expired(long tick) {
+        return tick >= manifest.durationSeconds() * 20L;
     }
 
     BossBar bar() {
@@ -134,22 +141,23 @@ final class WorkerMatchClock implements AutoCloseable {
 
     void tick() {
         if (!running()) return;
-        int remaining = (int) Math.max(0, manifest.durationSeconds() - elapsedTicks() / 20);
-        int elapsed = manifest.durationSeconds() - remaining;
-        if (manifest.runMode() != MatchRunMode.DAILY
-                && remaining > 0
-                && fireworkSupply.shouldRefill(elapsed)) {
+        // Global ticks can lag behind the monotonic clock used for scores and the timer bar.
+        long tick = elapsedTicks();
+        if (expired(tick)) {
+            session.finish("timer");
+            return;
+        }
+        updateProtection(tick);
+        int elapsed = (int) (tick / 20L);
+        int remaining = manifest.durationSeconds() - elapsed;
+        if (manifest.runMode() != MatchRunMode.DAILY && fireworkSupply.shouldRefill(elapsed)) {
             session.forEachOnlineParticipant(
                     (player, snapshot) -> {
                         if (running() && snapshot.role() == ParticipantRole.PLAYER)
                             BingoFireworkSupply.give(player);
                     });
         }
-        int graceRemaining =
-                Math.max(
-                        0,
-                        manifest.runtimeRules().pvpGraceSeconds()
-                                - (manifest.durationSeconds() - remaining));
+        int graceRemaining = Math.max(0, manifest.runtimeRules().pvpGraceSeconds() - elapsed);
         Component title =
                 WorkerPresentationService.timerTitle(
                         manifest.runtimeRules().presentation(),

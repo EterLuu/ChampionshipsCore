@@ -133,8 +133,7 @@ class BingoCardMapRendererTest {
 
     private static void complete(GameTask task, String team, TextColor color) {
         assertTrue(
-                task.complete(
-                        new GameTask.Completion(null, Component.empty(), color, team, 1L), false));
+                task.complete(new GameTask.Completion(null, Component.empty(), color, team, 1L)));
     }
 
     private static Color palette(TextColor color) {

@@ -2,12 +2,15 @@ package ink.ziip.championshipscore.api.game.bingo.game;
 
 import ink.ziip.championshipscore.api.game.bingo.card.CardSize;
 import ink.ziip.championshipscore.api.game.bingo.config.BingoConfig;
+import ink.ziip.championshipscore.api.game.bingo.task.ItemTask;
 import ink.ziip.championshipscore.api.game.bingo.task.TaskData;
 import ink.ziip.championshipscore.api.game.bingo.task.TaskGenerator;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.protocol.BingoRemix;
 import ink.ziip.championshipscore.protocol.BingoVariantRules;
+
+import org.bukkit.Material;
 
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
@@ -66,6 +69,27 @@ public record BingoRoundPlan(long seed, int duration, BingoRound round) {
                         ? Set.of("dim:the_end")
                         : Set.<String>of();
         var caps = endTasks > 0 ? Map.of("kill", 2, "dim:the_end", endTasks) : Map.of("kill", 2);
+        int[] weights =
+                switch (mode) {
+                    case GAME, EVENT -> null; // Use the operator's cards.difficulty-weights.
+                    case DAILY, TEST, TEST_EVENT -> variant.difficulty().tierWeights();
+                };
+        var generation =
+                new TaskGenerator.GeneratorSettings(
+                        seed,
+                        types,
+                        size,
+                        excludes,
+                        caps,
+                        weights,
+                        variant.remix() == BingoRemix.NETHER ? 0.5D : 0D,
+                        variant.remix() == BingoRemix.COLORFUL,
+                        variant.genesisItems().stream()
+                                .map(Material::matchMaterial)
+                                .filter(Objects::nonNull)
+                                .map(ItemTask::new)
+                                .map(TaskData.class::cast)
+                                .toList());
         int duration =
                 mode == GameRunMode.DAILY
                         ? variant.durationSeconds(config.getTimer())
@@ -74,11 +98,7 @@ public record BingoRoundPlan(long seed, int duration, BingoRound round) {
                 seed,
                 duration,
                 new BingoRound(
-                        size,
-                        seed,
-                        types,
-                        excludes,
-                        caps,
+                        generation,
                         teams,
                         config.pointsArray(),
                         config.getLineBonus(),

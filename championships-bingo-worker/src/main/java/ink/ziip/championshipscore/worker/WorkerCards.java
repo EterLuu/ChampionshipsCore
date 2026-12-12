@@ -57,15 +57,8 @@ final class WorkerCards {
         WorkerMenuService.openCard(
                 player,
                 manifest,
-                view.tasks(),
-                view.own(),
-                view.claims(),
-                view.hidden(),
-                view.locked(),
-                view.order(),
-                aggregate,
+                view,
                 aggregate ? message("card.spectator_map_name") : cardTitle(viewedTeam),
-                view.details(),
                 aggregate ? null : viewedTeam);
     }
 

@@ -1,19 +1,11 @@
 package ink.ziip.championshipscore.worker;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.MapColorMatcher;
+import ink.ziip.championshipscore.platform.bukkit.bingo.map.TaskCellLayout;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.TaskImageAtlas;
-import ink.ziip.championshipscore.protocol.BingoDeck;
-import ink.ziip.championshipscore.protocol.BingoRuntimeRules;
-import ink.ziip.championshipscore.protocol.BingoScoringRules;
-import ink.ziip.championshipscore.protocol.BingoTaskSpec;
-import ink.ziip.championshipscore.protocol.MatchManifest;
-import ink.ziip.championshipscore.protocol.MatchRunMode;
-import ink.ziip.championshipscore.protocol.ProtocolVersion;
-import ink.ziip.championshipscore.protocol.TeamSnapshot;
+import ink.ziip.championshipscore.protocol.*;
 
 import net.kyori.adventure.key.Key;
 
@@ -36,45 +28,39 @@ import java.util.UUID;
 
 class WorkerCardMapRendererTest {
     @Test
-    void eventAndDailyCardsShowOtherBordersUntilOwnCompletion() throws Exception {
-        var draw =
-                WorkerCardMapRenderer.class.getDeclaredMethod(
-                        "drawBorders", MapCanvas.class, int.class, int.class, List.class);
-        draw.setAccessible(true);
-        for (MatchRunMode mode : new MatchRunMode[] {MatchRunMode.EVENT, MatchRunMode.DAILY}) {
-            WorkerCardMapRenderer renderer = new WorkerCardMapRenderer(manifest(mode), 5, null);
-            PixelCanvas pixels = new PixelCanvas();
-            draw.invoke(renderer, pixels.canvas, 1, 1, List.of());
+    void eventAndDailyCardsOnlyRepaintAfterAnAcceptedChangeOrSettlement() {
+        for (var mode : List.of(MatchRunMode.EVENT, MatchRunMode.DAILY)) {
+            var match = manifest(mode, BingoVariantRules.FIXED_POINTS);
+            var board = new WorkerBoard(match);
+            var renderer = new WorkerCardMapRenderer(match, 5, null, board);
+            var pixels = new PixelCanvas();
+            renderer.render(null, pixels.canvas, null);
+            assertFalse(pixels.colors.isEmpty());
+            pixels.colors.clear();
+            renderer.render(null, pixels.canvas, null);
             assertTrue(pixels.colors.isEmpty());
-            draw.invoke(renderer, pixels.canvas, 1, 1, List.of(1, 2));
-            assertEquals(
-                    Set.of(palette(255, 0, 0), palette(0, 0, 255)),
-                    new HashSet<>(pixels.colors.values()));
-
-            draw.invoke(renderer, pixels.canvas, 1, 1, List.of(1, 2, 3, 4, 5));
-            assertEquals(160, pixels.colors.size());
-            assertEquals(Set.of(palette(0, 255, 0)), new HashSet<>(pixels.colors.values()));
-
-            PixelCanvas spectatorPixels = new PixelCanvas();
-            draw.invoke(
-                    new WorkerCardMapRenderer(manifest(mode), null),
-                    spectatorPixels.canvas,
-                    1,
-                    1,
-                    List.of(1, 2));
-            assertEquals(
-                    Set.of(palette(255, 0, 0), palette(0, 0, 255)),
-                    new HashSet<>(spectatorPixels.colors.values()));
+            claim(board, 1, 0);
+            claim(board, 2, 0);
+            renderer.render(null, pixels.canvas, null);
+            assertEquals(Set.of(palette(255, 0, 0), palette(0, 0, 255)), pixels.border());
+            claim(board, 5, 0);
+            renderer.render(null, pixels.canvas, null);
+            assertEquals(Set.of(palette(0, 255, 0)), pixels.border());
+            pixels.colors.clear();
+            var player = player(5);
+            assertTrue(board.complete(player, 0, board.objectivesFor(player.uuid()), 15).isEmpty());
+            renderer.render(null, pixels.canvas, null);
+            assertTrue(pixels.colors.isEmpty());
+            board.finish("timer");
+            renderer.render(null, pixels.canvas, null);
+            assertFalse(pixels.colors.isEmpty());
+            assertEquals(Set.of(palette(255, 0, 0)), pixels.border());
         }
     }
 
     @Test
-    void playerAndSpectatorBordersShowAtMostSixTeams() throws Exception {
-        var draw =
-                WorkerCardMapRenderer.class.getDeclaredMethod(
-                        "drawBorders", MapCanvas.class, int.class, int.class, List.class);
-        draw.setAccessible(true);
-        Set<Color> expected =
+    void playerAndSpectatorBordersShowAtMostSixTeams() {
+        var expected =
                 Set.of(
                         palette(255, 0, 0),
                         palette(0, 0, 255),
@@ -82,54 +68,80 @@ class WorkerCardMapRendererTest {
                         palette(255, 255, 255),
                         palette(0, 255, 0),
                         palette(0, 255, 255));
-        for (MatchRunMode mode : new MatchRunMode[] {MatchRunMode.EVENT, MatchRunMode.DAILY}) {
-            for (Integer viewer : new Integer[] {8, null}) {
-                WorkerCardMapRenderer renderer =
-                        new WorkerCardMapRenderer(manifest(mode), viewer, null, null);
-                PixelCanvas pixels = new PixelCanvas();
-                draw.invoke(renderer, pixels.canvas, 1, 1, List.of(1, 2, 3, 4, 5, 6));
-                assertEquals(expected, new HashSet<>(pixels.colors.values()));
-                draw.invoke(renderer, pixels.canvas, 1, 1, List.of(1, 2, 3, 4, 5, 6, 7));
-                assertEquals(expected, new HashSet<>(pixels.colors.values()));
-                draw.invoke(renderer, pixels.canvas, 1, 1, List.of(1, 2, 3, 4, 5, 6, 7, 8));
-                assertEquals(
-                        viewer == null ? expected : Set.of(palette(170, 0, 170)),
-                        new HashSet<>(pixels.colors.values()));
+        for (Integer viewer : new Integer[] {8, null}) {
+            var match = manifest(MatchRunMode.DAILY, BingoVariantRules.FIXED_POINTS);
+            var board = new WorkerBoard(match);
+            var renderer = new WorkerCardMapRenderer(match, viewer, null, board);
+            var pixels = new PixelCanvas();
+            for (int i = 1; i <= 8; i++) {
+                claim(board, i, 0);
+                renderer.render(null, pixels.canvas, null);
+                if (i >= 6)
+                    assertEquals(
+                            i == 8 && viewer != null ? Set.of(palette(170, 0, 170)) : expected,
+                            pixels.border());
             }
         }
     }
 
     @Test
-    void rowsColumnsAndBothDiagonalsRequireOwnCompletion() throws Exception {
-        var draw =
-                WorkerCardMapRenderer.class.getDeclaredMethod(
-                        "drawCompletedLines",
-                        MapCanvas.class,
-                        Map.class,
-                        int.class,
-                        int.class,
-                        int.class);
-        draw.setAccessible(true);
-        WorkerCardMapRenderer renderer =
-                new WorkerCardMapRenderer(manifest(MatchRunMode.EVENT), 5, null);
+    void rowsColumnsAndBothDiagonalsRequireOwnCompletion() {
         int[][] lines = {{0, 1, 2}, {0, 3, 6}, {0, 4, 8}, {2, 4, 6}};
         int[][] gaps = {{51, 40}, {40, 51}, {52, 52}, {76, 52}};
-        for (int index = 0; index < lines.length; index++) {
-            Map<Integer, List<Integer>> completions = new HashMap<>();
-            for (int cell : lines[index]) completions.put(cell, List.of(1));
-            completions.put(lines[index][0], List.of(1, 5));
-            completions.put(lines[index][1], List.of(1, 5));
-            PixelCanvas pixels = new PixelCanvas();
-            draw.invoke(renderer, pixels.canvas, completions, 3, 1, 5);
-            assertTrue(pixels.colors.isEmpty());
-            completions.put(lines[index][2], List.of(1, 5));
-            draw.invoke(renderer, pixels.canvas, completions, 3, 1, 5);
-            assertEquals(
-                    palette(0, 255, 0), pixels.colors.get(gaps[index][1] * 128 + gaps[index][0]));
+        for (int i = 0; i < lines.length; i++) {
+            var match = manifest(MatchRunMode.EVENT, BingoVariantRules.FIXED_POINTS);
+            var board = new WorkerBoard(match);
+            var renderer = new WorkerCardMapRenderer(match, 5, null, board);
+            var pixels = new PixelCanvas();
+            for (var cell : lines[i]) claim(board, 1, cell);
+            claim(board, 5, lines[i][0]);
+            claim(board, 5, lines[i][1]);
+            renderer.render(null, pixels.canvas, null);
+            int gap = gaps[i][1] * 128 + gaps[i][0];
+            assertNotEquals(palette(0, 255, 0), pixels.colors.get(gap));
+            claim(board, 5, lines[i][2]);
+            renderer.render(null, pixels.canvas, null);
+            assertEquals(palette(0, 255, 0), pixels.colors.get(gap));
         }
     }
 
-    private static MatchManifest manifest(MatchRunMode mode) {
+    @Test
+    void finalFrameRevealsTrueOrderAndOnlyRealLineWinsGetAWinningStroke() {
+        var variant =
+                new BingoVariantRules(
+                        BingoMode.SPEEDRUN, BingoDifficulty.NORMAL, 1, BingoRemix.PARALLAX);
+        for (int count : new int[] {2, 3}) {
+            var match = manifest(MatchRunMode.DAILY, variant);
+            var board = new WorkerBoard(match);
+            var before = board.view(1, null);
+            assertNotEquals(List.of(0, 1, 2, 3, 4, 5, 6, 7, 8), before.order());
+            assertThrows(UnsupportedOperationException.class, () -> before.order().clear());
+            for (int cell = 0; cell < count; cell++) claim(board, 5, cell);
+            var live = board.view(1, null);
+            assertNull(board.viewIfChanged(1, null, live.revision()));
+            board.finish(count == 2 ? "timer" : "win-condition");
+            var after = board.viewIfChanged(1, null, live.revision());
+            assertEquals(5, after.winner());
+            assertEquals(count == 3, after.wonByLines());
+            assertEquals(List.of(0, 1, 2, 3, 4, 5, 6, 7, 8), after.order());
+            assertTrue(before.details().isEmpty());
+            var pixels = new PixelCanvas();
+            new WorkerCardMapRenderer(match, 1, null, board).render(null, pixels.canvas, null);
+            assertEquals(count == 3, palette(0, 255, 0).equals(pixels.colors.get(40 * 128 + 51)));
+        }
+    }
+
+    private static PlayerSnapshot player(int team) {
+        return new PlayerSnapshot(new UUID(0, team), "P" + team, ParticipantRole.PLAYER, team);
+    }
+
+    private static void claim(WorkerBoard board, int team, int cell) {
+        var player = player(team);
+        assertTrue(
+                board.complete(player, cell, board.objectivesFor(player.uuid()), 10).isPresent());
+    }
+
+    private static MatchManifest manifest(MatchRunMode mode, BingoVariantRules rules) {
         List<BingoTaskSpec> tasks = new ArrayList<>();
         for (int cell = 0; cell < 9; cell++) {
             tasks.add(new BingoTaskSpec(cell, "task-" + cell, "item", Map.of("material", "STONE")));
@@ -144,19 +156,23 @@ class WorkerCardMapRendererTest {
                 600,
                 1,
                 "config",
-                new BingoScoringRules(3, List.of(60, 50, 40, 30, 20), 50, 2, 20),
+                new BingoScoringRules(3, List.of(60, 50, 40, 30, 20), 50, 2, 20, rules),
                 new BingoRuntimeRules(5, 100, 10, 0, List.of()),
                 BingoDeck.shared(tasks),
                 List.of(
-                        new TeamSnapshot(1, "Red", "red", "#ff0000", List.of()),
-                        new TeamSnapshot(2, "Blue", "blue", "#0000ff", List.of()),
-                        new TeamSnapshot(3, "Yellow", "yellow", "#ffff00", List.of()),
-                        new TeamSnapshot(4, "White", "white", "#ffffff", List.of()),
-                        new TeamSnapshot(5, "Green", "green", "#00ff00", List.of()),
-                        new TeamSnapshot(6, "Aqua", "aqua", "#00ffff", List.of()),
-                        new TeamSnapshot(7, "Black", "black", "#000000", List.of()),
-                        new TeamSnapshot(8, "Purple", "purple", "#aa00aa", List.of())),
-                List.of());
+                        new TeamSnapshot(1, "Red", "red", "#ff0000", List.of(player(1).uuid())),
+                        new TeamSnapshot(2, "Blue", "blue", "#0000ff", List.of(player(2).uuid())),
+                        new TeamSnapshot(
+                                3, "Yellow", "yellow", "#ffff00", List.of(player(3).uuid())),
+                        new TeamSnapshot(4, "White", "white", "#ffffff", List.of(player(4).uuid())),
+                        new TeamSnapshot(5, "Green", "green", "#00ff00", List.of(player(5).uuid())),
+                        new TeamSnapshot(6, "Aqua", "aqua", "#00ffff", List.of(player(6).uuid())),
+                        new TeamSnapshot(7, "Black", "black", "#000000", List.of(player(7).uuid())),
+                        new TeamSnapshot(
+                                8, "Purple", "purple", "#aa00aa", List.of(player(8).uuid()))),
+                java.util.stream.IntStream.rangeClosed(1, 8)
+                        .mapToObj(WorkerCardMapRendererTest::player)
+                        .toList());
     }
 
     private static Color palette(int red, int green, int blue) {
@@ -165,6 +181,16 @@ class WorkerCardMapRendererTest {
 
     private static final class PixelCanvas {
         final Map<Integer, Color> colors = new HashMap<>();
+
+        Set<Color> border() {
+            Set<Color> result = new HashSet<>();
+            for (int y = 1; y < 23; y++)
+                for (int x = 1; x < 23; x++)
+                    if (x < 3 || x >= 21 || y < 3 || y >= 21)
+                        result.add(colors.get((28 + y) * 128 + 28 + x));
+            return result;
+        }
+
         final MapCanvas canvas =
                 (MapCanvas)
                         Proxy.newProxyInstance(
@@ -186,8 +212,8 @@ class WorkerCardMapRendererTest {
         List<TextDraw> text = new ArrayList<>();
         MapCanvas canvas = recordingCanvas(text);
 
-        WorkerCardMapRenderer.drawAmount(canvas, 2, 3, 4, false);
-        WorkerCardMapRenderer.drawAmount(canvas, 2, 3, 12, true);
+        TaskCellLayout.drawAmount(canvas, 2, 3, 4, false);
+        TaskCellLayout.drawAmount(canvas, 2, 3, 12, true);
 
         assertEquals(
                 List.of(

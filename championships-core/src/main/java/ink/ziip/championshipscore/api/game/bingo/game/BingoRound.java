@@ -26,9 +26,11 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.bingo.engine.BingoBoard;
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
 import ink.ziip.championshipscore.bingo.engine.PlayerAward;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoAdvancementBaselines;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoBlockActions;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveEvaluator;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveRule;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoItemCounts;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
 import ink.ziip.championshipscore.platform.bukkit.gui.BingoTaskItems;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -40,7 +42,6 @@ import ink.ziip.championshipscore.protocol.TeamSnapshot;
 import net.kyori.adventure.text.Component;
 
 import org.bukkit.advancement.Advancement;
-import org.bukkit.advancement.AdvancementProgress;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -75,16 +76,14 @@ public final class BingoRound {
     private final BingoCard card;
     private final Map<ChampionshipTeam, BingoCard> differentialTeamCards;
     private final Map<UUID, BingoCard> differentialPlayerCards;
-    private final Map<UUID, ChampionshipTeam> playerTeams = new HashMap<>();
     private final UUID scoringId = UUID.randomUUID();
     private final Map<ChampionshipTeam, Integer> scoringTeamIds = new HashMap<>();
+    private final Map<Integer, ChampionshipTeam> scoringTeams;
     private final BingoScoringEngine scoring;
 
     private final Function<TaskGenerator.GeneratorSettings, List<GameTask>> taskGenerator;
     private final List<ChampionshipTeam> teams;
-    private final Set<TaskData.TaskType> includedTypes;
-    private final Set<String> extraExcludedTags;
-    private final Map<String, Integer> extraTagCaps;
+    private final TaskGenerator.GeneratorSettings generation;
 
     /** The live card-map item per team, kept so it can be re-issued when a player loses theirs. */
     private final Map<ChampionshipTeam, ItemStack> teamMapItems = new HashMap<>();
@@ -102,13 +101,14 @@ public final class BingoRound {
     }
 
     /** Per-round state for cumulative/distinct EventTask objectives. */
+    private final BingoAdvancementBaselines advancements = new BingoAdvancementBaselines();
+
     private final EventProgressTracker eventTracker = new EventProgressTracker();
 
     /**
      * Set once when the round ends so the renderer can paint the win-state overlay; null while
      * running.
      */
-    private RoundOutcome outcome;
 
     /** One accepted completion with frozen individual awards from the shared scoring engine. */
     public record CompletionResult(
@@ -117,6 +117,7 @@ public final class BingoRound {
             int cellDelta,
             int lineDelta,
             List<PlayerAward> awards,
+            long observedGameTick,
             BingoBoard.End end) {
         public CompletionResult {
             awards = List.copyOf(awards);
@@ -124,11 +125,7 @@ public final class BingoRound {
     }
 
     BingoRound(
-            CardSize size,
-            long seed,
-            Set<TaskData.TaskType> includedTypes,
-            Set<String> extraExcludedTags,
-            Map<String, Integer> extraTagCaps,
+            TaskGenerator.GeneratorSettings generation,
             List<ChampionshipTeam> teams,
             int[] itemPoints,
             int lineBonus,
@@ -137,13 +134,11 @@ public final class BingoRound {
             BingoVariantRules variant,
             Function<TaskGenerator.GeneratorSettings, List<GameTask>> taskGenerator) {
         this.taskGenerator = java.util.Objects.requireNonNull(taskGenerator);
-        this.size = size;
-        this.seed = seed;
+        this.generation = generation;
+        this.size = generation.size();
+        this.seed = generation.seed();
         this.variant = variant == null ? BingoVariantRules.FIXED_POINTS : variant;
         this.locksTasks = this.variant.mode().locksCells();
-        this.includedTypes = Set.copyOf(includedTypes);
-        this.extraExcludedTags = Set.copyOf(extraExcludedTags);
-        this.extraTagCaps = Map.copyOf(extraTagCaps);
         this.displayInfo =
                 new CardDisplayInfo(
                         size,
@@ -154,35 +149,18 @@ public final class BingoRound {
         this.layout =
                 this.variant.remix() == BingoRemix.SPEEDRUN
                         ? speedrunLayout(seed)
-                        : taskGenerator.apply(
-                                new TaskGenerator.GeneratorSettings(
-                                        seed,
-                                        includedTypes,
-                                        size,
-                                        extraExcludedTags,
-                                        extraTagCaps,
-                                        this.variant.difficulty().tierWeights(),
-                                        this.variant.remix() == BingoRemix.NETHER ? 0.5D : 0D,
-                                        this.variant.remix() == BingoRemix.COLORFUL,
-                                        this.variant.genesisItems().stream()
-                                                .map(
-                                                        name ->
-                                                                org.bukkit.Material.matchMaterial(
-                                                                        name))
-                                                .filter(java.util.Objects::nonNull)
-                                                .map(ItemTask::new)
-                                                .map(TaskData.class::cast)
-                                                .toList()));
+                        : taskGenerator.apply(generation);
         if (layout.size() != size.fullCardSize)
             throw new IllegalArgumentException("Generated layout does not match the card size");
         this.teams = List.copyOf(teams);
         var snapshots = new ArrayList<TeamSnapshot>();
         var participants = new HashMap<UUID, Integer>();
-        for (int id = 0; id < this.teams.size(); id++) {
-            ChampionshipTeam team = this.teams.get(id);
+        scoringTeams = BingoTeamAdapter.byScoringId(this.teams);
+        for (int index = 0; index < this.teams.size(); index++) {
+            ChampionshipTeam team = this.teams.get(index);
+            int id = BingoTeamAdapter.scoringId(team, index);
             if (scoringTeamIds.putIfAbsent(team, id) != null)
                 throw new IllegalArgumentException("Duplicate round team: " + team.getName());
-            // Local DAILY team ids may be negative; scoring uses this round's stable ordinal.
             snapshots.add(
                     new TeamSnapshot(
                             id,
@@ -214,28 +192,21 @@ public final class BingoRound {
             for (int index = 0; index < this.teams.size(); index++) {
                 ChampionshipTeam team = this.teams.get(index);
                 this.differentialTeamCards.put(
-                        team, index == 0 ? card : generatedCard(derivedSeed(index)));
+                        team, index == 0 ? card : differentialCard(derivedSeed(index)));
             }
             this.differentialPlayerCards = new HashMap<>();
             for (var team : this.teams)
                 for (UUID member : team.getMembers()) {
-                    playerTeams.put(member, team);
                     long key =
                             member.getMostSignificantBits()
                                     ^ Long.rotateLeft(member.getLeastSignificantBits(), 23);
-                    differentialPlayerCards.put(member, generatedCard(derivedSeed(key)));
+                    differentialPlayerCards.put(member, differentialCard(derivedSeed(key)));
                 }
         } else {
             this.differentialTeamCards = Map.of();
             this.differentialPlayerCards = Map.of();
         }
-        board =
-                scoring.liveBoard(
-                        seed,
-                        id -> {
-                            int displayId = this.teams.get(id).getId();
-                            return displayId < 0 ? id : displayId;
-                        });
+        board = scoring.liveBoard(seed, id -> id);
         for (int cell : board.hidden()) card.getTasks().get(cell).setHidden(true);
     }
 
@@ -255,23 +226,17 @@ public final class BingoRound {
     public List<GameTask> variationBatch(int index) {
         if (index < 0 || variant.remix() != BingoRemix.VARIATION)
             throw new IllegalArgumentException("Unexpected variation batch " + index);
-        return generatedCard(derivedSeed(index + 1L)).getTasks();
+        return taskGenerator.apply(generation.withSeed(derivedSeed(index + 1L)));
     }
 
-    private BingoCard generatedCard(long generatedSeed) {
-        List<GameTask> tasks =
-                taskGenerator.apply(
-                        new TaskGenerator.GeneratorSettings(
-                                generatedSeed,
-                                includedTypes,
-                                size,
-                                extraExcludedTags,
-                                extraTagCaps,
-                                variant.difficulty().tierWeights(),
-                                variant.remix() == BingoRemix.NETHER ? 0.5D : 0D,
-                                variant.remix() == BingoRemix.COLORFUL,
-                                List.of()));
-        return new BingoCard(size, tasks);
+    private BingoCard differentialCard(long generatedSeed) {
+        var objectives = taskGenerator.apply(generation.withSeed(generatedSeed));
+        if (objectives.size() != size.fullCardSize)
+            throw new IllegalArgumentException("Incomplete differential card");
+        var cells = new ArrayList<GameTask>(objectives.size());
+        for (int i = 0; i < objectives.size(); i++)
+            cells.add(card.getTasks().get(i).withObjective(objectives.get(i).data));
+        return new BingoCard(size, cells);
     }
 
     private BingoCard cardOf(ChampionshipTeam team) {
@@ -333,8 +298,21 @@ public final class BingoRound {
         return board.displayOrder(scoringTeamId(team));
     }
 
-    public void revealParallax() {
-        board.reveal();
+    public ChampionshipTeam finish() {
+        board.finish();
+        return winner();
+    }
+
+    public long displayRevision() {
+        return board.displayRevision();
+    }
+
+    public boolean finished() {
+        return board.finished();
+    }
+
+    public boolean wonByLines() {
+        return board.wonByLines();
     }
 
     public CardSize size() {
@@ -379,7 +357,7 @@ public final class BingoRound {
     }
 
     public Optional<ItemStack> mapItem(UUID playerId, ChampionshipTeam team) {
-        return Optional.ofNullable(playerMapItems.getOrDefault(playerId, teamMapItems.get(team)));
+        return isDifferential() ? Optional.ofNullable(playerMapItems.get(playerId)) : mapItem(team);
     }
 
     public int countCompletedLines(ChampionshipTeam team) {
@@ -391,39 +369,12 @@ public final class BingoRound {
         return scoring.completedIndices(scoringTeamId(team));
     }
 
-    public void setOutcome(RoundOutcome outcome) {
-        this.outcome = outcome;
-    }
-
-    public RoundOutcome outcome() {
-        return outcome;
-    }
-
     public int completedCount(ChampionshipTeam team) {
         return scoring.completedCount(scoringTeamId(team));
     }
 
-    /** Cells this team claimed before every other team: own completion time strictly earliest. */
     public int countFirstCompletions(ChampionshipTeam team) {
-        String teamId = BingoTeamAdapter.id(team);
-        if (isDifferential()) return scoring.firstClaimCount(scoringTeamId(team));
-        List<String> rivals =
-                teams.stream().map(BingoTeamAdapter::id).filter(id -> !id.equals(teamId)).toList();
-        int first = 0;
-        for (GameTask task : cardOf(team).getTasks()) {
-            long own = task.completedAt(teamId);
-            if (own < 0L) continue;
-            boolean beaten = false;
-            for (String rival : rivals) {
-                long other = task.completedAt(rival);
-                if (other >= 0L && other <= own) {
-                    beaten = true;
-                    break;
-                }
-            }
-            if (!beaten) first++;
-        }
-        return first;
+        return scoring.firstClaimCount(scoringTeamId(team));
     }
 
     /** The playable teams competing this round. */
@@ -450,40 +401,21 @@ public final class BingoRound {
         return scoring.boardFullyClaimed();
     }
 
-    /**
-     * Game-time (seconds) at which the team reached its current completed count. Used to break
-     * "same completed count" ties: earlier wins. A team with no completions returns {@link
-     * Long#MAX_VALUE}.
-     */
-    public long lastCompletionTime(ChampionshipTeam team) {
+    public long lastCompletionTick(ChampionshipTeam team) {
         return scoring.lastCompletionTick(scoringTeamId(team));
     }
 
-    /** Current score for the team. */
     public int score(ChampionshipTeam team) {
         return scoring.score(scoringTeamId(team));
     }
 
-    /** Teams ranked by score descending, ties broken by earliest last-completion time. */
     public List<ChampionshipTeam> rankedTeams() {
-        List<ChampionshipTeam> sorted = new ArrayList<>(teams);
-        sorted.sort(
-                (a, b) -> {
-                    int diff = Integer.compare(score(b), score(a));
-                    if (diff != 0) return diff;
-                    return Long.compare(lastCompletionTime(a), lastCompletionTime(b));
-                });
-        return sorted;
+        return scoring.result().rankedTeamIds().stream().map(scoringTeams::get).toList();
     }
 
-    /**
-     * Team with the highest score; ties broken by earliest last-completion time. Null if all zero.
-     */
-    public ChampionshipTeam resolveTopScore() {
-        for (ChampionshipTeam team : rankedTeams()) {
-            if (score(team) > 0) return team;
-        }
-        return null;
+    public ChampionshipTeam winner() {
+        var id = scoring.result().winnerTeamId();
+        return id == null ? null : scoringTeams.get(id);
     }
 
     private int scoringTeamId(ChampionshipTeam team) {
@@ -492,55 +424,23 @@ public final class BingoRound {
 
     // ── round-start setup ────────────────────────────────────────────────────────────────────
 
-    /** Revokes all advancements and snapshots statistic baselines for a round participant. */
-    public void prepareParticipant(Player player, ChampionshipTeam team) {
-        java.util.Iterator<Advancement> it = org.bukkit.Bukkit.advancementIterator();
-        while (it.hasNext()) revokeAdvancement(player, it.next());
-
-        if (isDifferential()) {
-            syncTeamStateToPlayer(player.getUniqueId(), team);
-        }
-
-        Map<StatisticHandle, Integer> baselines =
-                layoutProgress.statBaselines.computeIfAbsent(
-                        player.getUniqueId(), k -> new HashMap<>());
-        for (GameTask task : contentCardOf(player.getUniqueId(), team).getTasks()) {
-            if (task.data.getType() == TaskData.TaskType.STATISTIC) {
-                StatisticHandle h = ((StatisticTask) task.data).statistic();
-                baselines.putIfAbsent(h, readStatistic(player, h));
-            }
-        }
-    }
-
-    /**
-     * Snapshots statistic baselines for a participant <em>without</em> revoking advancements - used
-     * when a player reconnects mid-round, where their earned advancements and card progress must be
-     * preserved. Only baselines statistics that don't already have one, so a participant who was
-     * online at round start (already prepared) is left untouched.
-     */
-    public void ensureStatBaselines(Player player) {
-        Map<StatisticHandle, Integer> baselines =
-                layoutProgress.statBaselines.computeIfAbsent(
-                        player.getUniqueId(), k -> new HashMap<>());
-        ChampionshipTeam team = playerTeams.get(player.getUniqueId());
-        List<GameTask> tasks =
-                team == null
-                        ? card.getTasks()
-                        : contentCardOf(player.getUniqueId(), team).getTasks();
+    /** A reconnect preserves current progress. A replacement layout resets only new target keys. */
+    public void ensureLayoutBaselines(Player player) {
+        UUID id = player.getUniqueId();
+        if (layoutProgress.statBaselines.containsKey(id)) return;
+        var tasks = differentialPlayerCards.getOrDefault(id, card).getTasks();
+        var baselines = new HashMap<StatisticHandle, Integer>();
+        var targets = new ArrayList<Advancement>();
         for (GameTask task : tasks) {
-            if (task.data.getType() == TaskData.TaskType.STATISTIC) {
-                StatisticHandle h = ((StatisticTask) task.data).statistic();
-                baselines.putIfAbsent(h, readStatistic(player, h));
+            if (task.data instanceof StatisticTask statistic) {
+                baselines.computeIfAbsent(statistic.statistic(), h -> readStatistic(player, h));
+            } else if (task.data instanceof AdvancementTask advancement
+                    && advancement.advancement() != null) {
+                targets.add(advancement.advancement());
             }
         }
-    }
-
-    private static void revokeAdvancement(Player player, Advancement advancement) {
-        if (advancement == null) return;
-        AdvancementProgress progress = player.getAdvancementProgress(advancement);
-        for (String criterion : new ArrayList<>(progress.getAwardedCriteria())) {
-            progress.revokeCriteria(criterion);
-        }
+        advancements.prepare(player, targets);
+        layoutProgress.statBaselines.put(id, baselines);
     }
 
     public static int readStatistic(Player player, StatisticHandle h) {
@@ -595,80 +495,48 @@ public final class BingoRound {
 
     // ── completion attempts ────────────────────────────────────────────────────────────────
 
-    /**
-     * @return the task just completed for this team by collecting this item, if any.
-     */
-    public Optional<CompletionResult> tryCompleteItem(
-            Player player,
-            ChampionshipTeam team,
-            org.bukkit.Material itemType,
-            int heldAmount,
-            long gameTime) {
-        List<GameTask> tasks = contentCardOf(player.getUniqueId(), team).getTasks();
+    /** Use the same cell order and whole-inventory observation as the remote worker. */
+    public List<CompletionResult> tryCompleteItems(
+            Player player, ChampionshipTeam team, long gameTick) {
+        var tasks = contentCardOf(player.getUniqueId(), team).getTasks();
+        var matches = new ArrayList<Integer>();
+        BingoItemCounts items = null;
         for (int index = 0; index < tasks.size(); index++) {
             GameTask task = tasks.get(index);
-            if (!canAttempt(team, index, task)) continue;
-            boolean match;
-            int need;
-            if (task.data instanceof ItemTask data) {
-                match = data.itemType() == itemType;
-                need = data.count();
-            } else if (task.data instanceof OneOfTask set) {
-                match = set.items().contains(itemType);
-                need = set.count();
-            } else if (task.data instanceof AllOfTask set) {
-                match =
-                        set.items().contains(itemType)
-                                && BingoEventObjectiveEvaluator.hasAllMembers(player, set.items());
-                need = 1;
-            } else {
-                continue;
-            }
-            if (match && heldAmount >= need) {
-                var completion = completeTask(task, index, player, team, gameTime);
-                if (completion.isPresent()) return completion;
-            }
+            if (!(task.data instanceof ItemTask
+                            || task.data instanceof OneOfTask
+                            || task.data instanceof AllOfTask
+                            || task.data instanceof PotionTask)
+                    || !canAttempt(team, index, task)) continue;
+            if (items == null) items = new BingoItemCounts(player);
+            boolean held =
+                    switch (task.data) {
+                        case ItemTask item -> items.has(item.itemType(), item.count());
+                        case OneOfTask any -> items.hasAny(any.items(), any.count());
+                        case AllOfTask all -> items.hasAll(all.items(), all.count());
+                        case PotionTask potion ->
+                                items.hasPotion(
+                                        potion.form().material, potion.effect(), potion.count());
+                        default -> false;
+                    };
+            if (held) matches.add(index);
         }
-        return Optional.empty();
-    }
-
-    /**
-     * @return the task just completed for this team by holding a potion of the given form+effect,
-     *     if any. {@code effect} is the base effect key (strong/long variants already collapsed by
-     *     the caller).
-     */
-    public Optional<CompletionResult> tryCompletePotion(
-            Player player,
-            ChampionshipTeam team,
-            org.bukkit.Material material,
-            String effect,
-            int heldAmount,
-            long gameTime) {
-        List<GameTask> tasks = contentCardOf(player.getUniqueId(), team).getTasks();
-        for (int index = 0; index < tasks.size(); index++) {
-            GameTask task = tasks.get(index);
-            if (!canAttempt(team, index, task)) continue;
-            if (!(task.data instanceof PotionTask pt)) continue;
-            if (pt.form().material == material
-                    && pt.effect().equals(effect)
-                    && heldAmount >= pt.count()) {
-                var completion = completeTask(task, index, player, team, gameTime);
-                if (completion.isPresent()) return completion;
-            }
-        }
-        return Optional.empty();
+        List<CompletionResult> completed = new ArrayList<>();
+        for (int index : matches)
+            completeTask(tasks.get(index), index, player, team, gameTick).ifPresent(completed::add);
+        return completed;
     }
 
     public Optional<CompletionResult> tryCompleteAdvancement(
-            Player player, ChampionshipTeam team, Advancement advancement, long gameTime) {
+            Player player, ChampionshipTeam team, Advancement advancement, long gameTick) {
         List<GameTask> tasks = contentCardOf(player.getUniqueId(), team).getTasks();
         for (int index = 0; index < tasks.size(); index++) {
             GameTask task = tasks.get(index);
-            if (!canAttempt(team, index, task) || task.taskType() != TaskData.TaskType.ADVANCEMENT)
+            if (task.taskType() != TaskData.TaskType.ADVANCEMENT || !canAttempt(team, index, task))
                 continue;
             AdvancementTask data = (AdvancementTask) task.data;
             if (data.advancement() != null && data.advancement().key().equals(advancement.key())) {
-                var completion = completeTask(task, index, player, team, gameTime);
+                var completion = completeTask(task, index, player, team, gameTick);
                 if (completion.isPresent()) return completion;
             }
         }
@@ -677,15 +545,15 @@ public final class BingoRound {
 
     /** Completes a count-one event task from a discrete Bukkit event. */
     public Optional<CompletionResult> tryCompleteEventSignal(
-            Player player, ChampionshipTeam team, String trigger, String param, long gameTime) {
+            Player player, ChampionshipTeam team, String trigger, String param, long gameTick) {
         List<GameTask> tasks = contentCardOf(player.getUniqueId(), team).getTasks();
         for (int index = 0; index < tasks.size(); index++) {
             GameTask task = tasks.get(index);
-            if (!canAttempt(team, index, task) || !(task.data instanceof EventTask event)) continue;
+            if (!(task.data instanceof EventTask event) || !canAttempt(team, index, task)) continue;
             if (event.count() != 1) continue;
             if (!event.trigger().equalsIgnoreCase(trigger)
                     || !event.param().equalsIgnoreCase(param)) continue;
-            var completion = completeTask(task, index, player, team, gameTime);
+            var completion = completeTask(task, index, player, team, gameTick);
             if (completion.isPresent()) return completion;
         }
         return Optional.empty();
@@ -693,20 +561,19 @@ public final class BingoRound {
 
     /** Checks all statistic tasks for this player against current values vs baseline. */
     public List<CompletionResult> tryCompleteStatistics(
-            Player player, ChampionshipTeam team, long gameTime) {
-        String teamId = BingoTeamAdapter.id(team);
+            Player player, ChampionshipTeam team, long gameTick) {
         List<CompletionResult> completed = new ArrayList<>();
         List<GameTask> tasks = contentCardOf(player.getUniqueId(), team).getTasks();
         for (int index = 0; index < tasks.size(); index++) {
             GameTask task = tasks.get(index);
-            if (!canAttempt(team, index, task) || task.taskType() != TaskData.TaskType.STATISTIC)
+            if (task.taskType() != TaskData.TaskType.STATISTIC || !canAttempt(team, index, task))
                 continue;
             StatisticTask data = (StatisticTask) task.data;
             StatisticHandle h = data.statistic();
             int delta = statisticDelta(player, h);
             int target = statisticTarget(data);
             if (delta >= target)
-                completeTask(task, index, player, team, gameTime).ifPresent(completed::add);
+                completeTask(task, index, player, team, gameTick).ifPresent(completed::add);
         }
         return completed;
     }
@@ -719,29 +586,25 @@ public final class BingoRound {
 
     /** Checks every state/tracked EventTask for the player's team. */
     public List<CompletionResult> tryCompletePollableEvents(
-            Player player, ChampionshipTeam team, long gameTime) {
-        String teamId = BingoTeamAdapter.id(team);
+            Player player, ChampionshipTeam team, long gameTick) {
         List<CompletionResult> completed = new ArrayList<>();
         List<GameTask> tasks = contentCardOf(player.getUniqueId(), team).getTasks();
         for (int index = 0; index < tasks.size(); index++) {
             GameTask task = tasks.get(index);
-            if (!canAttempt(team, index, task) || !(task.data instanceof EventTask event)) continue;
+            if (!(task.data instanceof EventTask event) || !canAttempt(team, index, task)) continue;
             if (!EventTrigger.isPollable(event.trigger()) || !pollableMet(player, event)) continue;
-            completeTask(task, index, player, team, gameTime).ifPresent(completed::add);
+            completeTask(task, index, player, team, gameTick).ifPresent(completed::add);
         }
         return completed;
     }
 
     private boolean canAttempt(ChampionshipTeam team, int index, GameTask task) {
-        if (!board.canAttempt(scoringTeamId(team), index)) return false;
-        GameTask state = cardOf(team).getTasks().get(index);
-        return !state.isLocked() && !task.isLocked();
+        return !task.isLocked() && board.canAttempt(scoringTeamId(team), index);
     }
 
     private Optional<CompletionResult> completeTask(
-            GameTask task, int index, Player player, ChampionshipTeam team, long gameTime) {
-        GameTask.Completion completion = completion(player, team, gameTime);
-        GameTask state = cardOf(team).getTasks().get(index);
+            GameTask task, int index, Player player, ChampionshipTeam team, long gameTick) {
+        GameTask.Completion completion = completion(player, team, gameTick / 20L);
         if (!canAttempt(team, index, task)) return Optional.empty();
         var accepted =
                 board.complete(
@@ -749,29 +612,12 @@ public final class BingoRound {
                         scoringTeamId(team),
                         player.getUniqueId(),
                         index,
-                        gameTime);
+                        gameTick);
         if (accepted.isEmpty()) return Optional.empty();
         var decision = accepted.orElseThrow();
-        if (!state.complete(completion, false))
+        if (!task.complete(completion))
             throw new IllegalStateException(
                     "Accepted Bingo completion could not be projected to the card");
-        if (task != state) task.complete(completion, false);
-        if (isDifferential()) {
-            for (Map.Entry<UUID, BingoCard> entry : differentialPlayerCards.entrySet()) {
-                if (team.equals(playerTeams.get(entry.getKey())))
-                    entry.getValue().getTasks().get(index).complete(completion, false);
-            }
-            if (locksTasks) {
-                for (ChampionshipTeam rival : teams) {
-                    if (rival.equals(team)) continue;
-                    cardOf(rival).getTasks().get(index).setLocked(true);
-                }
-                for (Map.Entry<UUID, BingoCard> entry : differentialPlayerCards.entrySet()) {
-                    if (!team.equals(playerTeams.get(entry.getKey())))
-                        entry.getValue().getTasks().get(index).setLocked(true);
-                }
-            }
-        }
 
         if (variant.remix() == BingoRemix.COOP) {
             for (ChampionshipTeam collaborator : teams) {
@@ -782,8 +628,7 @@ public final class BingoRound {
                                 completion.playerName(),
                                 BingoTeamAdapter.color(collaborator),
                                 BingoTeamAdapter.id(collaborator),
-                                gameTime),
-                        false);
+                                completion.completedAt()));
             }
         }
         return Optional.of(
@@ -793,20 +638,8 @@ public final class BingoRound {
                         decision.cellPoints(),
                         decision.linePointsPerMember(),
                         decision.awards(),
+                        decision.observation().observedGameTick(),
                         board.end()));
-    }
-
-    private void syncTeamStateToPlayer(UUID playerId, ChampionshipTeam team) {
-        BingoCard playerCard = differentialPlayerCards.get(playerId);
-        if (playerCard == null) return;
-        List<GameTask> state = cardOf(team).getTasks();
-        for (int index = 0; index < state.size(); index++) {
-            GameTask source = state.get(index);
-            GameTask target = playerCard.getTasks().get(index);
-            for (GameTask.Completion completion : source.allCompletions())
-                target.complete(completion, false);
-            if (source.isLocked()) target.setLocked(true);
-        }
     }
 
     public boolean hasWon(ChampionshipTeam team) {
@@ -825,6 +658,7 @@ public final class BingoRound {
             case BLIND -> cells.get(change.cells().getFirst()).setHidden(false);
             case FINALE -> cells.get(change.cells().getFirst()).setLocked(true);
             case VARIATION -> {
+                eventTracker.pauseElapsed();
                 layoutProgress = new LayoutProgress();
                 var batch = variationBatch(change.revision() - 1);
                 for (int i = 0; i < change.cells().size(); i++)
@@ -854,7 +688,7 @@ public final class BingoRound {
         return data.count();
     }
 
-    private GameTask.Completion completion(Player player, ChampionshipTeam team, long gameTime) {
+    private GameTask.Completion completion(Player player, ChampionshipTeam team, long seconds) {
         Component name =
                 BingoTaskItems.playerName(
                         BingoCardMenuConfig.taskSnapshot(),
@@ -865,6 +699,6 @@ public final class BingoRound {
                 name,
                 BingoTeamAdapter.color(team),
                 BingoTeamAdapter.id(team),
-                gameTime);
+                seconds);
     }
 }

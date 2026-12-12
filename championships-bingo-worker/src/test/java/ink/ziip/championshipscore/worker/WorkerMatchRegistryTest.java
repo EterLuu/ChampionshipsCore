@@ -38,67 +38,87 @@ class WorkerMatchRegistryTest {
                 @TempDir Path directory) throws Exception {
             var config = config();
             var registry = allocate(WorkerMatchRegistry.class);
-            set(registry, "config", WorkerConfig.load(config));
-            set(registry, "manifests", new HashMap<>());
             var formal = allocate(WorkerMatchSession.class);
+            set(formal, "manifest", manifest(MatchRunMode.EVENT));
             set(registry, "active", formal);
             var original = new BingoPresentation(Map.of("game.name", "formal"));
             set(registry, "latestPresentation", original);
             var emitted = new CopyOnWriteArrayList<MatchEvent>();
-            var outbox =
+            var journal = new WorkerMatchJournal(directory.resolve("journal"));
+            var global =
+                    proxy(
+                            io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler.class,
+                            (p, m, a) -> {
+                                if (m.getName().equals("execute")) {
+                                    ((Runnable) a[1]).run();
+                                    return null;
+                                }
+                                throw new AssertionError(m.getName());
+                            });
+            var server = proxy(Server.class, (p, m, a) -> global);
+            var plugin = proxy(Plugin.class, (p, m, a) -> server);
+            var scheduler =
+                    new ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler(
+                            plugin);
+            try (var outbox =
                     new DurableEventOutbox(
                             event -> {
                                 emitted.add(event);
                                 return CompletableFuture.completedFuture(
                                         new DeliveryReceipt(event.messageId(), "events", "1-0", 1));
                             },
-                            directory);
-            outbox.initialize();
-            set(registry, "events", outbox);
-            for (var mode : List.of(MatchRunMode.TEST, MatchRunMode.TEST_EVENT)) {
-                var manifest = manifest(mode);
-                assertEquals(true, call(registry, "acceptManifest", MatchManifest.class, manifest));
-                assertSame(original, read(registry, "latestPresentation"));
-                var prepare =
-                        MatchMessages.command(manifest.matchId(), 1, MatchCommandType.PREPARE);
-                assertTrue(
-                        ((CompletionStage<Boolean>)
-                                        call(registry, "prepare", MatchCommand.class, prepare))
-                                .toCompletableFuture()
-                                .get(5, TimeUnit.SECONDS));
-                var abort = MatchMessages.command(manifest.matchId(), 1, MatchCommandType.ABORT);
-                assertTrue(
-                        ((CompletionStage<Boolean>)
-                                        call(registry, "dispatch", MatchCommand.class, abort))
-                                .toCompletableFuture()
-                                .get(5, TimeUnit.SECONDS));
-                var events =
-                        emitted.stream()
-                                .filter(e -> e.matchId().equals(manifest.matchId()))
-                                .toList();
-                assertEquals(
-                        List.of(
-                                MatchEventType.PREPARE_FAILED,
-                                MatchEventType.RELEASED,
-                                MatchEventType.PREPARE_FAILED,
-                                MatchEventType.RELEASED),
-                        events.stream().map(MatchEvent::type).toList());
-                assertEquals("test-disabled", events.get(0).attributes().get("reason"));
-                assertEquals("unclaimed", events.get(1).attributes().get("worlds"));
-                assertEquals(events.get(0).messageId(), events.get(2).messageId());
-                assertEquals(events.get(1).messageId(), events.get(3).messageId());
-                assertSame(formal, read(registry, "active"));
-                assertSame(original, read(registry, "latestPresentation"));
-                assertFalse((boolean) read(registry, "worldSlotConsumed"));
-                // Worlds, schedulers, team service, router and progress checks are deliberately
-                // null: touching a real match/world lifecycle before rejection fails this test.
-            }
-            for (var mode : List.of(MatchRunMode.GAME, MatchRunMode.EVENT, MatchRunMode.DAILY)) {
-                var manifest = manifest(mode);
-                assertEquals(true, call(registry, "acceptManifest", MatchManifest.class, manifest));
-                assertSame(
-                        manifest.runtimeRules().presentation(),
-                        read(registry, "latestPresentation"));
+                            directory.resolve("outbox"),
+                            e -> fail("staging"),
+                            journal)) {
+                outbox.initialize();
+                var commands =
+                        new WorkerCommands(
+                                WorkerConfig.load(config),
+                                scheduler,
+                                registry,
+                                outbox,
+                                journal,
+                                java.util.logging.Logger.getAnonymousLogger());
+                for (var mode : List.of(MatchRunMode.TEST, MatchRunMode.TEST_EVENT)) {
+                    var manifest = manifest(mode);
+                    commands.acceptManifest(manifest);
+                    var prepare =
+                            MatchMessages.command(manifest.matchId(), 1, MatchCommandType.PREPARE);
+                    assertTrue(
+                            commands.dispatch(prepare)
+                                    .toCompletableFuture()
+                                    .get(5, TimeUnit.SECONDS));
+                    var abort =
+                            MatchMessages.command(
+                                    manifest.matchId(),
+                                    1,
+                                    MatchCommandType.ABORT,
+                                    Map.of("workerId", manifest.workerId()),
+                                    java.time.Clock.systemUTC());
+                    assertTrue(
+                            commands.dispatch(abort)
+                                    .toCompletableFuture()
+                                    .get(5, TimeUnit.SECONDS));
+                    assertTrue(
+                            commands.dispatch(prepare)
+                                    .toCompletableFuture()
+                                    .get(5, TimeUnit.SECONDS));
+                    var events =
+                            emitted.stream()
+                                    .filter(e -> e.matchId().equals(manifest.matchId()))
+                                    .toList();
+                    assertEquals(
+                            List.of(
+                                    MatchEventType.PREPARE_FAILED,
+                                    MatchEventType.RELEASED,
+                                    MatchEventType.RELEASED),
+                            events.stream().map(MatchEvent::type).toList());
+                    assertEquals("test-disabled", events.getFirst().attributes().get("reason"));
+                    assertEquals("unclaimed", events.get(1).attributes().get("worlds"));
+                    assertEquals(events.get(1), events.getLast());
+                    assertSame(formal, read(registry, "active"));
+                    assertSame(original, read(registry, "latestPresentation"));
+                }
             }
         }
     }

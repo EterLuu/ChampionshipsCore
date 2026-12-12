@@ -23,6 +23,7 @@ class WorkerSidebarTest {
                     Map.of(1, 30, 2, 10),
                     Map.of(1, 3, 2, 1),
                     Map.of(1, 1L, 2, 2L),
+                    null,
                     "test");
 
     private static String text(Component c) {

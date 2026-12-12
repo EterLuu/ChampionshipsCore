@@ -13,6 +13,7 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,14 +36,23 @@ public final class GameTask {
     /**
      * Completion per team id, in completion order. Empty until at least one team finishes the task.
      */
-    private final java.util.LinkedHashMap<String, Completion> completions =
-            new java.util.LinkedHashMap<>();
+    private final LinkedHashMap<String, Completion> completions;
 
     private boolean hidden;
     private boolean locked;
 
     public GameTask(@NotNull TaskData data) {
+        this(data, new LinkedHashMap<>());
+    }
+
+    private GameTask(TaskData data, LinkedHashMap<String, Completion> completions) {
         this.data = data;
+        this.completions = completions;
+    }
+
+    /** Differential cards change the objective but share the canonical cell's claim order. */
+    public GameTask withObjective(TaskData data) {
+        return new GameTask(data, completions);
     }
 
     /** True once any team has completed (claimed) this task. */
@@ -50,16 +60,9 @@ public final class GameTask {
         return !completions.isEmpty();
     }
 
-    /**
-     * Records a completion for the completing team.
-     *
-     * @param locked when true, the task locks to the first team — a second team cannot claim it.
-     *     When false, each team may complete it once independently.
-     * @return true if this call newly completed the task for {@code by}'s team.
-     */
-    public boolean complete(@NotNull Completion by, boolean locked) {
-        if (this.locked) return false;
-        if (locked && !completions.isEmpty()) return false;
+    /** Project a claim already accepted by the shared scoring engine. */
+    public boolean complete(@NotNull Completion by) {
+        if (locked) return false;
         if (completions.containsKey(by.teamId())) return false;
         completions.put(by.teamId(), by);
         hidden = false;
@@ -84,12 +87,6 @@ public final class GameTask {
 
     public boolean isCompletedByTeam(@NotNull String teamId) {
         return completions.containsKey(teamId);
-    }
-
-    /** Game-time the given team completed this task, or -1 if it has not. */
-    public long completedAt(@NotNull String teamId) {
-        Completion c = completions.get(teamId);
-        return c == null ? -1L : c.completedAt();
     }
 
     /** All completions for this task in claim order (immutable snapshot). */

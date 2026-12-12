@@ -300,7 +300,36 @@ public final class DatabaseMigrationController {
                     new DatabaseMigration(
                             16,
                             "score-run-identity",
-                            DatabaseMigrationController::migrateScoreRuns));
+                            DatabaseMigrationController::migrateScoreRuns),
+                    new DatabaseMigration(
+                            17,
+                            "remote-bingo-worker-release",
+                            DatabaseMigrationController::migrateRemoteBingoRelease));
+
+    private static void migrateRemoteBingoRelease(Connection connection) throws SQLException {
+        String table = "remote_bingo_matches";
+        ensureColumn(connection, table, "lastEventSeq", "BIGINT NOT NULL DEFAULT 0");
+        // NULL identifies only legacy rows, even if a partially applied migration is retried.
+        ensureColumn(connection, table, "workerReleased", "BOOLEAN NULL DEFAULT NULL");
+        try (var statement = connection.createStatement()) {
+            statement.executeUpdate(
+                    """
+                    UPDATE remote_bingo_matches m
+                    SET lastEventSeq=COALESCE((
+                        SELECT MAX(i.eventSeq) FROM remote_bingo_inbox i
+                        WHERE i.matchId=m.matchId AND i.epoch=m.epoch
+                    ), 0), workerReleased=(state IN ('FINISHED','ABORTED'))
+                    WHERE workerReleased IS NULL
+                    """);
+            statement.execute(
+                    "ALTER TABLE remote_bingo_matches MODIFY workerReleased BOOLEAN NOT NULL"
+                            + " DEFAULT FALSE");
+            if (!hasIndex(connection, table, "idx_remote_bingo_outstanding", false))
+                statement.execute(
+                        "CREATE INDEX idx_remote_bingo_outstanding ON remote_bingo_matches"
+                                + " (ownerInstance, workerReleased)");
+        }
+    }
 
     private static void migrateScoreRuns(Connection connection) throws SQLException {
         ensureColumn(connection, "game_status", "runId", "CHAR(36) NULL");

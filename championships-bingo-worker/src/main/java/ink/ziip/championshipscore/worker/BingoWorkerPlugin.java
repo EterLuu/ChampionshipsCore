@@ -74,15 +74,19 @@ public final class BingoWorkerPlugin extends JavaPlugin {
                 throw new IllegalStateException("Unable to load all configured Bingo dimensions");
             }
             transport = new RedisMatchTransport(workerConfig.redis());
+            var journal = new WorkerMatchJournal(getDataFolder().toPath().resolve("matches"));
             outbox =
                     new DurableEventOutbox(
                             transport,
                             getDataFolder().toPath().resolve("outbox"),
-                            this::stagingFailed);
+                            this::stagingFailed,
+                            journal);
             outbox.initialize();
             router = new PluginMessagePlayerRouter(this, workerConfig.proxyChannel());
             returnRouter = new WorkerReturnRouter(this, router, workerConfig.returnServer());
-            registry = new WorkerMatchRegistry(this, workerConfig, outbox, returnRouter, worlds);
+            registry =
+                    new WorkerMatchRegistry(
+                            this, workerConfig, outbox, returnRouter, worlds, journal);
             visibility = new WorkerVisibilityManager(this, registry);
             chat = new WorkerChatService(this, workerConfig, registry);
             if (getCommand("cc") != null)
@@ -122,45 +126,61 @@ public final class BingoWorkerPlugin extends JavaPlugin {
                         replayed -> {
                             if (replayed > 0)
                                 getLogger().info("Replayed durable Bingo events: " + replayed);
-                            return registry.resumeTestReleases()
-                                    .thenCompose(
-                                            recovered ->
-                                                    recovered
-                                                            ? consumer.start()
-                                                            : new java.util.concurrent
-                                                                            .CompletableFuture<
-                                                                    Void>());
+                            return registry.recover();
                         })
                 .thenCompose(
-                        ignored ->
-                                chat.start()
-                                        .exceptionally(
-                                                failure -> {
-                                                    getLogger()
-                                                            .log(
-                                                                    Level.WARNING,
-                                                                    "Cross-server chat bridge is"
-                                                                        + " unavailable; Bingo"
-                                                                        + " matches remain enabled",
-                                                                    failure);
-                                                    return null;
-                                                }))
+                        ready -> {
+                            if (!ready || !isEnabled())
+                                return java.util.concurrent.CompletableFuture.completedFuture(
+                                        false);
+                            return consumer.start()
+                                    .thenCompose(
+                                            ignored ->
+                                                    chat.start()
+                                                            .exceptionally(
+                                                                    failure -> {
+                                                                        getLogger()
+                                                                                .log(
+                                                                                        Level
+                                                                                                .WARNING,
+                                                                                        "Cross-server"
+                                                                                            + " chat"
+                                                                                            + " bridge"
+                                                                                            + " is unavailable;"
+                                                                                            + " Bingo"
+                                                                                            + " matches"
+                                                                                            + " remain"
+                                                                                            + " enabled",
+                                                                                        failure);
+                                                                        return null;
+                                                                    }))
+                                    .thenApply(ignored -> true);
+                        })
                 .whenComplete(
-                        (ignored, failure) -> {
-                            if (failure == null) {
-                                getLogger().info("Bingo worker ready: " + workerConfig.workerId());
-                                for (Player player : getServer().getOnlinePlayers())
-                                    registry.onJoin(player);
-                                scheduler.runGlobalTimer(this::scanOnlinePlayers, 20L, 20L);
-                            } else {
-                                getLogger()
-                                        .log(
-                                                Level.SEVERE,
-                                                "Unable to start Redis command consumer",
-                                                failure);
-                                scheduler.runGlobal(
-                                        () -> getServer().getPluginManager().disablePlugin(this));
-                            }
+                        (ready, failure) -> {
+                            if (!isEnabled()) return;
+                            scheduler.runGlobal(
+                                    () -> {
+                                        if (!isEnabled()) return;
+                                        if (failure != null) {
+                                            getLogger()
+                                                    .log(
+                                                            Level.SEVERE,
+                                                            "Unable to recover Bingo or start Redis"
+                                                                + " consumer",
+                                                            failure);
+                                            getServer().getPluginManager().disablePlugin(this);
+                                        } else if (Boolean.TRUE.equals(ready)) {
+                                            getLogger()
+                                                    .info(
+                                                            "Bingo worker ready: "
+                                                                    + workerConfig.workerId());
+                                            for (Player player : getServer().getOnlinePlayers())
+                                                registry.onJoin(player);
+                                            scheduler.runGlobalTimer(
+                                                    this::scanOnlinePlayers, 20L, 20L);
+                                        }
+                                    });
                         });
     }
 

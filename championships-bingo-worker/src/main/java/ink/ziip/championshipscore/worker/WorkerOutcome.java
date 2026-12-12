@@ -8,11 +8,8 @@ import java.util.Map;
 /** The final event, map, sidebar and title all describe this single decision. */
 record WorkerOutcome(BingoResult result, TeamSnapshot winner, String reason) {
     static WorkerOutcome decide(
-            BingoResult result,
-            Map<Integer, TeamSnapshot> teams,
-            Integer wonByRule,
-            String reason) {
-        Integer winnerId = wonByRule == null ? result.winnerTeamId() : wonByRule;
+            BingoResult result, Map<Integer, TeamSnapshot> teams, String reason) {
+        Integer winnerId = result.winnerTeamId();
         return new WorkerOutcome(result, winnerId == null ? null : teams.get(winnerId), reason);
     }
 

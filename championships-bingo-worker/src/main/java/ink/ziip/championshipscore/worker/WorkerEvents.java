@@ -12,7 +12,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.logging.Level;
 
 /**
- * Sequence allocation and enqueue are indivisible. A TEST release reserves its identity before
+ * Sequence allocation and enqueue are indivisible. A release reserves its identity before
  * journaling.
  */
 final class WorkerEvents {
@@ -45,6 +45,22 @@ final class WorkerEvents {
                         });
     }
 
+    synchronized CompletionStage<MatchEvent> handoff(MatchManifest next) {
+        if (sealed) throw new IllegalStateException("Bingo release is already reserved");
+        var event =
+                reserve(
+                        MatchEventType.RELEASED,
+                        Map.of(
+                                "worlds",
+                                "handoff",
+                                "nextMatchId",
+                                next.matchId().toString(),
+                                "nextEpoch",
+                                Long.toString(next.epoch())));
+        sealed = true;
+        return enqueue(event);
+    }
+
     /** Freeze the sequence before waiting for all preceding events to reach disk. */
     synchronized CompletionStage<MatchEvent> reserveRelease(boolean reuse) {
         if (sealed) throw new IllegalStateException("Bingo release is already reserved");
@@ -73,6 +89,11 @@ final class WorkerEvents {
             return CompletableFuture.failedFuture(
                     new IllegalStateException("Bingo event stream is sealed"));
         MatchEvent event = reserve(type, attributes);
-        return events.publishEvent(event).thenApply(ignored -> event);
+        return enqueue(event);
+    }
+
+    private CompletionStage<MatchEvent> enqueue(MatchEvent event) {
+        events.publishEvent(event);
+        return events.staged(manifest.matchId(), manifest.epoch()).thenApply(ignored -> event);
     }
 }

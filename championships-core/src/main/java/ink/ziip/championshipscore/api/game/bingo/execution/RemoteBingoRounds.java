@@ -57,14 +57,28 @@ final class RemoteBingoRounds {
                 && previous.state() == MatchState.FINISHED;
     }
 
-    synchronized void ready(RemoteBingoMatch next) {
+    synchronized boolean permits(UUID schedule, int round) {
+        if (matches.isEmpty()) return held == null;
+        return matches.size() == 1
+                && held != null
+                && held.schedule().equals(schedule)
+                && held.nextRound() == round
+                && current(held)
+                && !owner.releasing();
+    }
+
+    synchronized void bindSuccessor(RemoteBingoMatch next) {
         var previous = next.previousRound();
-        if (previous == null
-                || next.state().terminal()
-                || next != matches.get(next.manifest().matchId())
-                || !current(previous)) return;
-        matches.remove(previous.matchId(), owner);
-        clear();
+        if (previous == null) return;
+        if (!current(previous) || owner.releasing())
+            throw new IllegalStateException("Bingo predecessor is no longer held");
+        owner.expectSuccessor(next.manifest());
+    }
+
+    synchronized void released(RemoteBingoMatch match) {
+        if (!match.resourcesReleased()) return;
+        if (owner == match) clear();
+        matches.remove(match.manifest().matchId(), match);
     }
 
     synchronized void clear() {

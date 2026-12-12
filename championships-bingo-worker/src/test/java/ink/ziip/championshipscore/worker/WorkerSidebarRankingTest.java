@@ -27,7 +27,7 @@ class WorkerSidebarRankingTest {
             cells.put(id, count - id);
             ticks.put(id, (long) id);
         }
-        return new BingoResult(0, false, scores, cells, ticks, "test-result");
+        return new BingoResult(0, false, scores, cells, ticks, null, "test-result");
     }
 
     @Test

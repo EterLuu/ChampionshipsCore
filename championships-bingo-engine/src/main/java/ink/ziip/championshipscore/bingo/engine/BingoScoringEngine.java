@@ -42,6 +42,7 @@ public final class BingoScoringEngine {
     private final Map<Integer, Integer> firstClaimsByTeam = new HashMap<>();
     private int claimedCellCount;
     private BingoResult cachedResult;
+    private Integer ruleWinner;
     private final Map<Integer, BitSet> completedByTeam = new HashMap<>();
     private final Map<Integer, Integer> completedLineCounts = new HashMap<>();
     private final Map<Integer, Integer> teamScores = new HashMap<>();
@@ -133,6 +134,8 @@ public final class BingoScoringEngine {
         }
 
         ScoringDecision decision = decide(observation);
+        if (ruleWinner == null && decision.accepted() && hasWon(observation.teamId()))
+            ruleWinner = observation.teamId();
         lastSeq = observation.seq();
         cachedResult = null;
         decisions.put(observation.seq(), decision);
@@ -173,8 +176,7 @@ public final class BingoScoringEngine {
 
         boolean pointsMode =
                 rules.variant().mode().usesPoints() && rules.variant().remix() != BingoRemix.COOP;
-        // Non-points modes still emit one bookkeeping point per completed cell so Core's existing
-        // DAILY result pipeline can rank transient teams without a second scoring transport.
+        // Non-points modes retain one bookkeeping point per cell, independently of victory.
         int cellPoints = pointsMode ? rules.pointsForClaimRank(claimRank) : 1;
         int linePoints = 0;
         if (pointsMode) {
@@ -357,6 +359,7 @@ public final class BingoScoringEngine {
                         orderedScores,
                         completedCells,
                         orderedTimes,
+                        ruleWinner,
                         hashResult(
                                 lastSeq,
                                 fullyClaimed,
@@ -385,7 +388,8 @@ public final class BingoScoringEngine {
                         + "\n"
                         + completedCells
                         + "\n"
-                        + completionTicks;
+                        + completionTicks
+                        + (ruleWinner == null ? "" : "\nrule-winner=" + ruleWinner);
         try {
             return HexFormat.of()
                     .formatHex(

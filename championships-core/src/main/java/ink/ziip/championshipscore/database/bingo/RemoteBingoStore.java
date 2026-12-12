@@ -1,133 +1,308 @@
 package ink.ziip.championshipscore.database.bingo;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.database.ConnectionSource;
 import ink.ziip.championshipscore.protocol.BinaryProtocolCodec;
 import ink.ziip.championshipscore.protocol.MatchEvent;
+import ink.ziip.championshipscore.protocol.MatchEventType;
 import ink.ziip.championshipscore.protocol.MatchManifest;
+import ink.ziip.championshipscore.protocol.MatchMessages;
 import ink.ziip.championshipscore.protocol.MatchState;
 
+import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLNonTransientException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
-/** MariaDB persistence for Core ownership, fencing and the durable event inbox. */
+/** Core's durable match ownership and ordered Worker inbox. */
 public final class RemoteBingoStore {
-    private final ChampionshipsCore plugin;
+    private final ConnectionSource connections;
+    private final Supplier<String> instanceId;
     private final BinaryProtocolCodec codec = new BinaryProtocolCodec();
 
     public RemoteBingoStore(ChampionshipsCore plugin) {
-        this.plugin = plugin;
+        this(
+                () -> plugin.getDatabaseManager().getConnection(),
+                () -> plugin.getRedisManager().instanceId());
     }
 
-    public void create(MatchManifest manifest) throws SQLException {
-        String sql =
-                "INSERT INTO remote_bingo_matches (matchId, epoch, workerId, ownerInstance, state,"
-                    + " manifest, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE"
-                    + " workerId=VALUES(workerId), ownerInstance=VALUES(ownerInstance),"
-                    + " state=VALUES(state), manifest=VALUES(manifest),"
-                    + " updatedAt=VALUES(updatedAt)";
-        try (var connection = plugin.getDatabaseManager().getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, manifest.matchId().toString());
-            statement.setLong(2, manifest.epoch());
-            statement.setString(3, manifest.workerId());
-            statement.setString(4, ownerInstance());
-            statement.setString(5, MatchState.CREATED.name());
-            statement.setBytes(6, codec.encodeManifest(manifest));
-            statement.setLong(7, System.currentTimeMillis());
-            statement.executeUpdate();
-        }
+    RemoteBingoStore(ConnectionSource connections, Supplier<String> instanceId) {
+        this.connections = connections;
+        this.instanceId = instanceId;
     }
 
-    public void updateState(UUID matchId, long epoch, MatchState state) throws SQLException {
-        try (var connection = plugin.getDatabaseManager().getConnection();
-                PreparedStatement statement =
-                        connection.prepareStatement(
-                                "UPDATE remote_bingo_matches SET state=?, updatedAt=? "
-                                        + "WHERE matchId=? AND epoch=? AND ownerInstance=?")) {
-            statement.setString(1, state.name());
-            statement.setLong(2, System.currentTimeMillis());
-            statement.setString(3, matchId.toString());
-            statement.setLong(4, epoch);
-            statement.setString(5, ownerInstance());
-            statement.executeUpdate();
-        }
-    }
-
-    public boolean processed(UUID messageId) throws SQLException {
-        try (var connection = plugin.getDatabaseManager().getConnection();
-                PreparedStatement statement =
-                        connection.prepareStatement(
-                                "SELECT 1 FROM remote_bingo_inbox WHERE messageId=?")) {
-            statement.setString(1, messageId.toString());
-            try (ResultSet result = statement.executeQuery()) {
-                return result.next();
-            }
-        }
-    }
-
-    public boolean recordProcessed(MatchEvent event, MatchState state) throws SQLException {
-        String inboxSql =
-                "INSERT IGNORE INTO remote_bingo_inbox (messageId, matchId, epoch, eventSeq,"
-                        + " eventType, processedAt) VALUES (?, ?, ?, ?, ?, ?)";
-        String stateSql =
-                "UPDATE remote_bingo_matches SET state=?, updatedAt=? "
-                        + "WHERE matchId=? AND epoch=? AND ownerInstance=?";
-        try (var connection = plugin.getDatabaseManager().getConnection()) {
-            connection.setAutoCommit(false);
-            try (PreparedStatement inbox = connection.prepareStatement(inboxSql);
-                    PreparedStatement match = connection.prepareStatement(stateSql)) {
-                long now = System.currentTimeMillis();
-                inbox.setString(1, event.messageId().toString());
-                inbox.setString(2, event.matchId().toString());
-                inbox.setLong(3, event.epoch());
-                inbox.setLong(4, event.seq());
-                inbox.setString(5, event.type().name());
-                inbox.setLong(6, now);
-                if (inbox.executeUpdate() == 0) {
-                    connection.rollback();
-                    return false;
-                }
-
-                match.setString(1, state.name());
-                match.setLong(2, now);
-                match.setString(3, event.matchId().toString());
-                match.setLong(4, event.epoch());
-                match.setString(5, ownerInstance());
-                match.executeUpdate();
-                connection.commit();
-                return true;
-            } catch (SQLException failure) {
-                connection.rollback();
-                throw failure;
-            } finally {
-                connection.setAutoCommit(true);
-            }
-        }
-    }
-
-    public List<MatchManifest> activeMatches() throws SQLException {
-        List<MatchManifest> active = new ArrayList<>();
-        String sql =
-                "SELECT manifest FROM remote_bingo_matches "
-                        + "WHERE ownerInstance=? AND state NOT IN ('FINISHED','ABORTED')";
-        try (var connection = plugin.getDatabaseManager().getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, ownerInstance());
-            try (ResultSet result = statement.executeQuery()) {
-                while (result.next()) active.add(codec.decodeManifest(result.getBytes(1)));
-            }
-        }
-        return List.copyOf(active);
-    }
+    public record Outstanding(
+            UUID matchId, long epoch, String workerId, MatchState state, long lastEventSeq) {}
 
     private String ownerInstance() {
-        String owner = plugin.getRedisManager().instanceId();
+        String owner = instanceId.get();
         if (owner == null || owner.isBlank())
             throw new IllegalStateException("Redis instance id is not ready");
         return owner;
+    }
+
+    // Redis instance IDs are case sensitive even on a case-insensitive database.
+    private static final String OWNED =
+            " WHERE matchId=? AND epoch=? AND ownerInstance=CAST(? AS BINARY)";
+
+    private record Key(UUID id, long epoch, String owner) {
+        void bind(PreparedStatement statement, int index) throws SQLException {
+            statement.setString(index, id.toString());
+            statement.setLong(index + 1, epoch);
+            statement.setString(index + 2, owner);
+        }
+    }
+
+    /** A retried creation may confirm an existing manifest, never replace its owner or progress. */
+    public void create(MatchManifest manifest) throws SQLException {
+        var key = new Key(manifest.matchId(), manifest.epoch(), ownerInstance());
+        byte[] encoded = codec.encodeManifest(manifest);
+        String sql =
+                """
+                INSERT INTO remote_bingo_matches
+                (matchId, epoch, ownerInstance, workerId, state, manifest, updatedAt)
+                VALUES (?, ?, ?, ?, 'CREATED', ?, ?)
+                """;
+        try (var connection = connections.open();
+                var insert = connection.prepareStatement(sql)) {
+            key.bind(insert, 1);
+            insert.setString(4, manifest.workerId());
+            insert.setBytes(5, encoded);
+            insert.setLong(6, System.currentTimeMillis());
+            try {
+                insert.executeUpdate();
+            } catch (SQLException failure) {
+                if (failure.getErrorCode() != 1062 || !"23000".equals(failure.getSQLState()))
+                    throw failure;
+                try (var check =
+                        connection.prepareStatement(
+                                "SELECT 1 FROM remote_bingo_matches" + OWNED + " AND manifest=?")) {
+                    key.bind(check, 1);
+                    check.setBytes(4, encoded);
+                    try (var rows = check.executeQuery()) {
+                        if (!rows.next()) throw failure;
+                    }
+                }
+            }
+        }
+    }
+
+    /** Recovery must also see terminal games that the Worker has yet to release. */
+    public List<Outstanding> outstandingMatches() throws SQLException {
+        String sql =
+                """
+                SELECT matchId, epoch, workerId, state, lastEventSeq FROM remote_bingo_matches
+                WHERE ownerInstance=CAST(? AS BINARY) AND workerReleased=FALSE
+                ORDER BY updatedAt, matchId, epoch
+                """;
+        List<Outstanding> result = new ArrayList<>();
+        try (var connection = connections.open();
+                var select = connection.prepareStatement(sql)) {
+            select.setString(1, ownerInstance());
+            try (var rows = select.executeQuery()) {
+                while (rows.next())
+                    result.add(
+                            new Outstanding(
+                                    UUID.fromString(rows.getString(1)),
+                                    rows.getLong(2),
+                                    rows.getString(3),
+                                    MatchState.valueOf(rows.getString(4)),
+                                    rows.getLong(5)));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    public void updateState(UUID matchId, long epoch, MatchState state) throws SQLException {
+        write(
+                matchId,
+                epoch,
+                false,
+                (connection, match) -> {
+                    // A queued PREPARING write can land after READY has already committed.
+                    if (match.state() == state
+                            || match.state().terminal()
+                            || state == MatchState.CREATED) return true;
+                    if (state == MatchState.PREPARING
+                            && (match.state() != MatchState.CREATED || match.seq() != 0))
+                        return true;
+                    match.save(connection, state, match.seq(), match.released());
+                    return true;
+                });
+    }
+
+    /** Only for a reservation whose PREPARE was provably never dispatched. */
+    public void cancelUnsent(UUID matchId, long epoch) throws SQLException {
+        write(
+                matchId,
+                epoch,
+                false,
+                (connection, match) -> {
+                    if (match.seq() == 0 && match.released() && match.state() == MatchState.ABORTED)
+                        return true;
+                    if (match.seq() != 0
+                            || match.state() != MatchState.CREATED
+                                    && match.state() != MatchState.PREPARING)
+                        throw new SQLNonTransientException(
+                                "Bingo reservation already active: " + matchId);
+                    match.save(connection, MatchState.ABORTED, 0, true);
+                    return true;
+                });
+    }
+
+    /**
+     * Returns false only for the same committed event. A caller may need to resume local
+     * post-commit work even on this path, e.g. after losing a commit response.
+     */
+    public boolean recordProcessed(MatchEvent event, MatchState state) throws SQLException {
+        boolean release = event.type() == MatchEventType.RELEASED;
+        if (release && (!MatchMessages.validRelease(event) || !state.terminal()))
+            throw new SQLNonTransientException("Invalid Bingo release: " + event.messageId());
+        return write(
+                event.matchId(),
+                event.epoch(),
+                false,
+                (connection, match) -> {
+                    if (event.seq() <= match.seq() && committed(connection, event)) return false;
+                    if (match.released() || event.seq() != match.seq() + 1)
+                        throw new SQLNonTransientException(
+                                "Unexpected Bingo event "
+                                        + event.seq()
+                                        + " after "
+                                        + match.seq()
+                                        + " for "
+                                        + event.matchId());
+                    insertEvent(connection, event);
+                    match.save(connection, state, event.seq(), release);
+                    return true;
+                });
+    }
+
+    /**
+     * An orphan has no game to replay. Its final release proof can close the reservation across
+     * sequence gaps. A repeated confirmation is successful even if the commit response was lost.
+     */
+    public boolean reconcileRelease(MatchEvent event) throws SQLException {
+        if (!MatchMessages.validRelease(event)) return false;
+        return write(
+                event.matchId(),
+                event.epoch(),
+                true,
+                (connection, match) -> {
+                    if (match.released() || event.seq() <= match.seq())
+                        return match.released()
+                                && event.seq() == match.seq()
+                                && committed(connection, event);
+                    insertEvent(connection, event);
+                    match.save(connection, MatchState.ABORTED, event.seq(), true);
+                    return true;
+                });
+    }
+
+    private static boolean committed(Connection connection, MatchEvent event) throws SQLException {
+        String sql =
+                """
+                SELECT 1 FROM remote_bingo_inbox
+                WHERE messageId=? AND matchId=? AND epoch=? AND eventSeq=? AND eventType=?
+                """;
+        try (var select = connection.prepareStatement(sql)) {
+            bindEvent(select, event);
+            try (var rows = select.executeQuery()) {
+                return rows.next();
+            }
+        }
+    }
+
+    private static void insertEvent(Connection connection, MatchEvent event) throws SQLException {
+        String sql =
+                """
+                INSERT INTO remote_bingo_inbox (messageId, matchId, epoch, eventSeq, eventType, processedAt)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """;
+        try (var insert = connection.prepareStatement(sql)) {
+            bindEvent(insert, event);
+            insert.setLong(6, System.currentTimeMillis());
+            insert.executeUpdate();
+        }
+    }
+
+    private static void bindEvent(PreparedStatement statement, MatchEvent event)
+            throws SQLException {
+        statement.setString(1, event.messageId().toString());
+        statement.setString(2, event.matchId().toString());
+        statement.setLong(3, event.epoch());
+        statement.setLong(4, event.seq());
+        statement.setString(5, event.type().name());
+    }
+
+    private record LockedMatch(Key key, MatchState state, long seq, boolean released) {
+        void save(Connection connection, MatchState next, long cursor, boolean release)
+                throws SQLException {
+            String sql =
+                    "UPDATE remote_bingo_matches SET state=?, lastEventSeq=?, workerReleased=?,"
+                            + " updatedAt=?"
+                            + OWNED;
+            try (var update = connection.prepareStatement(sql)) {
+                // A late abort or release must preserve a previously committed result.
+                update.setString(1, (state.terminal() ? state : next).name());
+                update.setLong(2, cursor);
+                update.setBoolean(3, release);
+                update.setLong(4, System.currentTimeMillis());
+                key.bind(update, 5);
+                if (update.executeUpdate() != 1)
+                    throw new SQLNonTransientException("Lost Bingo match: " + key.id());
+            }
+        }
+    }
+
+    @FunctionalInterface
+    private interface Change {
+        boolean apply(Connection connection, LockedMatch match) throws SQLException;
+    }
+
+    private boolean write(UUID id, long epoch, boolean allowMissing, Change change)
+            throws SQLException {
+        var key = new Key(id, epoch, ownerInstance());
+        try (var connection = connections.open()) {
+            connection.setAutoCommit(false);
+            try {
+                var match = lock(connection, key);
+                if (match == null && !allowMissing)
+                    throw new SQLNonTransientException(
+                            "Unowned Bingo match: " + id + " epoch " + epoch);
+                boolean result = match != null && change.apply(connection, match);
+                connection.commit();
+                return result;
+            } catch (SQLException | RuntimeException failure) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollback) {
+                    failure.addSuppressed(rollback);
+                }
+                throw failure;
+            }
+        }
+    }
+
+    private static LockedMatch lock(Connection connection, Key key) throws SQLException {
+        String sql =
+                "SELECT state, lastEventSeq, workerReleased FROM remote_bingo_matches"
+                        + OWNED
+                        + " FOR UPDATE";
+        try (var select = connection.prepareStatement(sql)) {
+            key.bind(select, 1);
+            try (var rows = select.executeQuery()) {
+                if (!rows.next()) return null;
+                return new LockedMatch(
+                        key,
+                        MatchState.valueOf(rows.getString(1)),
+                        rows.getLong(2),
+                        rows.getBoolean(3));
+            }
+        }
     }
 }

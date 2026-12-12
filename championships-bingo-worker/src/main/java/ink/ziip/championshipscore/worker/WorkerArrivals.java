@@ -11,12 +11,16 @@ import ink.ziip.championshipscore.protocol.PlayerSnapshot;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.logging.Level;
 
 /**
  * Initial arrivals and reconnects share one roster. Only an admitted connection can publish
@@ -28,36 +32,31 @@ final class WorkerArrivals {
     private final PlatformScheduler scheduler;
     private final Plugin plugin;
     private final WorkerTeamProjection teams;
+    private final BooleanSupplier active;
+    private final Map<UUID, Admission> admissions = new HashMap<>();
     private final Set<UUID> arrived = new HashSet<>();
     private Set<UUID> retained = Set.of();
+
+    private record Admission(
+            Player player, PlayerSnapshot role, CompletableFuture<Boolean> placement) {}
 
     WorkerArrivals(
             WorkerMatchSession session,
             Plugin plugin,
             PlatformScheduler scheduler,
-            WorkerTeamProjection teams) {
+            WorkerTeamProjection teams,
+            BooleanSupplier active) {
         this.session = session;
         this.scheduler = scheduler;
         this.plugin = plugin;
         this.teams = teams;
+        this.active = active;
     }
 
     void admitRetained(WorkerReturnRouter router) {
         for (PlayerSnapshot snapshot : session.roster()) {
             Player player = session.onlinePlayer(snapshot.uuid());
-            if (player == null || !session.current(snapshot)) continue;
-            router.cancel(snapshot.uuid());
-            admit(player, snapshot)
-                    .whenComplete(
-                            (accepted, failure) -> {
-                                if (failure != null)
-                                    plugin.getLogger()
-                                            .log(
-                                                    java.util.logging.Level.WARNING,
-                                                    "Unable to admit retained Bingo participant "
-                                                            + snapshot.uuid(),
-                                                    failure);
-                            });
+            if (player != null) admit(player, snapshot, router);
         }
     }
 
@@ -92,23 +91,110 @@ final class WorkerArrivals {
     void forget(UUID id) {
         synchronized (session) {
             arrived.remove(id);
+            invalidate(id);
         }
     }
 
-    CompletionStage<Boolean> admit(Player player, PlayerSnapshot snapshot) {
-        if (snapshot == null || !snapshot.uuid().equals(player.getUniqueId()))
-            return CompletableFuture.completedFuture(false);
-        return scheduler
-                .supplyEntity(player, () -> enter(player, snapshot))
+    void disconnected(Player player) {
+        synchronized (session) {
+            UUID id = player.getUniqueId();
+            var admission = admissions.get(id);
+            if (admission != null && admission.player() == player) invalidate(id);
+        }
+    }
+
+    private void invalidate(UUID id) {
+        var admission = admissions.remove(id);
+        if (admission != null) admission.placement().complete(false);
+    }
+
+    void admit(Player player, PlayerSnapshot snapshot, WorkerReturnRouter router) {
+        var placement = begin(player, snapshot, router);
+        if (placement == null) return;
+        scheduler
+                .supplyEntity(player, () -> placement.isDone() ? null : enter(player, snapshot))
                 .thenCompose(
                         result ->
-                                result == null ? CompletableFuture.completedFuture(false) : result);
+                                result == null ? CompletableFuture.completedFuture(false) : result)
+                .whenComplete(
+                        (success, failure) -> {
+                            if (failure == null) placement.complete(Boolean.TRUE.equals(success));
+                            else placement.completeExceptionally(failure);
+                        });
+    }
+
+    /**
+     * The join listener and the post-READY roster scan can see the same connection. Claim its
+     * placement once, including when the other path has already arranged a return to Core.
+     */
+    CompletableFuture<Boolean> begin(
+            Player player, PlayerSnapshot snapshot, WorkerReturnRouter router) {
+        if (snapshot == null || !snapshot.uuid().equals(player.getUniqueId())) return null;
+        var id = snapshot.uuid();
+        var placement = new CompletableFuture<Boolean>();
+        var admission = new Admission(player, snapshot, placement);
+        synchronized (session) {
+            if (!owned(admission)) return null;
+            // The roster scan after READY picks up players who connected while preparing.
+            if (session.state() == MatchState.CREATED || session.state() == MatchState.PREPARING)
+                return null;
+            var previous = admissions.get(id);
+            if (previous != null && previous.player() == player && previous.role() == snapshot)
+                return null;
+            invalidate(id);
+            admissions.put(id, admission);
+            router.cancel(id);
+        }
+        // Only the winning placement may record an arrival. Redis publication is independent
+        // of this deadline, and a late teleport cannot complete an expired placement again.
+        if (session.testRun()) placement.orTimeout(10L, TimeUnit.SECONDS);
+        placement
+                .handle(
+                        (success, failure) -> {
+                            if (Boolean.TRUE.equals(success)) record(admission);
+                            else if (current(admission)) {
+                                if (failure != null)
+                                    plugin.getLogger()
+                                            .log(
+                                                    Level.WARNING,
+                                                    "Unable to admit Bingo player " + id,
+                                                    failure);
+                                router.request(id, () -> current(admission));
+                            }
+                            return null;
+                        })
+                .exceptionally(
+                        failure -> {
+                            plugin.getLogger()
+                                    .log(
+                                            Level.SEVERE,
+                                            "Unable to complete Bingo admission " + id,
+                                            failure);
+                            return null;
+                        });
+        return placement;
+    }
+
+    private boolean owned(Admission admission) {
+        var snapshot = admission.role();
+        return plugin.isEnabled()
+                && active.getAsBoolean()
+                && session.current(snapshot)
+                && session.owns(snapshot.uuid())
+                && plugin.getServer().getPlayer(snapshot.uuid()) == admission.player();
+    }
+
+    private boolean current(Admission admission) {
+        synchronized (session) {
+            return admissions.get(admission.role().uuid()) == admission && owned(admission);
+        }
     }
 
     private CompletionStage<Boolean> enter(Player player, PlayerSnapshot snapshot) {
         if (!session.connected(player, snapshot)) return CompletableFuture.completedFuture(false);
         synchronized (session) {
-            if (!session.current(snapshot)) return CompletableFuture.completedFuture(false);
+            if (!active.getAsBoolean() || !plugin.isEnabled() || !session.current(snapshot))
+                return CompletableFuture.completedFuture(false);
             teams.connected(player, snapshot);
         }
         if (session.showingResults()) {
@@ -125,7 +211,7 @@ final class WorkerArrivals {
         trace(snapshot, "join-admission state=" + session.state() + " returning=" + returning);
         boolean spectator = snapshot.role() == ParticipantRole.SPECTATOR;
         if (returning || (session.roundPrepared() && !spectator))
-            return afterPlacement(player, snapshot, session.recovery().restore(player, snapshot));
+            return session.recovery().restore(player, snapshot);
 
         boolean introducing = session.state() == MatchState.COUNTDOWN && session.introducing();
         if (spectator) session.spectators().applySpectatorState(player);
@@ -138,36 +224,20 @@ final class WorkerArrivals {
         var destination =
                 introducing ? session.introductionLocation() : session.spectatorLocation();
         if (destination == null) return CompletableFuture.completedFuture(false);
-        var teleport =
-                spectator
-                        ? session.travel().teleportSpectator(player, destination, null)
-                        : player.teleportAsync(destination);
-        return afterPlacement(player, snapshot, teleport);
+        return spectator
+                ? session.travel().teleportSpectator(player, destination, null)
+                : player.teleportAsync(destination);
     }
 
-    CompletionStage<Boolean> afterPlacement(
-            Player player, PlayerSnapshot snapshot, CompletionStage<Boolean> placement) {
-        return placement.thenCompose(
-                success ->
-                        Boolean.TRUE.equals(success)
-                                ? record(player, snapshot)
-                                : CompletableFuture.completedFuture(false));
-    }
-
-    private boolean current(Player player, PlayerSnapshot snapshot) {
-        return session.current(snapshot)
-                && switch (session.state()) {
-                    case ROUTING, COUNTDOWN, RUNNING -> true;
-                    default -> false;
-                }
-                && plugin.getServer().getPlayer(snapshot.uuid()) == player;
-    }
-
-    private CompletionStage<Boolean> record(Player player, PlayerSnapshot snapshot) {
+    private void record(Admission admission) {
+        var snapshot = admission.role();
         CompletionStage<MatchEvent> published;
         synchronized (session) {
-            if (!current(player, snapshot)) return CompletableFuture.completedFuture(false);
-            if (!arrived.add(snapshot.uuid())) return CompletableFuture.completedFuture(true);
+            if (!current(admission)) return;
+            if (session.state() != MatchState.ROUTING
+                    && session.state() != MatchState.COUNTDOWN
+                    && session.state() != MatchState.RUNNING) return;
+            if (!arrived.add(snapshot.uuid())) return;
             published =
                     session.events()
                             .emit(
@@ -180,15 +250,13 @@ final class WorkerArrivals {
         }
         scheduler.runGlobal(session::reconcileVisibility);
         trace(snapshot, "player-arrived-publish");
-        return published
-                .whenComplete(
-                        (ignored, error) ->
-                                trace(
-                                        snapshot,
-                                        error == null
-                                                ? "player-arrived-published"
-                                                : "player-arrived-publish-failed"))
-                .thenApply(ignored -> true);
+        published.whenComplete(
+                (ignored, error) ->
+                        trace(
+                                snapshot,
+                                error == null
+                                        ? "player-arrived-published"
+                                        : "player-arrived-publish-failed"));
     }
 
     private void trace(PlayerSnapshot snapshot, String stage) {

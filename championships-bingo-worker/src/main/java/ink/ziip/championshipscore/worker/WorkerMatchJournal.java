@@ -1,0 +1,291 @@
+package ink.ziip.championshipscore.worker;
+
+import ink.ziip.championshipscore.protocol.BinaryProtocolCodec;
+import ink.ziip.championshipscore.protocol.MatchCommand;
+import ink.ziip.championshipscore.protocol.MatchEvent;
+import ink.ziip.championshipscore.protocol.MatchEventType;
+import ink.ziip.championshipscore.protocol.MatchMessages;
+import ink.ziip.championshipscore.protocol.transport.MatchEventPublisher;
+
+import java.io.*;
+import java.nio.file.*;
+import java.time.Clock;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
+/**
+ * A reservation predates the first world mutation. Checkpoints follow durable outbox writes and
+ * precede publication, so replay can repair a crash between those writes without losing a sequence.
+ * Settled receipts fence redeliveries even after a different match has acquired the world.
+ */
+final class WorkerMatchJournal {
+    private static final int MAGIC = 0x43434a31;
+    private final Path directory;
+    private final Path receipts;
+    private final BinaryProtocolCodec codec = new BinaryProtocolCodec();
+
+    record Key(UUID matchId, long epoch) {
+        Key {
+            Objects.requireNonNull(matchId);
+            if (epoch <= 0) throw new IllegalArgumentException("Invalid Bingo epoch");
+        }
+
+        static Key of(MatchCommand command) {
+            return new Key(command.matchId(), command.epoch());
+        }
+
+        static Key of(MatchEvent event) {
+            return new Key(event.matchId(), event.epoch());
+        }
+
+        String name() {
+            return matchId + "-" + epoch;
+        }
+
+        MatchEvent event(long sequence, MatchEventType type, String key, String value) {
+            return MatchMessages.event(
+                    matchId, epoch, sequence, type, Map.of(key, value), Clock.systemUTC());
+        }
+    }
+
+    record Claim(Key key, Map<String, UUID> worlds, boolean reuse, String rejection) {
+        Claim {
+            worlds = Map.copyOf(worlds);
+            if (rejection.isBlank()
+                    ? worlds.size() != 3 || new HashSet<>(worlds.values()).size() != 3
+                    : !worlds.isEmpty())
+                throw new IllegalArgumentException("Invalid Bingo world claim");
+        }
+
+        boolean resetRequired(Map<String, UUID> current) {
+            return !reuse
+                    && worlds.entrySet().stream()
+                            .anyMatch(
+                                    e ->
+                                            !current.containsKey(e.getKey())
+                                                    || e.getValue()
+                                                            .equals(current.get(e.getKey())));
+        }
+    }
+
+    private record Entry(Claim claim, long sequence, boolean terminal, MatchEvent reserved) {
+        Entry {
+            if (sequence < 0
+                    || (reserved != null
+                            && (!terminal
+                                    || reserved.seq() != sequence + 1
+                                    || !claim.key().equals(Key.of(reserved))
+                                    || !MatchMessages.validRelease(reserved))))
+                throw new IllegalArgumentException("Invalid Bingo checkpoint");
+        }
+
+        MatchEvent next() {
+            Key key = claim.key();
+            if (reserved != null) return reserved;
+            if (!terminal) {
+                if (!claim.rejection().isEmpty())
+                    return key.event(
+                            sequence + 1,
+                            MatchEventType.PREPARE_FAILED,
+                            "reason",
+                            claim.rejection());
+                return key.event(
+                        sequence + 1, MatchEventType.ABORTED, "reason", "worker-restarted");
+            }
+            String worlds =
+                    !claim.rejection().isEmpty() ? "unclaimed" : claim.reuse() ? "reused" : "reset";
+            return key.event(sequence + 1, MatchEventType.RELEASED, "worlds", worlds);
+        }
+    }
+
+    WorkerMatchJournal(Path directory) throws IOException {
+        this.directory = Files.createDirectories(directory);
+        receipts = Files.createDirectories(directory.resolve("settled"));
+    }
+
+    private Path path(Key key) {
+        return directory.resolve(key.name() + ".claim");
+    }
+
+    private Path receipt(Key key) {
+        return receipts.resolve(key.name() + ".receipt");
+    }
+
+    synchronized MatchEvent settled(Key key) throws IOException {
+        var file = receipt(key);
+        if (Files.notExists(file)) return null;
+        MatchEvent event = codec.decodeEvent(Files.readAllBytes(file));
+        if (!key.equals(Key.of(event)) || !MatchMessages.validRelease(event))
+            throw new IOException("Invalid Bingo release receipt: " + file);
+        return event;
+    }
+
+    synchronized boolean claim(Claim claim) throws IOException {
+        if (settled(claim.key()) != null) return false;
+        Path file = path(claim.key());
+        if (!Files.notExists(file)) {
+            if (read(file).claim().equals(claim)) return false;
+            throw new IOException("Bingo claim changed before release: " + claim.key());
+        }
+        write(new Entry(claim, 0, false, null));
+        return true;
+    }
+
+    /** Called by the outbox on its IO thread, including during recovery of pending files. */
+    synchronized void checkpoint(MatchEvent event) throws IOException {
+        Key key = Key.of(event);
+        Path file = path(key);
+        if (Files.notExists(file)) {
+            var released = settled(key);
+            if (released != null && event.seq() <= released.seq()) return;
+            throw new IOException("No claim for Bingo event " + event.messageId());
+        }
+        var entry = read(file);
+        if (event.seq() <= entry.sequence()) return;
+        if (event.seq() != entry.sequence() + 1)
+            throw new IOException("Missing Bingo event before " + event.messageId());
+        if (event.type() == MatchEventType.RELEASED) {
+            if (!entry.terminal()
+                    || !MatchMessages.validRelease(event)
+                    || (entry.reserved() != null && !entry.reserved().equals(event)))
+                throw new IOException("Bingo release conflicts with durable state");
+            atomicWrite(receipt(key), codec.encodeEvent(event));
+            Files.delete(file);
+            return;
+        }
+        if (entry.reserved() != null) throw new IOException("Bingo release was already reserved");
+        boolean terminal =
+                switch (event.type()) {
+                    case ABORTED, FINISHED, FAILED, PREPARE_FAILED -> true;
+                    default -> entry.terminal();
+                };
+        write(new Entry(entry.claim(), event.seq(), terminal, null));
+    }
+
+    synchronized void reserve(MatchEvent release) throws IOException {
+        var entry = read(path(Key.of(release)));
+        if (entry.reserved() != null) {
+            if (release.equals(entry.reserved())) return;
+            throw new IOException("Bingo release changed before reset");
+        }
+        write(new Entry(entry.claim(), entry.sequence(), entry.terminal(), release));
+    }
+
+    private synchronized List<Entry> pending() throws IOException {
+        var result = new ArrayList<Entry>();
+        try (var files = Files.newDirectoryStream(directory, "*.claim")) {
+            for (var file : files) {
+                var entry = read(file);
+                if (settled(entry.claim().key()) == null) result.add(entry);
+                else Files.delete(file);
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    /** Replay the outbox first. A surviving claim without a live session cannot resume gameplay. */
+    CompletionStage<Boolean> recover(Map<String, UUID> current, MatchEventPublisher events) {
+        return CompletableFuture.supplyAsync(
+                        () -> {
+                            try {
+                                return pending();
+                            } catch (IOException failure) {
+                                throw new UncheckedIOException(failure);
+                            }
+                        })
+                .thenCompose(
+                        entries -> {
+                            CompletionStage<Boolean> chain =
+                                    CompletableFuture.completedFuture(true);
+                            for (var entry : entries) {
+                                if (entry.claim().resetRequired(current)) {
+                                    chain = chain.thenApply(ignored -> false);
+                                    continue;
+                                }
+                                chain =
+                                        chain.thenCompose(
+                                                ready ->
+                                                        resume(entry, events)
+                                                                .thenApply(ignored -> ready));
+                            }
+                            return chain;
+                        });
+    }
+
+    private CompletionStage<?> resume(Entry entry, MatchEventPublisher events) {
+        var event = entry.next();
+        var sent = events.publishEvent(event);
+        if (entry.terminal()) return sent;
+        var release = new Entry(entry.claim(), event.seq(), true, null).next();
+        return sent.thenCompose(ignored -> events.publishEvent(release));
+    }
+
+    private Entry read(Path file) throws IOException {
+        try (var in = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
+            if (in.readInt() != MAGIC) throw new IOException("Invalid Bingo claim version");
+            var key = new Key(UUID.fromString(in.readUTF()), in.readLong());
+            if (!file.equals(path(key))) throw new IOException("Invalid Bingo claim identity");
+            boolean reuse = in.readBoolean();
+            String rejection = in.readUTF();
+            Map<String, UUID> worlds = new TreeMap<>();
+            int count = in.readUnsignedByte();
+            for (int i = 0; i < count; i++)
+                if (worlds.put(in.readUTF(), UUID.fromString(in.readUTF())) != null)
+                    throw new IOException("Duplicate Bingo world");
+            long sequence = in.readLong();
+            boolean terminal = in.readBoolean();
+            int size = in.readInt();
+            if (size < 0 || size > 4 * 1024 * 1024)
+                throw new IOException("Invalid Bingo release size");
+            byte[] data = in.readNBytes(size);
+            if (data.length != size || in.read() != -1)
+                throw new IOException("Corrupt Bingo claim");
+            return new Entry(
+                    new Claim(key, worlds, reuse, rejection),
+                    sequence,
+                    terminal,
+                    size == 0 ? null : codec.decodeEvent(data));
+        } catch (RuntimeException failure) {
+            throw new IOException("Invalid Bingo claim: " + file, failure);
+        }
+    }
+
+    private void write(Entry entry) throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        Claim claim = entry.claim();
+        try (var out = new DataOutputStream(bytes)) {
+            out.writeInt(MAGIC);
+            out.writeUTF(claim.key().matchId().toString());
+            out.writeLong(claim.key().epoch());
+            out.writeBoolean(claim.reuse());
+            out.writeUTF(claim.rejection());
+            out.writeByte(claim.worlds().size());
+            for (var world : new TreeMap<>(claim.worlds()).entrySet()) {
+                out.writeUTF(world.getKey());
+                out.writeUTF(world.getValue().toString());
+            }
+            out.writeLong(entry.sequence());
+            out.writeBoolean(entry.terminal());
+            var event =
+                    entry.reserved() == null ? new byte[0] : codec.encodeEvent(entry.reserved());
+            out.writeInt(event.length);
+            out.write(event);
+        }
+        atomicWrite(path(claim.key()), bytes.toByteArray());
+    }
+
+    private static void atomicWrite(Path target, byte[] data) throws IOException {
+        Path temp = Files.createTempFile(target.getParent(), ".checkpoint-", ".tmp");
+        try {
+            Files.write(temp, data, StandardOpenOption.WRITE, StandardOpenOption.SYNC);
+            Files.move(
+                    temp,
+                    target,
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+}

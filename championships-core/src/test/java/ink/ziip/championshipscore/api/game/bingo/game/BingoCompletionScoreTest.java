@@ -6,29 +6,92 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.game.bingo.card.CardSize;
 import ink.ziip.championshipscore.api.game.bingo.execution.BingoManifestFactory;
+import ink.ziip.championshipscore.api.game.bingo.task.AllOfTask;
 import ink.ziip.championshipscore.api.game.bingo.task.EventTask;
 import ink.ziip.championshipscore.api.game.bingo.task.GameTask;
+import ink.ziip.championshipscore.api.game.bingo.task.OneOfTask;
 import ink.ziip.championshipscore.api.game.bingo.task.StatisticHandle;
 import ink.ziip.championshipscore.api.game.bingo.task.StatisticTask;
 import ink.ziip.championshipscore.api.game.bingo.task.TaskData;
+import ink.ziip.championshipscore.api.game.bingo.task.TaskGenerator;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.Dimension;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
 import ink.ziip.championshipscore.protocol.*;
 
+import org.bukkit.Material;
 import org.bukkit.Statistic;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
 class BingoCompletionScoreTest {
     private static final UUID RED = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID MATE = UUID.fromString("00000000-0000-0000-0000-000000000002");
     private static final UUID BLUE = UUID.fromString("00000000-0000-0000-0000-000000000003");
     private static final int[] POINTS = {30, 20, 10};
+
+    @Test
+    void completeSetsAndAlternativesUseOneWholeInventorySnapshotAndPerMemberCounts() {
+        var f = new Fixture(CardSize.X3, BingoMode.POINTS, BingoRemix.NONE);
+        var members = Set.of(Material.TORCH, Material.SOUL_TORCH);
+        var tasks = f.round.card().getTasks();
+        tasks.get(0).data = new AllOfTask(members, Material.TORCH, null, 2, Dimension.OVERWORLD);
+        tasks.get(1).data = new OneOfTask(members, Material.TORCH, null, 2, Dimension.OVERWORLD);
+        var reads = new AtomicInteger();
+        var contents = new ItemStack[41];
+        contents[0] = stack(Material.TORCH, 1);
+        contents[40] = stack(Material.SOUL_TORCH, 1);
+        var inventory =
+                proxy(
+                        PlayerInventory.class,
+                        (p, m, a) -> {
+                            assertEquals("getContents", m.getName());
+                            reads.incrementAndGet();
+                            return contents;
+                        });
+        var player =
+                proxy(
+                        Player.class,
+                        (p, m, a) ->
+                                switch (m.getName()) {
+                                    case "getUniqueId" -> RED;
+                                    case "getName" -> RED.toString();
+                                    case "getInventory" -> inventory;
+                                    default -> throw new AssertionError(m.getName());
+                                });
+        assertTrue(f.round.tryCompleteItems(player, f.red, 1).isEmpty());
+        assertEquals(1, reads.get());
+        contents[1] = stack(Material.TORCH, 1);
+        assertSame(tasks.get(1), f.round.tryCompleteItems(player, f.red, 2).getFirst().task());
+        assertEquals(2, reads.get());
+        contents[40] = stack(Material.SOUL_TORCH, 2);
+        assertSame(tasks.get(0), f.round.tryCompleteItems(player, f.red, 3).getFirst().task());
+        assertEquals(3, reads.get());
+        assertTrue(f.round.tryCompleteItems(player, f.red, 4).isEmpty());
+        assertEquals(3, reads.get());
+        assertEquals(60, f.round.score(f.red));
+    }
+
+    private static ItemStack stack(Material material, int amount) {
+        return new ItemStack() {
+            @Override
+            public Material getType() {
+                return material;
+            }
+
+            @Override
+            public int getAmount() {
+                return amount;
+            }
+        };
+    }
 
     @Test
     void consecutiveCompletionsKeepTheirOwnClaimRankLineBonusAndFrozenAwards() {
@@ -147,7 +210,7 @@ class BingoCompletionScoreTest {
                             assertEquals(f.remote.hasWon(teamId), f.round.hasWon(team), context);
                             assertEquals(
                                     f.remote.lastCompletionTick(teamId),
-                                    f.round.lastCompletionTime(team),
+                                    f.round.lastCompletionTick(team),
                                     context);
                             assertArrayEquals(
                                     f.remote.completedIndices(teamId),
@@ -175,7 +238,7 @@ class BingoCompletionScoreTest {
         var next = new Fixture(CardSize.X3, BingoMode.POINTS, BingoRemix.NONE);
         assertEquals(0, next.round.completedCount(next.red));
         assertEquals(0, next.round.score(next.red));
-        assertEquals(Long.MAX_VALUE, next.round.lastCompletionTime(next.red));
+        assertEquals(Long.MAX_VALUE, next.round.lastCompletionTick(next.red));
     }
 
     @Test
@@ -195,15 +258,45 @@ class BingoCompletionScoreTest {
         f.complete(BLUE, 0, 1).orElseThrow();
         f.complete(RED, 1, 2).orElseThrow();
         assertEquals(List.of(f.blue, f.red), f.round.rankedTeams());
-        assertSame(f.blue, f.round.resolveTopScore());
+        assertSame(f.blue, f.round.winner());
         f.complete(RED, 0, 3).orElseThrow();
         assertEquals(1, f.round.countFirstCompletions(f.blue));
         assertEquals(1, f.round.countFirstCompletions(f.red));
     }
 
     @Test
+    void teamCardDisplayFollowsThePermutationUntilEachClaimAndTheFinalReveal() {
+        var f = new Fixture(CardSize.X3, BingoMode.POINTS, BingoRemix.PARALLAX);
+        var card = f.round.card();
+        var initial = f.round.parallaxDisplayOrder(f.red);
+        var slot =
+                java.util.stream.IntStream.range(0, initial.length)
+                        .filter(index -> initial[index] != index)
+                        .findFirst()
+                        .orElseThrow();
+        assertSame(card.getTasks().get(initial[slot]), card.atDisplaySlot(slot, initial));
+        assertSame(card.getTasks().get(slot), card.atDisplaySlot(slot, null));
+        f.complete(RED, slot, 1).orElseThrow();
+        assertSame(
+                card.getTasks().get(slot),
+                card.atDisplaySlot(slot, f.round.parallaxDisplayOrder(f.red)));
+        f.round.finish();
+        for (int i = 0; i < initial.length; i++)
+            assertSame(
+                    card.getTasks().get(i),
+                    card.atDisplaySlot(i, f.round.parallaxDisplayOrder(f.red)));
+    }
+
+    @Test
     void differentialUsesFrozenPlayerAndTeamLayoutsEvenBeforePlayersConnect() {
         var f = new Fixture(CardSize.X3, BingoMode.POINTS, BingoRemix.DIFFERENTIAL);
+        var teamItem = stack(Material.FILLED_MAP, 1);
+        var personalItem = stack(Material.FILLED_MAP, 1);
+        f.round.setMapItem(f.red, teamItem);
+        assertTrue(f.round.mapItem(RED, f.red).isEmpty());
+        f.round.setPlayerMapItem(RED, personalItem);
+        assertSame(personalItem, f.round.mapItem(RED, f.red).orElseThrow());
+        assertTrue(f.round.mapItem(MATE, f.red).isEmpty());
         var deck = f.manifest.deck();
         assertEquals(Set.of(RED, MATE, BLUE), deck.players().keySet());
         assertEquals(Set.of(0, 1), deck.teams().keySet());
@@ -224,6 +317,19 @@ class BingoCompletionScoreTest {
                             .tryCompleteEventSignal(player(id), team, "eat", event.taskId(), 2)
                             .isPresent());
         }
+        var expected = f.round.card().getTasks().getFirst().allCompletions();
+        assertEquals(2, expected.size());
+        assertEquals(
+                expected,
+                f.round
+                        .cardForPlayer(MATE, f.red)
+                        .orElseThrow()
+                        .getTasks()
+                        .getFirst()
+                        .allCompletions());
+        assertEquals(
+                expected,
+                f.round.cardFor(f.blue).orElseThrow().getTasks().getFirst().allCompletions());
     }
 
     @Test
@@ -337,11 +443,8 @@ class BingoCompletionScoreTest {
             var variant = new BingoVariantRules(mode, BingoDifficulty.NORMAL, 1, remix);
             round =
                     new BingoRound(
-                            size,
-                            42,
-                            Set.of(TaskData.TaskType.EVENT),
-                            Set.of(),
-                            Map.of(),
+                            new TaskGenerator.GeneratorSettings(
+                                    42, Set.of(TaskData.TaskType.EVENT), size, Set.of(), Map.of()),
                             List.of(red, blue),
                             POINTS,
                             50,
