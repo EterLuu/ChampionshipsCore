@@ -166,6 +166,8 @@ final class PairedGameStart {
             TwoVTwoVector pair = pairs.get(i);
             slots.add(
                     new Slot() {
+                        private ParticipantRegistry.Admission admission;
+
                         @Override
                         public void arm(CompletableFuture<Void> gate) {
                             instance.coordinateStartWith(gate);
@@ -180,13 +182,16 @@ final class PairedGameStart {
 
                         @Override
                         public void claim() {
-                            manager.claimStart(
-                                    instance, List.of(pair.getTeamOne(), pair.getTeamTwo()));
+                            admission =
+                                    manager.claimStart(
+                                            instance,
+                                            List.of(pair.getTeamOne(), pair.getTeamTwo()),
+                                            introduction);
                         }
 
                         @Override
                         public void rollback() {
-                            manager.rollbackStart(instance);
+                            manager.rollbackStart(instance, admission);
                         }
 
                         @Override

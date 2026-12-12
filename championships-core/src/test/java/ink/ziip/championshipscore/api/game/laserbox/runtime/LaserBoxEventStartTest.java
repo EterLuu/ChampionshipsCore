@@ -12,6 +12,7 @@ import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.laserbox.LaserBoxManager;
 import ink.ziip.championshipscore.api.game.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -205,13 +206,8 @@ class LaserBoxEventStartTest {
             GameManager manager = allocate(GameManager.class);
             set(manager, "plugin", plugin);
             set(manager, "enabledGames", Set.of(GameTypeEnum.LaserBox));
-            for (String name :
-                    List.of(
-                            "teamStatus",
-                            "playerStatus",
-                            "playerSpectatorStatus",
-                            "roundTransitionHolds",
-                            "spectatorTransitionHolds"))
+            new ParticipantFixture(manager);
+            for (String name : List.of("playerSpectatorStatus", "spectatorTransitionHolds"))
                 set(manager, name, new ConcurrentHashMap<>());
             set(plugin, "gameManager", manager);
             set(plugin, "visibilityManager", new PlayerVisibilityManager(plugin));

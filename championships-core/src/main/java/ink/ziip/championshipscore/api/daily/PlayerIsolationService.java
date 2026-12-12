@@ -29,6 +29,10 @@ public final class PlayerIsolationService {
         plugin.getVisibilityManager().assignSession(player, session);
     }
 
+    void detach(UUID player, DailySession session) {
+        plugin.getVisibilityManager().clearSession(player, session.matchId());
+    }
+
     void detach(UUID player) {
         plugin.getVisibilityManager().clearSession(player);
     }

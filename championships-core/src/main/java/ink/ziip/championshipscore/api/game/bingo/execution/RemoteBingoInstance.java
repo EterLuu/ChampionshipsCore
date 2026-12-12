@@ -105,6 +105,13 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
     }
 
     @Override
+    public void resetGame() {
+        boolean nextRound = isRoundTransitionPending();
+        super.resetGame();
+        if (!nextRound) plugin.getGameManager().retireRemoteBingo(this);
+    }
+
+    @Override
     public void resetArea() {
         timer = getGameConfig().getTimer();
     }

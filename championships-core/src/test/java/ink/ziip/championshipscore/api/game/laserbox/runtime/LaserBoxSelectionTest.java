@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.api.game.laser.runtime.LaserWeaponSelection;
 import ink.ziip.championshipscore.api.game.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.api.game.laserbox.geometry.LaserBoxGeometry;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 
@@ -139,7 +140,7 @@ class LaserBoxSelectionTest {
             var manager = allocate(GameManager.class);
             set(plugin, "loaded", true);
             set(plugin, "gameManager", manager);
-            set(manager, "playerStatus", new HashMap<>(Map.of(id, area)));
+            new ParticipantFixture(manager).claim(area, id);
             set(manager, "playerSpectatorStatus", new HashMap<>());
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
             set(area, "plugin", plugin);

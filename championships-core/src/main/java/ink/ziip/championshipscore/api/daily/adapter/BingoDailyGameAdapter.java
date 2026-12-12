@@ -52,10 +52,12 @@ public final class BingoDailyGameAdapter implements DailyGameAdapter {
         CompletionStage<StartResult> attempt = CompletableFuture.completedFuture(null);
         for (String map : maps) {
             attempt =
-                    attempt.thenCompose(
+                    attempt.thenComposeAsync(
                             started -> {
                                 if (started != null)
                                     return CompletableFuture.completedFuture(started);
+                                if (!plugin.getDailyManager().isPendingBingoStart(teams))
+                                    return CompletableFuture.completedFuture(null);
                                 return plugin.getGameManager()
                                         .joinBingoForTeams(
                                                 map, false, GameRunMode.DAILY, teams, variant)
@@ -63,17 +65,15 @@ public final class BingoDailyGameAdapter implements DailyGameAdapter {
                                                 accepted -> {
                                                     if (!accepted) return null;
                                                     BaseGameInstance instance =
-                                                            teams.getFirst().getMembers().stream()
-                                                                    .findFirst()
-                                                                    .map(
-                                                                            plugin.getGameManager()
-                                                                                    ::getBasePlayerArea)
-                                                                    .orElse(null);
+                                                            plugin.getGameManager()
+                                                                    .getActiveTeamInstance(
+                                                                            teams.getFirst());
                                                     return instance == null
                                                             ? null
                                                             : new StartResult(map, instance);
                                                 });
-                            });
+                            },
+                            task -> org.bukkit.Bukkit.getScheduler().runTask(plugin, task));
         }
         return attempt;
     }

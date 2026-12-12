@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.lasershowdown.runtime.LaserShowdownTeamArea;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 
 import org.bukkit.Bukkit;
@@ -64,17 +65,9 @@ class SpectatorDestinationTest {
                 set(BaseGameInstance.class, area, "plugin", plugin);
                 set(BaseGameInstance.class, area, "gameTypeEnum", type);
                 area.roster = Set.of(live.getUniqueId(), eliminated.getUniqueId());
-                set(
-                        GameManager.class,
-                        game,
-                        "playerStatus",
-                        Map.of(
-                                live.getUniqueId(),
-                                area,
-                                eliminated.getUniqueId(),
-                                area,
-                                other.getUniqueId(),
-                                allocate(TestArea.class)));
+                var registry = new ParticipantFixture(game);
+                registry.claim(area, live.getUniqueId(), eliminated.getUniqueId());
+                registry.claim(allocate(TestArea.class), other.getUniqueId());
                 set(
                         GameManager.class,
                         game,

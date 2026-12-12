@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyManager;
 import ink.ziip.championshipscore.api.daily.DailyStatsManager;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.parkourwarrior.config.ParkourWarriorConfig;
@@ -376,8 +377,7 @@ class ParkourWarriorMovementTest {
             // Native spectator presentation is covered by the spectator contract tests.
             spectators = new SpectatorManager(plugin, manager);
             set(manager, "playerSpectatorStatus", new HashMap<>());
-            set(manager, "playerStatus", new HashMap<>());
-            set(manager, "teamStatus", new HashMap<>());
+            new ParticipantFixture(manager);
             set(manager, "spectatorManager", spectators);
             var daily = new DailyManager(plugin, new DailyStatsManager(plugin));
             set(plugin, "dailyManager", daily);

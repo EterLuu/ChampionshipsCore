@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.start.GameStartService;
 import ink.ziip.championshipscore.api.game.tntrun.runtime.TNTRunTeamArea;
@@ -305,13 +306,11 @@ class TestSessionLifecycleTest {
             f.flush();
             var developer = f.player(UUID.randomUUID(), "developer");
             var area = f.area();
-            var playing =
-                    (Map<UUID, BaseGameInstance>)
-                            field(GameManager.class, "playerStatus").get(f.games);
+            var playing = new ParticipantFixture(f.games);
             var spectating =
                     (Map<UUID, BaseGameInstance>)
                             field(GameManager.class, "playerSpectatorStatus").get(f.games);
-            playing.put(developer.getUniqueId(), area);
+            playing.claim(area, developer.getUniqueId());
             assertThrows(IllegalStateException.class, () -> f.manager.joinDeveloper(1, developer));
             playing.clear();
             spectating.put(developer.getUniqueId(), area);
@@ -502,7 +501,7 @@ class TestSessionLifecycleTest {
         Fixture() throws Exception {
             teams.live = new ArrayList<>();
             games.owners = new HashMap<>();
-            set(games, "playerStatus", new HashMap<UUID, BaseGameInstance>());
+            new ParticipantFixture(games);
             set(games, "playerSpectatorStatus", new HashMap<UUID, BaseGameInstance>());
             var scheduler =
                     proxy(
@@ -704,7 +703,7 @@ class TestSessionLifecycleTest {
         }
 
         @Override
-        public BaseGameInstance getTeamCurrenArea(ChampionshipTeam team) {
+        public BaseGameInstance getTeamCurrentArea(ChampionshipTeam team) {
             return owners.get(team);
         }
     }

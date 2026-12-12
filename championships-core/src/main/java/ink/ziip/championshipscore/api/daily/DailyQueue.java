@@ -60,7 +60,8 @@ final class DailyQueue {
         return removed.players();
     }
 
-    synchronized List<Group> take(int maximumPlayers) {
+    /** Selection is tentative. Leave, migration and cancellation keep their FIFO semantics. */
+    synchronized List<Group> select(int maximumPlayers) {
         List<Group> selected = new ArrayList<>();
         int count = 0;
         for (Group group : new ArrayList<>(groups.values())) {
@@ -68,14 +69,15 @@ final class DailyQueue {
             selected.add(group);
             count += group.players().size();
         }
-        for (Group group : selected) removeGroup(group.id());
         countdown = -1;
-        return selected;
+        return List.copyOf(selected);
     }
 
-    synchronized void restore(List<Group> restored, DailyRules rules) {
-        for (Group group : restored) add(group.id(), group.players(), rules);
-        countdown = -1;
+    /** A party that left and rejoined with the same members owns a different queue entry. */
+    synchronized boolean commit(List<Group> selected) {
+        for (Group group : selected) if (groups.get(group.id()) != group) return false;
+        for (Group group : selected) removeGroup(group.id());
+        return true;
     }
 
     synchronized int size() {

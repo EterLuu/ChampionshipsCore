@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyManager;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.ServerMode;
 import ink.ziip.championshipscore.configuration.ConfigurationStateExtension;
@@ -41,9 +42,8 @@ class PlaySubCommandTest {
     void setUp() throws Exception {
         var plugin = allocate(ChampionshipsCore.class);
         games = allocate(RecordingGames.class);
-        daily = allocate(DailyManager.class);
+        daily = new DailyManager(plugin, null);
         set(daily, "queueByPlayer", Map.of());
-        set(daily, "sessionByPlayer", Map.of());
         set(plugin, "dailyManager", daily);
         set(plugin, "gameManager", games);
         command = allocate(PlaySubCommand.class);
@@ -84,7 +84,7 @@ class PlaySubCommandTest {
     void nonDailyParticipantIsDeniedEvenInADailyLobby(GameRunMode mode) throws Exception {
         set(daily, "serverMode", ServerMode.DAILY);
         set(games, "playerSpectatorStatus", Map.of());
-        set(games, "playerStatus", Map.of(playerId, match(mode)));
+        new ParticipantFixture(games).claim(match(mode), playerId);
 
         assertTrue(command.onCommand(player, null, "cc", new String[] {"leave"}));
 

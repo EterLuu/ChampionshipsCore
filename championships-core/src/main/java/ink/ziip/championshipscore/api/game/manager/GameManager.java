@@ -89,9 +89,7 @@ public class GameManager extends BaseManager {
             int remoteMatchesStopped) {}
 
     private final Map<UUID, BaseGameInstance> playerSpectatorStatus = new ConcurrentHashMap<>();
-    private final Map<ChampionshipTeam, BaseGameInstance> teamStatus = new ConcurrentHashMap<>();
-    private final Map<UUID, BaseGameInstance> playerStatus = new ConcurrentHashMap<>();
-    private final Map<UUID, RoundTransitionHold> roundTransitionHolds = new ConcurrentHashMap<>();
+    private final ParticipantRegistry participants = new ParticipantRegistry();
     private final Map<UUID, SpectatorTransitionHold> spectatorTransitionHolds =
             new ConcurrentHashMap<>();
     private final Map<UUID, RemoteBingoInstance> remoteBingoInstances = new ConcurrentHashMap<>();
@@ -484,10 +482,10 @@ public class GameManager extends BaseManager {
         loadedGameManagers.clear();
         enabledGames = null;
         spectatorFocus = null;
-        roundTransitionHolds.clear();
         spectatorTransitionHolds.clear();
         remoteBingoInstances.values().forEach(RemoteBingoInstance::dispose);
         remoteBingoInstances.clear();
+        participants.clear();
 
         gameManagerHandler.unRegister();
     }
@@ -836,8 +834,8 @@ public class GameManager extends BaseManager {
                 || rightParticipants.isEmpty()
                 || leftParticipants.isEmpty()
                 || !Collections.disjoint(rightParticipants, leftParticipants)
-                || teamStatus.containsKey(rightChampionshipTeam)
-                || teamStatus.containsKey(leftChampionshipTeam)) return false;
+                || participants.teamBusy(rightChampionshipTeam)
+                || participants.teamBusy(leftChampionshipTeam)) return false;
         for (UUID uuid : rightParticipants) {
             if (isPlayerUnavailableForStart(uuid, gameTypeEnum, showIntroduction, runMode))
                 return false;
@@ -905,7 +903,7 @@ public class GameManager extends BaseManager {
         if (!isGameEnabled(gameTypeEnum)) return false;
         if (!plugin.getPrepareSessionManager().canStart(gameTypeEnum, area)) return false;
         for (ChampionshipTeam championshipTeam : championshipTeams) {
-            if (teamStatus.containsKey(championshipTeam)) return false;
+            if (participants.teamBusy(championshipTeam)) return false;
             for (UUID uuid : championshipTeam.getMembers()) {
                 if (isPlayerUnavailableForStart(uuid, gameTypeEnum, showIntroduction, runMode))
                     return false;
@@ -1175,13 +1173,13 @@ public class GameManager extends BaseManager {
             @NotNull GameRunMode runMode,
             boolean showIntroduction,
             @NotNull List<ChampionshipTeam> teams) {
-        if (!canReserveRemoteBingo(runMode, showIntroduction, teams)) return false;
+        if (remoteBingoInstances.containsKey(instance.matchId())
+                || !canReserveRemoteBingo(runMode, showIntroduction, teams)) return false;
         if (!instance.reserve(teams, runMode)) return false;
 
         try {
-            claimStart(instance, teams);
+            claimStart(instance, teams, showIntroduction);
         } catch (RuntimeException failure) {
-            releaseStartRegistrations(instance);
             instance.dispose();
             throw failure;
         }
@@ -1205,7 +1203,7 @@ public class GameManager extends BaseManager {
             @NotNull List<ChampionshipTeam> teams) {
         if (!isGameEnabled(GameTypeEnum.Bingo)) return false;
         for (ChampionshipTeam team : teams) {
-            if (teamStatus.containsKey(team)) return false;
+            if (participants.teamBusy(team)) return false;
             for (UUID playerId : team.getMembers()) {
                 if (isPlayerUnavailableForStart(
                         playerId, GameTypeEnum.Bingo, showIntroduction, runMode)) return false;
@@ -1230,10 +1228,27 @@ public class GameManager extends BaseManager {
             instance.addSpectatorWithoutTeleport(entry.getKey());
             result.add(entry.getKey());
         }
+        retireCompletedRemoteRounds();
         return Set.copyOf(result);
     }
 
+    /**
+     * Remote handles are single-use. Only the hand-off between event rounds needs a waiting handle.
+     */
+    public synchronized void retireRemoteBingo(RemoteBingoInstance instance) {
+        if (instance.getGameStageEnum() != GameStageEnum.WAITING
+                || !remoteBingoInstances.remove(instance.matchId(), instance)) return;
+        if (spectatorFocus == instance) spectatorFocus = null;
+        instance.dispose();
+    }
+
+    private void retireCompletedRemoteRounds() {
+        for (var remote : List.copyOf(remoteBingoInstances.values()))
+            if (remote.getGameStageEnum() == GameStageEnum.WAITING) retireRemoteBingo(remote);
+    }
+
     public synchronized void abortRemoteBingo(@NotNull RemoteBingoInstance instance) {
+        if (!remoteBingoInstances.remove(instance.matchId(), instance)) return;
         boolean interruptedEvent = instance.isFormalEventRun();
         releaseInstanceParticipants(instance);
         List<UUID> spectatorIds =
@@ -1245,7 +1260,6 @@ public class GameManager extends BaseManager {
             instance.onlyRemoveSpectatorFromList(spectatorId);
             clearSpectatorStatus(spectatorId, instance);
         }
-        remoteBingoInstances.remove(instance.matchId(), instance);
         instance.abortFromRemote();
         if (plugin.getDailyManager() != null) plugin.getDailyManager().abort(instance);
         instance.dispose();
@@ -1276,11 +1290,6 @@ public class GameManager extends BaseManager {
                 .start(game, map, pairs, arenaSelection, introduction, mode);
     }
 
-    private void releaseStartRegistrations(BaseGameInstance instance) {
-        teamStatus.entrySet().removeIf(entry -> entry.getValue() == instance);
-        playerStatus.entrySet().removeIf(entry -> entry.getValue() == instance);
-    }
-
     /** All single-slot starts share admission, ownership publication and rollback. */
     private boolean startLocal(
             BaseGameInstance instance,
@@ -1296,24 +1305,25 @@ public class GameManager extends BaseManager {
             selection.resolve(SubArenaSupport.count(instance));
             instance.prepareArenaSelection(selection);
         }
+        ParticipantRegistry.Admission admission = null;
         try {
             instance.prepareRunMode(mode);
             instance.setIntroductionEnabledForNextStart(introduction);
             if (start.getAsBoolean()) {
-                claimStart(instance, teams);
+                admission = claimStart(instance, teams, introduction);
                 focusSpectatorsOn(instance);
                 return true;
             }
         } catch (RuntimeException failure) {
             try {
-                rollbackStart(instance);
+                rollbackStart(instance, admission);
             } catch (RuntimeException cleanup) {
                 if (cleanup != failure) failure.addSuppressed(cleanup);
             }
             throw failure;
         }
         if (instance.getGameStageEnum() == GameStageEnum.WAITING) resetStartOptions(instance);
-        else rollbackStart(instance);
+        else rollbackStart(instance, admission);
         return false;
     }
 
@@ -1324,8 +1334,9 @@ public class GameManager extends BaseManager {
         instance.setIntroductionEnabledForNextStart(false);
     }
 
-    void rollbackStart(BaseGameInstance instance) {
-        releaseStartRegistrations(instance);
+    void rollbackStart(BaseGameInstance instance, ParticipantRegistry.Admission admission) {
+        if (participants.current(instance) != admission) return;
+        participants.release(admission, ParticipantRegistry.Exit.ROLLBACK);
         try {
             instance.abortAndReset();
         } finally {
@@ -1334,20 +1345,23 @@ public class GameManager extends BaseManager {
     }
 
     /** Use the actual admitted roster, including partial finales and explicit subsets. */
-    void claimStart(BaseGameInstance instance, Collection<ChampionshipTeam> teams) {
-        var participants = instance.getParticipantUniqueIds();
-        for (var team : teams) teamStatus.put(team, instance);
-        for (UUID id : participants) {
-            removeSpectator(id);
-            playerStatus.put(id, instance);
-            roundTransitionHolds.remove(id);
-        }
-        for (UUID id : participants) {
-            plugin.getVisibilityManager().reconcilePlayer(id);
-            if (plugin.getSidebarManager() != null) {
-                Player player = Bukkit.getPlayer(id);
-                if (player != null) plugin.getSidebarManager().invalidate(player);
+    ParticipantRegistry.Admission claimStart(
+            BaseGameInstance instance, Collection<ChampionshipTeam> teams, boolean introduction) {
+        var roster = List.copyOf(instance.getParticipantUniqueIds());
+        var admission = participants.claim(instance, teams, roster, introduction);
+        try {
+            for (UUID id : roster) removeSpectator(id);
+            for (UUID id : roster) {
+                plugin.getVisibilityManager().reconcilePlayer(id);
+                if (plugin.getSidebarManager() != null) {
+                    Player player = Bukkit.getPlayer(id);
+                    if (player != null) plugin.getSidebarManager().invalidate(player);
+                }
             }
+            return admission;
+        } catch (RuntimeException failure) {
+            participants.release(admission, ParticipantRegistry.Exit.ROLLBACK);
+            throw failure;
         }
     }
 
@@ -1369,7 +1383,7 @@ public class GameManager extends BaseManager {
             if (game == GameTypeEnum.IAmNotARobot && team.getMembers().size() != EntryTrack.COUNT)
                 return MessageConfig.codeText(
                         "robot.team-size", team.getName(), team.getMembers().size());
-            if (teamStatus.containsKey(team))
+            if (participants.teamBusy(team))
                 return MessageConfig.codeText(
                         "game-manager.validate-start-teams-3", team.getName());
             for (UUID id : team.getMembers()) {
@@ -1485,49 +1499,19 @@ public class GameManager extends BaseManager {
         return started == null ? null : started.stream().map(ParkourTagArea.class::cast).toList();
     }
 
-    public BaseGameInstance getTeamCurrenArea(ChampionshipTeam championshipTeam) {
-        BaseGameInstance active = teamStatus.get(championshipTeam);
-        if (active != null) return active;
-        for (UUID uuid : championshipTeam.getMembers()) {
-            RoundTransitionHold hold = roundTransitionHolds.get(uuid);
-            if (hold != null) return hold.instance();
-        }
-        return null;
+    public BaseGameInstance getActiveTeamInstance(ChampionshipTeam team) {
+        return participants.activeTeamArea(team);
+    }
+
+    public BaseGameInstance getTeamCurrentArea(ChampionshipTeam championshipTeam) {
+        return participants.teamArea(championshipTeam);
     }
 
     private boolean isPlayerUnavailableForStart(
             UUID uuid, GameTypeEnum gameType, boolean showIntroduction, GameRunMode requestedMode) {
-        if (playerStatus.containsKey(uuid)) return true;
+        if (participants.unavailable(uuid, gameType, requestedMode, showIntroduction)) return true;
         ChampionshipTeam formalTeam = plugin.getTeamManager().getFormalTeamByPlayer(uuid);
-        if (formalTeam != null && plugin.getTeamManager().isMutationPending(formalTeam))
-            return true;
-        RoundTransitionHold hold = roundTransitionHolds.get(uuid);
-        if (hold == null) return false;
-        return !canReuseRoundTransitionHold(requestedMode, hold.mode())
-                || showIntroduction
-                || hold.instance().getGameTypeEnum() != gameType;
-    }
-
-    /**
-     * A round hold belongs to exactly one event-shaped owner. Test Event rounds may reuse only test
-     * holds; they must never take a player temporarily retained by a formal Event round.
-     */
-    static boolean canReuseRoundTransitionHold(
-            @NotNull GameRunMode requestedMode, @NotNull GameRunMode heldMode) {
-        return requestedMode == heldMode
-                && (requestedMode == GameRunMode.EVENT || requestedMode == GameRunMode.TEST_EVENT);
-    }
-
-    /** Marks participants as waiting while leaving them at their round-end locations. */
-    public void holdParticipantsForNextRound(
-            @NotNull BaseGameInstance instance, @NotNull Collection<UUID> participants) {
-        for (UUID uuid : participants) {
-            roundTransitionHolds.put(
-                    uuid, new RoundTransitionHold(instance, instance.getRunMode()));
-            Player player = org.bukkit.Bukkit.getPlayer(uuid);
-            if (player == null) continue;
-            instance.prepareParticipantForNextRound(player);
-        }
+        return formalTeam != null && plugin.getTeamManager().isMutationPending(formalTeam);
     }
 
     /**
@@ -1540,64 +1524,65 @@ public class GameManager extends BaseManager {
     }
 
     public boolean isWaitingForNextRound(@NotNull UUID uuid) {
-        return roundTransitionHolds.containsKey(uuid);
+        return participants.waitingArea(uuid) != null;
     }
 
     @Nullable
     public BaseGameInstance getNextRoundHoldArea(@NotNull UUID uuid) {
-        RoundTransitionHold hold = roundTransitionHolds.get(uuid);
-        return hold == null ? null : hold.instance();
+        return participants.waitingArea(uuid);
     }
 
-    /** Releases round reservations when a schedule stops or its next arena fails to start. */
+    /** A formal schedule cannot release a test event's reservations. */
     public void releaseRoundTransitionHolds(@NotNull GameTypeEnum game) {
-        for (var entry : List.copyOf(roundTransitionHolds.entrySet())) {
-            RoundTransitionHold hold = entry.getValue();
-            if (hold.instance().getGameTypeEnum() != game) continue;
-            if (!roundTransitionHolds.remove(entry.getKey(), hold)) continue;
-            Player player = org.bukkit.Bukkit.getPlayer(entry.getKey());
-            if (player != null) hold.instance().sanitizeParticipantForLobby(player, true);
-            else spectatorManager.onParticipantReleased(entry.getKey(), hold.instance());
-        }
+        participants
+                .endEvent(game)
+                .forEach(
+                        (id, instance) -> {
+                            Player player = Bukkit.getPlayer(id);
+                            if (player != null) instance.sanitizeParticipantForLobby(player, true);
+                            else spectatorManager.onParticipantReleased(id, instance);
+                        });
+        if (game == GameTypeEnum.Bingo) retireCompletedRemoteRounds();
     }
 
-    /** Restores a reconnected participant's waiting state without moving them. */
     public boolean restoreNextRoundHold(@NotNull Player player) {
-        RoundTransitionHold hold = roundTransitionHolds.get(player.getUniqueId());
-        if (hold == null) return false;
-        hold.instance().prepareParticipantForNextRound(player);
+        BaseGameInstance held = participants.waitingArea(player.getUniqueId());
+        if (held == null) return false;
+        held.prepareParticipantForNextRound(player);
         return true;
     }
 
-    /** Releases finalized ownership after settlement without changing newer arena mappings. */
+    /** Synchronous lifecycle boundary. Move the remaining roster to its next state atomically. */
     public void releaseInstanceParticipants(@NotNull BaseGameInstance instance) {
-        if (instance.isDisposed()
-                || !instance.isRoundTransitionPending()
-                || !instance.retainsParticipantSpectatorsForNextRound())
+        boolean next = !instance.isDisposed() && instance.isRoundTransitionPending();
+        var released =
+                participants.release(
+                        participants.current(instance),
+                        next
+                                ? ParticipantRegistry.Exit.NEXT_ROUND
+                                : ParticipantRegistry.Exit.FINISHED);
+        if (next) {
+            for (UUID id : released) {
+                Player player = Bukkit.getPlayer(id);
+                if (player != null) instance.prepareParticipantForNextRound(player);
+            }
+        }
+        if (!next || !instance.retainsParticipantSpectatorsForNextRound())
             spectatorManager.onAreaReleased(instance);
-        teamStatus.entrySet().removeIf(entry -> entry.getValue() == instance);
-        List<UUID> released =
-                playerStatus.entrySet().stream()
-                        .filter(entry -> entry.getValue() == instance)
-                        .map(Map.Entry::getKey)
-                        .toList();
-        playerStatus.entrySet().removeIf(entry -> entry.getValue() == instance);
-        for (UUID playerId : released) plugin.getVisibilityManager().reconcilePlayer(playerId);
+        for (UUID id : released) plugin.getVisibilityManager().reconcilePlayer(id);
     }
 
     public void releaseInstancePlayers(
             @NotNull BaseGameInstance instance, @NotNull Set<UUID> players) {
-        for (UUID player : players) {
-            if (playerStatus.remove(player, instance)) {
-                spectatorManager.onParticipantReleased(player, instance);
-                plugin.getVisibilityManager().reconcilePlayer(player);
-            }
+        for (UUID id : participants.detach(participants.current(instance), players)) {
+            spectatorManager.onParticipantReleased(id, instance);
+            plugin.getVisibilityManager().reconcilePlayer(id);
         }
     }
 
     @Nullable
     public BaseGameInstance getBasePlayerArea(UUID uuid) {
-        return playerStatus.get(uuid);
+        return participants.playerArea(uuid);
     }
 
     @Nullable
@@ -1614,7 +1599,7 @@ public class GameManager extends BaseManager {
         if (playerSpectatorStatus.containsKey(uuid)) {
             return false;
         }
-        if (playerStatus.containsKey(uuid)) {
+        if (participants.playerArea(uuid) != null) {
             return false;
         }
 
@@ -1740,8 +1725,8 @@ public class GameManager extends BaseManager {
     /** Selects or switches to one live arena without an intermediate lobby teleport. */
     public synchronized boolean selectSpectatorArea(
             @NotNull Player player, @NotNull BaseGameInstance target) {
-        if (!canJoinSpectatorArea(player, target) || playerStatus.containsKey(player.getUniqueId()))
-            return false;
+        if (!canJoinSpectatorArea(player, target)
+                || participants.playerArea(player.getUniqueId()) != null) return false;
         if (playerSpectatorStatus.get(player.getUniqueId()) == target) return true;
         moveSpectatorTo(player, target);
         return true;
@@ -1755,8 +1740,8 @@ public class GameManager extends BaseManager {
             @NotNull Player player,
             @NotNull BaseGameInstance target,
             @NotNull Location destination) {
-        if (!canJoinSpectatorArea(player, target) || playerStatus.containsKey(player.getUniqueId()))
-            return false;
+        if (!canJoinSpectatorArea(player, target)
+                || participants.playerArea(player.getUniqueId()) != null) return false;
         if (playerSpectatorStatus.get(player.getUniqueId()) == target) {
             target.teleportSpectatorAsync(player, destination);
             return true;
@@ -1850,8 +1835,9 @@ public class GameManager extends BaseManager {
                 spectatorTransitionHolds.entrySet().stream()
                         .filter(
                                 entry ->
-                                        entry.getValue().instance().getGameTypeEnum()
-                                                == target.getGameTypeEnum())
+                                        entry.getValue().runMode() == target.getRunMode()
+                                                && entry.getValue().instance().getGameTypeEnum()
+                                                        == target.getGameTypeEnum())
                         .toList();
         for (Map.Entry<UUID, SpectatorTransitionHold> entry : holds) {
             UUID uuid = entry.getKey();
@@ -2005,8 +1991,6 @@ public class GameManager extends BaseManager {
         area.onlyRemoveSpectatorFromList(uuid);
         clearSpectatorStatus(uuid, area);
     }
-
-    private record RoundTransitionHold(BaseGameInstance instance, GameRunMode mode) {}
 
     private record SpectatorTransitionHold(BaseGameInstance instance, GameRunMode runMode) {}
 }

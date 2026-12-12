@@ -24,6 +24,7 @@ import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameI
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.lasershowdown.runtime.LaserShowdownTeamArea;
 import ink.ziip.championshipscore.api.game.manager.*;
+import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.*;
 import ink.ziip.championshipscore.api.game.riptiderush.RiptideRushManager;
 import ink.ziip.championshipscore.api.game.riptiderush.config.RiptideRushConfig;
@@ -371,13 +372,8 @@ class GameStartServiceTest {
             GameManager manager = allocate(GameManager.class);
             set(manager, "plugin", plugin);
             set(manager, "enabledGames", Set.of(game));
-            for (String name :
-                    List.of(
-                            "teamStatus",
-                            "playerStatus",
-                            "playerSpectatorStatus",
-                            "roundTransitionHolds",
-                            "spectatorTransitionHolds"))
+            new ParticipantFixture(manager);
+            for (String name : List.of("playerSpectatorStatus", "spectatorTransitionHolds"))
                 set(manager, name, new ConcurrentHashMap<>());
             set(plugin, "gameManager", manager);
             set(plugin, "visibilityManager", new PlayerVisibilityManager(plugin));
@@ -665,13 +661,8 @@ class GameStartServiceTest {
             var manager = allocate(RecordingManager.class);
             set(manager, "plugin", plugin);
             set(manager, "enabledGames", Set.of(game));
-            for (String name :
-                    List.of(
-                            "teamStatus",
-                            "playerStatus",
-                            "playerSpectatorStatus",
-                            "roundTransitionHolds",
-                            "spectatorTransitionHolds"))
+            new ParticipantFixture(manager);
+            for (String name : List.of("playerSpectatorStatus", "spectatorTransitionHolds"))
                 set(manager, name, new ConcurrentHashMap<>());
             set(plugin, "gameManager", manager);
             List<ChampionshipTeam> teams =
