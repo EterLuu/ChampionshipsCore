@@ -67,6 +67,22 @@ class RemoteBingoContentTest {
                 RemoteBingoContent.filter(new TaskPoolSpec(List.of(source))).entries());
     }
 
+    @Test
+    void filtersUnroutableEventCountsBeforeSampling() {
+        var valid = entry(PoolEntrySpec.Kind.EVENT, "eat:COOKIE");
+        var invalid =
+                new PoolEntrySpec(
+                        PoolEntrySpec.Kind.EVENT,
+                        "eat:COOKIE",
+                        2,
+                        Difficulty.MEDIUM,
+                        Dimension.OVERWORLD,
+                        null);
+        var pool =
+                new TaskPoolSpec(List.of(valid, invalid, entry(PoolEntrySpec.Kind.EVENT, "typo:")));
+        assertEquals(List.of(valid), RemoteBingoContent.filter(pool).entries());
+    }
+
     private static PoolEntrySpec entry(PoolEntrySpec.Kind kind, String key) {
         return new PoolEntrySpec(kind, key, 1, Difficulty.MEDIUM, Dimension.OVERWORLD, null);
     }

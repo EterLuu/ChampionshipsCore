@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.api.game.bingo.task.PotionTask;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
+import ink.ziip.championshipscore.protocol.BingoEventTrigger;
 
 import org.bukkit.Material;
 import org.bukkit.Statistic;
@@ -398,7 +399,27 @@ public final class TaskPoolLoader {
             return List.of();
         }
         String trigger = String.valueOf(triggerObj).trim().toLowerCase(Locale.ROOT);
-        int count = raw.get("count") instanceof Number n ? n.intValue() : 1;
+        BingoEventTrigger event;
+        try {
+            event = BingoEventTrigger.parse(trigger);
+        } catch (IllegalArgumentException unknown) {
+            log.warning(gameLog(MessageConfig.codeText("task-pool-spec.to-pool-7", trigger)));
+            return List.of();
+        }
+        int count;
+        try {
+            count =
+                    raw.containsKey("count")
+                            ? Integer.parseInt(String.valueOf(raw.get("count")))
+                            : 1;
+            event.validateCount(count);
+        } catch (IllegalArgumentException invalid) {
+            log.warning(
+                    gameLog(
+                            MessageConfig.codeText(
+                                    "task-pool-spec.to-pool-1", trigger, raw.get("count"))));
+            return List.of();
+        }
         Difficulty difficulty =
                 parseDifficulty(raw.get("difficulty"), log, sourceName, "event " + trigger);
         Dimension dimension =

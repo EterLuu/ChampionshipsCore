@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.api.game.bingo.util.BingoComponents;
 import ink.ziip.championshipscore.api.game.bingo.util.Materials;
 import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.protocol.BingoEventTrigger;
 
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -21,29 +22,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * A unified "event" objective keyed by a {@code trigger} (the mechanic) and a {@code param} (the
- * specific target). Covers draftout's second-category mechanics that don't map to a plain item /
- * statistic / advancement task: eat or drink a specific thing, die by a cause, wear armour, tame /
- * breed / leash / spy a specific entity, hold a status effect, reach a level or location, collect N
- * unique / collect-all of a family, and so on.
- *
- * <p>Completion is driven two ways (see {@link
- * ink.ziip.championshipscore.api.game.bingo.game.BingoRound}):
- *
- * <ul>
- *   <li><b>Instant signal</b> - a Bukkit event listener calls {@code tryCompleteEventSignal} for
- *       triggers like {@code eat}/{@code die}/{@code tame}/{@code breed}/{@code spy} (count 1).
- *   <li><b>Pollable scan</b> - {@code tryCompletePollableEvents} reads the player's current state
- *       each tick for triggers like {@code wear}/{@code effect}/{@code reach}/{@code
- *       unique_collect}/ {@code hunger_empty}. Counting triggers ({@code craft_unique}/{@code
- *       eat_unique}/…) read a per-player distinct-set tracker.
- * </ul>
- *
- * <p>{@link #objectiveId()} is {@code event:<trigger>:<param>} with {@code :<count>} appended when
- * count &gt; 1, so the tier list can rank e.g. "craft 20" vs "craft 100" unique items separately.
- * Set-based triggers ({@code unique_collect}/{@code all_collect}) use the display icon name as
- * {@code param} (a stable, wildcard-free token) and carry the expanded member set in {@link
- * #members}.
+ * A card event with a stable text key and typed subjects. Routing belongs to {@link
+ * BingoEventTrigger}.
  */
 public record EventTask(
         String trigger,
@@ -93,13 +73,6 @@ public record EventTask(
                     "BAD_OMEN",
                     Material.OMINOUS_BOTTLE);
 
-    /**
-     * Every trigger the framework understands, grouped and validated by {@link EventTrigger}. Used
-     * at pool load to reject (with a warning) event tasks whose trigger is misspelled or
-     * unimplemented, which would otherwise silently never complete.
-     */
-    public static final Set<String> KNOWN_TRIGGERS = EventTrigger.keys();
-
     public EventTask {
         if (dimension == null) dimension = Dimension.OVERWORLD;
         members =
@@ -110,8 +83,9 @@ public record EventTask(
                 subjects == null
                         ? Set.of()
                         : Collections.unmodifiableSet(new LinkedHashSet<>(subjects));
-        count = Math.clamp(count, 1, 64);
-        trigger = trigger == null ? "" : trigger.toLowerCase(Locale.ROOT);
+        var resolved = BingoEventTrigger.parse(trigger);
+        resolved.validateCount(count);
+        trigger = resolved.key();
         param = param == null ? "" : param;
     }
 

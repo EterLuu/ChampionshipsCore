@@ -1,18 +1,34 @@
 package ink.ziip.championshipscore.platform.bukkit.bingo;
 
+import ink.ziip.championshipscore.protocol.BingoEventTrigger;
+
 import org.bukkit.Material;
 
 import java.util.Set;
 
-/** Fully resolved pollable event objective shared by local and remote Bingo runtimes. */
+/** Immutable, per-layout rule shared by local and remote Bingo observers. */
 public record BingoEventObjectiveRule(
-        String trigger, String param, int count, Set<Material> members, Set<String> biomeKeys) {
+        BingoEventTrigger trigger,
+        String param,
+        int count,
+        Set<Material> members,
+        Set<String> biomeKeys) {
     public BingoEventObjectiveRule {
-        if (trigger == null || trigger.isBlank())
-            throw new IllegalArgumentException("trigger must not be blank");
+        trigger.validateCount(count);
         param = param == null ? "" : param;
-        if (count < 1) throw new IllegalArgumentException("count must be positive");
         members = members == null ? Set.of() : Set.copyOf(members);
         biomeKeys = biomeKeys == null ? Set.of() : Set.copyOf(biomeKeys);
+    }
+
+    public static BingoEventObjectiveRule compile(
+            String trigger, String param, int count, Set<Material> members, Set<String> biomeKeys) {
+        return new BingoEventObjectiveRule(
+                BingoEventTrigger.parse(trigger), param, count, members, biomeKeys);
+    }
+
+    public boolean matchesSignal(String key, String value) {
+        return !trigger.pollable()
+                && trigger.key().equalsIgnoreCase(key)
+                && param.equalsIgnoreCase(value);
     }
 }

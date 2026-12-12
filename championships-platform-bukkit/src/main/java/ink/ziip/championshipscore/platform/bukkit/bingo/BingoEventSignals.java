@@ -20,12 +20,6 @@ import java.util.Set;
 public final class BingoEventSignals {
     private BingoEventSignals() {}
 
-    private static final Set<Material> SOUPS =
-            Set.of(
-                    Material.BEETROOT_SOUP,
-                    Material.MUSHROOM_STEW,
-                    Material.RABBIT_STEW,
-                    Material.SUSPICIOUS_STEW);
     private static final Set<String> TOOL_MATERIALS =
             Set.of("WOODEN", "STONE", "IRON", "GOLDEN", "DIAMOND", "COPPER");
     private static final Set<String> TOOL_TYPES =
@@ -42,10 +36,6 @@ public final class BingoEventSignals {
             Set.of("LEATHER", "COPPER", "GOLDEN", "CHAINMAIL", "IRON", "DIAMOND");
     private static final Set<String> ARMOR_TYPES =
             Set.of("HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS");
-
-    public static boolean isSoup(Material material) {
-        return SOUPS.contains(material);
-    }
 
     public static String brokenItemKind(Material material) {
         if (MISC_TOOLS.contains(material)) return "TOOL";

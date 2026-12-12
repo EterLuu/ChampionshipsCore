@@ -68,44 +68,44 @@ public final class BingoEventObjectiveEvaluator {
     private BingoEventObjectiveEvaluator() {}
 
     public static boolean matches(
-            Player player, BingoEventObjectiveRule rule, BingoObjectiveProgress progress) {
+            Player player, BingoEventObjectiveRule rule, BingoObjectiveProgressTracker progress) {
         UUID playerId = player.getUniqueId();
-        String trigger = rule.trigger();
+        var trigger = rule.trigger();
         String param = rule.param();
         int count = rule.count();
         return switch (trigger) {
-            case "wear" ->
+            case WEAR ->
                     "CHAIN".equalsIgnoreCase(param)
                             ? wearsAny(player, param)
                             : wearsFull(player, param);
-            case "wear_full_enchanted" -> wearsFullEnchanted(player);
-            case "wear_dyed" ->
+            case WEAR_FULL_ENCHANTED -> wearsFullEnchanted(player);
+            case WEAR_DYED ->
                     count >= 4
                             ? wearsFullDyedLeatherDistinct(player)
                             : distinctDyedLeatherColors(player) >= count;
-            case "wear_duration" -> wearDurationMet(player, playerId, param, count, progress);
-            case "effect" -> hasEffect(player, param);
-            case "effect_at_once" -> player.getActivePotionEffects().size() >= count;
-            case "reach_level" -> player.getLevel() >= parseIntOr(param, Integer.MAX_VALUE);
-            case "reach" -> atReach(player, param);
-            case "hunger_empty" -> player.getFoodLevel() == 0;
-            case "spy" -> spyOn(player, param);
-            case "unique_collect" -> distinctMembersHeld(player, rule.members()) >= count;
-            case "all_collect" -> hasAllMembers(player, rule.members());
-            case "stack_of_64" -> hasStackOf64(player);
-            case "fill_inventory_unique" -> fillInventoryUniqueMet(player);
-            case "craft_unique" -> progress.distinctCount(playerId, "craft_unique") >= count;
-            case "eat_unique" -> progress.distinctCount(playerId, "eat_unique") >= count;
-            case "eat_all" -> progress.distinctCount(playerId, "eat_all:" + param) >= count;
-            case "breed_unique" -> progress.distinctCount(playerId, "breed_unique") >= count;
-            case "leash_unique" -> distinctLeashedSpecies(player) >= count;
-            case "compost_unique" -> progress.distinctCount(playerId, "compost_unique") >= count;
-            case "kill_family" -> progress.count(playerId, "kill_family:" + param) >= count;
-            case "kill_unique" -> progress.distinctCount(playerId, "kill_unique:" + param) >= count;
-            case "visit_biomes" ->
+            case WEAR_DURATION -> wearDurationMet(player, playerId, param, count, progress);
+            case EFFECT -> hasEffect(player, param);
+            case EFFECT_AT_ONCE -> player.getActivePotionEffects().size() >= count;
+            case REACH_LEVEL -> player.getLevel() >= parseIntOr(param, Integer.MAX_VALUE);
+            case REACH -> atReach(player, param);
+            case HUNGER_EMPTY -> player.getFoodLevel() == 0;
+            case SPY -> spyOn(player, param);
+            case UNIQUE_COLLECT -> distinctMembersHeld(player, rule.members()) >= count;
+            case ALL_COLLECT -> hasAllMembers(player, rule.members());
+            case STACK_OF_64 -> hasStackOf64(player);
+            case FILL_INVENTORY_UNIQUE -> fillInventoryUniqueMet(player);
+            case CRAFT_UNIQUE -> progress.distinctCount(playerId, "craft_unique") >= count;
+            case EAT_UNIQUE -> progress.distinctCount(playerId, "eat_unique") >= count;
+            case EAT_ALL -> progress.ateAtLeast(playerId, rule.members(), count);
+            case BREED_UNIQUE -> progress.distinctCount(playerId, "breed_unique") >= count;
+            case LEASH_UNIQUE -> distinctLeashedSpecies(player) >= count;
+            case COMPOST_UNIQUE -> progress.distinctCount(playerId, "compost_unique") >= count;
+            case KILL_FAMILY -> progress.count(playerId, "kill_family:" + param) >= count;
+            case KILL_UNIQUE -> progress.distinctCount(playerId, "kill_unique:" + param) >= count;
+            case VISIT_BIOMES ->
                     visitBiomesMet(player, playerId, param, count, rule.biomeKeys(), progress);
-            case "advancement_count" -> progress.count(playerId, "advancement_count") >= count;
-            case "spy_unique" -> spyUniqueMet(player, playerId, count, progress);
+            case ADVANCEMENT_COUNT -> progress.count(playerId, "advancement_count") >= count;
+            case SPY_UNIQUE -> spyUniqueMet(player, playerId, count, progress);
             default -> false;
         };
     }
@@ -115,7 +115,7 @@ public final class BingoEventObjectiveEvaluator {
             UUID playerId,
             String param,
             int minutes,
-            BingoObjectiveProgress progress) {
+            BingoObjectiveProgressTracker progress) {
         ItemStack helmet = player.getInventory().getHelmet();
         boolean active =
                 "CARVED_PUMPKIN".equalsIgnoreCase(param)
@@ -231,9 +231,10 @@ public final class BingoEventObjectiveEvaluator {
             String param,
             int count,
             Set<String> biomeKeys,
-            BingoObjectiveProgress progress) {
-        String shortKey = player.getLocation().getBlock().getBiome().getKey().getKey();
-        String fullKey = player.getLocation().getBlock().getBiome().getKey().asString();
+            BingoObjectiveProgressTracker progress) {
+        var key = player.getLocation().getBlock().getBiome().getKey();
+        String shortKey = key.getKey();
+        String fullKey = key.asString();
         if (biomeKeys.contains(shortKey) || biomeKeys.contains(fullKey)) {
             progress.recordDistinct(playerId, "visit_biomes:" + param, fullKey);
         }
@@ -283,7 +284,7 @@ public final class BingoEventObjectiveEvaluator {
     }
 
     private static boolean spyUniqueMet(
-            Player player, UUID playerId, int target, BingoObjectiveProgress progress) {
+            Player player, UUID playerId, int target, BingoObjectiveProgressTracker progress) {
         if (!usingSpyglass(player)) return false;
         RayTraceResult result =
                 player.getWorld()

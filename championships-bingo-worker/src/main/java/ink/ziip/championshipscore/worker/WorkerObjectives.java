@@ -29,29 +29,9 @@ import java.util.function.IntPredicate;
 
 /** Manifest task compiler and Folia-safe per-player objective observer. */
 final class WorkerObjectives {
-    private static final Set<String> SIGNAL_TRIGGERS =
-            Set.of(
-                    "eat",
-                    "drink",
-                    "die",
-                    "tame",
-                    "breed",
-                    "leash",
-                    "break_item",
-                    "place",
-                    "use",
-                    "name",
-                    "toot_goat_horn",
-                    "remove_effect_milk",
-                    "shield_disabled",
-                    "shoot_firework_crossbow",
-                    "use_brush",
-                    "use_golden_dandelion",
-                    "fill_campfire",
-                    "construct_copper_golem",
-                    "enrage",
-                    "explode_end_crystal");
-    private final List<Objective> objectives;
+    private final List<EventObjective> signals;
+    private final List<EventObjective> pollingEvents;
+    private final List<Advancement> advancementTargets;
     private final List<Objective> pollingObjectives;
     private final Map<String, List<Integer>> advancementCells;
     private final BingoAdvancementBaselines advancements;
@@ -70,30 +50,41 @@ final class WorkerObjectives {
         this.advancements = advancements;
         this.tasks = List.copyOf(specs);
         this.eventProgress = eventProgress;
-        List<Objective> parsed = new ArrayList<>(specs.size());
-        for (BingoTaskSpec spec : specs) {
-            BingoContentCatalog.worker().requireSupported(spec);
-            parsed.add(parse(spec));
-        }
-        this.objectives = List.copyOf(parsed);
-        this.pollingObjectives =
-                parsed.stream()
-                        .filter(
-                                objective ->
-                                        !(objective instanceof AdvancementObjective)
-                                                && (!(objective instanceof EventObjective event)
-                                                        || event.pollable()))
-                        .toList();
+        var signals = new ArrayList<EventObjective>();
+        var polling = new ArrayList<Objective>();
+        var events = new ArrayList<EventObjective>();
+        var advancementsToPrepare = new ArrayList<Advancement>();
         Map<String, List<Integer>> cellsByAdvancement = new HashMap<>();
         var counters = new ArrayList<BingoStatistics.Target>();
-        for (Objective objective : parsed) {
-            if (objective instanceof StatisticObjective statistic) counters.add(statistic.target());
-            else if (objective instanceof AdvancementObjective advancement) {
-                cellsByAdvancement
-                        .computeIfAbsent(advancement.key(), ignored -> new ArrayList<>())
-                        .add(advancement.cellIndex());
+        for (var spec : tasks) {
+            BingoContentCatalog.worker().requireSupported(spec);
+            var objective = parse(spec);
+            switch (objective) {
+                case AdvancementObjective advancement -> {
+                    advancementsToPrepare.add(advancement.advancement());
+                    cellsByAdvancement
+                            .computeIfAbsent(advancement.key(), ignored -> new ArrayList<>())
+                            .add(advancement.cellIndex());
+                }
+                case EventObjective event -> {
+                    if (event.rule().trigger().pollable()) {
+                        events.add(event);
+                        polling.add(event);
+                    } else {
+                        signals.add(event);
+                    }
+                }
+                case StatisticObjective statistic -> {
+                    counters.add(statistic.target());
+                    polling.add(statistic);
+                }
+                case ItemObjective item -> polling.add(item);
             }
         }
+        this.signals = List.copyOf(signals);
+        pollingEvents = List.copyOf(events);
+        pollingObjectives = List.copyOf(polling);
+        advancementTargets = List.copyOf(advancementsToPrepare);
         cellsByAdvancement.replaceAll((ignored, cells) -> List.copyOf(cells));
         this.advancementCells = Map.copyOf(cellsByAdvancement);
         statistics = new BingoStatistics(counters);
@@ -116,11 +107,7 @@ final class WorkerObjectives {
 
     void captureBaselines(Player player) {
         if (statistics.prepared(player.getUniqueId())) return;
-        var targets = new ArrayList<Advancement>();
-        for (Objective objective : objectives)
-            if (objective instanceof AdvancementObjective advancement)
-                targets.add(advancement.advancement());
-        advancements.prepare(player, targets);
+        advancements.prepare(player, advancementTargets);
         statistics.prepare(player);
     }
 
@@ -130,9 +117,19 @@ final class WorkerObjectives {
 
     List<Integer> matching(Player player, IntPredicate eligibleCell) {
         captureBaselines(player);
+        return matching(player, eligibleCell, pollingObjectives);
+    }
+
+    List<Integer> matchingEvents(Player player, IntPredicate eligibleCell) {
+        return matching(player, eligibleCell, pollingEvents);
+    }
+
+    private List<Integer> matching(
+            Player player, IntPredicate eligibleCell, List<? extends Objective> candidates) {
+        if (candidates.isEmpty()) return List.of();
         List<Integer> matches = new ArrayList<>();
         BingoItemCounts items = null;
-        for (Objective objective : pollingObjectives) {
+        for (Objective objective : candidates) {
             if (!eligibleCell.test(objective.cellIndex())) continue;
             boolean matched;
             if (objective instanceof ItemObjective item) {
@@ -140,7 +137,8 @@ final class WorkerObjectives {
                 matched = item.matches(items);
             } else if (objective instanceof StatisticObjective statistic) {
                 matched = statistics.matches(player, statistic.target());
-            } else if (objective instanceof EventObjective event) matched = event.matches(player);
+            } else if (objective instanceof EventObjective event)
+                matched = BingoEventObjectiveEvaluator.matches(player, event.rule(), eventProgress);
             else continue;
             if (matched) {
                 matches.add(objective.cellIndex());
@@ -157,17 +155,12 @@ final class WorkerObjectives {
         return matchingAdvancement(advancement).stream().filter(eligibleCell::test).toList();
     }
 
-    List<Integer> matchingEventSignal(
-            Player player, String trigger, String param, IntPredicate eligibleCell) {
-        List<Integer> matches = new ArrayList<>();
-        for (Objective objective : objectives) {
-            if (!(objective instanceof EventObjective event)
-                    || event.count != 1
-                    || event.pollable()) continue;
-            if (!eligibleCell.test(event.cellIndex)) continue;
-            if (event.trigger.equalsIgnoreCase(trigger) && event.param.equalsIgnoreCase(param)) {
-                matches.add(event.cellIndex);
-            }
+    List<Integer> matchingEventSignal(String trigger, String param, IntPredicate eligibleCell) {
+        if (signals.isEmpty()) return List.of();
+        var matches = new ArrayList<Integer>();
+        for (var event : signals) {
+            if (event.rule().matchesSignal(trigger, param) && eligibleCell.test(event.cellIndex()))
+                matches.add(event.cellIndex());
         }
         return matches;
     }
@@ -189,7 +182,7 @@ final class WorkerObjectives {
         return statistics.riding(player, statistic, centimeters, source, eligibleCell);
     }
 
-    private Objective parse(BingoTaskSpec spec) {
+    private static Objective parse(BingoTaskSpec spec) {
         Map<String, String> attributes = spec.attributes();
         return switch (spec.taskType().toLowerCase(Locale.ROOT)) {
             case "item" ->
@@ -232,21 +225,20 @@ final class WorkerObjectives {
         };
     }
 
-    private EventObjective event(BingoTaskSpec spec) {
+    private static EventObjective event(BingoTaskSpec spec) {
         Map<String, String> attributes = spec.attributes();
         String trigger = required(attributes, "trigger").toLowerCase(Locale.ROOT);
         String param = attributes.getOrDefault("param", "");
         int count = integer(attributes, "count", 1);
         Set<Material> members = optionalMaterials(attributes.get("members"));
-        Set<String> subjects = new java.util.LinkedHashSet<>();
-        String rawSubjects = attributes.get("subjects");
-        if (rawSubjects != null && !rawSubjects.isBlank()) {
-            for (String subject : rawSubjects.split(",")) {
-                if (!subject.isBlank()) subjects.add(subject.trim());
-            }
+        Set<String> biomeKeys = new java.util.HashSet<>();
+        for (String subject : attributes.getOrDefault("subjects", "").split(",")) {
+            if (subject.startsWith("BIOME="))
+                biomeKeys.add(subject.substring("BIOME=".length()).toLowerCase(Locale.ROOT));
         }
         return new EventObjective(
-                spec.cellIndex(), trigger, param, count, members, Set.copyOf(subjects));
+                spec.cellIndex(),
+                BingoEventObjectiveRule.compile(trigger, param, count, members, biomeKeys));
     }
 
     private static StatisticObjective statistic(BingoTaskSpec spec) {
@@ -360,49 +352,8 @@ final class WorkerObjectives {
         }
     }
 
-    private final class EventObjective implements Objective {
-        private final int cellIndex;
-        private final String trigger;
-        private final String param;
-        private final int count;
-        private final Set<Material> members;
-        private final Set<String> subjects;
-        private final BingoEventObjectiveRule rule;
-
-        private EventObjective(
-                int cellIndex,
-                String trigger,
-                String param,
-                int count,
-                Set<Material> members,
-                Set<String> subjects) {
-            this.cellIndex = cellIndex;
-            this.trigger = trigger;
-            this.param = param;
-            this.count = count;
-            this.members = members;
-            this.subjects = subjects;
-            Set<String> biomeKeys =
-                    subjects.stream()
-                            .filter(subject -> subject.startsWith("BIOME="))
-                            .map(subject -> subject.substring("BIOME=".length()))
-                            .collect(java.util.stream.Collectors.toUnmodifiableSet());
-            this.rule = new BingoEventObjectiveRule(trigger, param, count, members, biomeKeys);
-        }
-
-        @Override
-        public int cellIndex() {
-            return cellIndex;
-        }
-
-        boolean pollable() {
-            return !SIGNAL_TRIGGERS.contains(trigger);
-        }
-
-        boolean matches(Player player) {
-            return BingoEventObjectiveEvaluator.matches(player, rule, eventProgress);
-        }
-    }
+    private record EventObjective(int cellIndex, BingoEventObjectiveRule rule)
+            implements Objective {}
 
     private record AdvancementObjective(int cellIndex, String key, Advancement advancement)
             implements Objective {}

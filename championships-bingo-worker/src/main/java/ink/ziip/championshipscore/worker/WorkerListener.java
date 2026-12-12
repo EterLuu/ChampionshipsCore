@@ -234,8 +234,6 @@ final class WorkerListener implements Listener {
         } else if (type.isEdible()) {
             registry.observeEventSignal(player, "eat", type.name());
             registry.recordEventDistinct(player, "eat_unique", type.name());
-            if (BingoEventSignals.isSoup(type))
-                registry.recordEventDistinct(player, "eat_all:SOUPS", type.name());
         }
     }
 
@@ -323,6 +321,7 @@ final class WorkerListener implements Listener {
                         1L);
         } else if (type == Material.CAKE && player.getFoodLevel() < 20) {
             registry.observeEventSignal(player, "eat", "CAKE");
+            registry.recordEventDistinct(player, "eat_unique", "CAKE");
         }
     }
 
