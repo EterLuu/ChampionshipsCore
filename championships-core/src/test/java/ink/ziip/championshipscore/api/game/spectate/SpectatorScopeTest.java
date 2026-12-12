@@ -7,7 +7,6 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -22,7 +21,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.lang.reflect.Proxy;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -41,9 +39,10 @@ class SpectatorScopeTest {
             var plugin = allocate(ChampionshipsCore.class);
             var games = allocate(GameManager.class);
             var players = new ParticipantFixture(games);
-            Map<UUID, BaseGameInstance> observers = new HashMap<>();
-            set(games, "playerSpectatorStatus", observers);
+
             var spectators = new SpectatorManager(plugin, games);
+            var observers = new SpectatorFixture(spectators);
+            set(games, "spectatorManager", spectators);
             set(spectators, "loaded", true);
             var area = allocate(RiptideRushArea.class);
             set(area, "gameTypeEnum", game);

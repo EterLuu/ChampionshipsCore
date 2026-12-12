@@ -82,6 +82,22 @@ class EventRoundSettlementTest {
         assertEquals(0, replaced.resets);
     }
 
+    @Test
+    void failedResetDoesNotStrandOtherCopiesOrStartTheNextRound() throws Exception {
+        Area broken = area(), other = area();
+        broken.failReset = true;
+        var settlement = new EventRoundSettlement(List.of(broken, other));
+        var failure =
+                assertThrows(
+                        IllegalStateException.class,
+                        () ->
+                                settlement.complete(
+                                        true, () -> fail("Reset failure advanced the event")));
+        assertEquals("restore failed", failure.getMessage());
+        assertEquals(1, other.resets);
+        assertFalse(other.held);
+    }
+
     private static Area area() throws Exception {
         Area area = allocate(Area.class);
         var plugin = allocate(ChampionshipsCore.class);
@@ -100,6 +116,7 @@ class EventRoundSettlementTest {
     private static final class Area extends ParkourWarriorTeamArea {
         int resets;
         boolean held;
+        boolean failReset;
 
         void openResults() {
             beginPostGameSettlement();
@@ -117,6 +134,7 @@ class EventRoundSettlementTest {
         @Override
         public void resetGame() {
             resets++;
+            if (failReset) throw new IllegalStateException("restore failed");
         }
 
         @Override
@@ -127,9 +145,6 @@ class EventRoundSettlementTest {
         private Game() {
             super(null);
         }
-
-        @Override
-        public void holdSpectatorsForNextRound(BaseGameInstance area) {}
 
         @Override
         public void releaseInstanceParticipants(BaseGameInstance area) {

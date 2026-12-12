@@ -146,8 +146,6 @@ class PairedStartAdmissionTest {
             set(manager, "plugin", plugin);
             set(manager, "enabledGames", Set.of(GameTypeEnum.ParkourTag));
             var registry = new ParticipantFixture(manager);
-            for (String name : List.of("playerSpectatorStatus", "spectatorTransitionHolds"))
-                set(manager, name, new ConcurrentHashMap<>());
             set(plugin, "gameManager", manager);
             ParticipantFixture.registerEvent(plugin, GameTypeEnum.ParkourTag);
             set(plugin, "visibilityManager", new PlayerVisibilityManager(plugin));

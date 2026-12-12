@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.hotycodydusky.runtime.HotyCodyDuskyTeamArea;
-import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -108,7 +107,7 @@ class LocatorAudiencesTest {
         final Map<UUID, Player> players = new HashMap<>();
         final Map<UUID, GameMode> modes = new HashMap<>();
         final ParticipantFixture areas;
-        final Map<UUID, BaseGameInstance> spectating = new ConcurrentHashMap<>();
+        final ink.ziip.championshipscore.api.game.spectate.SpectatorFixture spectating;
         final PlayerVisibilityManager visibility;
 
         Fixture() throws Exception {
@@ -140,8 +139,9 @@ class LocatorAudiencesTest {
             var plugin = allocate(ChampionshipsCore.class);
             var games = allocate(GameManager.class);
             areas = new ParticipantFixture(games);
-            set(games, "playerSpectatorStatus", spectating);
-            var spectators = allocate(SpectatorManager.class);
+            var spectators = new SpectatorManager(plugin, games);
+            spectating =
+                    new ink.ziip.championshipscore.api.game.spectate.SpectatorFixture(spectators);
             set(spectators, "gameManager", games);
             set(spectators, "loaded", true);
             set(spectators, "sessions", new ConcurrentHashMap<>());

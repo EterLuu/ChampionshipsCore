@@ -714,7 +714,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                         builder.matchLiteral("%task%")
                                                 .replacement(task.data.getName()));
         Set<UUID> audienceIds = new HashSet<>(gamePlayers);
-        audienceIds.addAll(spectators);
+        audienceIds.addAll(getSpectatorUniqueIds());
         for (UUID audienceId : audienceIds) {
             Player audience = Bukkit.getPlayer(audienceId);
             if (audience != null) audience.sendMessage(message);
@@ -949,16 +949,19 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         }
 
         cleanInventoryForAllGamePlayers();
-        announceGameEnd(BingoMessages.BINGO_GAME_END_TITLE, BingoMessages.BINGO_GAME_END_SUBTITLE);
 
         beginPostGameSettlement();
 
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
 
-        if (isSettlementAllowed()) sendMessageToAllGamePlayers(getTeamPointsRank());
-
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            BingoMessages.BINGO_GAME_END_TITLE,
+                            BingoMessages.BINGO_GAME_END_SUBTITLE);
+                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                });
     }
 
     /**

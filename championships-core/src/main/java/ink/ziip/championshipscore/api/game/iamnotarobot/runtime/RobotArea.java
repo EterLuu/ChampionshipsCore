@@ -1241,10 +1241,12 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                 teamMessage(lane, text("result", points));
             }
         }
-        announceGameEnd(text("end"), text("end-hint"));
-        sendMessageToAllGamePlayers(getTeamPointsRank());
 
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(text("end"), text("end-hint"));
+                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                });
     }
 
     private void stopClock() {

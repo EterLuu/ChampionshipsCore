@@ -515,27 +515,30 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
             return;
         stopRuntime();
         beginPostGameSettlement();
-        announceGameEnd(FeastKitchen.text("end"), FeastKitchen.text("end-hint"));
-        sendMessageToAllGamePlayers(getTeamPointsRank());
-        // Read-only result: also reaches members who became spectators during the game.
-        for (FeastRestaurant restaurant : restaurants) {
-            String summary =
-                    FeastKitchen.text(
-                            "summary",
-                            restaurant.completed,
-                            restaurant.missed,
-                            restaurant.bestStreak(),
-                            restaurant.stars(),
-                            restaurant.delivered(),
-                            restaurant.deliveryLost());
-            for (UUID id : restaurant.team.getMembers()) {
-                Player player = Bukkit.getPlayer(id);
-                if (player != null && plugin.getGameManager().getBasePlayerArea(id) == this)
-                    FeastKitchen.message(player, summary);
-            }
-        }
 
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(FeastKitchen.text("end"), FeastKitchen.text("end-hint"));
+                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                    // Read-only result: also reaches members who became spectators during the game.
+                    for (FeastRestaurant restaurant : restaurants) {
+                        String summary =
+                                FeastKitchen.text(
+                                        "summary",
+                                        restaurant.completed,
+                                        restaurant.missed,
+                                        restaurant.bestStreak(),
+                                        restaurant.stars(),
+                                        restaurant.delivered(),
+                                        restaurant.deliveryLost());
+                        for (UUID id : restaurant.team.getMembers()) {
+                            Player player = Bukkit.getPlayer(id);
+                            if (player != null
+                                    && plugin.getGameManager().getBasePlayerArea(id) == this)
+                                FeastKitchen.message(player, summary);
+                        }
+                    }
+                });
     }
 
     private void stopRuntime() {

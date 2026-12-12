@@ -498,14 +498,17 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         }
         // Keep the unified "game over" title authoritative; champion details remain in
         // chat/fireworks.
-        announceGameEnd(
-                DodgeboltMessages.DODGEBOLT_GAME_END_TITLE,
-                DodgeboltMessages.DODGEBOLT_GAME_END_SUBTITLE);
+
         restoreParticipantCollisions();
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
 
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            DodgeboltMessages.DODGEBOLT_GAME_END_TITLE,
+                            DodgeboltMessages.DODGEBOLT_GAME_END_SUBTITLE);
+                });
     }
 
     private void queueShrink(int layers) {

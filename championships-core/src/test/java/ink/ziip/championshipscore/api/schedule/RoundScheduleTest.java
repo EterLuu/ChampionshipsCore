@@ -180,9 +180,6 @@ class RoundScheduleTest {
         }
 
         @Override
-        public void releaseEventSpectatorsForGame(GameTypeEnum g) {}
-
-        @Override
         public void releaseRoundTransitionHolds(GameTypeEnum g) {}
 
         @Override

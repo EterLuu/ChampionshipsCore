@@ -41,6 +41,11 @@ public final class TestObjects {
                     constructor.newInstance(
                             ink.ziip.championshipscore.api.game.model.GameRunMode.GAME));
         }
+        if (fixture instanceof ink.ziip.championshipscore.api.game.manager.GameManager games)
+            set(
+                    games,
+                    "spectatorManager",
+                    new ink.ziip.championshipscore.api.game.spectate.SpectatorManager(null, games));
         return fixture;
     }
 

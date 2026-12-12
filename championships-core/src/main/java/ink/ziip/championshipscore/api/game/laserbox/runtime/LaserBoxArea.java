@@ -864,7 +864,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     private void fire(
             Player shooter, LaserGun gun, UUID owner, boolean onRight, boolean intercept) {
         Set<UUID> ids = new LinkedHashSet<>(getParticipantUniqueIds());
-        ids.addAll(spectators);
+        ids.addAll(getSpectatorUniqueIds());
         Location shotEye = shooter.getEyeLocation();
         List<Player> viewers =
                 LaserBeam.viewers(
@@ -1424,16 +1424,19 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                             : LaserBoxMessages.LASER_BOX_WINNER.replace(
                                     "%team%", winner.getColoredName()));
         }
-        announceGameEnd(
-                LaserBoxMessages.LASER_BOX_END_TITLE,
-                LaserBoxMessages.LASER_BOX_END_SUBTITLE
-                        .replace("%right%", Integer.toString(getRightProgress()))
-                        .replace("%left%", Integer.toString(getLeftProgress())));
+
         beginPostGameSettlement();
 
         resetPlayerHealthFoodEffectLevelInventory();
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            LaserBoxMessages.LASER_BOX_END_TITLE,
+                            LaserBoxMessages.LASER_BOX_END_SUBTITLE
+                                    .replace("%right%", Integer.toString(getRightProgress()))
+                                    .replace("%left%", Integer.toString(getLeftProgress())));
+                });
     }
 
     /** Winner of the most recently settled match; {@code null} means a draw or no result. */

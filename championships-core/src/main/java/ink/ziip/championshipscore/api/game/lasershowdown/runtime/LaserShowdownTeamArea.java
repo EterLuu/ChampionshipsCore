@@ -358,17 +358,18 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         spawnSelector.clear();
         if (isSettlementAllowed()) calculatePoints();
 
-        announceGameEnd(
-                LaserShowdownMessages.LASER_SHOWDOWN_GAME_END_TITLE,
-                LaserShowdownMessages.LASER_SHOWDOWN_GAME_END_SUBTITLE);
-
         beginPostGameSettlement();
 
         resetPlayerHealthFoodEffectLevelInventory();
 
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            LaserShowdownMessages.LASER_SHOWDOWN_GAME_END_TITLE,
+                            LaserShowdownMessages.LASER_SHOWDOWN_GAME_END_SUBTITLE);
+                });
     }
 
     protected void calculatePoints() {

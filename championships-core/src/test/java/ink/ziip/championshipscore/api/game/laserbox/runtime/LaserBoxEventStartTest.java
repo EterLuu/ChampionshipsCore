@@ -224,8 +224,6 @@ class LaserBoxEventStartTest {
             set(manager, "plugin", plugin);
             set(manager, "enabledGames", Set.of(GameTypeEnum.LaserBox));
             new ParticipantFixture(manager);
-            for (String name : List.of("playerSpectatorStatus", "spectatorTransitionHolds"))
-                set(manager, name, new ConcurrentHashMap<>());
             set(plugin, "gameManager", manager);
             ParticipantFixture.registerEvent(plugin, GameTypeEnum.LaserBox);
             set(plugin, "visibilityManager", new PlayerVisibilityManager(plugin));

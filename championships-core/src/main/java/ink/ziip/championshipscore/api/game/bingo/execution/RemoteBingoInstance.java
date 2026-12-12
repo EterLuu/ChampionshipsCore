@@ -74,7 +74,7 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
             return;
         beginPostGameSettlement();
 
-        reportGameEnd(new SingleGameEndEvent(this));
+        reportGameEnd(new SingleGameEndEvent(this), () -> {});
     }
 
     public void abortFromRemote() {
@@ -164,7 +164,6 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
 
     @Override
     public void addSpectator(@NotNull Player player) {
-        addSpectatorWithoutTeleport(player.getUniqueId());
         plugin.getRemoteBingoManager().addSpectator(player, this);
     }
 
@@ -175,21 +174,19 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
 
     @Override
     public void removeSpectator(@NotNull UUID playerId) {
-        if (!spectators.contains(playerId)) return;
+        if (plugin.getGameManager().getPlayerSpectatorStatus(playerId) != this) return;
         Player player = Bukkit.getPlayer(playerId);
         if (player != null) {
             removeSpectator(player);
             return;
         }
         plugin.getRemoteBingoManager().removeSpectator(playerId, this);
-        onlyRemoveSpectatorFromList(playerId);
+        plugin.getGameManager().getSpectatorManager().routes().clear(playerId, this);
     }
 
     @Override
-    public void removeSpectator(@NotNull Player player) {
-        if (!spectators.contains(player.getUniqueId())) return;
+    protected void clearSpectatorGameMode(@NotNull Player player) {
         plugin.getRemoteBingoManager().removeSpectator(player.getUniqueId(), this);
-        super.removeSpectator(player);
     }
 
     private static final class RemoteListener extends BaseListener {

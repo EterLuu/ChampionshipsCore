@@ -1259,10 +1259,6 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
         cleanInventoryForAllGamePlayers();
 
-        announceGameEnd(
-                BuildMartMessages.BUILD_MART_GAME_END_TITLE,
-                BuildMartMessages.BUILD_MART_GAME_END_SUBTITLE);
-
         beginPostGameSettlement();
 
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
@@ -1270,10 +1266,15 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
         if (isSettlementAllowed()) {
             settleEndGame();
-            sendMessageToAllGamePlayers(getTeamPointsRank());
         }
 
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            BuildMartMessages.BUILD_MART_GAME_END_TITLE,
+                            BuildMartMessages.BUILD_MART_GAME_END_SUBTITLE);
+                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                });
     }
 
     /** Clears any build-zone flight permission so players don't keep flying back in the lobby. */

@@ -60,6 +60,13 @@ class ScheduleCleanupTest {
             set(plugin, "logger", Logger.getAnonymousLogger());
             games = allocate(Game.class);
             games.spectators = new ArrayList<>();
+            var area = allocate(Area.class);
+            set(area, "gameTypeEnum", game);
+            area.releases = games.spectators;
+            gameMode(area, ink.ziip.championshipscore.api.game.model.GameRunMode.EVENT);
+            ink.ziip.championshipscore.api.game.spectate.SpectatorFixture.assign(
+                    games, UUID.randomUUID(), area);
+            games.getSpectatorManager().routes().hold(area);
             games.participants = new ArrayList<>();
             set(plugin, "gameManager", games);
             set(plugin, "scheduleManager", new ScheduleManager(plugin));
@@ -84,16 +91,25 @@ class ScheduleCleanupTest {
         }
     }
 
+    private static final class Area
+            extends ink.ziip.championshipscore.api.game.battlebox.runtime.BattleBoxArea {
+        List<GameTypeEnum> releases;
+
+        Area() {
+            super(null, null);
+        }
+
+        @Override
+        public void removeSpectator(UUID id) {
+            releases.add(getGameTypeEnum());
+        }
+    }
+
     private static final class Game extends GameManager {
         List<GameTypeEnum> spectators, participants;
 
         private Game() {
             super(null);
-        }
-
-        @Override
-        public void releaseEventSpectatorsForGame(GameTypeEnum game) {
-            spectators.add(game);
         }
 
         @Override

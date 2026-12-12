@@ -32,7 +32,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 class LaserShowdownPreparationTest {
     @Test
@@ -216,7 +215,6 @@ class LaserShowdownPreparationTest {
             var plugin = allocate(ChampionshipsCore.class);
             var manager = allocate(GameManager.class);
             set(plugin, "gameManager", manager);
-            set(manager, "playerSpectatorStatus", new ConcurrentHashMap<>());
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
             var area = allocate(TestArea.class);
             set(area, "plugin", plugin);

@@ -102,7 +102,7 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
                         MessageConfig.playerTextFormat(), team.getColoredName());
             BaseGameInstance area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
             if (area == null)
-                area = plugin.getGameManager().getPlayerSpectatorStatus(player.getUniqueId());
+                area = plugin.getGameManager().getSpectatorManager().areaOf(player.getUniqueId());
             String status =
                     area == null
                             ? ScoreMessages.PRESENTATION_DAILY_LOBBY

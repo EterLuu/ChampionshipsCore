@@ -185,7 +185,7 @@ public final class SpectateMenu implements Listener {
             player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
             return;
         }
-        if (!manager.selectSpectatorArea(player, target)) {
+        if (!manager.getSpectatorManager().routes().select(player, target, null)) {
             CoreMessages.sendAdminError(player, MapEditorMessages.SPECTATOR_UNAVAILABLE);
             refresh(holder);
             return;
@@ -255,7 +255,9 @@ public final class SpectateMenu implements Listener {
             refreshSubArenas(holder);
             return;
         }
-        if (!manager.selectSpectatorArea(player, holder.area, destination.location())) {
+        if (!manager.getSpectatorManager()
+                .routes()
+                .select(player, holder.area, destination.location())) {
             CoreMessages.sendAdminError(player, MapEditorMessages.SPECTATOR_UNAVAILABLE);
             open(player);
             return;
@@ -421,7 +423,9 @@ public final class SpectateMenu implements Listener {
             refreshBuildMart(holder);
             return;
         }
-        if (!manager.selectSpectatorArea(player, holder.area, destination.location())) {
+        if (!manager.getSpectatorManager()
+                .routes()
+                .select(player, holder.area, destination.location())) {
             CoreMessages.sendAdminError(player, MapEditorMessages.SPECTATOR_UNAVAILABLE);
             open(player);
             return;

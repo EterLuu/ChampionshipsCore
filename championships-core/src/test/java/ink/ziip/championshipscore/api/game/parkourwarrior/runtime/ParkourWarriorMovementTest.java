@@ -378,7 +378,6 @@ class ParkourWarriorMovementTest {
             set(plugin, "teamManager", teams);
             // Native spectator presentation is covered by the spectator contract tests.
             spectators = new SpectatorManager(plugin, manager);
-            set(manager, "playerSpectatorStatus", new HashMap<>());
             new ParticipantFixture(manager);
             set(manager, "spectatorManager", spectators);
             var daily = new DailyManager(plugin, new DailyStatsManager(plugin));

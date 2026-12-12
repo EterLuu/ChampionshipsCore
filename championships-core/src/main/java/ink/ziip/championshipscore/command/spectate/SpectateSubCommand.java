@@ -169,7 +169,7 @@ public class SpectateSubCommand extends BaseSubCommand {
     }
 
     private void join(@NotNull Player player, @NotNull BaseGameInstance target) {
-        if (plugin.getGameManager().selectSpectatorArea(player, target)) {
+        if (plugin.getGameManager().getSpectatorManager().routes().select(player, target, null)) {
             player.sendMessage(
                     GameMessages.SPECTATOR_JOIN_AREA
                             .replace("%game%", target.getGameTypeEnum().toString())

@@ -212,12 +212,12 @@ class GamePreparationTest {
             var event = new ink.ziip.championshipscore.api.event.ChampionshipsCoreEvent() {};
             f.onEvent =
                     () -> {
-                        f.area.settleLocalGame(event);
+                        f.area.settleLocalGame(event, () -> {});
                         f.area.nextGeneration();
                     };
-            f.area.settleLocalGame(event);
+            f.area.settleLocalGame(event, () -> {});
             f.area.beginPostGameSettlement();
-            f.area.settleLocalGame(event);
+            f.area.settleLocalGame(event, () -> {});
             assertEquals(1, f.events);
             assertTrue(f.tasks.isEmpty());
         }

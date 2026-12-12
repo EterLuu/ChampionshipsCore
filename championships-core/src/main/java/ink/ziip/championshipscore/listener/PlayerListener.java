@@ -380,7 +380,8 @@ public class PlayerListener extends BaseListener {
             }
             BaseGameInstance shownArea = playerArea;
             if (shownArea == null)
-                shownArea = plugin.getGameManager().getPlayerSpectatorStatus(player.getUniqueId());
+                shownArea =
+                        plugin.getGameManager().getSpectatorManager().areaOf(player.getUniqueId());
             String label =
                     shownArea == null
                             ? ScoreMessages.PRESENTATION_DAILY_LOBBY

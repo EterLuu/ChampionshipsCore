@@ -71,7 +71,8 @@ class PlaySubCommandTest {
     void viewerCanUsePlayLeaveOnlyForADailyMatch(GameRunMode mode) throws Exception {
         boolean dailyMatch = mode == GameRunMode.DAILY;
         set(daily, "serverMode", dailyMatch ? ServerMode.CHAMPIONSHIP : ServerMode.DAILY);
-        set(games, "playerSpectatorStatus", Map.of(playerId, match(mode)));
+        ink.ziip.championshipscore.api.game.spectate.SpectatorFixture.assign(
+                games, playerId, match(mode));
 
         assertTrue(command.onCommand(player, null, "cc", new String[] {"leave"}));
 
@@ -83,7 +84,9 @@ class PlaySubCommandTest {
     @EnumSource(value = GameRunMode.class, names = "DAILY", mode = EnumSource.Mode.EXCLUDE)
     void nonDailyParticipantIsDeniedEvenInADailyLobby(GameRunMode mode) throws Exception {
         set(daily, "serverMode", ServerMode.DAILY);
-        set(games, "playerSpectatorStatus", Map.of());
+        new ink.ziip.championshipscore.api.game.spectate.SpectatorFixture(
+                        games.getSpectatorManager())
+                .clear();
         new ParticipantFixture(games).claim(match(mode), playerId);
 
         assertTrue(command.onCommand(player, null, "cc", new String[] {"leave"}));

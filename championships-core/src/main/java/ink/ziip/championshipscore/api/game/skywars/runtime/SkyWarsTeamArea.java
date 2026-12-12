@@ -622,15 +622,16 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
 
         beginPostGameSettlement();
 
-        announceGameEnd(
-                SkyWarsMessages.SKY_WARS_GAME_END_TITLE,
-                SkyWarsMessages.SKY_WARS_GAME_END_SUBTITLE);
-
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
         resetPlayerHealthFoodEffectLevelInventory();
 
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            SkyWarsMessages.SKY_WARS_GAME_END_TITLE,
+                            SkyWarsMessages.SKY_WARS_GAME_END_SUBTITLE);
+                });
     }
 
     protected void calculatePoints() {

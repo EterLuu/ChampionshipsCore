@@ -585,14 +585,16 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
 
         beginPostGameSettlement();
 
-        announceGameEnd(
-                TNTRunMessages.TNT_RUN_GAME_END_TITLE, TNTRunMessages.TNT_RUN_GAME_END_SUBTITLE);
-
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
         resetPlayerHealthFoodEffectLevelInventory();
 
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            TNTRunMessages.TNT_RUN_GAME_END_TITLE,
+                            TNTRunMessages.TNT_RUN_GAME_END_SUBTITLE);
+                });
     }
 
     protected void calculatePoints() {

@@ -730,10 +730,6 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
                                                 && area.getGameStageEnum() != GameStageEnum.END);
         if (!anotherCopyRunning) plugin.getTeamManager().setCollision(true);
 
-        announceGameEnd(
-                ParkourWarriorMessages.PARKOUR_WARRIOR_GAME_END_TITLE,
-                ParkourWarriorMessages.PARKOUR_WARRIOR_GAME_END_SUBTITLE);
-
         plugin.getVisibilityManager().releaseAll(getGamePlayers(), visibilityOwner);
 
         beginPostGameSettlement();
@@ -742,9 +738,13 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
 
         resetPlayerHealthFoodEffectLevelInventory();
 
-        if (isSettlementAllowed()) sendMessageToAllGamePlayers(getTeamPointsRank());
-
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            ParkourWarriorMessages.PARKOUR_WARRIOR_GAME_END_TITLE,
+                            ParkourWarriorMessages.PARKOUR_WARRIOR_GAME_END_SUBTITLE);
+                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                });
     }
 
     public void teleportPlayerToSpawnPoint(Player player, boolean broadcast) {

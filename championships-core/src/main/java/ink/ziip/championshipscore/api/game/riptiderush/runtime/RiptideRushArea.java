@@ -1208,16 +1208,18 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         cancelTasks();
         if (isSettlementAllowed()) calculatePoints();
         beginPostGameSettlement();
-        announceGameEnd(
-                RiptideRushMessages.RIPTIDE_RUSH_GAME_END_TITLE,
-                RiptideRushMessages.RIPTIDE_RUSH_GAME_END_SUBTITLE);
 
         if (!isFormalEventRun()
                 || !plugin.getScheduleManager().hasNextRound(GameTypeEnum.RiptideRush)) {
             changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
             resetPlayerHealthFoodEffectLevelInventory();
         }
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            RiptideRushMessages.RIPTIDE_RUSH_GAME_END_TITLE,
+                            RiptideRushMessages.RIPTIDE_RUSH_GAME_END_SUBTITLE);
+                });
     }
 
     private void calculatePoints() {

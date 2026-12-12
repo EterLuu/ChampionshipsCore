@@ -23,7 +23,6 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.*;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 class LaserShowdownArenaSelectionTest {
@@ -39,8 +38,6 @@ class LaserShowdownArenaSelectionTest {
             set(game, "plugin", plugin);
             set(plugin, "gameManager", game);
             new ParticipantFixture(game);
-            for (String name : List.of("playerSpectatorStatus", "spectatorTransitionHolds"))
-                set(game, name, new ConcurrentHashMap<>());
             set(game, "spectatorManager", new SpectatorManager(plugin, game));
             var area = allocate(LaserShowdownTeamArea.class);
             set(area, "plugin", plugin);

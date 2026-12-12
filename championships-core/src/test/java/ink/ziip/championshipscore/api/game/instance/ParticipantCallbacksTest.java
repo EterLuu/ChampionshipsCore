@@ -122,7 +122,6 @@ class ParticipantCallbacksTest {
                                     }));
             var manager = allocate(GameManager.class);
             owners = new ParticipantFixture(manager);
-            set(manager, "playerSpectatorStatus", new HashMap<>());
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
             set(plugin, "loaded", true);
             set(plugin, "gameManager", manager);

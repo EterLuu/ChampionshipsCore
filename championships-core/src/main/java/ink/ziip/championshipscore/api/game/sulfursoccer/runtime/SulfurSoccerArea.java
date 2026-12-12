@@ -1089,22 +1089,27 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                                         : ""));
             else sendMessageToAllGamePlayers(SulfurSoccerMessages.SULFUR_SOCCER_STOPPED);
         }
-        announceGameEnd(
-                SulfurSoccerMessages.SULFUR_SOCCER_END_TITLE,
-                champion == null
-                        ? ""
-                        : scoreText(SulfurSoccerMessages.SULFUR_SOCCER_CHAMPION_SUBTITLE)
-                                        .replace("%team%", champion.getColoredName())
-                                + (shootout != null
-                                        ? " "
-                                                + penaltyText(
-                                                        SulfurSoccerMessages
-                                                                .SULFUR_SOCCER_PENALTY_SCORE)
-                                        : ""));
+
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
 
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            SulfurSoccerMessages.SULFUR_SOCCER_END_TITLE,
+                            champion == null
+                                    ? ""
+                                    : scoreText(
+                                                            SulfurSoccerMessages
+                                                                    .SULFUR_SOCCER_CHAMPION_SUBTITLE)
+                                                    .replace("%team%", champion.getColoredName())
+                                            + (shootout != null
+                                                    ? " "
+                                                            + penaltyText(
+                                                                    SulfurSoccerMessages
+                                                                            .SULFUR_SOCCER_PENALTY_SCORE)
+                                                    : ""));
+                });
     }
 
     @Override

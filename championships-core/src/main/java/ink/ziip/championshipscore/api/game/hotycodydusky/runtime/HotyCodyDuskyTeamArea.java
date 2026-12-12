@@ -258,15 +258,16 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
 
         beginPostGameSettlement();
 
-        announceGameEnd(
-                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_END_TITLE,
-                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_END_SUBTITLE);
-
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
         resetPlayerHealthFoodEffectLevelInventory();
 
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_END_TITLE,
+                            HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_END_SUBTITLE);
+                });
     }
 
     protected void calculatePoints() {

@@ -196,7 +196,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         BaseGameInstance instance = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
         boolean spectator = false;
         if (instance == null) {
-            instance = plugin.getGameManager().getPlayerSpectatorStatus(player.getUniqueId());
+            instance = plugin.getGameManager().getSpectatorManager().areaOf(player.getUniqueId());
             spectator = instance != null;
         }
         if (instance instanceof ParkourWarriorTeamArea parkourWarrior

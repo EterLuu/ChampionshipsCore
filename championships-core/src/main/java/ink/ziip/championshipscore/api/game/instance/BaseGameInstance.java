@@ -50,7 +50,6 @@ import java.util.logging.Level;
 
 public abstract class BaseGameInstance {
     private static final String GAME_TIMER_BOSS_BAR = "game-timer";
-    protected final HashSet<UUID> spectators = new HashSet<>();
     protected final Map<UUID, Double> playerPoints = new ConcurrentHashMap<>();
 
     /** Participants online when this run entered preparation; owed a formal settlement row. */
@@ -65,7 +64,7 @@ public abstract class BaseGameInstance {
             ConcurrentHashMap.newKeySet();
     private volatile CompletableFuture<Void> startPreloadFuture =
             CompletableFuture.completedFuture(null);
-    private GameRun run = new GameRun(GameRunMode.GAME);
+    private volatile GameRun run = new GameRun(GameRunMode.GAME);
     private Consumer<BaseGameInstance> testCompletionListener;
     private ArenaSelection arenaSelection = ArenaSelection.all();
     private volatile long startGeneration;
@@ -174,8 +173,9 @@ public abstract class BaseGameInstance {
         arenaSelection = ArenaSelection.all();
         disposed = true;
         run.finish(RunResult.ABORTED);
-        releaseAllSpectators();
         if (plugin.getGameManager() != null) {
+            releaseAllSpectators();
+            plugin.getGameManager().getSpectatorManager().routes().forgetArea(this);
             for (UUID uuid : getParticipantUniqueIds()) {
                 Player online = Bukkit.getPlayer(uuid);
                 if (online != null && plugin.getGameManager().getBasePlayerArea(uuid) == this)
@@ -526,7 +526,7 @@ public abstract class BaseGameInstance {
         }
         if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidateAll();
         if (next == GameStageEnum.PREPARATION && plugin.getGameManager() != null)
-            plugin.getGameManager().onInstancePreparationStarted(this);
+            plugin.getGameManager().getSpectatorManager().routes().focusOn(this);
     }
 
     public CompletableFuture<Boolean> loadMap(World.Environment environment) {
@@ -770,7 +770,7 @@ public abstract class BaseGameInstance {
             }
 
             if (nextEventRound) {
-                plugin.getGameManager().holdSpectatorsForNextRound(this);
+                plugin.getGameManager().getSpectatorManager().routes().hold(this);
             } else {
                 for (UUID uuid : List.copyOf(getParticipantUniqueIds())) {
                     Player player = Bukkit.getPlayer(uuid);
@@ -968,7 +968,7 @@ public abstract class BaseGameInstance {
      */
     void sendTimedTitleToAllGamePlayers(String title, String subtitle, int stayTicks) {
         Set<UUID> viewers = new LinkedHashSet<>(getParticipantUniqueIds());
-        viewers.addAll(spectators);
+        viewers.addAll(getSpectatorUniqueIds());
         for (UUID uuid : viewers) {
             ChampionshipPlayer championshipPlayer = playerManager.getPlayer(uuid);
             if (championshipPlayer != null)
@@ -1156,12 +1156,12 @@ public abstract class BaseGameInstance {
     /**
      * The main thread never blocks on WAL or SQL. A rejected WAL cannot produce a normal result.
      */
-    protected final void settleLocalGame(@Nullable Event result) {
+    protected final void settleLocalGame(@Nullable Event result, Runnable publishResult) {
         if (run.phase != GameRun.Phase.SETTLING) return;
         if (!isSettlementAllowed()
                 || !run.context.writesSettlement()
                 || FinaleGameRegistry.isRegistered(gameTypeEnum)) {
-            reportGameEnd(result);
+            reportGameEnd(result, publishResult);
             return;
         }
         GameRun current = run;
@@ -1182,7 +1182,7 @@ public abstract class BaseGameInstance {
                                                 rejectSettlement(current, failure);
                                                 return;
                                             }
-                                            reportGameEnd(result);
+                                            reportGameEnd(result, publishResult);
                                         };
                                 if (Bukkit.isPrimaryThread()) finish.run();
                                 else if (plugin.isEnabled()) scheduler.runTask(plugin, finish);
@@ -1205,14 +1205,24 @@ public abstract class BaseGameInstance {
     }
 
     /** Remote Bingo enters here after its own durable submission. */
-    protected final void reportGameEnd(@Nullable Event result) {
+    protected final void reportGameEnd(@Nullable Event result, Runnable publishResult) {
         if (run.phase != GameRun.Phase.SETTLING && run.phase != GameRun.Phase.JOURNALING) return;
         var current = run;
         long generation = captureGameGeneration();
         current.phase = GameRun.Phase.DISPLAYING;
         try {
-            if (isSettlementAllowed() && result != null)
-                Bukkit.getPluginManager().callEvent(result);
+            if (isSettlementAllowed()) {
+                try {
+                    publishResult.run();
+                } catch (RuntimeException failure) {
+                    plugin.getLogger().log(Level.SEVERE, "Unable to present game result", failure);
+                }
+                if (result != null
+                        && !disposed
+                        && current == run
+                        && generation == captureGameGeneration())
+                    Bukkit.getPluginManager().callEvent(result);
+            }
         } finally {
             if (!disposed
                     && current == run
@@ -1255,7 +1265,7 @@ public abstract class BaseGameInstance {
     }
 
     public boolean isSpectator(@NotNull Player player) {
-        return spectators.contains(player.getUniqueId());
+        return plugin.getGameManager().getPlayerSpectatorStatus(player.getUniqueId()) == this;
     }
 
     /** Returns whether this runtime instance has been released and may no longer own players. */
@@ -1343,20 +1353,6 @@ public abstract class BaseGameInstance {
                 && plugin.getGameManager().getSpectatorManager().areaOf(uuid) == this;
     }
 
-    public void handleSpectatorDeath(@NotNull PlayerDeathEvent event) {
-        Player player = event.getEntity();
-        if (isSpectator(player)) {
-            event.setDroppedExp(0);
-            event.getDrops().clear();
-            scheduler.runTask(
-                    plugin,
-                    () -> {
-                        event.getEntity().spigot().respawn();
-                        removeSpectator(player);
-                    });
-        }
-    }
-
     public void handleSpectatorJoin(@NotNull PlayerJoinEvent event) {
         Player player = event.getPlayer();
         if (isSpectator(player)) {
@@ -1382,21 +1378,11 @@ public abstract class BaseGameInstance {
      * Adds a spectator and sends them directly to an explicitly selected location in this instance.
      */
     public void addSpectator(@NotNull Player player, @NotNull Location location) {
-        spectators.add(player.getUniqueId());
         teleportSpectatorAsync(player, location);
     }
 
-    /** Retains an offline spectator for a direct hand-off to a later event-round instance. */
-    public void addSpectatorWithoutTeleport(@NotNull UUID uuid) {
-        spectators.add(uuid);
-    }
-
-    /**
-     * Snapshot used by the schedule coordinator to carry spectators through an event-round
-     * transition.
-     */
     public Set<UUID> getSpectatorUniqueIds() {
-        return Set.copyOf(spectators);
+        return plugin.getGameManager().getSpectatorManager().routes().viewers(this);
     }
 
     /**
@@ -1457,23 +1443,9 @@ public abstract class BaseGameInstance {
         return false;
     }
 
-    /**
-     * Releases every spectator - online ones are teleported to the lobby and set to ADVENTURE,
-     * offline ones are just dropped - and clears both this area's spectator set and the
-     * GameManager's spectator-status map for them. Used on game end by areas that keep spectators
-     * across reconnect.
-     */
+    /** Release external viewers only while this instance still owns them. */
     public void releaseAllSpectators() {
-        Set<UUID> ids = new HashSet<>(spectators);
-        for (UUID uuid : ids) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null) {
-                removeSpectator(player); // teleport to lobby + ADVENTURE; drop from set
-            } else {
-                onlyRemoveSpectatorFromList(uuid); // drop from set
-            }
-        }
-        for (UUID uuid : ids) plugin.getGameManager().clearSpectatorStatus(uuid, this);
+        for (UUID id : getSpectatorUniqueIds()) removeSpectator(id);
     }
 
     /**
@@ -1482,7 +1454,7 @@ public abstract class BaseGameInstance {
      */
     public void detachSpectator(@NotNull Player player) {
         UUID uuid = player.getUniqueId();
-        if (!spectators.remove(uuid)) return;
+        if (!isSpectator(player)) return;
         removePlayerFromBossBars(player);
         clearSpectatorGameMode(player);
         player.setLevel(0);
@@ -1555,36 +1527,24 @@ public abstract class BaseGameInstance {
     }
 
     public void removeSpectator(@NotNull UUID uuid) {
-        if (spectators.contains(uuid)) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null) {
-                removeSpectator(player);
-            } else {
-                onlyRemoveSpectatorFromList(uuid);
-            }
-        }
+        if (plugin.getGameManager().getPlayerSpectatorStatus(uuid) != this) return;
+        var player = Bukkit.getPlayer(uuid);
+        if (player != null) removeSpectator(player);
+        else plugin.getGameManager().getSpectatorManager().routes().clear(uuid, this);
     }
 
     public void removeSpectator(@NotNull Player player) {
-        UUID uuid = player.getUniqueId();
-        if (spectators.contains(uuid)) {
-            spectators.remove(player.getUniqueId());
-            removePlayerFromBossBars(player);
-            teleportToLobby(player);
-            clearSpectatorGameMode(player);
-            plugin.getGameManager().clearSpectatorStatus(uuid, this);
-            plugin.getGameManager().getSpectatorManager().releaseExternal(player, this);
-            player.setLevel(0);
-        }
-    }
-
-    public void onlyRemoveSpectatorFromList(@NotNull UUID uuid) {
-        spectators.remove(uuid);
+        if (!isSpectator(player)) return;
+        removePlayerFromBossBars(player);
+        teleportToLobby(player);
+        clearSpectatorGameMode(player);
+        plugin.getGameManager().getSpectatorManager().routes().clear(player.getUniqueId(), this);
+        player.setLevel(0);
     }
 
     public List<Player> getOnlineSpectators() {
         List<Player> list = new ArrayList<>();
-        for (UUID uuid : spectators) {
+        for (UUID uuid : getSpectatorUniqueIds()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
                 list.add(player);
@@ -1596,7 +1556,7 @@ public abstract class BaseGameInstance {
 
     public List<ChampionshipPlayer> getOnlineCCSpectators() {
         List<ChampionshipPlayer> list = new ArrayList<>();
-        for (UUID uuid : spectators) {
+        for (UUID uuid : getSpectatorUniqueIds()) {
             ChampionshipPlayer championshipPlayer = plugin.getPlayerManager().getPlayer(uuid);
             if (championshipPlayer != null) {
                 list.add(championshipPlayer);

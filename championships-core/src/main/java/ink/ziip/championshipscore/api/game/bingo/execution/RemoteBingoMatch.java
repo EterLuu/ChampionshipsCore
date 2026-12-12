@@ -527,8 +527,8 @@ final class RemoteBingoMatch {
                     return CompletableFuture.completedFuture(true);
                 forgetSpectator(id);
             }
-            instance.onlyRemoveSpectatorFromList(id);
-            plugin.getGameManager().clearSpectatorStatus(id, instance);
+
+            plugin.getGameManager().getSpectatorManager().routes().clear(id, instance);
             // Clear Core ownership before the Worker returns the viewer. Waiting for its
             // SPECTATOR_REMOVED acknowledgement here would block the same ordered event stream.
             var command =

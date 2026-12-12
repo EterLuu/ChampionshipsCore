@@ -916,12 +916,15 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
                 int total = round.score(t);
                 for (UUID id : ids) if (total > 0) addPlayerPoints(id, (double) total / ids.size());
             }
-            sendMessageToAllGamePlayers(getTeamPointsRank());
         }
-        announceGameEnd(
-                MessageConfig.codeText("conquest.title"), MessageConfig.codeText("conquest.end"));
 
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            MessageConfig.codeText("conquest.title"),
+                            MessageConfig.codeText("conquest.end"));
+                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                });
     }
 
     private void stopClock() {

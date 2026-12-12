@@ -838,7 +838,7 @@ public class TeamManager extends BaseManager {
 
         Player player = Bukkit.getPlayer(migration.currentUuid());
         if (player != null) plugin.getGameManager().leaveSpectating(player);
-        else plugin.getGameManager().removeSpectatingPlayerFromList(migration.currentUuid());
+        else plugin.getGameManager().removeSpectator(migration.currentUuid());
     }
 
     @Nullable
@@ -1234,7 +1234,7 @@ public class TeamManager extends BaseManager {
     private void reconcileMemberAfterTeamChange(UUID uuid) {
         Player player = Bukkit.getPlayer(uuid);
         if (player != null) plugin.getGameManager().leaveSpectating(player);
-        else plugin.getGameManager().removeSpectatingPlayerFromList(uuid);
+        else plugin.getGameManager().removeSpectator(uuid);
         plugin.getVisibilityManager().reconcilePlayer(uuid);
     }
 

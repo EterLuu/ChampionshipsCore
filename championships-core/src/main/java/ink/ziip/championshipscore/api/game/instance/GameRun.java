@@ -23,7 +23,7 @@ final class GameRun {
         WITHDRAW
     }
 
-    GameExecutionContext context;
+    volatile GameExecutionContext context;
     Phase phase = Phase.ACTIVE;
     Stop stop = Stop.NORMAL;
     boolean nextRound;

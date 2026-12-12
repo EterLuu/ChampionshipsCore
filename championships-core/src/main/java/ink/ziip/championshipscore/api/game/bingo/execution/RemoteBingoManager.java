@@ -899,8 +899,10 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
     public void addSpectator(Player player, RemoteBingoInstance instance) {
         RemoteBingoMatch match = matches.get(instance.matchId());
         if (match == null || match.state().terminal()) {
-            plugin.getGameManager().clearSpectatorStatus(player.getUniqueId(), instance);
-            instance.onlyRemoveSpectatorFromList(player.getUniqueId());
+            plugin.getGameManager()
+                    .getSpectatorManager()
+                    .routes()
+                    .clear(player.getUniqueId(), instance);
             return;
         }
         double points =
@@ -925,8 +927,10 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                             scheduler.runGlobal(
                                     () -> {
                                         if (!admission.getAsBoolean()) return;
-                                        instance.onlyRemoveSpectatorFromList(id);
-                                        plugin.getGameManager().clearSpectatorStatus(id, instance);
+                                        plugin.getGameManager()
+                                                .getSpectatorManager()
+                                                .routes()
+                                                .clear(id, instance);
                                         removeSpectator(id, instance);
                                     });
                         });

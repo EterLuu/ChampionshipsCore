@@ -956,9 +956,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
 
         removeFinalTagFromTeam(rightChampionshipTeam);
         removeFinalTagFromTeam(leftChampionshipTeam);
-        announceGameEnd(
-                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_END_TITLE,
-                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_END_SUBTITLE);
+
         beginPostGameSettlement();
 
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
@@ -969,7 +967,12 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
                     DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_WIN.replace(
                             "%team%", winningTeam.getColoredName()));
         }
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_END_TITLE,
+                            DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_END_SUBTITLE);
+                });
     }
 
     public String getWorldName() {

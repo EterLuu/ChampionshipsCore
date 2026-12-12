@@ -307,13 +307,11 @@ class TestSessionLifecycleTest {
             var developer = f.player(UUID.randomUUID(), "developer");
             var area = f.area();
             var playing = new ParticipantFixture(f.games);
-            var spectating =
-                    (Map<UUID, BaseGameInstance>)
-                            field(GameManager.class, "playerSpectatorStatus").get(f.games);
             playing.claim(area, developer.getUniqueId());
             assertThrows(IllegalStateException.class, () -> f.manager.joinDeveloper(1, developer));
             playing.clear();
-            spectating.put(developer.getUniqueId(), area);
+            ink.ziip.championshipscore.api.game.spectate.SpectatorFixture.assign(
+                    f.games, developer.getUniqueId(), area);
             assertThrows(IllegalStateException.class, () -> f.manager.joinDeveloper(1, developer));
             assertFalse(f.manager.leaveDeveloperSpectator(developer));
             assertEquals(TestSessionState.READY, f.manager.activeSession().state());
@@ -502,7 +500,6 @@ class TestSessionLifecycleTest {
             teams.live = new ArrayList<>();
             games.owners = new HashMap<>();
             new ParticipantFixture(games);
-            set(games, "playerSpectatorStatus", new HashMap<UUID, BaseGameInstance>());
             var scheduler =
                     proxy(
                             BukkitScheduler.class,
