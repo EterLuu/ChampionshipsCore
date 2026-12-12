@@ -89,13 +89,8 @@ public final class RedisMatchTransport implements MatchCommandPublisher, MatchEv
                 baseFields("manifest", messageId, manifest.matchId(), manifest.epoch());
         fields.put("payload", payload);
 
-        // Keep the latest manifest addressable for reconnect/recovery and also append it to the
-        // worker's
-        // ordered command stream. SET precedes XADD; a missing stream entry is detectable and
-        // retryable
-        // through the deterministic message ID, while consumers never see an absent manifest value.
-        return commands.set(config.manifestKey(manifest.matchId(), manifest.epoch()), payload)
-                .thenCompose(ignored -> append(config.commandStream(), fields, messageId));
+        // The command carries its own payload. The Core reservation owns the durable copy.
+        return append(config.commandStream(), fields, messageId);
     }
 
     @Override

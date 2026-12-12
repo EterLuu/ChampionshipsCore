@@ -36,8 +36,4 @@ public record RedisTransportConfig(
     public String eventStream() {
         return namespace + ":bingo:events";
     }
-
-    public String manifestKey(java.util.UUID matchId, long epoch) {
-        return namespace + ":bingo:manifest:" + matchId + ":" + epoch;
-    }
 }

@@ -18,9 +18,15 @@ import ink.ziip.championshipscore.protocol.ProtocolVersion;
 import ink.ziip.championshipscore.protocol.TeamSnapshot;
 import ink.ziip.championshipscore.protocol.transport.MatchInboundMessage;
 
+import io.lettuce.core.Range;
+import io.lettuce.core.RedisClient;
+
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
@@ -99,6 +105,39 @@ class RedisMatchMessageCodecTest {
         fields.put("epoch", "1");
         fields.put("payload", payload);
         return fields;
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "test.redis.uri", matches = ".+")
+    @Timeout(20)
+    void streamContainsTheEntireManifestWithoutAPermanentSecondCopy() {
+        var manifest = manifest();
+        String uri = System.getProperty("test.redis.uri");
+        String namespace = "cc-test:" + UUID.randomUUID();
+        var config =
+                new RedisTransportConfig(
+                        uri, namespace, manifest.workerId(), 100, Duration.ofSeconds(5));
+        var probe = RedisClient.create(uri);
+        String historicalKey =
+                namespace + ":bingo:manifest:" + manifest.matchId() + ":" + manifest.epoch();
+        try (var redis = probe.connect()) {
+            try {
+                try (var sender = new RedisMatchTransport(config)) {
+                    sender.publishManifest(manifest).toCompletableFuture().join();
+                }
+                var entries = redis.sync().xrange(config.commandStream(), Range.unbounded());
+                assertEquals(1, entries.size());
+                var decoded = new RedisMatchMessageCodec().decode(entries.getFirst().getBody());
+                assertEquals(
+                        manifest,
+                        assertInstanceOf(MatchInboundMessage.Manifest.class, decoded).manifest());
+                assertEquals(0L, redis.sync().exists(historicalKey));
+            } finally {
+                redis.sync().del(config.commandStream(), historicalKey);
+            }
+        } finally {
+            probe.shutdown();
+        }
     }
 
     private static MatchManifest manifest() {
