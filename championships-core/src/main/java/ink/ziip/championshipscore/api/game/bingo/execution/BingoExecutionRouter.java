@@ -3,11 +3,7 @@ package ink.ziip.championshipscore.api.game.bingo.execution;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
 
-/**
- * Runtime execution selector. It deliberately starts in LOCAL mode; installing a remote gateway is
- * a separate bootstrap operation once Redis, proxy routing and worker readiness have all been
- * verified.
- */
+/** Routes new admissions only. Worker returns and recovery live for the Core process. */
 public final class BingoExecutionRouter implements BingoExecutionGateway {
     private final BingoExecutionGateway local;
     private volatile BingoExecutionGateway active;
@@ -38,11 +34,6 @@ public final class BingoExecutionRouter implements BingoExecutionGateway {
     @Override
     public CompletionStage<Boolean> start(BingoStartRequest request) {
         return active.start(Objects.requireNonNull(request, "request"));
-    }
-
-    @Override
-    public CompletionStage<Void> forceEnd(String reason) {
-        return active.forceEnd(Objects.requireNonNull(reason, "reason"));
     }
 
     private static BingoExecutionGateway requireMode(

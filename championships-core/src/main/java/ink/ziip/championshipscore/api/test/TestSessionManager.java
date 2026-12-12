@@ -1197,7 +1197,7 @@ public final class TestSessionManager extends BaseManager {
         session.identities().revokeSession(session.sessionId());
         // During Bukkit shutdown the plugin is already disabled before onDisable() runs.  An
         // unfinished start cannot be scheduled or completed through this plugin anymore; its
-        // ownership is still revoked below and the Worker release remains the cleanup gate.
+        // ownership is revoked locally. The next Core recovers any durable Worker claims.
         CompletionStage<?> start =
                 unloading || (plugin != null && !plugin.isEnabled())
                         ? CompletableFuture.completedFuture(null)
@@ -1252,7 +1252,11 @@ public final class TestSessionManager extends BaseManager {
                 restores.add(CompletableFuture.failedFuture(failure));
             }
         }
-        if (plugin != null && plugin.getRemoteBingoManager() != null)
+        // Live session stops still await RELEASED. A disabled server cannot accept players
+        // back, so RemoteBingoManager.unload hands its claims to startup recovery.
+        if (plugin != null
+                && (!unloading || plugin.isEnabled())
+                && plugin.getRemoteBingoManager() != null)
             restores.add(plugin.getRemoteBingoManager().stopTestMatches().toCompletableFuture());
         return CompletableFuture.allOf(restores.toArray(CompletableFuture[]::new))
                 .thenRun(

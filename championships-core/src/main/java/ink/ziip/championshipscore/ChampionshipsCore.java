@@ -323,9 +323,8 @@ public final class ChampionshipsCore extends JavaPlugin {
         // the asynchronous test-session cleanup; otherwise abortAndReset() can still be restoring
         // an arena while clearAreas() disposes the same instance and unloads its world.
         unloadManager(gameManager);
-        // Test cleanup owns remote test matches until Worker has acknowledged RELEASED. Start
-        // it after Core arena disposal but before closing the Remote Bingo control plane; remote
-        // match handles must remain available while the Worker releases its three worlds.
+        // Revoke test identities before the remote manager requests departure. Unreleased
+        // reservations survive shutdown in the database and block the next Worker admission.
         unloadManager(testSessionManager);
         unloadManager(remoteBingoManager);
         unloadManager(redisManager);
@@ -347,18 +346,7 @@ public final class ChampionshipsCore extends JavaPlugin {
         unloadManager(worldManager);
 
         unloadManager(configurationManager);
-        // Persist the Worker's final RELEASED acknowledgement before retiring its database queue.
-        var database = databaseManager;
-        if (database != null
-                && remoteBingoManager != null
-                && remoteBingoManager.requiresDeferredTransportClose()
-                && startedManagers.remove(database)) {
-            remoteBingoManager
-                    .shutdownCompletion()
-                    .whenComplete((ignored, failure) -> database.unload());
-        } else {
-            unloadManager(database);
-        }
+        unloadManager(databaseManager);
         if (glowingEntities != null) glowingEntities.disable();
 
         if (logManager != null) {

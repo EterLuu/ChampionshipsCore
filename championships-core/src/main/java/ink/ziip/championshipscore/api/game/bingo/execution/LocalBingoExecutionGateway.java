@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.api.game.bingo.execution;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
@@ -12,12 +11,9 @@ import java.util.function.Predicate;
  */
 public final class LocalBingoExecutionGateway implements BingoExecutionGateway {
     private final Predicate<BingoStartRequest> starter;
-    private final Consumer<String> forceEnder;
 
-    public LocalBingoExecutionGateway(
-            Predicate<BingoStartRequest> starter, Consumer<String> forceEnder) {
+    public LocalBingoExecutionGateway(Predicate<BingoStartRequest> starter) {
         this.starter = Objects.requireNonNull(starter, "starter");
-        this.forceEnder = Objects.requireNonNull(forceEnder, "forceEnder");
     }
 
     @Override
@@ -37,11 +33,5 @@ public final class LocalBingoExecutionGateway implements BingoExecutionGateway {
     public CompletionStage<Boolean> start(BingoStartRequest request) {
         return CompletableFuture.completedFuture(
                 starter.test(Objects.requireNonNull(request, "request")));
-    }
-
-    @Override
-    public CompletionStage<Void> forceEnd(String reason) {
-        forceEnder.accept(Objects.requireNonNull(reason, "reason"));
-        return CompletableFuture.completedFuture(null);
     }
 }

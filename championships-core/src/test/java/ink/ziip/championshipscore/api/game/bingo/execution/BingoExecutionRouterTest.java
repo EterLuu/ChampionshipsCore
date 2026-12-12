@@ -8,8 +8,6 @@ import ink.ziip.championshipscore.api.game.model.GameRunMode;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
@@ -18,30 +16,28 @@ class BingoExecutionRouterTest {
             new BingoStartRequest("bingo", true, GameRunMode.EVENT);
 
     @Test
-    void lifecycleOperationsFollowTheActiveExecutionPlane() {
+    void admissionFollowsTheActiveExecutionPlane() {
         FakeGateway local = new FakeGateway(BingoExecutionMode.LOCAL, true);
         FakeGateway remote = new FakeGateway(BingoExecutionMode.REMOTE, false);
         BingoExecutionRouter router = new BingoExecutionRouter(local);
 
         assertTrue(router.canStart(EVENT));
         assertTrue(router.start(EVENT).toCompletableFuture().join());
-        router.forceEnd("local-stop");
 
         router.activateRemote(remote);
         assertFalse(router.canStart(EVENT));
         assertFalse(router.start(EVENT).toCompletableFuture().join());
-        router.forceEnd("event-stop");
 
-        assertEquals(List.of("local-stop"), local.forceEndReasons);
-        assertEquals(List.of("event-stop"), remote.forceEndReasons);
         assertEquals(1, local.starts);
         assertEquals(1, remote.starts);
+        router.activateLocal();
+        assertEquals(BingoExecutionMode.LOCAL, router.mode());
+        assertTrue(router.canStart(EVENT));
     }
 
     private static final class FakeGateway implements BingoExecutionGateway {
         private final BingoExecutionMode mode;
         private final boolean available;
-        private final List<String> forceEndReasons = new ArrayList<>();
         private int starts;
 
         private FakeGateway(BingoExecutionMode mode, boolean available) {
@@ -63,12 +59,6 @@ class BingoExecutionRouterTest {
         public CompletionStage<Boolean> start(BingoStartRequest request) {
             starts++;
             return CompletableFuture.completedFuture(available);
-        }
-
-        @Override
-        public CompletionStage<Void> forceEnd(String reason) {
-            forceEndReasons.add(reason);
-            return CompletableFuture.completedFuture(null);
         }
     }
 }

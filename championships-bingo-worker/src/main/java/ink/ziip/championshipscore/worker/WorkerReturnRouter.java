@@ -26,6 +26,8 @@ final class WorkerReturnRouter implements AutoCloseable {
     private final ScheduledTask retryTask;
     private volatile boolean closed;
     private volatile boolean probing;
+    private volatile String lastProbe = "pending";
+    private long warnAt;
 
     WorkerReturnRouter(
             Plugin plugin,
@@ -84,15 +86,33 @@ final class WorkerReturnRouter implements AutoCloseable {
                     if ((player == null || !player.isOnline() || !request.current().getAsBoolean())
                             && pending.remove(id, request)) request.retired().complete(null);
                 });
-        if (probing || pending.isEmpty()) return;
-        var batch = Map.copyOf(pending);
+        if (pending.isEmpty()) {
+            warnAt = 0;
+            return;
+        }
         long started = System.nanoTime();
+        if (warnAt == 0) warnAt = started + TimeUnit.SECONDS.toNanos(10);
+        else if (started - warnAt >= 0) {
+            plugin.getLogger()
+                    .warning(
+                            "Bingo returns pending="
+                                    + pending.size()
+                                    + " destination="
+                                    + returnServer
+                                    + " lobbyProbe="
+                                    + lastProbe
+                                    + " (check Core bootstrap, Redis and proxy routing)");
+            warnAt = started + TimeUnit.MINUTES.toNanos(1);
+        }
+        if (probing) return;
+        var batch = Map.copyOf(pending);
         probing = true;
         CompletableFuture.completedFuture(null)
                 .thenCompose(ignored -> lobbyReady.get())
                 .orTimeout(1, TimeUnit.SECONDS)
                 .thenCompose(
                         ready -> {
+                            lastProbe = Boolean.TRUE.equals(ready) ? "ready" : "unavailable";
                             if (!Boolean.TRUE.equals(ready) || closed)
                                 return CompletableFuture.completedFuture(null);
                             return scheduler.supplyGlobal(
@@ -102,7 +122,18 @@ final class WorkerReturnRouter implements AutoCloseable {
                                         return null;
                                     });
                         })
-                .whenComplete((ignored, failure) -> probing = false);
+                .whenComplete(
+                        (ignored, failure) -> {
+                            if (failure != null)
+                                lastProbe =
+                                        (failure instanceof CompletionException
+                                                                && failure.getCause() != null
+                                                        ? failure.getCause()
+                                                        : failure)
+                                                .getClass()
+                                                .getSimpleName();
+                            probing = false;
+                        });
     }
 
     private boolean current(UUID id, Request request, long started) {

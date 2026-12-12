@@ -70,19 +70,20 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
             int[] weights,
             DailyVoteSettings votes) {}
 
-    private BingoExecutionMode configuredExecutionMode;
+    private final BingoExecutionMode configuredExecutionMode;
     private volatile DailyVoteSettings dailyVoteSettings =
             DailyVoteSettings.from(new YamlConfiguration());
 
     public BingoManager(ChampionshipsCore championshipsCore) {
         super(championshipsCore);
+        // The Core transport and its selected backend survive game configuration reloads.
+        configuredExecutionMode = parseExecutionMode(CCConfig.BINGO_EXECUTION_MODE);
     }
 
     @Override
     public void load() {
         contentGeneration++;
         taskGenerator = null;
-        configuredExecutionMode = parseExecutionMode(CCConfig.BINGO_EXECUTION_MODE);
         File bingoDir = new File(plugin.getDataFolder(), "bingo");
         bingoDir.mkdirs();
         YamlConfiguration config = loadGlobalConfig(bingoDir);
@@ -235,9 +236,7 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
     }
 
     public boolean remoteExecutionConfigured() {
-        BingoExecutionMode configured = configuredExecutionMode;
-        if (configured != null) return configured == BingoExecutionMode.REMOTE;
-        return parseExecutionMode(CCConfig.BINGO_EXECUTION_MODE) == BingoExecutionMode.REMOTE;
+        return configuredExecutionMode == BingoExecutionMode.REMOTE;
     }
 
     private static BingoExecutionMode parseExecutionMode(String value) {
@@ -359,7 +358,6 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
     public void unload() {
         contentGeneration++;
         taskGenerator = null;
-        configuredExecutionMode = null;
         stopOwnedAreas();
         for (Listener listener : globalListeners) {
             HandlerList.unregisterAll(listener);

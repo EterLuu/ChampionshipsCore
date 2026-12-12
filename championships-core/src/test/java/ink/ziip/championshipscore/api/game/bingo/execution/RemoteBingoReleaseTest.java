@@ -224,7 +224,7 @@ class RemoteBingoReleaseTest {
                         command -> {
                             published.add(command);
                             return new CompletableFuture<>(); // an event can arrive before the
-                                                              // Redis receipt
+                            // Redis receipt
                         });
         UUID id = UUID.randomUUID();
         var stale = viewers.add(id, "viewer", 1, ignored -> fail("routed superseded add"));
@@ -1265,5 +1265,47 @@ class RemoteBingoReleaseTest {
         manager.releaseEventMatch(instance);
         assertEquals(3, sent.size());
         assertEquals(sent.get(1).messageId(), sent.get(2).messageId());
+    }
+
+    @Test
+    void pluginShutdownTransfersAStoppedTestClaimWithoutInventingARelease() throws Exception {
+        var plugin = allocate(ink.ziip.championshipscore.ChampionshipsCore.class);
+        var games = allocate(ink.ziip.championshipscore.api.game.manager.GameManager.class);
+        set(plugin, "gameManager", games);
+        set(
+                games,
+                "bingoExecutionRouter",
+                new BingoExecutionRouter(new LocalBingoExecutionGateway(ignored -> false)));
+        var manager = new RemoteBingoManager(plugin);
+        var match = match(MatchRunMode.TEST, true);
+        var sent = new Publisher();
+        set(match, "commands", sent);
+        @SuppressWarnings("unchecked")
+        var matches =
+                (Map<UUID, RemoteBingoMatch>)
+                        field(RemoteBingoManager.class, "matches").get(manager);
+        matches.put(match.manifest().matchId(), match);
+        var wait = manager.awaitTestResources().toCompletableFuture();
+        assertFalse(wait.isDone());
+        manager.unload();
+        manager.unload();
+        assertTrue(matches.isEmpty());
+        assertFalse(match.resourcesReleased());
+        assertFalse(wait.isDone());
+        assertEquals(1, sent.commands.size());
+        assertEquals(MatchCommandType.ABORT, sent.commands.getFirst().type());
+        sent.prepare.complete(null);
+        assertFalse(match.resourcesReleased());
+    }
+
+    @Test
+    void gameConfigurationReloadDoesNotSwitchTheRunningBackend() {
+        ink.ziip.championshipscore.configuration.config.CCConfig.BINGO_EXECUTION_MODE = "REMOTE";
+        var games = new ink.ziip.championshipscore.api.game.bingo.BingoManager(null);
+        ink.ziip.championshipscore.configuration.config.CCConfig.BINGO_EXECUTION_MODE = "LOCAL";
+        assertTrue(games.remoteExecutionConfigured());
+        assertFalse(
+                new ink.ziip.championshipscore.api.game.bingo.BingoManager(null)
+                        .remoteExecutionConfigured());
     }
 }
