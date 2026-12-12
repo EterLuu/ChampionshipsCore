@@ -22,7 +22,7 @@ test('cc-web provisioning sends passwords but never accepts UUID input', async (
       status: 200,
       json: async () => ({
         uuidMode: 'CUSTOM_UUID',
-        bots: [{ username: 'autobot00' }, { username: 'autobot01' }],
+        bots: [{ username: 'AutoBot01' }, { username: 'AUTOBOT00' }],
       }),
     };
   });
@@ -33,8 +33,28 @@ test('cc-web provisioning sends passwords but never accepts UUID input', async (
   assert.equal(request.body.bots[1].allowedCidrs[0], '10.20.0.0/16');
   assert.equal(request.body.bots[0].profileUuid, undefined);
   assert.equal(result.uuidMode, 'CUSTOM_UUID');
-  assert.ok(result.credentials.autobot00.password);
+  for (const { username, password } of request.body.bots)
+    assert.equal(result.credentials[username].password, password);
   assert.notEqual(result.credentials.autobot00.password, result.credentials.autobot01.password);
+});
+
+test('cc-web provisioning rejects two aliases of the same account', async () => {
+  await assert.rejects(
+    provisionBots({
+      count: 2,
+      startIndex: 0,
+      prefix: 'autobot',
+      botAllowedCidrs: ['10.20.0.0/16'],
+      webBaseUrl: 'https://web.example.test',
+      webKeyId: 'harness',
+      webHmacSecret: 'test-secret-that-is-at-least-32-bytes-long',
+      webRequestTimeoutMs: 1000,
+    }, async () => ({
+      ok: true,
+      json: async () => ({ bots: [{ username: 'autobot00' }, { username: 'AutoBot00' }] }),
+    })),
+    /unexpected account/,
+  );
 });
 
 test('cc-web provisioning rejects an incomplete account response', async () => {

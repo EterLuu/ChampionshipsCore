@@ -38,6 +38,9 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     ? data.items[item.itemId]?.name || item.name : null;
   let actionTimer = null;
   let actionStartTimer = null;
+  let disconnectTimer = null;
+  let connectionUuid = null;
+  let currentReconnect = null;
   let position = null;
   let origin = null;
   let loadingAcknowledged = false;
@@ -149,6 +152,14 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     if (actionStartTimer != null) timers.clearTimeout(actionStartTimer);
     actionTimer = null;
     actionStartTimer = null;
+  };
+  const cancelInjection = () => {
+    if (disconnectTimer != null) timers.clearTimeout(disconnectTimer);
+    disconnectTimer = null;
+  };
+  const cleanup = () => {
+    stopActions();
+    cancelInjection();
   };
   const resetWorld = (preservePhase = false, disconnecting = false) => {
     stopActions();
@@ -282,13 +293,9 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     }, 1000);
   };
   client.on('success', packet => {
-    state.serverUuid = packet.uuid;
-    if (packet.uuid && !state.uuidHistory.includes(packet.uuid)) state.uuidHistory.push(packet.uuid);
-    if (state.currentReconnect) {
-      state.currentReconnect.uuidAfter = packet.uuid || null;
-      state.currentReconnect.identityPreserved = !state.currentReconnect.uuidBefore
-        || !packet.uuid || state.currentReconnect.uuidBefore === packet.uuid;
-    }
+    connectionUuid = packet.uuid || null;
+    state.serverUuid = connectionUuid;
+    if (connectionUuid && !state.uuidHistory.includes(connectionUuid)) state.uuidHistory.push(connectionUuid);
   });
   function spawnEntity(packet, type) {
     if (!Number.isInteger(packet.entityId)) return;
@@ -442,17 +449,17 @@ function attachClient(client, settings, index, result, state, timers = globalThi
         players: Array.isArray(packet.players) ? packet.players.slice(0, 64) : [],
       });
     }
-    if (state.currentReconnect) {
-      state.currentReconnect.teamPacketsAfter = Math.max(0,
-        state.observations.teamPackets - state.currentReconnect.teamPacketsBefore);
+    if (currentReconnect) {
+      currentReconnect.teamPacketsAfter = Math.max(0,
+        state.observations.teamPackets - currentReconnect.teamPacketsBefore);
     }
   });
   client.on('game_state_change', packet => {
     const mode = packet.gameMode ?? packet.gamemode ?? packet.mode;
     if (mode != null && state.gameModeHistory.length < 64) state.gameModeHistory.push(mode);
-    if (state.currentReconnect) {
-      state.currentReconnect.gameModePacketsAfter = Math.max(0,
-        state.gameModeHistory.length - state.currentReconnect.gameModePacketsBefore);
+    if (currentReconnect) {
+      currentReconnect.gameModePacketsAfter = Math.max(0,
+        state.gameModeHistory.length - currentReconnect.gameModePacketsBefore);
     }
   });
   for (const packetName of ['system_chat', 'action_bar', 'set_title_text', 'set_title_subtitle', 'scoreboard_objective', 'scoreboard_score', 'teams']) {
@@ -464,16 +471,15 @@ function attachClient(client, settings, index, result, state, timers = globalThi
   }
   client.on('login', packet => {
     if (state.loggedIn && state.pendingReconnect) {
-      state.currentReconnect = {
+      currentReconnect = {
         ...state.pendingReconnect,
-        uuidAfter: state.serverUuid || null,
-        identityPreserved: !state.pendingReconnect.uuidBefore
-          || !state.serverUuid || state.pendingReconnect.uuidBefore === state.serverUuid,
+        uuidAfter: connectionUuid,
+        identityPreserved: !!connectionUuid && state.pendingReconnect.uuidBefore === connectionUuid,
         teamPacketsAfter: 0,
         gameModePacketsAfter: 0,
         worldReadyAfter: false,
       };
-      state.reconnectHistory.push(state.currentReconnect);
+      state.reconnectHistory.push(currentReconnect);
       state.pendingReconnect = null;
     }
     resetWorld(state.loggedIn === true);
@@ -506,7 +512,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       loadingAcknowledged = true;
     }
     state.worldReady = true;
-    if (state.currentReconnect) state.currentReconnect.worldReadyAfter = true;
+    if (currentReconnect) currentReconnect.worldReadyAfter = true;
     if (actionTimer == null && actionStartTimer == null) startActions();
   };
   client.on('map_chunk', readyWhenTerrainArrives);
@@ -557,14 +563,17 @@ function attachClient(client, settings, index, result, state, timers = globalThi
   client.on('end', reason => {
     state.disconnectReason = reason;
     state.keepAliveDiagnostics = state.keepAliveDiagnostics || client._keepAliveDiagnostics || null;
-    if (state.loggedIn && !state.stopRequested) {
+    cancelInjection();
+    if (state.loggedIn && !state.stopRequested && !state.pendingReconnect) {
       state.pendingReconnect = {
         phase: state.phase || 'WAITING',
-        uuidBefore: state.serverUuid || null,
+        uuidBefore: connectionUuid,
         teamPacketsBefore: state.observations.teamPackets,
         gameModePacketsBefore: state.gameModeHistory.length,
       };
     }
+    currentReconnect = null;
+    connectionUuid = null;
     state.active = false;
     // Keep the last observed game phase for a reconnect. The server may not repeat its
     // title/actionbar immediately after login, and resuming the wrong lobby actions is worse
@@ -591,17 +600,20 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       state.phaseTransitions.push(transition);
       if (transition.to === 'VOTING') state.voteSent = false;
       if (transition.to === 'PREPARATION') state.menuSent = false;
+      cancelInjection();
       const expected = settings.disconnectPhases || (settings.disconnectPhase ? [String(settings.disconnectPhase).toUpperCase()] : []);
       if (expected.includes(transition.to) && !state.injectedDisconnectPhases.has(transition.to)) {
-        state.injectedDisconnectPhases.add(transition.to);
-        increment('injectedDisconnects');
-        timers.setTimeout(() => {
-          if (!state.stopRequested && state.active && typeof client.end === 'function') client.end('harness phase disconnect');
+        disconnectTimer = timers.setTimeout(() => {
+          disconnectTimer = null;
+          if (state.stopRequested || !state.active || state.phase !== transition.to) return;
+          state.injectedDisconnectPhases.add(transition.to);
+          increment('injectedDisconnects');
+          client.end('harness phase disconnect');
         }, settings.disconnectDelayMs || 0);
       }
     }
   }
-  return stopActions;
+  return cleanup;
 }
 
 function successfulRun(states, result) {

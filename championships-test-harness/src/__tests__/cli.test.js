@@ -75,7 +75,8 @@ test('lease failure releases the Core session and Web identities even when stop 
   const { runWithCoreSession } = require('../cli');
   const calls = [];
   const control = {
-    async start() { calls.push('start'); },
+    async start() { calls.push('start'); return { sessionId: 'owner' }; },
+    async status() { return { state: 'STOPPING', sessionId: 'owner' }; },
     async leaseWeb() { throw Error('lease failed'); },
     async stop() { calls.push('stop'); throw Error('stop failed'); },
   };
@@ -83,4 +84,29 @@ test('lease failure releases the Core session and Web identities even when stop 
     () => assert.fail('clients must wait for leases'), async () => calls.push('disable')),
   error => error instanceof AggregateError && error.errors.map(e => e.message).join(',') === 'lease failed,stop failed');
   assert.deepEqual(calls, ['start', 'stop', 'disable']);
+});
+test('a rejected or superseded session cannot rotate or disable the new roster', async () => {
+  const { runWithCoreSession } = require('../cli');
+  const calls = [];
+  const control = {
+    async start() { throw Error('rejected'); },
+    async leaseWeb() { throw Error('replaced'); },
+    async status() { return { state: 'READY', sessionId: 'replacement' }; },
+    async stop() { calls.push('stop'); },
+  };
+  const run = () => runWithCoreSession({ identityMode: 'cc-web', webDisableOnFinish: true }, control,
+    () => assert.fail('no clients'), async () => calls.push('disable'),
+    async () => { calls.push('provision'); return { credentials: {} }; });
+  await assert.rejects(run(), /rejected/);
+  assert.deepEqual(calls, []);
+  control.start = async () => { calls.push('start'); return { sessionId: 'owner' }; };
+  await assert.rejects(run(), /Refusing to disable/);
+  assert.deepEqual(calls, ['start', 'provision']);
+});
+
+test('preconfigured Bot slots require an explicit password for every assigned identity', () => {
+  const config = settings({ prefix: 'autobot', count: 2, credentials: { autobot00: { password: 'one' } } });
+  assert.throws(() => validateSettings(config), /Missing Bot credential for autobot01/);
+  config.credentials.autobot01 = { password: 'two' };
+  assert.doesNotThrow(() => validateSettings(config));
 });

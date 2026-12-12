@@ -3,6 +3,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { fork } = require('node:child_process');
 const { gameContract } = require('./matrix');
+const { collectEvidence, validateReport } = require('./validation');
+const { names, credentialsFor } = require('./roster');
 
 function shardPlans(settings) {
   const plans = [];
@@ -19,18 +21,15 @@ function aggregateShards(settings, plans, reports, startedAt) {
     connected: 0, loggedIn: 0, ended: 0, attempted: 0, reconnects: 0,
     deaths: 0, respawnRequests: 0, deathRespawns: 0, respawnPackets: 0, playLogins: 0,
     actionPackets: 0, teleportConfirmations: 0, authDialogSubmissions: 0, scorePackets: 0, injectedDisconnects: 0,
-    mechanismPackets: {}, mechanismPhases: {}, phaseTransitions: [], scoreHistory: [], reconnectHistory: [], validation: { errors: [] },
-    actionTypes: {}, actionPhases: {}, serverEvidence: {}, serverEvidencePhases: {}, matrix: settings.action === 'game' && settings.game ? gameContract(settings.game) : null,
-    observations: { entitySpawns: 0, entityDestroys: 0, blockChanges: 0, scoreboardObjectives: 0, teamPackets: 0 },
-    scoreObjectives: {},
-    evidence: { blocks: [], items: [], windows: [], entities: [], messages: [] },
+    mode: settings.mode, action: settings.action, identityMode: settings.identityMode, uuidMode: settings.uuidMode || null,
+    viewDistance: settings.viewDistance, validation: { errors: [] },
+    matrix: settings.action === 'game' && settings.game ? gameContract(settings.game) : null,
     activeAtFinish: 0, errors: [], fatalErrors: [], players: [], shards: [] };
   total.configuredHoldMs = settings.holdMs;
   for (let i = 0; i < plans.length; i += 1) {
     const report = reports[i];
     const plan = plans[i];
-    const expected = Array.from({ length: plan.count }, (_, n) =>
-      `${settings.prefix}${String(plan.startIndex + n).padStart(2, '0')}`);
+    const expected = names(settings, plan);
     const players = report?.players || [];
     const actual = new Set(players.map(p => p.name));
     const exactRoster = players.length === expected.length && expected.every(name => actual.has(name));
@@ -47,57 +46,37 @@ function aggregateShards(settings, plans, reports, startedAt) {
     total.fatalErrors.push(...(report?.fatalErrors || []));
     total.validation.errors.push(...(report?.validation?.errors || []).map(message => `shard ${i}: ${message}`));
     total.players.push(...players);
-    for (const player of players) {
-      total.phaseTransitions.push(...(player.phaseTransitions || []).map(transition => ({
-        ...transition, player: player.name,
-      })));
-      total.scoreHistory.push(...(player.scoreHistory || []).map(score => ({
-        ...score, player: player.name,
-      })));
-      total.reconnectHistory.push(...(player.reconnectHistory || []).map(reconnect => ({
-        ...reconnect, player: player.name,
-      })));
-      for (const [key, value] of Object.entries(player.mechanismPackets || {}))
-        total.mechanismPackets[key] = (total.mechanismPackets[key] || 0) + Number(value || 0);
-      for (const [key, phases] of Object.entries(player.mechanismPhases || {})) {
-        const target = total.mechanismPhases[key] || (total.mechanismPhases[key] = {});
-        for (const [phase, value] of Object.entries(phases)) target[phase] = (target[phase] || 0) + Number(value || 0);
-      }
-      for (const [key, value] of Object.entries(player.actionTypes || {}))
-        total.actionTypes[key] = (total.actionTypes[key] || 0) + Number(value || 0);
-      for (const [key, phases] of Object.entries(player.actionPhases || {})) {
-        const target = total.actionPhases[key] || (total.actionPhases[key] = {});
-        for (const [phase, value] of Object.entries(phases)) target[phase] = (target[phase] || 0) + Number(value || 0);
-      }
-      for (const [key, value] of Object.entries(player.serverEvidence || {}))
-        total.serverEvidence[key] = (total.serverEvidence[key] || 0) + Number(value || 0);
-      for (const [key, phases] of Object.entries(player.serverEvidencePhases || {})) {
-        const target = total.serverEvidencePhases[key] || (total.serverEvidencePhases[key] = {});
-        for (const [phase, value] of Object.entries(phases)) target[phase] = (target[phase] || 0) + Number(value || 0);
-      }
-      for (const [key, value] of Object.entries(player.observations || {}))
-        total.observations[key] = (total.observations[key] || 0) + Number(value || 0);
-      for (const [key, value] of Object.entries(player.scoreObjectives || {}))
-        total.scoreObjectives[key] = value;
-      for (const key of ['blocks', 'items', 'windows', 'entities', 'messages']) {
-        const samples = player.evidence?.[key] || [];
-        if (total.evidence[key].length < 64)
-          total.evidence[key].push(...samples.slice(0, 64 - total.evidence[key].length));
-      }
-    }
     total.shards.push({ ...plan, success: passed, exitCode: report?.exitCode,
       windowEndReason: report?.windowEndReason, windowElapsedMs: report?.windowElapsedMs,
       eventLoop: report?.eventLoop, workerError: report?.workerError });
   }
+  Object.assign(total, collectEvidence(total.players));
+  const validation = validateReport(total, settings);
+  const errors = [...total.validation.errors, ...validation.errors];
+  total.validation = { ...validation, errors, passed: errors.length === 0 };
+  total.fatalErrors.push(...validation.errors.map(message => ({ message })));
   total.success = total.fatalErrors.length === 0 && total.activeAtFinish === settings.count;
-  total.validation.passed = total.validation.errors.length === 0;
   return total;
 }
 
-async function runShards(settings, filename, signal) {
+// A child has no Core/Web control path. Expectations apply once to the merged run.
+function shardSettings(settings, plan, report, processes) {
+  const client = {};
+  for (const key of ['host', 'port', 'version', 'viewDistance', 'mode', 'prefix', 'identityMode', 'uuidMode',
+    'reconnectAttempts', 'reconnectDelayMs', 'holdMs', 'stopFile', 'action', 'game', 'voteSlot', 'submitSlot',
+    'menuSlot', 'disconnectPhases', 'disconnectDelayMs', 'allowWorldMutation']) client[key] = settings[key];
+  return { ...client, ...plan, report, intervalMs: settings.intervalMs * processes,
+    credentials: credentialsFor(settings, plan), password: settings.credentials ? undefined : settings.password };
+}
+
+async function runShards(settings, signal) {
   const startedAt = new Date().toISOString();
   const plans = shardPlans(settings);
+  const env = Object.fromEntries(['PATH', 'LANG', 'TZ', 'TMPDIR', 'TMP', 'TEMP', 'SystemRoot']
+    .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]]));
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-test-workers-'));
+  const allocations = plans.map((plan, i) =>
+    shardSettings(settings, plan, path.join(directory, `worker-${i}.json`), plans.length));
   const children = new Set();
   const stop = signal => { for (const child of children) child.kill(signal); };
   let interrupted = signal?.aborted || false;
@@ -109,21 +88,16 @@ async function runShards(settings, filename, signal) {
     const reports = await Promise.all(plans.map((plan, i) => new Promise(resolve => {
       setTimeout(() => {
         if (interrupted) { resolve({ workerError: 'coordinator interrupted' }); return; }
-        const reportPath = path.join(directory, `worker-${i}.json`);
-        const child = fork(filename, ['--worker'], { env: { ...process.env,
-          CC_TEST_COUNT: String(plan.count), CC_TEST_START_INDEX: String(plan.startIndex),
-          CC_TEST_INTERVAL_MS: String(settings.intervalMs * plans.length),
-          CC_TEST_CORE_AUTO_SESSION: 'false',
-          CC_TEST_WEB_DISABLE_ON_FINISH: 'false',
-          CC_TEST_BOT_CREDENTIALS: settings.credentials ? JSON.stringify(settings.credentials) : '',
-          CC_TEST_REPORT: reportPath }, stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
+        const allocation = allocations[i];
+        const child = fork(require.resolve('./clients'), [], { env, stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
         children.add(child);
         let stderr = '';
         child.stderr.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-8192); });
         child.once('error', error => { resolve({ workerError: error.message }); });
+        child.send(allocation);
         child.once('exit', (exitCode, signal) => {
           children.delete(child);
-          try { resolve({ ...JSON.parse(fs.readFileSync(reportPath, 'utf8')), exitCode }); }
+          try { resolve({ ...JSON.parse(fs.readFileSync(allocation.report, 'utf8')), exitCode }); }
           catch { resolve({ exitCode, workerError: stderr || `worker exited without report: ${signal || exitCode}` }); }
         });
       }, i * settings.intervalMs);
@@ -137,4 +111,4 @@ async function runShards(settings, filename, signal) {
   }
 }
 
-module.exports = { shardPlans, aggregateShards, runShards };
+module.exports = { shardPlans, shardSettings, aggregateShards, runShards };

@@ -1,4 +1,5 @@
 const crypto = require('node:crypto');
+const { username } = require('./roster');
 
 const PROVISION_PATH = '/api/internal/test/bots/provision';
 const DISABLE_PATH = '/api/internal/test/bots/disable';
@@ -9,13 +10,6 @@ function required(value, name) {
 }
 
 function provisionBots(settings, fetchImpl = globalThis.fetch) {
-  const baseUrl = required(settings.webBaseUrl, 'CC_TEST_WEB_BASE_URL').replace(/\/$/, '');
-  const keyId = required(settings.webKeyId, 'CC_TEST_WEB_KEY_ID');
-  const secret = required(settings.webHmacSecret, 'CC_TEST_WEB_HMAC_SECRET');
-  if (Buffer.byteLength(secret, 'utf8') < 32)
-    throw new Error('CC_TEST_WEB_HMAC_SECRET must be at least 32 bytes');
-  if (!/^https:\/\//i.test(baseUrl) && !settings.allowInsecureWebHttp)
-    throw new Error('cc-web Bot mode requires HTTPS or CC_TEST_WEB_ALLOW_INSECURE_HTTP=true');
   if (!Array.isArray(settings.botAllowedCidrs) || settings.botAllowedCidrs.length === 0)
     throw new Error('CC_TEST_BOT_ALLOWED_CIDRS must contain at least one CIDR in cc-web Bot mode');
 
@@ -24,7 +18,7 @@ function provisionBots(settings, fetchImpl = globalThis.fetch) {
     const slot = settings.startIndex + offset;
     bots.push({
       slot,
-      username: `${settings.prefix}${String(slot).padStart(2, '0')}`,
+      username: username(settings.prefix, slot),
       password: crypto.randomBytes(18).toString('base64url'),
       allowedCidrs: settings.botAllowedCidrs,
       persistent: settings.botPersistent,
@@ -34,26 +28,25 @@ function provisionBots(settings, fetchImpl = globalThis.fetch) {
   if (bots.some(bot => !/^[A-Za-z0-9_]{3,16}$/.test(bot.username)))
     throw new Error('cc-web Bot usernames must be 3-16 ASCII characters');
   return requestJson(settings, PROVISION_PATH, { bots }, fetchImpl).then(async result => {
+    if (!result || !Array.isArray(result.bots) || result.bots.length !== bots.length)
+      throw new Error('cc-web Bot provisioning returned an incomplete account list');
+    const pending = new Map(bots.map(bot => [bot.username.toLowerCase(), bot]));
+    const credentials = {};
+    for (const profile of result.bots) {
+      if (!profile || typeof profile.username !== 'string')
+        throw new Error('cc-web Bot provisioning returned an invalid account');
+      const canonical = profile.username.toLowerCase();
+      const bot = pending.get(canonical);
+      if (!bot) throw new Error('cc-web Bot provisioning returned an unexpected account');
+      pending.delete(canonical);
+      credentials[bot.username] = { password: bot.password };
+    }
     // cc-web commits credentials and publishes an outbox event before the
     // AuthMe/bridge consumers necessarily observe it. Give the normal sync
     // path a small settle window so the first login is not mistaken for a bad
     // password. Set to zero for a caller that already waits on sync health.
     const settleMs = Number(settings.webProvisionSettleMs || 0);
     if (settleMs > 0) await new Promise(resolve => setTimeout(resolve, settleMs));
-    if (!result || !Array.isArray(result.bots) || result.bots.length !== bots.length)
-      throw new Error('cc-web Bot provisioning returned an incomplete account list');
-    const passwords = new Map(bots.map(bot => [bot.username.toLowerCase(), bot.password]));
-    const credentials = {};
-    for (const profile of result.bots) {
-      if (!profile || typeof profile.username !== 'string')
-        throw new Error('cc-web Bot provisioning returned an invalid account');
-      const password = passwords.get(profile.username.toLowerCase());
-      if (!password || credentials[profile.username])
-        throw new Error('cc-web Bot provisioning returned an unexpected account');
-      credentials[profile.username] = { password };
-    }
-    if (Object.keys(credentials).length !== bots.length)
-      throw new Error('cc-web Bot provisioning returned an incomplete account list');
     return { credentials, uuidMode: result.uuidMode || null };
   });
 }

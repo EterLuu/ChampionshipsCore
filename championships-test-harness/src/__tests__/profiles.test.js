@@ -245,6 +245,21 @@ test('bingo chooses entity interaction, block digging or roaming from server sta
   assert.ok(roam.mechanisms.includes('task-progress'));
 });
 
+test('nearby teammates and persistent blocks cannot starve Bingo movement', () => {
+  for (const options of [
+    { nearestEntity: () => 9, entityLocation: near },
+    { targetBlock: { x: 1, y: 64, z: 1 }, allowWorldMutation: true },
+  ]) {
+    const actions = Array.from({ length: 8 }, (_, i) => harness('bingo', { ...options, step: i + 1 }));
+    assert.ok(actions.some(action => action.names.includes('position') && action.writes[0].params.x > 0));
+    assert.ok(actions.some(action => action.names.includes('use_item')));
+    assert.ok(actions.some(action => action.names.includes(options.targetBlock ? 'block_dig' : 'use_entity')));
+    assert.ok(actions.every(action => action.writes.length === action.emitted));
+  }
+  const far = harness('bingo', { allowWorldMutation: true, targetBlock: { x: 20, y: 64, z: 1 } });
+  assert.deepEqual(far.names, ['position']);
+});
+
 test('movement games run, sprint and jump on their configured cadence', () => {
   const result = harness('tntrun', { step: 12 });
   assert.ok(result.names.includes('position_look'), 'moves');

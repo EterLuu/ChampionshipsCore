@@ -320,18 +320,24 @@ const GAME_BEHAVIORS = {
     return 1;
   },
   bingo(ctx, profile) {
-    const mob = ctx.nearestEntity(6);
-    const block = nearestObservedBlock(ctx) || blockTarget(ctx);
-    if (mob != null && inReach(ctx, mob, 4.5)) {
-      doInteract(ctx, mob, 'task-progress');
-    } else if (ctx.allowWorldMutation && block) {
-      packets.dig(ctx.client, block, ctx.nextSequence());
-      ctx.record('actionTypes', 'block-dig');
-      recordMechanism(ctx, 'task-progress');
-    } else {
+    // Teammates can be in reach for an entire round. Keep exploring between interactions.
+    if (ctx.step % 2) {
       walkPattern(ctx, profile);
+    } else if (ctx.step % 8 === 0) {
+      doUse(ctx, profile.mechanism);
+    } else {
+      const entity = ctx.nearestEntity(4.5);
+      const block = ctx.allowWorldMutation && (nearestObservedBlock(ctx) || blockTarget(ctx));
+      if (entity != null && inReach(ctx, entity)) {
+        doInteract(ctx, entity, profile.mechanism);
+      } else if (block && distanceTo(ctx, block) <= 4.5) {
+        packets.dig(ctx.client, block, ctx.nextSequence());
+        ctx.record('actionTypes', 'block-dig');
+        recordMechanism(ctx, profile.mechanism);
+      } else {
+        walkPattern(ctx, profile);
+      }
     }
-    if ((ctx.step || 0) % 8 === 0) doUse(ctx, 'task-progress');
     return 1;
   },
 
