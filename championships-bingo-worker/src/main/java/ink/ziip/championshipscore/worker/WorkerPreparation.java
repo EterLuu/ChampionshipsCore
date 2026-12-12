@@ -168,7 +168,7 @@ final class WorkerPreparation implements AutoCloseable {
                                             reason,
                                             new java.util.concurrent.TimeoutException(
                                                     "Bingo preparation made no progress for 60"
-                                                        + " seconds"));
+                                                            + " seconds"));
                             },
                             OPERATION_TIMEOUT_TICKS);
             operation

@@ -108,7 +108,7 @@ final class WorkerMatchJournal {
                 if (files.iterator().hasNext())
                     throw new IOException(
                             "Finish pending test releases with the previous Worker before"
-                                + " upgrading");
+                                    + " upgrading");
             }
         }
         this.directory = Files.createDirectories(directory);

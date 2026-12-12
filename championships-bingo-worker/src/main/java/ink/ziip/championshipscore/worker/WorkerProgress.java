@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.worker;
 
-
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoBlockActions;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;

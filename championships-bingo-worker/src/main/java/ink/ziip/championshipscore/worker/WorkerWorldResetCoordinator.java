@@ -81,7 +81,7 @@ final class WorkerWorldResetCoordinator {
                         logger.log(
                                 Level.SEVERE,
                                 "Unable to prepare Bingo world reset marker; Folia will remain"
-                                    + " online",
+                                        + " online",
                                 failure);
                     }
                 });
