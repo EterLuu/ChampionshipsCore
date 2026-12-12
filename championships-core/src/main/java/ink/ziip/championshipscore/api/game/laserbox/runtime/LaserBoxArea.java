@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.laserbox.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.TeamGameEndEvent;
 import ink.ziip.championshipscore.api.game.arena.GamePickup;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.laser.mechanics.LaserGunMechanics;
@@ -527,31 +526,31 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
+    protected void prepareArena() {
         firstRoundGunSelectionWindow = selectedGuns.isEmpty();
-        startGameIntroduction(
-                () -> {
-                    resetPlayerHealthFoodEffectLevelInventory();
-                    for (Player player : players()) {
-                        spawnPlayer(player, false);
-                        if (firstRoundGunSelectionWindow) openGunMenu(player);
-                    }
-                    announceGamePreparation(
-                            LaserBoxMessages.LASER_BOX_START_PREPARATION,
-                            LaserBoxMessages.LASER_BOX_START_PREPARATION_TITLE,
-                            LaserBoxMessages.LASER_BOX_START_PREPARATION_SUBTITLE);
-                    if (firstRoundGunSelectionWindow)
-                        startFinalCountdown(
-                                15,
-                                GameMessages.GAME_LASER_BOX,
-                                LaserBoxMessages.LASER_BOX_GAME_START_TITLE,
-                                LaserBoxMessages.LASER_BOX_GAME_START_SUBTITLE,
-                                false,
-                                false,
-                                this::finishGunSelectionCountdown);
-                    else startFormalGameCountdown();
-                });
+    }
+
+    @Override
+    protected void startFormalPreparation() {
+        resetPlayerHealthFoodEffectLevelInventory();
+        for (Player player : players()) {
+            spawnPlayer(player, false);
+            if (firstRoundGunSelectionWindow) openGunMenu(player);
+        }
+        announceGamePreparation(
+                LaserBoxMessages.LASER_BOX_START_PREPARATION,
+                LaserBoxMessages.LASER_BOX_START_PREPARATION_TITLE,
+                LaserBoxMessages.LASER_BOX_START_PREPARATION_SUBTITLE);
+        if (firstRoundGunSelectionWindow)
+            startFinalCountdown(
+                    15,
+                    GameMessages.GAME_LASER_BOX,
+                    LaserBoxMessages.LASER_BOX_GAME_START_TITLE,
+                    LaserBoxMessages.LASER_BOX_GAME_START_SUBTITLE,
+                    false,
+                    false,
+                    this::finishGunSelectionCountdown);
+        else startFormalGameCountdown();
     }
 
     /** Closes the initial selection view before the normal five-second game countdown. */
@@ -1419,7 +1418,6 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                 addPlayerPointsToAllTeamMembers(
                         leftChampionshipTeam, getGameConfig().getDrawPoints());
             }
-            addPlayerPointsToDatabase();
             sendMessageToAllGamePlayers(
                     winner == null
                             ? LaserBoxMessages.LASER_BOX_DRAW
@@ -1435,9 +1433,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         beginPostGameSettlement();
         resetPlayerHealthFoodEffectLevelInventory();
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
-        publishGameEndEvent(
-                new TeamGameEndEvent(rightChampionshipTeam, leftChampionshipTeam, this));
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     /** Winner of the most recently settled match; {@code null} means a draw or no result. */

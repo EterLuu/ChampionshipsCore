@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.game.bingo.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyRecordType;
-import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.api.game.bingo.game.BingoRound;
 import ink.ziip.championshipscore.api.game.bingo.game.BingoRoundPlan;
@@ -256,20 +255,11 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         preparedVariant = BingoVariantRules.FIXED_POINTS;
     }
 
-    @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
-
-        // Rule-introduction phase (if configured): gather players at the introduction spawn point
-        // and
-        // broadcast the configured rule sections, then run the normal preparation below.
-        startGameIntroduction(this::startFormalPreparation);
-    }
-
     /**
      * Normal preparation: gather at the spectator spawn, runs after the rule-introduction phase.
      */
-    private void startFormalPreparation() {
+    @Override
+    protected void startFormalPreparation() {
 
         teleportAllPlayers(getSpectatorSpawnLocation());
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
@@ -966,11 +956,8 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         resetPlayerHealthFoodEffectLevelInventory();
 
         if (isSettlementAllowed()) sendMessageToAllGamePlayers(getTeamPointsRank());
-        addPlayerPointsToDatabase();
 
-        publishGameEndEvent(new SingleGameEndEvent(this, gameTeams));
-
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     /**

@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.lasershowdown.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.laser.mechanics.LaserGunMechanics;
 import ink.ziip.championshipscore.api.game.laser.mechanics.LaserShotEngine;
@@ -232,18 +231,12 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
+    protected void prepareArena() {
         refreshArenaLocations();
-        setGameStageEnum(GameStageEnum.PREPARATION);
-
-        // Rule-introduction phase (if configured): gather players at the introduction spawn point
-        // and
-        // broadcast the configured rule sections, then run the normal preparation below.
-        startGameIntroduction(this::startFormalPreparation);
     }
 
-    /** Normal preparation: spawn assignment + countdown, runs after the rule-introduction phase. */
-    private void startFormalPreparation() {
+    @Override
+    protected void startFormalPreparation() {
         assignSpawnLocations();
 
         announceGamePreparation(
@@ -377,9 +370,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
 
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
-        publishGameEndEvent(new SingleGameEndEvent(this, gameTeams));
-
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     protected void calculatePoints() {
@@ -400,8 +391,6 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         }
 
         sendMessageToAllGamePlayers(getTeamPointsRank());
-
-        addPlayerPointsToDatabase();
     }
 
     @Override

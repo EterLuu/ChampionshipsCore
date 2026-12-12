@@ -91,7 +91,7 @@ Core 和 Worker 的 `test.enabled` 默认都是 `false`。生产与调试共用�
 
 生产调试上线时，Core 的 `test.enabled`、`test.auth.server-id`、`test.auth.hmac-secret`、`test.identity.*` 与 Worker 的 `test.enabled` 作为同一变更准备；`server-id` 对每个 Core 实例唯一，密钥不写入仓库。`test.identity.hmac-secret` 与 Harness 的 Web API secret 是同一个受 `TEST_HARNESS` role 限制的客户端凭据；`test.auth.hmac-secret` 则必须使用独立的 `TEST_LEASE_HMAC_SECRET`，只在 Web 签发和 Core 验证 lease 的链路出现。Harness 通过代理进入正常登录链路，RCON 仅在需要自动驱动 Core 命令时单独配置于受控内部网络，不向公网发布 RCON 端口；Bot 仅登录/常驻时不需要 RCON。开启后先执行 `status` 和 1 个 Bot 的登录验证，再启动完整 64 Bot 或 Event；正式比赛运行中不要抢占同一地图实例或 Bingo Worker 世界 slot。
 
-远程 Bingo 使用内部协议 v10，Core、Worker、AuthBridge 和 AuthProxy 需要配套版本。Worker 的一场测试比赛占用三个世界，结束时等待所有玩家返回、写入 release journal、发布 `RELEASED`，再由外部监督流程重建世界。
+远程 Bingo 使用内部协议 v11。Core 与 Worker 需要同版本的比赛协议，认证桥和代理使用独立的身份协议。Worker 的一场测试比赛占用三个世界，结束时等待所有玩家返回、写入 release journal、发布 `RELEASED`，再由外部监督流程重建世界。
 
 ## 与正式功能的边界
 

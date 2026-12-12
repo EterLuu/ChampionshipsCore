@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.dodgebolt.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.TeamGameEndEvent;
 import ink.ziip.championshipscore.api.game.dodgebolt.config.DodgeboltConfig;
 import ink.ziip.championshipscore.api.game.dodgebolt.mechanics.DodgeboltShrinkQueue;
 import ink.ziip.championshipscore.api.game.dodgebolt.model.DodgeboltSide;
@@ -132,14 +131,13 @@ public final class DodgeboltArea extends BasePairedGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
+    protected void prepareArena() {
         applyFinalistColors();
         snapshotPlatform();
-        startGameIntroduction(this::startFormalPreparation);
     }
 
-    private void startFormalPreparation() {
+    @Override
+    protected void startFormalPreparation() {
         roundNumber = 1;
         champion = null;
         paused = false;
@@ -506,9 +504,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
         beginPostGameSettlement();
-        publishGameEndEvent(
-                new TeamGameEndEvent(rightChampionshipTeam, leftChampionshipTeam, this));
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     private void queueShrink(int layers) {
@@ -1342,9 +1338,6 @@ public final class DodgeboltArea extends BasePairedGameInstance {
     public DodgeboltHandler getGameHandler() {
         return (DodgeboltHandler) gameHandler;
     }
-
-    @Override
-    public void addPlayerPointsToDatabase() {}
 
     @Override
     public void endGame() {

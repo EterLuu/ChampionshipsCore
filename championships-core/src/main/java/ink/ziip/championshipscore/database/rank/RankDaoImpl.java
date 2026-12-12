@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.rank.entry.GameStatusEntry;
 import ink.ziip.championshipscore.api.rank.entry.PlayerPointEntry;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.database.ConnectionSource;
 import ink.ziip.championshipscore.logging.LogText;
 
 import java.sql.*;
@@ -17,19 +18,14 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class RankDaoImpl implements RankDao {
-    @FunctionalInterface
-    interface Connections {
-        Connection open() throws SQLException;
-    }
-
-    private final Connections connections;
+    private final ConnectionSource connections;
     private final Logger logger;
 
     public RankDaoImpl(ChampionshipsCore plugin) {
         this(() -> plugin.getDatabaseManager().getConnection(), plugin.getLogger());
     }
 
-    RankDaoImpl(Connections connections, Logger logger) {
+    public RankDaoImpl(ConnectionSource connections, Logger logger) {
         this.connections = Objects.requireNonNull(connections);
         this.logger = Objects.requireNonNull(logger);
     }

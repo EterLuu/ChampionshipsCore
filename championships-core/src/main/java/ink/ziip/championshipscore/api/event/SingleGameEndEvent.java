@@ -9,10 +9,12 @@ public class SingleGameEndEvent extends ChampionshipsCoreEvent {
     private final BaseMultiTeamGameInstance gameInstance;
     private final List<ChampionshipTeam> championshipTeams;
 
-    public SingleGameEndEvent(
-            BaseMultiTeamGameInstance gameInstance, List<ChampionshipTeam> championshipTeams) {
+    /**
+     * List ownership ends here. Arena reset clears the running roster immediately after routing.
+     */
+    public SingleGameEndEvent(BaseMultiTeamGameInstance gameInstance) {
         this.gameInstance = gameInstance;
-        this.championshipTeams = championshipTeams;
+        this.championshipTeams = List.copyOf(gameInstance.getGameTeams());
     }
 
     public BaseMultiTeamGameInstance getGameInstance() {

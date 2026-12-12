@@ -79,9 +79,6 @@ class LaserShowdownSettlementTest {
         public String getTeamPointsRank() {
             return "rank";
         }
-
-        @Override
-        public void addPlayerPointsToDatabase() {}
     }
 
     private static class Team extends ChampionshipTeam {

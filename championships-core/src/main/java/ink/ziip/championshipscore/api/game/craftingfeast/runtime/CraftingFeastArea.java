@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.craftingfeast.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.api.game.craftingfeast.model.FeastOrderSequence;
 import ink.ziip.championshipscore.api.game.craftingfeast.model.FeastPace;
@@ -139,8 +138,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
+    protected void prepareArena() {
         CraftingFeastConfig config = getGameConfig();
         for (int index : selectedRestaurants().subList(0, gameTeams.size()))
             enclosure.enclose(
@@ -155,23 +153,24 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
                 wearUniform(player, restaurant(id).team);
             }
         }
-        startGameIntroduction(
-                () -> {
-                    resetPlayerHealthFoodEffectLevelInventory();
-                    changeGameModelForAllGamePlayers(GameMode.SURVIVAL);
-                    for (UUID id : gamePlayers) {
-                        Player player = Bukkit.getPlayer(id);
-                        if (player != null) {
-                            spawn(player);
-                            equip(player);
-                        }
-                    }
-                    startFinalCountdown(
-                            FeastKitchen.text("preparing"),
-                            FeastKitchen.text("start"),
-                            FeastKitchen.text("start-hint"),
-                            this::begin);
-                });
+    }
+
+    @Override
+    protected void startFormalPreparation() {
+        resetPlayerHealthFoodEffectLevelInventory();
+        changeGameModelForAllGamePlayers(GameMode.SURVIVAL);
+        for (UUID id : gamePlayers) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null) {
+                spawn(player);
+                equip(player);
+            }
+        }
+        startFinalCountdown(
+                FeastKitchen.text("preparing"),
+                FeastKitchen.text("start"),
+                FeastKitchen.text("start-hint"),
+                this::begin);
     }
 
     /** Replaces every restaurant; a lesson restaurant never survives into the real game. */
@@ -515,7 +514,6 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
         if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
             return;
         stopRuntime();
-        if (isSettlementAllowed()) addPlayerPointsToDatabase();
         setGameStageEnum(GameStageEnum.END);
         announceGameEnd(FeastKitchen.text("end"), FeastKitchen.text("end-hint"));
         sendMessageToAllGamePlayers(getTeamPointsRank());
@@ -537,8 +535,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
             }
         }
         beginPostGameSettlement();
-        publishGameEndEvent(new SingleGameEndEvent(this, gameTeams));
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     private void stopRuntime() {

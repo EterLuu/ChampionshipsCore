@@ -606,7 +606,7 @@ class GameMapLifecycleTest {
         }
 
         @Override
-        public void startGamePreparation() {}
+        protected void startFormalPreparation() {}
 
         @Override
         public void sendMessageToAllGamePlayers(String message) {}

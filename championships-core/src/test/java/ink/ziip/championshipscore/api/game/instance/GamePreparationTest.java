@@ -182,6 +182,47 @@ class GamePreparationTest {
     }
 
     @Test
+    void arenaSetupMustStayInItsOriginalRunBeforeStartingIntroduction() throws Exception {
+        try (var f = new Fixture(directory)) {
+            f.area.setIntroductionEnabledForNextStart(true);
+            f.area.setupHook = f.area::nextGeneration;
+            f.area.startGamePreparation();
+            assertTrue(f.tasks.isEmpty());
+            assertEquals(0, f.area.formalStarts);
+            f.area.setupHook = () -> f.area.setGameStageEnum(GameStageEnum.END);
+            f.area.startGamePreparation();
+            assertTrue(f.tasks.isEmpty());
+            f.area.setupHook = () -> {};
+            f.area.setIntroductionEnabledForNextStart(true);
+            f.area.startGamePreparation();
+            assertTrue(f.area.isIntroductionPhase());
+            f.ticks(f.last(), 92);
+            assertEquals(1, f.area.formalStarts);
+        }
+    }
+
+    @Test
+    void duplicateSettlementAndReentrantResetCannotScheduleASecondRelease() throws Exception {
+        try (var f = new Fixture(directory)) {
+            f.area.setGameStageEnum(GameStageEnum.WAITING);
+            f.area.prepareRunMode(GameRunMode.GAME);
+            f.area.setGameStageEnum(GameStageEnum.END);
+            f.area.beginPostGameSettlement();
+            var event = new ink.ziip.championshipscore.api.event.ChampionshipsCoreEvent() {};
+            f.onEvent =
+                    () -> {
+                        f.area.settleLocalGame(event);
+                        f.area.nextGeneration();
+                    };
+            f.area.settleLocalGame(event);
+            f.area.beginPostGameSettlement();
+            f.area.settleLocalGame(event);
+            assertEquals(1, f.events);
+            assertTrue(f.tasks.isEmpty());
+        }
+    }
+
+    @Test
     void introductionUsesFrozenSectionsAndCompletesExactlyOnce() throws Exception {
         try (var f = new Fixture(directory)) {
             AtomicInteger complete = new AtomicInteger();
@@ -442,6 +483,8 @@ class GamePreparationTest {
         final Map<String, Object> oldMessages = new HashMap<>();
         final Config config;
         final Area area;
+        Runnable onEvent = () -> {};
+        int events;
         boolean reject;
         boolean immediate;
         int removedBlocks;
@@ -493,7 +536,16 @@ class GamePreparationTest {
                                         case "getUID" -> worldId;
                                         default -> throw new AssertionError(m.getName());
                                     });
-            var plugins = proxy(PluginManager.class, (p, m, a) -> null);
+            var plugins =
+                    proxy(
+                            PluginManager.class,
+                            (p, m, a) -> {
+                                if (m.getName().equals("callEvent")) {
+                                    events++;
+                                    onEvent.run();
+                                }
+                                return null;
+                            });
             var server =
                     proxy(
                             Server.class,
@@ -745,8 +797,18 @@ class GamePreparationTest {
             return List.of();
         }
 
+        int formalStarts;
+        Runnable setupHook = () -> {};
+
         @Override
-        public void startGamePreparation() {}
+        protected void prepareArena() {
+            setupHook.run();
+        }
+
+        @Override
+        protected void startFormalPreparation() {
+            formalStarts++;
+        }
 
         @Override
         public void sendMessageToAllGamePlayers(String message) {}

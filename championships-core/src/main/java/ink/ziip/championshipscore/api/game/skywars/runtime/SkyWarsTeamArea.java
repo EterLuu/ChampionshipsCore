@@ -10,7 +10,6 @@ import com.sk89q.worldedit.world.block.BaseBlock;
 import com.sk89q.worldedit.world.block.BlockTypes;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -234,7 +233,7 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
+    protected void prepareArena() {
         boolean needsRoundReset = isEventRun();
         if (isFormalEventRun()) {
             var schedule = plugin.getScheduleManager().getSkyWarsScheduleManager();
@@ -242,16 +241,10 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
         }
         if (needsRoundReset && eventSnapshot == null)
             eventSnapshot = SkyWarsArenaSnapshot.capture(mapGeometry());
-        setGameStageEnum(GameStageEnum.PREPARATION);
-
-        // Rule-introduction phase (if configured): gather players at the introduction spawn point
-        // and
-        // broadcast the configured rule sections, then run the normal preparation below.
-        startGameIntroduction(this::startFormalPreparation);
     }
 
-    /** Normal preparation: spawn assignment + countdown, runs after the rule-introduction phase. */
-    private void startFormalPreparation() {
+    @Override
+    protected void startFormalPreparation() {
 
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
@@ -639,8 +632,7 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
 
         resetPlayerHealthFoodEffectLevelInventory();
 
-        publishGameEndEvent(new SingleGameEndEvent(this, gameTeams));
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     protected void calculatePoints() {
@@ -651,7 +643,6 @@ public class SkyWarsTeamArea extends BaseMultiTeamGameInstance {
         }
 
         sendMessageToAllGamePlayers(getTeamPointsRank());
-        addPlayerPointsToDatabase();
     }
 
     private void addTeamDeathPlayer(ChampionshipTeam championshipTeam, boolean addedPoints) {

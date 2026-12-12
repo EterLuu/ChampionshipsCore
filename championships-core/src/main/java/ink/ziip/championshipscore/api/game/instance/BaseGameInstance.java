@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.game.instance;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseListener;
+import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.arena.ArenaChunkPreloader;
 import ink.ziip.championshipscore.api.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
@@ -73,8 +74,15 @@ public abstract class BaseGameInstance {
     private Consumer<BaseGameInstance> testCompletionListener;
     private ArenaSelection arenaSelection = ArenaSelection.all();
     private volatile long startGeneration;
-    private boolean postGamePending;
-    private boolean postGameFinalizing;
+
+    private enum PostGame {
+        IDLE,
+        SETTLING,
+        DISPLAYING,
+        RELEASING
+    }
+
+    private PostGame postGame = PostGame.IDLE;
     private volatile CompletableFuture<Void> coordinatedStartGate;
     private final GameMapLifecycle mapLifecycle;
     private volatile boolean disposed;
@@ -129,7 +137,7 @@ public abstract class BaseGameInstance {
         countdownBlockDisappearance.restore();
         resetBaseArea();
         roundTransitionPending = false;
-        postGamePending = false;
+        postGame = PostGame.IDLE;
         playerPoints.clear();
         clearSettlementParticipants();
         clearBossBars();
@@ -420,8 +428,7 @@ public abstract class BaseGameInstance {
         for (UUID id : settlementRecipients()) submit.accept(id, null);
     }
 
-    public void addPlayerPointsToDatabase() {
-        if (settlementSuppressed || !executionContext.writesSettlement()) return;
+    private void submitPoints() {
         List<PointSubmission> submissions = new ArrayList<>();
         forEachSettlementRecipient(
                 (uuid, rival) -> {
@@ -713,14 +720,14 @@ public abstract class BaseGameInstance {
 
     /** True while the visible result phase still owns the participant roster. */
     public boolean isPostGamePending() {
-        return postGamePending;
+        return postGame == PostGame.SETTLING || postGame == PostGame.DISPLAYING;
     }
 
     /**
      * Reconnects during the result window still belong to the arena until settlement releases it.
      */
     public final boolean restorePostGameParticipant(@NotNull Player player) {
-        if (!postGamePending
+        if (!isPostGamePending()
                 || getGameStageEnum() != GameStageEnum.END
                 || disposed
                 || !plugin.isLoaded()
@@ -757,9 +764,10 @@ public abstract class BaseGameInstance {
 
     /** Opens the result-display phase without releasing players or rebuilding the arena. */
     protected final void beginPostGameSettlement() {
+        if (isPostGamePending() || postGame == PostGame.RELEASING) return;
         cancelParticipantCallbacks();
         cancelPostGameRouting();
-        postGamePending = true;
+        postGame = PostGame.SETTLING;
         roundTransitionPending = false;
         if (isFormalEventRun() && plugin.getScheduleManager() != null)
             plugin.getScheduleManager().registerPendingEventInstance(this);
@@ -769,7 +777,7 @@ public abstract class BaseGameInstance {
      * Called after the synchronous end event has given an event coordinator a chance to take
      * ownership.
      */
-    protected final void finishPostGameAfterEndEvent() {
+    private void finishPostGameAfterEndEvent() {
         if (forceTerminalEnd) {
             completePostGame(false);
             return;
@@ -791,8 +799,8 @@ public abstract class BaseGameInstance {
 
     /** Releases one finished run only after its visible result phase. */
     public final void completePostGame(boolean nextEventRound) {
-        if (!postGamePending || postGameFinalizing) return;
-        postGameFinalizing = true;
+        if (!isPostGamePending()) return;
+        postGame = PostGame.RELEASING;
         // Normal event settlement removes the queue entry before this callback; force-stop
         // finalization reaches here directly, so make both paths clean up identically.
         if (plugin.getScheduleManager() != null)
@@ -834,8 +842,8 @@ public abstract class BaseGameInstance {
             plugin.getDailyManager().onInstanceReturnedToLobby(this);
         } finally {
             roundTransitionPending = false;
-            postGamePending = false;
-            postGameFinalizing = false;
+            postGame = PostGame.IDLE;
+
             testCompletionListener = null;
             runMode = GameRunMode.GAME;
             executionContext = GameExecutionContext.forRunMode(GameRunMode.GAME);
@@ -848,8 +856,7 @@ public abstract class BaseGameInstance {
 
     protected final void cancelPostGameRoutingBeforeStart() {
         cancelPostGameRouting();
-        postGamePending = false;
-        postGameFinalizing = false;
+        postGame = PostGame.IDLE;
     }
 
     private void cancelPostGameRouting() {
@@ -1207,8 +1214,28 @@ public abstract class BaseGameInstance {
      * own the event; TEST/TEST_EVENT therefore exercise the same Bukkit event path while formal
      * schedule handlers continue to require {@link #isFormalEventRun()}.
      */
-    protected final void publishGameEndEvent(@NotNull Event event) {
-        if (!settlementSuppressed) Bukkit.getPluginManager().callEvent(event);
+    protected final void settleLocalGame(@Nullable Event result) {
+        if (postGame != PostGame.SETTLING) return;
+        if (!settlementSuppressed
+                && executionContext.writesSettlement()
+                && !FinaleGameRegistry.isRegistered(gameTypeEnum)) submitPoints();
+        reportGameEnd(result);
+    }
+
+    /** Remote Bingo enters here directly because its points are already submitted by sequence. */
+    protected final void reportGameEnd(@Nullable Event result) {
+        if (postGame != PostGame.SETTLING) return;
+        postGame = PostGame.DISPLAYING;
+        long generation = captureGameGeneration();
+        try {
+            if (!settlementSuppressed && result != null)
+                Bukkit.getPluginManager().callEvent(result);
+        } finally {
+            // A synchronous listener can reset the arena or start the following round.
+            if (!disposed
+                    && generation == captureGameGeneration()
+                    && postGame == PostGame.DISPLAYING) finishPostGameAfterEndEvent();
+        }
     }
 
     /** Allows in-memory scoring for normal finishes, including TEST; aborts suppress scoring. */
@@ -1482,7 +1509,7 @@ public abstract class BaseGameInstance {
     public void endGameFinally() {
         forceTerminalEnd = true;
         try {
-            if (getGameStageEnum() == GameStageEnum.END && postGamePending) {
+            if (getGameStageEnum() == GameStageEnum.END && isPostGamePending()) {
                 completePostGame(false);
                 return;
             }
@@ -1688,7 +1715,23 @@ public abstract class BaseGameInstance {
     /** Stable snapshot of every participant assigned to the current run. */
     public abstract Collection<UUID> getParticipantUniqueIds();
 
-    public abstract void startGamePreparation();
+    /**
+     * Local arenas prepare their world first. The introduction owns the hand-off to the countdown.
+     */
+    public final void startGamePreparation() {
+        long generation = captureGameGeneration();
+        setGameStageEnum(GameStageEnum.PREPARATION);
+        prepareArena();
+        if (!disposed
+                && generation == captureGameGeneration()
+                && getGameStageEnum() == GameStageEnum.PREPARATION)
+            startGameIntroduction(this::startFormalPreparation);
+    }
+
+    /** Optional setup before rules are presented, e.g. enclosing lanes or snapshotting terrain. */
+    protected void prepareArena() {}
+
+    protected abstract void startFormalPreparation();
 
     public abstract void sendMessageToAllGamePlayers(String message);
 

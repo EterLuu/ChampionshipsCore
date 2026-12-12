@@ -68,6 +68,14 @@ class TeamManagerMemberIdentityTest {
     }
 
     private static class Dao extends TeamDaoImpl {
+        Dao() {
+            super(
+                    () -> {
+                        throw new AssertionError("Unexpected database access");
+                    },
+                    java.util.logging.Logger.getAnonymousLogger());
+        }
+
         UUID written;
         int teamId;
         int writes;

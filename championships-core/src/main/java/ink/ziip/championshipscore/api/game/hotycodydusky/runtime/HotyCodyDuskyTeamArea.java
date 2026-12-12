@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.hotycodydusky.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.hotycodydusky.config.HotyCodyDuskyConfig;
 import ink.ziip.championshipscore.api.game.hotycodydusky.mechanics.BasinLoot;
 import ink.ziip.championshipscore.api.game.hotycodydusky.mechanics.CodyWave;
@@ -268,8 +267,7 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
 
         resetPlayerHealthFoodEffectLevelInventory();
 
-        publishGameEndEvent(new SingleGameEndEvent(this, gameTeams));
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     protected void calculatePoints() {
@@ -280,7 +278,6 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
                 .forEach(this::addPlayerPoints);
 
         sendMessageToAllGamePlayers(getTeamPointsRank());
-        addPlayerPointsToDatabase();
     }
 
     @Override
@@ -316,17 +313,7 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
-
-        // Rule-introduction phase (if configured): gather players at the introduction spawn point
-        // and
-        // broadcast the configured rule sections, then run the normal preparation below.
-        startGameIntroduction(this::startFormalPreparation);
-    }
-
-    /** Normal preparation: spawn assignment + countdown, runs after the rule-introduction phase. */
-    private void startFormalPreparation() {
+    protected void startFormalPreparation() {
 
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 

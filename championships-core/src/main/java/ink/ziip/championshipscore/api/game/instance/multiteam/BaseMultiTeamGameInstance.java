@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.game.instance.multiteam;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseListener;
+import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
@@ -33,6 +34,10 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
             BaseListener gameHandler,
             BaseGameConfig gameConfig) {
         super(plugin, gameTypeEnum, gameHandler, gameConfig);
+    }
+
+    protected final void finishGameSettlement() {
+        settleLocalGame(new SingleGameEndEvent(this));
     }
 
     @Override
@@ -268,9 +273,6 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
             if (player != null) player.playNote(player.getLocation(), instrument, note);
         }
     }
-
-    @Override
-    public abstract void startGamePreparation();
 
     @Override
     public boolean notAreaPlayer(@NotNull Player player) {

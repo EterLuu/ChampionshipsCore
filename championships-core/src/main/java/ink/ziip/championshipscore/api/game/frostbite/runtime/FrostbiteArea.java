@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.frostbite.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.api.game.arena.GamePickup;
 import ink.ziip.championshipscore.api.game.frostbite.config.FrostbiteConfig;
 import ink.ziip.championshipscore.api.game.frostbite.mechanics.FrostbiteFrozenEquipment;
@@ -177,12 +176,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void startGamePreparation() {
-        setGameStageEnum(GameStageEnum.PREPARATION);
-        startGameIntroduction(this::prepareRound);
-    }
-
-    private void prepareRound() {
+    protected void startFormalPreparation() {
         try {
             getGameConfig().validate();
             int index =
@@ -1145,7 +1139,6 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                                 if (points > 0) addPlayerPoints(id, points);
                             });
             sendMessageToAllGamePlayers(getTeamPointsRank());
-            addPlayerPointsToDatabase();
         }
         setGameStageEnum(GameStageEnum.END);
         announceGameEnd(
@@ -1153,8 +1146,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         beginPostGameSettlement();
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
-        publishGameEndEvent(new SingleGameEndEvent(this, List.copyOf(gameTeams)));
-        finishPostGameAfterEndEvent();
+        finishGameSettlement();
     }
 
     private void cleanupPlayer(UUID id) {
