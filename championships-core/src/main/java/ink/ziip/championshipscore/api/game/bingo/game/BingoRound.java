@@ -14,9 +14,6 @@ import ink.ziip.championshipscore.api.game.bingo.task.GameTask;
 import ink.ziip.championshipscore.api.game.bingo.task.ItemTask;
 import ink.ziip.championshipscore.api.game.bingo.task.OneOfTask;
 import ink.ziip.championshipscore.api.game.bingo.task.PotionTask;
-import ink.ziip.championshipscore.api.game.bingo.task.StatisticCategories;
-import ink.ziip.championshipscore.api.game.bingo.task.StatisticCategory;
-import ink.ziip.championshipscore.api.game.bingo.task.StatisticHandle;
 import ink.ziip.championshipscore.api.game.bingo.task.StatisticTask;
 import ink.ziip.championshipscore.api.game.bingo.task.TaskData;
 import ink.ziip.championshipscore.api.game.bingo.task.TaskDisplayMode;
@@ -32,6 +29,7 @@ import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveEvalu
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveRule;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoItemCounts;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStatistics;
 import ink.ziip.championshipscore.platform.bukkit.gui.BingoTaskItems;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.protocol.BingoRemix;
@@ -91,8 +89,29 @@ public final class BingoRound {
     private final Map<UUID, ItemStack> playerMapItems = new HashMap<>();
 
     public static final class LayoutProgress {
-        private final Map<UUID, Map<StatisticHandle, Integer>> statBaselines = new HashMap<>();
-        private final BingoRidingTravel ridingTravel = new BingoRidingTravel();
+        private final Map<BingoCard, BingoStatistics> counters = new HashMap<>();
+
+        private BingoStatistics statistics(BingoCard card) {
+            return counters.computeIfAbsent(card, LayoutProgress::compile);
+        }
+
+        private static BingoStatistics compile(BingoCard card) {
+            var targets = new ArrayList<BingoStatistics.Target>();
+            var tasks = card.getTasks();
+            for (int index = 0; index < tasks.size(); index++) {
+                if (!(tasks.get(index).data instanceof StatisticTask task)) continue;
+                var handle = task.statistic();
+                targets.add(
+                        new BingoStatistics.Target(
+                                index,
+                                handle.statisticType(),
+                                handle.itemType(),
+                                handle.entityType(),
+                                task.threshold()));
+            }
+            return new BingoStatistics(targets);
+        }
+
         private final BingoBlockActions blocks = new BingoBlockActions();
 
         public BingoBlockActions blocks() {
@@ -104,11 +123,6 @@ public final class BingoRound {
     private final BingoAdvancementBaselines advancements = new BingoAdvancementBaselines();
 
     private final EventProgressTracker eventTracker = new EventProgressTracker();
-
-    /**
-     * Set once when the round ends so the renderer can paint the win-state overlay; null while
-     * running.
-     */
 
     /** One accepted completion with frozen individual awards from the shared scoring engine. */
     public record CompletionResult(
@@ -386,14 +400,29 @@ public final class BingoRound {
         return eventTracker;
     }
 
-    /** Records riding movement for a participant in centimetres. */
-    public void recordRidingMovement(
+    public List<CompletionResult> riding(
             Player player,
+            ChampionshipTeam team,
             org.bukkit.Statistic statistic,
             double centimeters,
-            BingoRidingTravel.Source source) {
-        if (player == null || !Double.isFinite(centimeters) || centimeters <= 0.0D) return;
-        layoutProgress.ridingTravel.record(player.getUniqueId(), statistic, centimeters, source);
+            BingoRidingTravel.Source source,
+            long gameTick) {
+        var content = contentCardOf(player.getUniqueId(), team);
+        var tasks = content.getTasks();
+        var matches =
+                layoutProgress
+                        .statistics(content)
+                        .riding(
+                                player,
+                                statistic,
+                                centimeters,
+                                source,
+                                index -> canAttempt(team, index, tasks.get(index)));
+        if (matches.isEmpty()) return List.of();
+        var completed = new ArrayList<CompletionResult>();
+        for (int index : matches)
+            completeTask(tasks.get(index), index, player, team, gameTick).ifPresent(completed::add);
+        return completed;
     }
 
     /** True once every cell on the board has been claimed by at least one team. */
@@ -427,70 +456,15 @@ public final class BingoRound {
     /** A reconnect preserves current progress. A replacement layout resets only new target keys. */
     public void ensureLayoutBaselines(Player player) {
         UUID id = player.getUniqueId();
-        if (layoutProgress.statBaselines.containsKey(id)) return;
-        var tasks = differentialPlayerCards.getOrDefault(id, card).getTasks();
-        var baselines = new HashMap<StatisticHandle, Integer>();
+        var content = differentialPlayerCards.getOrDefault(id, card);
+        var stats = layoutProgress.statistics(content);
+        if (stats.prepared(id)) return;
         var targets = new ArrayList<Advancement>();
-        for (GameTask task : tasks) {
-            if (task.data instanceof StatisticTask statistic) {
-                baselines.computeIfAbsent(statistic.statistic(), h -> readStatistic(player, h));
-            } else if (task.data instanceof AdvancementTask advancement
-                    && advancement.advancement() != null) {
-                targets.add(advancement.advancement());
-            }
-        }
+        for (GameTask task : content.getTasks())
+            if (task.data instanceof AdvancementTask advancement
+                    && advancement.advancement() != null) targets.add(advancement.advancement());
         advancements.prepare(player, targets);
-        layoutProgress.statBaselines.put(id, baselines);
-    }
-
-    public static int readStatistic(Player player, StatisticHandle h) {
-        try {
-            if (h.hasMaterial()) {
-                int base = player.getStatistic(h.statisticType(), h.itemType());
-                if (h.statisticType() == org.bukkit.Statistic.MINE_BLOCK) {
-                    org.bukkit.Material variant = oreVariant(h.itemType());
-                    if (variant != null) {
-                        try {
-                            base += player.getStatistic(h.statisticType(), variant);
-                        } catch (IllegalArgumentException ignored) {
-                        }
-                    }
-                }
-                return base;
-            }
-            if (h.hasEntity()) return player.getStatistic(h.statisticType(), h.entityType());
-            return player.getStatistic(h.statisticType());
-        } catch (IllegalArgumentException ex) {
-            return 0;
-        }
-    }
-
-    /** Deepslate↔shallow ore counterpart, or null. */
-    private static org.bukkit.Material oreVariant(org.bukkit.Material mat) {
-        return switch (mat) {
-            case COAL_ORE -> org.bukkit.Material.DEEPSLATE_COAL_ORE;
-            case IRON_ORE -> org.bukkit.Material.DEEPSLATE_IRON_ORE;
-            case COPPER_ORE -> org.bukkit.Material.DEEPSLATE_COPPER_ORE;
-            case GOLD_ORE -> org.bukkit.Material.DEEPSLATE_GOLD_ORE;
-            case REDSTONE_ORE -> org.bukkit.Material.DEEPSLATE_REDSTONE_ORE;
-            case LAPIS_ORE -> org.bukkit.Material.DEEPSLATE_LAPIS_ORE;
-            case DIAMOND_ORE -> org.bukkit.Material.DEEPSLATE_DIAMOND_ORE;
-            case EMERALD_ORE -> org.bukkit.Material.DEEPSLATE_EMERALD_ORE;
-            case DEEPSLATE_COAL_ORE -> org.bukkit.Material.COAL_ORE;
-            case DEEPSLATE_IRON_ORE -> org.bukkit.Material.IRON_ORE;
-            case DEEPSLATE_COPPER_ORE -> org.bukkit.Material.COPPER_ORE;
-            case DEEPSLATE_GOLD_ORE -> org.bukkit.Material.GOLD_ORE;
-            case DEEPSLATE_REDSTONE_ORE -> org.bukkit.Material.REDSTONE_ORE;
-            case DEEPSLATE_LAPIS_ORE -> org.bukkit.Material.LAPIS_ORE;
-            case DEEPSLATE_DIAMOND_ORE -> org.bukkit.Material.DIAMOND_ORE;
-            case DEEPSLATE_EMERALD_ORE -> org.bukkit.Material.EMERALD_ORE;
-            default -> null;
-        };
-    }
-
-    private int baseline(UUID playerId, StatisticHandle h) {
-        Map<StatisticHandle, Integer> map = layoutProgress.statBaselines.get(playerId);
-        return map == null ? 0 : map.getOrDefault(h, 0);
+        stats.prepare(player);
     }
 
     // ── completion attempts ────────────────────────────────────────────────────────────────
@@ -559,29 +533,19 @@ public final class BingoRound {
         return Optional.empty();
     }
 
-    /** Checks all statistic tasks for this player against current values vs baseline. */
     public List<CompletionResult> tryCompleteStatistics(
             Player player, ChampionshipTeam team, long gameTick) {
-        List<CompletionResult> completed = new ArrayList<>();
-        List<GameTask> tasks = contentCardOf(player.getUniqueId(), team).getTasks();
-        for (int index = 0; index < tasks.size(); index++) {
-            GameTask task = tasks.get(index);
-            if (task.taskType() != TaskData.TaskType.STATISTIC || !canAttempt(team, index, task))
-                continue;
-            StatisticTask data = (StatisticTask) task.data;
-            StatisticHandle h = data.statistic();
-            int delta = statisticDelta(player, h);
-            int target = statisticTarget(data);
-            if (delta >= target)
+        var content = contentCardOf(player.getUniqueId(), team);
+        var stats = layoutProgress.statistics(content);
+        if (stats.targets().isEmpty()) return List.of();
+        var completed = new ArrayList<CompletionResult>();
+        for (var target : stats.targets()) {
+            int index = target.cell();
+            var task = content.getTasks().get(index);
+            if (canAttempt(team, index, task) && stats.matches(player, target))
                 completeTask(task, index, player, team, gameTick).ifPresent(completed::add);
         }
         return completed;
-    }
-
-    private int statisticDelta(Player player, StatisticHandle handle) {
-        int vanillaDelta = readStatistic(player, handle) - baseline(player.getUniqueId(), handle);
-        return layoutProgress.ridingTravel.delta(
-                player.getUniqueId(), handle.statisticType(), vanillaDelta);
     }
 
     /** Checks every state/tracked EventTask for the player's team. */
@@ -679,13 +643,6 @@ public final class BingoRound {
                 new BingoEventObjectiveRule(
                         event.trigger(), event.param(), event.count(), event.members(), biomeKeys);
         return BingoEventObjectiveEvaluator.matches(player, rule, eventTracker);
-    }
-
-    private static int statisticTarget(StatisticTask data) {
-        if (StatisticCategories.of(data.statistic().statisticType()) == StatisticCategory.TRAVEL) {
-            return data.count() * 1000; // travel stats are in cm; count is shown as count*10 blocks
-        }
-        return data.count();
     }
 
     private GameTask.Completion completion(Player player, ChampionshipTeam team, long seconds) {

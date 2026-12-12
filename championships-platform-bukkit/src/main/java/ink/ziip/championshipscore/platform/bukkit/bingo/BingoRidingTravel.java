@@ -55,6 +55,7 @@ public final class BingoRidingTravel {
     }
 
     public int delta(UUID player, Statistic statistic, int vanillaDelta) {
+        if (centimeters.isEmpty()) return Math.max(vanillaDelta, 0);
         double tracked =
                 Math.max(
                         centimeters.getOrDefault(new Key(player, statistic, Source.PLAYER), 0.0),

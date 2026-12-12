@@ -9,8 +9,6 @@ import ink.ziip.championshipscore.api.game.bingo.task.GameTask;
 import ink.ziip.championshipscore.api.game.bingo.task.ItemTask;
 import ink.ziip.championshipscore.api.game.bingo.task.OneOfTask;
 import ink.ziip.championshipscore.api.game.bingo.task.PotionTask;
-import ink.ziip.championshipscore.api.game.bingo.task.StatisticCategories;
-import ink.ziip.championshipscore.api.game.bingo.task.StatisticCategory;
 import ink.ziip.championshipscore.api.game.bingo.task.StatisticHandle;
 import ink.ziip.championshipscore.api.game.bingo.task.StatisticTask;
 import ink.ziip.championshipscore.platform.bukkit.bingo.FrozenBingoTaskText;
@@ -116,11 +114,7 @@ public final class BingoTaskSpecMapper {
             attributes.put("statistic", handle.statisticType().name());
             if (handle.itemType() != null) attributes.put("material", handle.itemType().name());
             if (handle.entityType() != null) attributes.put("entity", handle.entityType().name());
-            int target =
-                    StatisticCategories.of(handle.statisticType()) == StatisticCategory.TRAVEL
-                            ? Math.multiplyExact(statistic.count(), 1000)
-                            : statistic.count();
-            attributes.put("target", Integer.toString(target));
+            attributes.put("target", Integer.toString(statistic.threshold()));
             if (handle.usesOminousBannerIcon()) {
                 attributes.put("display.icon-key", "minecraft:ominous_banner");
             } else if (handle.displayEntity() != null) {

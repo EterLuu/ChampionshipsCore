@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveRule;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoItemCounts;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveProgressTracker;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStatistics;
 import ink.ziip.championshipscore.protocol.BingoContentCatalog;
 import ink.ziip.championshipscore.protocol.BingoTaskSpec;
 
@@ -24,7 +25,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntPredicate;
 
 /** Manifest task compiler and Folia-safe per-player objective observer. */
@@ -55,8 +55,7 @@ final class WorkerObjectives {
     private final List<Objective> pollingObjectives;
     private final Map<String, List<Integer>> advancementCells;
     private final BingoAdvancementBaselines advancements;
-    private final Map<UUID, Map<Integer, Integer>> statisticBaselines = new ConcurrentHashMap<>();
-    private final BingoRidingTravel ridingTravel = new BingoRidingTravel();
+    private final BingoStatistics statistics;
     private final BingoObjectiveProgressTracker eventProgress;
     private final List<BingoTaskSpec> tasks;
 
@@ -86,8 +85,10 @@ final class WorkerObjectives {
                                                         || event.pollable()))
                         .toList();
         Map<String, List<Integer>> cellsByAdvancement = new HashMap<>();
+        var counters = new ArrayList<BingoStatistics.Target>();
         for (Objective objective : parsed) {
-            if (objective instanceof AdvancementObjective advancement) {
+            if (objective instanceof StatisticObjective statistic) counters.add(statistic.target());
+            else if (objective instanceof AdvancementObjective advancement) {
                 cellsByAdvancement
                         .computeIfAbsent(advancement.key(), ignored -> new ArrayList<>())
                         .add(advancement.cellIndex());
@@ -95,6 +96,7 @@ final class WorkerObjectives {
         }
         cellsByAdvancement.replaceAll((ignored, cells) -> List.copyOf(cells));
         this.advancementCells = Map.copyOf(cellsByAdvancement);
+        statistics = new BingoStatistics(counters);
     }
 
     List<BingoTaskSpec> tasks() {
@@ -113,18 +115,13 @@ final class WorkerObjectives {
     }
 
     void captureBaselines(Player player) {
-        if (statisticBaselines.containsKey(player.getUniqueId())) return;
-        Map<Integer, Integer> values = new HashMap<>();
+        if (statistics.prepared(player.getUniqueId())) return;
         var targets = new ArrayList<Advancement>();
-        for (Objective objective : objectives) {
-            if (objective instanceof StatisticObjective statistic) {
-                values.put(statistic.cellIndex(), statistic.read(player));
-            } else if (objective instanceof AdvancementObjective advancement) {
+        for (Objective objective : objectives)
+            if (objective instanceof AdvancementObjective advancement)
                 targets.add(advancement.advancement());
-            }
-        }
         advancements.prepare(player, targets);
-        statisticBaselines.putIfAbsent(player.getUniqueId(), Map.copyOf(values));
+        statistics.prepare(player);
     }
 
     void recordAdvancement(Player player, Advancement advancement) {
@@ -133,8 +130,6 @@ final class WorkerObjectives {
 
     List<Integer> matching(Player player, IntPredicate eligibleCell) {
         captureBaselines(player);
-        Map<Integer, Integer> baselines =
-                statisticBaselines.getOrDefault(player.getUniqueId(), Map.of());
         List<Integer> matches = new ArrayList<>();
         BingoItemCounts items = null;
         for (Objective objective : pollingObjectives) {
@@ -144,13 +139,7 @@ final class WorkerObjectives {
                 if (items == null) items = new BingoItemCounts(player);
                 matched = item.matches(items);
             } else if (objective instanceof StatisticObjective statistic) {
-                int baseline = baselines.getOrDefault(statistic.cellIndex(), 0);
-                matched =
-                        ridingTravel.delta(
-                                        player.getUniqueId(),
-                                        statistic.statistic(),
-                                        statistic.read(player) - baseline)
-                                >= statistic.target();
+                matched = statistics.matches(player, statistic.target());
             } else if (objective instanceof EventObjective event) matched = event.matches(player);
             else continue;
             if (matched) {
@@ -191,13 +180,13 @@ final class WorkerObjectives {
         eventProgress.increment(player.getUniqueId(), bucket);
     }
 
-    void recordRidingMovement(
+    List<Integer> riding(
             Player player,
-            org.bukkit.Statistic statistic,
+            Statistic statistic,
             double centimeters,
-            BingoRidingTravel.Source source) {
-        if (player == null || !Double.isFinite(centimeters) || centimeters <= 0.0D) return;
-        ridingTravel.record(player.getUniqueId(), statistic, centimeters, source);
+            BingoRidingTravel.Source source,
+            IntPredicate eligibleCell) {
+        return statistics.riding(player, statistic, centimeters, source, eligibleCell);
     }
 
     private Objective parse(BingoTaskSpec spec) {
@@ -281,11 +270,12 @@ final class WorkerObjectives {
             }
         }
         return new StatisticObjective(
-                spec.cellIndex(),
-                statistic,
-                material,
-                entity,
-                integer(attributes, "target", integer(attributes, "count", 1)));
+                new BingoStatistics.Target(
+                        spec.cellIndex(),
+                        statistic,
+                        material,
+                        entity,
+                        integer(attributes, "target", integer(attributes, "count", 1))));
     }
 
     private static AdvancementObjective advancement(int cellIndex, String rawKey) {
@@ -417,46 +407,10 @@ final class WorkerObjectives {
     private record AdvancementObjective(int cellIndex, String key, Advancement advancement)
             implements Objective {}
 
-    private record StatisticObjective(
-            int cellIndex, Statistic statistic, Material material, EntityType entity, int target)
-            implements Objective {
-        int read(Player player) {
-            try {
-                if (material != null) {
-                    int value = player.getStatistic(statistic, material);
-                    Material variant =
-                            statistic == Statistic.MINE_BLOCK ? oreVariant(material) : null;
-                    return variant == null
-                            ? value
-                            : value + player.getStatistic(statistic, variant);
-                }
-                if (entity != null) return player.getStatistic(statistic, entity);
-                return player.getStatistic(statistic);
-            } catch (IllegalArgumentException invalidStatistic) {
-                return 0;
-            }
-        }
-
-        private static Material oreVariant(Material material) {
-            return switch (material) {
-                case COAL_ORE -> Material.DEEPSLATE_COAL_ORE;
-                case IRON_ORE -> Material.DEEPSLATE_IRON_ORE;
-                case COPPER_ORE -> Material.DEEPSLATE_COPPER_ORE;
-                case GOLD_ORE -> Material.DEEPSLATE_GOLD_ORE;
-                case REDSTONE_ORE -> Material.DEEPSLATE_REDSTONE_ORE;
-                case LAPIS_ORE -> Material.DEEPSLATE_LAPIS_ORE;
-                case DIAMOND_ORE -> Material.DEEPSLATE_DIAMOND_ORE;
-                case EMERALD_ORE -> Material.DEEPSLATE_EMERALD_ORE;
-                case DEEPSLATE_COAL_ORE -> Material.COAL_ORE;
-                case DEEPSLATE_IRON_ORE -> Material.IRON_ORE;
-                case DEEPSLATE_COPPER_ORE -> Material.COPPER_ORE;
-                case DEEPSLATE_GOLD_ORE -> Material.GOLD_ORE;
-                case DEEPSLATE_REDSTONE_ORE -> Material.REDSTONE_ORE;
-                case DEEPSLATE_LAPIS_ORE -> Material.LAPIS_ORE;
-                case DEEPSLATE_DIAMOND_ORE -> Material.DIAMOND_ORE;
-                case DEEPSLATE_EMERALD_ORE -> Material.EMERALD_ORE;
-                default -> null;
-            };
+    private record StatisticObjective(BingoStatistics.Target target) implements Objective {
+        @Override
+        public int cellIndex() {
+            return target.cell();
         }
     }
 }
