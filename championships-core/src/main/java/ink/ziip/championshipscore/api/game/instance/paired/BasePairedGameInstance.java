@@ -41,11 +41,12 @@ public abstract class BasePairedGameInstance extends BaseGameInstance {
         return null;
     }
 
-    protected final void finishGameSettlement() {
+    protected final void finishGameSettlement(Runnable publishResult) {
         settleLocalGame(
                 rightChampionshipTeam == null || leftChampionshipTeam == null
                         ? null
-                        : new TeamGameEndEvent(this));
+                        : new TeamGameEndEvent(this),
+                publishResult);
     }
 
     @Override

@@ -121,11 +121,8 @@ public class GameManagerHandler extends BaseListener {
             baseArea.handlePlayerDeath(event);
             return;
         }
-        baseArea = plugin.getGameManager().getPlayerSpectatorStatus(uuid);
-        if (baseArea != null) {
-            baseArea.handleSpectatorDeath(event);
-            return;
-        }
+        // SpectatorManager restores the existing session after respawn.
+        if (plugin.getGameManager().getPlayerSpectatorStatus(uuid) != null) return;
 
         plugin.getServer()
                 .getScheduler()
@@ -161,8 +158,9 @@ public class GameManagerHandler extends BaseListener {
         }
         BaseGameInstance external = plugin.getGameManager().getPlayerSpectatorStatus(uuid);
         if (external != null) {
-            plugin.getGameManager().getSpectatorManager().prepareExternal(player);
-            external.handleSpectatorJoin(event);
+            var spectators = plugin.getGameManager().getSpectatorManager();
+            spectators.prepareExternal(player);
+            if (!spectators.routes().held(uuid, external)) external.handleSpectatorJoin(event);
             return;
         }
         BaseGameInstance baseArea = plugin.getGameManager().getBasePlayerArea(uuid);
@@ -320,12 +318,12 @@ public class GameManagerHandler extends BaseListener {
         if (baseArea != null) {
             if (!baseArea.keepSpectatorAcrossReconnect()
                     && !baseArea.isPostGamePending()
-                    && !plugin.getGameManager().isHeldSpectator(uuid, baseArea)) {
+                    && !plugin.getGameManager()
+                            .getSpectatorManager()
+                            .routes()
+                            .held(uuid, baseArea)) {
                 plugin.getGameManager().leaveSpectating(player);
             }
-            // else: keep tracking so handleSpectatorJoin restores the spectator on reconnect; the
-            // area
-            // releases them itself when its game ends (releaseAllSpectators).
         }
     }
 

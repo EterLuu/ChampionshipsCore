@@ -7,6 +7,10 @@ import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.start.ArenaSelection;
+import ink.ziip.championshipscore.api.game.start.EventStartSelection;
+import ink.ziip.championshipscore.api.game.start.GameStartArguments;
+import ink.ziip.championshipscore.api.game.start.GameStartService;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
@@ -32,6 +36,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
+import java.util.logging.Level;
 
 public class ScheduleManager extends BaseManager {
     /** Announces the actual pairings, including rounds generated from the latest standings. */
@@ -56,26 +62,22 @@ public class ScheduleManager extends BaseManager {
         return CoreMessages.getMessage(lines);
     }
 
-    private final java.util.Map<
-                    GameTypeEnum, ink.ziip.championshipscore.api.game.start.EventStartSelection>
-            startSelections = new java.util.EnumMap<>(GameTypeEnum.class);
+    private final Map<GameTypeEnum, EventStartSelection> startSelections =
+            new EnumMap<>(GameTypeEnum.class);
 
     private final Map<GameTypeEnum, CompletableFuture<UUID>> scoringRuns =
             new EnumMap<>(GameTypeEnum.class);
 
-    public java.util.List<ChampionshipTeam> participatingTeams(GameTypeEnum game) {
+    public List<ChampionshipTeam> participatingTeams(GameTypeEnum game) {
         var selected = startSelections.get(game);
         return selected == null
-                ? java.util.List.copyOf(plugin.getTeamManager().getTeamList())
+                ? List.copyOf(plugin.getTeamManager().getTeamList())
                 : selected.teams();
     }
 
-    public ink.ziip.championshipscore.api.game.start.ArenaSelection selectedArenas(
-            GameTypeEnum game) {
+    public ArenaSelection selectedArenas(GameTypeEnum game) {
         var selected = startSelections.get(game);
-        return selected == null
-                ? ink.ziip.championshipscore.api.game.start.ArenaSelection.all()
-                : selected.arenas();
+        return selected == null ? ArenaSelection.all() : selected.arenas();
     }
 
     public @Nullable String selectedMap(GameTypeEnum game) {
@@ -95,7 +97,7 @@ public class ScheduleManager extends BaseManager {
             plugin.getRemoteBingoManager().releaseFinishedEventMatches();
         clearStartSelection(game);
         clearRoundPreparationCountdown();
-        plugin.getGameManager().releaseEventSpectatorsForGame(game);
+        plugin.getGameManager().getSpectatorManager().routes().releaseEvent(game);
         plugin.getGameManager().releaseRoundTransitionHolds(game);
     }
 
@@ -104,15 +106,12 @@ public class ScheduleManager extends BaseManager {
         if (settlement != null) settlement.cancel();
     }
 
-    public EventAction startOrStopFormalEvent(
-            ink.ziip.championshipscore.api.game.start.GameStartArguments arguments) {
+    public EventAction startOrStopFormalEvent(GameStartArguments arguments) {
         GameTypeEnum game = arguments.game();
         if (!supportsFormalEvent(game) || FinaleGameRegistry.isRegistered(game))
             return EventAction.UNSUPPORTED;
         if (isFormalEventRunning(game)) return startOrStopFormalEvent(game);
-        var teams =
-                new ink.ziip.championshipscore.api.game.start.GameStartService(plugin)
-                        .resolveTeams(arguments, true, GameRunMode.EVENT);
+        var teams = new GameStartService(plugin).resolveTeams(arguments, true, GameRunMode.EVENT);
         String map = arguments.map();
         if (map != null) {
             map =
@@ -130,18 +129,15 @@ public class ScheduleManager extends BaseManager {
                         MessageConfig.codeText(
                                 "schedule-manager.start-or-stop-formal-event-2", map));
         }
-        startSelections.put(
-                game,
-                new ink.ziip.championshipscore.api.game.start.EventStartSelection(
-                        map, teams, arguments.arenas()));
+        startSelections.put(game, new EventStartSelection(map, teams, arguments.arenas()));
         EventAction action;
         try {
-            var service = new ink.ziip.championshipscore.api.game.start.GameStartService(plugin);
+            var service = new GameStartService(plugin);
             var maps = FormalEventMapResolver.maps(plugin, game);
             if (maps.isEmpty())
                 throw new IllegalArgumentException(
                         MessageConfig.codeText("schedule-manager.start-or-stop-formal-event-3"));
-            for (String selected : new java.util.LinkedHashSet<>(maps))
+            for (String selected : new LinkedHashSet<>(maps))
                 service.validateMap(game, selected, teams, arguments.arenas());
             action = startOrStopFormalEvent(game);
             if (action == EventAction.STARTED && !isFormalEventRunning(game))
@@ -228,11 +224,7 @@ public class ScheduleManager extends BaseManager {
         registration.whenComplete(
                 (id, failure) -> {
                     if (failure == null || !plugin.isLoaded()) return;
-                    plugin.getLogger()
-                            .log(
-                                    java.util.logging.Level.SEVERE,
-                                    "Cannot register game: " + game,
-                                    failure);
+                    plugin.getLogger().log(Level.SEVERE, "Cannot register game: " + game, failure);
                     scheduler.runTask(
                             plugin,
                             () -> {
@@ -257,8 +249,7 @@ public class ScheduleManager extends BaseManager {
      * Serialize roster replacement and reset with start, undo and finale admission on the main
      * thread.
      */
-    public <T> CompletionStage<T> changeIdleEvent(
-            java.util.function.Supplier<CompletionStage<T>> change) {
+    public <T> CompletionStage<T> changeIdleEvent(Supplier<CompletionStage<T>> change) {
         if (hasRunningFormalEvent() || !scoringRuns.isEmpty())
             return CompletableFuture.failedFuture(
                     new IllegalStateException(EventMessages.EVENT_CHANGE_BUSY));
@@ -412,10 +403,20 @@ public class ScheduleManager extends BaseManager {
                         plugin,
                         () -> {
                             if (!roundSettlements.remove(gameType, settlement)) return;
-                            if (!settlement.complete(
-                                    hasNextRound && isFormalEventRunning(gameType),
-                                    afterSettlement))
-                                abortFormalEvent(gameType, "Arena was replaced during settlement");
+                            try {
+                                if (!settlement.complete(
+                                        hasNextRound && isFormalEventRunning(gameType),
+                                        afterSettlement))
+                                    abortFormalEvent(
+                                            gameType, "Arena was replaced during settlement");
+                            } catch (RuntimeException failure) {
+                                plugin.getLogger()
+                                        .log(
+                                                Level.SEVERE,
+                                                "Round settlement failed for " + gameType.name(),
+                                                failure);
+                                abortFormalEvent(gameType, "Round settlement failed");
+                            }
                         },
                         Math.max(0L, resultDisplayTicks)));
 

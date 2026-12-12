@@ -187,7 +187,6 @@ class LaserShowdownRecoveryTest {
             set(plugin, "loaded", true);
             var manager = allocate(GameManager.class);
             set(plugin, "gameManager", manager);
-            set(manager, "playerSpectatorStatus", new java.util.concurrent.ConcurrentHashMap<>());
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
             area = allocate(Area.class);
             set(area, "plugin", plugin);

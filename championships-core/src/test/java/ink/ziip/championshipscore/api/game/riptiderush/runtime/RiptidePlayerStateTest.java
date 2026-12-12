@@ -86,7 +86,6 @@ class RiptidePlayerStateTest {
             var manager =
                     ink.ziip.championshipscore.support.TestObjects.allocate(
                             ink.ziip.championshipscore.api.game.manager.GameManager.class);
-            set(manager, "playerSpectatorStatus", new java.util.HashMap<>());
             set(
                     manager,
                     "spectatorManager",

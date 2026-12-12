@@ -36,8 +36,8 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
         super(plugin, gameTypeEnum, gameHandler, gameConfig);
     }
 
-    protected final void finishGameSettlement() {
-        settleLocalGame(new SingleGameEndEvent(this));
+    protected final void finishGameSettlement(Runnable publishResult) {
+        settleLocalGame(new SingleGameEndEvent(this), publishResult);
     }
 
     @Override

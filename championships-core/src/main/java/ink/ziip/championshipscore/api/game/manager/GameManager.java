@@ -86,10 +86,7 @@ public class GameManager extends BaseManager {
             int disabledManagers,
             int remoteMatchesStopped) {}
 
-    private final Map<UUID, BaseGameInstance> playerSpectatorStatus = new ConcurrentHashMap<>();
     private final ParticipantRegistry participants = new ParticipantRegistry();
-    private final Map<UUID, SpectatorTransitionHold> spectatorTransitionHolds =
-            new ConcurrentHashMap<>();
     private final Map<UUID, RemoteBingoInstance> remoteBingoInstances = new ConcurrentHashMap<>();
     private final GameHotReload hotReload = new GameHotReload(new ReloadHost());
     private final GameManagerHandler gameManagerHandler;
@@ -124,12 +121,6 @@ public class GameManager extends BaseManager {
 
     /** Lazily parsed from {@link CCConfig#ENABLED_GAMES}; see {@link #getEnabledGames()}. */
     private Set<GameTypeEnum> enabledGames;
-
-    /**
-     * Representative instance used for automatic audience routing, including gaps between formal
-     * rounds.
-     */
-    private volatile BaseGameInstance spectatorFocus;
 
     /**
      * Managers that have actually been loaded, including disabled games opened through map editing.
@@ -467,7 +458,6 @@ public class GameManager extends BaseManager {
         hotReload.close();
         spectateMenu.stop();
         spectatorManager.unload();
-        playerSpectatorStatus.clear();
         for (GameTypeEnum gameType : EnumSet.copyOf(loadedGameManagers)) {
             BaseGameInstanceManager<? extends BaseGameInstance> manager =
                     areaManagers.get(gameType);
@@ -475,8 +465,6 @@ public class GameManager extends BaseManager {
         }
         loadedGameManagers.clear();
         enabledGames = null;
-        spectatorFocus = null;
-        spectatorTransitionHolds.clear();
         remoteBingoInstances.values().forEach(RemoteBingoInstance::dispose);
         remoteBingoInstances.clear();
         participants.clear();
@@ -926,7 +914,6 @@ public class GameManager extends BaseManager {
             throw failure;
         }
         remoteBingoInstances.put(instance.matchId(), instance);
-        if (runMode == GameRunMode.EVENT) spectatorFocus = instance;
         return true;
     }
 
@@ -957,19 +944,7 @@ public class GameManager extends BaseManager {
     /** Carries previously admitted viewers into the next remote event round. */
     public synchronized Set<UUID> reserveRemoteBingoSpectators(
             @NotNull RemoteBingoInstance instance) {
-        if (instance.getRunMode() != GameRunMode.EVENT) return Set.of();
-        Set<UUID> result = new LinkedHashSet<>();
-        for (var entry : List.copyOf(spectatorTransitionHolds.entrySet())) {
-            BaseGameInstance previous = entry.getValue().instance();
-            if (!(previous instanceof RemoteBingoInstance)
-                    || previous == instance
-                    || entry.getValue().runMode() != GameRunMode.EVENT) continue;
-            if (!spectatorTransitionHolds.remove(entry.getKey(), entry.getValue())) continue;
-            previous.onlyRemoveSpectatorFromList(entry.getKey());
-            playerSpectatorStatus.put(entry.getKey(), instance);
-            instance.addSpectatorWithoutTeleport(entry.getKey());
-            result.add(entry.getKey());
-        }
+        var result = spectatorManager.routes().adoptRemote(instance);
         retireCompletedRemoteRounds();
         return Set.copyOf(result);
     }
@@ -980,7 +955,7 @@ public class GameManager extends BaseManager {
     public synchronized void retireRemoteBingo(RemoteBingoInstance instance) {
         if (instance.getGameStageEnum() != GameStageEnum.WAITING
                 || !remoteBingoInstances.remove(instance.matchId(), instance)) return;
-        if (spectatorFocus == instance) spectatorFocus = null;
+        spectatorManager.routes().forgetArea(instance);
         instance.dispose();
     }
 
@@ -992,15 +967,7 @@ public class GameManager extends BaseManager {
     public synchronized void abortRemoteBingo(@NotNull RemoteBingoInstance instance) {
         if (!remoteBingoInstances.remove(instance.matchId(), instance)) return;
         releaseInstanceParticipants(instance);
-        List<UUID> spectatorIds =
-                playerSpectatorStatus.entrySet().stream()
-                        .filter(entry -> entry.getValue() == instance)
-                        .map(Map.Entry::getKey)
-                        .toList();
-        for (UUID spectatorId : spectatorIds) {
-            instance.onlyRemoveSpectatorFromList(spectatorId);
-            clearSpectatorStatus(spectatorId, instance);
-        }
+        spectatorManager.routes().forgetArea(instance);
         instance.abortFromRemote();
         if (plugin.getDailyManager() != null) plugin.getDailyManager().abort(instance);
         instance.dispose();
@@ -1048,7 +1015,7 @@ public class GameManager extends BaseManager {
             instance.setIntroductionEnabledForNextStart(introduction);
             if (start.getAsBoolean()) {
                 admission = claimStart(instance, teams, introduction);
-                focusSpectatorsOn(instance);
+                spectatorManager.routes().focusOn(instance);
                 return true;
             }
         } catch (RuntimeException failure) {
@@ -1159,15 +1126,6 @@ public class GameManager extends BaseManager {
         return formalTeam != null && plugin.getTeamManager().isMutationPending(formalTeam);
     }
 
-    /**
-     * Keeps spectators attached to a completed event instance until the next round can adopt them.
-     */
-    public void holdSpectatorsForNextRound(@NotNull BaseGameInstance instance) {
-        for (UUID uuid : instance.getSpectatorUniqueIds())
-            spectatorTransitionHolds.put(
-                    uuid, new SpectatorTransitionHold(instance, instance.getRunMode()));
-    }
-
     public boolean isWaitingForNextRound(@NotNull UUID uuid) {
         return participants.waitingArea(uuid) != null;
     }
@@ -1232,28 +1190,13 @@ public class GameManager extends BaseManager {
 
     @Nullable
     public BaseGameInstance getPlayerSpectatorStatus(UUID uuid) {
-        return playerSpectatorStatus.get(uuid);
+        return spectatorManager.routes().area(uuid);
     }
 
     public synchronized boolean spectateArea(
             @NotNull Player player, @NotNull BaseGameInstance baseArea) {
-        UUID uuid = player.getUniqueId();
-        if (!canJoinSpectatorArea(player, baseArea)) {
-            return false;
-        }
-        if (playerSpectatorStatus.containsKey(uuid)) {
-            return false;
-        }
-        if (participants.playerArea(uuid) != null) {
-            return false;
-        }
-
-        playerSpectatorStatus.put(uuid, baseArea);
-        spectatorManager.prepareExternal(player);
-        baseArea.addSpectator(player);
-        plugin.getVisibilityManager().reconcilePlayer(uuid);
-        if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidate(player);
-        return true;
+        return getPlayerSpectatorStatus(player.getUniqueId()) == null
+                && spectatorManager.routes().select(player, baseArea, null);
     }
 
     /** Opens the live arena selector used by the player-facing spectate command. */
@@ -1367,224 +1310,11 @@ public class GameManager extends BaseManager {
         return Integer.toString(instance.getCopyIndex() + 1);
     }
 
-    /** Selects or switches to one live arena without an intermediate lobby teleport. */
-    public synchronized boolean selectSpectatorArea(
-            @NotNull Player player, @NotNull BaseGameInstance target) {
-        if (!canJoinSpectatorArea(player, target)
-                || participants.playerArea(player.getUniqueId()) != null) return false;
-        if (playerSpectatorStatus.get(player.getUniqueId()) == target) return true;
-        moveSpectatorTo(player, target);
-        return true;
-    }
-
-    /**
-     * Selects a live arena and teleports directly to a destination inside that same spectator
-     * instance.
-     */
-    public synchronized boolean selectSpectatorArea(
-            @NotNull Player player,
-            @NotNull BaseGameInstance target,
-            @NotNull Location destination) {
-        if (!canJoinSpectatorArea(player, target)
-                || participants.playerArea(player.getUniqueId()) != null) return false;
-        if (playerSpectatorStatus.get(player.getUniqueId()) == target) {
-            target.teleportSpectatorAsync(player, destination);
-            return true;
-        }
-        moveSpectatorTo(player, target, destination);
-        return true;
-    }
-
-    /**
-     * Releases spectators attached to event-owned instances only; standalone games are untouched.
-     */
-    public synchronized void releaseEventSpectatorsForGame(@NotNull GameTypeEnum gameType) {
-        List<Map.Entry<UUID, BaseGameInstance>> entries =
-                playerSpectatorStatus.entrySet().stream()
-                        .filter(
-                                entry ->
-                                        entry.getValue().getGameTypeEnum() == gameType
-                                                && (entry.getValue().getRunMode()
-                                                                == GameRunMode.EVENT
-                                                        || (isHeldSpectator(
-                                                                        entry.getKey(),
-                                                                        entry.getValue())
-                                                                && spectatorTransitionHolds
-                                                                                .get(entry.getKey())
-                                                                                .runMode()
-                                                                        == GameRunMode.EVENT)))
-                        .toList();
-        for (Map.Entry<UUID, BaseGameInstance> entry : entries) {
-            entry.getValue().removeSpectator(entry.getKey());
-            clearSpectatorStatus(entry.getKey(), entry.getValue());
-        }
-        spectatorTransitionHolds
-                .entrySet()
-                .removeIf(
-                        entry ->
-                                entry.getValue().instance().getGameTypeEnum() == gameType
-                                        && entry.getValue().runMode() == GameRunMode.EVENT);
-    }
-
-    public void clearSpectatorStatus(@NotNull UUID uuid, @NotNull BaseGameInstance expected) {
-        boolean removed = playerSpectatorStatus.remove(uuid, expected);
-        spectatorTransitionHolds.computeIfPresent(
-                uuid, (ignored, hold) -> hold.instance() == expected ? null : hold);
-        if (spectatorFocus == expected
-                && expected.getOnlineSpectators().isEmpty()
-                && !isInstanceAvailableForSpectating(expected)) {
-            spectatorFocus = null;
-        }
-        if (removed) {
-            Player online = Bukkit.getPlayer(uuid);
-            if (spectatorManager != null) {
-                if (online == null) spectatorManager.forget(uuid);
-                else spectatorManager.releaseExternal(online, expected);
-            }
-            if (plugin.getDailyManager() != null) plugin.getDailyManager().detachSpectator(uuid);
-            plugin.getVisibilityManager().reconcilePlayer(uuid);
-            if (online != null && plugin.getSidebarManager() != null)
-                plugin.getSidebarManager().invalidate(online);
-        }
-    }
-
-    synchronized void focusSpectatorsOn(@NotNull BaseGameInstance startedInstance) {
-        // Test-session spectators are managed by TestSessionManager.
-        if (startedInstance.getRunMode() != GameRunMode.EVENT) return;
-        if (!isRegularSpectatingStage(startedInstance.getGameStageEnum())) {
-            spectatorFocus = startedInstance;
-            return;
-        }
-        // Parallel copies must retain the active focus before choosing where to move spectators.
-        BaseGameInstance current = getCurrentSpectatorFocus();
-        BaseGameInstance target =
-                current != null
-                                && current.getGameTypeEnum() == startedInstance.getGameTypeEnum()
-                                && isRegularSpectatingStage(current.getGameStageEnum())
-                        ? current
-                        : startedInstance;
-        spectatorFocus = target;
-        transferHeldSpectatorsTo(target);
-    }
-
-    boolean isHeldSpectator(@NotNull UUID uuid, @NotNull BaseGameInstance instance) {
-        SpectatorTransitionHold hold = spectatorTransitionHolds.get(uuid);
-        return hold != null && hold.instance() == instance;
-    }
-
-    /**
-     * Transfers both online and offline spectators without a lobby hop once the next round is live.
-     */
-    private void transferHeldSpectatorsTo(@NotNull BaseGameInstance target) {
-        List<Map.Entry<UUID, SpectatorTransitionHold>> holds =
-                spectatorTransitionHolds.entrySet().stream()
-                        .filter(
-                                entry ->
-                                        entry.getValue().runMode() == target.getRunMode()
-                                                && entry.getValue().instance().getGameTypeEnum()
-                                                        == target.getGameTypeEnum())
-                        .toList();
-        for (Map.Entry<UUID, SpectatorTransitionHold> entry : holds) {
-            UUID uuid = entry.getKey();
-            SpectatorTransitionHold hold = entry.getValue();
-            if (!spectatorTransitionHolds.remove(uuid, hold)) continue;
-
-            BaseGameInstance previous = playerSpectatorStatus.get(uuid);
-            if (previous != hold.instance()) continue;
-
-            Player player = org.bukkit.Bukkit.getPlayer(uuid);
-            if (previous == target) {
-                if (player != null && player.isOnline())
-                    target.teleportSpectatorAsync(
-                            player, spectatorManager.defaultDestination(player, target));
-                continue;
-            }
-            if (player != null && player.isOnline()) {
-                moveSpectatorTo(player, target);
-                continue;
-            }
-            if (playerSpectatorStatus.replace(uuid, previous, target)) {
-                previous.onlyRemoveSpectatorFromList(uuid);
-                target.addSpectatorWithoutTeleport(uuid);
-                plugin.getVisibilityManager().reconcilePlayer(uuid);
-            }
-        }
-    }
-
-    private void moveSpectatorTo(@NotNull Player player, @NotNull BaseGameInstance target) {
-        moveSpectatorTo(player, target, spectatorManager.defaultDestination(player, target));
-    }
-
-    private void moveSpectatorTo(
-            @NotNull Player player,
-            @NotNull BaseGameInstance target,
-            @NotNull Location destination) {
-        UUID uuid = player.getUniqueId();
-        BaseGameInstance previous = playerSpectatorStatus.get(uuid);
-        if (previous == target) {
-            target.teleportSpectatorAsync(player, destination);
-            return;
-        }
-        spectatorTransitionHolds.remove(uuid);
-        if (previous != null) previous.detachSpectator(player);
-        if (plugin.getDailyManager() != null) plugin.getDailyManager().detachSpectator(uuid);
-        playerSpectatorStatus.put(uuid, target);
-        spectatorManager.prepareExternal(player);
-        target.addSpectator(player, destination);
-        plugin.getVisibilityManager().reconcilePlayer(uuid);
-        if (plugin.getDailyManager() != null)
-            plugin.getDailyManager().attachSpectator(target, uuid);
-    }
-
-    @Nullable
-    private BaseGameInstance getCurrentSpectatorFocus() {
-        BaseGameInstance focus = spectatorFocus;
-        if (focus != null && isRegularSpectatingStage(focus.getGameStageEnum())) return focus;
-
-        for (GameTypeEnum gameType : GameTypeEnum.values()) {
-            BaseGameInstanceManager<? extends BaseGameInstance> manager =
-                    areaManagers.get(gameType);
-            if (manager == null) continue;
-            BaseGameInstance active =
-                    manager.getRuntimeInstances().stream()
-                            .filter(instance -> instance.getRunMode() == GameRunMode.EVENT)
-                            .filter(
-                                    instance ->
-                                            isRegularSpectatingStage(instance.getGameStageEnum()))
-                            .sorted(
-                                    Comparator.comparing(
-                                            instance -> instance.getGameConfig().getConfigName(),
-                                            String.CASE_INSENSITIVE_ORDER))
-                            .findFirst()
-                            .orElse(null);
-            if (active != null) {
-                spectatorFocus = active;
-                return active;
-            }
-        }
-        return null;
-    }
-
-    private boolean isInstanceAvailableForSpectating(@Nullable BaseGameInstance instance) {
-        if (instance == null) return false;
-        if (instance.getRunMode() != GameRunMode.EVENT) return false;
-        if (isInstanceActivelyRunning(instance)) return true;
-        return instance.getRunMode() == GameRunMode.EVENT
-                && instance.getGameStageEnum() == GameStageEnum.END;
-    }
-
     public boolean isInstanceActivelyRunning(@NotNull BaseGameInstance instance) {
         return switch (instance.getGameStageEnum()) {
             case LOADING, PREPARATION, COUNTDOWN, PROGRESS -> true;
             default -> false;
         };
-    }
-
-    /**
-     * Called by an instance once rule introduction/preparation is actually available to spectators.
-     */
-    public void onInstancePreparationStarted(@NotNull BaseGameInstance instance) {
-        focusSpectatorsOn(instance);
     }
 
     /** Shared command, menu and area-admission policy. */
@@ -1615,27 +1345,14 @@ public class GameManager extends BaseManager {
     }
 
     public boolean leaveSpectating(@NotNull Player player) {
-        UUID uuid = player.getUniqueId();
-        BaseGameInstance area = playerSpectatorStatus.get(uuid);
+        var area = getPlayerSpectatorStatus(player.getUniqueId());
         if (area == null) return false;
         area.removeSpectator(player);
-        clearSpectatorStatus(uuid, area);
         return true;
     }
 
-    public void removeSpectator(@NotNull UUID uuid) {
-        BaseGameInstance area = playerSpectatorStatus.get(uuid);
-        if (area == null) return;
-        area.removeSpectator(uuid);
-        clearSpectatorStatus(uuid, area);
+    public void removeSpectator(UUID id) {
+        var area = getPlayerSpectatorStatus(id);
+        if (area != null) area.removeSpectator(id);
     }
-
-    public void removeSpectatingPlayerFromList(@NotNull UUID uuid) {
-        BaseGameInstance area = playerSpectatorStatus.get(uuid);
-        if (area == null) return;
-        area.onlyRemoveSpectatorFromList(uuid);
-        clearSpectatorStatus(uuid, area);
-    }
-
-    private record SpectatorTransitionHold(BaseGameInstance instance, GameRunMode runMode) {}
 }

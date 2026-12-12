@@ -1136,15 +1136,18 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                             (id, points) -> {
                                 if (points > 0) addPlayerPoints(id, points);
                             });
-            sendMessageToAllGamePlayers(getTeamPointsRank());
         }
         beginPostGameSettlement();
-        announceGameEnd(
-                FrostbiteMessages.FROSTBITE_END_TITLE, FrostbiteMessages.FROSTBITE_END_SUBTITLE);
 
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            FrostbiteMessages.FROSTBITE_END_TITLE,
+                            FrostbiteMessages.FROSTBITE_END_SUBTITLE);
+                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                });
     }
 
     private void cleanupPlayer(UUID id) {

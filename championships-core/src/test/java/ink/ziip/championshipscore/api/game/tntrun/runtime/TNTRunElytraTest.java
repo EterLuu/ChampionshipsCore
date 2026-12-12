@@ -216,7 +216,6 @@ class TNTRunElytraTest {
             var plugin = allocate(ChampionshipsCore.class);
             set(plugin, "server", server);
             var manager = allocate(GameManager.class);
-            set(manager, "playerSpectatorStatus", new HashMap<>());
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
             set(plugin, "gameManager", manager);
             var config = allocate(TNTRunConfig.class);

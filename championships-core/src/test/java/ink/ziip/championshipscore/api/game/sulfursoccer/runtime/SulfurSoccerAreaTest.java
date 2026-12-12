@@ -33,7 +33,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -315,9 +314,15 @@ class SulfurSoccerAreaTest {
             SulfurSoccerMessages.SULFUR_SOCCER_RESUMED = "resumed";
             SulfurSoccerMessages.SULFUR_SOCCER_SCORE = "score";
             var area = TestObjects.allocate(SulfurSoccerArea.class);
+            var plugin = TestObjects.allocate(ink.ziip.championshipscore.ChampionshipsCore.class);
+            TestObjects.set(
+                    plugin,
+                    "gameManager",
+                    TestObjects.allocate(
+                            ink.ziip.championshipscore.api.game.manager.GameManager.class));
+            TestObjects.set(area, "plugin", plugin);
             TestObjects.set(area, "gameConfig", TestObjects.allocate(SulfurSoccerConfig.class));
             TestObjects.set(area, "gameStageEnum", GameStageEnum.PROGRESS);
-            TestObjects.set(area, "spectators", new HashSet<>());
             TestObjects.set(area, "pearls", new HashMap<>());
             Team right = new Team(1), left = new Team(2);
             TestObjects.set(area, "rightChampionshipTeam", right);

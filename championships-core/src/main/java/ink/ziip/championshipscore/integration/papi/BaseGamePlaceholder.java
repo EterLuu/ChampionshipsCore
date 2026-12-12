@@ -49,7 +49,10 @@ public abstract class BaseGamePlaceholder<T extends BaseGameInstance> extends Ba
         BaseGameInstance current =
                 plugin.getGameManager().getBasePlayerArea(offlinePlayer.getUniqueId());
         if (current == null)
-            current = plugin.getGameManager().getPlayerSpectatorStatus(offlinePlayer.getUniqueId());
+            current =
+                    plugin.getGameManager()
+                            .getSpectatorManager()
+                            .areaOf(offlinePlayer.getUniqueId());
 
         if (current != null && getManager().getRuntimeInstances().contains(current)) {
             String currentMapName = current.getGameConfig().getConfigName();

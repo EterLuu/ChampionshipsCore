@@ -145,7 +145,7 @@ class FrostbiteRecoveryTest {
         final FrostbiteArea area = allocate(FrostbiteArea.class);
         final ChampionshipsCore plugin = allocate(ChampionshipsCore.class);
         final ParticipantFixture owners;
-        final Map<UUID, FrostbiteArea> external = new HashMap<>();
+        final ink.ziip.championshipscore.api.game.spectate.SpectatorFixture external;
         final Player player;
         GameMode mode = GameMode.ADVENTURE;
         boolean connected = true;
@@ -184,8 +184,9 @@ class FrostbiteRecoveryTest {
             var manager = allocate(GameManager.class);
             set(plugin, "gameManager", manager);
             owners = new ParticipantFixture(manager);
-            set(manager, "playerSpectatorStatus", external);
             var spectators = new SpectatorManager(plugin, manager);
+            external =
+                    new ink.ziip.championshipscore.api.game.spectate.SpectatorFixture(spectators);
             set(spectators, "loaded", true);
             set(manager, "spectatorManager", spectators);
             set(area, "plugin", plugin);

@@ -44,7 +44,7 @@ public final class CardItemListener extends BaseListener {
     private BingoArea bingoAreaOf(Player player) {
         BaseGameInstance area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
         if (area == null) {
-            area = plugin.getGameManager().getPlayerSpectatorStatus(player.getUniqueId());
+            area = plugin.getGameManager().getSpectatorManager().areaOf(player.getUniqueId());
         }
         return area instanceof BingoArea bingoArea ? bingoArea : null;
     }

@@ -6,7 +6,6 @@ import ink.ziip.championshipscore.api.game.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.api.game.acerace.config.AceRaceCourseLoader;
 import ink.ziip.championshipscore.api.game.acerace.editor.AceRaceEditorPreview;
 import ink.ziip.championshipscore.api.game.acerace.geometry.AceRaceSpeedStations;
-import ink.ziip.championshipscore.api.game.acerace.geometry.RacerProximity;
 import ink.ziip.championshipscore.api.game.acerace.mechanics.AceRaceEquipment;
 import ink.ziip.championshipscore.api.game.acerace.mechanics.AceRaceLaunchPads;
 import ink.ziip.championshipscore.api.game.acerace.model.AceRaceCourse;
@@ -22,11 +21,6 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.AceRaceMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
-import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamService;
-import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
-import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.presentation.display.DisplayAudience;
-import ink.ziip.championshipscore.presentation.display.WorldTextStyles.Profile;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.shared.presentation.DurationText;
 import ink.ziip.championshipscore.util.Enchants;
@@ -42,12 +36,8 @@ import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
-import org.bukkit.boss.BarColor;
-import org.bukkit.boss.BarStyle;
-import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -59,8 +49,6 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
-import org.bukkit.scoreboard.Scoreboard;
-import org.bukkit.scoreboard.Team;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -89,11 +77,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     private static final int DEPTH_STRIDER_LEVEL = 3;
     private static final int DOLPHINS_GRACE_DEPTH_STRIDER_LEVEL = 1;
     private static final double RIPTIDE_EXTRA_MULTIPLIER = 0.01D;
-    private static final long RACER_VISIBILITY_HIDDEN_AFTER_START_TICKS = 60L * 20L;
-    private static final long RACER_VISIBILITY_UPDATE_TICKS = 1L;
-    private static final String COLLISION_TEAM_PREFIX = "cc_ar_";
-    private static final String TIMER_BOSS_BAR_PREFIX = "acerace-game-timer:";
-
     private AceRaceCourse course = AceRaceCourse.EMPTY;
 
     private final AceRaceEditorPreview mapEditPreview;
@@ -114,16 +97,10 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     private final Set<UUID> startLineArmed = new HashSet<>();
 
     private final Map<UUID, TrackFeatureContact> featureContacts = new HashMap<>();
-    private final RacerProximity proximity = new RacerProximity(this::updateRacerView);
-    private final String visibilityOwner = "game:acerace:" + UUID.randomUUID();
-    private final Map<UUID, TextDisplay> racerNameDisplays = new HashMap<>();
-    private final Map<UUID, String> originalScoreboardTeams = new HashMap<>();
+    private final AceRacePresentation presentation;
     private final int copyIndex;
     @Getter private int timer;
     private BukkitTask progressTask;
-    private BukkitTask racerVisibilityTask;
-    private BukkitTask racerVisibilityUnlockTask;
-    private boolean racerVisibilityUnlocked;
 
     public AceRaceArea(ChampionshipsCore plugin, AceRaceConfig config) {
         this(plugin, config, 0, true);
@@ -137,6 +114,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         super(plugin, GameTypeEnum.AceRace, new AceRaceHandler(plugin), config);
         if (initializeConfig) getGameConfig().initializeConfiguration(plugin.getFolder());
         this.copyIndex = copyIndex;
+        presentation = new AceRacePresentation(plugin, this, gamePlayers, raceProgress);
         this.launchPads =
                 new AceRaceLaunchPads(
                         plugin,
@@ -257,8 +235,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     @Override
     public void resetArea() {
         mapEditPreview.stop();
-        stopRacerVisibilityUpdates();
-        restoreAllRacerVisibility();
+        presentation.close();
         launchPads.stop();
         raceProgress.reset();
         lapStartedNanos.clear();
@@ -289,7 +266,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
             return;
         }
 
-        hideAllRacersForPreparation();
+        presentation.hideAllRacersForPreparation();
     }
 
     @Override
@@ -325,7 +302,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     }
 
     private void beginGameProgress() {
-        scheduleRacerVisibilityUnlock();
+        presentation.scheduleRacerVisibilityUnlock();
         launchPads.start();
         giveTeamArmor();
         for (UUID uuid : gamePlayers) {
@@ -342,62 +319,12 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
                         seconds -> {
                             refreshEnvironmentalEffects();
                             timer = seconds;
-                            updateAceRaceTimerBossBars(seconds);
+                            presentation.updateAceRaceTimerBossBars(seconds);
                         },
                         this::endGame);
     }
 
-    /** Updates a countdown + personal current-lap stopwatch for every online instance viewer. */
-    private void updateAceRaceTimerBossBars(int remainingSeconds) {
-        Set<UUID> viewerIds = new HashSet<>(getParticipantUniqueIds());
-        viewerIds.addAll(getSpectatorUniqueIds());
-        for (String key : new ArrayList<>(bossBars.keySet())) {
-            if (!key.startsWith(TIMER_BOSS_BAR_PREFIX)) continue;
-            String uuidText = key.substring(TIMER_BOSS_BAR_PREFIX.length());
-            try {
-                if (!viewerIds.contains(UUID.fromString(uuidText))) removeBossBar(key);
-            } catch (IllegalArgumentException ignored) {
-                removeBossBar(key);
-            }
-        }
-
-        double progress =
-                getGameConfig().getTimer() <= 0
-                        ? 0D
-                        : remainingSeconds / (double) getGameConfig().getTimer();
-        long now = System.nanoTime();
-        for (UUID uuid : viewerIds) {
-            String key = TIMER_BOSS_BAR_PREFIX + uuid;
-            BossBar bossBar =
-                    bossBars.computeIfAbsent(
-                            key,
-                            ignored -> Bukkit.createBossBar("", BarColor.YELLOW, BarStyle.SOLID));
-            bossBar.setTitle(
-                    LegacyText.translateColorCodes(
-                            AceRaceMessages.ACE_RACE_ACTION_BAR_COUNT_DOWN
-                                    .replace("%time%", CoreMessages.bossBarTime(remainingSeconds))
-                                    .replace(
-                                            "%lap-time%",
-                                            CoreMessages.bossBarTime(
-                                                    currentLapElapsedSeconds(uuid, now)))
-                                    .replace("%lap%", String.valueOf(currentLapNumber(uuid)))));
-            bossBar.setProgress(Math.max(0D, Math.min(1D, progress)));
-
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null) {
-                if (!bossBar.getPlayers().contains(player)) bossBar.addPlayer(player);
-            } else {
-                for (Player current : new ArrayList<>(bossBar.getPlayers()))
-                    bossBar.removePlayer(current);
-            }
-        }
-    }
-
-    private int currentLapNumber(@NotNull UUID uuid) {
-        return Math.min(getGameConfig().getLaps(), raceProgress.completedLaps(uuid) + 1);
-    }
-
-    private long currentLapElapsedSeconds(@NotNull UUID uuid, long nowNanos) {
+    long currentLapElapsedSeconds(@NotNull UUID uuid, long nowNanos) {
         List<Long> completed = lapDurationsMillis.get(uuid);
         if (raceProgress.isFinished(uuid) && completed != null && !completed.isEmpty())
             return completed.getLast() / 1_000L;
@@ -539,7 +466,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         }
         if (lap < getGameConfig().getLaps()) {
             resetLapProgress(player, current);
-            updateAceRaceTimerBossBars(timer);
+            presentation.updateAceRaceTimerBossBars(timer);
             String message =
                     AceRaceMessages.ACE_RACE_LAP_COMPLETED
                             .replace("%player%", CoreMessages.formatPlayerName(player))
@@ -962,7 +889,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         player.removePotionEffect(PotionEffectType.SPEED);
         player.removePotionEffect(PotionEffectType.DOLPHINS_GRACE);
         applyProgressPointEquipment(player, AceRaceEquipment.NONE);
-        restoreRacerVisibility(player);
+        presentation.restoreRacerVisibility(player);
         plugin.getGameManager()
                 .getSpectatorManager()
                 .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
@@ -1059,18 +986,21 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
             return;
         if (progressTask != null) progressTask.cancel();
         launchPads.stop();
-        stopRacerVisibilityUpdates();
-        restoreAllRacerVisibility();
+        presentation.close();
         cleanInventoryForAllGamePlayers();
-        announceGameEnd(
-                AceRaceMessages.ACE_RACE_GAME_END_TITLE,
-                AceRaceMessages.ACE_RACE_GAME_END_SUBTITLE);
+
         beginPostGameSettlement();
 
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
-        if (isSettlementAllowed()) sendMessageToAllGamePlayers(getTeamPointsRank());
-        finishGameSettlement();
+
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            AceRaceMessages.ACE_RACE_GAME_END_TITLE,
+                            AceRaceMessages.ACE_RACE_GAME_END_SUBTITLE);
+                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                });
     }
 
     @Override
@@ -1098,7 +1028,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         Player player = event.getPlayer();
         launchPads.cancelPlayer(player.getUniqueId());
         if (!notAreaPlayer(player)) {
-            releaseRacerVisibility(player);
+            presentation.releaseRacerVisibility(player);
         }
     }
 
@@ -1107,9 +1037,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         Player player = event.getPlayer();
         if (notAreaPlayer(player)) return;
         if (!raceProgress.isFinished(player.getUniqueId())) {
-            proximity.forget(player.getUniqueId());
-            hideRacer(player);
-            refreshRacerVisibility();
+            presentation.rejoin(player);
         }
         if (getGameStageEnum() == GameStageEnum.PREPARATION) {
             player.teleport(getPreparationTeleportLocation(getGameConfig().getStartSpawnPoint()));
@@ -1127,350 +1055,27 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
                 applyBaseSpeed(player, true);
             }
         } else {
-            releaseRacerVisibility(player);
+            presentation.releaseRacerVisibility(player);
             player.teleport(getSpectatorSpawnLocation());
             player.setGameMode(GameMode.ADVENTURE);
         }
     }
 
-    private void stopRacerVisibilityUpdates() {
-        if (racerVisibilityUnlockTask != null) {
-            racerVisibilityUnlockTask.cancel();
-            racerVisibilityUnlockTask = null;
-        }
-        if (racerVisibilityTask != null) {
-            racerVisibilityTask.cancel();
-            racerVisibilityTask = null;
-        }
-        racerVisibilityUnlocked = false;
-        removeAllRacerNameDisplays();
-        proximity.clear();
+    AceRacePresentation presentation() {
+        return presentation;
     }
 
-    /** Preparation keeps all racers fully hidden, regardless of distance. */
-    private void hideAllRacersForPreparation() {
-        stopRacerVisibilityUpdates();
-        for (UUID uuid : gamePlayers) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null) hideRacer(player);
-        }
-        racerVisibilityTask =
-                scheduler.runTaskTimer(
-                        plugin,
-                        this::refreshRacerVisibility,
-                        RACER_VISIBILITY_UPDATE_TICKS,
-                        RACER_VISIBILITY_UPDATE_TICKS);
-    }
-
-    /**
-     * Keeps active racers hidden until the first minute has elapsed, then enables proximity
-     * visibility.
-     */
-    private void scheduleRacerVisibilityUnlock() {
-        if (racerVisibilityUnlockTask != null) racerVisibilityUnlockTask.cancel();
-        racerVisibilityUnlocked = false;
-        racerVisibilityUnlockTask =
-                scheduler.runTaskLater(
-                        plugin,
-                        () -> {
-                            racerVisibilityUnlockTask = null;
-                            if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
-                            racerVisibilityUnlocked = true;
-                            refreshRacerVisibility();
-                        },
-                        RACER_VISIBILITY_HIDDEN_AFTER_START_TICKS);
-    }
-
-    /**
-     * Keeps active racers mutually visible only while they are within eight blocks after the grace
-     * period.
-     */
-    private void refreshRacerVisibility() {
-        GameStageEnum stage = getGameStageEnum();
-        if (stage == GameStageEnum.WAITING || stage == GameStageEnum.END) return;
-        boolean unlocked = stage == GameStageEnum.PROGRESS && racerVisibilityUnlocked;
-        List<RacerProximity.Position> positions = new ArrayList<>(gamePlayers.size());
-        for (UUID id : gamePlayers) {
-            if (raceProgress.isFinished(id)) continue;
-            Player racer = Bukkit.getPlayer(id);
-            if (racer == null || !isGameplayParticipant(racer)) continue;
-            disableRacerCollisions(racer);
-            if (!unlocked) continue;
-            Location at = racer.getLocation();
-            positions.add(
-                    new RacerProximity.Position(
-                            id,
-                            at.getWorld().getUID(),
-                            at.getX(),
-                            at.getY(),
-                            at.getZ(),
-                            racer.isRiptiding()));
-            TextDisplay display = ensureRacerNameDisplay(racer);
-            at.add(0, racer.getHeight() + 0.35D, 0);
-            if (!at.equals(display.getLocation())) display.teleport(at);
-        }
-        if (unlocked) proximity.update(positions);
-    }
-
-    private void updateRacerView(
-            UUID viewerId, UUID targetId, boolean nameVisible, boolean playerVisible) {
-        Player viewer = Bukkit.getPlayer(viewerId), target = Bukkit.getPlayer(targetId);
-        if (viewer == null || target == null) return;
-        if (nameVisible) showRacerNameDisplay(target, viewer);
-        else hideRacerNameDisplay(target, viewer);
-        if (playerVisible) {
-            setRacerVisible(viewer, target, true);
-            plugin.getGlowingEntities().setInvisibleGlowing(target, viewer);
-        } else {
-            plugin.getGlowingEntities().unsetInvisibleGlowing(target, viewer);
-            setRacerVisible(viewer, target, false);
-        }
-    }
-
-    private void hideRacer(@NotNull Player player) {
-        disableRacerCollisions(player);
-        plugin.getVisibilityManager()
-                .seeSelf(
-                        player.getUniqueId(),
-                        visibilityOwner,
-                        MessageConfig.codeText("ace-race-area.hide-racer-1"));
-        for (Player other : Bukkit.getOnlinePlayers()) {
-            if (other.equals(player)) continue;
-            if (gamePlayers.contains(other.getUniqueId())
-                    && !raceProgress.isFinished(other.getUniqueId())) {
-                setRacerVisible(other, player, false);
-                disableRacerCollisions(other);
-            }
-        }
-    }
-
-    private void restoreRacerVisibility(@NotNull Player player) {
-        clearRacerOutlines(player);
-        removeRacerNameDisplay(player.getUniqueId());
-        proximity.forget(player.getUniqueId());
-        restoreRacerCollisions(player);
-        plugin.getVisibilityManager().release(player.getUniqueId(), visibilityOwner);
-        for (Player other : Bukkit.getOnlinePlayers()) {
-            if (other.equals(player)) continue;
-            if (gamePlayers.contains(other.getUniqueId())
-                    && !raceProgress.isFinished(other.getUniqueId()))
-                setRacerVisible(other, player, false);
-        }
-    }
-
-    private void restoreAllRacerVisibility() {
-        for (UUID uuid : gamePlayers) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null) clearRacerOutlines(player);
-        }
-        proximity.clear();
-        plugin.getVisibilityManager().releaseAll(gamePlayers, visibilityOwner);
-        for (UUID uuid : gamePlayers) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player == null) continue;
-            restoreRacerCollisions(player);
-        }
-    }
-
-    /**
-     * Cleans transient visuals on disconnect; the UUID policy intentionally survives reconnects.
-     */
-    private void releaseRacerVisibility(@NotNull Player player) {
-        clearRacerOutlines(player);
-        removeRacerNameDisplay(player.getUniqueId());
-        proximity.forget(player.getUniqueId());
-        restoreRacerCollisions(player);
-    }
-
-    /**
-     * Keeps a newly joined observer hidden from active racers without hiding racers from observers.
-     */
-    public void handleVisibilityJoin(@NotNull Player joining) {
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
-        // GameManagerHandler separately restores reconnecting participants. Do not overwrite its
-        // distance-based result if this MONITOR join hook happens to run afterwards.
-        if (gamePlayers.contains(joining.getUniqueId())
-                && !raceProgress.isFinished(joining.getUniqueId())) return;
-        for (UUID uuid : gamePlayers) {
-            Player racer = Bukkit.getPlayer(uuid);
-            if (racer != null && !racer.equals(joining) && !raceProgress.isFinished(uuid))
-                setRacerVisible(racer, joining, false);
-        }
-    }
-
-    /** Removes both directions of every Ace Race-only invisible glow involving this racer. */
-    private void clearRacerOutlines(@NotNull Player player) {
-        for (UUID uuid : gamePlayers) {
-            Player other = Bukkit.getPlayer(uuid);
-            if (other == null || other.equals(player)) continue;
-            plugin.getGlowingEntities().unsetInvisibleGlowing(other, player);
-            plugin.getGlowingEntities().unsetInvisibleGlowing(player, other);
-        }
-    }
-
-    /**
-     * Removes real racer entities from a riptiding player's client before client-side spin contact
-     * can occur.
-     */
     public void handleRiptideStart(@NotNull Player player) {
         if (getGameStageEnum() != GameStageEnum.PROGRESS || !isGameplayParticipant(player)) return;
-        // A riptide is a sanctioned way to exceed the pad's own flight curve.
         launchPads.releaseFlight(player.getUniqueId());
-        proximity.startRiptide(player.getUniqueId());
-        scheduleGameplayAction(player, () -> restoreAuthoritativeRiptideState(player), 1L);
-    }
-
-    private void restoreAuthoritativeRiptideState(@NotNull Player player) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || !player.isOnline()
-                || !player.isRiptiding()) return;
-        Vector velocity = player.getVelocity();
-        // Mark the riptide metadata dirty again and resend the unchanged authoritative velocity.
-        // This repairs
-        // the local player's state if it began the spin while already overlapping another client
-        // entity.
-        player.setRiptiding(false);
-        player.setRiptiding(true);
-        player.setVelocity(velocity);
-    }
-
-    /** Delegates the directional decision to the UUID-backed global lifecycle manager. */
-    private void setRacerVisible(@NotNull Player viewer, @NotNull Player target, boolean visible) {
-        plugin.getVisibilityManager()
-                .setPlayerVisible(
-                        viewer.getUniqueId(),
-                        target.getUniqueId(),
-                        visible,
-                        visibilityOwner,
-                        visible
-                                ? MessageConfig.codeText("ace-race-area.set-racer-visible-2")
-                                : MessageConfig.codeText("ace-race-area.set-racer-visible-1"));
-    }
-
-    private @NotNull TextDisplay ensureRacerNameDisplay(@NotNull Player racer) {
-        TextDisplay existing = racerNameDisplays.get(racer.getUniqueId());
-        if (existing != null && existing.isValid()) return existing;
-
-        ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(racer.getUniqueId());
-        TextDisplay display =
-                racer.getWorld()
-                        .spawn(
-                                racerNameDisplayLocation(racer),
-                                TextDisplay.class,
-                                spawned -> {
-                                    spawned.text(
-                                            ComponentTemplates.render(
-                                                    MessageConfig.codeText(
-                                                            "ace-race-area.racer-name"),
-                                                    Map.of(
-                                                            "%player%",
-                                                            net.kyori.adventure.text.Component.text(
-                                                                    racer.getName(),
-                                                                    team == null
-                                                                            ? null
-                                                                            : team.getTeam()
-                                                                                    .color()))));
-                                    MessageConfig.worldTextStyle(Profile.ACE_RACE_NAME)
-                                            .apply(spawned);
-                                    spawned.setTeleportDuration(1);
-                                    spawned.setInterpolationDuration(1);
-                                    spawned.setVisibleByDefault(false);
-                                    spawned.setPersistent(false);
-                                    spawned.setInvulnerable(true);
-                                    spawned.setGravity(false);
-                                });
-        racerNameDisplays.put(racer.getUniqueId(), display);
-        return display;
-    }
-
-    private @NotNull Location racerNameDisplayLocation(@NotNull Player racer) {
-        return racer.getLocation().add(0D, racer.getHeight() + 0.35D, 0D);
-    }
-
-    private void showRacerNameDisplay(@NotNull Player target, @NotNull Player viewer) {
-        DisplayAudience.show(plugin, viewer, ensureRacerNameDisplay(target));
-    }
-
-    private void hideRacerNameDisplay(@NotNull Player target, @NotNull Player viewer) {
-        TextDisplay display = racerNameDisplays.get(target.getUniqueId());
-        if (display != null) DisplayAudience.hide(plugin, viewer, display);
-    }
-
-    private void removeRacerNameDisplay(@NotNull UUID uuid) {
-        TextDisplay display = racerNameDisplays.remove(uuid);
-        if (display != null) display.remove();
-    }
-
-    private void removeAllRacerNameDisplays() {
-        for (TextDisplay display : racerNameDisplays.values()) display.remove();
-        racerNameDisplays.clear();
-    }
-
-    /**
-     * Disables both server-side entity pushing and the client-predicted collision driven by
-     * scoreboard teams. A separate temporary team is kept for each original colour so glowing
-     * outlines retain their team colour.
-     */
-    private void disableRacerCollisions(@NotNull Player player) {
-        if (player.isCollidable()) player.setCollidable(false);
-        Scoreboard scoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
-        Team current = scoreboard.getEntryTeam(player.getName());
-        if (current != null && !current.getName().startsWith(COLLISION_TEAM_PREFIX))
-            originalScoreboardTeams.putIfAbsent(player.getUniqueId(), current.getName());
-
-        ChampionshipTeam championshipTeam =
-                plugin.getTeamManager().getTeamByPlayer(player.getUniqueId());
-        String colorName =
-                championshipTeam == null ? "white" : championshipTeam.getColorName().toLowerCase();
-        String collisionTeamName = COLLISION_TEAM_PREFIX + colorName;
-        Team collisionTeam = scoreboard.getTeam(collisionTeamName);
-        if (collisionTeam == null) collisionTeam = scoreboard.registerNewTeam(collisionTeamName);
-        var collisionColor = NativeTeamService.resolveNamedColor(colorName);
-        if (!collisionTeam.hasColor() || !collisionColor.equals(collisionTeam.color()))
-            collisionTeam.color(collisionColor);
-        if (collisionTeam.getOption(Team.Option.COLLISION_RULE) != Team.OptionStatus.NEVER)
-            collisionTeam.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
-        if (!collisionTeam.hasEntry(player.getName())) collisionTeam.addEntry(player.getName());
-    }
-
-    /**
-     * Restores the exact scoreboard team occupied before Ace Race and removes empty temporary
-     * teams.
-     */
-    private void restoreRacerCollisions(@NotNull Player player) {
-        player.setCollidable(true);
-        Scoreboard scoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
-        String originalName = originalScoreboardTeams.remove(player.getUniqueId());
-        Team original = originalName == null ? null : scoreboard.getTeam(originalName);
-        if (original == null) {
-            ChampionshipTeam championshipTeam =
-                    plugin.getTeamManager().getTeamByPlayer(player.getUniqueId());
-            if (championshipTeam != null) original = championshipTeam.getTeam();
-        }
-        if (original != null) {
-            original.addEntry(player.getName());
-        } else {
-            Team current = scoreboard.getEntryTeam(player.getName());
-            if (current != null && current.getName().startsWith(COLLISION_TEAM_PREFIX))
-                current.removeEntry(player.getName());
-        }
-        removeEmptyCollisionTeams(scoreboard);
-    }
-
-    private void removeEmptyCollisionTeams(@NotNull Scoreboard scoreboard) {
-        for (Team team : new ArrayList<>(scoreboard.getTeams())) {
-            if (team.getName().startsWith(COLLISION_TEAM_PREFIX) && team.getEntries().isEmpty())
-                team.unregister();
-        }
+        presentation.handleRiptideStart(player);
     }
 
     @Override
     public void dispose() {
         mapEditPreview.close();
         launchPads.close();
-        stopRacerVisibilityUpdates();
-        restoreAllRacerVisibility();
+        presentation.close();
         super.dispose();
     }
 

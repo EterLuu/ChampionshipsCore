@@ -215,7 +215,7 @@ final class PairedGameStart {
         }
         if (!execute(slots, action -> plugin.getServer().getScheduler().runTask(plugin, action)))
             return null;
-        manager.focusSpectatorsOn(selected.getFirst());
+        manager.getSpectatorManager().routes().focusOn(selected.getFirst());
         return selected;
     }
 }

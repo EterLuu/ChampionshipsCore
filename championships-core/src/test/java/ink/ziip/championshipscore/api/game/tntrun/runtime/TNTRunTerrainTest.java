@@ -103,7 +103,6 @@ class TNTRunTerrainTest {
             set(plugin, "server", floor.server);
             set(plugin, "isEnabled", true);
             var manager = allocate(GameManager.class);
-            set(manager, "playerSpectatorStatus", new HashMap<>());
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
             set(plugin, "gameManager", manager);
             field(Bukkit.class, "server").set(null, floor.server);

@@ -143,12 +143,10 @@ class BingoAreaTest {
                 var games = TestObjects.allocate(GameManager.class);
                 TestObjects.set(plugin, "gameManager", games);
                 new ParticipantFixture(games).claim(area, id);
-                var spectators =
-                        new HashMap<
-                                UUID,
-                                ink.ziip.championshipscore.api.game.instance.BaseGameInstance>();
-                TestObjects.set(games, "playerSpectatorStatus", spectators);
                 var spectatorManager = new SpectatorManager(plugin, games);
+                var spectators =
+                        new ink.ziip.championshipscore.api.game.spectate.SpectatorFixture(
+                                spectatorManager);
                 TestObjects.set(spectatorManager, "loaded", true);
                 TestObjects.set(games, "spectatorManager", spectatorManager);
                 var teams = TestObjects.allocate(TeamManager.class);
@@ -278,7 +276,6 @@ class BingoAreaTest {
             set(plugin, "loaded", true);
             set(plugin, "gameManager", manager);
             new ParticipantFixture(manager).claim(area, id);
-            set(manager, "playerSpectatorStatus", new HashMap<>());
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
             set(area, "plugin", plugin);
             set(area, "gamePlayers", List.of(id));

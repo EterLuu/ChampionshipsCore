@@ -42,7 +42,6 @@ class ParkourWarriorPreparationTest {
         try {
             var plugin = allocate(ChampionshipsCore.class);
             var manager = allocate(GameManager.class);
-            set(manager, "playerSpectatorStatus", new HashMap<>());
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
             set(plugin, "gameManager", manager);
             var teams = allocate(Teams.class);
@@ -93,7 +92,8 @@ class ParkourWarriorPreparationTest {
             var area = allocate(ParkourWarriorTeamArea.class);
             set(area, "plugin", plugin);
             set(area, "gamePlayers", new ArrayList<>(List.of(active, eliminated, offline)));
-            set(area, "spectators", new HashSet<>(Set.of(external)));
+            ink.ziip.championshipscore.api.game.spectate.SpectatorFixture.assign(
+                    manager, external, area);
             var give = ParkourWarriorTeamArea.class.getDeclaredMethod("giveBootToAllPlayers");
             give.setAccessible(true);
             give.invoke(area);

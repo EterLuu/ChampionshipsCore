@@ -141,7 +141,6 @@ class LaserBoxSelectionTest {
             set(plugin, "loaded", true);
             set(plugin, "gameManager", manager);
             new ParticipantFixture(manager).claim(area, id);
-            set(manager, "playerSpectatorStatus", new HashMap<>());
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
             set(area, "plugin", plugin);
             var team = allocate(ink.ziip.championshipscore.api.team.ChampionshipTeam.class);

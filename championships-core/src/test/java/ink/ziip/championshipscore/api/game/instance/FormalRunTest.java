@@ -47,9 +47,6 @@ class FormalRunTest {
         }
 
         public void releaseInstanceParticipants(BaseGameInstance inst) {}
-
-        @Override
-        public void onInstancePreparationStarted(BaseGameInstance area) {}
     }
 
     static class Round extends RoundSchedule {
@@ -136,7 +133,11 @@ class FormalRunTest {
             transitionTo(GameStageEnum.WAITING);
         }
 
-        protected void announceGameEnd(String t, String s) {}
+        protected void announceGameEnd(String t, String s) {
+            announcements++;
+        }
+
+        int announcements;
 
         protected void logGame(java.util.logging.Level l, String e, String m) {}
 
@@ -161,7 +162,6 @@ class FormalRunTest {
             set(this, "mapLifecycle", new GameMapLifecycle(this));
             set(this, "countdownBlockDisappearance", new CountdownBlockDisappearance(core, this));
             set(this, "bossBars", new HashMap<>());
-            set(this, "spectators", new HashSet<>());
         }
     }
 
@@ -251,6 +251,7 @@ class FormalRunTest {
             second.endGame();
             assertEquals(1, sm.count);
             assertEquals(1, events.size());
+            assertEquals(1, second.announcements);
             assertSame(second, events.getFirst().getGameInstance());
         } else {
             if (scenario == Scenario.PARTIAL_FAILURE) round.open(first, second);
@@ -259,13 +260,15 @@ class FormalRunTest {
             second.transitionTo(GameStageEnum.PROGRESS);
             second.endGame();
             assertEquals(1, rank.submitted);
+            assertEquals(0, second.announcements);
             assertEquals(0, sm.count);
             switch (scenario) {
                 case DELAYED -> {
                     assertTrue(events.isEmpty());
                     rank.result.complete(true);
-                    second.settleLocalGame(null);
+                    second.settleLocalGame(null, () -> fail("duplicate result"));
                     assertEquals(1, events.size());
+                    assertEquals(1, second.announcements);
                     assertEquals(1, sm.count);
                     return;
                 }

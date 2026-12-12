@@ -55,7 +55,7 @@ class SpectatorDestinationTest {
                                     }));
             var plugin = allocate(ChampionshipsCore.class);
             var game = allocate(GameManager.class);
-            var manager = allocate(SpectatorManager.class);
+            var manager = new SpectatorManager(plugin, game);
             set(SpectatorManager.class, manager, "gameManager", game);
             set(SpectatorManager.class, manager, "sessions", new HashMap<>());
             set(ChampionshipsCore.class, plugin, "gameManager", game);
@@ -68,11 +68,9 @@ class SpectatorDestinationTest {
                 var registry = new ParticipantFixture(game);
                 registry.claim(area, live.getUniqueId(), eliminated.getUniqueId());
                 registry.claim(allocate(TestArea.class), other.getUniqueId());
-                set(
-                        GameManager.class,
-                        game,
-                        "playerSpectatorStatus",
-                        Map.of(viewer.getUniqueId(), area, spectator.getUniqueId(), area));
+                manager.routes().reset();
+                manager.routes().assign(viewer.getUniqueId(), area);
+                manager.routes().assign(spectator.getUniqueId(), area);
                 modes.put(live.getUniqueId(), GameMode.ADVENTURE);
                 modes.put(eliminated.getUniqueId(), GameMode.SPECTATOR);
                 assertEquals(live.getLocation(), manager.defaultDestination(viewer, area));

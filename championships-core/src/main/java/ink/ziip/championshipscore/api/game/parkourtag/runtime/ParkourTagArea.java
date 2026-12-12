@@ -398,16 +398,17 @@ public class ParkourTagArea extends BasePairedGameInstance {
         clearParkourTagGlows();
         cleanInventoryForAllGamePlayers();
 
-        announceGameEnd(
-                ParkourTagMessages.PARKOUR_TAG_GAME_END_TITLE,
-                ParkourTagMessages.PARKOUR_TAG_GAME_END_SUBTITLE);
-
         beginPostGameSettlement();
 
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
         resetPlayerHealthFoodEffectLevelInventory();
 
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            ParkourTagMessages.PARKOUR_TAG_GAME_END_TITLE,
+                            ParkourTagMessages.PARKOUR_TAG_GAME_END_SUBTITLE);
+                });
     }
 
     /**

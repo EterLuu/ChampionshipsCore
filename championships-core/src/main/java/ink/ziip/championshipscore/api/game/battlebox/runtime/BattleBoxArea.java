@@ -280,16 +280,17 @@ public class BattleBoxArea extends BasePairedGameInstance {
 
         if (isSettlementAllowed() && match != null) calculatePoints(match);
 
-        announceGameEnd(
-                BattleBoxMessages.BATTLE_BOX_GAME_END_TITLE,
-                BattleBoxMessages.BATTLE_BOX_GAME_END_SUBTITLE);
-
         beginPostGameSettlement();
 
         resetPlayerHealthFoodEffectLevelInventory();
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            BattleBoxMessages.BATTLE_BOX_GAME_END_TITLE,
+                            BattleBoxMessages.BATTLE_BOX_GAME_END_SUBTITLE);
+                });
     }
 
     /**

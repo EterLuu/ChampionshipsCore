@@ -69,7 +69,7 @@ public class AceRaceHandler extends BaseListener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
-        aceRaceArea.handleVisibilityJoin(event.getPlayer());
+        aceRaceArea.presentation().handleVisibilityJoin(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.LOWEST)

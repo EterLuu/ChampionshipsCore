@@ -44,9 +44,21 @@ final class EventRoundSettlement {
         if (closed) return true;
         closed = true;
         boolean allCurrent = runs.stream().allMatch(FinishedRun::isCurrent);
+        RuntimeException failure = null;
         for (FinishedRun run : runs) {
-            if (run.isCurrent()) run.instance().completePostGame(nextRound && allCurrent);
+            if (!run.isCurrent()) {
+                allCurrent = false;
+                continue;
+            }
+            try {
+                run.instance().completePostGame(nextRound && allCurrent);
+            } catch (RuntimeException error) {
+                allCurrent = false;
+                if (failure == null) failure = error;
+                else if (error != failure) failure.addSuppressed(error);
+            }
         }
+        if (failure != null) throw failure;
         if (allCurrent) afterSettlement.run();
         return allCurrent;
     }

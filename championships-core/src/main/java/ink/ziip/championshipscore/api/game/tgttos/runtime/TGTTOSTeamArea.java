@@ -179,18 +179,19 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
 
         cleanInventoryForAllGamePlayers();
 
-        announceGameEnd(
-                TGTTOSMessages.TGTTOS_GAME_END_TITLE, TGTTOSMessages.TGTTOS_GAME_END_SUBTITLE);
-
         beginPostGameSettlement();
 
         changeGameModelForAllGamePlayers(GameMode.ADVENTURE);
 
         resetPlayerHealthFoodEffectLevelInventory();
 
-        if (isSettlementAllowed()) sendMessageToAllGamePlayers(getTeamPointsRank());
-
-        finishGameSettlement();
+        finishGameSettlement(
+                () -> {
+                    announceGameEnd(
+                            TGTTOSMessages.TGTTOS_GAME_END_TITLE,
+                            TGTTOSMessages.TGTTOS_GAME_END_SUBTITLE);
+                    sendMessageToAllGamePlayers(getTeamPointsRank());
+                });
     }
 
     public void playerArrivedAtEndPoint(Player player) {

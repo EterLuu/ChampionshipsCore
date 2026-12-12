@@ -373,8 +373,6 @@ class GameStartServiceTest {
             set(manager, "plugin", plugin);
             set(manager, "enabledGames", Set.of(game));
             new ParticipantFixture(manager);
-            for (String name : List.of("playerSpectatorStatus", "spectatorTransitionHolds"))
-                set(manager, name, new ConcurrentHashMap<>());
             set(plugin, "gameManager", manager);
             set(plugin, "visibilityManager", new PlayerVisibilityManager(plugin));
 
@@ -438,7 +436,8 @@ class GameStartServiceTest {
             set(plugin, "prepareSessionManager", prepare);
 
             // Reject outsiders before detaching spectators or changing any match ownership.
-            set(manager, "playerSpectatorStatus", new ConcurrentHashMap<>(Map.of(ADMIN, area)));
+            ink.ziip.championshipscore.api.game.spectate.SpectatorFixture.assign(
+                    manager, ADMIN, area);
             assertFalse(area.tryStartGame(List.of(red, blue), List.of(ADMIN)));
             assertFalse(area.tryStartGame(List.of(red, blue), List.of(RED_ONLINE, ADMIN)));
             assertEquals(GameStageEnum.WAITING, area.getGameStageEnum());
@@ -662,8 +661,6 @@ class GameStartServiceTest {
             set(manager, "plugin", plugin);
             set(manager, "enabledGames", Set.of(game));
             new ParticipantFixture(manager);
-            for (String name : List.of("playerSpectatorStatus", "spectatorTransitionHolds"))
-                set(manager, name, new ConcurrentHashMap<>());
             set(plugin, "gameManager", manager);
             List<ChampionshipTeam> teams =
                     List.of(new TestTeam(1, game), new TestTeam(2, game), new TestTeam(3, game));

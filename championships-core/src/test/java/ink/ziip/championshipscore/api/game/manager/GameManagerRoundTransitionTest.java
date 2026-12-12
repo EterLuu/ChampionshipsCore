@@ -35,7 +35,6 @@ class GameManagerRoundTransitionTest {
         set(SpectatorManager.class, spectators, "loaded", true);
         var registry = new ParticipantRegistry();
         set(GameManager.class, manager, "participants", registry);
-        set(GameManager.class, manager, "playerSpectatorStatus", new HashMap<>());
         var riptide = allocate(RiptideRushArea.class);
         var other = allocate(RiptideRushArea.class);
         set(BaseGameInstance.class, riptide, "gameTypeEnum", GameTypeEnum.RiptideRush);

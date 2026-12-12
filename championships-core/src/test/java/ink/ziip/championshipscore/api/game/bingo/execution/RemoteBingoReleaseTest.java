@@ -140,7 +140,6 @@ class RemoteBingoReleaseTest {
         var viewer = UUID.randomUUID();
         var other = UUID.randomUUID();
         var arena = allocate(RemoteBingoInstance.class);
-        set(arena, "spectators", new HashSet<>(Set.of(viewer, other)));
         set(match, "instance", arena);
         set(match, "addedSpectators", new HashSet<>(Set.of(viewer, other)));
         set(match, "removedSpectators", new HashSet<UUID>());
@@ -148,8 +147,14 @@ class RemoteBingoReleaseTest {
         var manager = allocate(ink.ziip.championshipscore.api.game.manager.GameManager.class);
         set(plugin, "gameManager", manager);
         set(manager, "plugin", plugin);
-        set(manager, "playerSpectatorStatus", new HashMap<>(Map.of(viewer, arena, other, arena)));
-        set(manager, "spectatorTransitionHolds", new HashMap<>());
+        set(
+                manager,
+                "spectatorManager",
+                new ink.ziip.championshipscore.api.game.spectate.SpectatorManager(plugin, manager));
+        set(arena, "plugin", plugin);
+        ink.ziip.championshipscore.api.game.spectate.SpectatorFixture.assign(
+                manager, viewer, arena);
+        ink.ziip.championshipscore.api.game.spectate.SpectatorFixture.assign(manager, other, arena);
         set(
                 plugin,
                 "visibilityManager",

@@ -93,6 +93,12 @@ public final class SpectatorManager extends BaseManager implements Listener {
     private static final float MAX_SPEED = 1.0F;
 
     private final GameManager gameManager;
+    private final SpectatorRouting routes;
+
+    public SpectatorRouting routes() {
+        return routes;
+    }
+
     private final Map<UUID, SpectatorSession> sessions = new ConcurrentHashMap<>();
     private final Map<UUID, InventorySnapshot> snapshots = new ConcurrentHashMap<>();
     private final Map<UUID, ItemStack> participantControlItems = new ConcurrentHashMap<>();
@@ -110,6 +116,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     public SpectatorManager(@NotNull ChampionshipsCore plugin, @NotNull GameManager gameManager) {
         super(plugin);
         this.gameManager = gameManager;
+        routes = new SpectatorRouting(plugin, gameManager, this);
     }
 
     @Override
@@ -120,8 +127,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         presentationTask =
                 Bukkit.getScheduler().runTaskTimer(plugin, this::updatePresentation, 10L, 10L);
         for (Player player : Bukkit.getOnlinePlayers())
-            if (gameManager.getPlayerSpectatorStatus(player.getUniqueId()) != null)
-                prepareExternal(player);
+            if (routes.area(player.getUniqueId()) != null) prepareExternal(player);
     }
 
     @Override
@@ -139,9 +145,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
             if (PlayerListMenu.owns(player.getOpenInventory().getTopInventory(), this))
                 player.closeInventory();
         }
-        for (SpectatorSession session : sessions.values()) {
-            if (session.external()) session.area().onlyRemoveSpectatorFromList(session.uuid());
-        }
+        routes.reset();
         sessions.clear();
         teleportRequests.clear();
         snapshots.clear();
@@ -156,7 +160,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
      */
     public boolean isGameSpectator(@NotNull UUID uuid) {
         if (!loaded) return false;
-        BaseGameInstance external = gameManager.getPlayerSpectatorStatus(uuid);
+        BaseGameInstance external = routes.area(uuid);
         return external != null && !external.isDisposed()
                 || currentSession(uuid, sessions.get(uuid));
     }
@@ -170,10 +174,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     @org.jetbrains.annotations.Nullable
     public BaseGameInstance areaOf(@NotNull UUID uuid) {
-        BaseGameInstance external = gameManager.getPlayerSpectatorStatus(uuid);
-        if (external != null) return external;
-        SpectatorSession session = sessions.get(uuid);
-        return session == null ? null : session.area();
+        var assignment = routes.admission(uuid);
+        if (assignment != null) return assignment.held() ? null : assignment.area();
+        var session = sessions.get(uuid);
+        return session == null || session.external() ? null : session.area();
     }
 
     private boolean currentSession(UUID uuid, SpectatorSession expected) {
@@ -184,24 +188,32 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 && current.token().equals(expected.token())
                 && !expected.area().isDisposed()
                 && (expected.external()
-                        ? gameManager.getPlayerSpectatorStatus(uuid) == expected.area()
+                        ? routes.area(uuid) == expected.area()
                         : gameManager.getBasePlayerArea(uuid) == expected.area()
                                 || gameManager.getNextRoundHoldArea(uuid) == expected.area());
+    }
+
+    void beginRoundHold(UUID id) {
+        teleportRequests.remove(id);
+        sessions.computeIfPresent(id, (ignored, current) -> current.renew());
     }
 
     /** Called by the routing facade before an external spectator is teleported into an area. */
     public void prepareExternal(@NotNull Player player) {
         if (!loaded) return;
         UUID uuid = player.getUniqueId();
-        BaseGameInstance area = gameManager.getPlayerSpectatorStatus(uuid);
+        BaseGameInstance area = routes.area(uuid);
         if (area == null || area.isDisposed()) return;
         snapshots.putIfAbsent(uuid, InventorySnapshot.capture(player));
         sessions.compute(
                 uuid,
                 (ignored, current) ->
-                        current == null
-                                ? new SpectatorSession(uuid, area, true)
-                                : current.withArea(area).withExternal(true));
+                        new SpectatorSession(
+                                uuid,
+                                area,
+                                true,
+                                current == null || current.nightVision(),
+                                UUID.randomUUID()));
         player.closeInventory();
         applyPresentation(player);
         plugin.getVisibilityManager().clearManualOverrides(uuid);
@@ -623,7 +635,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                             : snapshot.mode());
                 }
             }
-            sessions.put(uuid, session.newConnection());
+            sessions.put(uuid, session.renew());
         }
         plugin.getVisibilityManager().clearManualOverrides(uuid);
     }
@@ -714,8 +726,12 @@ public final class SpectatorManager extends BaseManager implements Listener {
     public java.util.function.BooleanSupplier captureExternalAdmission(
             UUID id, BaseGameInstance area) {
         SpectatorSession expected = sessions.get(id);
+        var admission = routes.admission(id);
         return () ->
-                expected != null
+                admission != null
+                        && !admission.held()
+                        && admission == routes.admission(id)
+                        && expected != null
                         && expected.external()
                         && expected.area() == area
                         && currentSession(id, expected);
@@ -765,7 +781,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
             @NotNull java.util.function.Consumer<Boolean> completion) {
         UUID uuid = player.getUniqueId();
         SpectatorSession expected = sessions.get(uuid);
-        if (!loaded || expected == null || expected.area() != expectedArea) return;
+        if (!loaded
+                || expected == null
+                || expected.area() != expectedArea
+                || routes.held(uuid, expectedArea)) return;
         long generation = expectedArea == null ? -1 : expectedArea.captureGameGeneration();
         UUID request = UUID.randomUUID();
         teleportRequests.put(uuid, request);
@@ -821,8 +840,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (!currentSession(player.getUniqueId(), session)) return;
         enforcePassiveState(player, session);
         // External spectators have no game-owned inventory. Internal eliminated participants
-        // (notably
-        // Bingo) retain their read-only card items and only receive the common control compass.
+        // such as Bingo players retain their read-only cards and receive the control compass.
         if (session.external()) player.getInventory().clear();
         ensureSpectatorHelmet(player);
         if (session.external()) {
@@ -830,7 +848,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
         } else {
             setHotbarItem(player.getInventory(), "participant-controls", Map.of(), null);
         }
-        session.area().applyManagedSpectatorPresentation(player);
+        if (!session.external() || !routes.held(player.getUniqueId(), session.area()))
+            session.area().applyManagedSpectatorPresentation(player);
         projectionChanged(player);
         plugin.getVisibilityManager().reconcilePlayer(player.getUniqueId());
     }
@@ -1007,15 +1026,13 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     private List<Player> playersInArea(BaseGameInstance area, UUID viewerId) {
+        if (routes.held(viewerId, area)) return List.of();
         return Bukkit.getOnlinePlayers().stream()
                 .filter(player -> !player.getUniqueId().equals(viewerId))
                 .filter(
                         player ->
                                 area == null
                                         || gameManager.getBasePlayerArea(player.getUniqueId())
-                                                == area
-                                        || gameManager.getPlayerSpectatorStatus(
-                                                        player.getUniqueId())
                                                 == area
                                         || areaOf(player.getUniqueId()) == area)
                 .<Player>map(player -> player)
@@ -1053,19 +1070,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
             this(uuid, area, external, true, UUID.randomUUID());
         }
 
-        private SpectatorSession withExternal(boolean value) {
-            return value == external
-                    ? this
-                    : new SpectatorSession(uuid, area, value, nightVision, UUID.randomUUID());
-        }
-
-        private SpectatorSession withArea(BaseGameInstance value) {
-            return value == area
-                    ? this
-                    : new SpectatorSession(uuid, value, external, nightVision, UUID.randomUUID());
-        }
-
-        private SpectatorSession newConnection() {
+        private SpectatorSession renew() {
             return new SpectatorSession(uuid, area, external, nightVision, UUID.randomUUID());
         }
 

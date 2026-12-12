@@ -64,7 +64,7 @@ class TeamManagerMemberIdentityTest {
         }
 
         @Override
-        public void removeSpectatingPlayerFromList(UUID player) {}
+        public void removeSpectator(UUID player) {}
     }
 
     private static class Dao extends TeamDaoImpl {
