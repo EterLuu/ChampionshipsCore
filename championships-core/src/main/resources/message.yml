@@ -2253,6 +2253,7 @@ code-text:
     warn-lobby-unavailable-1: "大厅"
     warn-lobby-unavailable-2: "大厅世界不可用，请检查 config.yml 的 lobby.location.world_key/world；修复并重载前将跳过大厅传送"
   parkour-tag-area:
+    no-chaser: "队伍 %arg1% 的登记名册可用追击次数不足以完成赛程，请检查队员人数及次数上限。"
     try-start-game-1: "启动"
     try-start-game-2: "地图配置尚未完成，无法创建实例几何"
     try-start-game-3: "地图配置尚未完成，无法开始游戏"

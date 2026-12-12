@@ -3,11 +3,8 @@ package ink.ziip.championshipscore.api.game.laserbox;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.api.game.laserbox.runtime.LaserBoxArea;
-import ink.ziip.championshipscore.api.game.laserbox.runtime.LaserBoxChoices;
 import ink.ziip.championshipscore.api.game.laserbox.runtime.LaserBoxIntroductionArena;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
-import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 
 import lombok.Getter;
 
@@ -18,29 +15,11 @@ import java.io.File;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 
 /** Loads configured LaserBox maps and exposes their arena copies as paired-game instances. */
 public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea> {
 
     @Getter private LaserBoxIntroductionArena introductionArena;
-
-    private record EventChoices(UUID owner, LaserBoxChoices choices) {}
-
-    private EventChoices event;
-
-    public LaserBoxChoices choicesFor(GameExecutionContext context) {
-        if (!context.formalEvent()) return new LaserBoxChoices();
-        if (!context.equals(plugin.getScheduleManager().formalRound(GameTypeEnum.LaserBox)))
-            throw new IllegalStateException("Stale LaserBox round");
-        if (event == null || !event.owner().equals(context.ownerSessionId()))
-            event = new EventChoices(context.ownerSessionId(), new LaserBoxChoices());
-        return event.choices();
-    }
-
-    public void releaseChoices(UUID owner) {
-        if (event != null && event.owner().equals(owner)) event = null;
-    }
 
     public LaserBoxManager(ChampionshipsCore plugin) {
         super(plugin);
@@ -76,7 +55,6 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
     public void unload() {
         if (introductionArena != null) introductionArena.close();
         introductionArena = null;
-        event = null;
         super.unload();
     }
 

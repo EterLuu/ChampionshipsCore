@@ -14,6 +14,7 @@ import ink.ziip.championshipscore.api.game.laser.presentation.LaserImpact;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserKillFeedback;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserNameTags;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserZoom;
+import ink.ziip.championshipscore.api.game.laser.runtime.LaserChoices;
 import ink.ziip.championshipscore.api.game.laser.runtime.LaserWeaponSelection;
 import ink.ziip.championshipscore.api.game.laser.runtime.LaserWeaponState;
 import ink.ziip.championshipscore.api.game.lasershowdown.config.LaserShowdownConfig;
@@ -60,7 +61,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
     private final Map<UUID, Double> playerLaserHealth = new ConcurrentHashMap<>();
     private LaserWeaponState weapons = new LaserWeaponState();
     private final Map<UUID, Integer> playerProtectionUntil = new ConcurrentHashMap<>();
-    private final Map<UUID, LaserGun> selectedGuns = new ConcurrentHashMap<>();
+    private LaserChoices choices;
     private final Map<UUID, Integer> aimingUntil = new ConcurrentHashMap<>();
     private final Set<UUID> laserMovementSpeed = ConcurrentHashMap.newKeySet();
     private final Set<UUID> laserMovementSlow = ConcurrentHashMap.newKeySet();
@@ -185,7 +186,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         playerEnemyHits.clear();
         playerHeadHits.clear();
         spawnSelector.clear();
-        if (getRunMode() == GameRunMode.DAILY) selectedGuns.clear();
+        choices = null;
         playerRespawnLocations.clear();
         playerSpawnLocation.clear();
         playerRespawnTick.clear();
@@ -227,6 +228,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
 
     @Override
     protected void startFormalPreparation() {
+        choices = roundHistory(LaserChoices.class, LaserChoices::new);
         assignSpawnLocations();
 
         announceGamePreparation(
@@ -234,7 +236,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
                 LaserShowdownMessages.LASER_SHOWDOWN_START_PREPARATION_TITLE,
                 LaserShowdownMessages.LASER_SHOWDOWN_START_PREPARATION_SUBTITLE);
 
-        firstRoundGunSelectionWindow = selectedGuns.isEmpty();
+        firstRoundGunSelectionWindow = LaserChoices.showInitialMenu(getExecutionContext());
         startGameProgress();
     }
 
@@ -534,10 +536,10 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
             return;
         }
         if (!isGameplayParticipant(player) || player.getGameMode() == GameMode.SPECTATOR) return;
-        int ammo = weapons.ammo(id, selectedGuns.getOrDefault(id, LaserGun.RIFLE));
+        int ammo = weapons.ammo(id, choices.selected(id));
         givePlayerItem(player);
         weapons.setAmmo(id, ammo);
-        syncAmmoItem(player, selectedGuns.getOrDefault(id, LaserGun.RIFLE));
+        syncAmmoItem(player, choices.selected(id));
         syncGunSelection(player);
         if (notInPlayerArena(player, player.getLocation())) returnToArena(player);
     }
@@ -657,8 +659,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         player.setFoodLevel(20);
         player.setFireTicks(0);
         player.setFallDistance(0);
-        LaserGun gun =
-                selectedGuns.computeIfAbsent(player.getUniqueId(), ignored -> LaserGun.RIFLE);
+        LaserGun gun = choices.selected(player.getUniqueId());
         equipGun(player, gun);
         playerInventory.setItem(
                 GUN_SELECTOR_SLOT, LaserEquipmentItems.showdownSelector(laserItemKey));
@@ -807,7 +808,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
                 laserItemKey,
                 this,
                 player,
-                selectedGuns.get(player.getUniqueId()),
+                choices.selected(player.getUniqueId()),
                 () -> canSelectGun(player, generation, life),
                 gun -> equipGun(player, gun),
                 () -> closeGunMenu(player, generation, life));
@@ -862,7 +863,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
     private void recordLifeWeapon(UUID player) {
         LaserWeaponSelection life = playerLives.get(player);
         if (life == null || !life.takeUsage()) return;
-        LaserGun gun = selectedGuns.getOrDefault(player, LaserGun.RIFLE);
+        LaserGun gun = choices.selected(player);
         playerWeaponLives
                 .computeIfAbsent(player, ignored -> new EnumMap<>(LaserGun.class))
                 .merge(gun, 1L, Long::sum);
@@ -998,7 +999,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         endAiming(player);
         cancelReload(player);
         player.setCooldown(gun.material(), 0);
-        selectedGuns.put(player.getUniqueId(), gun);
+        choices.select(player.getUniqueId(), gun);
         player.getInventory().setItem(0, LaserGunItems.gunItem(plugin, laserItemKey, gun, null));
         player.getInventory().setItemInOffHand(null);
         player.getInventory().setHeldItemSlot(0);
@@ -1226,7 +1227,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         playerWeaponLives.clear();
         playerEnemyHits.clear();
         playerHeadHits.clear();
-        selectedGuns.clear();
+        choices = null;
         spawnSelector.clear();
         super.dispose();
     }

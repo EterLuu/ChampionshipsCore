@@ -32,9 +32,17 @@ import java.util.logging.Level;
 
 public class ScheduleManager extends BaseManager {
     /** A rank entry may outlive multiple starts of the same game. */
-    record Registration(UUID sessionId, CompletableFuture<UUID> scoringRun) {
+    static final class Registration {
+        private final UUID sessionId = UUID.randomUUID();
+        private final CompletableFuture<UUID> scoringRun;
+        private final Map<Class<?>, Object> history = new HashMap<>();
+
         Registration(CompletableFuture<UUID> run) {
-            this(UUID.randomUUID(), run);
+            scoringRun = run;
+        }
+
+        <T> T history(Class<T> type, Supplier<T> create) {
+            return type.cast(history.computeIfAbsent(type, ignored -> create.get()));
         }
 
         @Nullable
@@ -147,10 +155,19 @@ public class ScheduleManager extends BaseManager {
         return registration == null ? null : registration.round(roundNumber(game));
     }
 
+    /** Only the current admission may acquire state shared by this schedule's copies and rounds. */
+    public <T> T roundHistory(
+            GameTypeEnum game, GameExecutionContext owner, Class<T> type, Supplier<T> create) {
+        var registration = registrations.get(game);
+        if (registration == null || !owner.equals(registration.round(roundNumber(game))))
+            throw new IllegalStateException("Expired formal round for " + game.name());
+        return registration.history(type, create);
+    }
+
     @Nullable
     UUID sessionId(GameTypeEnum game) {
         var registration = registrations.get(game);
-        return registration == null ? null : registration.sessionId();
+        return registration == null ? null : registration.sessionId;
     }
 
     public void track(BaseGameInstance instance) {
@@ -189,7 +206,7 @@ public class ScheduleManager extends BaseManager {
     CompletionStage<Boolean> registerSchedule(GameTypeEnum game) {
         var registration = new Registration(plugin.getRankManager().openScoringRun(game));
         registrations.put(game, registration);
-        return registration.scoringRun().thenApply(Objects::nonNull);
+        return registration.scoringRun.thenApply(Objects::nonNull);
     }
 
     /**

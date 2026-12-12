@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.game.parkourtag.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.api.game.parkourtag.geometry.ParkourTagGeometry;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
 import org.junit.jupiter.api.Test;
@@ -15,7 +14,7 @@ class ParkourTagEliminationTest {
         UUID runner = UUID.randomUUID(), hunter = UUID.randomUUID();
         var right = new ChampionshipTeam(1, "r", "r", "", Set.of(runner, hunter), null) {};
         var left = new ChampionshipTeam(2, "l", "l", "", Set.of(), null) {};
-        var match = new ParkourTagMatch(0, right, left, (ParkourTagGeometry) null);
+        var match = new ParkourTagMatch(0, right, left, null, new ParkourTagRotation(4));
         match.setRightAreaChaser(hunter);
         assertTrue(match.recordElimination(runner, 12));
         assertFalse(match.recordElimination(runner, 59));

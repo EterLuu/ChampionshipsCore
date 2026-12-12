@@ -376,6 +376,14 @@ public abstract class BaseGameInstance {
         return run;
     }
 
+    /** Acquire once during admission. Standalone and test games always start fresh. */
+    protected final <T> T roundHistory(Class<T> type, java.util.function.Supplier<T> create) {
+        var context = getExecutionContext();
+        return context.formalEvent()
+                ? plugin.getScheduleManager().roundHistory(gameTypeEnum, context, type, create)
+                : create.get();
+    }
+
     public boolean isEventRun() {
         return run.context.flow() != GameFlow.STANDALONE;
     }

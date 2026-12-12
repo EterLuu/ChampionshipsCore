@@ -1,9 +1,7 @@
 package ink.ziip.championshipscore.api.game.parkourtag.runtime;
 
-import ink.ziip.championshipscore.api.game.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.api.game.parkourtag.geometry.ParkourTagGeometry;
 import ink.ziip.championshipscore.api.game.parkourtag.geometry.ParkourTagLayout;
-import ink.ziip.championshipscore.api.game.spatial.ReplicatedSpatialLayout;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
 import lombok.Getter;
@@ -36,6 +34,8 @@ public class ParkourTagMatch {
     private final ChampionshipTeam right;
     private final ChampionshipTeam left;
     private final ParkourTagGeometry geometry;
+    private final ParkourTagRotation rotation;
+    private boolean assigned;
 
     @Setter private UUID rightAreaChaser;
     @Setter private UUID leftAreaChaser;
@@ -43,28 +43,29 @@ public class ParkourTagMatch {
     @Setter private int leftTeamSurviveTime = -1;
     private final Map<UUID, Integer> playerSurviveTimes = new ConcurrentHashMap<>();
 
-    public ParkourTagMatch(
-            int copyIndex, ChampionshipTeam right, ChampionshipTeam left, ParkourTagConfig config) {
-        this(
-                copyIndex,
-                right,
-                left,
-                new ReplicatedSpatialLayout<>(
-                                ParkourTagGeometry.from(config),
-                                config.getCopyGrid(),
-                                config.getCopyCount())
-                        .geometry(copyIndex));
-    }
-
-    public ParkourTagMatch(
+    ParkourTagMatch(
             int copyIndex,
             ChampionshipTeam right,
             ChampionshipTeam left,
-            ParkourTagGeometry geometry) {
+            ParkourTagGeometry geometry,
+            ParkourTagRotation rotation) {
+        this.rotation = rotation;
         this.copyIndex = copyIndex;
         this.right = right;
         this.left = left;
         this.geometry = geometry;
+    }
+
+    /** Both roles must be possible before either player's quota is consumed. */
+    void assignChasers() {
+        if (assigned) return;
+        UUID rightId = rotation.candidate(right, rightAreaChaser);
+        UUID leftId = rotation.candidate(left, leftAreaChaser);
+        rotation.record(rightId);
+        rotation.record(leftId);
+        rightAreaChaser = rightId;
+        leftAreaChaser = leftId;
+        assigned = true;
     }
 
     public Location getRightPrepareSpot() {

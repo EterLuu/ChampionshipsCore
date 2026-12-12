@@ -14,6 +14,7 @@ import ink.ziip.championshipscore.api.game.laser.presentation.LaserGunMenu;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserImpact;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserKillFeedback;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserNameTags;
+import ink.ziip.championshipscore.api.game.laser.runtime.LaserChoices;
 import ink.ziip.championshipscore.api.game.laser.runtime.LaserWeaponState;
 import ink.ziip.championshipscore.api.game.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.api.game.laserbox.geometry.LaserBoxGeometry;
@@ -366,10 +367,8 @@ public final class LaserBoxArea extends BasePairedGameInstance {
 
     @Override
     protected void prepareArena() {
-        var context = getExecutionContext();
-        var manager = plugin.getGameManager().manager(GameModule.LASER_BOX);
-        loadout.beginRound(manager.choicesFor(context));
-        firstRoundGunSelectionWindow = !context.formalEvent() || context.roundNumber() == 1;
+        loadout.beginRound(roundHistory(LaserChoices.class, LaserChoices::new));
+        firstRoundGunSelectionWindow = LaserChoices.showInitialMenu(getExecutionContext());
     }
 
     @Override
