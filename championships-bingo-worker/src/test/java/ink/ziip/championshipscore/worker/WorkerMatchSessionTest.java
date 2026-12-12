@@ -60,7 +60,7 @@ class WorkerMatchSessionTest {
         var lifecycle = new MatchStateMachine();
         field(MatchStateMachine.class, "state").set(lifecycle, MatchState.RUNNING);
         set(session, "lifecycle", lifecycle);
-        set(session, "participants", Map.of(id, viewer));
+        set(session, "participants", new WorkerRoster(Map.of(id, viewer)));
         set(
                 session,
                 "travel",
@@ -94,7 +94,7 @@ class WorkerMatchSessionTest {
                         },
                         directory)) {
             outbox.initialize();
-            set(session, "events", outbox);
+            set(session, "events", new WorkerEvents(session.manifest(), outbox));
             var cc =
                     new org.bukkit.command.Command("cc") {
                         public boolean execute(
@@ -122,7 +122,10 @@ class WorkerMatchSessionTest {
             set(
                     session,
                     "participants",
-                    Map.of(id, new PlayerSnapshot(id, "player", ParticipantRole.PLAYER, 1)));
+                    new WorkerRoster(
+                            Map.of(
+                                    id,
+                                    new PlayerSnapshot(id, "player", ParticipantRole.PLAYER, 1))));
             command.onCommand(player, cc, "cc", new String[] {"spectate", "leave"});
             assertEquals("not playing", messages.getLast());
             command.onCommand(player, cc, "cc", new String[] {"play", "leave"});
@@ -149,7 +152,7 @@ class WorkerMatchSessionTest {
         set(session, "lifecycle", state);
         var target = new PlayerSnapshot(UUID.randomUUID(), "Target", ParticipantRole.PLAYER, 1);
         var roster = new HashMap<UUID, PlayerSnapshot>();
-        set(session, "participants", roster);
+        set(session, "participants", new WorkerRoster(roster));
         var dest = new WorkerSpectatorTeleports.Destination(null, null, target, true);
         assertFalse(dest.current(session));
         roster.put(
@@ -226,10 +229,7 @@ class WorkerMatchSessionTest {
         var error =
                 assertThrows(
                         IllegalArgumentException.class,
-                        () ->
-                                new WorkerMatchSession(
-                                        null, null, manifest, null, null, null, null, null, null,
-                                        null));
+                        () -> WorkerManifestValidation.validate(manifest));
         assertTrue(error.getMessage().contains(expected), error.getMessage());
     }
 
@@ -267,7 +267,10 @@ class WorkerMatchSessionTest {
                     presentationManifest(mode, messages, List.of(team), List.of(playing, watching));
             var session = allocate(WorkerMatchSession.class);
             set(session, "manifest", manifest);
-            set(session, "participants", Map.of(player, playing, viewer, watching));
+            set(
+                    session,
+                    "participants",
+                    new WorkerRoster(Map.of(player, playing, viewer, watching)));
             set(session, "teams", Map.of(1, team));
             var eventMode = WorkerMatchSession.class.getDeclaredMethod("eventMode");
             eventMode.setAccessible(true);
@@ -344,14 +347,6 @@ class WorkerMatchSessionTest {
     }
 
     @Test
-    void createsStablePortableIdsForProtocolTeams() {
-        assertEquals("ccb_0", WorkerTeamProjection.nativeTeamId(0));
-        assertEquals("ccb_z", WorkerTeamProjection.nativeTeamId(35));
-        assertTrue(WorkerTeamProjection.nativeTeamId(Integer.MAX_VALUE).length() <= 16);
-        assertThrows(IllegalArgumentException.class, () -> WorkerTeamProjection.nativeTeamId(-1));
-    }
-
-    @Test
     void runningBossBarFormatsBothRoundAndProtectionTimersWithTheStrictSixtySecondBoundary()
             throws Exception {
         var messages =
@@ -383,7 +378,7 @@ class WorkerMatchSessionTest {
                         MatchState.RUNNING)) lifecycle.transitionTo(next);
         var session = allocate(WorkerMatchSession.class);
         set(session, "lifecycle", lifecycle);
-        set(session, "participants", Map.of());
+        set(session, "participants", new WorkerRoster(Map.of()));
         for (var entry : Map.of(700, "11分40秒", 61, "1分1秒", 60, "60秒").entrySet()) {
             var manifest =
                     new MatchManifest(
@@ -565,6 +560,7 @@ class WorkerMatchSessionTest {
             throws Exception {
         var cards = allocate(WorkerCards.class);
         set(cards, "cardViews", new HashMap<>());
+        set(cards, "attached", new HashMap<>());
         set(cards, "playerCardViews", new HashMap<>());
         set(session, "cards", cards);
         set(session, "travel", new WorkerTravel(session, plugin, new PlatformScheduler(plugin)));
@@ -607,8 +603,11 @@ class WorkerMatchSessionTest {
         set(
                 session,
                 "participants",
-                manifest.participants().stream()
-                        .collect(java.util.stream.Collectors.toMap(PlayerSnapshot::uuid, p -> p)));
+                new WorkerRoster(
+                        manifest.participants().stream()
+                                .collect(
+                                        java.util.stream.Collectors.toMap(
+                                                PlayerSnapshot::uuid, p -> p))));
         return session;
     }
 
@@ -622,7 +621,7 @@ class WorkerMatchSessionTest {
             roster.put(source.uuid(), source);
             roster.put(target.uuid(), target);
             var session = allocate(WorkerMatchSession.class);
-            set(session, "participants", roster);
+            set(session, "participants", new WorkerRoster(roster));
             set(
                     session,
                     "plugin",
@@ -684,7 +683,7 @@ class WorkerMatchSessionTest {
             field(MatchStateMachine.class, "state").set(lifecycle, MatchState.RUNNING);
             set(session, "lifecycle", lifecycle);
             var roster = new HashMap<UUID, PlayerSnapshot>();
-            set(session, "participants", roster);
+            set(session, "participants", new WorkerRoster(roster));
             var player =
                     proxy(
                             org.bukkit.entity.Player.class,
@@ -950,7 +949,7 @@ class WorkerMatchSessionTest {
             roster.put(
                     viewer, new PlayerSnapshot(viewer, "viewer", ParticipantRole.SPECTATOR, null));
             roster.put(player, new PlayerSnapshot(player, "p", ParticipantRole.PLAYER, 1));
-            set(session, "participants", roster);
+            set(session, "participants", new WorkerRoster(roster));
             var request = Set.of(player, viewer, UUID.randomUUID());
             assertEquals(Set.of(player), session.removeRoles(request, ParticipantRole.PLAYER));
             assertTrue(session.removeRoles(request, ParticipantRole.PLAYER).isEmpty());
@@ -1119,13 +1118,16 @@ class WorkerMatchSessionTest {
             set(
                     session,
                     "participants",
-                    Map.of(id, new PlayerSnapshot(id, "testbot", ParticipantRole.SPECTATOR, null)));
-            var projection = allocate(WorkerTeamProjection.class);
-            set(projection, "nativeScoreboardTeams", new HashMap<>());
+                    new WorkerRoster(
+                            Map.of(
+                                    id,
+                                    new PlayerSnapshot(
+                                            id, "testbot", ParticipantRole.SPECTATOR, null))));
+            var projection = new WorkerTeamProjection(plugin, session.manifest());
             set(session, "teamProjection", projection);
             set(session, "scheduler", new PlatformScheduler(plugin));
             set(session, "returnRouter", router);
-            set(session, "events", outbox);
+            set(session, "events", new WorkerEvents(session.manifest(), outbox));
             installDeparture(session, plugin, router, outbox, () -> {});
         }
 

@@ -109,7 +109,7 @@ final class WorkerSpectatorTeleports {
             if (at == null || !at.isWorldLoaded()) return false;
             var world = at.getWorld();
             return world != null
-                    && session.isBingoWorldName(world.getName())
+                    && session.worlds().isBingoWorldName(world.getName())
                     && plugin.getServer().getWorld(world.getName()) == world;
         }
 

@@ -33,7 +33,10 @@ class WorkerSpectatorTeleportsTest {
         var session = allocate(WorkerMatchSession.class);
         set(lifecycle, "state", MatchState.RUNNING);
         set(session, "lifecycle", lifecycle);
-        set(session, "participants", Map.of(source.uuid(), source, target.uuid(), target));
+        set(
+                session,
+                "participants",
+                new WorkerRoster(Map.of(source.uuid(), source, target.uuid(), target)));
         var server =
                 proxy(
                         Server.class,

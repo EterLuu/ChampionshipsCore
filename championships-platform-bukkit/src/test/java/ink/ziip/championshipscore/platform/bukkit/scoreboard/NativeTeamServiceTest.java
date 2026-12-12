@@ -1,9 +1,7 @@
 package ink.ziip.championshipscore.platform.bukkit.scoreboard;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -116,19 +114,5 @@ class NativeTeamServiceTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> NativeTeamService.validateScoreboardId("12345678901234567"));
-    }
-
-    @Test
-    void remembersUnsupportedMutationForOptionalCallers() {
-        Scoreboard scoreboard =
-                (Scoreboard)
-                        Proxy.newProxyInstance(
-                                Scoreboard.class.getClassLoader(),
-                                new Class<?>[] {Scoreboard.class},
-                                (proxy, method, args) -> null);
-        NativeTeamService service = new NativeTeamService(scoreboard);
-        assertTrue(service.mutationSupported());
-        service.markMutationUnsupported();
-        assertFalse(service.mutationSupported());
     }
 }

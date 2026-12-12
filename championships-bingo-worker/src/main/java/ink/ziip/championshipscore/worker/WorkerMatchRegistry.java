@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.worker;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlayerProgressChecks;
-import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamService;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
 import ink.ziip.championshipscore.protocol.BingoPresentation;
 import ink.ziip.championshipscore.protocol.MatchCommand;
@@ -42,7 +41,7 @@ final class WorkerMatchRegistry {
     private final WorkerReturnRouter returnRouter;
     private final WorkerWorldResetCoordinator worldReset;
     private final WorkerWorldController worlds;
-    private final NativeTeamService nativeTeams;
+
     private final PlatformScheduler scheduler;
     private final Set<NamespacedKey> recipeKeys;
     private final Map<UUID, MatchManifest> manifests = new HashMap<>();
@@ -59,14 +58,13 @@ final class WorkerMatchRegistry {
             WorkerConfig config,
             DurableEventOutbox events,
             WorkerReturnRouter returnRouter,
-            WorkerWorldController worlds,
-            NativeTeamService nativeTeams) {
+            WorkerWorldController worlds) {
         this.plugin = plugin;
         this.config = config;
         this.events = events;
         this.returnRouter = returnRouter;
         this.worlds = worlds;
-        this.nativeTeams = nativeTeams;
+
         this.scheduler = new PlatformScheduler(plugin);
         this.progressChecks = new PlayerProgressChecks(plugin);
         this.recipeKeys = loadRecipeKeys(plugin);
@@ -212,6 +210,7 @@ final class WorkerMatchRegistry {
                             failure);
             var rejected =
                     transfer.next()
+                            .events()
                             .emit(
                                     MatchEventType.PREPARE_FAILED,
                                     Map.of("reason", "round-cleanup-failed"));
@@ -230,7 +229,6 @@ final class WorkerMatchRegistry {
                         events,
                         returnRouter,
                         worlds,
-                        nativeTeams,
                         worldReset == null ? () -> {} : worldReset::request,
                         testReleases,
                         this::activeSession);
@@ -578,10 +576,6 @@ final class WorkerMatchRegistry {
                                 : ink.ziip.championshipscore.shared.presentation.PlayerTextFormat
                                         .from(latestPresentation.messages()))
                 : active.playerPresentation(playerId);
-    }
-
-    boolean nativeTeamMutationSupported() {
-        return nativeTeams.mutationSupported();
     }
 
     void sendTeamMessage(Player sender, Component message) {

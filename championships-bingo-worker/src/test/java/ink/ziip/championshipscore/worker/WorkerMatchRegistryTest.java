@@ -166,7 +166,11 @@ class WorkerMatchRegistryTest {
             set(
                     f.active,
                     "participants",
-                    Map.of(f.id, new PlayerSnapshot(f.id, "Tester", ParticipantRole.PLAYER, 1)));
+                    new WorkerRoster(
+                            Map.of(
+                                    f.id,
+                                    new PlayerSnapshot(
+                                            f.id, "Tester", ParticipantRole.PLAYER, 1))));
             f.tasks.getFirst().run();
             assertEquals(0, f.observations);
         }
@@ -195,10 +199,14 @@ class WorkerMatchRegistryTest {
                     set(
                             f.active,
                             "participants",
-                            Map.of(
-                                    f.id,
-                                    new PlayerSnapshot(
-                                            f.id, "Tester", ParticipantRole.SPECTATOR, null)));
+                            new WorkerRoster(
+                                    Map.of(
+                                            f.id,
+                                            new PlayerSnapshot(
+                                                    f.id,
+                                                    "Tester",
+                                                    ParticipantRole.SPECTATOR,
+                                                    null))));
                 f.tasks.getFirst().run();
                 assertEquals(0, f.observations);
             }
@@ -322,7 +330,10 @@ class WorkerMatchRegistryTest {
             set(
                     session,
                     "participants",
-                    Map.of(id, new PlayerSnapshot(id, "Tester", ParticipantRole.PLAYER, 1)));
+                    new WorkerRoster(
+                            Map.of(
+                                    id,
+                                    new PlayerSnapshot(id, "Tester", ParticipantRole.PLAYER, 1))));
             set(session, "plugin", plugin);
             var board = allocate(WorkerBoard.class);
             set(session, "board", board);

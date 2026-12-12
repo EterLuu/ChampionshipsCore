@@ -30,7 +30,7 @@ class WorkerArrivalsTest {
 
     WorkerArrivalsTest() throws Exception {
         var session = allocate(WorkerMatchSession.class);
-        set(session, "participants", roster);
+        set(session, "participants", new WorkerRoster(roster));
         set(session, "lifecycle", state);
         state.transitionTo(MatchState.PREPARING);
         state.transitionTo(MatchState.READY);

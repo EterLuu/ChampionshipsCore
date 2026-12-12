@@ -17,18 +17,11 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Shared projection of Championships teams onto Minecraft's main scoreboard.
- *
- * <p>Folia does not support allocating and assigning per-player scoreboards, and native team
- * mutation is platform-dependent. Keeping the optional projection here gives Core and remote
- * workers the same colour and membership semantics where supported, without sharing either plugin's
- * business-level team manager.
+ * Projects teams on platforms supporting scoreboard mutation and maps named colors for both
+ * servers.
  */
 public final class NativeTeamService {
     private final Scoreboard scoreboard;
-
-    /** Optional projections can be disabled permanently when a platform rejects team mutation. */
-    private volatile boolean mutationSupported = true;
 
     public NativeTeamService(Scoreboard scoreboard) {
         this.scoreboard = Objects.requireNonNull(scoreboard, "scoreboard");
@@ -43,14 +36,6 @@ public final class NativeTeamService {
 
     public Scoreboard scoreboard() {
         return scoreboard;
-    }
-
-    public boolean mutationSupported() {
-        return mutationSupported;
-    }
-
-    public void markMutationUnsupported() {
-        mutationSupported = false;
     }
 
     public NativeTeamOverlay newOverlay() {

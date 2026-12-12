@@ -151,7 +151,7 @@ final class WorkerListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onTeamMessageCommand(PlayerCommandPreprocessEvent event) {
-        if (registry.nativeTeamMutationSupported()) return;
+
         String message = TeamChatCommandParser.messageBody(event.getMessage());
         if (message == null) return;
         event.setCancelled(true);

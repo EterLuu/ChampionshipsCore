@@ -28,7 +28,9 @@ final class WorkerCards {
     private final Function<World, MapView> maps;
     private final Map<Integer, MapView> cardViews = new HashMap<>();
     private final Map<UUID, MapView> playerCardViews = new HashMap<>();
-    private MapView spectatorCardView;
+    private volatile MapView spectatorCardView;
+    private boolean closed;
+    private final Map<MapView, MapRenderer> attached = new LinkedHashMap<>();
 
     WorkerCards(
             NamespacedKey cardKey,
@@ -95,7 +97,7 @@ final class WorkerCards {
     }
 
     synchronized void createViews(World world) {
-        if (spectatorCardView != null) return;
+        if (closed || spectatorCardView != null) return;
         TaskImageAtlas.ensureLoaded();
         var stagedTeams = new HashMap<Integer, MapView>();
         var stagedPlayers = new HashMap<UUID, MapView>();
@@ -116,6 +118,7 @@ final class WorkerCards {
                                         stagedRenderers));
                 }
             }
+            attached.putAll(stagedRenderers);
             cardViews.putAll(stagedTeams);
             playerCardViews.putAll(stagedPlayers);
             spectatorCardView = spectator;
@@ -146,16 +149,24 @@ final class WorkerCards {
         return view;
     }
 
-    void closeViews() {
-        var views = new java.util.HashSet<MapView>(cardViews.values());
-        views.addAll(playerCardViews.values());
-        if (spectatorCardView != null) views.add(spectatorCardView);
-        for (MapView view : views)
-            for (MapRenderer renderer : new ArrayList<>(view.getRenderers()))
-                view.removeRenderer(renderer);
+    synchronized void closeViews() {
+        closed = true;
+        spectatorCardView = null;
         cardViews.clear();
         playerCardViews.clear();
-        spectatorCardView = null;
+        RuntimeException failure = null;
+        var it = attached.entrySet().iterator();
+        while (it.hasNext()) {
+            var binding = it.next();
+            try {
+                binding.getKey().removeRenderer(binding.getValue());
+                it.remove();
+            } catch (RuntimeException error) {
+                if (failure == null) failure = error;
+                else failure.addSuppressed(error);
+            }
+        }
+        if (failure != null) throw failure;
     }
 
     void ensureCard(Player player, int teamId) {
@@ -176,13 +187,13 @@ final class WorkerCards {
         return message("card.map_name", "{0}", team == null ? "" : team.name());
     }
 
-    private ItemStack cardItem(int teamId, UUID playerId) {
+    private synchronized ItemStack cardItem(int teamId, UUID playerId) {
         MapView view = playerCardViews.getOrDefault(playerId, cardViews.get(teamId));
         if (view == null) return null;
         return item(view, cardTitle(teamId), manifest.matchId() + ":" + teamId);
     }
 
-    private ItemStack spectatorCardItem() {
+    private synchronized ItemStack spectatorCardItem() {
         if (spectatorCardView == null) return null;
         return item(
                 spectatorCardView,

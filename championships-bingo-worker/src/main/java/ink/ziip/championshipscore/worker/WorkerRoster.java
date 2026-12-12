@@ -1,0 +1,80 @@
+package ink.ziip.championshipscore.worker;
+
+import ink.ziip.championshipscore.protocol.ParticipantRole;
+import ink.ziip.championshipscore.protocol.PlayerSnapshot;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/** Writes are serialized by the session. An equal snapshot is not the same admission. */
+final class WorkerRoster {
+    private final Map<UUID, PlayerSnapshot> entries;
+
+    WorkerRoster(List<PlayerSnapshot> players) {
+        this(new java.util.concurrent.ConcurrentHashMap<>());
+        players.forEach(p -> entries.put(p.uuid(), p));
+    }
+
+    WorkerRoster(Map<UUID, PlayerSnapshot> entries) {
+        this.entries = entries;
+    }
+
+    PlayerSnapshot get(UUID id) {
+        return entries.get(id);
+    }
+
+    boolean current(PlayerSnapshot p) {
+        return p != null && get(p.uuid()) == p;
+    }
+
+    List<PlayerSnapshot> snapshot() {
+        return List.copyOf(entries.values());
+    }
+
+    Set<UUID> ids() {
+        return Set.copyOf(entries.keySet());
+    }
+
+    boolean hasPlayers() {
+        return entries.values().stream().anyMatch(p -> p.role() == ParticipantRole.PLAYER);
+    }
+
+    List<PlayerSnapshot> members(int teamId) {
+        return entries.values().stream()
+                .filter(
+                        p ->
+                                p.role() == ParticipantRole.PLAYER
+                                        && Integer.valueOf(teamId).equals(p.teamId()))
+                .toList();
+    }
+
+    boolean teammates(PlayerSnapshot source, PlayerSnapshot target) {
+        return current(source)
+                && source.role() == ParticipantRole.PLAYER
+                && source.teamId() != null
+                && (target == null
+                        || current(target)
+                                && target.role() == ParticipantRole.PLAYER
+                                && source.teamId().equals(target.teamId()));
+    }
+
+    boolean addSpectator(UUID id, String name, double points) {
+        var existing = get(id);
+        if (existing != null && existing.role() == ParticipantRole.PLAYER) return false;
+        entries.put(
+                id, new PlayerSnapshot(id, name, ParticipantRole.SPECTATOR, null, false, points));
+        return true;
+    }
+
+    Set<UUID> remove(Set<UUID> ids, ParticipantRole role) {
+        var removed = new java.util.LinkedHashSet<UUID>();
+        for (UUID id : ids) {
+            var snapshot = get(id);
+            if (snapshot != null && snapshot.role() == role && entries.remove(id, snapshot))
+                removed.add(id);
+        }
+        return removed;
+    }
+}
