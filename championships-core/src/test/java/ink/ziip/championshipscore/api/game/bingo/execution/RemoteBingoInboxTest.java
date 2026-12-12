@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 class RemoteBingoInboxTest {
@@ -94,6 +95,30 @@ class RemoteBingoInboxTest {
         assertFalse(sent.isDone());
         inbox.reject(inbox.applying(), null);
         assertFalse(sent.join());
+    }
+
+    @Test
+    void scheduledRetryCannotWriteAfterTheMatchIsClosed() throws Exception {
+        var writes = new AtomicInteger();
+        var active = new AtomicBoolean(true);
+        var response =
+                inbox.receive(
+                                event(1),
+                                delivery ->
+                                        inbox.persist(
+                                                delivery,
+                                                () -> {
+                                                    if (writes.incrementAndGet() == 1)
+                                                        return CompletableFuture.failedFuture(
+                                                                new SQLException("reply lost"));
+                                                    return CompletableFuture.completedFuture(null);
+                                                },
+                                                () -> active.getAndSet(false)))
+                        .toCompletableFuture();
+        var settled = response.handle((success, failure) -> failure);
+        assertNotNull(settled.get(3, TimeUnit.SECONDS));
+        assertEquals(1, writes.get());
+        assertTrue(inbox.failedCommit());
     }
 
     @Test
