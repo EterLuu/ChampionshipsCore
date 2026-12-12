@@ -82,6 +82,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     private boolean pvpEnabled;
 
     private final BingoCardViews cardViews = new BingoCardViews();
+    private static final long SCATTER_TIMEOUT_TICKS = 60L * 20L;
     private BingoArrivals arrivals;
 
     /**
@@ -307,6 +308,19 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         }
 
         var placement = arrivals;
+        roundTasks()
+                .later(
+                        GameStageEnum.PREPARATION,
+                        SCATTER_TIMEOUT_TICKS,
+                        () -> {
+                            if (arrivals == placement && placement.expire()) {
+                                cancelScatter();
+                                failCurrentRun(
+                                        new java.util.concurrent.TimeoutException(
+                                                "Bingo scatter did not complete within 60"
+                                                    + " seconds"));
+                            }
+                        });
         scatter(players, false);
         placement.afterScatter(
                 () -> {

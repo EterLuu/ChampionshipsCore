@@ -41,6 +41,13 @@ final class BingoArrivals {
         startWhenReady();
     }
 
+    /** A phase deadline and the last placement compete for the same countdown. */
+    boolean expire() {
+        if (countdown == null) return false;
+        cancel();
+        return true;
+    }
+
     private void startWhenReady() {
         if (countdown == null || !pending.isEmpty()) return;
         Runnable start = countdown;

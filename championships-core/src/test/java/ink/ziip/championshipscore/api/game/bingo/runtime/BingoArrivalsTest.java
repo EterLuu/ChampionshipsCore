@@ -72,6 +72,22 @@ class BingoArrivalsTest {
     }
 
     @Test
+    void aMissingScatterCallbackCannotStrandPreparationOrRestartItAfterTimeout() {
+        var placement = new BingoArrivals();
+        var id = UUID.randomUUID();
+        var done = placement.placing(List.of(id));
+        placement.afterScatter(() -> fail("late countdown"));
+        assertTrue(placement.expire());
+        done.run();
+        placement.depart(id);
+        assertFalse(placement.pending(id));
+        assertFalse(placement.expire());
+        var started = new BingoArrivals();
+        started.afterScatter(() -> {});
+        assertFalse(started.expire());
+    }
+
+    @Test
     void handlesSynchronousEmptyPlacementAndIgnoresCancelledRounds() {
         var arrivals = new BingoArrivals();
         var starts = new AtomicInteger();
