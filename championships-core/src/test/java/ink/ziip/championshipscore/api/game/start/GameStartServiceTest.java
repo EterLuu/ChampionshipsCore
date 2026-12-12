@@ -60,6 +60,8 @@ import java.util.concurrent.*;
 @org.junit.jupiter.api.extension.ExtendWith(
         ink.ziip.championshipscore.configuration.ConfigurationStateExtension.class)
 class GameStartServiceTest {
+    private final StartTargets targets = new StartTargets(slot -> true);
+
     @org.junit.jupiter.api.BeforeEach
     void enableGameTestsForFixture() {
         ink.ziip.championshipscore.configuration.config.CCConfig.TEST_ENABLED = true;
@@ -174,7 +176,7 @@ class GameStartServiceTest {
                     assertNull(f.manager.requested);
                     assertThrows(
                             IllegalArgumentException.class,
-                            () -> service.resolveTeams(arguments, true, GameRunMode.EVENT));
+                            () -> service.resolveEventTeams(arguments));
                     assertEquals(
                             List.of(f.teams.get(0), f.teams.get(1)),
                             service.resolveTeamSelection(arguments));
@@ -418,10 +420,16 @@ class GameStartServiceTest {
                     var target = schedule.selection(game).rounds().getFirst();
                     assertEquals(List.of(1), target.copies().indices());
                     for (var mode : GameRunMode.values()) {
-                        assertTrue(f.manager.admission().allowedCopy(first, mode));
+                        var policy = f.manager.admission().targets(mode);
                         assertEquals(
-                                mode == GameRunMode.EVENT,
-                                f.manager.admission().allowedCopy(second, mode));
+                                List.of(first), policy.copies(copies, ArenaSelection.all(), 1));
+                        if (mode == GameRunMode.EVENT)
+                            assertEquals(
+                                    List.of(second), policy.copies(copies, target.copies(), 1));
+                        else
+                            assertThrows(
+                                    IllegalArgumentException.class,
+                                    () -> policy.copies(copies, target.copies(), 1));
                     }
                     assertTrue(
                             f.manager
@@ -459,8 +467,9 @@ class GameStartServiceTest {
                     var other =
                             GameStartArguments.parse(
                                     new String[] {"acerace", "Chosen", "team-2"}, false);
-                    assertFalse(
-                            service.startManual(firstOnly).toCompletableFuture().join().started());
+                    var blocked = service.startManual(firstOnly).toCompletableFuture().join();
+                    assertFalse(blocked.started());
+                    assertEquals("正式赛已预留副本：1", blocked.detail());
                     assertTrue(service.startManual(other).toCompletableFuture().join().started());
                     assertSame(second, f.manager.selected);
                     schedule.endGameSchedule(game);
@@ -1041,16 +1050,13 @@ class GameStartServiceTest {
                     area.getGameConfig().getPlayerSpawnPoints().set("area3", List.of());
                     var selected = ArenaSelection.parse("3");
                     var valid = ArenaSelection.parse("2,4");
-                    assertEquals(
-                            List.of(area), StartTargets.forGame(game, List.of(area), 2, valid));
+                    assertEquals(List.of(area), targets.forGame(game, List.of(area), 2, valid));
                     assertThrows(
                             IllegalArgumentException.class,
-                            () -> StartTargets.forGame(game, List.of(area), 2, selected));
+                            () -> targets.forGame(game, List.of(area), 2, selected));
                     assertThrows(
                             IllegalArgumentException.class,
-                            () ->
-                                    StartTargets.forGame(
-                                            game, List.of(area), 2, ArenaSelection.all()));
+                            () -> targets.forGame(game, List.of(area), 2, ArenaSelection.all()));
                     var starts = new GameAdmission(f.manager) {};
                     assertThrows(
                             IllegalArgumentException.class,

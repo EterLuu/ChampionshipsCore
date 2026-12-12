@@ -210,7 +210,7 @@ public class GameAdmission {
                         .canStart(area.getGameTypeEnum(), area.getGameConfig().getConfigName());
     }
 
-    public boolean allowedCopy(BaseGameInstance instance, GameRunMode mode) {
+    private boolean allowedCopy(BaseGameInstance instance, GameRunMode mode) {
         var schedules = games.core().getScheduleManager();
         return mode == GameRunMode.EVENT
                 || schedules == null
@@ -220,13 +220,9 @@ public class GameAdmission {
                         instance.getCopyIndex());
     }
 
-    public List<? extends BaseGameInstance> candidates(
-            GameTypeEnum game, String map, GameRunMode mode) {
-        var manager = games.getAreaManager(game);
-        if (manager == null) return List.of();
-        return manager.getMapInstances(map).stream()
-                .filter(area -> allowedCopy(area, mode))
-                .toList();
+    /** Preserve physical numbering even when the last copy is reserved. */
+    public StartTargets targets(GameRunMode mode) {
+        return new StartTargets(area -> allowedCopy(area, mode));
     }
 
     public boolean canStartBingo(
