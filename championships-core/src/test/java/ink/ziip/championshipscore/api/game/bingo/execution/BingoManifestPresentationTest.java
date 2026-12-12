@@ -9,7 +9,10 @@ import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.configuration.ConfigurationStateExtension;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
-import ink.ziip.championshipscore.protocol.BingoPresentation;
+import ink.ziip.championshipscore.protocol.BingoDifficulty;
+import ink.ziip.championshipscore.protocol.BingoMode;
+import ink.ziip.championshipscore.protocol.BingoRemix;
+import ink.ziip.championshipscore.protocol.BingoVariantRules;
 import ink.ziip.championshipscore.shared.presentation.BingoCardPresentation;
 import ink.ziip.championshipscore.shared.presentation.BingoTaskPresentation;
 import ink.ziip.championshipscore.support.TestObjects;
@@ -46,9 +49,9 @@ class BingoManifestPresentationTest {
                             Path.of("src/main/resources/gui.yml").toFile());
             TestObjects.field(GuiConfig.class, "active").set(null, gui);
             var factory = new BingoManifestFactory(plugin);
-            var freeze =
-                    BingoManifestFactory.class.getDeclaredMethod("presentation", GameRunMode.class);
-            freeze.setAccessible(true);
+            var vote =
+                    new BingoVariantRules(
+                            BingoMode.SPEEDRUN, BingoDifficulty.LITE, 4, BingoRemix.NONE);
             for (var mode : GameRunMode.values()) {
                 document.set("presentation.player.prefix", "custom %label%");
                 document.set("bingo.action-bar-count-down-pvp", "PvP %time%");
@@ -68,7 +71,8 @@ class BingoManifestPresentationTest {
                 gui.set(
                         "games.bingo.menus.card.items.task.states.completed.lore",
                         java.util.List.of("first", "%player%", "last"));
-                var original = (BingoPresentation) freeze.invoke(factory, mode);
+                language.set("card.win_hint.speedrun", "Reach {0} lines");
+                var original = factory.presentation(mode, vote);
                 document.set("presentation.player.prefix", "");
                 document.set("bingo.action-bar-count-down-pvp", "");
                 document.set("bingo.action-bar-count-down-protection", "changed %time%");
@@ -84,7 +88,10 @@ class BingoManifestPresentationTest {
                 gui.set(
                         "games.bingo.menus.card.items.task.states.completed.lore",
                         java.util.List.of());
-                var newer = (BingoPresentation) freeze.invoke(factory, mode);
+                language.set("card.win_hint.speedrun", "New goal {0}");
+                var newer = factory.presentation(mode, vote);
+                assertEquals("Reach 4 lines", original.message("card.win_hint"));
+                assertEquals("New goal 4", newer.message("card.win_hint"));
                 assertEquals(
                         3,
                         BingoTaskPresentation.from(original)

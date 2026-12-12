@@ -1,8 +1,13 @@
 dont-edit-this:
-  version: 6
+  version: 7
 card:
   title: "&6&lBingo Card"
-  win_hint: "&7Complete a full row, column, or diagonal to win"
+  win_hint:
+    points: "&7Score for tasks and lines. Highest team score wins."
+    domination: "&7Claim cells first. Reach {0} lines to win."
+    speedrun: "&7Race to complete {0} lines on your card."
+    quantity: "&7Finish the card first or lead when time runs out."
+    coop: "&7Work together to finish the shared card."
   map_name: "{0} &fBingo Card"
   spectator_map_name: "&7&lSpectator &fBingo Overview"
   map_hint: "&7Right-click to view task details"
@@ -305,17 +310,15 @@ mode:
   domination:
     name: "&aDomination"
     lore:
-      - "&7Each cell is claimed by the first team"
-      - "&7to finish it; others can't take it after."
-      - "&7Make a line in your colour to win;"
-      - "&7if no team can still make a line, it settles by most completed;"
-      - "&7board full or timeout → most completed wins."
+      - "&7Only the first team to finish a cell claims it."
+      - "&7Complete one line first to win."
+      - "&7If the board fills or time runs out, lead on tasks to win."
   speedrun:
     name: "&bSpeedrun"
     lore:
-      - "&7Cells never lock, each team finishes its own."
-      - "&7First team to make a line wins;"
-      - "&7on timeout, most completed wins."
+      - "&7Each team can complete the same cell."
+      - "&7Reach the voted line target first to win."
+      - "&7Lead on tasks to win if time runs out."
   quantity:
     name: "&6Quantity"
     lore:
@@ -326,12 +329,11 @@ mode:
   points:
     name: "&ePoints"
     lore:
-      - "&7Cells never lock, each team finishes its own."
-      - "&7Item pts by claim order, then floor value;"
-      - "&7cell never locks (floor 30 for 4-7 teams, 20 for 8)."
-      - "&7Line bonuses: first 4 lines +200, remaining +100."
-      - "&7Highest total score at timeout wins (needs ≥4 teams)."
-      - "&720-minute round."
+      - "&7Each team can score on a cell in claim order."
+      - "&7Every line gives each team member a bonus."
+      - "&7Highest score wins when all cells have a claim"
+      - "&7or time runs out. Difficulty sets the base time."
+      - "&7Requires at least four teams."
   random:
     name: "&dRandom"
     lore:
@@ -374,39 +376,44 @@ card_difficulty:
   easy:
     name: "&aNovice"
     lore:
-      - "&7Task ratio: Easy×12 / Medium×4 / Advanced×2 / Hard×1"
+      - "&7Task weights from Easy to Very Hard"
+      - "&7{0} / {1} / {2} / {3} / {4}"
       - "&7(No very-hard tasks)"
-      - "&7Time limit: &e15 minutes"
+      - "&7Base time &e{5} minutes"
   lite:
     name: "&eEasy"
     lore:
-      - "&7Task ratio: Easy×6 / Medium×7 / Advanced×4 / Hard×2"
+      - "&7Task weights from Easy to Very Hard"
+      - "&7{0} / {1} / {2} / {3} / {4}"
       - "&7(No very-hard tasks)"
-      - "&7Time limit: &e30 minutes"
+      - "&7Base time &e{5} minutes"
   normal:
     name: "&6Standard"
     lore:
-      - "&7Task ratio: Easy×3 / Medium×5 / Advanced×5 / Hard×4 / Very Hard×2"
+      - "&7Task weights from Easy to Very Hard"
+      - "&7{0} / {1} / {2} / {3} / {4}"
       - "&7(No End-dimension tasks)"
-      - "&7Time limit: &e45 minutes"
+      - "&7Base time &e{5} minutes"
   hard:
     name: "&cHard"
     lore:
-      - "&7Task ratio: Easy×1 / Medium×3 / Advanced×5 / Hard×7 / Very Hard×3"
-      - "&7Time limit: &e60 minutes"
+      - "&7Task weights from Easy to Very Hard"
+      - "&7{0} / {1} / {2} / {3} / {4}"
+      - "&7Base time &e{5} minutes"
       - "&c⚠ Death clears your inventory (items don't drop)"
   extreme:
     name: "&4Extreme"
     lore:
-      - "&7Task ratio: Easy×1 / Medium×2 / Advanced×3 / Hard×6 / Very Hard×6"
-      - "&7Time limit: &e90 minutes"
+      - "&7Task weights from Easy to Very Hard"
+      - "&7{0} / {1} / {2} / {3} / {4}"
+      - "&7Base time &e{5} minutes"
       - "&c⚠ Death clears your inventory (items don't drop)"
 
 lines_vote:
   result: "&6This round wins at: &f{0} lines"
   menu_title: "Choose winning line count"
   menu_option: "&b{0} lines to win"
-  menu_desc: "&7Complete {0} bingo line(s) to win the round"
+  menu_desc: "&7Only Speedrun uses the voted line target."
   menu_count: "&7Votes: &e{0}"
   menu_hint: "&eClick to vote"
   menu_picked: "&a✔ Your pick"

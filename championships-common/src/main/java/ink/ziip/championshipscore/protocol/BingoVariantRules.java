@@ -29,9 +29,8 @@ public record BingoVariantRules(
             throw new IllegalArgumentException("genesisItems require the GENESIS remix");
     }
 
-    public int durationSeconds(int configuredFallback) {
+    public int dailyDurationSeconds() {
         if (remix == BingoRemix.COOP) return 60 * 60;
-        int base = difficulty == null ? configuredFallback : difficulty.durationSeconds();
-        return base + (remix.modifiesCard() ? 10 * 60 : 0);
+        return difficulty.durationSeconds() + (remix.modifiesCard() ? 10 * 60 : 0);
     }
 }

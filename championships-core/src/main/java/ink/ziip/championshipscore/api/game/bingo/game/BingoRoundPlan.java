@@ -91,9 +91,7 @@ public record BingoRoundPlan(long seed, int duration, BingoRound round) {
                                 .map(TaskData.class::cast)
                                 .toList());
         int duration =
-                mode == GameRunMode.DAILY
-                        ? variant.durationSeconds(config.getTimer())
-                        : config.getTimer();
+                mode == GameRunMode.DAILY ? variant.dailyDurationSeconds() : config.getTimer();
         return new BingoRoundPlan(
                 seed,
                 duration,
