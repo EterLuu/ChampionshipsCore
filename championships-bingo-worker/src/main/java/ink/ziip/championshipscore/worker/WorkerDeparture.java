@@ -130,9 +130,11 @@ final class WorkerDeparture implements WorkerRelease.Effects, AutoCloseable {
                                                 Level.WARNING,
                                                 "Unable to clear Bingo player before return " + id,
                                                 failure);
-                            if (connected.getAsBoolean()) returnRouter.request(id, connected);
-                            return null;
-                        });
+                            return connected.getAsBoolean()
+                                    ? returnRouter.request(id, connected)
+                                    : CompletableFuture.<Void>completedFuture(null);
+                        })
+                .thenCompose(stage -> stage);
     }
 
     private CompletableFuture<Void> clearPlayer(UUID id, boolean retained, Runnable checkActive) {

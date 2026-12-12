@@ -309,6 +309,7 @@ public final class ChampionshipsCore extends JavaPlugin {
         }
         abandoned.forEach(event -> event.completion().complete(false));
         bootstrapGeneration++;
+        if (remoteBingoManager != null) remoteBingoManager.withdrawLobby();
         if (anvilInputMenu != null) anvilInputMenu.close();
         // Plugin shutdown logic
         unloadManager(sidebarManager);

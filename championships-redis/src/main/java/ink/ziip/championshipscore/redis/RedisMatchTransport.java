@@ -49,6 +49,27 @@ public final class RedisMatchTransport implements MatchCommandPublisher, MatchEv
         return commands.ping();
     }
 
+    /** Each Worker has one configured proxy destination. Only its lobby renews this key. */
+    public CompletionStage<Void> advertiseLobby() {
+        requireOpen();
+        return commands.setex(config.lobbyKey(), 4, "ready").thenApply(ignored -> null);
+    }
+
+    public CompletionStage<Void> withdrawLobby() {
+        requireOpen();
+        return commands.del(config.lobbyKey()).thenApply(ignored -> null);
+    }
+
+    /**
+     * Reserve a second for the global and entity schedulers. Missing and persistent keys fail
+     * closed.
+     */
+    public CompletionStage<Boolean> lobbyReady() {
+        requireOpen();
+        return commands.pttl(config.lobbyKey())
+                .thenApply(remaining -> remaining > 1000 && remaining <= 4000);
+    }
+
     @Override
     public CompletionStage<DeliveryReceipt> publishManifest(MatchManifest manifest) {
         requireOpen();

@@ -83,7 +83,9 @@ public final class BingoWorkerPlugin extends JavaPlugin {
                             journal);
             outbox.initialize();
             router = new PluginMessagePlayerRouter(this, workerConfig.proxyChannel());
-            returnRouter = new WorkerReturnRouter(this, router, workerConfig.returnServer());
+            returnRouter =
+                    new WorkerReturnRouter(
+                            this, router, workerConfig.returnServer(), transport::lobbyReady);
             registry =
                     new WorkerMatchRegistry(
                             this, workerConfig, outbox, returnRouter, worlds, journal);
@@ -167,7 +169,7 @@ public final class BingoWorkerPlugin extends JavaPlugin {
                                                     .log(
                                                             Level.SEVERE,
                                                             "Unable to recover Bingo or start Redis"
-                                                                + " consumer",
+                                                                    + " consumer",
                                                             failure);
                                             getServer().getPluginManager().disablePlugin(this);
                                         } else if (Boolean.TRUE.equals(ready)) {
