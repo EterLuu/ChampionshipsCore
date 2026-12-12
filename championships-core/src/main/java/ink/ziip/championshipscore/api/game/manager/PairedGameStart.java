@@ -1,13 +1,11 @@
 package ink.ziip.championshipscore.api.game.manager;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.StartReadiness;
-import ink.ziip.championshipscore.api.game.start.StartTargets;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
@@ -140,17 +138,17 @@ final class PairedGameStart {
         }
         if (manager.admission().validateTeams(game, List.copyOf(teams), introduction, mode) != null)
             return null;
+        var areas = manager.getAreaManager(game);
+        if (areas == null) return null;
         List<BasePairedGameInstance> pool =
-                manager.admission().candidates(game, map, mode).stream()
-                        .filter(instance -> !instance.isDisposed())
+                areas.getMapInstances(map).stream()
                         .filter(BasePairedGameInstance.class::isInstance)
                         .map(BasePairedGameInstance.class::cast)
-                        .sorted(Comparator.comparingInt(BaseGameInstance::getCopyIndex))
                         .toList();
         if (pool.isEmpty()) return null;
         List<BasePairedGameInstance> selected;
         try {
-            selected = StartTargets.copies(pool, arenaSelection, pairs.size());
+            selected = manager.admission().targets(mode).copies(pool, arenaSelection, pairs.size());
         } catch (IllegalArgumentException failure) {
             return null;
         }

@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.schedule;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
-import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
@@ -28,7 +27,7 @@ public final class FormalEventMapResolver {
     static EventStartSelection plan(ChampionshipsCore plugin, GameStartArguments arguments) {
         var service = new GameStartService(plugin);
         var game = arguments.game();
-        var teams = service.resolveTeams(arguments, true, GameRunMode.EVENT);
+        var teams = service.resolveEventTeams(arguments);
         var arenas = arguments.arenas();
         List<String> candidates;
         boolean automatic = false;

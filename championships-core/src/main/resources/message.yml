@@ -2513,6 +2513,7 @@ code-text:
     spread-1: "至少选择一个不重复的子场地"
     spread-2: "参赛名单包含空身份或重复玩家"
   start-targets:
+    reserved-copy: "正式赛已预留副本：%arg1%"
     copies-1: "地图没有可用比赛副本"
     copies-2: "找不到副本：%arg1%"
     copies-3: "指定副本正在比赛：%arg1%"

@@ -3,11 +3,16 @@ package ink.ziip.championshipscore.api.game.start;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.protocol.BingoVariantRules;
+
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -25,17 +30,18 @@ public final class GameStartService {
         this.plugin = plugin;
     }
 
-    public List<ChampionshipTeam> resolveTeams(GameStartArguments arguments) {
-        return resolveTeams(arguments, false, GameRunMode.GAME);
+    public List<ChampionshipTeam> resolveEventTeams(GameStartArguments arguments) {
+        return validateRoster(
+                arguments.game(), resolveTeamSelection(arguments), true, GameRunMode.EVENT);
     }
 
-    public List<ChampionshipTeam> resolveTeams(
-            GameStartArguments arguments, boolean introduction, GameRunMode mode) {
-        List<ChampionshipTeam> teams = resolveTeamSelection(arguments);
+    private List<ChampionshipTeam> validateRoster(
+            GameTypeEnum game,
+            List<ChampionshipTeam> teams,
+            boolean introduction,
+            GameRunMode mode) {
         String failure =
-                plugin.getGameManager()
-                        .admission()
-                        .validateTeams(arguments.game(), teams, introduction, mode);
+                plugin.getGameManager().admission().validateTeams(game, teams, introduction, mode);
         if (failure != null) throw new IllegalArgumentException(failure);
         return teams;
     }
@@ -74,167 +80,44 @@ public final class GameStartService {
     public CompletionStage<Result> startManual(
             GameStartArguments arguments,
             GameRunMode runMode,
-            @org.jetbrains.annotations.Nullable List<ChampionshipTeam> explicitTeams) {
+            @Nullable List<ChampionshipTeam> explicitTeams) {
         return startManual(arguments, runMode, explicitTeams, null);
     }
 
     public CompletionStage<Result> startManual(
             GameStartArguments arguments,
             GameRunMode runMode,
-            @org.jetbrains.annotations.Nullable List<ChampionshipTeam> explicitTeams,
-            @org.jetbrains.annotations.Nullable
-                    ink.ziip.championshipscore.protocol.BingoVariantRules variant) {
+            @Nullable List<ChampionshipTeam> explicitTeams,
+            @Nullable BingoVariantRules variant) {
         try {
             if ((runMode == GameRunMode.TEST || runMode == GameRunMode.TEST_EVENT)
-                    && !Boolean.TRUE.equals(
-                            ink.ziip.championshipscore.configuration.config.CCConfig.TEST_ENABLED))
+                    && !Boolean.TRUE.equals(CCConfig.TEST_ENABLED))
                 throw new IllegalArgumentException("Game tests are disabled (test.enabled=false)");
-            GameTypeEnum game = arguments.game();
+            var game = arguments.game();
             if (!plugin.getGameManager().isGameEnabled(game))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
                                 "game-start-service.start-manual-1", game.commandName()));
-            List<ChampionshipTeam> teams =
-                    explicitTeams == null
-                            ? resolveTeams(arguments, false, runMode)
-                            : List.copyOf(explicitTeams);
-            if (explicitTeams != null) {
-                GameStartRules.validateTeamCount(arguments.game(), teams.size());
-                String failure =
-                        plugin.getGameManager()
-                                .admission()
-                                .validateTeams(arguments.game(), teams, false, runMode);
-                if (failure != null) throw new IllegalArgumentException(failure);
-            }
-            var manager = plugin.getGameManager().getAreaManager(game);
-            if (manager == null)
-                throw new IllegalArgumentException(
-                        MessageConfig.codeText("game-start-service.start-manual-2"));
-            String map;
-            if (arguments.map() == null) {
-                map =
-                        manager.getAreaNameList().stream()
-                                .sorted(String.CASE_INSENSITIVE_ORDER)
-                                .filter(
-                                        name ->
-                                                plugin.getPrepareSessionManager()
-                                                        .canStart(game, name, runMode))
-                                .filter(
-                                        name ->
-                                                game == GameTypeEnum.Bingo
-                                                        || canFit(
-                                                                game,
-                                                                plugin.getGameManager()
-                                                                        .admission()
-                                                                        .candidates(
-                                                                                game, name,
-                                                                                runMode),
-                                                                teams.size(),
-                                                                arguments.arenas()))
-                                .findFirst()
-                                .orElseThrow(
-                                        () ->
-                                                new IllegalArgumentException(
-                                                        MessageConfig.codeText(
-                                                                "game-start-service.start-manual-4")));
-            } else {
-                map =
-                        manager.getAreaNameList().stream()
-                                .filter(name -> name.equalsIgnoreCase(arguments.map()))
-                                .findFirst()
-                                .orElseThrow(
-                                        () ->
-                                                new IllegalArgumentException(
-                                                        MessageConfig.codeText(
-                                                                "game-start-service.start-manual-3",
-                                                                arguments.map())));
-            }
-            if (!plugin.getPrepareSessionManager().canStart(game, map, runMode)) {
-                throw new IllegalArgumentException(
-                        MessageConfig.codeText("game-start-service.start-manual-5", map));
-            }
-            if (game == GameTypeEnum.Bingo) {
-                arguments.arenas().resolve(1);
-                CompletionStage<Boolean> bingoStart =
-                        variant == null
-                                        || variant.equals(
-                                                ink.ziip.championshipscore.protocol
-                                                        .BingoVariantRules.FIXED_POINTS)
-                                ? plugin.getGameManager()
-                                        .admission()
-                                        .startBingo(map, false, runMode, teams)
-                                : plugin.getGameManager()
-                                        .admission()
-                                        .startBingo(map, false, runMode, teams, variant);
-                return bingoStart.handle(
-                        (started, failure) ->
-                                new Result(
-                                        failure == null && Boolean.TRUE.equals(started),
-                                        failure != null
-                                                ? MessageConfig.codeText(
-                                                        "game-start-service.start-manual-8")
-                                                : Boolean.TRUE.equals(started)
-                                                        ? MessageConfig.codeText(
-                                                                "game-start-service.start-manual-7",
-                                                                map)
-                                                        : MessageConfig.codeText(
-                                                                "game-start-service.start-manual-6")));
-            }
-            boolean started;
-            if (GameStartRules.topology(game) == GameStartRules.Topology.PAIRED_COPIES) {
-                var pairs =
-                        StartAllocation.pair(teams).stream()
-                                .map(pair -> new TwoVTwoVector(pair.first(), pair.second()))
-                                .toList();
-                started =
-                        plugin.getGameManager()
-                                        .admission()
-                                        .startPaired(
-                                                game,
-                                                map,
-                                                pairs,
-                                                arguments.arenas(),
-                                                false,
-                                                runMode)
-                                != null;
-            } else if (GameStartRules.topology(game) == GameStartRules.Topology.PAIRED_FINAL) {
-                arguments.arenas().resolve(1);
-                started =
-                        plugin.getGameManager()
-                                .admission()
-                                .startFinale(
-                                        game,
-                                        map,
-                                        teams.get(0),
-                                        teams.get(1),
-                                        teams.get(0),
-                                        false,
-                                        false,
-                                        runMode);
-            } else {
-                List<? extends BaseGameInstance> pool =
-                        plugin.getGameManager().admission().candidates(game, map, runMode);
-                BaseGameInstance selected =
-                        StartTargets.forGame(game, pool, teams.size(), arguments.arenas())
-                                .getFirst();
-                if (!(selected instanceof BaseMultiTeamGameInstance multi))
-                    throw new IllegalArgumentException(
-                            MessageConfig.codeText("game-start-service.start-manual-9"));
-                ArenaSelection selection =
-                        GameStartRules.internalArenas(game)
-                                ? arguments.arenas()
-                                : ArenaSelection.all();
-                started =
-                        plugin.getGameManager()
-                                .admission()
-                                .startMulti(game, multi, false, runMode, teams, selection);
-            }
+            if (explicitTeams != null) GameStartRules.validateTeamCount(game, explicitTeams.size());
+            var teams =
+                    validateRoster(
+                            game,
+                            explicitTeams == null
+                                    ? resolveTeamSelection(arguments)
+                                    : List.copyOf(explicitTeams),
+                            false,
+                            runMode);
+            var map = manualMap(arguments, runMode, teams.size());
+            if (game == GameTypeEnum.Bingo) return startBingo(map.name(), runMode, teams, variant);
+            boolean started = startLocal(game, map, arguments.arenas(), runMode, teams);
             return CompletableFuture.completedFuture(
                     new Result(
                             started,
                             started
                                     ? MessageConfig.codeText(
-                                            "game-start-service.start-manual-11", map, teams.size())
+                                            "game-start-service.start-manual-11",
+                                            map.name(),
+                                            teams.size())
                                     : MessageConfig.codeText(
                                             "game-start-service.start-manual-10")));
         } catch (IllegalArgumentException | IllegalStateException failure) {
@@ -242,28 +125,134 @@ public final class GameStartService {
         }
     }
 
-    private static boolean canFit(
+    /** Runtime references stay within this launch. A formal plan retains only physical indices. */
+    private record SelectedMap(String name, List<? extends BaseGameInstance> slots) {
+        ArenaSelection copies() {
+            return new ArenaSelection(slots.stream().map(BaseGameInstance::getCopyIndex).toList());
+        }
+    }
+
+    private SelectedMap manualMap(GameStartArguments arguments, GameRunMode mode, int teamCount) {
+        var game = arguments.game();
+        var manager = plugin.getGameManager().getAreaManager(game);
+        if (manager == null)
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("game-start-service.start-manual-2"));
+        var names = manager.getAreaNameList();
+        if (arguments.map() != null) {
+            String name =
+                    names.stream()
+                            .filter(arguments.map()::equalsIgnoreCase)
+                            .findFirst()
+                            .orElseThrow(
+                                    () ->
+                                            new IllegalArgumentException(
+                                                    MessageConfig.codeText(
+                                                            "game-start-service.start-manual-3",
+                                                            arguments.map())));
+            return select(manager, game, name, mode, teamCount, arguments.arenas());
+        }
+        for (String name : names.stream().sorted(String.CASE_INSENSITIVE_ORDER).toList()) {
+            try {
+                return select(manager, game, name, mode, teamCount, arguments.arenas());
+            } catch (IllegalArgumentException unavailable) {
+                // Automatic selection may try the next published map.
+            }
+        }
+        throw new IllegalArgumentException(
+                MessageConfig.codeText("game-start-service.start-manual-4"));
+    }
+
+    private SelectedMap select(
+            BaseGameInstanceManager<?> manager,
             GameTypeEnum game,
-            List<? extends BaseGameInstance> pool,
+            String map,
+            GameRunMode mode,
             int teamCount,
             ArenaSelection arenas) {
-        try {
-            StartTargets.forGame(game, pool, teamCount, arenas);
-            return true;
-        } catch (IllegalArgumentException failure) {
-            return false;
+        if (!plugin.getPrepareSessionManager().canStart(game, map, mode))
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("game-start-service.start-manual-5", map));
+        if (game == GameTypeEnum.Bingo) {
+            arenas.resolve(1);
+            return new SelectedMap(map, List.of());
         }
+        var targets = plugin.getGameManager().admission().targets(mode);
+        return new SelectedMap(
+                map, targets.forGame(game, manager.getMapInstances(map), teamCount, arenas));
+    }
+
+    private boolean startLocal(
+            GameTypeEnum game,
+            SelectedMap map,
+            ArenaSelection arenas,
+            GameRunMode mode,
+            List<ChampionshipTeam> teams) {
+        var admission = plugin.getGameManager().admission();
+        return switch (GameStartRules.topology(game)) {
+            case PAIRED_COPIES -> {
+                var pairs =
+                        StartAllocation.pair(teams).stream()
+                                .map(pair -> new TwoVTwoVector(pair.first(), pair.second()))
+                                .toList();
+                yield admission.startPaired(game, map.name(), pairs, map.copies(), false, mode)
+                        != null;
+            }
+            case PAIRED_FINAL ->
+                    admission.startFinale(
+                            game,
+                            map.name(),
+                            teams.getFirst(),
+                            teams.get(1),
+                            teams.getFirst(),
+                            false,
+                            false,
+                            mode);
+            case MULTI_TEAM -> {
+                if (!(map.slots().getFirst() instanceof BaseMultiTeamGameInstance multi))
+                    throw new IllegalArgumentException(
+                            MessageConfig.codeText("game-start-service.start-manual-9"));
+                yield admission.startMulti(
+                        game, multi, false, mode, teams, internalSelection(game, arenas));
+            }
+        };
+    }
+
+    private static ArenaSelection internalSelection(GameTypeEnum game, ArenaSelection arenas) {
+        return GameStartRules.internalArenas(game) ? arenas : ArenaSelection.all();
+    }
+
+    private CompletionStage<Result> startBingo(
+            String map,
+            GameRunMode mode,
+            List<ChampionshipTeam> teams,
+            @Nullable BingoVariantRules variant) {
+        var admission = plugin.getGameManager().admission();
+        var start =
+                variant == null || variant.equals(BingoVariantRules.FIXED_POINTS)
+                        ? admission.startBingo(map, false, mode, teams)
+                        : admission.startBingo(map, false, mode, teams, variant);
+        return start.handle(
+                (started, failure) -> {
+                    if (failure != null)
+                        return new Result(
+                                false, MessageConfig.codeText("game-start-service.start-manual-8"));
+                    if (!Boolean.TRUE.equals(started))
+                        return new Result(
+                                false, MessageConfig.codeText("game-start-service.start-manual-6"));
+                    return new Result(
+                            true, MessageConfig.codeText("game-start-service.start-manual-7", map));
+                });
     }
 
     public RoundMap planMap(
             GameTypeEnum game, String map, List<ChampionshipTeam> teams, ArenaSelection arenas) {
         var manager = plugin.getGameManager().getAreaManager(game);
-        if (manager == null
-                || !plugin.getPrepareSessionManager().canStart(game, map, GameRunMode.EVENT))
+        if (manager == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("game-start-service.start-manual-5", map));
+                    MessageConfig.codeText("game-start-service.start-manual-2"));
+        var selected = select(manager, game, map, GameRunMode.EVENT, teams.size(), arenas);
         if (game == GameTypeEnum.Bingo) {
-            arenas.resolve(1);
             if (!plugin.getGameManager()
                     .admission()
                     .canStartBingo(map, true, GameRunMode.EVENT, teams))
@@ -271,11 +260,6 @@ public final class GameStartService {
                         MessageConfig.codeText("game-start-service.validate-map-1"));
             return RoundMap.single(map);
         }
-        var selected =
-                StartTargets.forGame(game, manager.getMapInstances(map), teams.size(), arenas);
-        var copies =
-                new ArenaSelection(selected.stream().map(BaseGameInstance::getCopyIndex).toList());
-        return new RoundMap(
-                map, copies, GameStartRules.internalArenas(game) ? arenas : ArenaSelection.all());
+        return new RoundMap(map, selected.copies(), internalSelection(game, arenas));
     }
 }

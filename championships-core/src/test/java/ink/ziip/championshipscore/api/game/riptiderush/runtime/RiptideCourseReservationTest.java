@@ -22,6 +22,8 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
 class RiptideCourseReservationTest {
+    private final StartTargets targets = new StartTargets(slot -> true);
+
     private final UUID event = UUID.randomUUID();
     private final UUID scoring = UUID.randomUUID();
     private final GameExecutionContext owner = GameExecutionContext.formalRun(event, scoring, 2);
@@ -37,12 +39,12 @@ class RiptideCourseReservationTest {
         assertTrue(other.mayStart(outsider));
         assertEquals(
                 List.of(other),
-                StartTargets.forGame(
+                targets.forGame(
                         GameTypeEnum.RiptideRush, List.of(area, other), 1, ArenaSelection.all()));
         assertThrows(
                 IllegalArgumentException.class,
                 () ->
-                        StartTargets.forGame(
+                        targets.forGame(
                                 GameTypeEnum.RiptideRush, List.of(area), 1, ArenaSelection.all()));
         assertThrows(IllegalArgumentException.class, () -> area.new CourseReservation(outsider));
         readiness(reservation).complete(true);

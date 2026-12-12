@@ -9,10 +9,15 @@ import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** Read-only target selection used by command preflight and runtime batch admission. */
 public final class StartTargets {
-    private StartTargets() {}
+    private final Predicate<BaseGameInstance> permitted;
+
+    public StartTargets(Predicate<BaseGameInstance> permitted) {
+        this.permitted = permitted;
+    }
 
     public static boolean available(BaseGameInstance slot) {
         return !slot.isDisposed()
@@ -20,7 +25,7 @@ public final class StartTargets {
                 && !slot.hasPendingPreparation();
     }
 
-    public static <T extends BaseGameInstance> List<T> copies(
+    public <T extends BaseGameInstance> List<T> copies(
             List<T> pool, ArenaSelection selection, int needed) {
         if (pool.isEmpty() || needed < 1)
             throw new IllegalArgumentException(MessageConfig.codeText("start-targets.copies-1"));
@@ -29,6 +34,7 @@ public final class StartTargets {
             selected.addAll(
                     pool.stream()
                             .filter(StartTargets::available)
+                            .filter(permitted)
                             .sorted(Comparator.comparingInt(BaseGameInstance::getCopyIndex))
                             .toList());
         } else {
@@ -45,6 +51,9 @@ public final class StartTargets {
                                                         MessageConfig.codeText(
                                                                 "start-targets.copies-2",
                                                                 (index + 1))));
+                if (!permitted.test(slot))
+                    throw new IllegalArgumentException(
+                            MessageConfig.codeText("start-targets.reserved-copy", index + 1));
                 if (!available(slot))
                     throw new IllegalArgumentException(
                             MessageConfig.codeText("start-targets.copies-3", (index + 1)));
@@ -60,7 +69,7 @@ public final class StartTargets {
         return result;
     }
 
-    public static List<? extends BaseGameInstance> forGame(
+    public List<? extends BaseGameInstance> forGame(
             GameTypeEnum game,
             List<? extends BaseGameInstance> pool,
             int teams,
