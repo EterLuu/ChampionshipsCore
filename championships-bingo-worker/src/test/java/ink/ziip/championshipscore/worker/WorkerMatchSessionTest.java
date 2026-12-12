@@ -211,7 +211,8 @@ class WorkerMatchSessionTest {
                         IllegalArgumentException.class,
                         () ->
                                 new WorkerMatchSession(
-                                        null, null, manifest, null, null, null, null, null));
+                                        null, null, manifest, null, null, null, null, null, null,
+                                        null));
         assertTrue(error.getMessage().contains(expected), error.getMessage());
     }
 
@@ -420,7 +421,7 @@ class WorkerMatchSessionTest {
             assertFalse(session.isEventWaitingPlayer(viewer));
             set(session, "released", true);
             assertFalse(session.showingResults());
-            assertEquals(!mode.test(), session.readyForReplacement());
+            assertFalse(session.readyForReplacement());
             assertFalse(session.isManagedSpectator(viewer));
             assertFalse(session.owns(player));
             assertFalse(session.isSpectator(viewer));
@@ -528,6 +529,38 @@ class WorkerMatchSessionTest {
         return presentationManifest(mode, Map.of(), teams, roster);
     }
 
+    private static void installDeparture(
+            WorkerMatchSession session,
+            Plugin plugin,
+            WorkerReturnRouter router,
+            DurableEventOutbox events,
+            Runnable reset)
+            throws Exception {
+        var cards = allocate(WorkerCards.class);
+        set(cards, "cardViews", new HashMap<>());
+        set(cards, "playerCardViews", new HashMap<>());
+        set(session, "cards", cards);
+        WorkerConfig config =
+                new WorkerConfig(
+                        true,
+                        "worker",
+                        null,
+                        null,
+                        "BungeeCord",
+                        "cc",
+                        "bingo",
+                        "bingo_nether",
+                        "bingo_the_end",
+                        true,
+                        null,
+                        false);
+        set(
+                session,
+                "departure",
+                new WorkerDeparture(
+                        session, plugin, config, router, events, reset, null, () -> session));
+    }
+
     private static WorkerMatchSession finishedSession(MatchManifest manifest) throws Exception {
         var session = allocate(WorkerMatchSession.class);
         var lifecycle = new MatchStateMachine();
@@ -542,6 +575,7 @@ class WorkerMatchSessionTest {
                         MatchState.FINISHED)) lifecycle.transitionTo(next);
         set(session, "manifest", manifest);
         set(session, "lifecycle", lifecycle);
+        installDeparture(session, proxy(Plugin.class, (p, m, a) -> null), null, null, () -> {});
         set(
                 session,
                 "participants",
@@ -777,6 +811,117 @@ class WorkerMatchSessionTest {
         @TempDir Path directory;
 
         @Test
+        void ordinaryExitHoldsTheWorldAndSlotUntilEntityRetirement() throws Exception {
+            try (var f = new ReleaseFixture(directory)) {
+                f.ordinary();
+                var result = f.release();
+                assertSame(result, f.release());
+                assertFalse(f.session.readyForReplacement());
+                assertEquals(0, f.resets);
+                f.present = false;
+                f.retired.run();
+                assertDoesNotThrow(result::join);
+                assertTrue(f.session.readyForReplacement());
+                assertEquals(1, f.resets);
+                assertSame(result, f.release());
+            }
+        }
+
+        @Test
+        void oldExitCannotClearOrRouteANewConnection() throws Exception {
+            try (var f = new ReleaseFixture(directory)) {
+                f.ordinary();
+                var result = f.release();
+                f.present = false;
+                f.queued.run();
+                assertDoesNotThrow(result::join);
+                assertTrue(f.session.readyForReplacement());
+                assertTrue(
+                        ((Map<?, ?>) field(f.router.getClass(), "pending").get(f.router))
+                                .isEmpty());
+            }
+        }
+
+        @Test
+        void cancellingEitherSideOfAHandoffKeepsTheBarrierUntilCleanupCompletes() throws Exception {
+            try (var f = new ReleaseFixture(directory)) {
+                f.ordinary();
+                var viewer = new PlayerSnapshot(f.id, "testbot", ParticipantRole.SPECTATOR, null);
+                var next = finishedSession(waitingManifest(MatchRunMode.EVENT, List.of(viewer)));
+                var transfer = new WorkerRoundHandoff(f.session, next);
+                assertTrue(transfer.retain(f.id));
+                for (var side : List.of(next, f.session))
+                    assertTrue(
+                            transfer.matches(
+                                    MatchMessages.command(
+                                            side.matchId(), side.epoch(), MatchCommandType.ABORT)));
+                assertFalse(
+                        transfer.matches(
+                                MatchMessages.command(
+                                        UUID.randomUUID(), 1L, MatchCommandType.ABORT)));
+                var result =
+                        transfer.start(
+                                (PlatformScheduler)
+                                        field(f.session.getClass(), "scheduler").get(f.session),
+                                failure ->
+                                        failure == null && transfer.cancelled()
+                                                ? f.session
+                                                        .departure()
+                                                        .release()
+                                                        .thenApply(v -> true)
+                                                : CompletableFuture.completedFuture(false));
+                assertSame(result, transfer.cancel());
+                assertEquals(0, f.resets);
+                assertFalse(result.toCompletableFuture().isDone());
+                f.present = false;
+                f.retired.run();
+                assertTrue(result.toCompletableFuture().join());
+                assertEquals(1, f.resets);
+            }
+        }
+
+        @Test
+        void retiredCleanupWithLiveConnectionFailsTheHandoffWithoutCancellingIt() throws Exception {
+            try (var f = new ReleaseFixture(directory)) {
+                f.ordinary();
+                var viewer = new PlayerSnapshot(f.id, "testbot", ParticipantRole.SPECTATOR, null);
+                var next = finishedSession(waitingManifest(MatchRunMode.EVENT, List.of(viewer)));
+                var transfer = new WorkerRoundHandoff(f.session, next);
+                var result =
+                        transfer.start(
+                                (PlatformScheduler)
+                                        field(f.session.getClass(), "scheduler").get(f.session),
+                                failure -> {
+                                    assertNotNull(failure);
+                                    assertFalse(transfer.cancelled());
+                                    return CompletableFuture.completedFuture(false);
+                                });
+                assertFalse(result.toCompletableFuture().isDone());
+                f.retired.run();
+                assertFalse(result.toCompletableFuture().join());
+                assertFalse(f.session.readyForReplacement());
+            }
+        }
+
+        @Test
+        void mixedRemovalOnlyRetiresSelectedPlayersAndNeverSpectators() throws Exception {
+            var player = UUID.randomUUID();
+            var viewer = UUID.randomUUID();
+            var session = allocate(WorkerMatchSession.class);
+            var roster = new ConcurrentHashMap<UUID, PlayerSnapshot>();
+            roster.put(
+                    viewer, new PlayerSnapshot(viewer, "viewer", ParticipantRole.SPECTATOR, null));
+            roster.put(player, new PlayerSnapshot(player, "p", ParticipantRole.PLAYER, 1));
+            set(session, "participants", roster);
+            var request = Set.of(player, viewer, UUID.randomUUID());
+            assertEquals(Set.of(player), session.removeRoles(request, ParticipantRole.PLAYER));
+            assertTrue(session.removeRoles(request, ParticipantRole.PLAYER).isEmpty());
+            assertEquals(Set.of(viewer), roster.keySet());
+            set(session, "released", true);
+            assertTrue(session.removeRoles(request, ParticipantRole.SPECTATOR).isEmpty());
+        }
+
+        @Test
         void disconnectInstructionCannotTargetAnUnknownParticipant() throws Exception {
             try (var f = new ReleaseFixture(directory)) {
                 var rejected =
@@ -794,7 +939,7 @@ class WorkerMatchSessionTest {
                 assertFalse(released.isDone());
                 f.retired.run();
                 assertThrows(CompletionException.class, released::join);
-                assertFalse(f.session.testResourcesReleased());
+                assertFalse(f.session.departure().complete());
                 assertEquals(1L, f.published.getCount());
             }
         }
@@ -809,11 +954,11 @@ class WorkerMatchSessionTest {
                 f.retry();
                 assertTrue(f.published.await(3, TimeUnit.SECONDS));
                 assertFalse(released.isDone());
-                assertFalse(f.session.testResourcesReleased());
+                assertFalse(f.session.departure().complete());
                 f.receipt.complete(new DeliveryReceipt(f.event.messageId(), "events", "1-0", 1));
                 released.get(3, TimeUnit.SECONDS);
                 assertEquals(MatchEventType.RELEASED, f.event.type());
-                assertTrue(f.session.testResourcesReleased());
+                assertTrue(f.session.departure().complete());
                 assertSame(released, f.release());
             }
         }
@@ -838,6 +983,22 @@ class WorkerMatchSessionTest {
         final CountDownLatch published = new CountDownLatch(1);
         MatchEvent event;
         Runnable retired;
+        Runnable queued;
+        int resets;
+
+        void ordinary() throws Exception {
+            set(
+                    session,
+                    "manifest",
+                    presentationManifest(MatchRunMode.GAME, Map.of(), List.of(), List.of()));
+            installDeparture(
+                    session,
+                    (Plugin) field(session.getClass(), "plugin").get(session),
+                    router,
+                    outbox,
+                    () -> resets++);
+        }
+
         boolean present = true;
         final WorkerMatchSession session = allocate(WorkerMatchSession.class);
         final WorkerReturnRouter router = allocate(WorkerReturnRouter.class);
@@ -849,6 +1010,7 @@ class WorkerMatchSessionTest {
                             EntityScheduler.class,
                             (p, m, a) -> {
                                 if (m.getName().equals("execute")) {
+                                    queued = (Runnable) a[1];
                                     retired = (Runnable) a[2];
                                     return true;
                                 }
@@ -924,31 +1086,13 @@ class WorkerMatchSessionTest {
             set(projection, "nativeScoreboardTeams", new HashMap<>());
             set(session, "teamProjection", projection);
             set(session, "scheduler", new PlatformScheduler(plugin));
-            set(
-                    session,
-                    "config",
-                    new WorkerConfig(
-                            true,
-                            "worker",
-                            null,
-                            null,
-                            "BungeeCord",
-                            "cc",
-                            "bingo",
-                            "bingo_nether",
-                            "bingo_the_end",
-                            true,
-                            null,
-                            false));
             set(session, "returnRouter", router);
             set(session, "events", outbox);
+            installDeparture(session, plugin, router, outbox, () -> {});
         }
 
-        @SuppressWarnings("unchecked")
         CompletableFuture<Void> release() throws Exception {
-            var method = WorkerMatchSession.class.getDeclaredMethod("releaseTestResources");
-            method.setAccessible(true);
-            return ((CompletionStage<Void>) method.invoke(session)).toCompletableFuture();
+            return session.departure().release().toCompletableFuture();
         }
 
         void retry() throws Exception {

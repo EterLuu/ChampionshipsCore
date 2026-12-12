@@ -230,7 +230,7 @@ public final class BingoWorkerPlugin extends JavaPlugin {
         // already been persisted by the durable outbox.
         if (registry != null) {
             registry.cancelPendingRespawns();
-            registry.closeTestRelease();
+            registry.closeDeparture();
         }
         org.bukkit.plugin.Plugin packetPlugin =
                 getServer().getPluginManager().getPlugin("packetevents");

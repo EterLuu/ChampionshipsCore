@@ -172,7 +172,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
         }
         BingoWorldRules.setStartTime(world);
         List<Integer> playingTeams =
-                session.preparationParticipants().stream()
+                session.roster().stream()
                         .filter(snapshot -> snapshot.role() == ParticipantRole.PLAYER)
                         .map(PlayerSnapshot::teamId)
                         .distinct()
@@ -183,7 +183,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
         session.markRoundPrepared();
         List<CompletableFuture<Void>> preparations = new ArrayList<>();
         preparations.add(locations);
-        for (PlayerSnapshot snapshot : session.preparationParticipants()) {
+        for (PlayerSnapshot snapshot : session.roster()) {
             Player player = plugin.getServer().getPlayer(snapshot.uuid());
             if (player == null) continue;
             if (snapshot.role() == ParticipantRole.SPECTATOR) {
@@ -212,7 +212,7 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
     @Override
     public CompletionStage<Void> scatter(java.util.function.BooleanSupplier current) {
         List<CompletableFuture<Void>> teleports = new ArrayList<>();
-        for (PlayerSnapshot snapshot : session.preparationParticipants()) {
+        for (PlayerSnapshot snapshot : session.roster()) {
             if (snapshot.role() != ParticipantRole.PLAYER) continue;
             Player player = plugin.getServer().getPlayer(snapshot.uuid());
             if (player != null)

@@ -86,9 +86,12 @@ final class WorkerMatchSession {
     private final WorkerReturnRouter returnRouter;
     private final WorkerWorldController worlds;
     private final WorkerTeamProjection teamProjection;
-    private final Runnable worldReset;
-    private WorkerTestReleaseJournal testReleaseJournal;
-    private WorkerTestRelease testRelease;
+    private final WorkerDeparture departure;
+
+    WorkerDeparture departure() {
+        return departure;
+    }
+
     private final PlatformScheduler scheduler;
     private final PlayerTargetTeleports teammateTeleports;
     private final WorkerPlayerRecovery recovery;
@@ -110,14 +113,12 @@ final class WorkerMatchSession {
             new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Integer, TeamSnapshot> teams;
 
-    /** Native scoreboard teams are presentation-only and are unsupported by some Folia builds. */
     private final WorkerArrivals arrivals;
 
     WorkerArrivals arrivals() {
         return arrivals;
     }
 
-    /** Last live position for a participant who disconnected during the match. */
     private final Map<UUID, CompletableFuture<Boolean>> spectatorTeleports =
             new ConcurrentHashMap<>();
 
@@ -138,7 +139,9 @@ final class WorkerMatchSession {
             WorkerReturnRouter returnRouter,
             WorkerWorldController worlds,
             NativeTeamService nativeTeams,
-            Runnable worldReset) {
+            Runnable worldReset,
+            WorkerTestReleaseJournal journal,
+            java.util.function.Supplier<WorkerMatchSession> active) {
         this.plugin = plugin;
         this.config = config;
         this.manifest = manifest;
@@ -178,7 +181,9 @@ final class WorkerMatchSession {
         this.returnRouter = returnRouter;
         this.worlds = worlds;
         teamProjection = new WorkerTeamProjection(plugin, manifest, nativeTeams);
-        this.worldReset = worldReset;
+        this.departure =
+                new WorkerDeparture(
+                        this, plugin, config, returnRouter, events, worldReset, journal, active);
         this.scheduler = new PlatformScheduler(plugin);
         clock = new WorkerMatchClock(this, scheduler, manifest, System::nanoTime);
         this.teammateTeleports = new PlayerTargetTeleports(plugin);
@@ -226,7 +231,7 @@ final class WorkerMatchSession {
     }
 
     boolean readyForReplacement() {
-        return state().terminal() && !showingResults() && (!testRun() || testResourcesReleased());
+        return state().terminal() && departure.complete();
     }
 
     synchronized boolean canContinueEvent(MatchManifest next, MatchCommand command) {
@@ -246,47 +251,22 @@ final class WorkerMatchSession {
                                         .collect(java.util.stream.Collectors.toSet()));
     }
 
-    /** Fence old callbacks and finish entity cleanup before the next session takes ownership. */
-    CompletionStage<Void> retireForNextRound() {
+    void detachRoster() {
         released = true;
-        cancelTasks();
         cards.closeViews();
         clearVisibility();
         teamProjection.clear();
-        var cleanup = new ArrayList<CompletableFuture<Void>>();
-        for (PlayerSnapshot snapshot : participants.values()) {
-            Player player = plugin.getServer().getPlayer(snapshot.uuid());
-            if (player == null) continue;
-            cleanup.add(
-                    scheduler.runEntityFuture(
-                            player,
-                            () -> {
-                                if (plugin.getServer().getPlayer(snapshot.uuid()) != player) return;
-                                sidebar.hide(player);
-                                player.getInventory().clear();
-                                // New-round admission restores each role through the shared state
-                                // service.
-                                PlayerStateService.clearEffects(player);
-                                PlayerStateService.resetVitals(player);
-                            }));
-        }
-        return CompletableFuture.allOf(cleanup.toArray(CompletableFuture[]::new))
-                .handle(
-                        (ignored, failure) -> {
-                            if (failure != null)
-                                plugin.getLogger()
-                                        .log(
-                                                Level.WARNING,
-                                                "A retiring Bingo connection could not be cleared;"
-                                                        + " new admission will reset it",
-                                                failure);
-                            return null;
-                        });
     }
 
-    void releaseCancelledHandoff() {
-        released = false;
-        routeEveryoneBack();
+    void clearPlayer(Player player, boolean retained) {
+        sidebar.hide(player);
+        player.getInventory().clear();
+        PlayerStateService.clearEffects(player);
+        PlayerStateService.resetVitals(player);
+        if (!retained) {
+            SpectatorStateService.clear(player);
+            player.setGameMode(GameMode.ADVENTURE);
+        }
     }
 
     WorkerPlayerRecovery recovery() {
@@ -324,6 +304,10 @@ final class WorkerMatchSession {
         return manifest.matchId();
     }
 
+    MatchManifest manifest() {
+        return manifest;
+    }
+
     long epoch() {
         return manifest.epoch();
     }
@@ -342,14 +326,6 @@ final class WorkerMatchSession {
 
     boolean testRun() {
         return manifest.runMode().test();
-    }
-
-    synchronized boolean testResourcesReleased() {
-        return testRelease != null && testRelease.released();
-    }
-
-    void testReleaseJournal(WorkerTestReleaseJournal journal) {
-        testReleaseJournal = journal;
     }
 
     WorkerParticipantAccess access(UUID id) {
@@ -610,7 +586,7 @@ final class WorkerMatchSession {
         return CompletableFuture.completedFuture(true);
     }
 
-    List<PlayerSnapshot> preparationParticipants() {
+    List<PlayerSnapshot> roster() {
         return List.copyOf(participants.values());
     }
 
@@ -934,7 +910,7 @@ final class WorkerMatchSession {
         // Match Core's post-game result display window; otherwise the proxy transfer hides the
         // winner/end title in the same tick it is sent.
         if (coreSettlement) forEachOnlineParticipant(recovery::waiting);
-        else scheduler.runGlobalLater(this::routeEveryoneBack, 200L);
+        else scheduler.runGlobalLater(departure::release, 200L);
         return published.thenApply(ignored -> true);
     }
 
@@ -953,8 +929,7 @@ final class WorkerMatchSession {
             if (!terminal) lifecycle.transitionTo(MatchState.ABORTED);
         }
         if (terminal) {
-            if (testRun()) releaseTestResources();
-            else if (showingResults()) routeEveryoneBack();
+            departure.release();
             disconnectTestPlayers(disconnectPlayers);
             return CompletableFuture.completedFuture(true);
         }
@@ -963,7 +938,7 @@ final class WorkerMatchSession {
         setPvp(true);
         CompletionStage<MatchEvent> published =
                 emit(MatchEventType.ABORTED, Map.of("reason", reason));
-        routeEveryoneBack();
+        departure.release();
         disconnectTestPlayers(disconnectPlayers);
         return published.thenApply(ignored -> true);
     }
@@ -1024,24 +999,10 @@ final class WorkerMatchSession {
     }
 
     CompletionStage<Boolean> removeParticipants(Set<UUID> playerIds) {
-        if (playerIds.isEmpty()) return CompletableFuture.completedFuture(true);
-        playerIds.forEach(teammateTeleports::cancelPlayer);
-        teamProjection.remove(playerIds);
-        synchronized (this) {
-            for (UUID playerId : playerIds) {
-                PlayerSnapshot participant = participants.get(playerId);
-                if (participant == null || participant.role() != ParticipantRole.PLAYER) continue;
-                participants.remove(playerId);
-                arrivals.forget(playerId);
-                recovery.forget(playerId);
-            }
-        }
-        playerIds.forEach(this::releaseVisibilityForTarget);
-        for (UUID playerId : playerIds) {
-            Player player = plugin.getServer().getPlayer(playerId);
-            if (player == null) continue;
-            clearStateAndReturn(player);
-        }
+        var removed = removeRoles(playerIds, ParticipantRole.PLAYER);
+        if (removed.isEmpty()) return CompletableFuture.completedFuture(true);
+        teamProjection.remove(removed);
+        removed.forEach(this::retirePlayer);
         boolean empty;
         MatchState current;
         synchronized (this) {
@@ -1561,29 +1522,30 @@ final class WorkerMatchSession {
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, pitch);
     }
 
-    CompletionStage<Boolean> removeSpectator(
-            UUID playerId, UUID commandId, java.util.function.BooleanSupplier currentMatch) {
-        cancelSpectatorTeleport(playerId);
-        teammateTeleports.cancelPlayer(playerId);
-        boolean removed;
-        synchronized (this) {
-            PlayerSnapshot existing = participants.get(playerId);
-            removed = existing != null && existing.role() == ParticipantRole.SPECTATOR;
-            if (removed) {
-                participants.remove(playerId);
-                arrivals.forget(playerId);
-                recovery.forget(playerId);
-            }
+    synchronized Set<UUID> removeRoles(Set<UUID> ids, ParticipantRole role) {
+        if (released) return Set.of();
+        var removed = new java.util.LinkedHashSet<UUID>();
+        for (UUID id : ids) {
+            var snapshot = participants.get(id);
+            if (snapshot != null && snapshot.role() == role && participants.remove(id, snapshot))
+                removed.add(id);
         }
-        if (removed) {
-            releaseVisibilityForTarget(playerId);
+        return removed;
+    }
+
+    private void retirePlayer(UUID id) {
+        arrivals.forget(id);
+        recovery.forget(id);
+        cancelSpectatorTeleport(id);
+        teammateTeleports.cancelPlayer(id);
+        releaseVisibilityForTarget(id);
+        departure.removed(id);
+    }
+
+    CompletionStage<Boolean> removeSpectator(UUID playerId, UUID commandId) {
+        if (!removeRoles(Set.of(playerId), ParticipantRole.SPECTATOR).isEmpty()) {
+            retirePlayer(playerId);
             updateSidebar();
-            Player player = plugin.getServer().getPlayer(playerId);
-            if (player != null) {
-                clearStateAndReturn(
-                        player,
-                        () -> currentMatch.getAsBoolean() && !participants.containsKey(playerId));
-            }
         }
         return emit(
                         MatchEventType.SPECTATOR_REMOVED,
@@ -1599,13 +1561,11 @@ final class WorkerMatchSession {
         synchronized (this) {
             lifecycle.transitionTo(MatchState.ABORTED);
         }
-        clearVisibility();
-        teamProjection.clear();
+        cancelTasks();
         worlds.freeze();
         CompletionStage<MatchEvent> published =
                 emit(MatchEventType.PREPARE_FAILED, Map.of("reason", reason));
-        if (testRun()) routeEveryoneBack();
-        else worldReset.run();
+        departure.release();
         return published.thenApply(ignored -> false);
     }
 
@@ -1618,217 +1578,20 @@ final class WorkerMatchSession {
         return failPreparation(reason);
     }
 
+    synchronized MatchEvent reserveEvent(MatchEventType type, Map<String, String> attributes) {
+        return MatchMessages.event(
+                manifest.matchId(),
+                manifest.epoch(),
+                ++eventSeq,
+                type,
+                attributes,
+                Clock.systemUTC());
+    }
+
     synchronized CompletionStage<MatchEvent> emit(
             MatchEventType type, Map<String, String> attributes) {
-        MatchEvent event =
-                MatchMessages.event(
-                        manifest.matchId(),
-                        manifest.epoch(),
-                        ++eventSeq,
-                        type,
-                        attributes,
-                        Clock.systemUTC());
+        MatchEvent event = reserveEvent(type, attributes);
         return events.publishEvent(event).thenApply(ignored -> event);
-    }
-
-    private void routeEveryoneBack() {
-        if (testRun()) {
-            releaseTestResources();
-            return;
-        }
-        synchronized (this) {
-            if (released) return;
-            released = true;
-        }
-        clearVisibility();
-        teamProjection.clear();
-        List<PlayerSnapshot> routingParticipants;
-        synchronized (this) {
-            routingParticipants = List.copyOf(participants.values());
-        }
-        for (PlayerSnapshot participant : routingParticipants) {
-            Player player = plugin.getServer().getPlayer(participant.uuid());
-            if (player != null) {
-                clearStateAndReturn(player);
-            } else returnRouter.request(participant.uuid());
-        }
-        worldReset.run();
-    }
-
-    private CompletionStage<Void> releaseTestResources() {
-        return testRelease().release();
-    }
-
-    private synchronized WorkerTestRelease testRelease() {
-        if (testRelease == null)
-            testRelease =
-                    new WorkerTestRelease(
-                            new TestReleaseEffects(), config.allowWorldReuseWithoutReset());
-        return testRelease;
-    }
-
-    void closeTestRelease() {
-        if (testRun()) testRelease().close();
-    }
-
-    /** Bukkit operations stay on the global/entity scheduler; the release owns their ordering. */
-    private final class TestReleaseEffects implements WorkerTestRelease.Effects {
-        public boolean terminal() {
-            return state().terminal();
-        }
-
-        public List<UUID> participants() {
-            synchronized (WorkerMatchSession.this) {
-                return List.copyOf(participants.keySet());
-            }
-        }
-
-        public CompletionStage<Void> global(
-                java.util.function.Supplier<CompletionStage<Void>> action) {
-            return scheduler.supplyGlobal(action::get).thenCompose(stage -> stage);
-        }
-
-        public CompletionStage<Void> clear(List<UUID> ids, Runnable checkActive) {
-            checkActive.run();
-            released = true;
-            clearVisibility();
-            teamProjection.clear();
-            var cleared = new ArrayList<CompletableFuture<Void>>();
-            for (UUID id : ids) {
-                Player player = plugin.getServer().getPlayer(id);
-                if (player == null) continue;
-                cleared.add(
-                        scheduler
-                                .supplyEntity(
-                                        player,
-                                        () -> {
-                                            checkActive.run();
-                                            sidebar.hide(player);
-                                            player.getInventory().clear();
-                                            SpectatorStateService.clear(player);
-                                            PlayerStateService.clearEffects(player);
-                                            PlayerStateService.resetVitals(player);
-                                            player.setGameMode(GameMode.ADVENTURE);
-                                            return Boolean.TRUE;
-                                        })
-                                .thenCompose(
-                                        executed ->
-                                                scheduler.supplyGlobal(
-                                                        () -> {
-                                                            checkActive.run();
-                                                            if (!Boolean.TRUE.equals(executed)
-                                                                    && plugin.getServer()
-                                                                                    .getPlayer(id)
-                                                                            != null)
-                                                                throw new IllegalStateException(
-                                                                        "Test entity cleanup"
-                                                                                + " retired while"
-                                                                                + " connection"
-                                                                                + " remains");
-                                                            return (Void) null;
-                                                        }))
-                                .toCompletableFuture());
-            }
-            return CompletableFuture.allOf(cleared.toArray(CompletableFuture[]::new));
-        }
-
-        public CompletionStage<Void> depart(List<UUID> ids) {
-            // Batch all proxy requests in one global task, including on 64-player releases.
-            var departures =
-                    ids.stream()
-                            .map(
-                                    id ->
-                                            returnRouter
-                                                    .requestAndAwaitDeparture(id)
-                                                    .toCompletableFuture())
-                            .toList();
-            return CompletableFuture.allOf(departures.toArray(CompletableFuture[]::new));
-        }
-
-        public MatchEvent reserveEvent(boolean reuse) {
-            synchronized (WorkerMatchSession.this) {
-                return MatchMessages.event(
-                        manifest.matchId(),
-                        manifest.epoch(),
-                        ++eventSeq,
-                        MatchEventType.RELEASED,
-                        Map.of("worlds", reuse ? "reused" : "reset"),
-                        Clock.systemUTC());
-            }
-        }
-
-        public Map<String, UUID> worldIds() {
-            var ids = new LinkedHashMap<String, UUID>();
-            for (String name : List.of(config.overworld(), config.nether(), config.end())) {
-                var world = plugin.getServer().getWorld(name);
-                if (world == null)
-                    throw new IllegalStateException("release world is unavailable: " + name);
-                ids.put(name, world.getUID());
-            }
-            return ids;
-        }
-
-        public void stage(WorkerTestReleaseJournal.Pending pending) {
-            if (testReleaseJournal == null)
-                throw new IllegalStateException("test release journal is unavailable");
-            try {
-                testReleaseJournal.stage(pending);
-            } catch (java.io.IOException failure) {
-                throw new java.io.UncheckedIOException(failure);
-            }
-        }
-
-        public void resetWorlds() {
-            worldReset.run();
-        }
-
-        public CompletionStage<Void> publish(MatchEvent event) {
-            return events.publishEvent(event).thenApply(ignored -> null);
-        }
-
-        public void failed(Throwable failure) {
-            plugin.getLogger().log(Level.WARNING, "Test Bingo resources remain owned", failure);
-        }
-    }
-
-    /**
-     * Clears the worker-side presentation before asking the proxy to transfer the player. Folia
-     * entity tasks are asynchronous from this match coordinator; issuing both operations back to
-     * back allowed the transfer to win occasionally, leaving flight enabled when the player reached
-     * the lobby. The return request is therefore chained to the completed entity cleanup.
-     */
-    private void clearStateAndReturn(Player player) {
-        clearStateAndReturn(player, () -> true);
-    }
-
-    private void clearStateAndReturn(Player player, java.util.function.BooleanSupplier current) {
-        UUID id = player.getUniqueId();
-        CompletableFuture<Void> cleared =
-                scheduler.runEntityFuture(
-                        player,
-                        () -> {
-                            if (!current.getAsBoolean()
-                                    || plugin.getServer().getPlayer(id) != player) return;
-                            sidebar.hide(player);
-                            player.getInventory().clear();
-                            SpectatorStateService.clear(player);
-                            PlayerStateService.clearEffects(player);
-                            PlayerStateService.resetVitals(player);
-                            player.setGameMode(GameMode.ADVENTURE);
-                        });
-        cleared.whenComplete(
-                (ignored, failure) -> {
-                    if (failure != null) {
-                        plugin.getLogger()
-                                .log(
-                                        java.util.logging.Level.WARNING,
-                                        "Unable to clear Bingo player state before return "
-                                                + player.getUniqueId(),
-                                        failure);
-                    }
-                    if (current.getAsBoolean() && plugin.getServer().getPlayer(id) == player)
-                        returnRouter.request(id, current);
-                });
     }
 
     private void cancelTasks() {
