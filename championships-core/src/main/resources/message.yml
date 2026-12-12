@@ -1745,7 +1745,7 @@ code-text:
     build-steps-3: "§a已设置紫队出生点"
     build-steps-4: "§a已设置观战点"
   prepare-session-manager:
-    player-busy: "请先退出比赛或观赛，再进入地图编辑。"
+    player-busy: "请先退出排队、测试、比赛或观赛，再进入地图编辑。"
     map-busy: "该地图正在比赛、准备或保存中，请稍后再试。"
     edited-during-save: "保存期间地图有新的修改，请重新校验并发布。"
     load-1: "存储"
@@ -2985,8 +2985,6 @@ code-text:
     get-match-result-map-aggregates-2: "解析日常历史地图聚合"
     save-match-1: "保存日常比赛结果"
     save-records-1: "保存日常纪录"
-    save-map-stats-1: "保存日常地图统计"
-    save-pkw-records-1: "保存日常跑路战士复合纪录"
     log-failure-1: "日常"
     log-failure-2: "操作=%arg1% 失败"
   player-dao-impl:

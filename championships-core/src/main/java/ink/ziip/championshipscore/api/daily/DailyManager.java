@@ -8,7 +8,6 @@ import ink.ziip.championshipscore.api.daily.adapter.MultiTeamDailyGameAdapter;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
-import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -68,7 +67,7 @@ public final class DailyManager extends BaseManager {
     public DailyManager(ChampionshipsCore plugin, DailyStatsManager statsManager) {
         super(plugin);
         starts = new DailyStarts(plugin, this, sessions);
-        display = new DailyLobbyDisplay(plugin, this, statsManager);
+        display = new DailyLobbyDisplay(plugin, this);
         listener = new DailyListener(plugin, this);
         this.statsManager = statsManager;
         isolationService = new PlayerIsolationService(plugin);
@@ -505,27 +504,11 @@ public final class DailyManager extends BaseManager {
         isolationService.detach(player);
     }
 
-    Set<String> knownMaps(@NotNull GameTypeEnum game) {
+    Set<String> knownMaps(GameTypeEnum game, DailyStatsSnapshot snapshot) {
         Set<String> maps = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        if (game == GameTypeEnum.Bingo)
-            maps.addAll(plugin.getGameManager().manager(GameModule.BINGO).getAreaNameList());
-        else if (game == GameTypeEnum.AceRace)
-            maps.addAll(plugin.getGameManager().manager(GameModule.ACE_RACE).getAreaNameList());
-        else if (game == GameTypeEnum.DragonEggCarnival)
-            maps.addAll(
-                    plugin.getGameManager()
-                            .manager(GameModule.DRAGON_EGG_CARNIVAL)
-                            .getAreaNameList());
-        else if (game == GameTypeEnum.ParkourWarrior)
-            maps.addAll(
-                    plugin.getGameManager().manager(GameModule.PARKOUR_WARRIOR).getAreaNameList());
-        else if (game == GameTypeEnum.LaserShowdown)
-            maps.addAll(
-                    plugin.getGameManager().manager(GameModule.LASER_SHOWDOWN).getAreaNameList());
-        if (game == GameTypeEnum.CraftingFeast)
-            maps.addAll(
-                    plugin.getGameManager().manager(GameModule.CRAFTING_FEAST).getAreaNameList());
-        maps.addAll(statsManager.recordMaps(game));
+        var manager = plugin.getGameManager().getAreaManager(game);
+        if (manager != null) maps.addAll(manager.getAreaNameList());
+        maps.addAll(snapshot.recordMaps(game));
         return Set.copyOf(maps);
     }
 
@@ -733,7 +716,6 @@ public final class DailyManager extends BaseManager {
         if (instance.getRunMode() != GameRunMode.DAILY) return;
         DailySession session = sessions.get(instance);
         if (session == null) return;
-        if (!session.startSettlement()) return;
         statsManager.recordMatch(session, instance.getPlayerPointsSnapshot());
     }
 

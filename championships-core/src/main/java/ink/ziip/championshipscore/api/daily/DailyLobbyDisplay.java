@@ -33,15 +33,14 @@ public final class DailyLobbyDisplay {
     private final DailyPartyMenu partyMenu;
     private final DailyLeaderboardMenu leaderboardMenu;
 
-    DailyLobbyDisplay(
-            ChampionshipsCore plugin, DailyManager daily, DailyStatsManager statsManager) {
+    DailyLobbyDisplay(ChampionshipsCore plugin, DailyManager daily) {
         this.daily = daily;
         this.plugin = plugin;
         lobbyMenu = new DailyLobbyMenu(daily);
         matchMenu = new DailyGameMenu(plugin, daily);
         statsMenu = new DailyStatsMenu(daily);
         partyMenu = new DailyPartyMenu(daily);
-        leaderboardMenu = new DailyLeaderboardMenu(daily, statsManager);
+        leaderboardMenu = new DailyLeaderboardMenu(daily);
     }
 
     void clear() {

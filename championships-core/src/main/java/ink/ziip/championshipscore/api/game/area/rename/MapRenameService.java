@@ -201,21 +201,33 @@ public final class MapRenameService {
             // Closing a committed connection must never reverse the configuration or runtime.
             plugin.getLogger().log(Level.WARNING, "Unable to close committed map rename", failure);
         }
-        try {
-            plugin.getDailyStatsManager()
-                    .renameMap(context.game(), context.oldName(), context.newName());
-            plugin.getRankManager().refreshAfterPendingPointWrites();
-        } catch (RuntimeException failure) {
-            plugin.getLogger()
-                    .log(Level.WARNING, "Unable to refresh committed map rename", failure);
-        }
-        finish(
-                context,
-                true,
+        // The transaction already merged conflicting historical rows. Load the committed result
+        // through the same serial publisher as ordinary matches, without reimplementing SQL in
+        // memory.
+        String message =
                 MapEditorMessages.MAP_EDITOR_RENAME_COMPLETED
                         .replace("%old%", context.oldName())
                         .replace("%new%", context.newName())
-                        .replace("%count%", String.valueOf(committed.total())));
+                        .replace("%count%", String.valueOf(committed.total()));
+        try {
+            plugin.getRankManager().refreshAfterPendingPointWrites();
+            plugin.getDailyStatsManager()
+                    .reloadFromDatabase()
+                    .whenComplete(
+                            (ignored, failure) -> {
+                                if (failure != null)
+                                    plugin.getLogger()
+                                            .log(
+                                                    Level.WARNING,
+                                                    "Unable to refresh committed DAILY statistics",
+                                                    failure);
+                                finish(context, true, message);
+                            });
+        } catch (RuntimeException failure) {
+            plugin.getLogger()
+                    .log(Level.WARNING, "Unable to refresh committed map rename", failure);
+            finish(context, true, message);
+        }
     }
 
     /** Register the inverse of each completed change before beginning the next one. */

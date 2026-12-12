@@ -29,11 +29,9 @@ public final class DailyLeaderboardMenu {
     private static final int PODIUM_SIZE = 3;
 
     private final DailyManager daily;
-    private final DailyStatsManager stats;
 
-    DailyLeaderboardMenu(DailyManager daily, DailyStatsManager stats) {
+    DailyLeaderboardMenu(DailyManager daily) {
         this.daily = daily;
-        this.stats = stats;
     }
 
     void open(Player player) {
@@ -107,6 +105,7 @@ public final class DailyLeaderboardMenu {
     }
 
     private void refreshCategories(LeaderboardHolder holder) {
+        var stats = daily.statsManager().snapshot();
         holder.clear();
         List<GameTypeEnum> games =
                 daily.enabledGames().stream()
@@ -118,15 +117,15 @@ public final class DailyLeaderboardMenu {
         int entries =
                 games.stream()
                         .flatMap(game -> DailyMetric.rankedForGame(game).stream())
-                        .mapToInt(metric -> stats.leaderboard(metric.boardId(null)).size())
+                        .mapToInt(metric -> stats.leaderboard(metric, null).size())
                         .sum();
         holder.put("overview", null, Map.of("games", games.size(), "entries", entries));
         holder.inventory.setItem(
-                holder.layout.control("records"), personalRecords(holder.viewer, games));
+                holder.layout.control("records"), personalRecords(stats, holder.viewer, games));
         List<Integer> slots = holder.layout.pageSlots(holder.page, games.size());
         for (int offset = 0; offset < slots.size(); offset++) {
             GameTypeEnum game = games.get(from + offset);
-            holder.inventory.setItem(slots.get(offset), gameItem(game, holder.viewer));
+            holder.inventory.setItem(slots.get(offset), gameItem(stats, game, holder.viewer));
             holder.gamesBySlot.put(slots.get(offset), game);
         }
         holder.footer(games.size(), false, null, true);
@@ -134,9 +133,10 @@ public final class DailyLeaderboardMenu {
 
     /** Map-level board: one item per map, every metric listing its top three. */
     private void refreshBoard(LeaderboardHolder holder) {
+        var stats = daily.statsManager().snapshot();
         holder.clear();
         List<String> maps =
-                daily.knownMaps(holder.game).stream()
+                daily.knownMaps(holder.game, stats).stream()
                         .sorted(String.CASE_INSENSITIVE_ORDER)
                         .toList();
         int from = holder.paginate(maps.size());
@@ -151,11 +151,11 @@ public final class DailyLeaderboardMenu {
                         false));
         holder.inventory.setItem(
                 holder.layout.control("records"),
-                personalRecords(holder.viewer, List.of(holder.game)));
+                personalRecords(stats, holder.viewer, List.of(holder.game)));
         List<Integer> slots = holder.layout.pageSlots(holder.page, maps.size());
         for (int offset = 0; offset < slots.size(); offset++)
             holder.inventory.setItem(
-                    slots.get(offset), mapItem(holder.game, maps.get(from + offset)));
+                    slots.get(offset), mapItem(stats, holder.game, maps.get(from + offset)));
         holder.footer(maps.size(), true, "board", true);
     }
 
@@ -165,7 +165,8 @@ public final class DailyLeaderboardMenu {
     }
 
     /** The viewer's own cross-map records; timed metrics show the three fastest attempts. */
-    private ItemStack personalRecords(UUID viewer, List<GameTypeEnum> games) {
+    private ItemStack personalRecords(
+            DailyStatsSnapshot stats, UUID viewer, List<GameTypeEnum> games) {
         List<Component> lore = new ArrayList<>();
         for (GameTypeEnum game : games) {
             for (DailyMetric metric : DailyMetric.rankedForGame(game)) {
@@ -208,11 +209,11 @@ public final class DailyLeaderboardMenu {
     }
 
     /** Game card: for every metric only the cross-map leader, plus the viewer's own position. */
-    private ItemStack gameItem(GameTypeEnum game, UUID viewer) {
+    private ItemStack gameItem(DailyStatsSnapshot stats, GameTypeEnum game, UUID viewer) {
         List<Component> lore = new ArrayList<>();
         boolean listed = false;
         for (DailyMetric metric : DailyMetric.rankedForGame(game)) {
-            List<DailyLeaderboardEntry> entries = stats.leaderboard(metric.boardId(null));
+            List<DailyLeaderboardEntry> entries = stats.leaderboard(metric, null);
             lore.addAll(
                     lines(
                             "metric-title",
@@ -229,20 +230,21 @@ public final class DailyLeaderboardMenu {
                                     "leader",
                                     leader.name(),
                                     "value",
-                                    stats.formatLeaderboardValue(metric, leader))));
+                                    DailyMetric.format(
+                                            metric, leader.value(), leader.tieDurationMs()))));
             if (position(entries, viewer) > 0) listed = true;
         }
         return DailyRecordItem.render(
                 MENU_PATH + ".items.category",
                 game,
                 game.toString(),
-                Map.of("board", game.toString(), "maps", daily.knownMaps(game).size()),
+                Map.of("board", game.toString(), "maps", daily.knownMaps(game, stats).size()),
                 lore,
                 listed);
     }
 
     /** Map card: every metric of one map listing its top three. */
-    private ItemStack mapItem(GameTypeEnum game, String map) {
+    private ItemStack mapItem(DailyStatsSnapshot stats, GameTypeEnum game, String map) {
         List<Component> lore = new ArrayList<>();
         boolean recorded = false;
         for (DailyMetric metric : DailyMetric.rankedForGame(game)) {
@@ -250,7 +252,7 @@ public final class DailyLeaderboardMenu {
                     lines(
                             "metric-title",
                             Map.of("label", GuiConfig.text(metric.labelKey() + ".title"))));
-            List<DailyLeaderboardEntry> entries = stats.leaderboard(metric.boardId(map));
+            List<DailyLeaderboardEntry> entries = stats.leaderboard(metric, map);
             if (entries.isEmpty()) {
                 lore.addAll(lines("metric-empty", Map.of()));
                 continue;
@@ -267,7 +269,8 @@ public final class DailyLeaderboardMenu {
                                         "player",
                                         entry.name(),
                                         "value",
-                                        stats.formatLeaderboardValue(metric, entry))));
+                                        DailyMetric.format(
+                                                metric, entry.value(), entry.tieDurationMs()))));
             }
         }
         return DailyRecordItem.render(

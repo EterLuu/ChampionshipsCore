@@ -202,7 +202,7 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
         }
         String board = request.substring(0, separator);
         java.util.List<DailyLeaderboardEntry> entries =
-                plugin.getDailyManager().statsManager().leaderboard(board);
+                plugin.getDailyManager().statsManager().snapshot().leaderboard(board);
         if (rank < 1 || rank > entries.size()) {
             if ("row".equals(field))
                 return LegacyText.translateColorCodes(
@@ -233,9 +233,7 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
         for (DailyMetric metric : DailyMetric.values()) {
             String prefix = metric.name().toLowerCase(java.util.Locale.ROOT) + "_";
             if (normalized.equals(metric.boardId(null)) || normalized.startsWith(prefix + "map_")) {
-                return plugin.getDailyManager()
-                        .statsManager()
-                        .formatLeaderboardValue(metric, entry);
+                return DailyMetric.format(metric, entry.value(), entry.tieDurationMs());
             }
         }
         return entry.duration()
@@ -245,7 +243,7 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
 
     private String renderDailyStat(OfflinePlayer player, String key) {
         DailyStatSnapshot stat =
-                plugin.getDailyManager().statsManager().stat(player.getUniqueId(), null);
+                plugin.getDailyManager().statsManager().snapshot().stat(player.getUniqueId(), null);
         return switch (key) {
             case "games" -> Long.toString(stat.gamesPlayed());
             default -> ScoreMessages.PLACEHOLDER_NONE;

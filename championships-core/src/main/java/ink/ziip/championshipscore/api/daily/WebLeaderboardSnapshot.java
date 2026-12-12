@@ -17,13 +17,13 @@ import java.util.Set;
 public record WebLeaderboardSnapshot(
         @NotNull List<String> games, @NotNull List<WebLeaderboardBoard> boards, long generatedAt) {
     public static @NotNull WebLeaderboardSnapshot from(
-            @NotNull DailyManager daily, @NotNull DailyStatsManager stats) {
+            @NotNull DailyManager daily, @NotNull DailyStatsSnapshot stats) {
         List<String> games = new ArrayList<>();
         List<WebLeaderboardBoard> boards = new ArrayList<>();
         for (GameTypeEnum game : daily.enabledGames()) {
             if (!canPublish(game)) continue;
             games.add(game.name());
-            Set<String> maps = daily.knownMaps(game);
+            Set<String> maps = daily.knownMaps(game, stats);
             for (DailyMetric metric : DailyMetric.rankedForGame(game)) {
                 appendBoard(boards, stats, game, metric, null);
                 for (String map : maps) appendBoard(boards, stats, game, metric, map);
@@ -44,12 +44,12 @@ public record WebLeaderboardSnapshot(
 
     private static void appendBoard(
             @NotNull List<WebLeaderboardBoard> boards,
-            @NotNull DailyStatsManager stats,
+            @NotNull DailyStatsSnapshot stats,
             @NotNull GameTypeEnum game,
             @NotNull DailyMetric metric,
             @Nullable String map) {
         List<WebLeaderboardEntry> entries =
-                stats.leaderboard(metric.boardId(map)).stream()
+                stats.leaderboard(metric, map).stream()
                         .filter(entry -> Double.isFinite(entry.value()) && entry.value() > 0D)
                         .map(
                                 entry ->

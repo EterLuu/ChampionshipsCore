@@ -112,8 +112,9 @@ final class DailyStatsMenu {
     }
 
     private void refresh(StatsHolder holder) {
+        var stats = daily.statsManager().snapshot();
         holder.clear();
-        DailyStatSnapshot total = daily.statsManager().stat(holder.viewer, null);
+        DailyStatSnapshot total = stats.stat(holder.viewer, null);
         holder.inventory.setItem(
                 holder.layout.control("summary"), playerSummary(holder.viewer, total));
         List<GameTypeEnum> games =
@@ -124,18 +125,20 @@ final class DailyStatsMenu {
         List<Integer> slots = holder.layout.pageSlots(holder.page, games.size());
         for (int offset = 0; offset < slots.size(); offset++) {
             GameTypeEnum game = games.get(from + offset);
-            holder.inventory.setItem(slots.get(offset), gameItem(holder.viewer, game));
+            holder.inventory.setItem(slots.get(offset), gameItem(stats, holder.viewer, game));
             holder.gamesBySlot.put(slots.get(offset), game);
         }
         holder.footer(games.size(), false, null, false);
     }
 
     private void refresh(DetailHolder holder) {
+        var stats = daily.statsManager().snapshot();
         holder.clear();
-        DailyStatSnapshot stat = daily.statsManager().stat(holder.viewer, holder.game);
-        holder.inventory.setItem(holder.layout.control("summary"), gameSummary(holder.game, stat));
+        DailyStatSnapshot stat = stats.stat(holder.viewer, holder.game);
+        holder.inventory.setItem(
+                holder.layout.control("summary"), gameSummary(stats, holder.game, stat));
         List<String> maps =
-                daily.knownMaps(holder.game).stream()
+                daily.knownMaps(holder.game, stats).stream()
                         .sorted(String.CASE_INSENSITIVE_ORDER)
                         .toList();
         int from = holder.paginate(maps.size());
@@ -143,7 +146,7 @@ final class DailyStatsMenu {
         for (int offset = 0; offset < slots.size(); offset++)
             holder.inventory.setItem(
                     slots.get(offset),
-                    mapItem(holder.viewer, holder.game, maps.get(from + offset)));
+                    mapItem(stats, holder.viewer, holder.game, maps.get(from + offset)));
         holder.footer(maps.size(), true, "detail", true);
     }
 
@@ -162,12 +165,12 @@ final class DailyStatsMenu {
      * Game card: this game's records across all maps (three rows for timed metrics), plus games
      * played.
      */
-    private ItemStack gameItem(UUID viewer, GameTypeEnum game) {
-        DailyStatSnapshot stat = daily.statsManager().stat(viewer, game);
+    private ItemStack gameItem(DailyStatsSnapshot stats, UUID viewer, GameTypeEnum game) {
+        DailyStatSnapshot stat = stats.stat(viewer, game);
         List<Component> lore = new ArrayList<>();
         boolean recorded = stat.gamesPlayed() > 0;
         for (DailyMetric metric : DailyMetric.forGame(game)) {
-            List<Double> values = daily.statsManager().metricValues(viewer, null, metric);
+            List<Double> values = stats.metricValues(viewer, null, metric);
             if (values.isEmpty()) {
                 lore.addAll(
                         metricLines(
@@ -180,9 +183,8 @@ final class DailyStatsMenu {
                     lore.addAll(
                             metricLines(
                                     DailyStatsMenu.metricRecordLabel(metric, index),
-                                    daily.statsManager()
-                                            .formatMetricValue(
-                                                    viewer, null, metric, values.get(index))));
+                                    stats.formatMetricValue(
+                                            viewer, null, metric, values.get(index))));
                 }
             }
         }
@@ -190,28 +192,30 @@ final class DailyStatsMenu {
                 MENU_PATH + ".items.game",
                 game,
                 game.toString(),
-                Map.of("games", stat.gamesPlayed(), "maps", daily.knownMaps(game).size()),
+                Map.of("games", stat.gamesPlayed(), "maps", daily.knownMaps(game, stats).size()),
                 lore,
                 recorded);
     }
 
-    private ItemStack gameSummary(GameTypeEnum game, DailyStatSnapshot stat) {
+    private ItemStack gameSummary(
+            DailyStatsSnapshot stats, GameTypeEnum game, DailyStatSnapshot stat) {
         return DailyRecordItem.render(
                 MENU_PATH + ".items.game-summary",
                 game,
                 game.toString(),
-                Map.of("games", stat.gamesPlayed(), "maps", daily.knownMaps(game).size()),
+                Map.of("games", stat.gamesPlayed(), "maps", daily.knownMaps(game, stats).size()),
                 List.of(),
                 stat.gamesPlayed() > 0);
     }
 
     /** Map item: the viewer's records on this one map (three rows for timed metrics). */
-    private ItemStack mapItem(UUID viewer, GameTypeEnum game, String map) {
+    private ItemStack mapItem(
+            DailyStatsSnapshot stats, UUID viewer, GameTypeEnum game, String map) {
         List<Component> lore = new ArrayList<>();
-        DailyMapStat stat = daily.statsManager().mapStat(viewer, game, map);
+        DailyMapStat stat = stats.mapStat(viewer, game, map);
         boolean recorded = stat.gamesPlayed() > 0;
         for (DailyMetric metric : DailyMetric.forGame(game)) {
-            List<Double> values = daily.statsManager().metricValues(viewer, map, metric);
+            List<Double> values = stats.metricValues(viewer, map, metric);
             if (values.isEmpty()) {
                 lore.addAll(
                         metricLines(
@@ -224,9 +228,8 @@ final class DailyStatsMenu {
                     lore.addAll(
                             metricLines(
                                     DailyStatsMenu.metricRecordLabel(metric, index),
-                                    daily.statsManager()
-                                            .formatMetricValue(
-                                                    viewer, map, metric, values.get(index))));
+                                    stats.formatMetricValue(
+                                            viewer, map, metric, values.get(index))));
                 }
             }
         }
