@@ -10,30 +10,27 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 
 /** Builds only the owned corridor, using the same immutable plan as runtime judging. */
 public final class RiptideCourseGenerator {
-    private static final Map<UUID, Runnable> BUILDING = new HashMap<>();
+    private static final Map<World, Runnable> BUILDING = new java.util.IdentityHashMap<>();
 
     private RiptideCourseGenerator() {}
 
     public static boolean isGenerating(World world) {
-        return world != null && BUILDING.containsKey(world.getUID());
+        return world != null && BUILDING.containsKey(world);
     }
 
     public static void cancel(World world) {
-        Runnable cancel = world == null ? null : BUILDING.remove(world.getUID());
+        Runnable cancel = world == null ? null : BUILDING.remove(world);
         if (cancel != null) cancel.run();
     }
 
     public static void cancelAll() {
         for (Runnable cancel : java.util.List.copyOf(BUILDING.values())) cancel.run();
-        BUILDING.clear();
     }
 
     /**
@@ -91,16 +88,29 @@ public final class RiptideCourseGenerator {
                         boolean raftBuilt;
                         boolean finishBuilt;
 
+                        private boolean finished;
+
                         void finish(Throwable failure, boolean built) {
-                            cancel();
-                            BUILDING.remove(world.getUID());
-                            if (platformSession != null) platformSession.close();
+                            if (finished) return;
+                            finished = true;
+                            BUILDING.remove(world);
+                            try {
+                                try {
+                                    cancel();
+                                } finally {
+                                    if (platformSession != null) platformSession.close();
+                                }
+                            } catch (RuntimeException cleanup) {
+                                if (failure != null) failure.addSuppressed(cleanup);
+                                else failure = cleanup;
+                            }
                             if (failure == null) future.complete(built);
                             else future.completeExceptionally(failure);
                         }
 
                         @Override
                         public void run() {
+                            if (finished) return;
                             try {
                                 if (!valid.getAsBoolean()
                                         || Bukkit.getWorld(world.getUID()) != world) {
@@ -160,17 +170,13 @@ public final class RiptideCourseGenerator {
                         }
                     };
             job.runTaskTimer(plugin, 1L, 1L);
-            BUILDING.put(
-                    world.getUID(),
-                    () -> {
-                        job.cancel();
-                        BUILDING.remove(world.getUID());
-                        if (platformSession != null) platformSession.close();
-                        future.complete(false);
-                    });
+            BUILDING.put(world, () -> job.finish(null, false));
         } catch (RuntimeException failure) {
-            BUILDING.remove(world.getUID());
-            if (platformSession != null) platformSession.close();
+            try {
+                if (platformSession != null) platformSession.close();
+            } catch (RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
             future.completeExceptionally(failure);
         }
         return future;

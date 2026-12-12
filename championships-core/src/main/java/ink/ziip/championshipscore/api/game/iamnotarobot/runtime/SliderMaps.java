@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.game.iamnotarobot.runtime;
 import ink.ziip.championshipscore.api.game.iamnotarobot.geometry.SliderHall;
 import ink.ziip.championshipscore.api.game.iamnotarobot.model.SliderArt;
 import ink.ziip.championshipscore.api.game.iamnotarobot.model.SliderMapIds;
+import ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup;
 
 import org.bukkit.*;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -61,13 +62,19 @@ public final class SliderMaps {
     Edition acquire(World world) {
         if (current == null) {
             closeRetiredPackets();
-            Edition edition = new Edition();
-            current = edition;
             readIds();
-            plugin.getLogger().info("Preparing slider postcards " + edition.seed);
-            generate(edition);
-            edition.stream =
-                    Bukkit.getScheduler().runTaskTimer(plugin, () -> prefetch(edition), 1, 1);
+            Edition edition = new Edition();
+            try {
+                plugin.getLogger().info("Preparing slider postcards " + edition.seed);
+                generate(edition);
+                edition.stream =
+                        Bukkit.getScheduler().runTaskTimer(plugin, () -> prefetch(edition), 1, 1);
+                current = edition;
+            } catch (RuntimeException failure) {
+                if (edition.artwork != null) edition.artwork.cancel(false);
+                edition.packets.close();
+                throw failure;
+            }
         }
         current.worlds.merge(world, 1, Integer::sum);
         return current;
@@ -174,22 +181,27 @@ public final class SliderMaps {
     }
 
     private void closeEdition(Edition edition) {
+        current = null;
         edition.stream.cancel();
+        if (edition.artwork != null) edition.artwork.cancel(false);
         if (!edition.published)
             plugin.getLogger().info("Discarded slider postcards " + edition.seed);
         retiring = edition.packets;
         retiring.retire();
-        work.add(
-                () -> retiring == edition.packets,
-                () -> {
-                    if (work.removing()) return false;
-                    closeRetiredPackets();
-                    return true;
-                },
-                1,
-                false);
-        if (edition.artwork != null) edition.artwork.cancel(false);
-        current = null;
+        try {
+            work.add(
+                    () -> retiring == edition.packets,
+                    () -> {
+                        if (work.removing()) return false;
+                        closeRetiredPackets();
+                        return true;
+                    },
+                    1,
+                    false);
+        } catch (RuntimeException failure) {
+            closeRetiredPackets();
+            throw failure;
+        }
     }
 
     private void closeRetiredPackets() {
@@ -306,10 +318,10 @@ public final class SliderMaps {
         map.setLocked(true);
         for (var renderer : map.getRenderers()) map.removeRenderer(renderer);
         renderers[bound] = new TileRenderer();
-        map.addRenderer(renderers[bound]);
-        views[bound] = map;
         ItemStack item = new ItemStack(Material.FILLED_MAP);
         item.editMeta(MapMeta.class, meta -> meta.setMapView(map));
+        map.addRenderer(renderers[bound]);
+        views[bound] = map;
         items[bound++] = item;
         if (bound != items.length) return false;
         if (saved.size() > bound) {
@@ -344,11 +356,18 @@ public final class SliderMaps {
     }
 
     public void unload() {
-        if (current != null) closeEdition(current);
-        work.unload();
-        jointWork.unload();
-        closeRetiredPackets();
-        saveIds();
+        ResourceCleanup.run(
+                () -> {
+                    if (current != null) closeEdition(current);
+                },
+                work::unload,
+                jointWork::unload,
+                this::closeRetiredPackets,
+                this::saveIds,
+                this::detachRenderers);
+    }
+
+    private void detachRenderers() {
         for (int i = 0; i < bound; i++) {
             views[i].removeRenderer(renderers[i]);
             views[i] = null;
@@ -357,7 +376,7 @@ public final class SliderMaps {
         }
         renderCanvas = null;
         inspectedCanvas = false;
-        saved = null;
+        if (!dirty) saved = null;
         bound = 0;
         used.clear();
     }

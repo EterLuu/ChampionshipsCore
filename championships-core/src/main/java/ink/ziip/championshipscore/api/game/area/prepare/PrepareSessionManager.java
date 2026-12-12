@@ -73,6 +73,13 @@ public class PrepareSessionManager extends BaseManager {
         return sessions.get(player.getUniqueId());
     }
 
+    public boolean currentConnection(Player player, PrepareSession session) {
+        return session != null
+                && player.isOnline()
+                && Bukkit.getPlayer(player.getUniqueId()) == player
+                && getSession(player) == session;
+    }
+
     public boolean hasActiveSessions() {
         return !sessions.isEmpty();
     }
@@ -383,7 +390,6 @@ public class PrepareSessionManager extends BaseManager {
                 }
                 CoreMessages.sendAdminInfo(
                         player, MapEditorMessages.MAP_EDITOR_SESSION_PUBLISH_STARTED);
-                UUID playerId = player.getUniqueId();
                 session.getFlow()
                         .publish(session)
                         .whenComplete(
@@ -391,7 +397,7 @@ public class PrepareSessionManager extends BaseManager {
                                     Runnable completion =
                                             () ->
                                                     completePublish(
-                                                            playerId,
+                                                            player,
                                                             session,
                                                             error == null
                                                                     && Boolean.TRUE.equals(
@@ -420,7 +426,6 @@ public class PrepareSessionManager extends BaseManager {
         }
         session.markDirty();
         CoreMessages.sendAdminInfo(player, MapEditorMessages.MAP_EDITOR_SESSION_SAVE_STARTED);
-        UUID playerId = player.getUniqueId();
         session.getFlow()
                 .saveDraft(session)
                 .whenComplete(
@@ -428,7 +433,7 @@ public class PrepareSessionManager extends BaseManager {
                             Runnable completion =
                                     () ->
                                             completeDraftSave(
-                                                    playerId,
+                                                    player,
                                                     session,
                                                     error == null && Boolean.TRUE.equals(saved));
                             if (Bukkit.isPrimaryThread()) completion.run();
@@ -437,9 +442,8 @@ public class PrepareSessionManager extends BaseManager {
                         });
     }
 
-    private void completeDraftSave(UUID playerId, PrepareSession session, boolean saved) {
-        Player player = Bukkit.getPlayer(playerId);
-        if (player == null || sessions.get(playerId) != session) return;
+    private void completeDraftSave(Player player, PrepareSession session, boolean saved) {
+        if (!currentConnection(player, session)) return;
         if (!saved) {
             CoreMessages.sendAdminError(player, MapEditorMessages.MAP_EDITOR_SESSION_SAVE_FAILED);
             PrepareModeInventory.refresh(player, session);
@@ -458,11 +462,10 @@ public class PrepareSessionManager extends BaseManager {
         refreshSidebar(player);
     }
 
-    private void completePublish(UUID playerId, PrepareSession session, boolean published) {
+    private void completePublish(Player player, PrepareSession session, boolean published) {
         if (published) session.getTarget().config().markPreparePublished();
 
-        Player player = Bukkit.getPlayer(playerId);
-        if (player == null || sessions.get(playerId) != session) return;
+        if (!currentConnection(player, session)) return;
         if (!published) {
             CoreMessages.sendAdminError(
                     player, MapEditorMessages.MAP_EDITOR_SESSION_PUBLISH_FAILED);

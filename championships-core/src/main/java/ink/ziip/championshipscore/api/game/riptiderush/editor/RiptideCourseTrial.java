@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.game.riptiderush.editor;
 
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
+import ink.ziip.championshipscore.api.game.instance.PlayerEffectSnapshot;
 import ink.ziip.championshipscore.api.game.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCoursePlan;
@@ -23,6 +24,7 @@ import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideDeparture;
 import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideFallCheck;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.RiptideRushMessages;
+import ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
@@ -59,17 +61,17 @@ public final class RiptideCourseTrial implements Listener {
     private final RiptideCourseGeometry geometry;
     private final List<RiptideCoursePlan.Level> floors;
     private final List<RiptideCoursePlan.Level> dodges;
-    private final RiptideMathRun math;
+    private RiptideMathRun math;
     private final RiptidePassRun passRun;
     private final RiptideRhythmRun rhythmRun;
-    private final RiptideCourseReveal courseReveal;
+    private RiptideCourseReveal courseReveal;
     private final List<RiptideMathRun.Answer> answers = new ArrayList<>();
     private final Location returnTo;
     private final GameMode oldMode;
     private final boolean oldFlight;
     private final boolean oldFlying;
     private final RiptideColorFloorInventory inventory;
-    private final List<org.bukkit.potion.PotionEffect> oldEffects;
+    private final PlayerEffectSnapshot oldEffects;
     private final int end;
     private int step;
     private int elapsed;
@@ -106,7 +108,7 @@ public final class RiptideCourseTrial implements Listener {
         oldFlight = player.getAllowFlight();
         oldFlying = player.isFlying();
         inventory = RiptideColorFloorInventory.capture(player.getInventory());
-        oldEffects = List.copyOf(player.getActivePotionEffects());
+        oldEffects = new PlayerEffectSnapshot(player);
         var levels = plan.trialLevels(only);
         passRun = new RiptidePassRun(geometry, levels, config);
         rhythmRun = new RiptideRhythmRun(geometry, levels);
@@ -119,11 +121,15 @@ public final class RiptideCourseTrial implements Listener {
                                 levels.getLast().step() + geometry.halfLength() + 8);
         floors = levels.stream().filter(RiptideCoursePlan.Level::colorFloor).toList();
         dodges = levels.stream().filter(level -> level.type() == RiptideLevelType.DODGE).toList();
+    }
+
+    private void enter(List<RiptideCoursePlan.Level> levels) {
         RiptideRaftBlocks.move(geometry, 0, step, trail());
         player.closeInventory();
         player.setGameMode(GameMode.ADVENTURE);
         player.setAllowFlight(false);
-        for (var effect : oldEffects) player.removePotionEffect(effect.getType());
+        for (var effect : List.copyOf(player.getActivePotionEffects()))
+            player.removePotionEffect(effect.getType());
         player.getInventory()
                 .setStorageContents(
                         new ItemStack[player.getInventory().getStorageContents().length]);
@@ -165,41 +171,52 @@ public final class RiptideCourseTrial implements Listener {
         if (ACTIVE.containsKey(player.getUniqueId())
                 || isActive(session.getTarget().worldName())
                 || !player.hasPermission("cc.admin")
-                || manager.getSession(player) != session) return;
+                || !manager.currentConnection(player, session)) return;
         var trial = new RiptideCourseTrial(manager, player, session, plan, only, onComplete);
         ACTIVE.put(player.getUniqueId(), trial);
-        Bukkit.getPluginManager().registerEvents(trial, session.getPlugin());
-        trial.task =
-                Bukkit.getScheduler()
-                        .runTaskTimer(
-                                session.getPlugin(),
-                                () -> {
-                                    try {
-                                        trial.tick();
-                                    } catch (RuntimeException error) {
-                                        session.getPlugin()
-                                                .getLogger()
-                                                .log(
-                                                        java.util.logging.Level.SEVERE,
-                                                        MessageConfig.codeText(
-                                                                "riptide-course-trial.start-1"),
-                                                        error);
-                                        trial.finish(
-                                                RiptideRushMessages.RIPTIDE_RUSH_TRIAL_ABORTED
-                                                        .replace(
-                                                                "%reason%",
-                                                                String.valueOf(
-                                                                        error.getMessage())));
-                                    }
-                                },
-                                1L,
-                                1L);
-        CoreMessages.sendAdminInfo(player, RiptideRushMessages.RIPTIDE_RUSH_TRIAL_START);
+        try {
+            trial.enter(plan.trialLevels(only));
+            Bukkit.getPluginManager().registerEvents(trial, session.getPlugin());
+            trial.task =
+                    Bukkit.getScheduler()
+                            .runTaskTimer(
+                                    session.getPlugin(),
+                                    () -> {
+                                        try {
+                                            trial.tick();
+                                        } catch (RuntimeException error) {
+                                            session.getPlugin()
+                                                    .getLogger()
+                                                    .log(
+                                                            java.util.logging.Level.SEVERE,
+                                                            MessageConfig.codeText(
+                                                                    "riptide-course-trial.start-1"),
+                                                            error);
+                                            trial.finish(
+                                                    RiptideRushMessages.RIPTIDE_RUSH_TRIAL_ABORTED
+                                                            .replace(
+                                                                    "%reason%",
+                                                                    String.valueOf(
+                                                                            error.getMessage())));
+                                        }
+                                    },
+                                    1L,
+                                    1L);
+            CoreMessages.sendAdminInfo(player, RiptideRushMessages.RIPTIDE_RUSH_TRIAL_START);
+        } catch (RuntimeException failure) {
+            try {
+                trial.finish(null);
+            } catch (RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
     }
 
     public static void stop(Player player) {
         var trial = ACTIVE.get(player.getUniqueId());
-        if (trial != null) trial.finish(RiptideRushMessages.RIPTIDE_RUSH_TRIAL_EXIT);
+        if (trial != null && player == trial.player)
+            trial.finish(RiptideRushMessages.RIPTIDE_RUSH_TRIAL_EXIT);
     }
 
     public static void stopAll() {
@@ -209,8 +226,7 @@ public final class RiptideCourseTrial implements Listener {
 
     private void tick() {
         if (stopped) return;
-        if (!player.isOnline()
-                || manager.getSession(player) != session
+        if (!manager.currentConnection(player, session)
                 || !player.hasPermission("cc.admin")
                 || !session.getTarget().worldName().equals(player.getWorld().getName())) {
             finish(RiptideRushMessages.RIPTIDE_RUSH_TRIAL_EXIT);
@@ -474,32 +490,40 @@ public final class RiptideCourseTrial implements Listener {
     private void finish(String reason) {
         if (stopped) return;
         stopped = true;
-        ACTIVE.remove(player.getUniqueId());
+        ACTIVE.remove(player.getUniqueId(), this);
         HandlerList.unregisterAll(this);
         if (task != null) task.cancel();
-        try {
-            clearDodge();
-            passRun.close();
-            rhythmRun.close();
-            courseReveal.close();
-            if (platform != null) platform.restore();
-            RiptideRaftBlocks.move(geometry, step, 0, trail());
-        } finally {
-            for (var effect : List.copyOf(player.getActivePotionEffects()))
-                player.removePotionEffect(effect.getType());
-            player.addPotionEffects(oldEffects);
-            inventory.restore(player.getInventory());
-            player.resetTitle();
-            player.sendActionBar(Component.empty());
-            player.setGameMode(oldMode);
-            player.setAllowFlight(oldFlight);
-            player.setFlying(oldFlying && oldFlight);
-            if (player.isOnline()) {
-                player.teleport(returnTo);
-                CoreMessages.sendAdminInfo(player, reason);
-                if (session.getPlugin().isEnabled() && manager.getSession(player) == session)
-                    onComplete.run();
-            }
+        ResourceCleanup.run(
+                this::clearDodge,
+                passRun::close,
+                rhythmRun::close,
+                () -> {
+                    if (courseReveal != null) courseReveal.close();
+                },
+                () -> {
+                    if (platform != null) platform.restore();
+                },
+                () -> RiptideRaftBlocks.move(geometry, step, 0, trail()),
+                () -> {
+                    if (Bukkit.getPlayer(player.getUniqueId()) == player
+                            && manager.getSession(player) == session) restorePlayer(reason);
+                });
+    }
+
+    private void restorePlayer(String reason) {
+        oldEffects.restore(player);
+        inventory.restore(player.getInventory());
+        player.resetTitle();
+        player.sendActionBar(Component.empty());
+        player.setGameMode(oldMode);
+        player.setAllowFlight(oldFlight);
+        player.setFlying(oldFlying && oldFlight);
+        if (player.isOnline()) {
+            player.teleport(returnTo);
+            if (reason == null) return;
+            CoreMessages.sendAdminInfo(player, reason);
+            if (session.getPlugin().isEnabled() && manager.getSession(player) == session)
+                onComplete.run();
         }
     }
 

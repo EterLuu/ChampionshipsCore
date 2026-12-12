@@ -57,24 +57,24 @@ public final class ArenaChunkPreloader {
             int centerZ = location.getBlockZ() >> 4;
             for (int x = centerX - radius; x <= centerX + radius; x++) {
                 for (int z = centerZ - radius; z <= centerZ + radius; z++) {
-                    requested.add(new ChunkTicket(location.getWorld().getName(), x, z));
+                    requested.add(new ChunkTicket(location.getWorld(), x, z));
                 }
             }
         }
 
         List<CompletableFuture<?>> futures = new ArrayList<>(requested.size());
         for (ChunkTicket ticket : requested) {
-            World world = Bukkit.getWorld(ticket.worldName());
-            if (world == null) continue;
+            World world = ticket.world();
+            if (!ticket.loaded())
+                return CompletableFuture.failedFuture(
+                        new IllegalStateException("Arena world replaced"));
             futures.add(
                     world.getChunkAtAsync(ticket.x(), ticket.z(), true)
                             .thenCompose(
                                     chunk -> {
-                                        CompletableFuture<Void> applied = new CompletableFuture<>();
-                                        if (!current.getAsBoolean() || !plugin.isLoaded()) {
-                                            applied.complete(null);
-                                            return applied;
-                                        }
+                                        var applied = new CompletableFuture<Void>();
+                                        if (!plugin.isLoaded())
+                                            return CompletableFuture.completedFuture(null);
                                         try {
                                             plugin.getServer()
                                                     .getScheduler()
@@ -82,36 +82,14 @@ public final class ArenaChunkPreloader {
                                                             plugin,
                                                             () -> {
                                                                 try {
-                                                                    if (current.getAsBoolean()
-                                                                            && plugin.isLoaded()
-                                                                            && ownedTickets.add(
-                                                                                    ticket)) {
-                                                                        var pluginLeases =
-                                                                                leases
-                                                                                        .computeIfAbsent(
-                                                                                                plugin,
-                                                                                                unused ->
-                                                                                                        new HashMap<>());
-                                                                        Lease lease =
-                                                                                pluginLeases.get(
-                                                                                        ticket);
-                                                                        if (lease == null) {
-                                                                            try {
-                                                                                pluginLeases.put(
-                                                                                        ticket,
-                                                                                        new Lease(
-                                                                                                chunk
-                                                                                                        .addPluginChunkTicket(
-                                                                                                                plugin)));
-                                                                            } catch (
-                                                                                    RuntimeException
-                                                                                            failure) {
-                                                                                ownedTickets.remove(
-                                                                                        ticket);
-                                                                                throw failure;
-                                                                            }
-                                                                        } else lease.users++;
-                                                                    }
+                                                                    if (plugin.isLoaded()
+                                                                            && current
+                                                                                    .getAsBoolean())
+                                                                        acquire(
+                                                                                plugin,
+                                                                                ticket,
+                                                                                chunk,
+                                                                                ownedTickets);
                                                                     applied.complete(null);
                                                                 } catch (RuntimeException failure) {
                                                                     applied.completeExceptionally(
@@ -127,21 +105,64 @@ public final class ArenaChunkPreloader {
         return StartReadiness.all(futures);
     }
 
-    public static void release(
-            @NotNull ChampionshipsCore plugin, @NotNull Set<ChunkTicket> ownedTickets) {
-        for (ChunkTicket ticket : List.copyOf(ownedTickets)) {
-            var pluginLeases = leases.get(plugin);
-            Lease lease = pluginLeases == null ? null : pluginLeases.get(ticket);
-            if (lease != null && --lease.users == 0) {
-                pluginLeases.remove(ticket);
-                World world = Bukkit.getWorld(ticket.worldName());
-                if (world != null && lease.owned)
-                    world.removePluginChunkTicket(ticket.x(), ticket.z(), plugin);
-                if (pluginLeases.isEmpty()) leases.remove(plugin);
-            }
-            ownedTickets.remove(ticket);
+    private static void acquire(
+            ChampionshipsCore plugin,
+            ChunkTicket ticket,
+            org.bukkit.Chunk chunk,
+            Set<ChunkTicket> owners) {
+        if (!ticket.loaded())
+            throw new IllegalStateException("Arena world replaced during preload");
+        if (!owners.add(ticket)) return;
+        var pool = leases.computeIfAbsent(plugin, unused -> new HashMap<>());
+        try {
+            var lease = pool.get(ticket);
+            if (lease == null) pool.put(ticket, new Lease(chunk.addPluginChunkTicket(plugin)));
+            else lease.users++;
+        } catch (RuntimeException failure) {
+            owners.remove(ticket);
+            if (pool.isEmpty()) leases.remove(plugin);
+            throw failure;
         }
     }
 
-    public record ChunkTicket(@NotNull String worldName, int x, int z) {}
+    public static void release(
+            @NotNull ChampionshipsCore plugin, @NotNull Set<ChunkTicket> ownedTickets) {
+        var pool = leases.get(plugin);
+        RuntimeException failed = null;
+        for (var ticket : List.copyOf(ownedTickets)) {
+            if (!ownedTickets.remove(ticket) || pool == null) continue;
+            var lease = pool.get(ticket);
+            if (lease == null || --lease.users > 0) continue;
+            pool.remove(ticket);
+            if (!lease.owned || !ticket.loaded()) continue;
+            try {
+                ticket.world().removePluginChunkTicket(ticket.x(), ticket.z(), plugin);
+            } catch (RuntimeException failure) {
+                if (failed == null) failed = failure;
+                else failed.addSuppressed(failure);
+            }
+        }
+        if (pool != null && pool.isEmpty()) leases.remove(plugin);
+        if (failed != null) throw failed;
+    }
+
+    /** Bukkit worlds can be reloaded with the same name and persistent UID. */
+    public record ChunkTicket(@NotNull World world, int x, int z) {
+        boolean loaded() {
+            return Bukkit.getWorld(world.getName()) == world;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof ChunkTicket ticket
+                    && world == ticket.world
+                    && x == ticket.x
+                    && z == ticket.z;
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * (31 * System.identityHashCode(world) + x) + z;
+        }
+    }
 }

@@ -77,13 +77,38 @@ class ArenaChunkPreloaderTest {
                 });
     }
 
+    @Test
+    void unloadedWorldCannotReceiveQueuedTicketsOrReleaseIntoAnotherGeneration() throws Exception {
+        withFixture(
+                f -> {
+                    var point = List.of(new Location(f.world, 1, 2, 1));
+                    Set<ArenaChunkPreloader.ChunkTicket> tickets = new HashSet<>();
+                    var ready = ArenaChunkPreloader.preload(f.plugin, point, 0, tickets);
+                    f.replaced.set(true);
+                    f.queued.forEach(Runnable::run);
+                    assertTrue(ready.isCompletedExceptionally());
+                    assertTrue(tickets.isEmpty());
+                    assertEquals(0, f.adds[0]);
+                    f.replaced.set(false);
+                    f.queued.clear();
+                    ArenaChunkPreloader.preload(f.plugin, point, 0, tickets);
+                    f.queued.forEach(Runnable::run);
+                    assertEquals(1, f.adds[0]);
+                    f.replaced.set(true);
+                    ArenaChunkPreloader.release(f.plugin, tickets);
+                    assertTrue(tickets.isEmpty());
+                    assertEquals(0, f.removes[0]);
+                });
+    }
+
     private record Fixture(
             ChampionshipsCore plugin,
             World world,
             List<Runnable> queued,
             int[] adds,
             int[] removes,
-            AtomicBoolean ticketAlreadyPresent) {}
+            AtomicBoolean ticketAlreadyPresent,
+            AtomicBoolean replaced) {}
 
     private interface Action {
         void run(Fixture fixture) throws Exception;
@@ -102,6 +127,7 @@ class ArenaChunkPreloaderTest {
             List<Runnable> queued = new ArrayList<>();
             int[] adds = {0}, removes = {0};
             var present = new AtomicBoolean(false);
+            var replaced = new AtomicBoolean();
             Chunk chunk =
                     proxy(
                             Chunk.class,
@@ -142,7 +168,7 @@ class ArenaChunkPreloaderTest {
                             Server.class,
                             (p, m, a) ->
                                     switch (m.getName()) {
-                                        case "getWorld" -> world;
+                                        case "getWorld" -> replaced.get() ? null : world;
                                         case "getScheduler" -> scheduler;
                                         default -> throw new AssertionError(m.getName());
                                     });
@@ -150,7 +176,7 @@ class ArenaChunkPreloaderTest {
             pluginServer.setAccessible(true);
             pluginServer.set(plugin, server);
             serverField.set(null, server);
-            action.run(new Fixture(plugin, world, queued, adds, removes, present));
+            action.run(new Fixture(plugin, world, queued, adds, removes, present, replaced));
         } finally {
             serverField.set(null, previous);
         }

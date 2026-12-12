@@ -1,6 +1,8 @@
 package ink.ziip.championshipscore.api.game.craftingfeast.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.game.instance.RoundTasks;
+import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import net.kyori.adventure.text.Component;
@@ -8,7 +10,6 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -28,7 +29,7 @@ final class FeastLesson implements AutoCloseable {
     /** Entity id per admitted connection; a new id means a reconnect that needs a fresh kitchen. */
     private final Map<UUID, Integer> connections = new HashMap<>();
 
-    private BukkitTask task;
+    private RoundTasks.Handle task;
     private int ticks;
     private boolean closed;
 
@@ -38,31 +39,29 @@ final class FeastLesson implements AutoCloseable {
         generation = area.captureGameGeneration();
     }
 
-    void start() {
+    void start(RoundTasks tasks) {
         task =
-                plugin.getServer()
-                        .getScheduler()
-                        .runTaskTimer(
-                                plugin,
-                                () -> {
-                                    if (!current()) {
-                                        close();
-                                        return;
-                                    }
-                                    try {
-                                        tick();
-                                    } catch (RuntimeException error) {
-                                        plugin.getLogger()
-                                                .log(
-                                                        Level.SEVERE,
-                                                        MessageConfig.codeText(
-                                                                "crafting-feast.tutorial.run-failed"),
-                                                        error);
-                                        area.failLesson(error);
-                                    }
-                                },
-                                5L,
-                                5L);
+                tasks.repeat(
+                        GameStageEnum.PREPARATION,
+                        5L,
+                        5L,
+                        () -> {
+                            if (!current()) {
+                                close();
+                                return;
+                            }
+                            try {
+                                tick();
+                            } catch (RuntimeException error) {
+                                plugin.getLogger()
+                                        .log(
+                                                Level.SEVERE,
+                                                MessageConfig.codeText(
+                                                        "crafting-feast.tutorial.run-failed"),
+                                                error);
+                                area.failLesson(error);
+                            }
+                        });
     }
 
     private boolean current() {
@@ -121,7 +120,9 @@ final class FeastLesson implements AutoCloseable {
         task = null;
         for (UUID id : connections.keySet()) {
             Player player = Bukkit.getPlayer(id);
-            if (player != null && plugin.getGameManager().getBasePlayerArea(id) == area) {
+            if (player != null
+                    && Integer.valueOf(player.getEntityId()).equals(connections.get(id))
+                    && plugin.getGameManager().getBasePlayerArea(id) == area) {
                 player.closeInventory();
                 player.resetTitle();
                 player.sendActionBar(Component.empty());

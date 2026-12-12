@@ -52,4 +52,20 @@ class JointWorkTest {
         JointWork.slice(jobs);
         assertEquals(List.of("replacement"), ran);
     }
+
+    @Test
+    void brokenJobCannotPoisonNextTick() {
+        var jobs = new ArrayDeque<JointWork.Job>();
+        jobs.add(
+                new JointWork.Job(
+                        () -> true,
+                        () -> {
+                            throw new IllegalStateException();
+                        },
+                        1));
+        jobs.add(new JointWork.Job(() -> true, () -> true, 1));
+        assertThrows(IllegalStateException.class, () -> JointWork.slice(jobs));
+        JointWork.slice(jobs);
+        assertTrue(jobs.isEmpty());
+    }
 }

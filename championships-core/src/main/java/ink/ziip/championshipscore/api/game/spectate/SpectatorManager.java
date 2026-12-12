@@ -5,6 +5,7 @@ import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.api.game.instance.PlayerEffectSnapshot;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.gui.PlayerListMenuConfig;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
@@ -70,12 +71,10 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
-import org.bukkit.potion.PotionEffect;
 import org.bukkit.projectiles.ProjectileSource;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -112,11 +111,21 @@ public final class SpectatorManager extends BaseManager implements Listener {
     private volatile boolean loaded;
     private final Map<UUID, UUID> teleportRequests = new ConcurrentHashMap<>();
     private BukkitTask presentationTask;
+    private final SpectatorInventoryRefresh inventoryRefresh;
 
     public SpectatorManager(@NotNull ChampionshipsCore plugin, @NotNull GameManager gameManager) {
         super(plugin);
         this.gameManager = gameManager;
         routes = new SpectatorRouting(plugin, gameManager, this);
+        inventoryRefresh =
+                new SpectatorInventoryRefresh(
+                        action -> Bukkit.getScheduler().runTask(plugin, action),
+                        (player, token) -> {
+                            var session = sessions.get(player.getUniqueId());
+                            return session != null
+                                    && token.equals(session.token())
+                                    && currentConnectionSession(player, session);
+                        });
     }
 
     @Override
@@ -136,6 +145,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         HandlerList.unregisterAll(this);
         if (presentationTask != null) presentationTask.cancel();
         presentationTask = null;
+        inventoryRefresh.clear();
         for (Player player : Bukkit.getOnlinePlayers()) {
             SpectatorSession session = sessions.get(player.getUniqueId());
             if (session != null) {
@@ -605,6 +615,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(@NotNull PlayerQuitEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
+        inventoryRefresh.forget(uuid);
         teleportRequests.remove(uuid);
         SpectatorSession session = sessions.get(uuid);
         if (session != null) {
@@ -658,7 +669,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
             // A cancelled click can leave a client-side cursor/hotbar ghost for number-key,
             // double-click and shift-click actions.  Resend the authoritative inventory after the
             // event so protected compass, feather and Bingo-card slots cannot be copied or swapped.
-            Bukkit.getScheduler().runTask(plugin, player::updateInventory);
+            requestInventoryRefresh(player);
         }
     }
 
@@ -668,7 +679,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (event.getWhoClicked() instanceof Player player
                 && isGameSpectator(player.getUniqueId())) {
             event.setCancelled(true);
-            Bukkit.getScheduler().runTask(plugin, player::updateInventory);
+            requestInventoryRefresh(player);
         }
     }
 
@@ -677,12 +688,18 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (event.getWhoClicked() instanceof Player player
                 && isGameSpectator(player.getUniqueId())) {
             event.setCancelled(true);
-            Bukkit.getScheduler().runTask(plugin, player::updateInventory);
+            requestInventoryRefresh(player);
         }
+    }
+
+    private void requestInventoryRefresh(Player player) {
+        var session = sessions.get(player.getUniqueId());
+        if (session != null) inventoryRefresh.request(player, session.token());
     }
 
     public void leavePresentation(@NotNull Player player) {
         UUID uuid = player.getUniqueId();
+        inventoryRefresh.forget(uuid);
         teleportRequests.remove(uuid);
         SpectatorSession session = sessions.remove(uuid);
         if (session == null) {
@@ -705,6 +722,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         SpectatorSession session = sessions.get(uuid);
         if (session == null || session.external() || session.area() != area) return;
         if (!sessions.remove(uuid, session)) return;
+        inventoryRefresh.forget(uuid);
         teleportRequests.remove(uuid);
         player.closeInventory();
         clearPassiveState(player);
@@ -746,6 +764,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     /** Drops an offline session after its area has removed the UUID from its spectator roster. */
     public void forget(@NotNull UUID uuid) {
+        inventoryRefresh.forget(uuid);
         teleportRequests.remove(uuid);
         sessions.remove(uuid);
         snapshots.remove(uuid);
@@ -1094,10 +1113,9 @@ public final class SpectatorManager extends BaseManager implements Listener {
             boolean sleepingIgnored,
             float flySpeed,
             float walkSpeed,
-            List<PotionEffect> effects,
+            PlayerEffectSnapshot effects,
             float fallDistance,
-            int fireTicks,
-            long capturedAt) {
+            int fireTicks) {
         private static InventorySnapshot capture(Player player) {
             PlayerInventory inventory = player.getInventory();
             return new InventorySnapshot(
@@ -1115,10 +1133,9 @@ public final class SpectatorManager extends BaseManager implements Listener {
                     player.isSleepingIgnored(),
                     player.getFlySpeed(),
                     player.getWalkSpeed(),
-                    new ArrayList<>(player.getActivePotionEffects()),
+                    new PlayerEffectSnapshot(player),
                     player.getFallDistance(),
-                    player.getFireTicks(),
-                    System.nanoTime());
+                    player.getFireTicks());
         }
 
         private void restore(Player player) {
@@ -1143,25 +1160,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
             player.setWalkSpeed(walkSpeed);
             player.setFallDistance(fallDistance);
             player.setFireTicks(fireTicks);
-            for (PotionEffect effect : player.getActivePotionEffects())
-                player.removePotionEffect(effect.getType());
-            long elapsedTicks = Math.max(0L, (System.nanoTime() - capturedAt) / 50_000_000L);
-            for (PotionEffect effect : effects) {
-                if (effect.getDuration() != PotionEffect.INFINITE_DURATION
-                        && elapsedTicks >= effect.getDuration()) continue;
-                int duration =
-                        effect.getDuration() == PotionEffect.INFINITE_DURATION
-                                ? PotionEffect.INFINITE_DURATION
-                                : (int) (effect.getDuration() - elapsedTicks);
-                player.addPotionEffect(
-                        new PotionEffect(
-                                effect.getType(),
-                                duration,
-                                effect.getAmplifier(),
-                                effect.isAmbient(),
-                                effect.hasParticles(),
-                                effect.hasIcon()));
-            }
+            effects.restore(player);
         }
 
         private static ItemStack[] cloneItems(ItemStack[] source) {

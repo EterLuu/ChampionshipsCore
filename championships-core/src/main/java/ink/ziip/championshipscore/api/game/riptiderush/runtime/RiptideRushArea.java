@@ -147,7 +147,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
             // closes the one-tick window in which opponents could remain visible from the lobby.
             applyIntroductionVisibility();
             teleportAllSpectators(arena.spectatorSpawn());
-            introductionRun.start();
+            introductionRun.start(roundTasks());
         }
     }
 

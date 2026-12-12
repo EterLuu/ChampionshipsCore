@@ -383,6 +383,24 @@ class RiptideCourseGeneratorTest {
             scheduler.tick();
             assertFalse(invalidated.join());
             assertEquals(snapshot, world.blocks);
+            var old =
+                    RiptideCourseGenerator.schedule(
+                            plugin, c, plan, Material.OAK_PLANKS, Material.STONE, () -> true);
+            var successor =
+                    old.thenApply(
+                            ignored ->
+                                    RiptideCourseGenerator.schedule(
+                                            plugin,
+                                            c,
+                                            plan,
+                                            Material.OAK_PLANKS,
+                                            Material.STONE,
+                                            () -> true));
+            RiptideCourseGenerator.cancelAll();
+            assertFalse(old.join());
+            assertTrue(RiptideCourseGenerator.isGenerating(world.world));
+            RiptideCourseGenerator.cancel(world.world);
+            assertFalse(successor.join().join());
         } finally {
             RiptideCourseGenerator.cancelAll();
             serverField.set(null, previousServer);
