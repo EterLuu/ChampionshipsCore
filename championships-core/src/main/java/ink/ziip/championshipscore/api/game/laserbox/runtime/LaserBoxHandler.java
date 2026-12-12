@@ -53,7 +53,8 @@ public final class LaserBoxHandler extends BaseListener {
                 area.fireFromLeftClick(event.getPlayer());
             } else if (event.getAction() == Action.RIGHT_CLICK_AIR
                     || event.getAction() == Action.RIGHT_CLICK_BLOCK) {
-                if (area.holdsSniper(event.getPlayer())) area.beginAiming(event.getPlayer());
+                if (area.loadout().holdsSniper(event.getPlayer()))
+                    area.loadout().beginAiming(event.getPlayer());
                 else area.fireFromRightClick(event.getPlayer());
             }
             return;
@@ -62,8 +63,9 @@ public final class LaserBoxHandler extends BaseListener {
         if (area.isGunSelectionStage()) {
             event.setCancelled(true);
             // The selector explicitly reopens the menu; clicking a weapon does not.
-            if (event.getHand() == EquipmentSlot.HAND && area.holdsGunSelector(event.getPlayer()))
-                area.openGunMenu(event.getPlayer());
+            if (event.getHand() == EquipmentSlot.HAND
+                    && area.loadout().holdsGunSelector(event.getPlayer()))
+                area.loadout().openGunMenu(event.getPlayer());
             return;
         }
         Action action = event.getAction();
@@ -76,17 +78,18 @@ public final class LaserBoxHandler extends BaseListener {
             return;
         }
         if (!rightClick) return;
-        if (area.holdsSniper(event.getPlayer())) {
+        if (area.loadout().holdsSniper(event.getPlayer())) {
             event.setUseInteractedBlock(Event.Result.DENY);
             event.setUseItemInHand(Event.Result.DENY);
-            if (event.getHand() == EquipmentSlot.HAND) area.beginAiming(event.getPlayer());
+            if (event.getHand() == EquipmentSlot.HAND)
+                area.loadout().beginAiming(event.getPlayer());
             return;
         }
         if (event.getHand() != EquipmentSlot.HAND) {
             event.setCancelled(true);
             return;
         }
-        if (area.holdsGun(event.getPlayer())) {
+        if (area.loadout().holdsGun(event.getPlayer())) {
             event.setUseInteractedBlock(Event.Result.DENY);
             event.setUseItemInHand(
                     area.holdsRightClickAutomaticGun(event.getPlayer())
@@ -217,8 +220,8 @@ public final class LaserBoxHandler extends BaseListener {
         if (!participant(player)) return;
         event.setCancelled(true);
         if (event.getHand() != EquipmentSlot.HAND) return;
-        if (area.holdsSniper(player)) area.beginAiming(player);
-        else if (area.holdsGun(player)) area.fireFromRightClick(player);
+        if (area.loadout().holdsSniper(player)) area.loadout().beginAiming(player);
+        else if (area.loadout().holdsGun(player)) area.fireFromRightClick(player);
         else area.use(player);
     }
 

@@ -164,15 +164,8 @@ class LaserBoxSelectionTest {
 
         boolean canSelect(LaserBoxRound originalRound, LaserWeaponSelection originalLife)
                 throws Exception {
-            var method =
-                    LaserBoxArea.class.getDeclaredMethod(
-                            "canSelectGun",
-                            Player.class,
-                            long.class,
-                            LaserBoxRound.class,
-                            LaserWeaponSelection.class);
-            method.setAccessible(true);
-            return (boolean) method.invoke(area, player, 0L, originalRound, originalLife);
+            return new LaserBoxLoadout(area, null, null)
+                    .canSelectGun(player, 0L, originalRound, originalLife);
         }
 
         @Override
