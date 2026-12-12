@@ -31,3 +31,66 @@ test('missing reports, failed exits, disconnected seats and duplicate names cann
     assert.equal(aggregateShards(settings, plans, values, 'start').success, false);
   }
 });
+test('the coordinator validates the whole roster against automatic Bingo expectations', () => {
+  const { applyMatrixExpectations } = require('../cli');
+  const plans = shardPlans(settings);
+  const values = reports(plans);
+  const matrix = applyMatrixExpectations({ ...settings, coreAutoSession: true, game: 'bingo', action: 'game' });
+  const incomplete = aggregateShards(matrix, plans, values, 'start');
+  assert.equal(incomplete.success, false);
+  assert.ok(incomplete.validation.errors.includes('missing phase END'));
+  assert.ok(incomplete.validation.errors.includes('missing mechanism task-progress'));
+  const one = values[0].players[0];
+  one.phaseTransitions = [{ from: 'WAITING', to: 'PROGRESS' }, { from: 'PROGRESS', to: 'END' }];
+  one.mechanismPackets = { 'task-progress': 2 };
+  one.mechanismPhases = { 'task-progress': { PROGRESS: 2 } };
+  one.actionTypes = { 'move-ground': 3, 'use-item': 1, 'entity-interact': 1 };
+  one.actionPhases = Object.fromEntries(Object.keys(one.actionTypes).map(k => [k, { PROGRESS: 1 }]));
+  const another = values[1].players[0];
+  another.serverEvidence = { item: 1, scoreboard: 2 };
+  another.serverEvidencePhases = { item: { PROGRESS: 1 }, scoreboard: { PROGRESS: 1, END: 1 } };
+  another.scoreHistory = [{ phase: 'END', objective: 'result', value: 1 }];
+  values[1].scorePackets = 2;
+  const passed = aggregateShards(matrix, plans, values, 'start');
+  assert.equal(passed.success, true);
+  assert.deepEqual(passed.validation.expectedPhases, ['WAITING', 'PROGRESS', 'END']);
+  const invalid = aggregateShards({ ...matrix, expectedScorePackets: 3 }, plans, values, 'start');
+  assert.equal(invalid.success, false);
+  assert.deepEqual(invalid.validation.errors, ['expected at least 3 scoreboard packet(s)']);
+});
+test('workers receive their assigned seats without controller credentials or whole-run expectations', () => {
+  const { shardSettings } = require('../shards');
+  const credentials = { autobot03: { password: 'other' }, autobot04: { password: 'local' } };
+  const authorized = { ...settings, game: 'bingo', mode: 'resident', intervalMs: 300, credentials,
+    coreAutoSession: true, allowWorldMutation: true, coreRcon: { password: 'console' },
+    expectedPhases: 'PROGRESS', expectedScorePackets: 64, webHmacSecret: 'web', password: 'fallback' };
+  const worker = shardSettings(authorized, { startIndex: 4, count: 1 }, '/tmp/report', 8);
+  assert.deepEqual(worker.credentials, { autobot04: credentials.autobot04 });
+  assert.equal(worker.game, 'bingo');
+  assert.equal(worker.allowWorldMutation, true);
+  assert.equal(worker.intervalMs, 2400);
+  for (const key of ['expectedPhases', 'expectedScorePackets', 'coreRcon', 'webHmacSecret', 'coreAutoSession', 'password'])
+    assert.equal(worker[key], undefined);
+  assert.throws(() => shardSettings(authorized, { startIndex: 4, count: 2 }, '/tmp/report', 8),
+    /Missing Bot credential for autobot05/);
+});
+
+test('single and sharded reports merge the same individual observations exactly once', () => {
+  const { collectEvidence } = require('../validation');
+  const plans = shardPlans(settings);
+  const values = reports(plans);
+  for (const player of values.flatMap(value => value.players)) {
+    player.phaseTransitions = [{ from: 'PROGRESS', to: 'END' }];
+    player.reconnectHistory = [{ phase: 'PROGRESS', identityPreserved: true, worldReadyAfter: true }];
+    player.scoreHistory = [{ phase: 'END', value: 1 }];
+    player.serverEvidence = { item: 2 };
+    player.serverEvidencePhases = { item: { PROGRESS: 2 } };
+    player.evidence = { items: Array(5).fill(player.name) };
+  }
+  const single = collectEvidence(values.flatMap(value => value.players));
+  const total = aggregateShards(settings, plans, values, 'start');
+  for (const [key, field] of Object.entries(single)) assert.deepEqual(total[key], field, key);
+  assert.equal(total.evidence.items.length, 64);
+  assert.equal(total.scoreHistory.length, 18);
+  assert.equal(total.serverEvidencePhases.item.PROGRESS, 36);
+});

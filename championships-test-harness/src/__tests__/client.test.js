@@ -176,6 +176,10 @@ test('death and dimension transfers preserve the observed match phase', () => {
   assert.equal(f.result.injectedDisconnects || 0, 0);
   f.client.emit('set_title_subtitle', { text: { type: 'string', value: '卡片已发放' } });
   assert.equal(f.state.phase, 'PROGRESS');
+  let reason;
+  f.client.end = why => { reason = why; };
+  f.settle();
+  assert.equal(reason, 'harness phase disconnect');
   assert.equal(f.result.injectedDisconnects, 1);
   f.client.emit('system_chat', { content: '本场结束' });
   f.client.emit('respawn');
@@ -393,4 +397,28 @@ test('same-world corrections keep the action clock running while the terrain is 
   loadGround(f.client, 200, -5);
   f.settle();
   assert.equal(f.callbacks.size, 1);
+});
+test('identity must be observed on the new connection and cannot rewrite an earlier reconnect', () => {
+  const f = fixture();
+  f.client.emit('success', { uuid: 'original' });
+  f.client.emit('login', { entityId: 1 });
+  f.client.emit('end', 'lost');
+  f.client.emit('login', { entityId: 2 });
+  assert.equal(f.state.reconnectHistory[0].identityPreserved, false);
+  f.client.emit('end', 'lost');
+  f.client.emit('success', { uuid: 'another' });
+  assert.equal(f.state.reconnectHistory[0].uuidAfter, null);
+});
+
+test('a delayed injection cannot close a later phase or a retired connection', () => {
+  for (const end of [false, true]) {
+    const f = fixture('game', { game: 'bingo', disconnectPhases: ['PROGRESS'] });
+    f.client.end = () => assert.fail('not the original active phase');
+    f.client.emit('login', { entityId: 1 });
+    f.client.emit('system_chat', { content: 'GO!' });
+    if (end) f.client.emit('end', 'network drop');
+    else f.client.emit('system_chat', { content: 'results' });
+    f.settle();
+    assert.equal(f.result.injectedDisconnects || 0, 0);
+  }
 });

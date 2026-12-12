@@ -1,0 +1,182 @@
+const fs = require('node:fs');
+const { monitorEventLoopDelay } = require('node:perf_hooks');
+const protocol = require('@wp2508/minecraft-protocol');
+const { attachClient, successfulRun } = require('./client');
+const { gameContract } = require('./matrix');
+const { username } = require('./roster');
+const { collectEvidence, validateReport } = require('./validation');
+const { waitForWindow } = require('./window');
+
+function connect(settings, index, result, state) {
+  if (state.stopRequested) return;
+  state.connectTimer = null;
+  const { name } = state;
+  const credential = settings.credentials?.[name];
+  const clientSettings = credential?.password
+    ? { ...settings, password: credential.password }
+    : settings;
+  const client = protocol.createClient({
+    host: settings.host,
+    port: settings.port,
+    username: name,
+    version: settings.version,
+    auth: 'offline',
+    clientSettings: { viewDistance: settings.viewDistance },
+  });
+  state.client = client;
+  if (state.attempts > 0) result.reconnects += 1;
+  state.attempts += 1;
+  result.attempted += 1;
+  client.on('connect', () => { result.connected += 1; });
+  state.cleanup = attachClient(client, clientSettings, settings.startIndex + index, result, state);
+  client.on('error', error => {
+    state.lastError = error.message;
+    result.errors.push({ name, message: error.message, attempt: state.attempts });
+  });
+  client.once('end', () => {
+    result.ended += 1;
+    state.client = null;
+    state.cleanup = null;
+    if (state.stopRequested) return;
+    if (state.attempts <= settings.reconnectAttempts) {
+      state.connectTimer = setTimeout(connect, settings.reconnectDelayMs, settings, index, result, state);
+    } else {
+      result.fatalErrors.push({ name, message: state.lastError || 'connection ended before hold window', attempts: state.attempts });
+    }
+  });
+}
+
+async function runClients(settings, signal) {
+  const eventLoop = monitorEventLoopDelay({ resolution: 20 });
+  eventLoop.enable();
+  const result = {
+    startedAt: new Date().toISOString(),
+    host: settings.host,
+    port: settings.port,
+    mode: settings.mode,
+    action: settings.action,
+    identityMode: settings.identityMode,
+    uuidMode: settings.uuidMode || null,
+    viewDistance: settings.viewDistance,
+    count: settings.count,
+    attempted: 0,
+    connected: 0,
+    loggedIn: 0,
+    ended: 0,
+    actionPackets: 0,
+    teleportConfirmations: 0,
+    authDialogSubmissions: 0,
+    scorePackets: 0,
+    errors: [],
+    fatalErrors: [],
+    reconnects: 0,
+    injectedDisconnects: 0,
+    configuredHoldMs: settings.holdMs,
+    matrix: settings.action === 'game' && settings.game ? gameContract(settings.game) : null,
+  };
+  const states = Array.from({ length: settings.count }, (_, index) => {
+    const state = {
+      name: username(settings.prefix, settings.startIndex + index),
+      attempts: 0, loggedIn: false, active: false, stopRequested: false, lastError: null,
+    };
+    state.connectTimer = setTimeout(connect, index * settings.intervalMs, settings, index, result, state);
+    return state;
+  });
+  const windowStarted = performance.now();
+  try {
+    result.windowEndReason = await waitForWindow(
+      settings.mode === 'resident'
+        ? Infinity
+        : Math.max(0, settings.count - 1) * settings.intervalMs + settings.holdMs,
+      settings.stopFile, globalThis, fs.existsSync, signal);
+  } catch (error) {
+    result.windowEndReason = 'error';
+    result.fatalErrors.push({ message: error.message });
+  }
+  result.windowElapsedMs = performance.now() - windowStarted;
+  if (result.windowEndReason === 'deadline')
+    result.fatalErrors.push({ message: 'server-controlled window did not finish before deadline' });
+  result.activeAtFinish = states.filter(state => state.active).length;
+  result.players = states.map(state => ({
+    name: state.name,
+    serverUuid: state.serverUuid || null,
+    uuidHistory: state.uuidHistory || [],
+    reconnectHistory: state.reconnectHistory || [],
+    teamHistory: state.teamHistory || [],
+    gameModeHistory: state.gameModeHistory || [],
+    attempts: state.attempts,
+    loggedIn: state.loggedIn,
+    activeAtFinish: state.active,
+    worldReady: state.worldReady === true,
+    deadAtFinish: state.dead === true,
+    deaths: state.deaths || 0,
+    respawnRequests: state.respawnRequests || 0,
+    deathRespawns: state.deathRespawns || 0,
+    respawnPackets: state.respawnPackets || 0,
+    playLogins: state.playLogins || 0,
+    teleportConfirmations: state.teleportConfirmations || 0,
+    authDialogSubmissions: state.authDialogSubmissions || 0,
+    keepAliveRequests: state.keepAliveRequests || 0,
+    lastKeepAliveAt: state.lastKeepAliveAt || null,
+    disconnectReason: state.disconnectReason || null,
+    keepAliveDiagnostics: state.keepAliveDiagnostics || null,
+    phase: state.phase || 'WAITING',
+    phaseTransitions: state.phaseTransitions || [],
+    mechanismPackets: state.mechanismPackets || {},
+    mechanismPhases: state.mechanismPhases || {},
+    actionTypes: state.actionTypes || {},
+    actionPhases: state.actionPhases || {},
+    serverEvidence: state.serverEvidence || {},
+    serverEvidencePhases: state.serverEvidencePhases || {},
+    blockChanges: state.blockChanges || 0,
+    observations: state.observations || {},
+    scoreObjectives: state.scoreObjectives || {},
+    evidence: state.evidence || {},
+    injectedDisconnects: state.injectedDisconnects || 0,
+    scorePackets: state.scorePackets || 0,
+    scores: state.scores || {},
+    scoreHistory: state.scoreHistory || [],
+  }));
+  Object.assign(result, collectEvidence(result.players));
+  result.validation = validateReport(result, settings);
+  if (!result.validation.passed) result.fatalErrors.push(...result.validation.errors.map(message => ({ message })));
+  for (const player of result.players) {
+    if (player.uuidHistory.length > 1)
+      result.fatalErrors.push({ name: player.name, message: `server UUID changed across reconnects: ${player.uuidHistory.join(', ')}` });
+  }
+  result.success = successfulRun(states, result);
+  for (const state of states) {
+    state.stopRequested = true;
+    if (state.connectTimer != null) clearTimeout(state.connectTimer);
+    state.cleanup?.();
+    state.client?.end();
+  }
+  result.finishedAt = new Date().toISOString();
+  eventLoop.disable();
+  result.eventLoop = { meanMs: Number(eventLoop.mean) / 1e6, maxMs: Number(eventLoop.max) / 1e6,
+    p99Ms: Number(eventLoop.percentile(99)) / 1e6 };
+  return result;
+}
+
+// A fork only receives a validated allocation. It never parses controller configuration.
+if (require.main === module) {
+  if (!process.send) throw new Error('A client worker needs its coordinator');
+  const controller = new AbortController();
+  const disconnected = () => controller.abort(new Error('Coordinator disconnected'));
+  process.once('disconnect', disconnected);
+  process.once('message', async settings => {
+    try {
+      const report = await runClients(settings, controller.signal);
+      fs.writeFileSync(settings.report, JSON.stringify(report), { flag: 'wx', mode: 0o600 });
+      if (!report.success) process.exitCode = 1;
+    } catch (error) {
+      console.error(error.message);
+      process.exitCode = 2;
+    } finally {
+      process.removeListener('disconnect', disconnected);
+      if (process.connected) process.disconnect();
+    }
+  });
+}
+
+module.exports = { runClients };

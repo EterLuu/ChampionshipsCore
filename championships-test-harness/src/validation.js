@@ -14,6 +14,30 @@ function mergePhaseMaps(players, field) {
   return merged;
 }
 
+// Single-process runs and sharded runs both derive evidence from the same player records.
+function collectEvidence(players) {
+  const summary = {
+    phaseTransitions: [], scoreHistory: [], reconnectHistory: [],
+    mechanismPackets: {}, actionTypes: {}, serverEvidence: {}, scoreObjectives: {},
+    observations: { entitySpawns: 0, entityDestroys: 0, blockChanges: 0, scoreboardObjectives: 0, teamPackets: 0 },
+    evidence: { blocks: [], items: [], windows: [], entities: [], messages: [] },
+  };
+  for (const player of players) {
+    for (const key of ['phaseTransitions', 'scoreHistory', 'reconnectHistory'])
+      for (const item of player[key] || []) summary[key].push({ ...item, player: player.name });
+    for (const key of ['mechanismPackets', 'actionTypes', 'serverEvidence', 'observations'])
+      for (const [name, count] of Object.entries(player[key] || {}))
+        summary[key][name] = (summary[key][name] || 0) + Number(count || 0);
+    for (const [objective, value] of Object.entries(player.scoreObjectives || {}))
+      summary.scoreObjectives[objective] = value;
+    for (const [key, samples] of Object.entries(summary.evidence))
+      samples.push(...(player.evidence?.[key] || []).slice(0, 64 - samples.length));
+  }
+  for (const key of ['mechanismPhases', 'actionPhases', 'serverEvidencePhases'])
+    summary[key] = mergePhaseMaps(players, key);
+  return summary;
+}
+
 function validateReport(report, settings = {}) {
   const expectedPhases = list(settings.expectedPhases);
   const matrix = report.matrix || null;
@@ -33,30 +57,25 @@ function validateReport(report, settings = {}) {
   const phaseSet = new Set((report.players || []).flatMap(player => [
     player.phase || 'WAITING', ...(player.phaseTransitions || []).flatMap(transition => [transition.from, transition.to]),
   ]));
-  const mechanisms = Object.keys(report.mechanismPackets || {});
-  const actions = Object.keys(report.actionTypes || {});
-  const serverEvidence = Object.keys(report.serverEvidence || {});
+  const positiveKeys = counters => Object.keys(counters || {}).filter(key => counters[key] > 0);
+  const mechanisms = positiveKeys(report.mechanismPackets);
+  const actions = positiveKeys(report.actionTypes);
+  const serverEvidence = positiveKeys(report.serverEvidence);
   const serverEvidencePhases = report.serverEvidencePhases || mergePhaseMaps(report.players, 'serverEvidencePhases');
   const mechanismPhases = report.mechanismPhases || mergePhaseMaps(report.players, 'mechanismPhases');
   const actionPhases = report.actionPhases || mergePhaseMaps(report.players, 'actionPhases');
   const errors = [];
   for (const phase of expectedPhases) if (!phaseSet.has(phase)) errors.push(`missing phase ${phase}`);
-  for (const mechanism of expectedMechanisms) {
-    if (!mechanisms.includes(mechanism)) errors.push(`missing mechanism ${mechanism}`);
-    else if (progressRequired && mechanismPhases[mechanism] && !mechanismPhases[mechanism].PROGRESS)
-      errors.push(`missing mechanism ${mechanism} in phase PROGRESS`);
-  }
-  for (const action of expectedActions) {
-    if (!actions.includes(action)) errors.push(`missing action ${action}`);
-    else if (progressRequired && actionPhases[action] && !actionPhases[action].PROGRESS)
-      errors.push(`missing action ${action} in phase PROGRESS`);
-  }
-  if (progressRequired) {
-    for (const evidence of expectedServerEvidence)
-      if (!serverEvidence.includes(evidence)) errors.push(`missing server evidence ${evidence}`);
-      else if (serverEvidencePhases[evidence] && !serverEvidencePhases[evidence].PROGRESS)
-        errors.push(`missing server evidence ${evidence} in phase PROGRESS`);
-  }
+  const requireEvidence = (kind, expected, observed, phases) => {
+    for (const key of expected) {
+      if (!observed.includes(key)) errors.push(`missing ${kind} ${key}`);
+      else if (progressRequired && !(phases[key]?.PROGRESS > 0))
+        errors.push(`missing ${kind} ${key} in phase PROGRESS`);
+    }
+  };
+  requireEvidence('mechanism', expectedMechanisms, mechanisms, mechanismPhases);
+  requireEvidence('action', expectedActions, actions, actionPhases);
+  requireEvidence('server evidence', expectedServerEvidence, serverEvidence, serverEvidencePhases);
   if (settings.expectedReconnects != null) {
     const expected = Number(settings.expectedReconnects);
     if (Number(report.reconnects || 0) < expected) errors.push(`expected at least ${expected} reconnect(s)`);
@@ -64,13 +83,13 @@ function validateReport(report, settings = {}) {
   if (expectedReconnectPhases.length) {
     const reconnects = (report.players || []).flatMap(player => player.reconnectHistory || []);
     for (const phase of expectedReconnectPhases) {
-      const match = reconnects.find(reconnect => reconnect.phase === phase);
-      if (!match) {
+      const matches = reconnects.filter(reconnect => reconnect.phase === phase);
+      if (!matches.length) {
         errors.push(`missing reconnect at phase ${phase}`);
         continue;
       }
-      if (match.identityPreserved === false) errors.push(`reconnect changed identity at phase ${phase}`);
-      if (!match.worldReadyAfter) errors.push(`reconnect did not restore world at phase ${phase}`);
+      if (matches.some(match => match.identityPreserved !== true)) errors.push(`reconnect changed identity at phase ${phase}`);
+      if (matches.some(match => !match.worldReadyAfter)) errors.push(`reconnect did not restore world at phase ${phase}`);
     }
   }
   if (expectedScorePackets != null && Number(report.scorePackets || 0) < expectedScorePackets)
@@ -101,4 +120,4 @@ function validateReport(report, settings = {}) {
   };
 }
 
-module.exports = { list, validateReport };
+module.exports = { collectEvidence, list, validateReport };
