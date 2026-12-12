@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.command.event;
 
-import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.command.BaseSubCommand;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
@@ -32,12 +31,28 @@ public final class EventUndoSubCommand extends BaseSubCommand {
             sendUsage(sender);
             return true;
         }
-        GameTypeEnum latest = plugin.getScheduleManager().deleteLatestGame();
-        if (latest == null)
-            CoreMessages.sendAdminError(sender, EventMessages.EVENT_UNDO_UNAVAILABLE);
-        else
-            CoreMessages.sendAdminSuccess(
-                    sender, EventMessages.EVENT_UNDO_STARTED.replace("%game%", latest.name()));
+        plugin.getScheduleManager()
+                .undoLatestGame()
+                .whenComplete(
+                        (result, failure) -> {
+                            if (!plugin.isLoaded()) return;
+                            if (failure != null) {
+                                plugin.getLogger()
+                                        .log(
+                                                java.util.logging.Level.SEVERE,
+                                                "Event undo failed",
+                                                failure);
+                                CoreMessages.sendAdminError(
+                                        sender, EventMessages.EVENT_UNDO_FAILED);
+                            } else if (result.isEmpty())
+                                CoreMessages.sendAdminError(
+                                        sender, EventMessages.EVENT_UNDO_UNAVAILABLE);
+                            else
+                                CoreMessages.sendAdminSuccess(
+                                        sender,
+                                        EventMessages.EVENT_UNDO_DONE.replace(
+                                                "%game%", result.get().name()));
+                        });
         return true;
     }
 

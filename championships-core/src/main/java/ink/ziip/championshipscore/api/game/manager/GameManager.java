@@ -41,6 +41,8 @@ import ink.ziip.championshipscore.api.game.skywars.SkyWarsManager;
 import ink.ziip.championshipscore.api.game.spectate.SpectateMenu;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
+import ink.ziip.championshipscore.api.game.start.GameStartRules;
+import ink.ziip.championshipscore.api.game.start.SubArenaSupport;
 import ink.ziip.championshipscore.api.game.sulfursoccer.SulfurSoccerManager;
 import ink.ziip.championshipscore.api.game.tgttos.TGTTOSManager;
 import ink.ziip.championshipscore.api.game.tntrun.TNTRunManager;
@@ -542,13 +544,39 @@ public class GameManager extends BaseManager {
     }
 
     /** Rolls back a failed formal start/transition without scoring any parallel instance. */
-    public void abortEventAreas(@NotNull GameTypeEnum game) {
+    public CompletionStage<Void> abortEventAreas(@NotNull GameTypeEnum game) {
+        List<CompletableFuture<Boolean>> releases = new ArrayList<>();
         BaseGameInstanceManager<?> manager = areaManagers.get(game);
-        if (manager == null) return;
-        for (BaseGameInstance instance : List.copyOf(manager.getRuntimeInstances())) {
-            if (instance.isFormalEventRun() && instance.getGameStageEnum() != GameStageEnum.WAITING)
-                instance.abortAndReset();
+        if (manager != null) {
+            for (BaseGameInstance instance : List.copyOf(manager.getRuntimeInstances())) {
+                if (!instance.isFormalEventRun()
+                        || instance.getGameStageEnum() == GameStageEnum.WAITING) continue;
+                try {
+                    releases.add(instance.abortAndReset());
+                } catch (RuntimeException failure) {
+                    releases.add(CompletableFuture.failedFuture(failure));
+                }
+            }
         }
+        if (game == GameTypeEnum.Bingo) {
+            for (RemoteBingoInstance remote : List.copyOf(remoteBingoInstances.values())) {
+                if (!remote.isFormalEventRun()) continue;
+                if (remote.getGameStageEnum() == GameStageEnum.END) remote.completePostGame(false);
+                else
+                    releases.add(
+                            plugin.getRemoteBingoManager()
+                                    .stopMatch(remote.matchId(), "event-aborted", false)
+                                    .toCompletableFuture());
+            }
+        }
+        return CompletableFuture.allOf(releases.toArray(CompletableFuture[]::new))
+                .thenRun(
+                        () -> {
+                            if (releases.stream()
+                                    .anyMatch(result -> !Boolean.TRUE.equals(result.join())))
+                                throw new IllegalStateException(
+                                        "Not all formal arenas were released for " + game);
+                        });
     }
 
     public boolean hasActiveEventAreas(@NotNull GameTypeEnum gameTypeEnum) {
@@ -818,8 +846,6 @@ public class GameManager extends BaseManager {
             if (isPlayerUnavailableForStart(uuid, gameTypeEnum, showIntroduction, runMode))
                 return false;
         }
-        if (teamStatus.containsKey(rightChampionshipTeam)) return false;
-        if (teamStatus.containsKey(leftChampionshipTeam)) return false;
 
         BaseGameInstanceManager<? extends BaseGameInstance> manager =
                 areaManagers.get(gameTypeEnum);
@@ -839,45 +865,19 @@ public class GameManager extends BaseManager {
                     manager.getArea(area) instanceof BasePairedGameInstance paired ? paired : null;
         }
         if (teamArea == null || teamArea.getGameStageEnum() != GameStageEnum.WAITING) return false;
-        for (UUID uuid : rightParticipants) removeSpectator(uuid);
-        for (UUID uuid : leftParticipants) removeSpectator(uuid);
-
-        teamArea.prepareRunMode(runMode);
-        teamArea.setIntroductionEnabledForNextStart(showIntroduction);
-        boolean started;
-        try {
-            started =
-                    teamArea instanceof DodgeboltArea dodgeboltArea
-                            ? dodgeboltArea.tryStartGame(
-                                    rightChampionshipTeam,
-                                    leftChampionshipTeam,
-                                    usePartialRoster ? readiness.participants() : Set.of())
-                            : teamArea.tryStartGame(rightChampionshipTeam, leftChampionshipTeam);
-        } catch (RuntimeException failure) {
-            rollbackPairStart(List.of(teamArea), failure);
-            teamArea.prepareRunMode(GameRunMode.GAME);
-            teamArea.setIntroductionEnabledForNextStart(false);
-            throw failure;
-        }
-        if (started) {
-            teamStatus.put(rightChampionshipTeam, teamArea);
-            teamStatus.put(leftChampionshipTeam, teamArea);
-            if (usePartialRoster) {
-                for (UUID uuid : teamArea.getParticipantUniqueIds()) {
-                    playerStatus.put(uuid, teamArea);
-                    roundTransitionHolds.remove(uuid);
-                    plugin.getVisibilityManager().reconcilePlayer(uuid);
-                }
-            } else {
-                addPlayerStatusByTeam(rightChampionshipTeam, teamArea);
-                addPlayerStatusByTeam(leftChampionshipTeam, teamArea);
-            }
-            focusSpectatorsOn(teamArea);
-            return true;
-        }
-        teamArea.prepareRunMode(GameRunMode.GAME);
-        teamArea.setIntroductionEnabledForNextStart(false);
-        return false;
+        return startLocal(
+                teamArea,
+                runMode,
+                showIntroduction,
+                List.of(rightChampionshipTeam, leftChampionshipTeam),
+                () ->
+                        teamArea instanceof DodgeboltArea dodgeboltArea
+                                ? dodgeboltArea.tryStartGame(
+                                        rightChampionshipTeam,
+                                        leftChampionshipTeam,
+                                        usePartialRoster ? readiness.participants() : Set.of())
+                                : teamArea.tryStartGame(
+                                        rightChampionshipTeam, leftChampionshipTeam));
     }
 
     public synchronized boolean joinSingleTeamAreaForTeams(
@@ -940,42 +940,12 @@ public class GameManager extends BaseManager {
         if (!plugin.getPrepareSessionManager().canStart(gameTypeEnum, mapName)) return false;
         if (validateStartTeams(gameTypeEnum, championshipTeams, showIntroduction, runMode) != null)
             return false;
-        for (ChampionshipTeam championshipTeam : championshipTeams)
-            for (UUID uuid : championshipTeam.getMembers()) removeSpectator(uuid);
-
-        if (runMode == GameRunMode.EVENT
-                && plugin.getScheduleManager() != null
-                && ink.ziip.championshipscore.api.game.start.GameStartRules.internalArenas(
-                        gameTypeEnum)) {
-            var selection = plugin.getScheduleManager().selectedArenas(gameTypeEnum);
-            selection.resolve(
-                    ink.ziip.championshipscore.api.game.start.SubArenaSupport.count(
-                            singleTeamArea));
-            singleTeamArea.prepareArenaSelection(selection);
-        }
-        singleTeamArea.prepareRunMode(runMode);
-        singleTeamArea.setIntroductionEnabledForNextStart(showIntroduction);
-        boolean started;
-        try {
-            started = singleTeamArea.tryStartGame(championshipTeams);
-        } catch (RuntimeException failure) {
-            rollbackPairStart(List.of(singleTeamArea), failure);
-            singleTeamArea.prepareRunMode(GameRunMode.GAME);
-            singleTeamArea.setIntroductionEnabledForNextStart(false);
-            throw failure;
-        }
-        if (started) {
-            for (ChampionshipTeam championshipTeam : championshipTeams) {
-                teamStatus.put(championshipTeam, singleTeamArea);
-                addPlayerStatusByTeam(championshipTeam, singleTeamArea);
-            }
-            focusSpectatorsOn(singleTeamArea);
-            return true;
-        }
-
-        singleTeamArea.prepareRunMode(GameRunMode.GAME);
-        singleTeamArea.setIntroductionEnabledForNextStart(false);
-        return false;
+        return startLocal(
+                singleTeamArea,
+                runMode,
+                showIntroduction,
+                championshipTeams,
+                () -> singleTeamArea.tryStartGame(championshipTeams));
     }
 
     private List<ChampionshipTeam> startTeams(GameTypeEnum game, GameRunMode mode) {
@@ -1068,35 +1038,13 @@ public class GameManager extends BaseManager {
                 findAvailableMultiTeamInstance(gameTypeEnum, area, runMode);
         if (singleTeamArea == null) return false;
 
-        for (UUID playerUUID : players) {
-            removeSpectator(playerUUID);
-        }
-
-        if (runMode == GameRunMode.EVENT
-                && plugin.getScheduleManager() != null
-                && ink.ziip.championshipscore.api.game.start.GameStartRules.internalArenas(
-                        gameTypeEnum)) {
-            var selection = plugin.getScheduleManager().selectedArenas(gameTypeEnum);
-            selection.resolve(
-                    ink.ziip.championshipscore.api.game.start.SubArenaSupport.count(
-                            singleTeamArea));
-            singleTeamArea.prepareArenaSelection(selection);
-        }
-        singleTeamArea.prepareRunMode(runMode);
-        singleTeamArea.setIntroductionEnabledForNextStart(showIntroduction);
-        if (singleTeamArea.tryStartGame(championshipTeams.stream().toList(), players)) {
-            for (UUID playerUUID : players) {
-                playerStatus.put(playerUUID, singleTeamArea);
-                roundTransitionHolds.remove(playerUUID);
-                plugin.getVisibilityManager().reconcilePlayer(playerUUID);
-            }
-            focusSpectatorsOn(singleTeamArea);
-            return true;
-        }
-
-        singleTeamArea.prepareRunMode(GameRunMode.GAME);
-        singleTeamArea.setIntroductionEnabledForNextStart(false);
-        return false;
+        // An explicit player subset reserves those players only.
+        return startLocal(
+                singleTeamArea,
+                runMode,
+                showIntroduction,
+                List.of(),
+                () -> singleTeamArea.tryStartGame(List.copyOf(championshipTeams), players));
     }
 
     public boolean joinSingleTeamAreaForAllTeams(
@@ -1195,8 +1143,7 @@ public class GameManager extends BaseManager {
                         instance ->
                                 runMode != GameRunMode.EVENT
                                         || plugin.getScheduleManager() == null
-                                        || ink.ziip.championshipscore.api.game.start.GameStartRules
-                                                .internalArenas(gameType)
+                                        || GameStartRules.internalArenas(gameType)
                                         || plugin.getScheduleManager()
                                                 .selectedArenas(gameType)
                                                 .automatic()
@@ -1231,14 +1178,12 @@ public class GameManager extends BaseManager {
         if (!canReserveRemoteBingo(runMode, showIntroduction, teams)) return false;
         if (!instance.reserve(teams, runMode)) return false;
 
-        for (ChampionshipTeam team : teams) {
-            teamStatus.put(team, instance);
-            for (UUID playerId : team.getMembers()) {
-                removeSpectator(playerId);
-                playerStatus.put(playerId, instance);
-                roundTransitionHolds.remove(playerId);
-                plugin.getVisibilityManager().reconcilePlayer(playerId);
-            }
+        try {
+            claimStart(instance, teams);
+        } catch (RuntimeException failure) {
+            releaseStartRegistrations(instance);
+            instance.dispose();
+            throw failure;
         }
         remoteBingoInstances.put(instance.matchId(), instance);
         if (runMode == GameRunMode.EVENT) spectatorFocus = instance;
@@ -1331,27 +1276,78 @@ public class GameManager extends BaseManager {
                 .start(game, map, pairs, arenaSelection, introduction, mode);
     }
 
-    void releaseStartRegistrations(BaseGameInstance instance) {
+    private void releaseStartRegistrations(BaseGameInstance instance) {
         teamStatus.entrySet().removeIf(entry -> entry.getValue() == instance);
         playerStatus.entrySet().removeIf(entry -> entry.getValue() == instance);
     }
 
-    private void rollbackPairStart(
-            List<? extends BaseGameInstance> started, RuntimeException failure) {
-        for (BaseGameInstance instance : started) {
-            releaseStartRegistrations(instance);
+    /** All single-slot starts share admission, ownership publication and rollback. */
+    private boolean startLocal(
+            BaseGameInstance instance,
+            GameRunMode mode,
+            boolean introduction,
+            Collection<ChampionshipTeam> teams,
+            java.util.function.BooleanSupplier start) {
+        GameTypeEnum game = instance.getGameTypeEnum();
+        if (mode == GameRunMode.EVENT
+                && plugin.getScheduleManager() != null
+                && GameStartRules.internalArenas(game)) {
+            var selection = plugin.getScheduleManager().selectedArenas(game);
+            selection.resolve(SubArenaSupport.count(instance));
+            instance.prepareArenaSelection(selection);
+        }
+        try {
+            instance.prepareRunMode(mode);
+            instance.setIntroductionEnabledForNextStart(introduction);
+            if (start.getAsBoolean()) {
+                claimStart(instance, teams);
+                focusSpectatorsOn(instance);
+                return true;
+            }
+        } catch (RuntimeException failure) {
             try {
-                instance.abortAndReset();
+                rollbackStart(instance);
             } catch (RuntimeException cleanup) {
                 if (cleanup != failure) failure.addSuppressed(cleanup);
             }
+            throw failure;
+        }
+        if (instance.getGameStageEnum() == GameStageEnum.WAITING) resetStartOptions(instance);
+        else rollbackStart(instance);
+        return false;
+    }
+
+    private static void resetStartOptions(BaseGameInstance instance) {
+        if (instance.getGameStageEnum() != GameStageEnum.WAITING) return;
+        instance.prepareArenaSelection(ArenaSelection.all());
+        instance.prepareRunMode(GameRunMode.GAME);
+        instance.setIntroductionEnabledForNextStart(false);
+    }
+
+    void rollbackStart(BaseGameInstance instance) {
+        releaseStartRegistrations(instance);
+        try {
+            instance.abortAndReset();
+        } finally {
+            resetStartOptions(instance);
         }
     }
 
-    void claimPairedStart(BasePairedGameInstance instance, TwoVTwoVector pair) {
-        for (var team : List.of(pair.getTeamOne(), pair.getTeamTwo())) {
-            teamStatus.put(team, instance);
-            addPlayerStatusByTeam(team, instance);
+    /** Use the actual admitted roster, including partial finales and explicit subsets. */
+    void claimStart(BaseGameInstance instance, Collection<ChampionshipTeam> teams) {
+        var participants = instance.getParticipantUniqueIds();
+        for (var team : teams) teamStatus.put(team, instance);
+        for (UUID id : participants) {
+            removeSpectator(id);
+            playerStatus.put(id, instance);
+            roundTransitionHolds.remove(id);
+        }
+        for (UUID id : participants) {
+            plugin.getVisibilityManager().reconcilePlayer(id);
+            if (plugin.getSidebarManager() != null) {
+                Player player = Bukkit.getPlayer(id);
+                if (player != null) plugin.getSidebarManager().invalidate(player);
+            }
         }
     }
 
@@ -1497,18 +1493,6 @@ public class GameManager extends BaseManager {
             if (hold != null) return hold.instance();
         }
         return null;
-    }
-
-    private void addPlayerStatusByTeam(
-            ChampionshipTeam championshipTeam, BaseGameInstance baseArea) {
-        for (UUID uuid : championshipTeam.getMembers()) {
-            playerStatus.put(uuid, baseArea);
-            roundTransitionHolds.remove(uuid);
-            plugin.getVisibilityManager().reconcilePlayer(uuid);
-            Player player = org.bukkit.Bukkit.getPlayer(uuid);
-            if (player != null && plugin.getSidebarManager() != null)
-                plugin.getSidebarManager().invalidate(player);
-        }
     }
 
     private boolean isPlayerUnavailableForStart(

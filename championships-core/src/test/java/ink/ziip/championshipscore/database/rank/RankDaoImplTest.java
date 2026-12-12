@@ -84,9 +84,9 @@ class RankDaoImplTest {
     @Test
     void statusAndPointsCommitTogether() {
         var jdbc = new Jdbc();
-        jdbc.dao().deleteGameRecords(GameTypeEnum.BattleBox);
+        jdbc.dao().undoGame(target(GameTypeEnum.BattleBox), List.of());
         assertEquals(List.of("begin", "write1", "write2", "commit", "close"), jdbc.calls);
-        assertEquals(List.of("BattleBox", "BattleBox"), jdbc.parameters);
+        assertEquals(List.of("BattleBox", 42, "BattleBox"), jdbc.parameters);
     }
 
     @ParameterizedTest
@@ -97,7 +97,7 @@ class RankDaoImplTest {
         var failure =
                 assertThrows(
                         IllegalStateException.class,
-                        () -> jdbc.dao().deleteGameRecords(GameTypeEnum.BattleBox));
+                        () -> jdbc.dao().undoGame(target(GameTypeEnum.BattleBox), List.of()));
         assertEquals(failAt, failure.getCause().getMessage());
         assertEquals(
                 List.of("rollback", "close"),
@@ -113,10 +113,49 @@ class RankDaoImplTest {
         var failure =
                 assertThrows(
                         IllegalStateException.class,
-                        () -> jdbc.dao().deleteGameRecords(GameTypeEnum.Bingo));
+                        () -> jdbc.dao().undoGame(target(GameTypeEnum.Bingo), List.of()));
         assertEquals("write2", failure.getCause().getMessage());
         assertEquals("rollback", failure.getCause().getSuppressed()[0].getMessage());
         assertEquals("close", jdbc.calls.getLast());
+    }
+
+    private static GameStatusEntry target(GameTypeEnum game) {
+        return GameStatusEntry.builder().id(42).game(game).build();
+    }
+
+    @Test
+    void missingTargetCannotInvalidateReplacementScores() {
+        var jdbc = new Jdbc();
+        jdbc.updateCount = 0;
+        assertThrows(
+                IllegalStateException.class,
+                () -> jdbc.dao().undoGame(target(GameTypeEnum.Bingo), List.of()));
+        assertEquals(List.of("begin", "write1", "rollback", "close"), jdbc.calls);
+    }
+
+    @Test
+    void retryIdsAreConsumedBeforeInvalidationInTheSameTransaction() {
+        var row =
+                ink.ziip.championshipscore.api.rank.entry.PlayerPointEntry.builder()
+                        .game(GameTypeEnum.Bingo)
+                        .transactionId(java.util.UUID.randomUUID())
+                        .uuid(java.util.UUID.randomUUID())
+                        .teamId(1)
+                        .rivalId(2)
+                        .points(4D)
+                        .build();
+        var jdbc = new Jdbc();
+        jdbc.dao().undoGame(target(GameTypeEnum.Bingo), List.of(row));
+        assertEquals(List.of("begin", "write1", "batch", "write2", "commit", "close"), jdbc.calls);
+        var failed = new Jdbc();
+        failed.failAt = "batch";
+        assertThrows(
+                IllegalStateException.class,
+                () -> failed.dao().undoGame(target(GameTypeEnum.Bingo), List.of(row)));
+        assertEquals(List.of("begin", "write1", "batch", "rollback", "close"), failed.calls);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> failed.dao().undoGame(target(GameTypeEnum.BattleBox), List.of(row)));
     }
 
     private static final class Jdbc {
@@ -161,7 +200,12 @@ class RankDaoImplTest {
                     PreparedStatement.class,
                     (p, m, a) ->
                             switch (m.getName()) {
-                                case "setString", "setInt" -> {
+                                case "addBatch" -> null;
+                                case "executeBatch" -> {
+                                    call("batch");
+                                    yield new int[] {1};
+                                }
+                                case "setString", "setInt", "setDouble" -> {
                                     parameters.add(a[1]);
                                     yield null;
                                 }

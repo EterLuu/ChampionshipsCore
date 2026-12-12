@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.api.game.laserbox.runtime.LaserBoxArea;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
+import ink.ziip.championshipscore.api.game.start.StartReadiness;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
@@ -28,6 +29,8 @@ final class PairedGameStart {
         void rollback();
 
         CompletableFuture<Void> ready();
+
+        boolean awaiting(CompletableFuture<Void> gate);
     }
 
     private final ChampionshipsCore plugin;
@@ -57,20 +60,33 @@ final class PairedGameStart {
                 }
                 slot.claim();
             }
-            CompletableFuture.allOf(
-                            slots.stream().map(Slot::ready).toArray(CompletableFuture[]::new))
-                    .whenComplete(
-                            (unused, failure) -> {
-                                try {
-                                    dispatch.accept(() -> gate.complete(null));
-                                } catch (RuntimeException rejected) {
-                                    gate.completeExceptionally(rejected);
-                                }
-                            });
+            awaitPreloads(slots, gate, dispatch);
             return true;
         } catch (RuntimeException failure) {
             throw rollback(attempted, armed, gate, failure);
         }
+    }
+
+    /**
+     * Fail fast even when another copy has not finished loading. Only the server thread can confirm
+     * that every reservation still belongs to this batch.
+     */
+    private static void awaitPreloads(
+            List<Slot> slots,
+            CompletableFuture<Void> gate,
+            java.util.function.Consumer<Runnable> dispatch) {
+        StartReadiness.all(slots.stream().map(Slot::ready).toList())
+                .thenRunAsync(
+                        () -> {
+                            if (slots.stream().allMatch(member -> member.awaiting(gate)))
+                                gate.complete(null);
+                            else gate.cancel(false);
+                        },
+                        dispatch::accept)
+                .whenComplete(
+                        (unused, failure) -> {
+                            if (failure != null) gate.completeExceptionally(failure);
+                        });
     }
 
     private static RuntimeException rollback(
@@ -96,7 +112,7 @@ final class PairedGameStart {
             }
         }
         armed.clear();
-        gate.complete(null);
+        gate.cancel(false);
         return failure;
     }
 
@@ -157,8 +173,6 @@ final class PairedGameStart {
 
                         @Override
                         public boolean start() {
-                            for (var team : List.of(pair.getTeamOne(), pair.getTeamTwo()))
-                                for (UUID id : team.getMembers()) manager.removeSpectator(id);
                             instance.prepareRunMode(mode);
                             instance.setIntroductionEnabledForNextStart(introduction);
                             return instance.tryStartGame(pair.getTeamOne(), pair.getTeamTwo());
@@ -166,22 +180,18 @@ final class PairedGameStart {
 
                         @Override
                         public void claim() {
-                            manager.claimPairedStart(instance, pair);
+                            manager.claimStart(
+                                    instance, List.of(pair.getTeamOne(), pair.getTeamTwo()));
                         }
 
                         @Override
                         public void rollback() {
-                            manager.releaseStartRegistrations(instance);
-                            try {
-                                instance.abortAndReset();
-                            } finally {
-                                if (instance.getGameStageEnum()
-                                        == ink.ziip.championshipscore.api.game.model.GameStageEnum
-                                                .WAITING) {
-                                    instance.prepareRunMode(GameRunMode.GAME);
-                                    instance.setIntroductionEnabledForNextStart(false);
-                                }
-                            }
+                            manager.rollbackStart(instance);
+                        }
+
+                        @Override
+                        public boolean awaiting(CompletableFuture<Void> gate) {
+                            return instance.awaitingStart(gate);
                         }
 
                         @Override

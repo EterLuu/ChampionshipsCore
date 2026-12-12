@@ -100,6 +100,31 @@ class LaserBoxEventStartTest {
     }
 
     @Test
+    void actualChunkFailureCannotReleaseTheSharedGate() throws Exception {
+        withFixture(
+                fixture -> {
+                    var instances =
+                            fixture.manager.joinLaserBoxInstances(
+                                    "laserbox", fixture.pairs, true, GameRunMode.EVENT);
+                    var gate =
+                            (CompletableFuture<?>)
+                                    field(instances.getFirst().getClass(), "coordinatedStartGate")
+                                            .get(instances.getFirst());
+                    fixture.preloads
+                            .getFirst()
+                            .completeExceptionally(new IllegalStateException("world closed"));
+                    assertTrue(gate.isCompletedExceptionally());
+                    assertFalse(fixture.preloads.getLast().isDone());
+                    assertTrue(
+                            instances.stream()
+                                    .allMatch(
+                                            instance ->
+                                                    instance.getGameStageEnum()
+                                                            == GameStageEnum.LOADING));
+                });
+    }
+
+    @Test
     void insufficientCopiesAndDuplicateTeamsDoNotReserveAnyParticipants() throws Exception {
         withFixture(
                 fixture -> {

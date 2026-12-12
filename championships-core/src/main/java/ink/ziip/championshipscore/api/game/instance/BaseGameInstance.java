@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.player.ChampionshipPlayer;
 import ink.ziip.championshipscore.api.player.PlayerManager;
+import ink.ziip.championshipscore.api.rank.RankManager.PointSubmission;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
@@ -42,7 +43,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.logging.Level;
@@ -122,9 +122,6 @@ public abstract class BaseGameInstance {
 
     public void resetGame() {
         invalidateParticipantCallbacks();
-        if (startPreloadFuture != null && !startPreloadFuture.isDone())
-            startPreloadFuture.complete(null);
-        coordinatedStartGate = null;
         arenaSelection = ArenaSelection.all();
         releaseStartChunks();
         cancelIntroduction();
@@ -175,8 +172,6 @@ public abstract class BaseGameInstance {
     public void dispose() {
         if (disposed) return;
         invalidateParticipantCallbacks();
-        if (startPreloadFuture != null && !startPreloadFuture.isDone())
-            startPreloadFuture.complete(null);
         arenaSelection = ArenaSelection.all();
         disposed = true;
         releaseAllSpectators();
@@ -217,7 +212,6 @@ public abstract class BaseGameInstance {
         List<Location> locations = new ArrayList<>(getStartPreloadLocations());
         Location introductionSpawnPoint = resolveIntroductionSpawnPoint();
         if (introductionSpawnPoint != null) locations.add(introductionSpawnPoint);
-        AtomicReference<Throwable> preloadError = new AtomicReference<>();
         CompletableFuture<Void> preload;
         if (locations.isEmpty()) {
             preload = CompletableFuture.completedFuture(null);
@@ -231,45 +225,34 @@ public abstract class BaseGameInstance {
                             locations.size()));
             preload =
                     ArenaChunkPreloader.preload(
-                                    plugin,
-                                    locations,
-                                    1,
-                                    startChunkTickets,
-                                    () ->
-                                            generation == startGeneration
-                                                    && !disposed
-                                                    && getGameStageEnum() == GameStageEnum.LOADING)
-                            .exceptionally(
-                                    error -> {
-                                        preloadError.set(error);
-                                        return null;
-                                    });
+                            plugin,
+                            locations,
+                            1,
+                            startChunkTickets,
+                            () ->
+                                    generation == startGeneration
+                                            && !disposed
+                                            && getGameStageEnum() == GameStageEnum.LOADING);
         }
         startPreloadFuture = preload;
         CompletableFuture<Void> gate = coordinatedStartGate;
-        CompletableFuture<Void> ready =
-                gate == null ? preload : preload.thenCompose(unused -> gate);
-        ready.whenComplete(
-                (unused, ignored) ->
+        // A batch has one decision. An individual member must never advance on its own preload.
+        CompletableFuture<Void> decision = gate == null ? preload : gate;
+        decision.whenComplete(
+                (unused, failure) ->
                         scheduler.runTask(
                                 plugin,
                                 () -> {
-                                    if (generation != startGeneration || disposed) return;
+                                    if (generation != startGeneration
+                                            || disposed
+                                            || gate != coordinatedStartGate) return;
+                                    coordinatedStartGate = null;
                                     if (!plugin.isLoaded()
                                             || getGameStageEnum() != GameStageEnum.LOADING) {
                                         releaseStartChunks();
                                         return;
                                     }
-                                    Throwable error = preloadError.get();
-                                    if (error != null || ignored != null) {
-                                        Throwable failure = error == null ? ignored : error;
-                                        logGame(
-                                                Level.WARNING,
-                                                MessageConfig.codeText(
-                                                        "base-game-instance.start-game-preparation-after-preload-1"),
-                                                MessageConfig.codeText(
-                                                        "base-game-instance.start-game-preparation-after-preload-4",
-                                                        failure.getMessage()));
+                                    if (failure != null) {
                                         failCurrentRun(failure);
                                         return;
                                     }
@@ -281,13 +264,12 @@ public abstract class BaseGameInstance {
                                                 MessageConfig.codeText(
                                                         "base-game-instance.start-game-preparation-after-preload-3",
                                                         startChunkTickets.size()));
-                                    coordinatedStartGate = null;
                                     try {
                                         recordStartedParticipants();
                                         resetPlayerHealthFoodEffectLevelInventory();
                                         startGamePreparation();
-                                    } catch (RuntimeException failure) {
-                                        failCurrentRun(failure);
+                                    } catch (RuntimeException error) {
+                                        failCurrentRun(error);
                                     }
                                 }));
     }
@@ -299,8 +281,24 @@ public abstract class BaseGameInstance {
         boolean ownedSchedule = isFormalEventRun() && plugin.getScheduleManager() != null;
         if (ownedSchedule
                 && plugin.getScheduleManager().abortFormalEvent(gameTypeEnum, failure.toString()))
-            plugin.getGameManager().abortEventAreas(gameTypeEnum);
+            plugin.getGameManager()
+                    .abortEventAreas(gameTypeEnum)
+                    .whenComplete(
+                            (unused, error) -> {
+                                if (error != null)
+                                    plugin.getLogger()
+                                            .log(
+                                                    Level.SEVERE,
+                                                    "Failed to release event areas",
+                                                    error);
+                            });
         else abortAndReset();
+    }
+
+    public final boolean awaitingStart(CompletableFuture<Void> gate) {
+        return coordinatedStartGate == gate
+                && !disposed
+                && getGameStageEnum() == GameStageEnum.LOADING;
     }
 
     public final void coordinateStartWith(@Nullable CompletableFuture<Void> gate) {
@@ -417,21 +415,26 @@ public abstract class BaseGameInstance {
         return (points >= 0 ? "+" : "") + LegacyText.formatPoints(points);
     }
 
+    protected void forEachSettlementRecipient(
+            java.util.function.BiConsumer<UUID, ChampionshipTeam> submit) {
+        for (UUID id : settlementRecipients()) submit.accept(id, null);
+    }
+
     public void addPlayerPointsToDatabase() {
         if (settlementSuppressed || !executionContext.writesSettlement()) return;
-        List<ink.ziip.championshipscore.api.rank.RankManager.PointSubmission> submissions =
-                new ArrayList<>();
-        for (UUID uuid : settlementRecipients()) {
-            submissions.add(
-                    new ink.ziip.championshipscore.api.rank.RankManager.PointSubmission(
-                            UUID.randomUUID(),
-                            uuid,
-                            null,
-                            gameTypeEnum,
-                            gameConfig.getAreaName(),
-                            "scc",
-                            playerPoints.getOrDefault(uuid, 0D)));
-        }
+        List<PointSubmission> submissions = new ArrayList<>();
+        forEachSettlementRecipient(
+                (uuid, rival) -> {
+                    submissions.add(
+                            new PointSubmission(
+                                    UUID.randomUUID(),
+                                    uuid,
+                                    rival,
+                                    gameTypeEnum,
+                                    gameConfig.getAreaName(),
+                                    "scc",
+                                    playerPoints.getOrDefault(uuid, 0D)));
+                });
         plugin.getRankManager()
                 .addPlayerPointsBatch(submissions, executionContext.test())
                 .whenComplete(
@@ -446,7 +449,6 @@ public abstract class BaseGameInstance {
                                                 failure,
                                                 submissions));
                         });
-        if (isFormalEventRun()) plugin.getRankManager().refreshAfterPendingPointWrites();
     }
 
     /**
@@ -1302,6 +1304,8 @@ public abstract class BaseGameInstance {
     protected final void invalidateParticipantCallbacks() {
         cancelParticipantCallbacks();
         startGeneration++;
+        coordinatedStartGate = null;
+        if (startPreloadFuture != null) startPreloadFuture.cancel(false);
     }
 
     private void cancelParticipantCallbacks() {

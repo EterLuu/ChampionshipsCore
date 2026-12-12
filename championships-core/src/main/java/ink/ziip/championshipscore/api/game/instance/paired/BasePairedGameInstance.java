@@ -64,43 +64,14 @@ public abstract class BasePairedGameInstance extends BaseGameInstance {
     }
 
     @Override
-    public void addPlayerPointsToDatabase() {
-        if (!getExecutionContext().writesSettlement()) return;
-        // Rival-aware point submissions require the same settlement admission as other games.
-        if (!isSettlementAllowed()) return;
-        List<ink.ziip.championshipscore.api.rank.RankManager.PointSubmission> submissions =
-                new ArrayList<>();
-        // Formal events also record 0-point rows for participants; the rival stays the other side.
-        for (UUID uuid : settlementRecipients()) {
-            double points = playerPoints.getOrDefault(uuid, 0D);
-            ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(uuid);
-            if (championshipTeam != null) {
-                if (championshipTeam.equals(rightChampionshipTeam))
-                    submissions.add(
-                            new ink.ziip.championshipscore.api.rank.RankManager.PointSubmission(
-                                    UUID.randomUUID(),
-                                    uuid,
-                                    leftChampionshipTeam,
-                                    gameTypeEnum,
-                                    gameConfig.getAreaName(),
-                                    "scc",
-                                    points));
-                if (championshipTeam.equals(leftChampionshipTeam))
-                    submissions.add(
-                            new ink.ziip.championshipscore.api.rank.RankManager.PointSubmission(
-                                    UUID.randomUUID(),
-                                    uuid,
-                                    rightChampionshipTeam,
-                                    gameTypeEnum,
-                                    gameConfig.getAreaName(),
-                                    "scc",
-                                    points));
-            }
+    protected void forEachSettlementRecipient(
+            java.util.function.BiConsumer<UUID, ChampionshipTeam> submit) {
+        for (UUID id : settlementRecipients()) {
+            ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(id);
+            if (team == null) continue;
+            if (team.equals(rightChampionshipTeam)) submit.accept(id, leftChampionshipTeam);
+            else if (team.equals(leftChampionshipTeam)) submit.accept(id, rightChampionshipTeam);
         }
-        plugin.getRankManager()
-                .addPlayerPointsBatch(submissions, getExecutionContext().test())
-                .exceptionally(failure -> false);
-        if (isFormalEventRun()) plugin.getRankManager().refreshAfterPendingPointWrites();
     }
 
     @Override

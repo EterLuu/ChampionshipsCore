@@ -80,36 +80,42 @@ public class RankDaoImpl implements RankDao {
         return addPlayerPoints(List.of(playerPointEntry));
     }
 
+    private static void insertPoints(
+            Connection connection, List<PlayerPointEntry> playerPointEntries) throws SQLException {
+        if (playerPointEntries.isEmpty()) return;
+        try (PreparedStatement statement =
+                connection.prepareStatement(
+                        """
+                        INSERT INTO `player_points` (`transactionId`, `uuid`, `username`, `teamId`, `team`, `rivalId`, `rival`, `game`, `area`, `round`, `points`, `time`)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                        ON DUPLICATE KEY UPDATE `transactionId`=VALUES(`transactionId`);
+                        """)) {
+            for (PlayerPointEntry entry : playerPointEntries) {
+                statement.setString(1, entry.getTransactionId().toString());
+                statement.setString(2, entry.getUuid().toString());
+                statement.setString(3, entry.getUsername());
+                statement.setInt(4, entry.getTeamId());
+                statement.setString(5, entry.getTeam());
+                statement.setInt(6, entry.getRivalId());
+                statement.setString(7, entry.getRival());
+                statement.setString(8, entry.getGame().name());
+                statement.setString(9, entry.getArea());
+                statement.setString(10, entry.getRound());
+                statement.setDouble(11, entry.getPoints());
+                statement.setString(12, entry.getTime());
+                statement.addBatch();
+            }
+            statement.executeBatch();
+        }
+    }
+
     @Override
     public boolean addPlayerPoints(List<PlayerPointEntry> playerPointEntries) {
         if (playerPointEntries.isEmpty()) return true;
         try (Connection connection = connections.open()) {
             connection.setAutoCommit(false);
             try {
-                try (PreparedStatement statement =
-                        connection.prepareStatement(
-                                """
-                                INSERT INTO `player_points` (`transactionId`, `uuid`, `username`, `teamId`, `team`, `rivalId`, `rival`, `game`, `area`, `round`, `points`, `time`)
-                                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-                                ON DUPLICATE KEY UPDATE `transactionId`=VALUES(`transactionId`);
-                                """)) {
-                    for (PlayerPointEntry entry : playerPointEntries) {
-                        statement.setString(1, entry.getTransactionId().toString());
-                        statement.setString(2, entry.getUuid().toString());
-                        statement.setString(3, entry.getUsername());
-                        statement.setInt(4, entry.getTeamId());
-                        statement.setString(5, entry.getTeam());
-                        statement.setInt(6, entry.getRivalId());
-                        statement.setString(7, entry.getRival());
-                        statement.setString(8, entry.getGame().name());
-                        statement.setString(9, entry.getArea());
-                        statement.setString(10, entry.getRound());
-                        statement.setDouble(11, entry.getPoints());
-                        statement.setString(12, entry.getTime());
-                        statement.addBatch();
-                    }
-                    statement.executeBatch();
-                }
+                insertPoints(connection, playerPointEntries);
                 connection.commit();
                 for (PlayerPointEntry entry : playerPointEntries) {
                     logger.log(
@@ -221,19 +227,27 @@ public class RankDaoImpl implements RankDao {
     }
 
     @Override
-    public void deleteGameRecords(GameTypeEnum game) {
+    public void undoGame(GameStatusEntry target, List<PlayerPointEntry> pending) {
+        GameTypeEnum game = target.getGame();
+        if (pending.stream().anyMatch(entry -> entry.getGame() != game))
+            throw new IllegalArgumentException("Undo contains another game's points");
         try (Connection connection = connections.open()) {
             connection.setAutoCommit(false);
             try {
                 try (PreparedStatement status =
                                 connection.prepareStatement(
-                                        "DELETE FROM `game_status` WHERE `game`=?");
+                                        "DELETE FROM `game_status` WHERE `game`=? AND `id`=?");
                         PreparedStatement points =
                                 connection.prepareStatement(
                                         "UPDATE `player_points` SET `valid`=0 WHERE `game`=?")) {
                     status.setString(1, game.name());
+                    status.setInt(2, target.getId());
                     points.setString(1, game.name());
-                    status.executeUpdate();
+                    if (status.executeUpdate() != 1)
+                        throw new SQLException("Game status changed before undo");
+                    // Consume pending transaction IDs in the same commit as invalidation.
+                    // Even a crash before journal acknowledgement cannot revive these rows.
+                    insertPoints(connection, pending);
                     points.executeUpdate();
                 }
                 connection.commit();
