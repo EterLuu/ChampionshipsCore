@@ -24,6 +24,7 @@ import ink.ziip.championshipscore.api.game.bingo.task.TaskGenerator;
 import ink.ziip.championshipscore.api.game.bingo.util.BingoTeamAdapter;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
+import ink.ziip.championshipscore.bingo.engine.ParallaxOrder;
 import ink.ziip.championshipscore.bingo.engine.PlayerAward;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveEvaluator;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveRule;
@@ -65,7 +66,7 @@ public final class BingoRound {
     private final CardSize size;
     private final BingoVariantRules variant;
     private final boolean locksTasks;
-    private final Map<ChampionshipTeam, int[]> parallaxPermutations;
+    private final Map<ChampionshipTeam, ParallaxOrder> parallaxPermutations = new HashMap<>();
     private final CardDisplayInfo displayInfo;
     private final List<GameTask> layout;
     private final BingoCard card;
@@ -270,10 +271,16 @@ public final class BingoRound {
             this.differentialTeamCards = Map.of();
             this.differentialPlayerCards = Map.of();
         }
-        this.parallaxPermutations =
-                this.variant.remix() == BingoRemix.PARALLAX
-                        ? createParallaxPermutations(seed)
-                        : Map.of();
+        if (this.variant.remix() == BingoRemix.PARALLAX) {
+            for (ChampionshipTeam team : this.teams) {
+                long shuffleSeed =
+                        seed == 0
+                                ? java.util.concurrent.ThreadLocalRandom.current().nextLong()
+                                : seed;
+                parallaxPermutations.put(
+                        team, new ParallaxOrder(size.fullCardSize, shuffleSeed, team.getId()));
+            }
+        }
         if (this.variant.remix() == BingoRemix.BLIND)
             this.card.getTasks().forEach(task -> task.setHidden(true));
     }
@@ -356,51 +363,13 @@ public final class BingoRound {
         return new AdvancementTask(advancement, dimension);
     }
 
-    private Map<ChampionshipTeam, int[]> createParallaxPermutations(long seed) {
-        Map<ChampionshipTeam, int[]> result = new HashMap<>();
-        int cells = size.fullCardSize;
-        for (ChampionshipTeam team : teams) {
-            int[] order = new int[cells];
-            for (int index = 0; index < cells; index++) order[index] = index;
-            java.util.Random random =
-                    seed == 0L
-                            ? new java.util.Random()
-                            : new java.util.Random(seed + team.getId() * 7919L);
-            for (int index = cells - 1; index > 0; index--) {
-                int swap = random.nextInt(index + 1);
-                int value = order[index];
-                order[index] = order[swap];
-                order[swap] = value;
-            }
-            result.put(team, order);
-        }
-        return result;
-    }
-
     public int[] parallaxDisplayOrder(ChampionshipTeam team) {
-        int[] order = parallaxPermutations.get(team);
-        return order == null ? null : order.clone();
+        var order = parallaxPermutations.get(team);
+        return order == null ? null : order.snapshot();
     }
 
     public void revealParallax() {
-        for (int[] order : parallaxPermutations.values())
-            for (int index = 0; index < order.length; index++) order[index] = index;
-    }
-
-    private void settleParallax(ChampionshipTeam team, int trueIndex) {
-        int[] order = parallaxPermutations.get(team);
-        if (order == null) return;
-        int displayedAt = -1;
-        for (int index = 0; index < order.length; index++) {
-            if (order[index] == trueIndex) {
-                displayedAt = index;
-                break;
-            }
-        }
-        if (displayedAt < 0 || displayedAt == trueIndex) return;
-        int displaced = order[trueIndex];
-        order[trueIndex] = trueIndex;
-        order[displayedAt] = displaced;
+        parallaxPermutations.values().forEach(ParallaxOrder::reveal);
     }
 
     public CardSize size() {
@@ -845,7 +814,8 @@ public final class BingoRound {
                 }
             }
         }
-        settleParallax(team, index);
+        var order = parallaxPermutations.get(team);
+        if (order != null) order.settle(index);
         if (variant.remix() == BingoRemix.COOP) {
             for (ChampionshipTeam collaborator : teams) {
                 if (collaborator == team) continue;

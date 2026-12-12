@@ -17,6 +17,7 @@ import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameI
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.bingo.engine.RemixSchedule;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.BingoMessages;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
@@ -533,17 +534,8 @@ public class BingoArea extends BaseMultiTeamGameInstance {
 
     private void startTimedRemix() {
         if (remixTask != null) remixTask.cancel();
-        long delay;
-        long period;
-        if (activeVariant.remix() == BingoRemix.BLIND) {
-            delay = 3 * 60 * 20L;
-            period = 60 * 20L;
-        } else if (activeVariant.remix() == BingoRemix.VARIATION) {
-            delay = period = 4 * 60 * 20L;
-        } else if (activeVariant.remix() == BingoRemix.FINALE) {
-            delay = 5 * 60 * 20L;
-            period = 60 * 20L;
-        } else return;
+        var timing = RemixSchedule.forRemix(activeVariant.remix());
+        if (timing.isEmpty()) return;
         remixTask =
                 scheduler.runTaskTimer(
                         plugin,
@@ -574,8 +566,8 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                 if (round.allTasksUncompletable()) endGame();
                             }
                         },
-                        delay,
-                        period);
+                        timing.get().delayTicks(),
+                        timing.get().periodTicks());
     }
 
     /** Inventory changes settle next tick; duplicate events retain the first scheduled check. */

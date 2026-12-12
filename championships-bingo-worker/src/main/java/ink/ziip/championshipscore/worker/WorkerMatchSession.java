@@ -4,6 +4,8 @@ import static ink.ziip.championshipscore.worker.WorkerPresentationService.teamCo
 
 import ink.ziip.championshipscore.bingo.engine.BingoResult;
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
+import ink.ziip.championshipscore.bingo.engine.ParallaxOrder;
+import ink.ziip.championshipscore.bingo.engine.RemixSchedule;
 import ink.ziip.championshipscore.bingo.engine.ScoringDecision;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoFireworkSupply;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
@@ -136,7 +138,7 @@ final class WorkerMatchSession {
     private final Map<Integer, List<WorkerTaskCompletion>> completionsByCell = new HashMap<>();
     private final Set<Integer> hiddenCells = ConcurrentHashMap.newKeySet();
     private final Set<Integer> lockedCells = ConcurrentHashMap.newKeySet();
-    private final Map<Integer, int[]> parallaxOrders = new HashMap<>();
+    private final Map<Integer, ParallaxOrder> parallaxOrders = new HashMap<>();
     private long eventSeq;
     private long completionSeq;
     private long startedAtMillis;
@@ -233,7 +235,11 @@ final class WorkerMatchSession {
         manifest.participants().forEach(player -> participants.put(player.uuid(), player));
         if (manifest.scoring().variant().remix() == BingoRemix.BLIND)
             manifest.tasks().forEach(task -> hiddenCells.add(task.cellIndex()));
-        if (manifest.scoring().variant().remix() == BingoRemix.PARALLAX) initParallaxOrders();
+        if (manifest.scoring().variant().remix() == BingoRemix.PARALLAX)
+            for (int team : teams.keySet())
+                parallaxOrders.put(
+                        team,
+                        new ParallaxOrder(manifest.tasks().size(), manifest.cardSeed(), team));
     }
 
     private volatile boolean coreSettlement;
@@ -1093,7 +1099,8 @@ final class WorkerMatchSession {
             }
             recordTaskCompletion(player, observation);
             hiddenCells.remove(cellIndex);
-            settleParallax(player.teamId(), cellIndex);
+            var order = parallaxOrders.get(player.teamId());
+            if (order != null) order.settle(cellIndex);
             // Enqueue under the same lock that assigns the sequence. Two region threads may
             // complete cells concurrently, and replay on Core requires contiguous sequences.
             event = MatchMessages.taskCompleted(observation, ++eventSeq, Clock.systemUTC());
@@ -1196,15 +1203,23 @@ final class WorkerMatchSession {
     }
 
     private void startTimedRemix() {
-        switch (manifest.scoring().variant().remix()) {
-            case BLIND ->
-                    remixTask = scheduler.runGlobalLater(this::revealBlindCell, 3L * 60L * 20L);
-            case FINALE ->
-                    remixTask = scheduler.runGlobalLater(this::lockFinaleCell, 5L * 60L * 20L);
-            case VARIATION ->
-                    remixTask = scheduler.runGlobalLater(this::varyOpenCells, 4L * 60L * 20L);
-            default -> {}
-        }
+        var remix = manifest.scoring().variant().remix();
+        RemixSchedule.forRemix(remix)
+                .ifPresent(
+                        timing -> {
+                            Runnable tick =
+                                    switch (remix) {
+                                        case BLIND -> this::revealBlindCell;
+                                        case FINALE -> this::lockFinaleCell;
+                                        case VARIATION -> this::varyOpenCells;
+                                        default ->
+                                                throw new IllegalStateException(
+                                                        "Missing timed remix handler: " + remix);
+                                    };
+                            remixTask =
+                                    scheduler.runGlobalTimer(
+                                            tick, timing.delayTicks(), timing.periodTicks());
+                        });
     }
 
     private void revealBlindCell() {
@@ -1216,7 +1231,6 @@ final class WorkerMatchSession {
                                 .nextInt(candidates.size()));
         hiddenCells.remove(cell);
         forEachOnlinePlayer(player -> player.sendMessage(message("remix.blind-revealed")));
-        remixTask = scheduler.runGlobalLater(this::revealBlindCell, 60L * 20L);
     }
 
     private void lockFinaleCell() {
@@ -1241,7 +1255,6 @@ final class WorkerMatchSession {
                                 .nextInt(candidates.size()));
         lockedCells.add(cell);
         forEachOnlinePlayer(player -> player.sendMessage(message("remix.finale-locked")));
-        remixTask = scheduler.runGlobalLater(this::lockFinaleCell, 60L * 20L);
     }
 
     private void varyOpenCells() {
@@ -1284,23 +1297,6 @@ final class WorkerMatchSession {
                     });
             forEachOnlinePlayer(player -> player.sendMessage(message("remix.variation-refreshed")));
         }
-        remixTask = scheduler.runGlobalLater(this::varyOpenCells, 4L * 60L * 20L);
-    }
-
-    private void initParallaxOrders() {
-        int cells = manifest.tasks().size();
-        for (int teamId : teams.keySet()) {
-            int[] order = new int[cells];
-            for (int index = 0; index < cells; index++) order[index] = index;
-            java.util.Random random = new java.util.Random(manifest.cardSeed() + teamId * 7919L);
-            for (int index = cells - 1; index > 0; index--) {
-                int swap = random.nextInt(index + 1);
-                int value = order[index];
-                order[index] = order[swap];
-                order[swap] = value;
-            }
-            parallaxOrders.put(teamId, order);
-        }
     }
 
     private void initDifferentialCards() {
@@ -1331,21 +1327,6 @@ final class WorkerMatchSession {
         return differentialObjectives.getOrDefault(playerId, objectives);
     }
 
-    private void settleParallax(int teamId, int trueIndex) {
-        int[] order = parallaxOrders.get(teamId);
-        if (order == null) return;
-        int displayedAt = -1;
-        for (int index = 0; index < order.length; index++)
-            if (order[index] == trueIndex) {
-                displayedAt = index;
-                break;
-            }
-        if (displayedAt < 0 || displayedAt == trueIndex) return;
-        int displaced = order[trueIndex];
-        order[trueIndex] = trueIndex;
-        order[displayedAt] = displaced;
-    }
-
     List<BingoTaskSpec> tasksSnapshot() {
         return activeTasks;
     }
@@ -1371,8 +1352,8 @@ final class WorkerMatchSession {
     }
 
     int[] displayOrder(int teamId) {
-        int[] order = parallaxOrders.get(teamId);
-        return order == null ? null : order.clone();
+        var order = parallaxOrders.get(teamId);
+        return order == null ? null : order.snapshot();
     }
 
     boolean clearsInventoryOnDeath(UUID playerId) {
