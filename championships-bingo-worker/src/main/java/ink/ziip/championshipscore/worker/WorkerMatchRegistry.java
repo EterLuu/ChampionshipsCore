@@ -179,7 +179,8 @@ final class WorkerMatchRegistry {
     CompletionStage<Boolean> recover() {
         return scheduler
                 .supplyGlobal(this::worldIds)
-                .thenCompose(ids -> journal.recover(ids, events))
+                .thenCompose(
+                        ids -> journal.recover(ids, config.allowWorldReuseWithoutReset(), events))
                 .thenCompose(
                         ready ->
                                 scheduler.supplyGlobal(
@@ -188,11 +189,11 @@ final class WorkerMatchRegistry {
                                             if (worldReset == null)
                                                 throw new IllegalStateException(
                                                         "An earlier Bingo match requires a real"
-                                                            + " world reset");
+                                                                + " world reset");
                                             plugin.getLogger()
                                                     .info(
                                                             "Resuming Bingo world reset before"
-                                                                + " command admission");
+                                                                    + " command admission");
                                             worldReset.request();
                                             return false;
                                         }));
@@ -514,6 +515,7 @@ final class WorkerMatchRegistry {
     }
 
     synchronized void closeDeparture() {
+        commands.close();
         if (worldReset != null) worldReset.close();
         if (handoff != null) handoff.cancel();
         if (active != null) active.departure().close();

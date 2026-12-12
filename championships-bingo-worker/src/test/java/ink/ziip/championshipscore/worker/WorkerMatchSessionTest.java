@@ -980,7 +980,11 @@ class WorkerMatchSessionTest {
                                                         .release()
                                                         .thenApply(v -> true)
                                                 : CompletableFuture.completedFuture(false));
+                var abandoned = f.queued;
                 assertSame(result, transfer.cancel());
+                assertNotSame(
+                        abandoned, f.queued, "abort starts fresh cleanup even if handoff is stuck");
+                abandoned.run();
                 assertEquals(0, f.resets);
                 assertFalse(result.toCompletableFuture().isDone());
                 f.present = false;

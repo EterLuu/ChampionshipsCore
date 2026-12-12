@@ -21,6 +21,7 @@ import java.util.logging.Level;
 
 /** Owns the exit barrier between one match and the next. */
 final class WorkerDeparture implements WorkerRelease.Effects, AutoCloseable {
+    static final long CLEANUP_SECONDS = 60;
     private final WorkerMatchSession session;
     private final Plugin plugin;
     private final PlatformScheduler scheduler;
@@ -66,7 +67,8 @@ final class WorkerDeparture implements WorkerRelease.Effects, AutoCloseable {
     }
 
     /** A continuing round retains players, but spectators absent from its manifest must leave. */
-    CompletionStage<Void> handoff(MatchManifest next) {
+    CompletionStage<Void> handoff(MatchManifest next, Runnable checkHandoff) {
+        checkHandoff.run();
         var retained =
                 next.participants().stream()
                         .map(PlayerSnapshot::uuid)
@@ -75,7 +77,15 @@ final class WorkerDeparture implements WorkerRelease.Effects, AutoCloseable {
         var cleanup = new ArrayList<>(retiring);
         for (UUID id : participants()) {
             if (!retained.contains(id)) cleanup.add(returnPlayer(session.participant(id)));
-            else cleanup.add(clearPlayer(id, true, this::checkCurrent));
+            else
+                cleanup.add(
+                        clearPlayer(
+                                id,
+                                true,
+                                () -> {
+                                    checkHandoff.run();
+                                    checkCurrent();
+                                }));
         }
         return CompletableFuture.allOf(cleanup.toArray(CompletableFuture[]::new));
     }

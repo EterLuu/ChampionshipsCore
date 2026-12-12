@@ -12,6 +12,7 @@ final class WorkerRoundHandoff {
     private final WorkerMatchSession previous;
     private final WorkerMatchSession next;
     private final CompletableFuture<Boolean> completion = new CompletableFuture<>();
+    private final CompletableFuture<Void> cleanup = new CompletableFuture<>();
     private volatile boolean cancelled;
 
     WorkerRoundHandoff(WorkerMatchSession previous, WorkerMatchSession next) {
@@ -45,6 +46,8 @@ final class WorkerRoundHandoff {
 
     CompletionStage<Boolean> cancel() {
         cancelled = true;
+        // Retire the handoff wait now. The former owner still has to complete a real release.
+        cleanup.complete(null);
         return completion;
     }
 
@@ -52,7 +55,14 @@ final class WorkerRoundHandoff {
             PlatformScheduler scheduler,
             java.util.function.Function<Throwable, CompletionStage<Boolean>> commit) {
         CompletableFuture.completedFuture(null)
-                .thenCompose(ignored -> previous.departure().handoff(next.manifest()))
+                .thenCompose(
+                        ignored -> previous.departure().handoff(next.manifest(), this::checkActive))
+                .whenComplete(
+                        (ignored, failure) -> {
+                            if (failure == null) cleanup.complete(null);
+                            else cleanup.completeExceptionally(failure);
+                        });
+        cleanup.orTimeout(WorkerDeparture.CLEANUP_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
                 .handle((ignored, failure) -> scheduler.supplyGlobal(() -> commit.apply(failure)))
                 .thenCompose(stage -> stage)
                 .thenCompose(stage -> stage)
@@ -62,5 +72,9 @@ final class WorkerRoundHandoff {
                             else completion.completeExceptionally(error);
                         });
         return completion;
+    }
+
+    private void checkActive() {
+        if (cleanup.isDone()) throw new IllegalStateException("Bingo round handoff expired");
     }
 }

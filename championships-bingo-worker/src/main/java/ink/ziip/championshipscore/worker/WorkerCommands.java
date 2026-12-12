@@ -23,9 +23,17 @@ final class WorkerCommands {
     private final DurableEventOutbox events;
     private final WorkerMatchJournal journal;
     private final Logger logger;
-    private final Map<UUID, MatchManifest> manifests = new HashMap<>();
-    private final Map<Key, CompletionStage<Boolean>> preparing = new HashMap<>();
-    private final Set<Key> cancelled = new HashSet<>();
+
+    private record WaitingManifest(MatchManifest value, long receivedAt) {}
+
+    private static final class Admission {
+        final CompletableFuture<Boolean> result = new CompletableFuture<>();
+        volatile boolean cancelled;
+    }
+
+    private final ConcurrentMap<UUID, WaitingManifest> manifests = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Key, Admission> preparing = new ConcurrentHashMap<>();
+    private volatile boolean closed;
 
     WorkerCommands(
             WorkerConfig config,
@@ -46,19 +54,26 @@ final class WorkerCommands {
         var payload = delivery.payload();
         if (payload instanceof MatchInboundMessage.Event)
             return CompletableFuture.completedFuture(DeliveryDisposition.DEAD_LETTER);
-        if (payload instanceof MatchInboundMessage.Manifest envelope)
-            return scheduler.supplyGlobal(
-                    () -> {
-                        acceptManifest(envelope.manifest());
-                        return DeliveryDisposition.ACK;
-                    });
-        var command = ((MatchInboundMessage.Command) payload).command();
-        // Do not keep the serial Redis reader behind a stalled region or Redis publication.
-        // A timeout expires this delivery only. Redelivery joins the original admission.
-        return disposition(
-                scheduler.supplyGlobal(() -> dispatch(command)).thenCompose(stage -> stage),
-                5,
-                TimeUnit.SECONDS);
+        // Expire only the Redis delivery. A repeated PREPARE joins the original admission.
+        var action =
+                CompletableFuture.completedFuture(null)
+                        .thenCompose(
+                                ignored ->
+                                        scheduler.supplyGlobal(
+                                                () -> {
+                                                    if (closed) return done(false);
+                                                    if (payload
+                                                            instanceof
+                                                            MatchInboundMessage.Manifest envelope) {
+                                                        acceptManifest(envelope.manifest());
+                                                        return done(true);
+                                                    }
+                                                    return dispatch(
+                                                            ((MatchInboundMessage.Command) payload)
+                                                                    .command());
+                                                }))
+                        .thenCompose(stage -> stage);
+        return disposition(action, 5, TimeUnit.SECONDS);
     }
 
     static CompletionStage<DeliveryDisposition> disposition(
@@ -73,14 +88,30 @@ final class WorkerCommands {
     void acceptManifest(MatchManifest manifest) {
         if (!config.workerId().equals(manifest.workerId()))
             throw new IllegalArgumentException("Manifest targets another worker");
-        MatchManifest known = manifests.get(manifest.matchId());
-        if (known != null && manifest.epoch() < known.epoch()) return;
-        if (known != null && manifest.epoch() == known.epoch() && !known.equals(manifest))
+        var active = registry.activeSession();
+        if (active != null
+                && active.matchId().equals(manifest.matchId())
+                && active.epoch() >= manifest.epoch()) return;
+        var now = System.nanoTime();
+        long retention =
+                Math.max(
+                        TimeUnit.MINUTES.toNanos(2),
+                        config.consumer()
+                                .reclaimIdle()
+                                .multipliedBy(config.consumer().maxDeliveries())
+                                .toNanos());
+        manifests.values().removeIf(wait -> now - wait.receivedAt() >= retention);
+        var known = manifests.get(manifest.matchId());
+        if (known != null && manifest.epoch() < known.value().epoch()) return;
+        if (known != null
+                && manifest.epoch() == known.value().epoch()
+                && !known.value().equals(manifest))
             throw new IllegalArgumentException("Bingo manifest changed without a new epoch");
-        manifests.put(manifest.matchId(), manifest);
+        manifests.put(manifest.matchId(), new WaitingManifest(manifest, now));
     }
 
     CompletionStage<Boolean> dispatch(MatchCommand command) {
+        if (closed) return done(false);
         Key key = Key.of(command);
         if (registry.cancelsHandoff(command)) return done(true);
         var session = registry.activeSession();
@@ -104,48 +135,48 @@ final class WorkerCommands {
             return settled(key).thenApply(receipt -> receipt != null);
         var inflight = preparing.get(key);
         if (inflight != null) {
-            if (command.type() == MatchCommandType.ABORT) cancelled.add(key);
-            return inflight;
+            if (command.type() == MatchCommandType.ABORT) inflight.cancelled = true;
+            return inflight.result;
         }
         if (current && command.type() == MatchCommandType.PREPARE) return done(true);
-        var manifest = manifests.get(key.matchId());
-        if (manifest != null && manifest.epoch() != key.epoch()) manifest = null;
-        if (manifest == null && command.type() == MatchCommandType.PREPARE)
-            return settled(key).thenApply(receipt -> receipt != null);
-        if (manifest == null && !config.workerId().equals(command.attributes().get("workerId")))
-            return settled(key).thenApply(receipt -> receipt != null);
+        var waiting = manifests.get(key.matchId());
+        var request =
+                waiting != null && waiting.value().epoch() == key.epoch() ? waiting.value() : null;
+        boolean abort = command.type() == MatchCommandType.ABORT;
+        if (request == null
+                && (!abort || !config.workerId().equals(command.attributes().get("workerId"))))
+            return settled(key).thenApply(Objects::nonNull);
 
-        var result = new CompletableFuture<Boolean>();
-        preparing.put(key, result);
-        var request = manifest;
-        try {
-            reserve(command, request)
-                    .whenComplete(
-                            (accepted, failure) ->
-                                    scheduler
-                                            .supplyGlobal(
-                                                    () -> {
-                                                        preparing.remove(key);
-                                                        cancelled.remove(key);
-                                                        if (failure == null
-                                                                && Boolean.TRUE.equals(accepted))
-                                                            manifests.remove(
-                                                                    key.matchId(), request);
-                                                        if (failure == null)
-                                                            result.complete(accepted);
-                                                        else result.completeExceptionally(failure);
-                                                        return true;
-                                                    })
-                                            .exceptionally(
-                                                    error -> {
-                                                        result.completeExceptionally(error);
-                                                        return false;
-                                                    }));
-        } catch (RuntimeException failure) {
-            preparing.remove(key);
-            result.completeExceptionally(failure);
-        }
-        return result;
+        var admission = new Admission();
+        preparing.put(key, admission);
+        settled(key)
+                .thenCompose(
+                        receipt -> {
+                            if (closed) return done(false);
+                            if (receipt != null)
+                                return abort
+                                        ? events.publishEvent(receipt).thenApply(ignored -> true)
+                                        : done(true);
+                            return scheduler
+                                    .supplyGlobal(() -> reserve(command, request, admission))
+                                    .thenCompose(stage -> stage);
+                        })
+                .whenComplete(
+                        (accepted, failure) -> {
+                            if (failure == null && Boolean.TRUE.equals(accepted) && request != null)
+                                manifests.remove(key.matchId(), waiting);
+                            preparing.remove(key, admission);
+                            if (failure == null) admission.result.complete(accepted);
+                            else admission.result.completeExceptionally(failure);
+                        });
+        return admission.result;
+    }
+
+    void close() {
+        closed = true;
+        preparing.values().forEach(request -> request.result.complete(false));
+        preparing.clear();
+        manifests.clear();
     }
 
     private CompletionStage<MatchEvent> settled(Key key) {
@@ -159,9 +190,11 @@ final class WorkerCommands {
                 });
     }
 
-    private CompletionStage<Boolean> reserve(MatchCommand command, MatchManifest manifest) {
+    private CompletionStage<Boolean> reserve(
+            MatchCommand command, MatchManifest manifest, Admission admission) {
+        if (closed) return done(false);
         Key key = Key.of(command);
-        boolean abort = command.type() == MatchCommandType.ABORT;
+        boolean abort = command.type() == MatchCommandType.ABORT || admission.cancelled;
         String refusal =
                 abort
                         ? "cancelled-before-prepare"
@@ -184,30 +217,26 @@ final class WorkerCommands {
                         refusal == null ? registry.worldIds() : Map.of(),
                         config.allowWorldReuseWithoutReset(),
                         refusal == null ? "" : refusal);
-        return CompletableFuture.supplyAsync(
+        return CompletableFuture.runAsync(
                         () -> {
                             try {
-                                var receipt = journal.settled(key);
-                                if (receipt == null && !journal.claim(claim))
+                                if (!journal.claim(claim))
                                     throw new IOException(
                                             "Bingo claim requires recovery before admission: "
                                                     + key);
-                                return receipt;
                             } catch (IOException failure) {
                                 throw new UncheckedIOException(failure);
                             }
                         })
                 .thenCompose(
-                        receipt -> {
-                            if (receipt != null) {
-                                if (!abort) return done(true);
-                                return events.publishEvent(receipt).thenApply(ignored -> true);
-                            }
+                        ignored -> {
+                            if (closed) return done(false);
                             if (next == null) return reject(key, claim.rejection());
                             return scheduler
                                     .supplyGlobal(
                                             () -> {
-                                                if (cancelled.contains(key))
+                                                if (closed) return done(false);
+                                                if (admission.cancelled)
                                                     return reject(key, "cancelled-before-prepare");
                                                 return registry.admit(next, command);
                                             })

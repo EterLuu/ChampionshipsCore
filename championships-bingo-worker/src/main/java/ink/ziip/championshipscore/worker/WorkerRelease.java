@@ -77,6 +77,9 @@ final class WorkerRelease implements AutoCloseable {
         if (!effects.terminal()) throw new IllegalStateException("Bingo match is not terminal");
         List<UUID> ids = List.copyOf(effects.participants());
         return effects.clear(ids, () -> checkActive(result))
+                .toCompletableFuture()
+                .copy()
+                .orTimeout(WorkerDeparture.CLEANUP_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
                 .thenCompose(ignored -> global(result, () -> effects.depart(ids)));
     }
 

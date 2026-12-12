@@ -52,20 +52,20 @@ final class WorkerMatchJournal {
     record Claim(Key key, Map<String, UUID> worlds, boolean reuse, String rejection) {
         Claim {
             worlds = Map.copyOf(worlds);
-            if (rejection.isBlank()
+            if (rejection.isEmpty()
                     ? worlds.size() != 3 || new HashSet<>(worlds.values()).size() != 3
                     : !worlds.isEmpty())
                 throw new IllegalArgumentException("Invalid Bingo world claim");
         }
 
-        boolean resetRequired(Map<String, UUID> current) {
-            return !reuse
-                    && worlds.entrySet().stream()
-                            .anyMatch(
-                                    e ->
-                                            !current.containsKey(e.getKey())
-                                                    || e.getValue()
-                                                            .equals(current.get(e.getKey())));
+        boolean resetRequired(Map<String, UUID> current, boolean allowReuse) {
+            if (worlds.isEmpty()) return false;
+            if (!worlds.keySet().equals(current.keySet())
+                    || new HashSet<>(current.values()).size() != 3)
+                throw new IllegalStateException(
+                        "Bingo dimension names or identities changed during recovery");
+            return !(allowReuse && reuse)
+                    && !Collections.disjoint(worlds.values(), current.values());
         }
     }
 
@@ -80,7 +80,7 @@ final class WorkerMatchJournal {
                 throw new IllegalArgumentException("Invalid Bingo checkpoint");
         }
 
-        MatchEvent next() {
+        MatchEvent next(boolean allowReuse) {
             Key key = claim.key();
             if (reserved != null) return reserved;
             if (!terminal) {
@@ -94,12 +94,23 @@ final class WorkerMatchJournal {
                         sequence + 1, MatchEventType.ABORTED, "reason", "worker-restarted");
             }
             String worlds =
-                    !claim.rejection().isEmpty() ? "unclaimed" : claim.reuse() ? "reused" : "reset";
+                    !claim.rejection().isEmpty()
+                            ? "unclaimed"
+                            : allowReuse && claim.reuse() ? "reused" : "reset";
             return key.event(sequence + 1, MatchEventType.RELEASED, "worlds", worlds);
         }
     }
 
     WorkerMatchJournal(Path directory) throws IOException {
+        Path previous = directory.resolveSibling("test-releases");
+        if (Files.exists(previous)) {
+            try (var files = Files.newDirectoryStream(previous, "*.release")) {
+                if (files.iterator().hasNext())
+                    throw new IOException(
+                            "Finish pending test releases with the previous Worker before"
+                                + " upgrading");
+            }
+        }
         this.directory = Files.createDirectories(directory);
         receipts = Files.createDirectories(directory.resolve("settled"));
     }
@@ -138,7 +149,8 @@ final class WorkerMatchJournal {
         Path file = path(key);
         if (Files.notExists(file)) {
             var released = settled(key);
-            if (released != null && event.seq() <= released.seq()) return;
+            if (released != null && (event.seq() < released.seq() || event.equals(released)))
+                return;
             throw new IOException("No claim for Bingo event " + event.messageId());
         }
         var entry = read(file);
@@ -164,6 +176,8 @@ final class WorkerMatchJournal {
     }
 
     synchronized void reserve(MatchEvent release) throws IOException {
+        if (!"reset".equals(release.attributes().get("worlds")))
+            throw new IOException("Only a pending world reset may reserve a release");
         var entry = read(path(Key.of(release)));
         if (entry.reserved() != null) {
             if (release.equals(entry.reserved())) return;
@@ -185,7 +199,8 @@ final class WorkerMatchJournal {
     }
 
     /** Replay the outbox first. A surviving claim without a live session cannot resume gameplay. */
-    CompletionStage<Boolean> recover(Map<String, UUID> current, MatchEventPublisher events) {
+    CompletionStage<Boolean> recover(
+            Map<String, UUID> current, boolean allowReuse, MatchEventPublisher events) {
         return CompletableFuture.supplyAsync(
                         () -> {
                             try {
@@ -199,25 +214,25 @@ final class WorkerMatchJournal {
                             CompletionStage<Boolean> chain =
                                     CompletableFuture.completedFuture(true);
                             for (var entry : entries) {
-                                if (entry.claim().resetRequired(current)) {
+                                if (entry.claim().resetRequired(current, allowReuse)) {
                                     chain = chain.thenApply(ignored -> false);
                                     continue;
                                 }
                                 chain =
                                         chain.thenCompose(
                                                 ready ->
-                                                        resume(entry, events)
+                                                        resume(entry, allowReuse, events)
                                                                 .thenApply(ignored -> ready));
                             }
                             return chain;
                         });
     }
 
-    private CompletionStage<?> resume(Entry entry, MatchEventPublisher events) {
-        var event = entry.next();
+    private CompletionStage<?> resume(Entry entry, boolean allowReuse, MatchEventPublisher events) {
+        var event = entry.next(allowReuse);
         var sent = events.publishEvent(event);
         if (entry.terminal()) return sent;
-        var release = new Entry(entry.claim(), event.seq(), true, null).next();
+        var release = new Entry(entry.claim(), event.seq(), true, null).next(allowReuse);
         return sent.thenCompose(ignored -> events.publishEvent(release));
     }
 
