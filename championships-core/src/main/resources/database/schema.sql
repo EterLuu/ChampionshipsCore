@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS `player_points`
 (
     `id`       INTEGER            NOT NULL AUTO_INCREMENT,
     `transactionId` VARCHAR(36)   NULL,
+    `runId` CHAR(36) NULL,
+    `testRun` BOOLEAN NOT NULL DEFAULT FALSE,
     `uuid`     VARCHAR(255)       NOT NULL,
     `username` VARCHAR(255)       NOT NULL,
     `teamId`   INTEGER            NOT NULL,
@@ -66,6 +68,7 @@ CREATE TABLE IF NOT EXISTS `player_points`
     `valid`    INTEGER            NOT NULL DEFAULT 1,
 
     PRIMARY KEY (`id`),
+    KEY `idx_player_points_run` (`runId`),
     UNIQUE KEY `uq_player_points_transaction_id` (`transactionId`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
@@ -78,8 +81,10 @@ CREATE TABLE IF NOT EXISTS `game_status`
     `time`  VARCHAR(255) NOT NULL,
     `game`  VARCHAR(255) NOT NULL,
     `order` INTEGER      NOT NULL,
+    `runId` CHAR(36) NULL,
 
     PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_game_status_run` (`runId`),
     UNIQUE KEY `uq_game_status_game` (`game`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4

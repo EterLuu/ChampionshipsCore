@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.database;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.rank.entry.GameStatusEntry;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
 
@@ -295,7 +296,46 @@ public final class DatabaseMigrationController {
                                             connection,
                                             "team_members",
                                             "isSubstitute",
-                                            "BOOLEAN NOT NULL DEFAULT FALSE")));
+                                            "BOOLEAN NOT NULL DEFAULT FALSE")),
+                    new DatabaseMigration(
+                            16,
+                            "score-run-identity",
+                            DatabaseMigrationController::migrateScoreRuns));
+
+    private static void migrateScoreRuns(Connection connection) throws SQLException {
+        ensureColumn(connection, "game_status", "runId", "CHAR(36) NULL");
+        ensureColumn(connection, "player_points", "runId", "CHAR(36) NULL");
+        ensureColumn(connection, "player_points", "testRun", "BOOLEAN NOT NULL DEFAULT FALSE");
+        ensureUniqueIndex(connection, "game_status", "runId", "uq_game_status_run", false);
+        try (var statement = connection.createStatement()) {
+            if (!hasIndex(connection, "player_points", "idx_player_points_run", false))
+                statement.execute("CREATE INDEX idx_player_points_run ON player_points (runId)");
+            try (var rows =
+                            statement.executeQuery(
+                                    "SELECT game FROM game_status WHERE runId IS NULL");
+                    var update =
+                            connection.prepareStatement(
+                                    "UPDATE game_status SET runId=? WHERE game=? AND runId IS"
+                                            + " NULL")) {
+                while (rows.next()) {
+                    var game = rows.getString(1);
+                    update.setString(1, GameStatusEntry.legacyRunId(game).toString());
+                    update.setString(2, game);
+                    update.addBatch();
+                }
+                update.executeBatch();
+            }
+            // Negative team ids belong to transient teams. Formal teams use positive auto-increment
+            // ids.
+            statement.executeUpdate(
+                    "UPDATE player_points SET testRun=1 WHERE teamId < 0 AND runId IS NULL");
+            statement.executeUpdate(
+                    """
+                    UPDATE player_points p JOIN game_status s ON p.game=s.game
+                    SET p.runId=s.runId WHERE p.valid=1 AND p.runId IS NULL AND p.testRun=0
+                    """);
+        }
+    }
 
     private final ChampionshipsCore plugin;
 
@@ -470,10 +510,16 @@ public final class DatabaseMigrationController {
     private static boolean hasIndex(
             @NotNull Connection connection, @NotNull String table, @NotNull String indexName)
             throws SQLException {
+        return hasIndex(connection, table, indexName, true);
+    }
+
+    private static boolean hasIndex(
+            Connection connection, String table, String indexName, boolean unique)
+            throws SQLException {
         try (ResultSet indexes =
                 connection
                         .getMetaData()
-                        .getIndexInfo(connection.getCatalog(), null, table, true, false)) {
+                        .getIndexInfo(connection.getCatalog(), null, table, unique, false)) {
             while (indexes.next()) {
                 if (indexName.equalsIgnoreCase(indexes.getString("INDEX_NAME"))) return true;
             }

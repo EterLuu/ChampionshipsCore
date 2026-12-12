@@ -67,6 +67,7 @@ public class TeamManager extends BaseManager {
     // ChampionshipTeam equality is display-name based. DAILY deliberately reuses colour names such
     // as "red team" between matches, so this registry must distinguish the actual runtime objects.
     private final Set<ChampionshipTeam> transientTeams = newTransientTeamRegistry();
+    private volatile boolean replacingRoster;
     private final Set<String> pendingTeamNames = ConcurrentHashMap.newKeySet();
     private final Set<String> pendingTeamColors = ConcurrentHashMap.newKeySet();
     private final Set<String> pendingMemberNames = ConcurrentHashMap.newKeySet();
@@ -113,7 +114,8 @@ public class TeamManager extends BaseManager {
         String normalizedName = name.toLowerCase(Locale.ROOT);
         String normalizedColor = colorName.toLowerCase(Locale.ROOT);
         synchronized (cachedTeams) {
-            if (name.isBlank()
+            if (replacingRoster
+                    || name.isBlank()
                     || name.length() > 64
                     || name.chars().anyMatch(Character::isISOControl))
                 return CompletableFuture.completedFuture(false);
@@ -200,18 +202,27 @@ public class TeamManager extends BaseManager {
      */
     public CompletionStage<Boolean> replaceFormalTeams(
             @NotNull List<TeamImportEntry> teams, boolean resetScores) {
-        synchronized (cachedTeams) {
-            if (cachedTeams.values().stream()
-                    .anyMatch(team -> plugin.getGameManager().getTeamCurrentArea(team) != null))
-                return CompletableFuture.completedFuture(false);
-        }
         LifecycleTasks.Token token;
         try {
             token = teamTasks.token();
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
         }
+        synchronized (cachedTeams) {
+            if (replacingRoster
+                    || !pendingTeamNames.isEmpty()
+                    || !pendingTeamDeletions.isEmpty()
+                    || !pendingMemberTeamIds.isEmpty()
+                    || cachedTeams.values().stream()
+                            .anyMatch(
+                                    team ->
+                                            plugin.getGameManager().getTeamCurrentArea(team)
+                                                    != null))
+                return CompletableFuture.completedFuture(false);
+            replacingRoster = true;
+        }
         CompletableFuture<Boolean> result = token.future();
+        result.whenComplete((ignored, failure) -> replacingRoster = false);
         dispatchAsync(
                 token,
                 result,
@@ -533,7 +544,7 @@ public class TeamManager extends BaseManager {
 
         if (plugin.getGameManager().getTeamCurrentArea(championshipTeam) != null)
             return CompletableFuture.completedFuture(TeamDeletionResult.ACTIVE);
-        if (pendingMemberTeamIds.contains(championshipTeam.getId()))
+        if (replacingRoster || pendingMemberTeamIds.contains(championshipTeam.getId()))
             return CompletableFuture.completedFuture(TeamDeletionResult.ACTIVE);
 
         ChampionshipTeam deleting = championshipTeam;
@@ -1195,8 +1206,9 @@ public class TeamManager extends BaseManager {
     }
 
     private boolean reserveMemberMutation(String normalizedName, Set<Integer> teamIds) {
-        synchronized (pendingMemberTeamIds) {
-            if (pendingMemberNames.contains(normalizedName)
+        synchronized (cachedTeams) {
+            if (replacingRoster
+                    || pendingMemberNames.contains(normalizedName)
                     || teamIds.stream().anyMatch(pendingTeamDeletions::contains)
                     || teamIds.stream().anyMatch(pendingMemberTeamIds::contains)) return false;
             pendingMemberNames.add(normalizedName);
@@ -1206,7 +1218,7 @@ public class TeamManager extends BaseManager {
     }
 
     private void releaseMemberMutation(String normalizedName, Set<Integer> teamIds) {
-        synchronized (pendingMemberTeamIds) {
+        synchronized (cachedTeams) {
             pendingMemberNames.remove(normalizedName);
             pendingMemberTeamIds.removeAll(teamIds);
         }
@@ -1227,7 +1239,8 @@ public class TeamManager extends BaseManager {
 
     /** Prevents a match from freezing a roster while its database mutation is still in flight. */
     public boolean isMutationPending(@NotNull ChampionshipTeam team) {
-        return pendingMemberTeamIds.contains(team.getId())
+        return replacingRoster
+                || pendingMemberTeamIds.contains(team.getId())
                 || pendingTeamDeletions.contains(team.getId());
     }
 

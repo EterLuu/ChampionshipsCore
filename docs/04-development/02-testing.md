@@ -21,6 +21,7 @@
 | bingo-engine | 计分、排名、重放和结果哈希 |
 | platform-bukkit | 共享状态、文本、调度和任务机制 |
 | redis | 消息编解码、消费组起点、重投次数和死信。传入 `-Dtest.redis.uri=redis://127.0.0.1:6379` 可在独立 Redis 测试实例运行集成用例，CI 已启用 |
+| 正式赛积分迁移 | 在隔离 MariaDB 设置 `-Dtest.mariadb.scoring.uri=jdbc:mariadb://…` 和同一对测试凭据。测试用户须能创建和删除 `ccrun_` 前缀的临时数据库 | 重复迁移、历史分与测试分隔离、断线重试、重复投递、撤销后重放和同项目重开 |
 | Core 身份并发 | 在已初始化的隔离 MariaDB 数据库上设置 `-Dtest.mariadb.uri=jdbc:mariadb://…`、`CC_TEST_DB_USER`、`CC_TEST_DB_PASSWORD` | 同时提交不同身份及同一身份的首次登录，检查去重和重复登录的幂等性 |
 | Worker | manifest 接入、观察、停止、outbox 和世界生命周期 |
 | Core | 游戏、地图、DAILY、赛程、持久化与管理入口 |

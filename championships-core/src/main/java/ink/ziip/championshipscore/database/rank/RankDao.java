@@ -6,7 +6,6 @@ import ink.ziip.championshipscore.api.rank.entry.PlayerPointEntry;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.UUID;
 
 public interface RankDao {
@@ -23,9 +22,6 @@ public interface RankDao {
 
     /** Empty means the query failed; a present empty list is a valid event with zero rounds. */
     Optional<List<GameStatusEntry>> getGameStatusList();
-
-    /** Empty means no row; database failures throw and must abort the queued operation. */
-    OptionalInt getGameStatusOrder(GameTypeEnum gameTypeEnum);
 
     void addGameStatus(GameStatusEntry gameStatusEntry);
 

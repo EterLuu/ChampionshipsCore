@@ -17,48 +17,43 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.OptionalInt;
 import java.util.logging.Logger;
 
 class RankDaoImplTest {
+    private static final java.util.UUID RUN = java.util.UUID.randomUUID();
+
     @Test
     void missingRowAndDatabaseFailureAreDistinct() {
         var jdbc = new Jdbc();
-        assertEquals(OptionalInt.empty(), jdbc.dao().getGameStatusOrder(GameTypeEnum.Bingo));
-        jdbc.order = 3;
-        assertEquals(OptionalInt.of(3), jdbc.dao().getGameStatusOrder(GameTypeEnum.Bingo));
+        assertEquals(List.of(), jdbc.dao().getGameStatusList().orElseThrow());
         jdbc.failAt = "query";
-        var failure =
-                assertThrows(
-                        IllegalStateException.class,
-                        () -> jdbc.dao().getGameStatusOrder(GameTypeEnum.Bingo));
-        assertInstanceOf(SQLException.class, failure.getCause());
+        assertTrue(jdbc.dao().getGameStatusList().isEmpty());
         assertEquals("close", jdbc.calls.getLast());
     }
 
     @Test
     void connectionFailureDoesNotBecomeMissingRow() {
-        var failure = new SQLException("unavailable");
         var dao =
                 new RankDaoImpl(
                         () -> {
-                            throw failure;
+                            throw new SQLException("unavailable");
                         },
                         Logger.getAnonymousLogger());
-        assertSame(
-                failure,
-                assertThrows(
-                                IllegalStateException.class,
-                                () -> dao.getGameStatusOrder(GameTypeEnum.Bingo))
-                        .getCause());
+        assertTrue(dao.getGameStatusList().isEmpty());
     }
 
     @Test
     void insertRequiresOneWrittenRow() {
         var jdbc = new Jdbc();
-        var entry = GameStatusEntry.builder().game(GameTypeEnum.Bingo).order(2).time("now").build();
+        var entry =
+                GameStatusEntry.builder()
+                        .runId(RUN)
+                        .game(GameTypeEnum.Bingo)
+                        .order(2)
+                        .time("now")
+                        .build();
         jdbc.dao().addGameStatus(entry);
-        assertEquals(List.of("now", "Bingo", 2), jdbc.parameters);
+        assertEquals(List.of("now", "Bingo", 2, RUN.toString()), jdbc.parameters);
         jdbc.updateCount = 0;
         assertThrows(IllegalStateException.class, () -> jdbc.dao().addGameStatus(entry));
         jdbc.failAt = "write1";
@@ -86,7 +81,9 @@ class RankDaoImplTest {
         var jdbc = new Jdbc();
         jdbc.dao().undoGame(target(GameTypeEnum.BattleBox), List.of());
         assertEquals(List.of("begin", "write1", "write2", "commit", "close"), jdbc.calls);
-        assertEquals(List.of("BattleBox", 42, "BattleBox"), jdbc.parameters);
+        assertEquals(
+                List.of("BattleBox", 42, RUN.toString(), "BattleBox", RUN.toString()),
+                jdbc.parameters);
     }
 
     @ParameterizedTest
@@ -120,7 +117,7 @@ class RankDaoImplTest {
     }
 
     private static GameStatusEntry target(GameTypeEnum game) {
-        return GameStatusEntry.builder().id(42).game(game).build();
+        return GameStatusEntry.builder().runId(RUN).id(42).game(game).build();
     }
 
     @Test
@@ -138,6 +135,7 @@ class RankDaoImplTest {
         var row =
                 ink.ziip.championshipscore.api.rank.entry.PlayerPointEntry.builder()
                         .game(GameTypeEnum.Bingo)
+                        .runId(RUN)
                         .transactionId(java.util.UUID.randomUUID())
                         .uuid(java.util.UUID.randomUUID())
                         .teamId(1)
@@ -164,7 +162,6 @@ class RankDaoImplTest {
         final List<Object> parameters = new ArrayList<>();
         String failAt;
         boolean failRollback;
-        Integer order;
         int writes;
         int updateCount = 1;
 
@@ -205,7 +202,7 @@ class RankDaoImplTest {
                                     call("batch");
                                     yield new int[] {1};
                                 }
-                                case "setString", "setInt", "setDouble" -> {
+                                case "setString", "setInt", "setDouble", "setBoolean" -> {
                                     parameters.add(a[1]);
                                     yield null;
                                 }
@@ -219,8 +216,7 @@ class RankDaoImplTest {
                                             ResultSet.class,
                                             (rp, rm, ra) ->
                                                     switch (rm.getName()) {
-                                                        case "next" -> order != null;
-                                                        case "getInt" -> order;
+                                                        case "next" -> false;
                                                         case "close" -> null;
                                                         default ->
                                                                 throw new AssertionError(

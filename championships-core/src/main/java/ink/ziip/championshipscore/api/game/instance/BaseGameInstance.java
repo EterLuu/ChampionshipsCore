@@ -436,7 +436,7 @@ public abstract class BaseGameInstance {
                                     playerPoints.getOrDefault(uuid, 0D)));
                 });
         plugin.getRankManager()
-                .addPlayerPointsBatch(submissions, executionContext.test())
+                .addPlayerPointsBatch(submissions, executionContext)
                 .whenComplete(
                         (accepted, failure) -> {
                             if (failure != null || !Boolean.TRUE.equals(accepted))

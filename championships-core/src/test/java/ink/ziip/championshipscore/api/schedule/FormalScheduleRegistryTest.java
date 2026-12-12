@@ -56,6 +56,49 @@ class FormalScheduleRegistryTest {
         }
     }
 
+    @Test
+    void rosterChangeBlocksStartAndUndoUntilItsMainThreadCompletion() throws Exception {
+        var plugin = allocate(ChampionshipsCore.class);
+        var queued = new java.util.ArrayDeque<Runnable>();
+        var scheduler =
+                proxy(
+                        org.bukkit.scheduler.BukkitScheduler.class,
+                        (p, m, a) -> {
+                            if (m.getName().equals("runTask")) queued.add((Runnable) a[1]);
+                            return null;
+                        });
+        set(plugin, "server", proxy(Server.class, (p, m, a) -> scheduler));
+        var manager =
+                new ScheduleManager(plugin) {
+                    @Override
+                    public synchronized boolean isFinaleRunning(GameTypeEnum game) {
+                        return false;
+                    }
+                };
+        var schedule = new RecordingSchedule();
+        schedule.accept = true;
+        var game = GameTypeEnum.Bingo;
+        set(manager, "schedules", java.util.Map.of(game, schedule));
+        var result = new java.util.concurrent.CompletableFuture<Boolean>();
+        var pending = manager.changeIdleEvent(() -> result).toCompletableFuture();
+        assertTrue(manager.hasRunningFormalEvent());
+        assertTrue(manager.undoLatestGame().toCompletableFuture().isCompletedExceptionally());
+        assertTrue(
+                manager.changeIdleEvent(() -> result)
+                        .toCompletableFuture()
+                        .isCompletedExceptionally());
+        result.complete(true);
+        assertFalse(pending.isDone());
+        assertEquals(ScheduleManager.EventAction.UNAVAILABLE, manager.startOrStopFormalEvent(game));
+        queued.removeFirst().run();
+        assertTrue(pending.join());
+        assertEquals(ScheduleManager.EventAction.STARTED, manager.startOrStopFormalEvent(game));
+        assertTrue(
+                manager.changeIdleEvent(() -> result)
+                        .toCompletableFuture()
+                        .isCompletedExceptionally());
+    }
+
     private static final class RecordingSchedule implements FormalSchedule {
         boolean accept;
         boolean enabled;

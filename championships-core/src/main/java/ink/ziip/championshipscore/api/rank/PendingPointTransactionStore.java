@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.rank;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.rank.entry.GameStatusEntry;
 import ink.ziip.championshipscore.api.rank.entry.PlayerPointEntry;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
@@ -15,7 +16,6 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,14 +48,33 @@ final class PendingPointTransactionStore {
         dirty = false;
         if (!Files.isRegularFile(file)) return List.of();
 
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file.toFile());
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            yaml.load(file.toFile());
+        } catch (IOException | org.bukkit.configuration.InvalidConfigurationException failure) {
+            throw new IllegalStateException("Cannot read the score journal", failure);
+        }
         ConfigurationSection root = yaml.getConfigurationSection("transactions");
-        if (root == null) return List.of();
+        if (root == null) {
+            if (!yaml.getKeys(false).isEmpty())
+                throw new IllegalStateException("Invalid score journal root");
+            return List.of();
+        }
 
         for (String key : root.getKeys(false)) {
             try {
                 UUID transactionId = UUID.fromString(key);
                 String path = "transactions." + key + ".";
+                var game = GameTypeEnum.valueOf(yaml.getString(path + "game", ""));
+                boolean legacy =
+                        !yaml.contains(path + "run-id") && !yaml.contains(path + "test-run");
+                if (!legacy && !yaml.isBoolean(path + "test-run"))
+                    throw new IllegalArgumentException("Missing test-run flag");
+                UUID runId =
+                        legacy
+                                ? GameStatusEntry.legacyRunId(game.name())
+                                : UUID.fromString(yaml.getString(path + "run-id", ""));
+                dirty |= legacy;
                 PlayerPointEntry entry =
                         PlayerPointEntry.builder()
                                 .transactionId(transactionId)
@@ -65,7 +84,12 @@ final class PendingPointTransactionStore {
                                 .team(yaml.getString(path + "team", ""))
                                 .rivalId(yaml.getInt(path + "rival-id"))
                                 .rival(yaml.getString(path + "rival", ""))
-                                .game(GameTypeEnum.valueOf(yaml.getString(path + "game", "")))
+                                .game(game)
+                                .runId(runId)
+                                .testRun(
+                                        legacy
+                                                ? yaml.getInt(path + "team-id") < 0
+                                                : yaml.getBoolean(path + "test-run"))
                                 .area(yaml.getString(path + "area", ""))
                                 .round(yaml.getString(path + "round", ""))
                                 .points(yaml.getDouble(path + "points"))
@@ -75,9 +99,9 @@ final class PendingPointTransactionStore {
                 pending.put(transactionId, entry);
             } catch (Exception exception) {
                 ConfigurationSection invalidSection = root.getConfigurationSection(key);
-                if (invalidSection != null) {
-                    unreadable.put(key, invalidSection.getValues(true));
-                }
+                if (invalidSection == null)
+                    throw new IllegalStateException("Invalid score transaction: " + key, exception);
+                unreadable.put(key, invalidSection.getValues(true));
                 logger.log(
                         Level.SEVERE,
                         LogText.formatModuleLog(
@@ -88,7 +112,7 @@ final class PendingPointTransactionStore {
                         exception);
             }
         }
-        return new ArrayList<>(pending.values());
+        return snapshotForRetry();
     }
 
     synchronized boolean stage(@NotNull PlayerPointEntry entry) {
@@ -97,8 +121,9 @@ final class PendingPointTransactionStore {
 
     /** Atomically stages a whole settlement and persists the write-ahead file once. */
     synchronized boolean stageAll(@NotNull List<PlayerPointEntry> entries) {
-        if (entries.stream().anyMatch(entry -> entry.getTransactionId() == null))
-            throw new IllegalArgumentException("Score transaction id is required");
+        if (entries.stream()
+                .anyMatch(entry -> entry.getTransactionId() == null || entry.getRunId() == null))
+            throw new IllegalArgumentException("Score transaction and run ids are required");
         for (PlayerPointEntry entry : entries) {
             UUID transactionId = entry.getTransactionId();
             // A retry must not change frozen ownership or amounts of an existing transaction.
@@ -114,10 +139,20 @@ final class PendingPointTransactionStore {
         return List.copyOf(pending.values());
     }
 
-    synchronized List<PlayerPointEntry> pendingForUndo(GameTypeEnum game) {
+    synchronized List<PlayerPointEntry> verifiedSnapshot() {
         if (!unreadable.isEmpty() || (dirty && !save()))
-            throw new IllegalStateException("Cannot verify the score journal for undo");
-        return pending.values().stream().filter(entry -> entry.getGame() == game).toList();
+            throw new IllegalStateException("Cannot verify the score journal");
+        return List.copyOf(pending.values());
+    }
+
+    synchronized List<PlayerPointEntry> pendingForUndo(GameStatusEntry target) {
+        return verifiedSnapshot().stream()
+                .filter(
+                        entry ->
+                                !entry.isTestRun()
+                                        && entry.getGame() == target.getGame()
+                                        && target.getRunId().equals(entry.getRunId()))
+                .toList();
     }
 
     synchronized void complete(@NotNull UUID transactionId) {
@@ -145,6 +180,8 @@ final class PendingPointTransactionStore {
                     PlayerPointEntry.builder()
                             .id(entry.getId())
                             .transactionId(entry.getTransactionId())
+                            .runId(entry.getRunId())
+                            .testRun(entry.isTestRun())
                             .uuid(entry.getUuid())
                             .username(entry.getUsername())
                             .teamId(entry.getTeamId())
@@ -180,6 +217,8 @@ final class PendingPointTransactionStore {
         for (Map.Entry<UUID, PlayerPointEntry> pendingEntry : pending.entrySet()) {
             String path = "transactions." + pendingEntry.getKey() + ".";
             PlayerPointEntry entry = pendingEntry.getValue();
+            yaml.set(path + "run-id", entry.getRunId().toString());
+            yaml.set(path + "test-run", entry.isTestRun());
             yaml.set(path + "uuid", entry.getUuid().toString());
             yaml.set(path + "username", entry.getUsername());
             yaml.set(path + "team-id", entry.getTeamId());

@@ -125,10 +125,11 @@ final class PairedGameStart {
             @NotNull ArenaSelection arenaSelection,
             boolean introduction,
             @NotNull GameRunMode mode) {
-        if (mode == GameRunMode.EVENT && plugin.getScheduleManager() != null) {
+        if (mode == GameRunMode.EVENT && arenaSelection.automatic()) {
             arenaSelection = plugin.getScheduleManager().selectedArenas(game);
         }
-        if (!manager.isGameEnabled(game)
+        if (!manager.registrationReady(game, mode)
+                || !manager.isGameEnabled(game)
                 || !plugin.getPrepareSessionManager().canStart(game, map)
                 || pairs.isEmpty()) return null;
         Set<ChampionshipTeam> teams = new LinkedHashSet<>();
