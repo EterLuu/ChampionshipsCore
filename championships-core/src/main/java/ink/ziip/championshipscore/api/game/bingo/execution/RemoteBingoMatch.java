@@ -52,8 +52,11 @@ final class RemoteBingoMatch {
     private final Map<UUID, SpectatorCommand> spectatorAddAcks = new ConcurrentHashMap<>();
     private final Map<UUID, SpectatorCommand> spectatorRemoveAcks = new ConcurrentHashMap<>();
 
+    private final CompletableFuture<Void> reservation = new CompletableFuture<>();
+    private final CompletableFuture<Boolean> admission = new CompletableFuture<>();
     private final CompletableFuture<Void> terminal = new CompletableFuture<>();
     private final CompletableFuture<Void> resourcesReleased = new CompletableFuture<>();
+    private boolean cancelledBeforePrepare;
     private boolean abortRequested;
     private long lastReleaseRequest;
     private long routingSince;
@@ -135,7 +138,8 @@ final class RemoteBingoMatch {
     }
 
     synchronized boolean markAbortRequested() {
-        if (abortRequested || releaseAcknowledged || resourcesReleased()) return false;
+        if (cancelledBeforePrepare || abortRequested || releaseAcknowledged || resourcesReleased())
+            return false;
         abortRequested = true;
         lastReleaseRequest = System.currentTimeMillis();
         return true;
@@ -161,8 +165,11 @@ final class RemoteBingoMatch {
     }
 
     synchronized boolean releaseDue(long now) {
-        if (abortRequested || releaseAcknowledged || resourcesReleased() || !state().terminal())
-            return false;
+        if (cancelledBeforePrepare
+                || abortRequested
+                || releaseAcknowledged
+                || resourcesReleased()
+                || !state().terminal()) return false;
         if (lastReleaseRequest != 0) return now - lastReleaseRequest >= 15_000L;
         return (state() == MatchState.ABORTED || !manifest.runMode().formalEvent())
                 && now - lastActivityMillis >= 20_000L;
@@ -188,8 +195,89 @@ final class RemoteBingoMatch {
         return true;
     }
 
-    synchronized void markPreparing() {
-        if (lifecycle.state() == MatchState.CREATED) lifecycle.transitionTo(MatchState.PREPARING);
+    /** The manifest alone grants no world access. PREPARE is the only ownership boundary. */
+    CompletionStage<Boolean> open(CompletionStage<Void> saved, Runnable validate) {
+        saved.whenComplete(
+                (ignored, failure) -> {
+                    if (failure == null) reservation.complete(null);
+                    else reservation.completeExceptionally(failure);
+                });
+        reservation
+                .thenCompose(
+                        ignored -> {
+                            if (state() != MatchState.CREATED)
+                                throw new java.util.concurrent.CancellationException();
+                            return commands.publishManifest(manifest);
+                        })
+                .thenCompose(
+                        ignored ->
+                                scheduler.supplyGlobal(
+                                        () -> {
+                                            if (state() != MatchState.CREATED)
+                                                return CompletableFuture.completedFuture(false);
+                                            validate.run();
+                                            var attributes =
+                                                    previousRound != null
+                                                            ? previousRound.attributes()
+                                                            : manifest.runMode().formalEvent()
+                                                                    ? Map.of(
+                                                                            "coreSettlement",
+                                                                            "true")
+                                                                    : Map.<String, String>of();
+                                            var prepare =
+                                                    MatchMessages.command(
+                                                            manifest.matchId(),
+                                                            manifest.epoch(),
+                                                            MatchCommandType.PREPARE,
+                                                            attributes,
+                                                            Clock.systemUTC());
+                                            if (!markPreparing())
+                                                return CompletableFuture.completedFuture(false);
+                                            return commands.publishCommand(prepare)
+                                                    .thenApply(receipt -> true);
+                                        }))
+                .thenCompose(stage -> stage)
+                .handle(
+                        (started, failure) -> {
+                            if (admission.isDone()) return CompletableFuture.completedFuture(false);
+                            return scheduler.supplyGlobal(
+                                    () ->
+                                            failure == null
+                                                    ? admission.complete(started)
+                                                    : admission.completeExceptionally(failure));
+                        })
+                .thenCompose(stage -> stage)
+                .exceptionally(failure -> admission.completeExceptionally(failure));
+        return admission.minimalCompletionStage();
+    }
+
+    synchronized boolean markPreparing() {
+        if (state() != MatchState.CREATED) return false;
+        lifecycle.transitionTo(MatchState.PREPARING);
+        return true;
+    }
+
+    /** Finish a reservation before PREPARE. A cancelled write cannot overtake its INSERT. */
+    synchronized boolean cancelUnsent(java.util.function.Supplier<CompletionStage<Void>> cancel) {
+        if (state() != MatchState.CREATED) return false;
+        cancelledBeforePrepare = true;
+        abort();
+        reservation
+                .thenCompose(ignored -> cancel.get())
+                .whenComplete(
+                        (ignored, failure) -> {
+                            // No Worker command was issued. A lost database reply is reconciled on
+                            // next load.
+                            if (failure != null)
+                                java.util.logging.Logger.getLogger(RemoteBingoMatch.class.getName())
+                                        .log(
+                                                java.util.logging.Level.WARNING,
+                                                "Unconfirmed cancelled reservation "
+                                                        + manifest.matchId(),
+                                                failure);
+                            resourcesReleased.complete(null);
+                        });
+        return true;
     }
 
     /**
@@ -305,6 +393,7 @@ final class RemoteBingoMatch {
                 routingSince = System.currentTimeMillis();
                 lifecycle.transitionTo(MatchState.READY);
                 instance.markReady();
+                admission.complete(true);
             }
             String retained = event.attributes().getOrDefault("retainedPlayers", "");
             if (!retained.isBlank())
@@ -621,6 +710,7 @@ final class RemoteBingoMatch {
         }
         if (delivery != null) drain(delivery);
         if (publication != null) publication.complete(true);
+        admission.complete(false);
         terminal.complete(null);
         return true;
     }
