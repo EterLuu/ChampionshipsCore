@@ -7,66 +7,35 @@ import ink.ziip.championshipscore.api.BaseListener;
 import ink.ziip.championshipscore.api.game.bingo.mechanics.BingoStarterKit;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoBlockActions;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventSignals;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoNameTagObjective;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveListener;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
-
-import io.papermc.paper.event.entity.EntityCompostItemEvent;
-import io.papermc.paper.event.player.PlayerShieldDisableEvent;
+import ink.ziip.championshipscore.protocol.BingoEventTrigger;
 
 import lombok.Getter;
 import lombok.Setter;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.Tag;
 import org.bukkit.block.Block;
-import org.bukkit.entity.Ageable;
 import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.entity.Boat;
-import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.EntityType;
-import org.bukkit.entity.Firework;
-import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Monster;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.TNTPrimed;
 import org.bukkit.entity.Tameable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
-import org.bukkit.event.block.Action;
-import org.bukkit.event.block.BlockDropItemEvent;
-import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.AreaEffectCloudApplyEvent;
-import org.bukkit.event.entity.CreatureSpawnEvent;
-import org.bukkit.event.entity.EntityBreedEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
-import org.bukkit.event.entity.EntityDeathEvent;
-import org.bukkit.event.entity.EntityExplodeEvent;
-import org.bukkit.event.entity.EntityPickupItemEvent;
-import org.bukkit.event.entity.EntityTameEvent;
-import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.entity.PlayerLeashEntityEvent;
 import org.bukkit.event.entity.PotionSplashEvent;
-import org.bukkit.event.entity.ProjectileLaunchEvent;
-import org.bukkit.event.hanging.HangingPlaceEvent;
-import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
-import org.bukkit.event.player.PlayerInteractEntityEvent;
-import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerItemBreakEvent;
-import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.vehicle.VehicleMoveEvent;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.PotionMeta;
-import org.bukkit.potion.PotionType;
 import org.bukkit.projectiles.ProjectileSource;
 
 import java.util.UUID;
@@ -80,7 +49,7 @@ import java.util.UUID;
  */
 @Getter
 @Setter
-public class BingoHandler extends BaseListener {
+public class BingoHandler extends BaseListener implements BingoObjectiveListener {
 
     private BingoArea bingoArea;
 
@@ -94,261 +63,58 @@ public class BingoHandler extends BaseListener {
                 && bingoArea.getRound() != null;
     }
 
-    @EventHandler
-    public void onPickup(EntityPickupItemEvent event) {
-        if (!running()) return;
-        if (event.getEntity() instanceof Player player && !bingoArea.notAreaPlayer(player)) {
-            bingoArea.requestProgressCheck(player);
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onCraft(CraftItemEvent event) {
-        if (!running()) return;
-        if (event.getWhoClicked() instanceof Player player && !bingoArea.notAreaPlayer(player)) {
-            if (event.getRecipe() != null) {
-                Material result = event.getRecipe().getResult().getType();
-                if (result != Material.AIR && result.isItem()) {
-                    bingoArea.recordEventDistinct(player, "craft_unique", result.name());
-                }
-            }
-            bingoArea.requestProgressCheck(player);
-        }
-    }
-
-    // ── EventTask signals and tracked counters ──────────────────────────────────────────────────
-
-    @EventHandler(ignoreCancelled = true)
-    public void onConsume(PlayerItemConsumeEvent event) {
-        if (!running() || bingoArea.notAreaPlayer(event.getPlayer())) return;
-        Player player = event.getPlayer();
-        ItemStack item = event.getItem();
-        Material type = item.getType();
-        if (type == Material.GOAT_HORN) {
-            bingoArea.onEventSignal(player, "toot_goat_horn", "");
-        } else if (type == Material.MILK_BUCKET) {
-            if (!player.getActivePotionEffects().isEmpty()) {
-                bingoArea.onEventSignal(player, "remove_effect_milk", "");
-            }
-        } else if (type == Material.POTION
-                && item.getItemMeta() instanceof PotionMeta meta
-                && meta.getBasePotionType() == PotionType.WATER) {
-            bingoArea.onEventSignal(player, "drink", "WATER_BOTTLE");
-        } else if (type.isEdible()) {
-            bingoArea.onEventSignal(player, "eat", type.name());
-            bingoArea.recordEventDistinct(player, "eat_unique", type.name());
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onItemBreak(PlayerItemBreakEvent event) {
-        if (!running() || bingoArea.notAreaPlayer(event.getPlayer())) return;
-        Material type = event.getBrokenItem().getType();
-        String kind = BingoEventSignals.brokenItemKind(type);
-        if (kind != null) bingoArea.onEventSignal(event.getPlayer(), "break_item", kind);
-        bingoArea.onEventSignal(event.getPlayer(), "break_item", type.name());
-    }
-
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEventTaskDeath(PlayerDeathEvent event) {
         if (bingoArea != null) bingoArea.recoverRespawn(event.getEntity(), true);
         if (!running() || bingoArea.notAreaPlayer(event.getEntity())) return;
         String cause = BingoEventSignals.resolveDeathCause(event.getEntity());
-        if (cause != null) bingoArea.onEventSignal(event.getEntity(), "die", cause);
+        if (cause != null) signal(event.getEntity(), BingoEventTrigger.DIE, cause);
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public void onTame(EntityTameEvent event) {
-        if (!running()
-                || !(event.getOwner() instanceof Player player)
-                || bingoArea.notAreaPlayer(player)) return;
-        bingoArea.onEventSignal(player, "tame", event.getEntityType().name());
+    @Override
+    public boolean observes(Player player) {
+        return running() && bingoArea.canObserve(player);
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public void onLeash(PlayerLeashEntityEvent event) {
-        if (!running() || bingoArea.notAreaPlayer(event.getPlayer())) return;
-        bingoArea.onEventSignal(event.getPlayer(), "leash", event.getEntity().getType().name());
+    @Override
+    public BingoBlockActions blockActions() {
+        return running() ? bingoArea.getRound().layoutProgress().blocks() : null;
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public void onBreed(EntityBreedEvent event) {
-        if (!running()
-                || !(event.getBreeder() instanceof Player player)
-                || bingoArea.notAreaPlayer(player)) return;
-        String species = event.getMother().getType().name();
-        bingoArea.onEventSignal(player, "breed", species);
-        bingoArea.recordEventDistinct(player, "breed_unique", species);
+    @Override
+    public void signal(Player player, BingoEventTrigger trigger, String param) {
+        bingoArea.onEventSignal(player, trigger.key(), param);
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public void onEventTaskInteract(PlayerInteractEvent event) {
-        if (!running()
-                || bingoArea.notAreaPlayer(event.getPlayer())
-                || event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
-        Player player = event.getPlayer();
-        Block block = event.getClickedBlock();
-        ItemStack item = event.getItem();
-        if (block == null) return;
-        Material type = block.getType();
-        if ((type == Material.SUSPICIOUS_SAND || type == Material.SUSPICIOUS_GRAVEL)
-                && item != null
-                && item.getType() == Material.BRUSH) {
-            if (bingoArea.isGameplayParticipant(player))
-                bingoArea
-                        .getRound()
-                        .layoutProgress()
-                        .blocks()
-                        .brush(player.getUniqueId(), block.getLocation());
-        } else if (type == Material.COMPOSTER && BingoEventSignals.isComposterFull(block)) {
-            bingoArea.onEventSignal(player, "use", "COMPOSTER");
-        } else if ((type == Material.CAMPFIRE || type == Material.SOUL_CAMPFIRE)
-                && item != null
-                && item.getType().isEdible()
-                && BingoEventSignals.campfireHasFreeSlot(block)) {
-            var round = bingoArea.getRound();
-            var layout = round.layoutProgress();
-            bingoArea.scheduleGameplayAction(
-                    player,
-                    () -> {
-                        if (running()
-                                && bingoArea.getRound() == round
-                                && round.layoutProgress() == layout
-                                && BingoEventSignals.campfireFilled(block))
-                            bingoArea.onEventSignal(player, "fill_campfire", "");
-                    },
-                    1L);
-        } else if (type == Material.CAKE && player.getFoodLevel() < 20) {
-            bingoArea.onEventSignal(player, "eat", "CAKE");
-            bingoArea.recordEventDistinct(player, "eat_unique", "CAKE");
-        }
+    @Override
+    public void distinct(Player player, String bucket, String value) {
+        bingoArea.recordEventDistinct(player, bucket, value);
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public void onCompostItem(EntityCompostItemEvent event) {
-        if (!running()
-                || !(event.getEntity() instanceof Player player)
-                || bingoArea.notAreaPlayer(player)) return;
-        Material type = event.getItem().getType();
-        if (type.isEdible()) bingoArea.recordEventDistinct(player, "compost_unique", type.name());
+    @Override
+    public void count(Player player, String bucket) {
+        bingoArea.recordEventCount(player, bucket);
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public void onBlockDropItem(BlockDropItemEvent event) {
-        if (!running() || bingoArea.notAreaPlayer(event.getPlayer())) return;
-        Material type = event.getBlockState().getType();
-        if ((type == Material.SUSPICIOUS_SAND || type == Material.SUSPICIOUS_GRAVEL)
-                && bingoArea
-                        .getRound()
-                        .layoutProgress()
-                        .blocks()
-                        .completeBrush(
-                                event.getPlayer().getUniqueId(), event.getBlock().getLocation())) {
-            bingoArea.onEventSignal(event.getPlayer(), "use_brush", "");
-        }
+    @Override
+    public void requestInventoryScan(Player player) {
+        bingoArea.requestProgressCheck(player);
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public void onEventTaskInteractEntity(PlayerInteractEntityEvent event) {
-        if (!running() || bingoArea.notAreaPlayer(event.getPlayer())) return;
-        Player player = event.getPlayer();
-        ItemStack item = player.getInventory().getItem(event.getHand());
-        if (item.getType() == Material.GOLDEN_DANDELION
-                && event.getRightClicked() instanceof Ageable ageable
-                && !ageable.isAdult()) {
-            bingoArea.onEventSignal(player, "use_golden_dandelion", "");
-            return;
-        }
-        String objective = BingoNameTagObjective.match(item, event.getRightClicked().getType());
-        if (objective != null) bingoArea.onEventSignal(player, "name", objective);
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onHangingPlace(HangingPlaceEvent event) {
-        if (!running() || event.getPlayer() == null || bingoArea.notAreaPlayer(event.getPlayer()))
-            return;
-        if (event.getEntity().getType() == EntityType.PAINTING) {
-            bingoArea.onEventSignal(event.getPlayer(), "place", "PAINTING");
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onEventTaskBlockPlace(BlockPlaceEvent event) {
-        if (!running() || bingoArea.notAreaPlayer(event.getPlayer())) return;
-        Material placed = event.getBlockPlaced().getType();
-        if (placed.name().endsWith("HANGING_SIGN")) {
-            bingoArea.onEventSignal(event.getPlayer(), "place", "HANGING_SIGN");
-        } else if (placed == Material.CARVED_PUMPKIN) {
-            if (bingoArea.isGameplayParticipant(event.getPlayer()))
-                bingoArea
-                        .getRound()
-                        .layoutProgress()
-                        .blocks()
-                        .placePumpkin(
-                                event.getPlayer().getUniqueId(), event.getBlock().getLocation());
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onShieldDisable(PlayerShieldDisableEvent event) {
-        if (running() && !bingoArea.notAreaPlayer(event.getPlayer())) {
-            bingoArea.onEventSignal(event.getPlayer(), "shield_disabled", "");
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onEventTaskProjectileLaunch(ProjectileLaunchEvent event) {
-        if (!running()
-                || !(event.getEntity() instanceof Firework firework)
-                || !(firework.getShooter() instanceof Player player)
-                || bingoArea.notAreaPlayer(player)) return;
-        bingoArea.onEventSignal(player, "shoot_firework_crossbow", "");
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onCreatureSpawn(CreatureSpawnEvent event) {
-        if (!running()
-                || event.getSpawnReason() != CreatureSpawnEvent.SpawnReason.BUILD_COPPERGOLEM)
-            return;
-        Player player = recentPumpkinPlacer(event.getLocation());
-        if (player == null) player = nearestAreaPlayer(event.getEntity(), 8.0);
-        if (player != null) bingoArea.onEventSignal(player, "construct_copper_golem", "");
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onTarget(EntityTargetLivingEntityEvent event) {
-        if (!running()
-                || !(event.getTarget() instanceof Player player)
-                || bingoArea.notAreaPlayer(player)) return;
-        EntityType type = event.getEntity().getType();
-        if (type == EntityType.ENDERMAN || type == EntityType.ZOMBIFIED_PIGLIN) {
-            bingoArea.onEventSignal(player, "enrage", type.name());
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onExplode(EntityExplodeEvent event) {
-        if (!running() || !(event.getEntity() instanceof EnderCrystal crystal)) return;
-        Player player = BingoEventSignals.crystalDamager(crystal);
-        if (player == null) player = nearestAreaPlayer(crystal, 16.0);
-        if (player != null) bingoArea.onEventSignal(player, "explode_end_crystal", "");
-    }
-
-    @EventHandler
-    public void onEventTaskEntityDeath(EntityDeathEvent event) {
-        if (!running()
-                || !(event.getEntity().getKiller() instanceof Player player)
-                || bingoArea.notAreaPlayer(player)) return;
-        LivingEntity living = event.getEntity();
-        EntityType type = living.getType();
-        if (Tag.ENTITY_TYPES_UNDEAD.isTagged(type)) {
-            bingoArea.recordEventCount(player, "kill_family:UNDEAD");
-        } else if (Tag.ENTITY_TYPES_ARTHROPOD.isTagged(type)) {
-            bingoArea.recordEventCount(player, "kill_family:ARTHROPOD");
-        }
-        if (living instanceof Monster) {
-            bingoArea.recordEventDistinct(player, "kill_unique:HOSTILE", type.name());
-        }
+    @Override
+    public void checkCampfireNextTick(Player player, Block block) {
+        var round = bingoArea.getRound();
+        var layout = round.layoutProgress();
+        bingoArea.scheduleGameplayAction(
+                player,
+                () -> {
+                    if (running()
+                            && bingoArea.getRound() == round
+                            && round.layoutProgress() == layout
+                            && BingoEventSignals.campfireFilled(block))
+                        signal(player, BingoEventTrigger.FILL_CAMPFIRE, "");
+                },
+                1L);
     }
 
     @EventHandler
@@ -513,29 +279,5 @@ public class BingoHandler extends BaseListener {
 
     private static UUID resolveProjectileShooterId(ProjectileSource shooter) {
         return shooter instanceof Player player ? player.getUniqueId() : null;
-    }
-
-    private Player nearestAreaPlayer(Entity center, double radius) {
-        Player best = null;
-        double bestDistance = Double.MAX_VALUE;
-        for (Entity entity : center.getNearbyEntities(radius, radius, radius)) {
-            if (!(entity instanceof Player player)
-                    || !player.isOnline()
-                    || !bingoArea.isGameplayParticipant(player)) continue;
-            double distance = player.getLocation().distanceSquared(center.getLocation());
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                best = player;
-            }
-        }
-        return best;
-    }
-
-    private Player recentPumpkinPlacer(Location spawnLocation) {
-        var id = bingoArea.getRound().layoutProgress().blocks().recentPlacer(spawnLocation);
-        var player = id == null ? null : Bukkit.getPlayer(id);
-        return player != null && player.isOnline() && bingoArea.isGameplayParticipant(player)
-                ? player
-                : null;
     }
 }
