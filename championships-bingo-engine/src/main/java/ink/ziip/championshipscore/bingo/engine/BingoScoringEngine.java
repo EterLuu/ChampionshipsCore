@@ -104,6 +104,16 @@ public final class BingoScoringEngine {
         return result;
     }
 
+    /** Only live boards allocate sequences. Replicas replay the transmitted observations. */
+    synchronized ScoringDecision observe(int team, UUID player, int cell, long tick) {
+        return apply(
+                new CompletionObservation(matchId, epoch, lastSeq + 1, team, player, cell, tick));
+    }
+
+    public BingoBoard liveBoard(long seed, java.util.function.IntUnaryOperator displayTeam) {
+        return new BingoBoard(this, rules.variant(), cellCount, teams.keySet(), seed, displayTeam);
+    }
+
     public synchronized ScoringDecision apply(CompletionObservation observation) {
         validateIdentity(observation);
         if (observation.seq() <= lastSeq) {

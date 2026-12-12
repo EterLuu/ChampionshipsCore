@@ -30,7 +30,6 @@ import ink.ziip.championshipscore.platform.bukkit.scheduler.PlayerProgressChecks
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.SafeScatterService;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.protocol.BingoMode;
 import ink.ziip.championshipscore.protocol.BingoRemix;
 import ink.ziip.championshipscore.protocol.BingoVariantRules;
 import ink.ziip.championshipscore.protocol.RemixSchedule;
@@ -468,12 +467,6 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                 ensurePermanentEffects(player);
                                 checkPlayerProgress(player);
                             }
-
-                            if ((activeVariant.mode() == BingoMode.POINTS
-                                            || activeVariant.mode() == BingoMode.DOMINATION)
-                                    && round.boardFullyClaimed()) {
-                                endGame();
-                            }
                         },
                         this::endGame);
         startTimedRemix();
@@ -483,35 +476,35 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         if (remixTask != null) remixTask.cancel();
         var timing = RemixSchedule.forRemix(activeVariant.remix());
         if (timing.isEmpty()) return;
+        var scheduledRound = round;
         remixTask =
                 scheduler.runTaskTimer(
                         plugin,
                         () -> {
-                            if (getGameStageEnum() != GameStageEnum.PROGRESS || round == null) {
-                                if (remixTask != null) remixTask.cancel();
-                                remixTask = null;
-                                return;
+                            if (round != scheduledRound
+                                    || getGameStageEnum() != GameStageEnum.PROGRESS) return;
+                            var change = scheduledRound.advanceRemix();
+                            if (!change.cells().isEmpty()) {
+                                String key =
+                                        switch (activeVariant.remix()) {
+                                            case BLIND -> "bingo-area.start-timed-remix-3";
+                                            case VARIATION -> {
+                                                for (UUID uuid : gamePlayers) {
+                                                    Player player = Bukkit.getPlayer(uuid);
+                                                    if (player != null
+                                                            && isGameplayParticipant(player))
+                                                        scheduledRound.ensureStatBaselines(player);
+                                                }
+                                                yield "bingo-area.start-timed-remix-2";
+                                            }
+                                            case FINALE -> "bingo-area.start-timed-remix-1";
+                                            default ->
+                                                    throw new IllegalStateException(
+                                                            "Unexpected remix");
+                                        };
+                                sendMessageToAllGamePlayers(MessageConfig.codeText(key));
                             }
-                            if (activeVariant.remix() == BingoRemix.BLIND) {
-                                if (round.revealRandomHiddenTask())
-                                    sendMessageToAllGamePlayers(
-                                            MessageConfig.codeText(
-                                                    "bingo-area.start-timed-remix-3"));
-                            } else if (activeVariant.remix() == BingoRemix.VARIATION) {
-                                round.refreshUncompletedTasks();
-                                for (UUID uuid : gamePlayers) {
-                                    Player player = Bukkit.getPlayer(uuid);
-                                    if (player != null) round.ensureStatBaselines(player);
-                                }
-                                sendMessageToAllGamePlayers(
-                                        MessageConfig.codeText("bingo-area.start-timed-remix-2"));
-                            } else if (activeVariant.remix() == BingoRemix.FINALE) {
-                                if (round.lockRandomTask())
-                                    sendMessageToAllGamePlayers(
-                                            MessageConfig.codeText(
-                                                    "bingo-area.start-timed-remix-1"));
-                                if (round.allTasksUncompletable()) endGame();
-                            }
+                            if (change.end() != null) endGame();
                         },
                         timing.get().delayTicks(),
                         timing.get().periodTicks());
@@ -524,13 +517,15 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                 || getGameStageEnum() != GameStageEnum.PROGRESS
                 || !isGameplayParticipant(player)) return;
         BingoRound requestedRound = round;
+        var layout = requestedRound.layoutToken();
         long generation = captureGameGeneration();
         if (progressChecks == null) progressChecks = new PlayerProgressChecks(plugin);
         progressChecks.request(
                 player,
-                requestedRound,
+                layout,
                 () ->
                         round == requestedRound
+                                && requestedRound.layoutToken() == layout
                                 && isCurrentParticipantConnection(generation, player)
                                 && getGameStageEnum() == GameStageEnum.PROGRESS
                                 && isGameplayParticipant(player),
@@ -730,8 +725,9 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                 teammate.playSound(teammate.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.5F);
             }
         }
-        if (winningTeam == null && team != null && round.hasWon(team)) {
-            winningTeam = team;
+        if (completion.end() != null) {
+            if (completion.end() == ink.ziip.championshipscore.bingo.engine.BingoBoard.End.WIN)
+                winningTeam = team;
             BingoRound completedRound = round;
             long generation = captureGameGeneration();
             scheduler.runTask(

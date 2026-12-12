@@ -3,10 +3,7 @@ package ink.ziip.championshipscore.worker;
 import static ink.ziip.championshipscore.worker.WorkerPresentationService.teamColor;
 
 import ink.ziip.championshipscore.bingo.engine.BingoResult;
-import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
-import ink.ziip.championshipscore.bingo.engine.ParallaxOrder;
 import ink.ziip.championshipscore.bingo.engine.ScoringDecision;
-import ink.ziip.championshipscore.bingo.engine.Variation;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoFireworkSupply;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
@@ -20,7 +17,6 @@ import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerTargetTeleports;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
-import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamOverlay;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamService;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
@@ -28,9 +24,7 @@ import ink.ziip.championshipscore.protocol.BingoContentCatalog;
 import ink.ziip.championshipscore.protocol.BingoIntroductionMode;
 import ink.ziip.championshipscore.protocol.BingoLocationSnapshot;
 import ink.ziip.championshipscore.protocol.BingoManifestHasher;
-import ink.ziip.championshipscore.protocol.BingoMode;
 import ink.ziip.championshipscore.protocol.BingoRemix;
-import ink.ziip.championshipscore.protocol.BingoTaskSpec;
 import ink.ziip.championshipscore.protocol.CompletionObservation;
 import ink.ziip.championshipscore.protocol.MatchCommand;
 import ink.ziip.championshipscore.protocol.MatchEvent;
@@ -72,7 +66,6 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionEffect;
-import org.bukkit.scoreboard.Team;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -99,7 +92,7 @@ final class WorkerMatchSession {
     private final DurableEventOutbox events;
     private final WorkerReturnRouter returnRouter;
     private final WorkerWorldController worlds;
-    private final NativeTeamService nativeTeams;
+    private final WorkerTeamProjection teamProjection;
     private final Runnable worldReset;
     private WorkerTestReleaseJournal testReleaseJournal;
     private WorkerTestRelease testRelease;
@@ -110,10 +103,7 @@ final class WorkerMatchSession {
     private final NamespacedKey spectatorControlKey;
     private final WorkerTeamScatterService scatter;
     private final MatchStateMachine lifecycle = new MatchStateMachine();
-    private final BingoScoringEngine scoring;
-    private volatile WorkerObjectives objectives;
-    private int variationGeneration;
-    private final Map<UUID, WorkerObjectives> differentialObjectives = new HashMap<>();
+    private final WorkerBoard board;
 
     private final WorkerSidebar sidebar;
     private final List<PotionEffect> permanentEffects;
@@ -121,12 +111,8 @@ final class WorkerMatchSession {
     private final Map<UUID, PlayerSnapshot> participants =
             new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Integer, TeamSnapshot> teams;
-    private final Map<Integer, Team> nativeScoreboardTeams = new HashMap<>();
-    private final NativeTeamOverlay nativeTeamOverlay;
 
     /** Native scoreboard teams are presentation-only and are unsupported by some Folia builds. */
-    private boolean nativeTeamsAvailable;
-
     private final Set<UUID> arrived = new HashSet<>();
 
     /** Last live position for a participant who disconnected during the match. */
@@ -136,12 +122,7 @@ final class WorkerMatchSession {
             new ConcurrentHashMap<>();
 
     private final Set<UUID> preparedPlayers = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private final Map<Integer, List<WorkerTaskCompletion>> completionsByCell = new HashMap<>();
-    private final Set<Integer> hiddenCells = ConcurrentHashMap.newKeySet();
-    private final Set<Integer> lockedCells = ConcurrentHashMap.newKeySet();
-    private final Map<Integer, ParallaxOrder> parallaxOrders = new HashMap<>();
     private long eventSeq;
-    private long completionSeq;
     private long startedAtMillis;
     private final WorkerPreparation preparation;
     private volatile boolean roundPrepared;
@@ -206,9 +187,7 @@ final class WorkerMatchSession {
         this.events = events;
         this.returnRouter = returnRouter;
         this.worlds = worlds;
-        this.nativeTeams = nativeTeams;
-        this.nativeTeamsAvailable = nativeTeams.mutationSupported();
-        this.nativeTeamOverlay = nativeTeams.newOverlay();
+        teamProjection = new WorkerTeamProjection(plugin, manifest, nativeTeams);
         this.worldReset = worldReset;
         this.scheduler = new PlatformScheduler(plugin);
         this.teammateTeleports = new PlayerTargetTeleports(plugin);
@@ -229,12 +208,7 @@ final class WorkerMatchSession {
                         manifest.runtimeRules().introductionSeconds(),
                         manifest.runtimeRules().preparationSeconds(),
                         manifest.runtimeRules().finalCountdownSeconds());
-        this.scoring = new BingoScoringEngine(manifest);
-        this.objectives = new WorkerObjectives(manifest.deck().base());
-        manifest.deck()
-                .players()
-                .forEach(
-                        (id, tasks) -> differentialObjectives.put(id, new WorkerObjectives(tasks)));
+        this.board = new WorkerBoard(manifest);
         this.sidebar = new WorkerSidebar(manifest, warning -> plugin.getLogger().warning(warning));
         this.permanentEffects =
                 BingoPermanentEffectService.parse(
@@ -242,14 +216,6 @@ final class WorkerMatchSession {
                         warning -> plugin.getLogger().warning("Bingo manifest: " + warning));
         this.teams = manifest.teamsById();
         manifest.participants().forEach(player -> participants.put(player.uuid(), player));
-        if (manifest.scoring().variant().remix() == BingoRemix.BLIND)
-            manifest.deck().base().forEach(task -> hiddenCells.add(task.cellIndex()));
-        if (manifest.scoring().variant().remix() == BingoRemix.PARALLAX)
-            for (int team : teams.keySet())
-                parallaxOrders.put(
-                        team,
-                        new ParallaxOrder(
-                                manifest.deck().base().size(), manifest.cardSeed(), team));
     }
 
     private volatile boolean coreSettlement;
@@ -286,7 +252,7 @@ final class WorkerMatchSession {
         cancelTasks();
         cards.closeViews();
         clearVisibility();
-        clearNativeTeams();
+        teamProjection.clear();
         var cleanup = new ArrayList<CompletableFuture<Void>>();
         for (PlayerSnapshot snapshot : participants.values()) {
             Player player = plugin.getServer().getPlayer(snapshot.uuid());
@@ -641,7 +607,7 @@ final class WorkerMatchSession {
             return failPreparation("manifest-config-hash-mismatch");
         }
         try {
-            createNativeTeams();
+            teamProjection.create();
         } catch (RuntimeException failure) {
             plugin.getLogger().log(Level.SEVERE, "Unable to create native Bingo teams", failure);
             return failPreparation("native-team-sync-failed");
@@ -747,7 +713,12 @@ final class WorkerMatchSession {
                                         + " atMs="
                                         + System.currentTimeMillis());
             }
-            scheduler.runGlobal(() -> syncNativePlayer(snapshot, player.getName()));
+            String username = player.getName();
+            scheduler.runGlobal(
+                    () -> {
+                        if (participants.get(snapshot.uuid()) == snapshot && !released)
+                            teamProjection.assign(snapshot, username);
+                    });
             if (returning) {
                 scheduler.runEntity(player, () -> restoreParticipantState(player, snapshot));
                 return CompletableFuture.completedFuture(true);
@@ -1016,15 +987,23 @@ final class WorkerMatchSession {
         startTimedRemix();
     }
 
+    WorkerObjectives objectivesFor(UUID player) {
+        return board.objectivesFor(player);
+    }
+
     void observe(Player player) {
+        observe(player, objectivesFor(player.getUniqueId()));
+    }
+
+    void observe(Player player, WorkerObjectives observed) {
         if (state() != MatchState.RUNNING || player.getGameMode() == GameMode.SPECTATOR) return;
         PlayerSnapshot participant = participants.get(player.getUniqueId());
         if (participant == null || participant.role() != ParticipantRole.PLAYER) return;
         BingoPermanentEffectService.ensure(player, permanentEffects);
         int teamId = participant.teamId();
-        var observed = objectivesFor(player.getUniqueId());
+        if (observed != objectivesFor(player.getUniqueId())) return;
         for (int cellIndex :
-                observed.matching(player, cellIndex -> canAttempt(teamId, cellIndex))) {
+                observed.matching(player, cellIndex -> board.canAttempt(teamId, cellIndex))) {
             acceptCompletion(participant, cellIndex, observed);
         }
     }
@@ -1033,12 +1012,13 @@ final class WorkerMatchSession {
         if (state() != MatchState.RUNNING || player.getGameMode() == GameMode.SPECTATOR) return;
         PlayerSnapshot participant = participants.get(player.getUniqueId());
         if (participant == null || participant.role() != ParticipantRole.PLAYER) return;
-        var observed = objectivesFor(player.getUniqueId());
+        var observed = board.objectivesFor(player.getUniqueId());
         for (int cellIndex :
                 observed.matchingAdvancement(
-                        advancement, cellIndex -> canAttempt(participant.teamId(), cellIndex)))
+                        advancement,
+                        cellIndex -> board.canAttempt(participant.teamId(), cellIndex)))
             acceptCompletion(participant, cellIndex, observed);
-        objectivesFor(player.getUniqueId()).recordCount(player, "advancement_count");
+        board.objectivesFor(player.getUniqueId()).recordCount(player, "advancement_count");
         observe(player);
     }
 
@@ -1047,23 +1027,23 @@ final class WorkerMatchSession {
         PlayerSnapshot participant = participants.get(player.getUniqueId());
         if (participant == null || participant.role() != ParticipantRole.PLAYER) return;
         int teamId = participant.teamId();
-        var observed = objectivesFor(player.getUniqueId());
+        var observed = board.objectivesFor(player.getUniqueId());
         for (int cellIndex :
                 observed.matchingEventSignal(
-                        player, trigger, param, cellIndex -> canAttempt(teamId, cellIndex))) {
+                        player, trigger, param, cellIndex -> board.canAttempt(teamId, cellIndex))) {
             acceptCompletion(participant, cellIndex, observed);
         }
     }
 
     void recordEventDistinct(Player player, String bucket, String value) {
         if (!isRunningPlayer(player.getUniqueId())) return;
-        objectivesFor(player.getUniqueId()).recordDistinct(player, bucket, value);
+        board.objectivesFor(player.getUniqueId()).recordDistinct(player, bucket, value);
         observe(player);
     }
 
     void recordEventCount(Player player, String bucket) {
         if (!isRunningPlayer(player.getUniqueId())) return;
-        objectivesFor(player.getUniqueId()).recordCount(player, bucket);
+        board.objectivesFor(player.getUniqueId()).recordCount(player, bucket);
         observe(player);
     }
 
@@ -1073,7 +1053,7 @@ final class WorkerMatchSession {
             double centimeters,
             BingoRidingTravel.Source source) {
         if (!isRunningPlayer(player.getUniqueId())) return;
-        objectivesFor(player.getUniqueId())
+        board.objectivesFor(player.getUniqueId())
                 .recordRidingMovement(player, statistic, centimeters, source);
         observe(player);
     }
@@ -1087,41 +1067,25 @@ final class WorkerMatchSession {
         synchronized (this) {
             if (!isRunningPlayer(player.uuid()) || participants.get(player.uuid()) != player)
                 return;
-            if (observed != objectivesFor(player.uuid()) || !canAttempt(player.teamId(), cellIndex))
-                return;
-            observation =
-                    new CompletionObservation(
-                            manifest.matchId(),
-                            manifest.epoch(),
-                            ++completionSeq,
-                            player.teamId(),
-                            player.uuid(),
-                            cellIndex,
-                            elapsedTicks());
-            decision = scoring.apply(observation);
-            if (!decision.accepted()) {
-                throw new IllegalStateException(
-                        "Locally validated Bingo completion was rejected: "
-                                + decision.rejectionReason());
-            }
-            recordTaskCompletion(player, observation);
-            hiddenCells.remove(cellIndex);
-            var order = parallaxOrders.get(player.teamId());
-            if (order != null) order.settle(cellIndex);
+            var accepted = board.complete(player, cellIndex, observed, elapsedTicks());
+            if (accepted.isEmpty()) return;
+            var completion = accepted.orElseThrow();
+            decision = completion.decision();
+            observation = decision.observation();
             // Enqueue under the same lock that assigns the sequence. Two region threads may
             // complete cells concurrently, and replay on Core requires contiguous sequences.
             event = MatchMessages.taskCompleted(observation, ++eventSeq, Clock.systemUTC());
             publication = events.publishEvent(event);
-            if (winnerTeamId == null) {
-                if (scoring.hasWon(player.teamId())) {
-                    winnerTeamId = player.teamId();
-                    finishReason = "win-condition";
-                } else {
-                    BingoMode mode = manifest.scoring().variant().mode();
-                    if (decision.claimRank() == 0
-                            && (mode == BingoMode.POINTS || mode == BingoMode.DOMINATION)
-                            && scoring.boardFullyClaimed()) finishReason = "board-claimed";
-                }
+            if (completion.end() != null) {
+                finishReason =
+                        switch (completion.end()) {
+                            case WIN -> {
+                                winnerTeamId = player.teamId();
+                                yield "win-condition";
+                            }
+                            case CLAIMED -> "board-claimed";
+                            case EXHAUSTED -> "finale-exhausted";
+                        };
             }
         }
         publication.exceptionally(
@@ -1165,43 +1129,6 @@ final class WorkerMatchSession {
         }
     }
 
-    /** Called under the session lock only after scoring accepts the observation. */
-    private void recordTaskCompletion(PlayerSnapshot player, CompletionObservation observation) {
-        var identity =
-                BingoTaskItems.playerName(
-                        BingoTaskPresentation.from(manifest.runtimeRules().presentation()),
-                        player.username(),
-                        LegacyText.component(
-                                teams.get(player.teamId()).name(),
-                                teamColor(teams.get(player.teamId()))));
-        var completion =
-                new WorkerTaskCompletion(
-                        player.teamId(),
-                        player.uuid(),
-                        identity,
-                        observation.observedGameTick() / 20);
-        completionsByCell
-                .computeIfAbsent(observation.cellIndex(), ignored -> new ArrayList<>())
-                .add(completion);
-        if (manifest.scoring().variant().remix() == BingoRemix.COOP) {
-            for (TeamSnapshot creditedTeam : manifest.teams()) {
-                int teamId = creditedTeam.id();
-                var completed = completionsByCell.get(observation.cellIndex());
-                if (completed.stream().noneMatch(value -> value.teamId() == teamId))
-                    completed.add(
-                            new WorkerTaskCompletion(
-                                    teamId,
-                                    completion.playerId(),
-                                    completion.playerName(),
-                                    completion.seconds()));
-            }
-        }
-    }
-
-    private synchronized boolean canAttempt(int teamId, int cellIndex) {
-        return !lockedCells.contains(cellIndex) && scoring.canAttempt(teamId, cellIndex);
-    }
-
     private void applyVariantWorldRules() {
         for (String name : List.of(config.overworld(), config.nether(), config.end())) {
             World world = plugin.getServer().getWorld(name);
@@ -1210,131 +1137,46 @@ final class WorkerMatchSession {
     }
 
     private void startTimedRemix() {
-        var remix = manifest.scoring().variant().remix();
-        RemixSchedule.forRemix(remix)
+        RemixSchedule.forRemix(manifest.scoring().variant().remix())
                 .ifPresent(
-                        timing -> {
-                            Runnable tick =
-                                    switch (remix) {
-                                        case BLIND -> this::revealBlindCell;
-                                        case FINALE -> this::lockFinaleCell;
-                                        case VARIATION -> this::varyOpenCells;
-                                        default ->
-                                                throw new IllegalStateException(
-                                                        "Missing timed remix handler: " + remix);
-                                    };
-                            remixTask =
-                                    scheduler.runGlobalTimer(
-                                            tick, timing.delayTicks(), timing.periodTicks());
-                        });
+                        timing ->
+                                remixTask =
+                                        scheduler.runGlobalTimer(
+                                                this::advanceRemix,
+                                                timing.delayTicks(),
+                                                timing.periodTicks()));
     }
 
-    private void revealBlindCell() {
-        if (state() != MatchState.RUNNING || hiddenCells.isEmpty()) return;
-        List<Integer> candidates = new ArrayList<>(hiddenCells);
-        int cell =
-                candidates.get(
-                        java.util.concurrent.ThreadLocalRandom.current()
-                                .nextInt(candidates.size()));
-        hiddenCells.remove(cell);
-        forEachOnlinePlayer(player -> player.sendMessage(message("remix.blind-revealed")));
-    }
-
-    private void lockFinaleCell() {
-        if (state() != MatchState.RUNNING) return;
-        List<Integer> candidates =
-                manifest.deck().base().stream()
-                        .map(BingoTaskSpec::cellIndex)
-                        .filter(cell -> !lockedCells.contains(cell))
-                        .filter(
-                                cell ->
-                                        teams.keySet().stream()
-                                                .noneMatch(
-                                                        team -> scoring.hasCompleted(team, cell)))
-                        .toList();
-        if (candidates.isEmpty()) {
-            scheduler.runGlobal(() -> finish("finale-exhausted"));
-            return;
+    private void advanceRemix() {
+        WorkerBoard.Update update;
+        synchronized (this) {
+            if (state() != MatchState.RUNNING) return;
+            var next = board.advance();
+            if (next.isEmpty()) return;
+            update = next.orElseThrow();
         }
-        int cell =
-                candidates.get(
-                        java.util.concurrent.ThreadLocalRandom.current()
-                                .nextInt(candidates.size()));
-        lockedCells.add(cell);
-        forEachOnlinePlayer(player -> player.sendMessage(message("remix.finale-locked")));
+        var replacement = update.replacement();
+        if (replacement != null)
+            forEachOnlineParticipant(
+                    (player, snapshot) -> {
+                        if (snapshot.role() == ParticipantRole.PLAYER
+                                && isRunningPlayer(player.getUniqueId())
+                                && board.objectivesFor(snapshot.uuid()) == replacement)
+                            replacement.captureBaselines(player);
+                    });
+        String key =
+                switch (manifest.scoring().variant().remix()) {
+                    case BLIND -> "remix.blind-revealed";
+                    case FINALE -> "remix.finale-locked";
+                    case VARIATION -> "remix.variation-refreshed";
+                    default -> throw new IllegalStateException("Unexpected remix");
+                };
+        forEachOnlinePlayer(player -> player.sendMessage(message(key)));
+        if (update.change().end() != null) finish("finale-exhausted");
     }
 
-    private synchronized void varyOpenCells() {
-        if (state() != MatchState.RUNNING) return;
-        var batches = manifest.deck().variations();
-        if (variationGeneration >= batches.size()) return;
-        var batch = batches.get(variationGeneration++);
-        var changed = new ArrayList<>(objectives.tasks());
-        int count =
-                Variation.replaceOpen(
-                        changed.size(),
-                        cell ->
-                                lockedCells.contains(cell)
-                                        || teams.keySet().stream()
-                                                .anyMatch(team -> scoring.hasCompleted(team, cell)),
-                        (cell, index) -> {
-                            var source = batch.get(index);
-                            changed.set(
-                                    cell,
-                                    new BingoTaskSpec(
-                                            cell,
-                                            source.taskId() + "#v" + variationGeneration,
-                                            source.taskType(),
-                                            source.attributes()));
-                        });
-        if (count == 0) return;
-        var next = objectives.nextLayout(changed);
-        objectives = next;
-        forEachOnlineParticipant(
-                (player, snapshot) -> {
-                    if (snapshot.role() == ParticipantRole.PLAYER && objectives == next)
-                        next.captureBaselines(player);
-                });
-        forEachOnlinePlayer(player -> player.sendMessage(message("remix.variation-refreshed")));
-    }
-
-    private WorkerObjectives objectivesFor(UUID playerId) {
-        return differentialObjectives.getOrDefault(playerId, objectives);
-    }
-
-    List<BingoTaskSpec> tasksSnapshot() {
-        return objectives.tasks();
-    }
-
-    List<BingoTaskSpec> tasksSnapshot(UUID playerId) {
-        return playerId == null ? tasksSnapshot() : objectivesFor(playerId).tasks();
-    }
-
-    List<BingoTaskSpec> teamTasks(Integer team) {
-        return team == null
-                ? objectives.tasks()
-                : manifest.deck().teams().getOrDefault(team, objectives.tasks());
-    }
-
-    boolean cellHidden(int cell) {
-        return hiddenCells.contains(cell);
-    }
-
-    boolean cellLocked(int cell) {
-        return lockedCells.contains(cell);
-    }
-
-    Set<Integer> hiddenSnapshot() {
-        return Set.copyOf(hiddenCells);
-    }
-
-    Set<Integer> lockedSnapshot() {
-        return Set.copyOf(lockedCells);
-    }
-
-    int[] displayOrder(int teamId) {
-        var order = parallaxOrders.get(teamId);
-        return order == null ? null : order.snapshot();
+    WorkerBoard.View cardView(Integer team, UUID player) {
+        return board.view(team, player);
     }
 
     boolean clearsInventoryOnDeath(UUID playerId) {
@@ -1352,7 +1194,7 @@ final class WorkerMatchSession {
             if (lifecycle.state() != MatchState.RUNNING)
                 return CompletableFuture.completedFuture(false);
             lifecycle.transitionTo(MatchState.SETTLING);
-            result = scoring.result();
+            result = board.result();
         }
         cancelTasks();
         worlds.freeze();
@@ -1503,7 +1345,7 @@ final class WorkerMatchSession {
     CompletionStage<Boolean> removeParticipants(Set<UUID> playerIds) {
         if (playerIds.isEmpty()) return CompletableFuture.completedFuture(true);
         playerIds.forEach(teammateTeleports::cancelPlayer);
-        removeNativeParticipants(playerIds);
+        teamProjection.remove(playerIds);
         synchronized (this) {
             for (UUID playerId : playerIds) {
                 PlayerSnapshot participant = participants.get(playerId);
@@ -1560,28 +1402,9 @@ final class WorkerMatchSession {
 
     void openCard(Player player, Integer selectedTeamId) {
         PlayerSnapshot snapshot;
-        Set<Integer> own = new HashSet<>();
-        Map<Integer, List<Integer>> all = new HashMap<>();
-        Map<Integer, List<WorkerTaskCompletion>> details = new HashMap<>();
         synchronized (this) {
             snapshot = participants.get(player.getUniqueId());
             if (snapshot == null || !owns(player.getUniqueId())) return;
-            boolean aggregate =
-                    snapshot.role() == ParticipantRole.SPECTATOR
-                            && Integer.valueOf(SPECTATOR_CARD_TEAM).equals(selectedTeamId);
-            int viewedTeam =
-                    snapshot.role() == ParticipantRole.PLAYER
-                            ? snapshot.teamId()
-                            : selectedTeamId == null ? firstTeamId() : selectedTeamId;
-            if (!aggregate && !teams.containsKey(viewedTeam)) return;
-            if (!aggregate && viewedTeam >= 0) {
-                for (int cell : scoring.completedIndices(viewedTeam)) own.add(cell);
-            }
-            completionsByCell.forEach(
-                    (cell, values) -> {
-                        details.put(cell, List.copyOf(values));
-                        all.put(cell, values.stream().map(WorkerTaskCompletion::teamId).toList());
-                    });
         }
         boolean aggregate =
                 snapshot.role() == ParticipantRole.SPECTATOR
@@ -1590,22 +1413,23 @@ final class WorkerMatchSession {
                 snapshot.role() == ParticipantRole.PLAYER
                         ? snapshot.teamId()
                         : selectedTeamId == null ? firstTeamId() : selectedTeamId;
-        List<BingoTaskSpec> viewedTasks =
-                snapshot.role() == ParticipantRole.PLAYER
-                        ? tasksSnapshot(snapshot.uuid())
-                        : aggregate ? tasksSnapshot() : teamTasks(viewedTeam);
+        if (!aggregate && !teams.containsKey(viewedTeam)) return;
+        var view =
+                board.view(
+                        aggregate ? null : viewedTeam,
+                        snapshot.role() == ParticipantRole.PLAYER ? snapshot.uuid() : null);
         WorkerMenuService.openCard(
                 player,
                 manifest,
-                viewedTasks,
-                Set.copyOf(own),
-                Map.copyOf(all),
-                hiddenSnapshot(),
-                lockedSnapshot(),
-                aggregate ? null : displayOrder(viewedTeam),
+                view.tasks(),
+                view.own(),
+                view.claims(),
+                view.hidden(),
+                view.locked(),
+                view.order(),
                 aggregate,
                 aggregate ? message("card.spectator_map_name") : cards.cardTitle(viewedTeam),
-                Map.copyOf(details),
+                view.details(),
                 aggregate ? null : viewedTeam);
     }
 
@@ -1861,16 +1685,6 @@ final class WorkerMatchSession {
                         });
     }
 
-    synchronized Map<Integer, List<Integer>> completionSnapshot() {
-        Map<Integer, List<Integer>> snapshot = new HashMap<>();
-        completionsByCell.forEach(
-                (cell, completed) ->
-                        snapshot.put(
-                                cell,
-                                completed.stream().map(WorkerTaskCompletion::teamId).toList()));
-        return Map.copyOf(snapshot);
-    }
-
     Integer winnerTeamId() {
         return winnerTeamId;
     }
@@ -1987,9 +1801,9 @@ final class WorkerMatchSession {
         cards.ensureCard(player, team.id());
         BingoPermanentEffectService.ensure(player, permanentEffects);
         if (preserveInventory) {
-            objectivesFor(snapshot.uuid()).captureBaselines(player);
+            board.objectivesFor(snapshot.uuid()).captureBaselines(player);
         } else {
-            objectivesFor(snapshot.uuid()).prepareParticipant(player);
+            board.objectivesFor(snapshot.uuid()).prepareParticipant(player);
             preparedPlayers.add(snapshot.uuid());
         }
     }
@@ -2211,7 +2025,7 @@ final class WorkerMatchSession {
             lifecycle.transitionTo(MatchState.ABORTED);
         }
         clearVisibility();
-        clearNativeTeams();
+        teamProjection.clear();
         worlds.freeze();
         CompletionStage<MatchEvent> published =
                 emit(MatchEventType.PREPARE_FAILED, Map.of("reason", reason));
@@ -2252,7 +2066,7 @@ final class WorkerMatchSession {
             released = true;
         }
         clearVisibility();
-        clearNativeTeams();
+        teamProjection.clear();
         List<PlayerSnapshot> routingParticipants;
         synchronized (this) {
             routingParticipants = List.copyOf(participants.values());
@@ -2301,7 +2115,7 @@ final class WorkerMatchSession {
 
         public CompletionStage<Void> clear(List<UUID> ids, Runnable checkActive) {
             clearVisibility();
-            clearNativeTeams();
+            teamProjection.clear();
             var cleared = new ArrayList<CompletableFuture<Void>>();
             for (UUID id : ids) {
                 Player player = plugin.getServer().getPlayer(id);
@@ -2440,91 +2254,6 @@ final class WorkerMatchSession {
                 });
     }
 
-    private void createNativeTeams() {
-        if (!nativeTeamsAvailable) return;
-        clearNativeTeams();
-        try {
-            for (TeamSnapshot team : manifest.teams()) {
-                String scoreboardId = nativeTeamId(team.id());
-                Team nativeTeam =
-                        nativeTeams.replaceTeam(
-                                scoreboardId,
-                                team.name(),
-                                team.colorName(),
-                                team.colorCode(),
-                                List.of(),
-                                Team.OptionStatus.ALWAYS);
-                nativeTeamOverlay.own(nativeTeam);
-                nativeScoreboardTeams.put(team.id(), nativeTeam);
-            }
-        } catch (UnsupportedOperationException unsupported) {
-            disableNativeTeams(unsupported);
-            return;
-        }
-        for (PlayerSnapshot participant : manifest.participants()) {
-            if (participant.role() == ParticipantRole.PLAYER) {
-                syncNativePlayer(participant, participant.username());
-            }
-        }
-    }
-
-    private void syncNativePlayer(PlayerSnapshot participant, String username) {
-        if (!nativeTeamsAvailable) return;
-        if (participant.role() != ParticipantRole.PLAYER || participant.teamId() == null) return;
-        Team target = nativeScoreboardTeams.get(participant.teamId());
-        if (target == null || username == null || username.isBlank()) return;
-
-        try {
-            nativeTeamOverlay.assign(participant.uuid(), username, target);
-        } catch (UnsupportedOperationException unsupported) {
-            disableNativeTeams(unsupported);
-        }
-    }
-
-    private void removeNativeParticipants(Set<UUID> playerIds) {
-        if (!nativeTeamsAvailable) return;
-        for (UUID playerId : playerIds) {
-            try {
-                nativeTeamOverlay.release(playerId);
-            } catch (UnsupportedOperationException unsupported) {
-                disableNativeTeams(unsupported);
-                return;
-            }
-        }
-    }
-
-    private void clearNativeTeams() {
-        if (!nativeTeamsAvailable) {
-            nativeScoreboardTeams.clear();
-            return;
-        }
-        nativeTeamOverlay.close();
-        nativeScoreboardTeams.clear();
-    }
-
-    private void disableNativeTeams(UnsupportedOperationException unsupported) {
-        if (!nativeTeamsAvailable) return;
-        nativeTeamsAvailable = false;
-        nativeTeams.markMutationUnsupported();
-        try {
-            nativeTeamOverlay.close();
-        } catch (UnsupportedOperationException ignored) {
-            // The same platform limitation may also reject cleanup operations.
-        }
-        nativeScoreboardTeams.clear();
-        plugin.getLogger()
-                .warning(
-                        "Native Bingo team projection is unavailable on this platform; "
-                                + "continuing without native scoreboard teams ("
-                                + unsupported.getMessage()
-                                + ")");
-    }
-
-    static String nativeTeamId(int teamId) {
-        if (teamId < 0) throw new IllegalArgumentException("teamId must be non-negative");
-        return "ccb_" + Integer.toString(teamId, 36);
-    }
-
     private void cancelTasks() {
         if (preparation != null) preparation.close();
         if (respawnRecovery != null) respawnRecovery.close();
@@ -2613,7 +2342,7 @@ final class WorkerMatchSession {
     }
 
     private void updateSidebar() {
-        BingoResult result = scoring.result();
+        BingoResult result = board.result();
         MatchState currentState = state();
         forEachOnlineParticipant(
                 (player, snapshot) -> sidebar.render(player, snapshot, result, currentState));
@@ -2631,7 +2360,7 @@ final class WorkerMatchSession {
 
     private void refreshSidebar(Player player, PlayerSnapshot viewer) {
         MatchState currentState = state();
-        sidebar.render(player, viewer, scoring.result(), currentState);
+        sidebar.render(player, viewer, board.result(), currentState);
     }
 
     private Component message(String key, String... replacements) {

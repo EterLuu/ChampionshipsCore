@@ -317,10 +317,10 @@ class WorkerMatchSessionTest {
 
     @Test
     void createsStablePortableIdsForProtocolTeams() {
-        assertEquals("ccb_0", WorkerMatchSession.nativeTeamId(0));
-        assertEquals("ccb_z", WorkerMatchSession.nativeTeamId(35));
-        assertTrue(WorkerMatchSession.nativeTeamId(Integer.MAX_VALUE).length() <= 16);
-        assertThrows(IllegalArgumentException.class, () -> WorkerMatchSession.nativeTeamId(-1));
+        assertEquals("ccb_0", WorkerTeamProjection.nativeTeamId(0));
+        assertEquals("ccb_z", WorkerTeamProjection.nativeTeamId(35));
+        assertTrue(WorkerTeamProjection.nativeTeamId(Integer.MAX_VALUE).length() <= 16);
+        assertThrows(IllegalArgumentException.class, () -> WorkerTeamProjection.nativeTeamId(-1));
     }
 
     @Test
@@ -581,8 +581,10 @@ class WorkerMatchSessionTest {
                             WorkerObjectives.class);
             accept.setAccessible(true);
             var observed = new WorkerObjectives(List.of());
-            set(session, "differentialObjectives", Map.of());
-            set(session, "objectives", observed);
+            var board = allocate(WorkerBoard.class);
+            set(session, "board", board);
+            set(board, "differentialObjectives", Map.of());
+            set(board, "objectives", observed);
             // Scoring and history are intentionally absent: stale observations must return first.
             accept.invoke(session, original, 0, observed);
             for (var role : ParticipantRole.values()) {
@@ -596,7 +598,7 @@ class WorkerMatchSessionTest {
                 accept.invoke(session, original, 0, observed);
             }
             roster.put(original.uuid(), original);
-            set(session, "objectives", observed.nextLayout(List.of()));
+            set(board, "objectives", observed.nextLayout(List.of()));
             accept.invoke(session, original, 0, observed);
             field(MatchStateMachine.class, "state").set(lifecycle, MatchState.FINISHED);
             accept.invoke(session, original, 0, observed);
@@ -664,28 +666,13 @@ class WorkerMatchSessionTest {
                             BingoDeck.shared(tasks),
                             sourceTeams,
                             List.of(player));
-            var session = allocate(WorkerMatchSession.class);
-            var facts = new HashMap<Integer, List<WorkerTaskCompletion>>();
-            var roster = new HashMap<>(Map.of(player.uuid(), player));
-            set(session, "manifest", manifest);
-            set(session, "teams", lookup);
-            set(session, "participants", roster);
-            set(session, "completionsByCell", facts);
-            var record =
-                    WorkerMatchSession.class.getDeclaredMethod(
-                            "recordTaskCompletion",
-                            PlayerSnapshot.class,
-                            CompletionObservation.class);
-            record.setAccessible(true);
-            record.invoke(
-                    session,
-                    player,
-                    new CompletionObservation(
-                            manifest.matchId(), 1, 1, 2, player.uuid(), 0, 147680));
-            roster.clear();
-            assertEquals(List.of(2, 1, 3), session.completionSnapshot().get(0));
-            var frozen = session.completionSnapshot();
+            var live = new WorkerBoard(manifest);
+            var observed = live.objectivesFor(player.uuid());
+            assertTrue(live.complete(player, 0, observed, 147680).isPresent());
+            var frozen = live.view(null, null).claims();
+            assertEquals(List.of(2, 1, 3), frozen.get(0));
             assertThrows(UnsupportedOperationException.class, () -> frozen.get(0).clear());
+            var facts = live.view(null, null).details();
             for (var completion : facts.get(0)) {
                 assertEquals(player.uuid(), completion.playerId());
                 assertEquals(
@@ -694,12 +681,13 @@ class WorkerMatchSessionTest {
                                 .serialize(completion.playerName()));
                 assertEquals(7384, completion.seconds());
             }
-            facts.get(0).clear();
+            assertTrue(live.complete(player, 1, observed, 147690).isPresent());
+            assertFalse(frozen.containsKey(1));
             assertEquals(List.of(2, 1, 3), frozen.get(0));
         }
 
         @Test
-        void admissionReadsSharedScoringStateAndStillHonorsWorldOwnedLocks() throws Exception {
+        void admissionReadsSharedChainAndClaimState() throws Exception {
             var session = allocate(WorkerMatchSession.class);
             UUID match = UUID.randomUUID(), player = UUID.randomUUID();
             var rules =
@@ -718,19 +706,12 @@ class WorkerMatchSessionTest {
                             rules,
                             List.of(new TeamSnapshot(1, "team", "red", "#ff0000", List.of(player))),
                             Map.of(player, 1));
-            var locks = new HashSet<Integer>();
-            set(session, "scoring", engine);
-            set(session, "lockedCells", locks);
-            var attempt =
-                    WorkerMatchSession.class.getDeclaredMethod("canAttempt", int.class, int.class);
-            attempt.setAccessible(true);
-            assertEquals(true, attempt.invoke(session, 1, 0));
-            engine.apply(new CompletionObservation(match, 1, 1, 1, player, 0, 1));
-            assertEquals(false, attempt.invoke(session, 1, 0));
-            assertEquals(false, attempt.invoke(session, 1, 8));
-            assertEquals(true, attempt.invoke(session, 1, 1));
-            locks.add(1);
-            assertEquals(false, attempt.invoke(session, 1, 1));
+            var live = engine.liveBoard(42, id -> id);
+            assertTrue(live.canAttempt(1, 0));
+            assertTrue(live.complete(0, 1, player, 0, 1).isPresent());
+            assertFalse(live.canAttempt(1, 0));
+            assertFalse(live.canAttempt(1, 8));
+            assertTrue(live.canAttempt(1, 1));
             assertArrayEquals(new int[] {0}, engine.completedIndices(1));
         }
     }
@@ -884,7 +865,9 @@ class WorkerMatchSessionTest {
                     session,
                     "participants",
                     Map.of(id, new PlayerSnapshot(id, "testbot", ParticipantRole.SPECTATOR, null)));
-            set(session, "nativeScoreboardTeams", new HashMap<>());
+            var projection = allocate(WorkerTeamProjection.class);
+            set(projection, "nativeScoreboardTeams", new HashMap<>());
+            set(session, "teamProjection", projection);
             set(session, "scheduler", new PlatformScheduler(plugin));
             set(
                     session,

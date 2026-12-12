@@ -58,14 +58,11 @@ final class WorkerCardMapRenderer extends MapRenderer {
 
     @Override
     public void render(@NotNull MapView view, @NotNull MapCanvas canvas, @NotNull Player player) {
-        Map<Integer, List<Integer>> completions = session.completionSnapshot();
+        var card = session.cardView(viewerTeam, viewerPlayer);
+        var completions = card.claims();
         Integer winner = session.winnerTeamId();
-        int[] displayOrder = viewerTeam == null ? null : session.displayOrder(viewerTeam);
-        if (winner != null) displayOrder = null;
-        List<BingoTaskSpec> renderedTasks =
-                viewerPlayer == null
-                        ? session.teamTasks(viewerTeam)
-                        : session.tasksSnapshot(viewerPlayer);
+        int[] displayOrder = winner == null ? card.order() : null;
+        var renderedTasks = card.tasks();
         String signature =
                 renderedTasks
                         + "|"
@@ -73,9 +70,9 @@ final class WorkerCardMapRenderer extends MapRenderer {
                         + "|winner="
                         + winner
                         + "|hidden="
-                        + session.hiddenSnapshot()
+                        + card.hidden()
                         + "|locked="
-                        + session.lockedSnapshot()
+                        + card.locked()
                         + "|order="
                         + java.util.Arrays.toString(displayOrder);
         if (signature.equals(lastSignature)) return;
@@ -96,8 +93,10 @@ final class WorkerCardMapRenderer extends MapRenderer {
             int gridY = displaySlot / width + offset;
             boolean completed = !completions.getOrDefault(trueIndex, List.of()).isEmpty();
             if (BingoTaskPresentation.masked(
-                    completed, session.cellHidden(trueIndex), session.cellLocked(trueIndex)))
-                drawBlocked(canvas, gridX, gridY, session.cellLocked(trueIndex));
+                    completed,
+                    card.hidden().contains(trueIndex),
+                    card.locked().contains(trueIndex)))
+                drawBlocked(canvas, gridX, gridY, card.locked().contains(trueIndex));
             else drawTask(canvas, task, gridX, gridY);
             drawBorders(canvas, gridX, gridY, completions.getOrDefault(trueIndex, List.of()));
         }

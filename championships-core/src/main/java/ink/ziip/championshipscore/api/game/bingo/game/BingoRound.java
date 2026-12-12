@@ -23,10 +23,9 @@ import ink.ziip.championshipscore.api.game.bingo.task.TaskDisplayMode;
 import ink.ziip.championshipscore.api.game.bingo.task.TaskGenerator;
 import ink.ziip.championshipscore.api.game.bingo.util.BingoTeamAdapter;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.bingo.engine.BingoBoard;
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
-import ink.ziip.championshipscore.bingo.engine.ParallaxOrder;
 import ink.ziip.championshipscore.bingo.engine.PlayerAward;
-import ink.ziip.championshipscore.bingo.engine.Variation;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveEvaluator;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveRule;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
@@ -35,7 +34,6 @@ import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.protocol.BingoRemix;
 import ink.ziip.championshipscore.protocol.BingoScoringRules;
 import ink.ziip.championshipscore.protocol.BingoVariantRules;
-import ink.ziip.championshipscore.protocol.CompletionObservation;
 import ink.ziip.championshipscore.protocol.TeamSnapshot;
 
 import net.kyori.adventure.text.Component;
@@ -66,10 +64,11 @@ import java.util.function.Function;
 public final class BingoRound {
     private final CardSize size;
     private final long seed;
-    private int variationIndex;
+    private final BingoBoard board;
+    private Object layoutToken = new Object();
     private final BingoVariantRules variant;
     private final boolean locksTasks;
-    private final Map<ChampionshipTeam, ParallaxOrder> parallaxPermutations = new HashMap<>();
+
     private final CardDisplayInfo displayInfo;
     private final List<GameTask> layout;
     private final BingoCard card;
@@ -79,7 +78,7 @@ public final class BingoRound {
     private final UUID scoringId = UUID.randomUUID();
     private final Map<ChampionshipTeam, Integer> scoringTeamIds = new HashMap<>();
     private final BingoScoringEngine scoring;
-    private long completionSequence;
+
     private final Function<TaskGenerator.GeneratorSettings, List<GameTask>> taskGenerator;
     private final List<ChampionshipTeam> teams;
     private final Set<TaskData.TaskType> includedTypes;
@@ -112,7 +111,8 @@ public final class BingoRound {
             ChampionshipTeam team,
             int cellDelta,
             int lineDelta,
-            List<PlayerAward> awards) {
+            List<PlayerAward> awards,
+            BingoBoard.End end) {
         public CompletionResult {
             awards = List.copyOf(awards);
         }
@@ -148,7 +148,7 @@ public final class BingoRound {
                         locksTasks);
         this.layout =
                 this.variant.remix() == BingoRemix.SPEEDRUN
-                        ? speedrunLayout()
+                        ? speedrunLayout(seed)
                         : taskGenerator.apply(
                                 new TaskGenerator.GeneratorSettings(
                                         seed,
@@ -224,22 +224,14 @@ public final class BingoRound {
             this.differentialTeamCards = Map.of();
             this.differentialPlayerCards = Map.of();
         }
-        if (this.variant.remix() == BingoRemix.PARALLAX) {
-            for (ChampionshipTeam team : this.teams) {
-                long shuffleSeed =
-                        seed == 0
-                                ? java.util.concurrent.ThreadLocalRandom.current().nextLong()
-                                : seed;
-                parallaxPermutations.put(
-                        team,
-                        new ParallaxOrder(
-                                size.fullCardSize,
-                                shuffleSeed,
-                                team.getId() < 0 ? scoringTeamIds.get(team) : team.getId()));
-            }
-        }
-        if (this.variant.remix() == BingoRemix.BLIND)
-            this.card.getTasks().forEach(task -> task.setHidden(true));
+        board =
+                scoring.liveBoard(
+                        seed,
+                        id -> {
+                            int displayId = this.teams.get(id).getId();
+                            return displayId < 0 ? id : displayId;
+                        });
+        for (int cell : board.hidden()) card.getTasks().get(cell).setHidden(true);
     }
 
     private BingoCard copyLayout() {
@@ -289,7 +281,7 @@ public final class BingoRound {
         return variant.remix() == BingoRemix.DIFFERENTIAL;
     }
 
-    private static List<GameTask> speedrunLayout() {
+    private static List<GameTask> speedrunLayout(long seed) {
         TaskData[] cells = new TaskData[9];
         cells[4] = advancement("end/dragon_egg");
         List<TaskData> edges =
@@ -306,8 +298,9 @@ public final class BingoRound {
                                 advancement("nether/obtain_blaze_rod"),
                                 advancement("nether/find_fortress"),
                                 advancement("end/dragon_breath")));
-        java.util.Collections.shuffle(edges);
-        java.util.Collections.shuffle(corners);
+        var random = new java.util.Random(seed);
+        java.util.Collections.shuffle(edges, random);
+        java.util.Collections.shuffle(corners, random);
         int[] edgeIndexes = {1, 3, 5, 7};
         int[] cornerIndexes = {0, 2, 6, 8};
         for (int index = 0; index < 4; index++) {
@@ -332,12 +325,11 @@ public final class BingoRound {
     }
 
     public int[] parallaxDisplayOrder(ChampionshipTeam team) {
-        var order = parallaxPermutations.get(team);
-        return order == null ? null : order.snapshot();
+        return board.displayOrder(scoringTeamId(team));
     }
 
     public void revealParallax() {
-        parallaxPermutations.values().forEach(ParallaxOrder::reveal);
+        board.reveal();
     }
 
     public CardSize size() {
@@ -733,7 +725,7 @@ public final class BingoRound {
     }
 
     private boolean canAttempt(ChampionshipTeam team, int index, GameTask task) {
-        if (!scoring.canAttempt(scoringTeamId(team), index)) return false;
+        if (!board.canAttempt(scoringTeamId(team), index)) return false;
         GameTask state = cardOf(team).getTasks().get(index);
         return !state.isLocked() && !task.isLocked();
     }
@@ -743,17 +735,15 @@ public final class BingoRound {
         GameTask.Completion completion = completion(player, team, gameTime);
         GameTask state = cardOf(team).getTasks().get(index);
         if (!canAttempt(team, index, task)) return Optional.empty();
-        var decision =
-                scoring.apply(
-                        new CompletionObservation(
-                                scoringId,
-                                1,
-                                ++completionSequence,
-                                scoringTeamId(team),
-                                player.getUniqueId(),
-                                index,
-                                gameTime));
-        if (!decision.accepted()) return Optional.empty();
+        var accepted =
+                board.complete(
+                        board.revision(),
+                        scoringTeamId(team),
+                        player.getUniqueId(),
+                        index,
+                        gameTime);
+        if (accepted.isEmpty()) return Optional.empty();
+        var decision = accepted.orElseThrow();
         if (!state.complete(completion, false))
             throw new IllegalStateException(
                     "Accepted Bingo completion could not be projected to the card");
@@ -774,8 +764,7 @@ public final class BingoRound {
                 }
             }
         }
-        var order = parallaxPermutations.get(team);
-        if (order != null) order.settle(index);
+
         if (variant.remix() == BingoRemix.COOP) {
             for (ChampionshipTeam collaborator : teams) {
                 if (collaborator == team) continue;
@@ -795,7 +784,8 @@ public final class BingoRound {
                         team,
                         decision.cellPoints(),
                         decision.linePointsPerMember(),
-                        decision.awards()));
+                        decision.awards(),
+                        board.end()));
     }
 
     private void syncTeamStateToPlayer(UUID playerId, ChampionshipTeam team) {
@@ -815,44 +805,28 @@ public final class BingoRound {
         return scoring.hasWon(scoringTeamId(team));
     }
 
-    public boolean revealRandomHiddenTask() {
-        List<GameTask> hidden =
-                card.getTasks().stream()
-                        .filter(task -> task.isHidden() && !task.isCompleted())
-                        .toList();
-        if (hidden.isEmpty()) return false;
-        hidden.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(hidden.size()))
-                .setHidden(false);
-        return true;
+    public Object layoutToken() {
+        return layoutToken;
     }
 
-    public boolean lockRandomTask() {
-        List<GameTask> open =
-                card.getTasks().stream()
-                        .filter(task -> !task.isLocked() && !task.isCompleted())
-                        .toList();
-        if (open.isEmpty()) return false;
-        open.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(open.size()))
-                .setLocked(true);
-        return true;
-    }
-
-    public boolean allTasksUncompletable() {
-        return card.getTasks().stream().allMatch(task -> task.isLocked() || task.isCompleted());
-    }
-
-    public void refreshUncompletedTasks() {
-        var replacements = variationBatch(variationIndex++);
+    public BingoBoard.Change advanceRemix() {
+        var change = board.advance();
+        if (change.cells().isEmpty()) return change;
         var cells = card.getTasks();
-        int changed =
-                Variation.replaceOpen(
-                        cells.size(),
-                        i -> cells.get(i).isCompleted() || cells.get(i).isLocked(),
-                        (cell, index) -> cells.get(cell).data = replacements.get(index).data);
-        if (changed > 0) {
-            statBaselines.clear();
-            ridingTravel.clear();
+        switch (variant.remix()) {
+            case BLIND -> cells.get(change.cells().getFirst()).setHidden(false);
+            case FINALE -> cells.get(change.cells().getFirst()).setLocked(true);
+            case VARIATION -> {
+                layoutToken = new Object();
+                var batch = variationBatch(change.revision() - 1);
+                for (int i = 0; i < change.cells().size(); i++)
+                    cells.get(change.cells().get(i)).data = batch.get(i).data;
+                statBaselines.clear();
+                ridingTravel.clear();
+            }
+            default -> throw new IllegalStateException("Unexpected remix: " + variant.remix());
         }
+        return change;
     }
 
     private boolean pollableMet(Player player, EventTask event) {

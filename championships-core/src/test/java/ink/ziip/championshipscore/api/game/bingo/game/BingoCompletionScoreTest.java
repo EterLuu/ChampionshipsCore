@@ -101,8 +101,13 @@ class BingoCompletionScoreTest {
                             BingoRemix.BLIND)) {
                 var f = new Fixture(size, mode, remix);
                 long sequence = 0;
+                boolean ended = false;
                 for (int cell = 0; cell < size.fullCardSize; cell++) {
                     for (UUID player : List.of(RED, BLUE)) {
+                        if (ended) {
+                            assertTrue(f.complete(player, cell, sequence + 1).isEmpty());
+                            continue;
+                        }
                         int id = player.equals(RED) ? 0 : 1;
                         long time = ++sequence;
                         var remote =
@@ -110,6 +115,12 @@ class BingoCompletionScoreTest {
                                         new CompletionObservation(
                                                 f.matchId, 1, sequence, id, player, cell, time));
                         var local = f.complete(player, cell, time);
+                        ended =
+                                f.remote.hasWon(id)
+                                        || ((mode == BingoMode.POINTS
+                                                        || mode == BingoMode.DOMINATION)
+                                                && f.remote.boardFullyClaimed());
+                        assertEquals(ended, local.isPresent() && local.get().end() != null);
                         String context = size + "/" + mode + "/" + remix + "/" + cell + "/" + id;
                         assertEquals(remote.accepted(), local.isPresent(), context);
                         local.ifPresent(
@@ -248,7 +259,7 @@ class BingoCompletionScoreTest {
             if (time == 2 || time == 4) {
                 var batch = deck.variations().get((int) time / 2 - 1);
                 int index = 0;
-                f.round.refreshUncompletedTasks();
+                f.round.advanceRemix();
                 for (int i = 0; i < expected.size(); i++) {
                     if (!claimed.contains(i)) expected.set(i, batch.get(index++));
                     assertEquals(
@@ -260,6 +271,31 @@ class BingoCompletionScoreTest {
         assertEquals(f.remote.result().resultHash(), replay.result().resultHash());
         assertEquals(f.remote.score(0), f.round.score(f.red));
         assertEquals(f.remote.score(1), f.round.score(f.blue));
+    }
+
+    @Test
+    void sameSeedTimedRemixesMatchWorkerThroughLastLock() {
+        for (var remix : List.of(BingoRemix.BLIND, BingoRemix.FINALE, BingoRemix.VARIATION)) {
+            var f = new Fixture(CardSize.X3, BingoMode.POINTS, remix);
+            var worker = f.remote.liveBoard(f.manifest.cardSeed(), id -> id);
+            assertEquals(
+                    f.complete(RED, 0, 1).orElseThrow().awards(),
+                    worker.complete(0, 0, RED, 0, 1).orElseThrow().awards());
+            for (int i = 0; i < 8; i++) {
+                var change = f.round.advanceRemix();
+                assertEquals(worker.advance(), change);
+                assertFalse(change.cells().contains(0));
+                for (int cell = 0; cell < 9; cell++) {
+                    var task = f.round.card().getTasks().get(cell);
+                    assertEquals(worker.hidden().contains(cell), task.isHidden());
+                    assertEquals(worker.locked().contains(cell), task.isLocked());
+                }
+                if (remix == BingoRemix.FINALE) assertEquals(i == 7, change.end() != null);
+                if (remix == BingoRemix.VARIATION)
+                    assertTrue(worker.complete(i, 0, RED, 1, 2).isEmpty());
+            }
+            if (remix == BingoRemix.FINALE) assertTrue(worker.advance().cells().isEmpty());
+        }
     }
 
     private static Map<UUID, Integer> awards(BingoRound.CompletionResult completion) {
