@@ -33,7 +33,6 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -1020,8 +1019,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void handlePlayerJoin(@NotNull PlayerJoinEvent event) {
-        Player player = event.getPlayer();
+    public void handlePlayerJoin(@NotNull Player player) {
         if (notAreaPlayer(player)) return;
         GameStageEnum stage = getGameStageEnum();
         if (stage == GameStageEnum.PROGRESS || roundLedger.out(player.getUniqueId())) {

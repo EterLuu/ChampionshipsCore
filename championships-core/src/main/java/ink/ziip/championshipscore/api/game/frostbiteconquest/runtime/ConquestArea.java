@@ -1006,8 +1006,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void handlePlayerJoin(@NotNull PlayerJoinEvent e) {
-        Player p = e.getPlayer();
+    public void handlePlayerJoin(@NotNull Player p) {
         if (round == null
                 || !isCurrentParticipantConnection(captureGameGeneration(), p)
                 || getGameStageEnum() == GameStageEnum.END) return;

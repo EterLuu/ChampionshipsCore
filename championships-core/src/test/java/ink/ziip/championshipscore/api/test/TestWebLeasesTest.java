@@ -74,8 +74,8 @@ class TestWebLeasesTest {
         assertEquals(1, requests.size());
         UUID other = id("autobot01");
         var now = Instant.now();
-        assertTrue(manager.observePreLogin("autobot01", other, now).accepted());
-        manager.confirmAuthMeLogin("autobot01", other, now);
+        var attempt = manager.observePreLogin("autobot01", other, now);
+        manager.confirmAuthMeLogin(attempt.binding(), "autobot01", now);
         UUID developer = UUID.randomUUID();
         String name = roster.replaceWithDeveloper(1, developer, "developer");
         session.identities().revokeUsername(name);

@@ -16,7 +16,6 @@ import org.bukkit.*;
 import org.bukkit.block.BlockState;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -378,8 +377,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void handlePlayerJoin(@NotNull PlayerJoinEvent event) {
-        Player player = event.getPlayer();
+    public void handlePlayerJoin(@NotNull Player player) {
         if (notAreaPlayer(player)) return;
         GameStageEnum stage = getGameStageEnum();
         if (stage == GameStageEnum.PREPARATION) {

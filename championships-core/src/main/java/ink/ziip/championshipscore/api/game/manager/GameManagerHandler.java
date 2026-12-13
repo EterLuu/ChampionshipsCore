@@ -17,7 +17,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
@@ -107,9 +106,7 @@ public class GameManagerHandler extends BaseListener {
                 && !games.getSpectatorManager().isExcludedFromGameplay(id);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerJoin(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
+    void initializeOnlinePlayer(Player player) {
         UUID uuid = player.getUniqueId();
         if (plugin.getGameManager().restoreNextRoundHold(player)) {
             return;
@@ -118,27 +115,20 @@ public class GameManagerHandler extends BaseListener {
         if (external != null) {
             var spectators = plugin.getGameManager().getSpectatorManager();
             spectators.prepareExternal(player);
-            if (!spectators.routes().held(uuid, external)) external.handleSpectatorJoin(event);
+            if (!spectators.routes().held(uuid, external)) external.handleSpectatorJoin(player);
             return;
         }
         BaseGameInstance baseArea = plugin.getGameManager().getBasePlayerArea(uuid);
         if (baseArea != null) {
             plugin.getGameManager().getSpectatorManager().beforeParticipantJoin(player, baseArea);
             if (baseArea.recovery().rejoin(player)) return;
-            baseArea.handlePlayerJoin(event);
+            baseArea.handlePlayerJoin(player);
             return;
         }
         // Native /gamemode spectator is not a match admission or a normal lobby return.
         if (player.getGameMode() == GameMode.SPECTATOR) return;
 
-        // Fallback lobby clear: this player is neither a participant nor a spectator in any game,
-        // so no
-        // area is managing their inventory or effects. Strip both once on join so stale
-        // items/effects
-        // carried over from a previous/crashed game don't follow them into the lobby. Participants
-        // and
-        // spectators are dispatched above and never reach here, so active game state is never
-        // touched.
+        // No current match owns the player. Drop stale items and effects from a previous run.
         player.getInventory().clear();
         PlayerStateService.clearEffects(player);
         // A Bingo worker may have routed the player before its entity-scheduled spectator cleanup

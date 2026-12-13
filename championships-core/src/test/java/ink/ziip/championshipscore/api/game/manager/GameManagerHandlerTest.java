@@ -18,6 +18,17 @@ import java.util.UUID;
 
 class GameManagerHandlerTest {
     @Test
+    void gameRestorationIsNeverAnIndependentRawJoinListener() {
+        for (var method : GameManagerHandler.class.getDeclaredMethods()) {
+            if (!method.isAnnotationPresent(org.bukkit.event.EventHandler.class)) continue;
+            assertFalse(
+                    java.util.Arrays.asList(method.getParameterTypes())
+                            .contains(org.bukkit.event.player.PlayerJoinEvent.class),
+                    method::toString);
+        }
+    }
+
+    @Test
     void terrainResetCannotDropHeldPlayersButNextRoundTeleportStillWorks() throws Exception {
         Manager manager = allocate(Manager.class);
         var plugin = allocate(ChampionshipsCore.class);

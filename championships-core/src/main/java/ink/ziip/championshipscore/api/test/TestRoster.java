@@ -180,6 +180,13 @@ public final class TestRoster {
                 .toList();
     }
 
+    synchronized SeatSnapshot seatForMember(UUID id) {
+        Objects.requireNonNull(id, "id");
+        for (var team : teams)
+            for (var seat : team) if (id.equals(seat.occupantUuid)) return seat.snapshot();
+        return null;
+    }
+
     public synchronized List<SeatSnapshot> snapshot() {
         return teams.stream().flatMap(List::stream).map(Seat::snapshot).toList();
     }

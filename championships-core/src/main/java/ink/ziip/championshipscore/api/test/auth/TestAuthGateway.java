@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.test.auth;
 
 import ink.ziip.championshipscore.api.test.TestIdentityRegistry;
 import ink.ziip.championshipscore.api.test.TestSession;
-import ink.ziip.championshipscore.api.test.TestSessionState;
 
 import java.time.Instant;
 import java.util.Objects;
@@ -57,18 +56,13 @@ public final class TestAuthGateway {
         }
     }
 
-    /** Marks a pre-login observation usable only after AuthMe has accepted the same UUID. */
-    public synchronized TestIdentityRegistry.BindingSnapshot markAuthMeLogin(
-            String username, UUID serverObservedUuid, Instant now) {
-        if (session.state() == TestSessionState.FAILED
-                || session.state() == TestSessionState.CLOSED)
-            throw new IllegalStateException("test session is terminal");
-        return session.identities()
-                .markAuthenticated(
-                        session.sessionId(),
-                        session.generation(),
-                        username,
-                        serverObservedUuid,
-                        now);
+    /** Only the exact observation from this connection can authorize admission. */
+    public TestIdentityRegistry.BindingSnapshot markAuthMeLogin(
+            TestIdentityRegistry.BindingSnapshot binding, Instant now) {
+        if (binding == null
+                || !session.sessionId().equals(binding.sessionId())
+                || !session.isCurrent(binding.generation()))
+            throw new IllegalStateException("test session changed");
+        return session.identities().markAuthenticated(binding, now);
     }
 }

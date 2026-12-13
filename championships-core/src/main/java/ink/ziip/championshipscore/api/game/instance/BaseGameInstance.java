@@ -25,7 +25,6 @@ import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scheduler.BukkitScheduler;
@@ -910,8 +909,7 @@ public abstract class BaseGameInstance {
                 && plugin.getGameManager().getSpectatorManager().areaOf(uuid) == this;
     }
 
-    public void handleSpectatorJoin(@NotNull PlayerJoinEvent event) {
-        Player player = event.getPlayer();
+    public void handleSpectatorJoin(@NotNull Player player) {
         if (isSpectator(player)) {
             teleportSpectatorAsync(
                     player,
@@ -1248,5 +1246,5 @@ public abstract class BaseGameInstance {
 
     public abstract void handlePlayerQuit(@NotNull PlayerQuitEvent event);
 
-    public abstract void handlePlayerJoin(@NotNull PlayerJoinEvent event);
+    public abstract void handlePlayerJoin(@NotNull Player player);
 }

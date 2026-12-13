@@ -312,10 +312,9 @@ public class GameManager extends BaseManager {
         }
     }
 
+    /** Called after identity admission, or when restoring online players at bootstrap. */
     public void initializeOnlinePlayer(@NotNull Player player) {
-        gameManagerHandler.onPlayerJoin(
-                new org.bukkit.event.player.PlayerJoinEvent(
-                        player, net.kyori.adventure.text.Component.empty()));
+        gameManagerHandler.initializeOnlinePlayer(player);
     }
 
     @Override

@@ -158,18 +158,74 @@ class TestSessionLifecycleTest {
             var session = f.ready();
             f.flush();
             session.start();
-            assertFalse(f.manager.isRosterReadyForNextRound());
+            assertFalse(f.manager.isRosterReadyForRound());
             for (int i = 0; i < 64; i++) f.player(f.ids.get(i), "testbot" + i);
-            assertTrue(f.manager.isRosterReadyForNextRound());
+            assertTrue(f.manager.isRosterReadyForRound());
             UUID id = f.ids.getFirst();
             var now = Instant.now();
             assertTrue(f.manager.hasUsableReconnectLease("testbot0", id));
-            assertTrue(f.manager.observePreLogin("testbot0", id, now).accepted());
-            assertFalse(f.manager.isRosterReadyForNextRound());
-            f.manager.confirmAuthMeLogin("testbot0", id, now);
-            assertTrue(f.manager.isRosterReadyForNextRound());
+            var attempt = f.manager.observePreLogin("testbot0", id, now);
+            assertFalse(f.manager.isRosterReadyForRound());
+            f.manager.confirmAuthMeLogin(attempt.binding(), "testbot0", now);
+            assertTrue(f.manager.isRosterReadyForRound());
             session.complete();
             assertFalse(f.manager.hasUsableReconnectLease("testbot0", id));
+        }
+    }
+
+    @Test
+    void quitBetweenNewPreloginAndJoinCannotReleaseTheNewObservation() throws Exception {
+        try (var f = new Fixture()) {
+            var session = f.ready();
+            f.flush();
+            var id = f.ids.getFirst();
+            var old = f.player(id, "testbot0");
+            var now = Instant.now();
+            var next = f.manager.observePreLogin("testbot0", id, now).binding();
+            f.manager.onPlayerDisconnect(old, null);
+            assertTrue(f.manager.ownsLogin(next, now));
+            assertTrue(session.roster().isComplete());
+            assertFalse(f.manager.isAuthenticatedTestIdentity("testbot0", id));
+            f.manager.confirmAuthMeLogin(next, "testbot0", now);
+            assertTrue(f.manager.isAuthenticatedTestIdentity("testbot0", id));
+        }
+    }
+
+    @Test
+    void frozenRosterKeepsSeatButNeverTheOldLoginWhenLeavingCore() throws Exception {
+        try (var f = new Fixture()) {
+            var session = f.ready();
+            f.flush();
+            session.start();
+            UUID id = f.ids.getFirst();
+            var bot = f.player(id, "testbot0");
+            assertTrue(f.manager.canTransferParticipant(id));
+            f.manager.onPlayerDisconnect(bot, null);
+            assertFalse(f.manager.canTransferParticipant(id));
+            assertTrue(session.roster().isComplete());
+            assertTrue(f.manager.hasUsableReconnectLease("testbot0", id));
+            assertFalse(f.manager.isAuthenticatedTestIdentity("testbot0", id));
+        }
+    }
+
+    @Test
+    void failedIdentityCacheAdmissionNeverMarksTheLastSeatReady() throws Exception {
+        try (var f = new Fixture()) {
+            f.manager.createSession(TestSessionMode.SINGLE_GAME, roster());
+            for (int i = 0; i < 63; i++) f.authenticate(i);
+            var id = UUID.randomUUID();
+            var now = Instant.now();
+            TestLeaseFixture.grant(f.manager, "testbot63", id, now.plusSeconds(3600), now);
+            var observation = f.manager.observePreLogin("testbot63", id, now).binding();
+            f.players.addPlayer(id);
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> f.manager.confirmAuthMeLogin(observation, "testbot63", now));
+            f.flush();
+            assertFalse(f.manager.isReady());
+            assertFalse(f.manager.isAuthenticatedTestIdentity("testbot63", id));
+            assertTrue(f.teams.live.isEmpty());
+            assertTrue(f.cached(id));
         }
     }
 
@@ -194,7 +250,7 @@ class TestSessionLifecycleTest {
             var developer = f.player(UUID.randomUUID(), "developer");
             f.manager.joinDeveloper(1, developer);
             f.flush();
-            f.manager.onPlayerDisconnect(developer);
+            f.manager.onPlayerDisconnect(developer, null);
             f.flush();
             assertEquals(TestSessionState.AUTHENTICATING, f.manager.activeSession().state());
             assertTrue(f.teams.live.isEmpty());
@@ -220,7 +276,7 @@ class TestSessionLifecycleTest {
             f.flush();
             UUID id = f.ids.getFirst();
             var bot = f.player(id, "testbot0");
-            f.manager.onPlayerDisconnect(bot);
+            f.manager.onPlayerDisconnect(bot, null);
             f.flush();
             assertEquals(TestSessionState.AUTHENTICATING, f.manager.activeSession().state());
             assertFalse(f.manager.activeSession().roster().isComplete());
@@ -228,10 +284,10 @@ class TestSessionLifecycleTest {
             assertFalse(f.cached(id));
             assertFalse(f.manager.isAuthenticatedTestIdentity("testbot0", id));
             var now = Instant.now();
-            assertTrue(f.manager.observePreLogin("testbot0", id, now).accepted());
+            var attempt = f.manager.observePreLogin("testbot0", id, now);
             assertFalse(f.manager.isReady());
-            f.manager.confirmAuthMeLogin("testbot0", id, now);
-            f.players.prepareEphemeralTestIdentity("testbot0", id);
+            f.manager.confirmAuthMeLogin(attempt.binding(), "testbot0", now);
+            assertTrue(f.cached(id));
             f.flush();
             assertTrue(f.manager.isReady());
             assertEquals(16, f.teams.live.size());
@@ -247,11 +303,11 @@ class TestSessionLifecycleTest {
             UUID id = f.ids.getFirst();
             var old = f.player(id, "testbot0");
             var current = f.player(id, "testbot0");
-            f.manager.onPlayerDisconnect(old);
+            f.manager.onPlayerDisconnect(old, null);
             assertTrue(f.manager.isReady());
             assertTrue(f.cached(id));
             session.start();
-            f.manager.onPlayerDisconnect(current);
+            f.manager.onPlayerDisconnect(current, null);
             assertEquals(TestSessionState.RUNNING, session.state());
             assertTrue(session.roster().isComplete());
             assertTrue(f.cached(id));
@@ -842,9 +898,8 @@ class TestSessionLifecycleTest {
             Instant now = Instant.now();
             String name = "testbot" + i;
             TestLeaseFixture.grant(manager, name, id, now.plusSeconds(3600), now);
-            assertTrue(manager.observePreLogin(name, id, now).accepted());
-            manager.confirmAuthMeLogin(name, id, now);
-            players.prepareEphemeralTestIdentity(name, id);
+            var attempt = manager.observePreLogin(name, id, now);
+            manager.confirmAuthMeLogin(attempt.binding(), name, now);
         }
 
         Player player(UUID id, String name) {

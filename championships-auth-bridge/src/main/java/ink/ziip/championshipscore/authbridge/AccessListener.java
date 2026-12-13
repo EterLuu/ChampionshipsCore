@@ -15,9 +15,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 
 public final class AccessListener implements Listener {
-    private static final int TEST_AUTH_CONFIRM_RETRY_LIMIT = 600;
-    private static final long TEST_AUTH_CONFIRM_RETRY_TICKS = 5L;
-    private static final long TEST_AUTH_CONFIRM_TIMEOUT_NANOS = 120_000_000_000L;
     private final LocalAccessState state;
     private final boolean failClosed;
     private final String maintenanceMessage;
@@ -119,46 +116,7 @@ public final class AccessListener implements Listener {
                 || !core.isEnabled()
                 || tests == null
                 || !tests.hasTestLease(event.getPlayer().getName())) return;
-        confirmCoreTestIdentity(
-                core,
-                tests,
-                event.getPlayer(),
-                0,
-                System.nanoTime() + TEST_AUTH_CONFIRM_TIMEOUT_NANOS);
-    }
-
-    private void confirmCoreTestIdentity(
-            ChampionshipsCore core,
-            TestSessionManager tests,
-            org.bukkit.entity.Player player,
-            int attempt,
-            long deadlineNanos) {
-        if (!core.isEnabled() || !player.isOnline()) return;
-        try {
-            tests.confirmAuthMeLogin(
-                    player.getName(), player.getUniqueId(), java.time.Instant.now());
-            return;
-        } catch (RuntimeException failure) {
-            if (attempt == 0)
-                core.getLogger()
-                        .warning(
-                                "Test AuthMe confirmation deferred for "
-                                        + player.getName()
-                                        + ": "
-                                        + failure.getMessage());
-            if (attempt >= TEST_AUTH_CONFIRM_RETRY_LIMIT || System.nanoTime() >= deadlineNanos) {
-                player.kick(BridgeText.component("Test identity verification failed."));
-                return;
-            }
-        }
-        core.getServer()
-                .getScheduler()
-                .runTaskLater(
-                        core,
-                        () ->
-                                confirmCoreTestIdentity(
-                                        core, tests, player, attempt + 1, deadlineNanos),
-                        TEST_AUTH_CONFIRM_RETRY_TICKS);
+        core.getListenerManager().onTestLoginConfirmed(event.getPlayer());
     }
 
     AccessDecision accessDecision(String username) {

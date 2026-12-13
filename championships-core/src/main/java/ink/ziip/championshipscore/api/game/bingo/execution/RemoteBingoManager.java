@@ -704,6 +704,7 @@ public final class RemoteBingoManager extends BaseManager implements BingoExecut
                         matches.get(instance.matchId()) == match
                                 && match.canReconnect()
                                 && match.roleOf(id) == role
+                                && match.admittedForTransfer(id, role)
                                 && admission.getAsBoolean());
     }
 
