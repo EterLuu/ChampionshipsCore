@@ -93,9 +93,7 @@ public final class TestIdentityRegistry {
             entry.state = BindingState.REVOKED;
             throw new IllegalStateException("test lease expired for " + normalized);
         }
-        // AuthMe can complete again after a reconnect. Paper will reject a duplicate UUID while
-        // the old connection is alive, so accepting the same UUID here is safe and keeps the
-        // session lease reusable without ever accepting a different identity.
+        // A reconnect reuses its lease, but supersedes the previous connection's observation.
         if (entry.state != BindingState.LEASED
                 && !((entry.state == BindingState.OBSERVED
                                 || entry.state == BindingState.AUTHENTICATED)
@@ -109,27 +107,26 @@ public final class TestIdentityRegistry {
         entry.observedUuid = observedUuid;
         entry.state = BindingState.OBSERVED;
         byObservedUuid.put(observedUuid, entry);
-        return entry.snapshot();
+        entry.observation = entry.snapshot();
+        return entry.observation;
     }
 
-    /** Confirms the same server UUID after AuthMe's successful LoginEvent. */
-    public synchronized BindingSnapshot markAuthenticated(
-            UUID sessionId, long generation, String username, UUID observedUuid, Instant now) {
-        Objects.requireNonNull(sessionId, "sessionId");
-        if (generation < 1) throw new IllegalArgumentException("generation must be positive");
-        String normalized = normalizeUsername(username);
-        Objects.requireNonNull(observedUuid, "observedUuid");
-        Objects.requireNonNull(now, "now");
-        Entry entry = byUsername.get(normalized);
-        if (entry == null) throw new IllegalStateException("no test lease for " + normalized);
-        if (!entry.lease.sessionId().equals(sessionId) || entry.lease.generation() != generation)
-            throw new IllegalStateException("test lease generation mismatch for " + normalized);
-        if (!entry.lease.expiresAt().isAfter(now))
-            throw new IllegalStateException("test lease expired for " + normalized);
-        if (entry.state != BindingState.OBSERVED
-                || !observedUuid.equals(entry.observedUuid)
-                || !observedUuid.equals(entry.lease.expectedProfileUuid()))
-            throw new IllegalStateException("AuthMe UUID binding mismatch for " + normalized);
+    /** The observation is a one-shot token. Two attempts can have identical field values. */
+    synchronized boolean ownsObservation(BindingSnapshot binding, Instant now) {
+        if (binding == null) return false;
+        Entry entry = lookup(binding.username());
+        return entry != null
+                && entry.observation == binding
+                && entry.state == BindingState.OBSERVED
+                && entry.lease.expiresAt().isAfter(now);
+    }
+
+    /** Consume only the exact observation that received the AuthMe event. */
+    public synchronized BindingSnapshot markAuthenticated(BindingSnapshot binding, Instant now) {
+        if (!ownsObservation(binding, now))
+            throw new IllegalStateException("AuthMe observation expired or superseded");
+        Entry entry = lookup(binding.username());
+        entry.observation = null;
         entry.state = BindingState.AUTHENTICATED;
         return entry.snapshot();
     }
@@ -162,18 +159,6 @@ public final class TestIdentityRegistry {
     public synchronized BindingSnapshot snapshot(UUID observedUuid) {
         Entry entry = byObservedUuid.get(observedUuid);
         return entry == null ? null : entry.snapshot();
-    }
-
-    /**
-     * Returns true only for a UUID reserved by this session and observed during this connection.
-     */
-    public synchronized boolean isReserved(String username, UUID observedUuid) {
-        Entry entry = lookup(username);
-        return entry != null
-                && entry.lease.expiresAt().isAfter(Instant.now())
-                && (entry.state == BindingState.OBSERVED
-                        || entry.state == BindingState.AUTHENTICATED)
-                && observedUuid.equals(entry.observedUuid);
     }
 
     public synchronized boolean isAuthenticated(String username, UUID observedUuid) {
@@ -222,14 +207,16 @@ public final class TestIdentityRegistry {
         return byUsername.size();
     }
 
-    /** Preparation disconnects require a fresh observation and AuthMe confirmation. */
-    public synchronized boolean markDisconnected(String username, UUID observedUuid) {
-        Entry entry = lookup(username);
+    /** A frozen seat keeps its lease, never its connection authentication. */
+    synchronized boolean markDisconnected(UUID observedUuid, BindingSnapshot pending) {
+        Entry entry = byObservedUuid.get(observedUuid);
+        // An older connection can quit between its replacement's pre-login and join.
         if (entry == null
-                || !Objects.equals(observedUuid, entry.observedUuid)
+                || entry.observation != pending
                 || (entry.state != BindingState.OBSERVED
                         && entry.state != BindingState.AUTHENTICATED)) return false;
         byObservedUuid.remove(observedUuid, entry);
+        entry.observation = null;
         entry.observedUuid = null;
         entry.state = BindingState.LEASED;
         return true;
@@ -253,6 +240,7 @@ public final class TestIdentityRegistry {
     private static final class Entry {
         private Lease lease;
         private UUID observedUuid;
+        private BindingSnapshot observation;
         private BindingState state = BindingState.LEASED;
 
         private Entry(Lease lease) {

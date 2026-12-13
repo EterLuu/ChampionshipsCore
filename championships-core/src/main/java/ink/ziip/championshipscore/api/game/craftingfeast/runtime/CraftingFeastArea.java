@@ -612,11 +612,10 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void handlePlayerJoin(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
+    public void handlePlayerJoin(Player player) {
         if (managesRecipeBook(player)) recipeBook.enter(player);
         if (isManagedSpectator(player)) {
-            handleSpectatorJoin(event);
+            handleSpectatorJoin(player);
             return;
         }
         scheduleParticipantRecovery(player, () -> restoreKitchenSpawn(player), 1L);

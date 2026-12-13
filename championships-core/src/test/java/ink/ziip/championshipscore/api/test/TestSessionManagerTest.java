@@ -35,8 +35,8 @@ class TestSessionManagerTest {
         UUID id = UUID.randomUUID();
         var session = manager.createSession(TestSessionMode.SINGLE_GAME, roster());
         TestLeaseFixture.grant(manager, "testbot0", id, now.plusSeconds(600), now);
-        manager.observePreLogin("testbot0", id, now);
-        manager.confirmAuthMeLogin("testbot0", id, now);
+        var attempt = manager.observePreLogin("testbot0", id, now);
+        manager.confirmAuthMeLogin(attempt.binding(), "testbot0", now);
 
         ink.ziip.championshipscore.configuration.config.CCConfig.TEST_ENABLED = false;
         assertFalse(manager.isEnabled());
@@ -44,7 +44,8 @@ class TestSessionManagerTest {
         assertFalse(manager.hasUsableReconnectLease("testbot0", id));
         assertFalse(manager.observePreLogin("testbot0", id, now).accepted());
         assertThrows(
-                IllegalStateException.class, () -> manager.confirmAuthMeLogin("testbot0", id, now));
+                IllegalStateException.class,
+                () -> manager.confirmAuthMeLogin(attempt.binding(), "testbot0", now));
         assertThrows(
                 IllegalStateException.class,
                 () ->
@@ -91,8 +92,8 @@ class TestSessionManagerTest {
         UUID id = UUID.randomUUID();
         manager.createSession(TestSessionMode.SINGLE_GAME, roster());
         TestLeaseFixture.grant(manager, "testbot0", id, now.plusSeconds(600), now);
-        assertTrue(manager.observePreLogin("testbot0", id, now).accepted());
-        manager.confirmAuthMeLogin("testbot0", id, now);
+        var attempt = manager.observePreLogin("testbot0", id, now);
+        manager.confirmAuthMeLogin(attempt.binding(), "testbot0", now);
         // A new manager models process loss: no old session or lease can survive.
         var restarted =
                 new TestSessionManager(
@@ -116,9 +117,9 @@ class TestSessionManagerTest {
         TestLeaseFixture.grant(restarted, "testbot0", id, now.plusSeconds(600), now);
         assertFalse(restarted.requiresTestDisconnect("testbot0", id));
         assertFalse(restarted.observePreLogin("testbot0", UUID.randomUUID(), now).accepted());
-        assertTrue(restarted.observePreLogin("testbot0", id, now).accepted());
+        var returned = restarted.observePreLogin("testbot0", id, now);
         assertFalse(restarted.isAuthenticatedTestIdentity("testbot0", id));
-        restarted.confirmAuthMeLogin("testbot0", id, now);
+        restarted.confirmAuthMeLogin(returned.binding(), "testbot0", now);
         assertTrue(restarted.isAuthenticatedTestIdentity("testbot0", id));
     }
 
@@ -235,11 +236,11 @@ class TestSessionManagerTest {
         TestSession session = manager.createSession(TestSessionMode.SINGLE_GAME, roster());
         TestLeaseFixture.grant(manager, "testbot0", expected, now.plusSeconds(60), now);
 
-        assertFalse(session.identities().isReserved("ordinary", expected));
+        assertNull(session.identities().snapshot("ordinary"));
         var preLogin = manager.observePreLogin("testbot0", expected, now);
         assertTrue(preLogin.accepted());
         var binding = preLogin.binding();
-        assertTrue(manager.ownsLogin(binding));
+        assertTrue(manager.ownsLogin(binding, now));
         assertFalse(
                 manager.ownsLogin(
                         new TestIdentityRegistry.BindingSnapshot(
@@ -249,7 +250,8 @@ class TestSessionManagerTest {
                                 expected,
                                 expected,
                                 binding.expiresAt(),
-                                binding.state())));
+                                binding.state()),
+                        now));
         assertFalse(
                 manager.ownsLogin(
                         new TestIdentityRegistry.BindingSnapshot(
@@ -259,10 +261,32 @@ class TestSessionManagerTest {
                                 expected,
                                 expected,
                                 binding.expiresAt(),
-                                binding.state())));
+                                binding.state()),
+                        now));
         assertFalse(manager.isAuthenticatedTestIdentity("testbot0", expected));
-        manager.confirmAuthMeLogin("testbot0", expected, now);
+        manager.confirmAuthMeLogin(binding, "testbot0", now);
         assertTrue(manager.isAuthenticatedTestIdentity("testbot0", expected));
+    }
+
+    @Test
+    void replacingConnectionWithTheSameUuidInvalidatesEarlierObservation() {
+        var manager = new TestSessionManager(null);
+        var now = java.time.Instant.now();
+        var id = UUID.randomUUID();
+        manager.createSession(TestSessionMode.SINGLE_GAME, roster());
+        TestLeaseFixture.grant(manager, "testbot0", id, now.plusSeconds(60), now);
+        var first = manager.observePreLogin("testbot0", id, now).binding();
+        var current = manager.observePreLogin("testbot0", id, now).binding();
+        assertFalse(manager.ownsLogin(first, now));
+        assertTrue(manager.ownsLogin(current, now));
+        assertThrows(
+                IllegalStateException.class,
+                () -> manager.confirmAuthMeLogin(first, "testbot0", now));
+        manager.confirmAuthMeLogin(current, "TestBot0", now);
+        assertFalse(manager.ownsLogin(current, now));
+        assertThrows(
+                IllegalStateException.class,
+                () -> manager.confirmAuthMeLogin(current, "testbot0", now));
     }
 
     @Test
@@ -274,8 +298,8 @@ class TestSessionManagerTest {
             String name = "testbot" + index;
             UUID expected = UUID.randomUUID();
             TestLeaseFixture.grant(manager, name, expected, now.plusSeconds(60), now);
-            assertTrue(manager.observePreLogin(name, expected, now).accepted());
-            manager.confirmAuthMeLogin(name, expected, now);
+            var attempt = manager.observePreLogin(name, expected, now);
+            manager.confirmAuthMeLogin(attempt.binding(), name, now);
         }
 
         assertEquals(TestSessionState.READY, session.state());

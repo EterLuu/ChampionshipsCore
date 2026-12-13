@@ -62,7 +62,7 @@ public final class TestSessionManager extends BaseManager {
 
     private TestEventOrchestrator eventOrchestrator;
     private Object materializationRequest;
-    private final Set<UUID> admittedBotUuids = new HashSet<>();
+    private final Set<UUID> observedBotUuids = new HashSet<>();
 
     private final TestIdentityReservations reservations;
     private final TestLeaseAdmission leases;
@@ -232,7 +232,7 @@ public final class TestSessionManager extends BaseManager {
         session.beginAuthentication();
         active = session;
         webRegistration = null;
-        admittedBotUuids.clear();
+        observedBotUuids.clear();
         pendingStart = null;
         return session;
     }
@@ -437,7 +437,7 @@ public final class TestSessionManager extends BaseManager {
         return owner != null
                 && owner.state() != TestSessionState.CLOSED
                 && (owner.state() != TestSessionState.FAILED || cleanupOwner == owner)
-                && owner.roster().allMembers().contains(uuid);
+                && owner.roster().seatForMember(uuid) != null;
     }
 
     /** Called by the Core pre-login listener with the UUID actually observed by Paper. */
@@ -466,6 +466,7 @@ public final class TestSessionManager extends BaseManager {
         if (result.accepted()) {
             try {
                 active.roster().bindBot(username, observedUuid);
+                observedBotUuids.add(observedUuid);
             } catch (RuntimeException failure) {
                 return new TestAuthGateway.PreLoginResult(
                         TestAuthGateway.PreLoginStatus.REJECTED,
@@ -476,16 +477,15 @@ public final class TestSessionManager extends BaseManager {
         return result;
     }
 
-    /** Called by AuthBridge only after AuthMe has accepted the same server UUID. */
-    public synchronized TestIdentityRegistry.BindingSnapshot confirmAuthMeLogin(
-            String username, UUID observedUuid, Instant now) {
-        requireEnabled();
-        if (active == null) throw new IllegalStateException("no test session");
-        TestIdentityRegistry.BindingSnapshot binding =
-                new TestAuthGateway(active).markAuthMeLogin(username, observedUuid, now);
-        admittedBotUuids.add(observedUuid);
+    /** The connection has both joined Core and received AuthMe approval on the server thread. */
+    public synchronized void confirmAuthMeLogin(
+            TestIdentityRegistry.BindingSnapshot observation, String username, Instant now) {
+        if (!ownsLogin(observation, now) || !observation.username().equalsIgnoreCase(username))
+            throw new IllegalStateException("test login superseded");
+        UUID id = observation.observedUuid();
+        if (plugin != null) plugin.getPlayerManager().prepareEphemeralTestIdentity(username, id);
+        new TestAuthGateway(active).markAuthMeLogin(observation, now);
         maybeReadyAndMaterialize(active);
-        return binding;
     }
 
     public synchronized boolean hasTestLease(String username) {
@@ -493,12 +493,14 @@ public final class TestSessionManager extends BaseManager {
                 || reservations.containsName(username);
     }
 
-    public synchronized boolean ownsLogin(TestIdentityRegistry.BindingSnapshot binding) {
-        return isEnabled()
+    public synchronized boolean ownsLogin(
+            TestIdentityRegistry.BindingSnapshot binding, Instant now) {
+        return binding != null
+                && isEnabled()
                 && active != null
                 && active.sessionId().equals(binding.sessionId())
                 && active.isCurrent(binding.generation())
-                && active.identities().isReserved(binding.username(), binding.observedUuid());
+                && active.identities().ownsObservation(binding, now);
     }
 
     public synchronized boolean isAuthenticatedTestIdentity(String username, UUID observedUuid) {
@@ -594,7 +596,7 @@ public final class TestSessionManager extends BaseManager {
                                 "Test seat replaced by developer."));
             if (plugin != null && plugin.getPlayerManager() != null)
                 plugin.getPlayerManager().removeEphemeralTestIdentity(replacedUuid);
-            admittedBotUuids.remove(replacedUuid);
+            observedBotUuids.remove(replacedUuid);
         }
         refreshPreparationRoster();
         refreshDailyLobby(developer);
@@ -735,29 +737,30 @@ public final class TestSessionManager extends BaseManager {
             throw new IllegalStateException("test roster must be changed on the server thread");
     }
 
-    /** Running games keep their frozen roster; only preparation releases disconnected seats. */
-    public synchronized void onPlayerDisconnect(Player player) {
-        if (active == null
-                || (active.state() != TestSessionState.AUTHENTICATING
-                        && active.state() != TestSessionState.READY)) return;
-        requirePreparation();
+    /** A disconnect always ends admission. Only preparation releases the roster seat. */
+    public synchronized void onPlayerDisconnect(
+            Player player, TestIdentityRegistry.BindingSnapshot pending) {
+        if (active == null) return;
         UUID uuid = player.getUniqueId();
         Player current = Bukkit.getPlayer(uuid);
         if (current != null && current != player) return;
-        TestRoster.SeatSnapshot seat =
-                active.roster().snapshot().stream()
-                        .filter(s -> uuid.equals(s.occupantUuid()))
-                        .findFirst()
-                        .orElse(null);
+        if (active.state() == TestSessionState.RUNNING) {
+            active.identities().markDisconnected(uuid, pending);
+            return;
+        }
+        if (active.state() != TestSessionState.AUTHENTICATING
+                && active.state() != TestSessionState.READY) return;
+        requirePreparation();
+        var seat = active.roster().seatForMember(uuid);
         if (seat == null) return;
         if (seat.occupantType() == TestRoster.OccupantType.DEVELOPER) {
             active.roster().removeDeveloper(seat.teamNumber(), uuid);
         } else {
-            active.identities().markDisconnected(seat.botUsername(), uuid);
+            if (!active.identities().markDisconnected(uuid, pending)) return;
             active.roster().unbindBot(seat.botUsername(), uuid);
             if (plugin != null && plugin.getPlayerManager() != null)
                 plugin.getPlayerManager().removeEphemeralTestIdentity(uuid);
-            // Keep admission ownership until stop in case an older join callback cached identity.
+            // Keep cleanup ownership until stop, including a Bot awaiting authentication.
         }
         refreshPreparationRoster();
     }
@@ -844,7 +847,8 @@ public final class TestSessionManager extends BaseManager {
         if (active.state() != TestSessionState.READY)
             throw new IllegalStateException("test session is not ready");
         if (active.plan() == null) throw new IllegalStateException("test session has no game plan");
-        requireOnlineRoster();
+        if (!isRosterReadyForRound())
+            throw new IllegalStateException("test roster member is offline or unauthenticated");
         TestSession session = active;
         var plan = session.eventPlan();
         if (session.mode() == TestSessionMode.EVENT) {
@@ -862,16 +866,6 @@ public final class TestSessionManager extends BaseManager {
         session.start();
         eventOrchestrator = new TestEventOrchestrator(this, plan);
         return startEventRound(eventOrchestrator, session, 0);
-    }
-
-    private void requireOnlineRoster() {
-        for (TestRoster.SeatSnapshot seat : active.roster().snapshot()) {
-            Player player =
-                    seat.occupantUuid() == null ? null : Bukkit.getPlayer(seat.occupantUuid());
-            if (player == null || !player.isOnline())
-                throw new IllegalStateException(
-                        "test roster member is offline: " + seat.occupantName());
-        }
     }
 
     private synchronized CompletionStage<GameStartService.Result> startEventRound(
@@ -1020,7 +1014,7 @@ public final class TestSessionManager extends BaseManager {
                 || active.state() != TestSessionState.RUNNING) return;
         if (plugin == null || !plugin.isEnabled()) return;
         try {
-            if (isRosterReadyForNextRound()) {
+            if (isRosterReadyForRound()) {
                 requireEnabled();
                 startEventRound(orchestrator, active, index);
                 return;
@@ -1044,18 +1038,30 @@ public final class TestSessionManager extends BaseManager {
         }
     }
 
-    synchronized boolean isRosterReadyForNextRound() {
-        if (active == null) return false;
+    synchronized boolean isRosterReadyForRound() {
+        if (!isEnabled()
+                || active == null
+                || (active.state() != TestSessionState.READY
+                        && active.state() != TestSessionState.RUNNING)
+                || !active.roster().isComplete()) return false;
         for (var seat : active.roster().snapshot()) {
-            Player player =
-                    seat.occupantUuid() == null ? null : Bukkit.getPlayer(seat.occupantUuid());
-            if (player == null || !player.isOnline()) return false;
-            if (seat.occupantType() == TestRoster.OccupantType.BOT
-                    && (!hasUsableReconnectLease(seat.botUsername(), seat.occupantUuid())
-                            || !isAuthenticatedTestIdentity(
-                                    seat.botUsername(), seat.occupantUuid()))) return false;
+            Player player = Bukkit.getPlayer(seat.occupantUuid());
+            if (player == null || !player.isOnline() || !admitted(seat)) return false;
         }
         return true;
+    }
+
+    /** Recheck the current connection when a delayed transfer for a frozen seat is sent. */
+    public synchronized boolean canTransferParticipant(UUID id) {
+        if (!isEnabled() || active == null || active.state() != TestSessionState.RUNNING)
+            return false;
+        var seat = active.roster().seatForMember(id);
+        return seat != null && admitted(seat);
+    }
+
+    private boolean admitted(TestRoster.SeatSnapshot seat) {
+        return seat.occupantType() == TestRoster.OccupantType.DEVELOPER
+                || isAuthenticatedTestIdentity(seat.botUsername(), seat.occupantUuid());
     }
 
     void completeEvent(TestEventOrchestrator orchestrator) {
@@ -1111,7 +1117,7 @@ public final class TestSessionManager extends BaseManager {
         cleanupFuture = new CompletableFuture<>();
         CompletableFuture<Void> result = cleanupFuture;
         List<ChampionshipTeam> teams = List.copyOf(transientTeams);
-        Set<UUID> identities = Set.copyOf(admittedBotUuids);
+        Set<UUID> identities = Set.copyOf(observedBotUuids);
         if (eventOrchestrator != null) eventOrchestrator.cancel();
         eventOrchestrator = null;
         materializationRequest = null;
@@ -1204,7 +1210,7 @@ public final class TestSessionManager extends BaseManager {
         }
         transientTeams = List.of();
         ownedRuns.clear();
-        admittedBotUuids.removeAll(identities);
+        observedBotUuids.removeAll(identities);
         pendingStart = null;
         cleanupOwner = null;
         if (cleanupCloseRequested && session.state() != TestSessionState.CLOSED) session.close();
@@ -1295,11 +1301,7 @@ public final class TestSessionManager extends BaseManager {
     private void maybeMarkReady(TestSession session) {
         if (session.state() != TestSessionState.AUTHENTICATING || !session.roster().isComplete())
             return;
-        for (TestRoster.SeatSnapshot seat : session.roster().snapshot()) {
-            if (seat.occupantType() == TestRoster.OccupantType.BOT
-                    && !session.identities()
-                            .isAuthenticated(seat.botUsername(), seat.occupantUuid())) return;
-        }
+        for (var seat : session.roster().snapshot()) if (!admitted(seat)) return;
         session.markReady();
     }
 }

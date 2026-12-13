@@ -39,7 +39,6 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRiptideEvent;
@@ -959,8 +958,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void handlePlayerJoin(@NotNull PlayerJoinEvent event) {
-        Player player = event.getPlayer();
+    public void handlePlayerJoin(@NotNull Player player) {
         if (notAreaPlayer(player)) return;
         if (!raceProgress.isFinished(player.getUniqueId())) {
             presentation.rejoin(player);

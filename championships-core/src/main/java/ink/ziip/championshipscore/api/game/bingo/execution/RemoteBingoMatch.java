@@ -474,7 +474,14 @@ final class RemoteBingoMatch {
                 && state() != MatchState.SETTLING
                 && !route.expiredAt(System.currentTimeMillis())
                 && !spectators.dynamic(route.playerId())
-                && roleOf(route.playerId()) == route.role();
+                && roleOf(route.playerId()) == route.role()
+                && admittedForTransfer(route.playerId(), route.role());
+    }
+
+    boolean admittedForTransfer(UUID id, ParticipantRole role) {
+        if (!manifest.runMode().test() || role != ParticipantRole.PLAYER) return true;
+        var tests = plugin.getTestSessionManager();
+        return tests != null && tests.canTransferParticipant(id);
     }
 
     private CompletionStage<Boolean> onPlayerArrived(MatchEvent event) {

@@ -16,7 +16,6 @@ import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 
 import org.bukkit.*;
 import org.bukkit.entity.Player;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.junit.jupiter.api.Test;
 
@@ -130,7 +129,7 @@ class FrostbiteRecoveryTest {
                     case "unloaded" -> set(f.plugin, "loaded", false);
                     case "new-area" -> f.owners.clear();
                 }
-                f.area.handlePlayerJoin(new PlayerJoinEvent(f.player, (String) null));
+                f.area.handlePlayerJoin(f.player);
                 assertTrue(f.round.active(f.id), state);
             }
         }

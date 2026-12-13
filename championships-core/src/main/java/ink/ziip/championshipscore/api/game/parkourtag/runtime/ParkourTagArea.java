@@ -26,7 +26,6 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -910,8 +909,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
     }
 
     @Override
-    public void handlePlayerJoin(@NotNull PlayerJoinEvent event) {
-        Player player = event.getPlayer();
+    public void handlePlayerJoin(@NotNull Player player) {
         if (notAreaPlayer(player)) return;
 
         // Recreate target/viewer entity-id relationships after the reconnecting client has spawned.

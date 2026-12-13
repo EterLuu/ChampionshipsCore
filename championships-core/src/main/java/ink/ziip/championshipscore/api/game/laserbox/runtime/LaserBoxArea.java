@@ -32,7 +32,6 @@ import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import org.bukkit.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -1098,8 +1097,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     }
 
     @Override
-    public void handlePlayerJoin(PlayerJoinEvent event) {
-        Player p = event.getPlayer();
+    public void handlePlayerJoin(Player p) {
         if (notAreaPlayer(p)) return;
         loadout.clearMovementSpeed(p);
         if (isIntroductionPhase()) {

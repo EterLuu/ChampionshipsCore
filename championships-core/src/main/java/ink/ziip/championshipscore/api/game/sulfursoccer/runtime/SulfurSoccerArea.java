@@ -23,7 +23,6 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.SulfurCube;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -1024,10 +1023,10 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
     }
 
     @Override
-    public void handlePlayerJoin(PlayerJoinEvent event) {
-        if (!notAreaPlayer(event.getPlayer())
+    public void handlePlayerJoin(Player player) {
+        if (!notAreaPlayer(player)
                 && getGameStageEnum() != GameStageEnum.END
-                && getGameStageEnum() != GameStageEnum.WAITING) restorePlayer(event.getPlayer());
+                && getGameStageEnum() != GameStageEnum.WAITING) restorePlayer(player);
     }
 
     @Override

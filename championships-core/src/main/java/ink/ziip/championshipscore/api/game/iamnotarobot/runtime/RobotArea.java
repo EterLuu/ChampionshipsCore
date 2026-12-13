@@ -34,7 +34,6 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryInteractEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -1151,13 +1150,12 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void handlePlayerJoin(PlayerJoinEvent event) {
-        Player p = event.getPlayer();
+    public void handlePlayerJoin(Player p) {
         Lane lane = lane(p.getUniqueId());
         if (lane == null) RobotProps.strip(p);
         else lane.props.stripForeign(p);
         if (isManagedSpectator(p)) {
-            handleSpectatorJoin(event);
+            handleSpectatorJoin(p);
             return;
         }
         scheduleGameplayAction(p, () -> restoreLane(p), 1L);

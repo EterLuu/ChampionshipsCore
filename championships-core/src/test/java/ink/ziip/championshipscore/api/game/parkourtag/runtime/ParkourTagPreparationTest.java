@@ -20,7 +20,6 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
@@ -144,13 +143,13 @@ class ParkourTagPreparationTest {
                                             }
                                             default -> throw new AssertionError(method.getName());
                                         });
-        fixture.area.handlePlayerJoin(new PlayerJoinEvent(player, (String) null));
+        fixture.area.handlePlayerJoin(player);
         assertEquals(List.of(fixture.match.getRightPrepareSpot()), teleports);
         assertEquals(List.of(GameMode.ADVENTURE), modes);
         fixture.match.setRightAreaChaser(player.getUniqueId());
         ink.ziip.championshipscore.support.TestObjects.set(
                 fixture.area, "gameStageEnum", GameStageEnum.COUNTDOWN);
-        fixture.area.handlePlayerJoin(new PlayerJoinEvent(player, (String) null));
+        fixture.area.handlePlayerJoin(player);
         assertEquals(fixture.match.getRightAreaChaserSpawn(), teleports.getLast());
     }
 

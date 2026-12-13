@@ -30,7 +30,7 @@ class TestIdentityRegistryTest {
                 registry.bindObserved(session, 1, "TESTBOT", expected, now);
         assertEquals(expected, binding.observedUuid());
         assertEquals(TestIdentityRegistry.BindingState.OBSERVED, binding.state());
-        binding = registry.markAuthenticated(session, 1, "TESTBOT", expected, now);
+        binding = registry.markAuthenticated(binding, now);
         assertEquals(TestIdentityRegistry.BindingState.AUTHENTICATED, binding.state());
     }
 
@@ -117,8 +117,8 @@ class TestIdentityRegistryTest {
                                 session, 1, "botone", expected, now.plusSeconds(60))),
                 now,
                 () -> {});
-        registry.bindObserved(session, 1, "botone", expected, now);
-        registry.markAuthenticated(session, 1, "botone", expected, now);
+        var observation = registry.bindObserved(session, 1, "botone", expected, now);
+        registry.markAuthenticated(observation, now);
 
         var until = now.plusSeconds(86_400);
         var first = new TestIdentityRegistry.Lease(session, 1, "botone", expected, until);

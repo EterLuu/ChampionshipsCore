@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,7 +27,7 @@ class TestAuthGatewayTest {
         assertEquals(TestIdentityRegistry.BindingState.OBSERVED, result.binding().state());
         assertEquals(
                 TestIdentityRegistry.BindingState.AUTHENTICATED,
-                gateway.markAuthMeLogin("botone", expected, NOW).state());
+                gateway.markAuthMeLogin(result.binding(), NOW).state());
     }
 
     @Test
@@ -44,7 +45,7 @@ class TestAuthGatewayTest {
         assertEquals(TestAuthGateway.PreLoginStatus.REJECTED, rejected.status());
         assertThrows(
                 IllegalStateException.class,
-                () -> gateway.markAuthMeLogin("botone", expected, NOW));
+                () -> gateway.markAuthMeLogin(rejected.binding(), NOW));
     }
 
     @Test
@@ -98,7 +99,7 @@ class TestAuthGatewayTest {
             assertEquals(
                     TestAuthGateway.PreLoginStatus.NOT_TEST_IDENTITY,
                     gateway.observePreLogin(name, uuid, NOW).status());
-            assertFalse(session.identities().isReserved(name, uuid));
+            assertNull(session.identities().snapshot(name));
             assertFalse(session.identities().isAuthenticated(name, uuid));
         }
     }
@@ -109,15 +110,14 @@ class TestAuthGatewayTest {
         TestSession session = session(expected);
         TestAuthGateway gateway = new TestAuthGateway(session);
 
-        gateway.observePreLogin("botone", expected, NOW);
-        gateway.markAuthMeLogin("botone", expected, NOW);
-
-        assertEquals(
-                TestIdentityRegistry.BindingState.OBSERVED,
-                gateway.observePreLogin("botone", expected, NOW).binding().state());
+        var first = gateway.observePreLogin("botone", expected, NOW).binding();
+        gateway.markAuthMeLogin(first, NOW);
+        var second = gateway.observePreLogin("botone", expected, NOW).binding();
+        assertEquals(TestIdentityRegistry.BindingState.OBSERVED, second.state());
+        assertThrows(IllegalStateException.class, () -> gateway.markAuthMeLogin(first, NOW));
         assertEquals(
                 TestIdentityRegistry.BindingState.AUTHENTICATED,
-                gateway.markAuthMeLogin("botone", expected, NOW).state());
+                gateway.markAuthMeLogin(second, NOW).state());
         assertEquals(
                 TestAuthGateway.PreLoginStatus.REJECTED,
                 gateway.observePreLogin("botone", UUID.randomUUID(), NOW).status());

@@ -1255,8 +1255,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void handlePlayerJoin(@NotNull PlayerJoinEvent e) {
-        Player p = e.getPlayer();
+    public void handlePlayerJoin(@NotNull Player p) {
         if (!isCurrentParticipantConnection(captureGameGeneration(), p)) return;
         if (hasPreparedRound()) {
             var spectators = plugin.getGameManager().getSpectatorManager();

@@ -14,7 +14,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.jetbrains.annotations.NotNull;
 
@@ -145,14 +144,14 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {}
 
     @Override
-    public void handlePlayerJoin(@NotNull PlayerJoinEvent event) {
-        plugin.getRemoteBingoManager().routeReconnect(event.getPlayer(), this);
+    public void handlePlayerJoin(@NotNull Player player) {
+        plugin.getRemoteBingoManager().routeReconnect(player, this);
     }
 
     @Override
-    public void handleSpectatorJoin(@NotNull PlayerJoinEvent event) {
-        if (isSpectator(event.getPlayer())) {
-            plugin.getRemoteBingoManager().routeReconnect(event.getPlayer(), this);
+    public void handleSpectatorJoin(@NotNull Player player) {
+        if (isSpectator(player)) {
+            plugin.getRemoteBingoManager().routeReconnect(player, this);
         }
     }
 

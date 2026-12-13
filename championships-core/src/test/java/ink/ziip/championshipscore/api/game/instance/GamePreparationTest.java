@@ -17,7 +17,6 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.scheduler.BukkitScheduler;
@@ -860,6 +859,6 @@ class GamePreparationTest {
         public void handlePlayerQuit(PlayerQuitEvent event) {}
 
         @Override
-        public void handlePlayerJoin(PlayerJoinEvent event) {}
+        public void handlePlayerJoin(Player player) {}
     }
 }

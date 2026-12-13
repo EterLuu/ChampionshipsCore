@@ -19,7 +19,6 @@ import net.kyori.adventure.text.Component;
 
 import org.bukkit.*;
 import org.bukkit.entity.Player;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
@@ -159,7 +158,7 @@ class SkyIslandCountdownTest {
         assertEquals(1, arena.countSurvivingTeams());
         assertEquals(1, arena.getSurvivedPlayerNums());
         assertEquals(Map.of(blue, 8D), arena.getPlayerPointsSnapshot());
-        arena.handlePlayerJoin(new PlayerJoinEvent(connect(red), (Component) null));
+        arena.handlePlayerJoin(connect(red));
         assertTrue(teleports.isEmpty());
         assertEquals(1, arena.spectatorRequests);
         arena.atZero.run();
@@ -181,7 +180,7 @@ class SkyIslandCountdownTest {
                         online.remove(red),
                         (Component) null,
                         PlayerQuitEvent.QuitReason.DISCONNECTED));
-        arena.handlePlayerJoin(new PlayerJoinEvent(connect(red), (Component) null));
+        arena.handlePlayerJoin(connect(red));
         assertEquals(List.of(redSpawn), teleports);
         start();
         assertTrue(arena.live);
@@ -203,7 +202,7 @@ class SkyIslandCountdownTest {
         online.remove(red);
         countdown(game);
         assertTrue(arena.getPlayerPointsSnapshot().isEmpty());
-        arena.handlePlayerJoin(new PlayerJoinEvent(connect(red), (Component) null));
+        arena.handlePlayerJoin(connect(red));
         start();
         assertEquals(List.of(redSpawn), teleports);
         assertTrue(arena.live);
