@@ -8,7 +8,7 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
-import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -19,7 +19,6 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 
@@ -47,14 +46,9 @@ final class WorkerTeamScatterService {
         PlatformScheduler scheduler = new PlatformScheduler(plugin);
         SafeScatterService safeLocations = new SafeScatterService(plugin);
         search =
-                (world, area, maxTries) ->
-                        safeLocations.findSafeLocationAsync(
-                                world,
-                                area.minX(),
-                                area.maxX(),
-                                area.minZ(),
-                                area.maxZ(),
-                                maxTries);
+                (world, chunk) ->
+                        safeLocations.findSafeLocationInChunk(
+                                world, chunk.minX() >> 4, chunk.minZ() >> 4);
         cancelSearch = safeLocations::cancelPending;
         teleport = (player, location, current) -> move(scheduler, player, location, current);
     }
@@ -96,50 +90,89 @@ final class WorkerTeamScatterService {
 
     CompletableFuture<Void> prepareAsync(World world, Collection<Integer> teamIds, int maxTries) {
         if (cancelled) return CompletableFuture.failedFuture(new CancellationException());
-        Map<Integer, WorkerScatterPlan.SearchArea> plan =
-                WorkerScatterPlan.create(teamIds, ThreadLocalRandom.current());
-        for (int teamId : plan.keySet()) destinations.put(teamId, new CompletableFuture<>());
-        List<Map.Entry<Integer, WorkerScatterPlan.SearchArea>> areas =
-                new ArrayList<>(plan.entrySet());
-        AtomicInteger next = new AtomicInteger();
-        for (int worker = 0; worker < Math.min(MAX_CONCURRENT_SEARCHES, areas.size()); worker++)
-            resolveNext(world, areas, next, maxTries);
+        var plan = new WorkerScatterPlan(teamIds, ThreadLocalRandom.current(), maxTries);
+        var searches = new Searches(world, plan);
+        if (cancelled) return CompletableFuture.failedFuture(new CancellationException());
+        searches.dispatch();
         return CompletableFuture.allOf(destinations.values().toArray(CompletableFuture[]::new));
     }
 
-    private void resolveNext(
-            World world,
-            List<Map.Entry<Integer, WorkerScatterPlan.SearchArea>> areas,
-            AtomicInteger next,
-            int maxTries) {
-        if (cancelled) return;
-        int index = next.getAndIncrement();
-        if (index >= areas.size()) return;
-        var entry = areas.get(index);
-        CompletableFuture<Location> result = destinations.get(entry.getKey());
-        try {
-            WorkerScatterPlan.SearchArea preferred = entry.getValue();
-            WorkerScatterPlan.SearchArea expanded =
-                    WorkerScatterPlan.expand(preferred, areas.size());
-            search.find(world, preferred, maxTries)
-                    .exceptionallyCompose(
-                            failure -> {
-                                if (cancelled || preferred.equals(expanded))
-                                    return CompletableFuture.failedFuture(failure);
-                                return search.find(world, expanded, maxTries);
-                            })
-                    .whenComplete(
-                            (location, failure) -> {
-                                if (failure != null) result.completeExceptionally(failure);
-                                else if (location == null)
-                                    result.completeExceptionally(
-                                            new IllegalStateException("Missing team spawn"));
-                                else result.complete(location.clone());
-                                resolveNext(world, areas, next, maxTries);
-                            });
-        } catch (RuntimeException failure) {
-            result.completeExceptionally(failure);
-            resolveNext(world, areas, next, maxTries);
+    /** Each team has at most one request in flight. A miss goes to the back of the queue. */
+    private final class Searches {
+        private record Request(int team, int attempt) {}
+
+        private final World world;
+        private final WorkerScatterPlan plan;
+        private final ArrayDeque<Request> pending = new ArrayDeque<>();
+        private int inFlight;
+        private boolean dispatching;
+        private boolean failed;
+
+        Searches(World world, WorkerScatterPlan plan) {
+            this.world = world;
+            this.plan = plan;
+            for (int team : plan.teams()) {
+                destinations.put(team, new CompletableFuture<>());
+                pending.add(new Request(team, 0));
+            }
+        }
+
+        synchronized void dispatch() {
+            // A cached chunk may complete inline. Let the outer loop drain those requests.
+            if (dispatching) return;
+            dispatching = true;
+            try {
+                while (!cancelled
+                        && !failed
+                        && inFlight < MAX_CONCURRENT_SEARCHES
+                        && !pending.isEmpty()) {
+                    var request = pending.removeFirst();
+                    var chunk = plan.next(request.team(), request.attempt());
+                    if (chunk == null)
+                        throw new IllegalStateException(
+                                "No safe Bingo spawn for team "
+                                        + request.team()
+                                        + " after "
+                                        + request.attempt()
+                                        + " chunks");
+                    inFlight++;
+                    search.find(world, chunk)
+                            .whenComplete(
+                                    (location, failure) ->
+                                            complete(request, chunk, location, failure));
+                }
+            } catch (RuntimeException failure) {
+                fail(failure);
+            } finally {
+                dispatching = false;
+            }
+        }
+
+        private synchronized void complete(
+                Request request,
+                WorkerScatterPlan.SearchArea chunk,
+                Location location,
+                Throwable failure) {
+            inFlight--;
+            if (cancelled || failed) return;
+            if (failure != null) {
+                fail(failure);
+                return;
+            }
+            if (location == null)
+                pending.addLast(new Request(request.team(), request.attempt() + 1));
+            else {
+                plan.placed(request.team(), chunk);
+                destinations.get(request.team()).complete(location.clone());
+            }
+            dispatch();
+        }
+
+        private void fail(Throwable failure) {
+            failed = true;
+            pending.clear();
+            cancelSearch.run();
+            destinations.values().forEach(result -> result.completeExceptionally(failure));
         }
     }
 
@@ -213,7 +246,6 @@ final class WorkerTeamScatterService {
 
     @FunctionalInterface
     interface LocationSearch {
-        CompletableFuture<Location> find(
-                World world, WorkerScatterPlan.SearchArea area, int maxTries);
+        CompletableFuture<Location> find(World world, WorkerScatterPlan.SearchArea chunk);
     }
 }

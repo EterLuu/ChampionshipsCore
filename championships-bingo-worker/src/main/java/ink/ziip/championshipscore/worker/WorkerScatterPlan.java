@@ -3,10 +3,13 @@ package ink.ziip.championshipscore.worker;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 /** Random team assignments to widely separated search areas inside the worker's world border. */
 final class WorkerScatterPlan {
@@ -17,7 +20,110 @@ final class WorkerScatterPlan {
     private static final int MAX_SEARCH_RADIUS = 512;
     private static final int MAX_TERRITORY_GAP = 1_024;
 
-    private WorkerScatterPlan() {}
+    private static final int MAX_LOCAL_ATTEMPTS = 8;
+    private static final int CHUNK = 16;
+    private static final int REGION = 512;
+
+    private final Random random;
+    private final Map<Integer, SearchArea> preferred;
+    private final Map<Integer, SearchArea> reserved = new HashMap<>();
+    private final Set<SearchArea> probed = new HashSet<>();
+    private final int gap;
+    private final int limit;
+    private final int localAttempts;
+
+    WorkerScatterPlan(Collection<Integer> teamIds, Random random, int limit) {
+        if (limit <= 0) throw new IllegalArgumentException("Invalid scatter attempt limit");
+        this.random = random;
+        this.limit = limit;
+        preferred = create(teamIds, random);
+        preferred.forEach((team, area) -> reserved.put(team, expand(area, preferred.size())));
+        gap = preferred.size() < 2 ? 0 : gap(spacing(preferred.size()));
+        localAttempts =
+                preferred.size() <= 1 ? limit : Math.clamp(limit / 2, 1, MAX_LOCAL_ATTEMPTS);
+    }
+
+    List<Integer> teams() {
+        return List.copyOf(preferred.keySet());
+    }
+
+    /**
+     * Unresolved teams own their entire expanded rectangle. After a safe column is found only the
+     * selected chunk stays reserved. A relocation must claim its new chunk before starting I/O.
+     */
+    SearchArea next(int team, int attempt) {
+        if (attempt >= limit) return null;
+        SearchArea chunk;
+        if (attempt < localAttempts) {
+            SearchArea area =
+                    attempt < Math.ceilDiv(localAttempts, 2)
+                            ? preferred.get(team)
+                            : reserved.get(team);
+            chunk = sample(area);
+        } else {
+            chunk = relocate(team);
+            if (chunk != null) reserved.put(team, chunk);
+        }
+        if (chunk != null) probed.add(chunk);
+        return chunk;
+    }
+
+    void placed(int team, SearchArea chunk) {
+        reserved.put(team, chunk);
+    }
+
+    private SearchArea sample(SearchArea area) {
+        int x = Math.ceilDiv(area.minX, CHUNK);
+        int z = Math.ceilDiv(area.minZ, CHUNK);
+        int columns = Math.floorDiv(area.maxX + 1, CHUNK) - x;
+        int rows = Math.floorDiv(area.maxZ + 1, CHUNK) - z;
+        if (columns <= 0 || rows <= 0) return null;
+        int count = columns * rows;
+        int start = random.nextInt(count);
+        for (int offset = 0; offset < count; offset++) {
+            int i = (start + offset) % count;
+            var chunk = SearchArea.chunk((x + i % columns) * CHUNK, (z + i / columns) * CHUNK);
+            if (!probed.contains(chunk)) return chunk;
+        }
+        return null;
+    }
+
+    private SearchArea relocate(int team) {
+        // One random chunk per region spreads ocean retries across the map without loading any
+        // terrain until the other teams' reservations and separation have been checked.
+        int low = Math.floorDiv(MIN_COORDINATE, REGION);
+        int high = Math.floorDiv(MAX_COORDINATE, REGION);
+        int side = high - low + 1;
+        int start = random.nextInt(side * side);
+        SearchArea near = null;
+        SearchArea origin = expand(preferred.get(team), preferred.size());
+        for (int i = 0; i < side * side; i++) {
+            int index = (start + i) % (side * side);
+            int x = (low + index % side) * REGION;
+            int z = (low + index / side) * REGION;
+            var region =
+                    new SearchArea(
+                            Math.max(MIN_COORDINATE, x),
+                            Math.min(MAX_COORDINATE, x + REGION - 1),
+                            Math.max(MIN_COORDINATE, z),
+                            Math.min(MAX_COORDINATE, z + REGION - 1));
+            var chunk = sample(region);
+            if (chunk == null) continue;
+            boolean free = true;
+            for (var entry : reserved.entrySet()) {
+                if (entry.getKey() != team && !chunk.separated(entry.getValue(), gap)) {
+                    free = false;
+                    break;
+                }
+            }
+            if (!free) continue;
+            if (chunk.separated(origin, 1)) return chunk;
+            // With every neighbor still unresolved the team's own territory may be the only
+            // legal choice. Use another unvisited chunk there until more reservations shrink.
+            if (near == null) near = chunk;
+        }
+        return near;
+    }
 
     static Map<Integer, SearchArea> create(Collection<Integer> teamIds, Random random) {
         List<Integer> teams = new ArrayList<>(teamIds.stream().distinct().sorted().toList());
@@ -28,7 +134,7 @@ final class WorkerScatterPlan {
                     new SearchArea(MIN_COORDINATE, MAX_COORDINATE, MIN_COORDINATE, MAX_COORDINATE));
 
         int side = (int) Math.ceil(Math.sqrt(teams.size()));
-        int radius = Math.min(MAX_SEARCH_RADIUS, (MAX_COORDINATE - MIN_COORDINATE) / (4 * side));
+        int radius = radius(side);
         double low = MIN_COORDINATE + radius;
         double high = MAX_COORDINATE - radius;
         List<SearchArea> candidates = new ArrayList<>();
@@ -68,16 +174,24 @@ final class WorkerScatterPlan {
         return Collections.unmodifiableMap(result);
     }
 
-    /**
-     * A larger, still isolated search area for ocean or hazardous terrain near the preferred spot.
-     */
+    private static int radius(int side) {
+        return Math.min(MAX_SEARCH_RADIUS, (MAX_COORDINATE - MIN_COORDINATE) / (4 * side));
+    }
+
+    private static double spacing(int teamCount) {
+        int side = (int) Math.ceil(Math.sqrt(teamCount));
+        return (MAX_COORDINATE - MIN_COORDINATE - 2.0 * radius(side)) / (side - 1);
+    }
+
+    private static int gap(double spacing) {
+        return Math.min(MAX_TERRITORY_GAP, (int) Math.floor(spacing / 2));
+    }
+
+    /** A larger, still isolated search area around the preferred spot. */
     static SearchArea expand(SearchArea area, int teamCount) {
         if (teamCount <= 1) return area;
-        int side = (int) Math.ceil(Math.sqrt(teamCount));
-        int radius = Math.min(MAX_SEARCH_RADIUS, (MAX_COORDINATE - MIN_COORDINATE) / (4 * side));
-        double spacing = (MAX_COORDINATE - MIN_COORDINATE - 2.0 * radius) / (side - 1);
-        double gap = Math.min(MAX_TERRITORY_GAP, Math.floor(spacing / 2));
-        double halfWidth = (spacing - gap) / 2;
+        double spacing = spacing(teamCount);
+        double halfWidth = (spacing - gap(spacing)) / 2;
         double x = (area.minX() + area.maxX()) / 2.0;
         double z = (area.minZ() + area.maxZ()) / 2.0;
         return new SearchArea(
@@ -88,6 +202,20 @@ final class WorkerScatterPlan {
     }
 
     record SearchArea(int minX, int maxX, int minZ, int maxZ) {
+        private static SearchArea chunk(int x, int z) {
+            return new SearchArea(x, x + CHUNK - 1, z, z + CHUNK - 1);
+        }
+
+        boolean separated(SearchArea other, int gap) {
+            int dx = Math.max(0, Math.max(minX - other.maxX, other.minX - maxX));
+            int dz = Math.max(0, Math.max(minZ - other.maxZ, other.minZ - maxZ));
+            return dx * dx + dz * dz >= gap * gap
+                    && (Math.floorDiv(maxX, REGION) < Math.floorDiv(other.minX, REGION)
+                            || Math.floorDiv(other.maxX, REGION) < Math.floorDiv(minX, REGION)
+                            || Math.floorDiv(maxZ, REGION) < Math.floorDiv(other.minZ, REGION)
+                            || Math.floorDiv(other.maxZ, REGION) < Math.floorDiv(minZ, REGION));
+        }
+
         private double distanceSquared(SearchArea other) {
             double dx = (minX + maxX - other.minX - other.maxX) / 2.0;
             double dz = (minZ + maxZ - other.minZ - other.maxZ) / 2.0;

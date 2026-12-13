@@ -27,7 +27,7 @@ class WorkerTeamScatterServiceTest {
         Map<Player, Location> targets = new HashMap<>();
         WorkerTeamScatterService service =
                 new WorkerTeamScatterService(
-                        (world, area, tries) -> {
+                        (world, area) -> {
                             searches.incrementAndGet();
                             return CompletableFuture.completedFuture(location(area));
                         },
@@ -62,7 +62,7 @@ class WorkerTeamScatterServiceTest {
         AtomicInteger teleports = new AtomicInteger();
         WorkerTeamScatterService service =
                 new WorkerTeamScatterService(
-                        (world, area, tries) -> location,
+                        (world, area) -> location,
                         (player, destination) -> {
                             teleports.incrementAndGet();
                             return accepted;
@@ -95,7 +95,7 @@ class WorkerTeamScatterServiceTest {
         var attempts = new AtomicInteger();
         var service =
                 new WorkerTeamScatterService(
-                        (world, area, tries) -> CompletableFuture.completedFuture(location(area)),
+                        (world, area) -> CompletableFuture.completedFuture(location(area)),
                         (entity, destination) -> {
                             attempts.incrementAndGet();
                             return entity == first
@@ -121,8 +121,7 @@ class WorkerTeamScatterServiceTest {
             var pending = new CompletableFuture<Boolean>();
             var service =
                     new WorkerTeamScatterService(
-                            (world, area, tries) ->
-                                    CompletableFuture.completedFuture(location(area)),
+                            (world, area) -> CompletableFuture.completedFuture(location(area)),
                             (entity, destination) -> pending);
             service.prepareAsync(null, List.of(1), 32).join();
             var placement = service.teleportAsync(player, 1, current::get);
@@ -140,7 +139,7 @@ class WorkerTeamScatterServiceTest {
         var pending = new CompletableFuture<Boolean>();
         var service =
                 new WorkerTeamScatterService(
-                        (world, area, tries) -> CompletableFuture.completedFuture(location(area)),
+                        (world, area) -> CompletableFuture.completedFuture(location(area)),
                         (entity, destination) -> pending);
         service.prepareAsync(null, List.of(1), 32).join();
         var player = player(UUID.randomUUID(), true);
@@ -157,7 +156,7 @@ class WorkerTeamScatterServiceTest {
         AtomicInteger active = new AtomicInteger();
         WorkerTeamScatterService service =
                 new WorkerTeamScatterService(
-                        (world, area, tries) -> {
+                        (world, area) -> {
                             assertTrue(active.incrementAndGet() <= 4);
                             CompletableFuture<Location> result = new CompletableFuture<>();
                             searches.add(result);
@@ -178,40 +177,99 @@ class WorkerTeamScatterServiceTest {
     }
 
     @Test
-    void retriesOceanSearchesWithinLargerIsolatedTeamTerritories() {
-        List<WorkerScatterPlan.SearchArea> attempts = new ArrayList<>();
-        List<Location> targets = new ArrayList<>();
-        WorkerTeamScatterService service =
+    void aWholeUnsafeCornerCannotAbortTeamsWithSafeUnusedTerritoryElsewhere() {
+        var attempts = new AtomicInteger();
+        var service =
                 new WorkerTeamScatterService(
-                        (world, area, tries) -> {
-                            attempts.add(area);
-                            return attempts.size() % 2 == 1
-                                    ? CompletableFuture.failedFuture(
-                                            new IllegalStateException("Ocean"))
-                                    : CompletableFuture.completedFuture(location(area));
+                        (world, area) -> {
+                            attempts.incrementAndGet();
+                            boolean ocean = area.minX() >= 3504 && area.maxZ() <= -3505;
+                            return CompletableFuture.completedFuture(ocean ? null : location(area));
                         },
-                        (player, destination) -> {
-                            targets.add(destination);
-                            return CompletableFuture.completedFuture(true);
-                        });
+                        (player, destination) -> CompletableFuture.completedFuture(true));
         service.prepareAsync(null, IntStream.range(0, 16).boxed().toList(), 32).join();
-        for (int index = 0; index < attempts.size(); index += 2) {
-            var preferred = attempts.get(index);
-            var expanded = attempts.get(index + 1);
-            assertEquals(WorkerScatterPlan.expand(preferred, 16), expanded);
-            assertTrue(expanded.minX() < preferred.minX() || expanded.maxX() > preferred.maxX());
+        assertTrue(attempts.get() > 16);
+    }
+
+    @Test
+    void aFailedTerrainOperationIsNotRetriedAsAnUnsafeColumn() {
+        var requests = new AtomicInteger();
+        var service =
+                new WorkerTeamScatterService(
+                        (world, area) -> {
+                            requests.incrementAndGet();
+                            return CompletableFuture.failedFuture(
+                                    new IllegalStateException("unloaded"));
+                        },
+                        (player, destination) -> CompletableFuture.completedFuture(true));
+        assertThrows(
+                CompletionException.class,
+                () -> service.prepareAsync(null, List.of(1, 2), 5).join());
+        assertTrue(requests.get() <= 2);
+    }
+
+    @Test
+    void terrainMissesYieldToTeamsStillWaitingForTheirFirstAttempt() {
+        List<WorkerScatterPlan.SearchArea> candidates = new ArrayList<>();
+        var service =
+                new WorkerTeamScatterService(
+                        (world, chunk) -> {
+                            candidates.add(chunk);
+                            return CompletableFuture.completedFuture(
+                                    candidates.size() < 17 ? null : location(chunk));
+                        },
+                        (player, destination) -> CompletableFuture.completedFuture(true));
+        service.prepareAsync(null, IntStream.range(0, 16).boxed().toList(), 32).join();
+        var firstRound = candidates.subList(0, 16);
+        for (int i = 0; i < 16; i++)
+            for (int j = 0; j < i; j++)
+                assertTrue(firstRound.get(i).separated(firstRound.get(j), 1900));
+    }
+
+    @Test
+    void manySynchronousMissesAreBoundedWithoutRecursiveCallbacks() {
+        var requests = new AtomicInteger();
+        var service =
+                new WorkerTeamScatterService(
+                        (world, chunk) -> {
+                            requests.incrementAndGet();
+                            return CompletableFuture.completedFuture(null);
+                        },
+                        (player, destination) -> CompletableFuture.completedFuture(true));
+        assertThrows(
+                CompletionException.class,
+                () -> service.prepareAsync(null, List.of(1), 5000).join());
+        assertEquals(5000, requests.get());
+    }
+
+    @Test
+    void allAttemptsShareOneBudgetAndNeverReuseChunksOrMoveAnyoneOnFailure() {
+        for (int tries : List.of(1, 2, 3, 5, 8, 16, 32, 40)) {
+            var chunks = new java.util.HashSet<WorkerScatterPlan.SearchArea>();
+            var service =
+                    new WorkerTeamScatterService(
+                            (world, area) -> {
+                                assertTrue(chunks.add(area));
+                                return CompletableFuture.completedFuture(null);
+                            },
+                            (player, destination) -> {
+                                throw new AssertionError("unsafe fallback");
+                            });
+            assertThrows(
+                    CompletionException.class,
+                    () ->
+                            service.prepareAsync(
+                                            null, IntStream.range(0, 16).boxed().toList(), tries)
+                                    .join());
+            assertEquals(16 * tries, chunks.size());
         }
-        for (int team = 0; team < 16; team++)
-            service.teleportAsync(player(UUID.randomUUID(), true), team).join();
-        assertEquals(32, attempts.size());
-        assertEquals(16, targets.stream().distinct().count());
     }
 
     @Test
     void failedSearchOrRejectedTeleportDoesNotCountAsSuccessfulPlacement() {
         WorkerTeamScatterService failed =
                 new WorkerTeamScatterService(
-                        (world, area, tries) ->
+                        (world, area) ->
                                 CompletableFuture.failedFuture(
                                         new IllegalStateException("No safe terrain")),
                         (player, target) -> {
@@ -225,7 +283,7 @@ class WorkerTeamScatterServiceTest {
 
         WorkerTeamScatterService rejected =
                 new WorkerTeamScatterService(
-                        (world, area, tries) -> CompletableFuture.completedFuture(location(area)),
+                        (world, area) -> CompletableFuture.completedFuture(location(area)),
                         (entity, target) -> CompletableFuture.completedFuture(false));
         rejected.prepareAsync(null, List.of(0), 32).join();
         assertThrows(CompletionException.class, () -> rejected.teleportAsync(player, 0).join());
@@ -238,7 +296,7 @@ class WorkerTeamScatterServiceTest {
         CompletableFuture<Location> search = new CompletableFuture<>();
         WorkerTeamScatterService service =
                 new WorkerTeamScatterService(
-                        (world, area, tries) -> search,
+                        (world, area) -> search,
                         (player, target) -> {
                             throw new AssertionError("Cancelled match cannot teleport");
                         });
