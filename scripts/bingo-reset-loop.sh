@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+
+# Keep this shell as the container supervisor. Folia runs as its child so a reset request can be
+# processed only after Java has exited and released the world's session lock.
+set -u
+
+readonly marker_path="$PWD/.championships-bingo-reset"
+
+if [[ "${1:-}" == "--" ]]; then
+    shift
+fi
+if [[ "$#" -eq 0 ]]; then
+    echo "usage: $0 -- <java command and arguments>" >&2
+    exit 64
+fi
+
+child_pid=""
+stop_requested=0
+
+forward_stop() {
+    stop_requested=1
+    if [[ -n "$child_pid" ]] && kill -0 "$child_pid" 2>/dev/null; then
+        kill -TERM "$child_pid" 2>/dev/null || true
+    fi
+}
+
+trap forward_stop TERM INT HUP
+
+owns_request() {
+    local root="$1" receipt="$1/.championships-bingo-retired"
+    [[ -d "$root" && ! -L "$root" && -f "$receipt" && ! -L "$receipt" \
+        && -f "$marker_path" && ! -L "$marker_path" && "$receipt" -ef "$marker_path" ]]
+}
+
+process_reset_marker() {
+    # A successful read means a NUL or the size limit was reached before EOF.
+    local LC_ALL=C payload=""
+    local format=$'^1\n([^/[:cntrl:]]+)\n([^/[:cntrl:]]+)\n$'
+    local uuid='^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    if IFS= read -r -d '' -n 1025 payload <"$marker_path" || [[ ! "$payload" =~ $format ]]; then
+        echo "[BingoReset] Invalid reset marker format" >&2
+        return 1
+    fi
+    local world_name="${BASH_REMATCH[1]}" retired_name="${BASH_REMATCH[2]}"
+    local id="${retired_name#"$world_name.cc-reset-"}"
+    if [[ "$world_name" == . || "$world_name" == .. || ! "$id" =~ $uuid \
+        || "$retired_name" != "$world_name.cc-reset-$id" ]]; then
+        echo "[BingoReset] Unsafe world names in reset marker" >&2
+        return 1
+    fi
+
+    local world="$PWD/$world_name" retired="$PWD/$retired_name"
+    if [[ -e "$world" || -L "$world" ]]; then
+        if ! owns_request "$world" || [[ -e "$retired" || -L "$retired" ]]; then
+            echo "[BingoReset] Unverified source or conflicting destination" >&2
+            return 1
+        fi
+        # Do not overwrite or move inside a directory that appeared during validation.
+        mv -nT -- "$world" "$retired" || return 1
+    fi
+
+    # Covers both a normal move and a supervisor restart just before unlinking the marker.
+    if [[ -e "$world" || -L "$world" ]] || ! owns_request "$retired"; then
+        echo "[BingoReset] Unable to verify the retired world" >&2
+        return 1
+    fi
+    rm -- "$marker_path" || return 1
+    echo "[BingoReset] Retired $world_name as $retired_name"
+}
+
+while true; do
+    if [[ -e "$marker_path" || -L "$marker_path" ]]; then
+        if [[ ! -f "$marker_path" || -L "$marker_path" ]]; then
+            echo "[BingoReset] Reset marker is not a regular file: $marker_path" >&2
+            exit 74
+        fi
+        if ! process_reset_marker; then
+            echo "[BingoReset] Refusing to start Folia after an unsafe reset handoff" >&2
+            exit 74
+        fi
+    fi
+
+    if ((stop_requested)); then
+        exit 0
+    fi
+    echo "[BingoReset] Starting Folia"
+    "$@" <&0 &
+    child_pid=$!
+    if ((stop_requested)); then
+        forward_stop
+    fi
+
+    child_status=0
+    while true; do
+        wait "$child_pid"
+        child_status=$?
+        if ! kill -0 "$child_pid" 2>/dev/null; then
+            break
+        fi
+    done
+    child_pid=""
+
+    if ((stop_requested)) || [[ ! -e "$marker_path" && ! -L "$marker_path" ]]; then
+        exit "$child_status"
+    fi
+done
