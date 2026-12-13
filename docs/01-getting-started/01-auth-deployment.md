@@ -78,6 +78,12 @@ Core 与 Worker 的 `test.enabled` 可在生产与调试共用部署中显式打
 
 部署时只需要准备两把测试密钥：`TEST_HARNESS` 客户端密钥（Web `BRIDGE_CLIENT_KEYS`、Core `test.identity.hmac-secret`、Harness 共用）和 `TEST_LEASE_HMAC_SECRET`（Web 签发、Core `test.auth.hmac-secret` 共用）。RCON 密码是可选的控制通道，只有自动调度测试会话时才单独配置；Bot 仅登录或常驻时不需要它。两把测试密钥均不得复用 AuthBridge/AuthProxy、`BRIDGE_HMAC_SECRET` 或 RCON 密码。
 
+### 测试登录联调
+
+Core 与 AuthBridge 使用同一版本的确认入口。更新时从同一份源码构建两个模块，按现用文件名投放到同一台 Paper 的 `plugins/update/`，在同一空闲窗口重启。此次回调改动不改变 AuthProxy 的协议。Worker 只负责验证比赛名册与退场。
+
+在隔离环境让一个已占席 Bot 重新进入 Core。每次连接都要先看到加入、再看到 AuthMe 确认、最后才可能离开 Core 前往 Worker。客户端提交登录对话并不能证明服务端已通过。等待期间退出、租约撤销、超时或旧连接的回调均不得触发转服。普通身份按原登录策略处理。具体步骤见 [Bingo 三阶段重连](../05-validation/07-bingo-regression.md#三阶段重连)。
+
 ## 持久状态与兼容文件
 
 Proxy 持久状态位于其数据目录的 `state.properties`，Bridge 位于 `state.yml`。保留这些文件以支持重启后的游标、准入和封禁恢复。

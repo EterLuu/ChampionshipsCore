@@ -17,7 +17,7 @@ Harness 是 Core 全部游戏通用的客户端工具，Bingo 只是它需要远
 
 ## 会话生命周期
 
-管理员先创建会话，再让 Bot 连接并完成认证：
+执行者需要 `cc.test.automation`，控制台也要检查此权限。先在 `single` 和 `event` 中选一种创建会话，登记租约，再让 Bot 连接并完成认证。
 
 ```text
 /cc game test single start <game> <map> [profile] [difficulty] [remix]
@@ -29,7 +29,7 @@ Harness 是 Core 全部游戏通用的客户端工具，Bingo 只是它需要远
 
 `single` 使用 `GameRunMode.TEST`，`event` 使用 `GameRunMode.TEST_EVENT`。Test Event 从 `plugins/ChampionshipsCore/test/events/<profile>.yml` 读取回合，按文件顺序启动每一轮。它复用游戏的准备、倒计时、玩法、结算和地图恢复流程，但由测试会话自己推进轮次，不接管正式 `ScheduleManager`。
 
-会话进入 `READY` 后，Core 要看到 64 个已认证玩家和 16 个临时队伍；`run` 才会启动比赛。正常结束走游戏自己的 `endGame()`，中止或 `stop --confirm` 走统一恢复流程。实例恢复完成后撤销 lease、断开 Bot、移除临时队伍并释放会话。
+等待会话 `READY`、已绑定 64 个席位和 16 个临时队伍，再执行 `run`。正常终局在实例恢复和远端交还后进入 `COMPLETED`，原会话仍可查看测试成绩。读完结果后执行 `/cc game test stop --confirm` 关闭。中止、关闭和失败时的撤销与清理顺序见[与正式功能的边界](#与正式功能的边界)。
 
 ## 开发者角色
 
@@ -40,7 +40,7 @@ Harness 是 Core 全部游戏通用的客户端工具，Bingo 只是它需要远
 /cc game test leave
 ```
 
-`join` 用开发者替换指定队伍的一个 Bot，队伍仍保持四人；`leave` 释放席位，Bot 重新取得 lease 后再连接补位。开赛后名册冻结。开发者也可以使用：
+`join` 用开发者替换指定队伍的一个 Bot 并撤销原租约。`leave` 或换队会归还原席位。重新运行 `lease web` 只补签当前缺失的 Bot，已认证的其他连接保留。旧请求不能越过替补时的版本变化。由原 Bot 重新登录补位，等临时队伍重建。开赛后名册冻结。开发者也可以使用下列命令加入和退出观战。
 
 ```text
 /cc game test spectate
@@ -55,13 +55,15 @@ Bot 的 UUID 始终由登录链路提供，Harness 不提交 UUID。Core 在 lea
 
 生产或真实集成测试使用 cc-web 管理的 Bot：
 
-1. Harness 通过 `TEST_HARNESS` HMAC 客户端调用 `/api/internal/test/bots/provision`，取得账号密码。
+1. Harness 协调进程为每个 Bot 生成独立密码，通过 `TEST_HARNESS` HMAC 客户端调用 `/api/internal/test/bots/provision`，校验返回的账号名册。预配账号跳过这一步。
 2. Core 执行 `/cc game test lease web`，从 cc-web 获取当前 profile UUID 和签名 lease。
 3. AuthProxy 把同一 profile UUID 注入代理连接，Paper、AuthBridge 和 Core 继续使用服务器实际观察值。
 
 cc-web 的 `CUSTOM_UUID` 是网站账号 UUID；它与服务端的 `online-mode=false` 是两个概念。后者只表示后端通过可信代理接入，不能据此判断 Bot 使用了离线 UUID。
 
-离线 UUID 只用于隔离夹具。`npm run lease` 按 `OfflinePlayer:<name>` 计算签名 lease，适合没有 cc-web 的一次性 Paper/Bungee 环境；它不代表生产身份方案。测试 Bot 命中有效 lease 后走测试身份路径，以代理和 Bukkit 提供的 UUID 为准；普通玩家仍按 Core 的 `identity.mode` 校验在线 UUID，并按同一模式解析未在线玩家。
+离线 UUID 只用于隔离夹具。即使在本机使用签名租约，仍需 AuthMe 登录成功，并由 AuthBridge 向 Core 确认。只有预登录绑定时，`已绑定=64` 也可能停在 `AUTHENTICATING`。`npm run lease` 按 `OfflinePlayer:<name>` 计算签名 lease，适合没有 cc-web 的一次性 Paper/Bungee 环境；它不代表生产身份方案。测试 Bot 命中有效 lease 后走测试身份路径，以代理和 Bukkit 提供的 UUID 为准；普通玩家仍按 Core 的 `identity.mode` 校验在线 UUID，并按同一模式解析未在线玩家。
+
+每个进入 Core 的连接都需要自己的确认。`PlayerListener` 只接受本次预登录记录，AuthBridge 监听 AuthMe 成功事件后在下一 tick 启动准入。超时为 2400 tick。临时身份缓存成功、认证记录生效后才恢复比赛。冻结的席位保留 UUID 和租约，转出 Core 就结束这次登录。离开 Worker 后再次进入 Core 时走完整流程。详见 [登录和比赛恢复](../04-development/15-match-lifecycle.md#登录和比赛恢复) 和 [三阶段重连](../05-validation/07-bingo-regression.md#三阶段重连)。
 
 AuthProxy 与 AuthBridge 共同检查 Bot 的允许 CIDR、账号状态、封禁/维护状态和 UUID。lease 过期、nonce 重放、session/generation 不匹配、UUID 不一致或 AuthMe 未确认时，登录会话直接结束；普通玩家继续走原有身份路径。
 
@@ -81,36 +83,70 @@ npm run connect
 
 resident 使用无限等待窗口，直到外部创建 stop file。`idle` Bot 不发送游戏动作；管理员手动测试和 CI 自动测试都可使用 Harness 的 `game` profile 和 `CC_TEST_GAME`，让 Bot 根据服务端当前阶段产生移动、视角、投票窗口、物品使用或战斗输入。Core 仍按真实玩家处理队伍、传送、玩法和计分；所有连接由 8 个 Node worker 承载。报告包含每个 Bot 的登录、世界位置、传送确认、阶段转换、机制动作、计分板快照、重生、keep-alive、断线和退出状态。
 
-Harness 也可以自动驱动完整会话。设置 `CC_TEST_CORE_AUTO_SESSION=true`、RCON 参数和 `CC_TEST_CORE_SESSION_MODE=single|event` 后，协调进程依次执行 Core 的 `single/event start`、`lease web`、`status`、`run` 和 `stop --confirm`；它等待 64 个 Bot 和 16 个临时队伍进入 `READY`，Event 或单局进入终态后创建 stop file，使 resident worker 正常退出。CI 可以把 `CC_TEST_ACTION=game` 与 `CC_TEST_GAME` 传给同一套 profile；管理员手动 resident 使用完全相同的动作逻辑。`CC_TEST_DISCONNECT_PHASE` 可在阶段转换后注入一次断线，验证重连和当前回合恢复。该开关默认关闭，RCON 只应在 Core 所在内部网络可达，不能公开映射到互联网。cc-web Bot 默认保留为持久账号，只有显式设置 `CC_TEST_WEB_DISABLE_ON_FINISH=true` 才调用停用接口。
+## 受管命令协议
+
+自动驱动使用和 Core 同一版本的 [Harness](../../championships-test-harness/README.md#core-受管运行)。只有协调进程持有 RCON 与 Web 管理凭据。RCON 仅限隔离网或受控内部网络。先让管理员核对发送者具备 `cc.test.automation`，两端均允许测试。`--json` 与人工命令共用权限检查、参数解析和会话管理，不提供额外权限。操作员继续使用上面的普通命令。
+
+RCON 发送下表中的完整字符串，省略游戏内命令的斜线。`<id>` 一律取自本次创建回执的完整 `sessionId`，不能用比赛 ID 或上一会话的值。单局和赛程只选一种。
+
+| RCON 命令 | 成功回执和下一步 |
+| --- | --- |
+| `cc game test --json single start bingo area default EASY NONE` | `action=created`，记录 `sessionId`。单局不填难度与奇遇时采用固定积分默认参数 |
+| `cc game test --json event start bingo-return` | `action=created`，记录 `sessionId`。读取 [双轮示例](../05-validation/07-bingo-regression.md#受管测试会话)。省略可选参数保留每轮设置，显式传 `NORMAL NONE` 也会覆盖全部轮次 |
+| `cc game test --json lease web <id>` | `action=lease` 与原 ID。异步签发完成前不启动客户端 |
+| `cc game test --json status` | 空闲时 `action=none`，有会话时 `action=status` 且含 `session`。清理过程中仍可查到原所有者 |
+| `cc game test --json run <id>` | `action=run` 与原 ID。继续查状态及本场实际开始事件 |
+| `cc game test --json stop --confirm <id>` | `action=stop` 与原 ID。等到 `action=none` 才算清理结束 |
+
+下例展示刚创建、尚未签发的单局。字段名与枚举按原样读取，JSON 属性顺序无要求。
+
+```json
+{
+  "action": "status",
+  "session": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "mode": "SINGLE_GAME",
+    "state": "AUTHENTICATING",
+    "bound": 0,
+    "transientTeams": 0,
+    "eventRound": -1,
+    "standings": 0,
+    "webLeases": 0,
+    "leaseFailed": false,
+    "cleanupFailed": false
+  }
+}
+```
+
+1. 校验创建回执后再申请 Web 账号和租约。缺少回复、无权限文本、格式错误、`action=error` 或会话 ID 不同都要停下并报错。创建请求超时可能已经生效。先由操作员用 `status` 核对，控制器不能接管来源不明的会话，也不能靠解析本地化文案猜测成功。
+2. `mode` 为 `SINGLE_GAME` 或 `EVENT`。`webLeases` 表示当前席位版本的 Web 登记已成功后，登记表中的身份数。`leaseFailed` 说明本次异步签发失败。全 Bot 自动会话等待 64，再接入客户端。`bound` 统计已有 UUID 的席位，包含开发者。到达 `READY`、`bound=64` 且 `transientTeams=16` 后才能 `run`。
+3. `eventRound` 是从 0 开始的轮次索引，单局、尚未开始或编排已解除时为 -1。`standings` 是已有累计成绩的玩家数。`RUNNING` 可含路由、回厅和世界恢复，不能单凭会话状态认定 Worker 已开赛。跨服逐场核对 `matchId + epoch` 与 `STARTED`。
+4. 自动开赛的正常终点仅为 `COMPLETED`。`FAILED`、`STOPPING`、`CLOSED`、提前消失或变更 ID 都会失败。读取终局后协调进程创建 stop file，等待各进程交报告，再按配置关闭原会话。`cleanupFailed` 时保留现场，修复原因后仅对原 ID 重试停止。`lease`、`run` 和 `stop` 回执都只表示受理，后续观察结果决定成败。
+5. 同步修改 `TestSessionControl`、`TestSessionManager.Status`、`src/core-control.js` 及两端测试。先部署能识别该接口的 Core，再运行对应版本的协调进程。旧控制器不得用状态文本兜底。这个接口独立于 Core 与 Worker 间的比赛协议 v11。
 
 ## 运行模式与数据
 
-测试会话使用独立的 `GameExecutionContext` 和 `SettlementPolicy`。测试结果、事件、Rank、Redis 消息和远程 match 状态会写入当前部署的数据域，便于检查真实行为；正式 Schedule 的全局状态仍只由正式 Event 使用。测试队伍使用 transient team，不写入正式队伍关系。
+Core 和 Worker 的 `test.enabled` 默认关闭。显式开启仅允许测试准入。数据库、Redis、世界、Rank 和事件仍属于当前部署，先安排空闲资源。用隔离环境验证破坏性场景。测试配置按以下顺序核对。
 
-Core 和 Worker 的 `test.enabled` 默认都是 `false`。生产与调试共用部署可以显式打开，开关只负责准入，不会自动创建沙箱或隔离数据。Core 测试会话仍使用 transient 队伍和自己的 ownership；远程 Bingo Worker 只有一个自然世界 slot，正式 Bingo 运行或上一场测试尚未释放时必须拒绝/等待新的测试 match。
-
-生产调试上线时，Core 的 `test.enabled`、`test.auth.server-id`、`test.auth.hmac-secret`、`test.identity.*` 与 Worker 的 `test.enabled` 作为同一变更准备；`server-id` 对每个 Core 实例唯一，密钥不写入仓库。`test.identity.hmac-secret` 与 Harness 的 Web API secret 是同一个受 `TEST_HARNESS` role 限制的客户端凭据；`test.auth.hmac-secret` 则必须使用独立的 `TEST_LEASE_HMAC_SECRET`，只在 Web 签发和 Core 验证 lease 的链路出现。Harness 通过代理进入正常登录链路，RCON 仅在需要自动驱动 Core 命令时单独配置于受控内部网络，不向公网发布 RCON 端口；Bot 仅登录/常驻时不需要 RCON。开启后先执行 `status` 和 1 个 Bot 的登录验证，再启动完整 64 Bot 或 Event；正式比赛运行中不要抢占同一地图实例或 Bingo Worker 世界 slot。
-
-远程 Bingo 使用内部协议 v11。Core 与 Worker 需要同版本的比赛协议，认证桥和代理使用独立的身份协议。Worker 的一场测试比赛占用三个世界，结束时等待所有玩家返回、写入 release journal、发布 `RELEASED`，再由外部监督流程重建世界。
+1. 为每个 Core 配置唯一的 `test.auth.server-id`。Core 的 `test.auth.hmac-secret` 与 Web 的 `TEST_LEASE_HMAC_SECRET` 专用于签发和验证租约。另配 `test.identity.*`，其中 `test.identity.hmac-secret` 和 Harness 的 Web 凭据使用受 `TEST_HARNESS` 角色限制的客户端。两种密钥相互独立，禁止写入仓库。
+2. Bot 经代理登录。手动常驻无需 RCON。先查 `status`，用一个 Bot 验证认证，再扩大至完整名册。正式赛期间不要抢占地图实例或 Worker。
+3. 远程 Bingo 使用内部协议 v11。认证桥和代理使用独立的身份协议。一场取得唯一一组三维度世界的占用，退场和交还见[世界重置接入](../../championships-bingo-worker/README.md#世界重置接入)。
 
 ## 与正式功能的边界
 
-没有活动测试会话时，正式 `GAME`、正式 `EVENT` 和 `DAILY` 完全使用原有队伍、赛程、计分、身份和 Redis 路径；`cc.test` 与 `cc.test.automation` 只是命令入口，测试关闭时不会改变普通功能，也不会把普通玩家或正式比赛转成测试身份或 Test Event。
-
-测试会话只为测试身份、临时队伍、比赛实例和远程 Worker 建立独立所有权：session UUID、generation、64 席位 roster、Bot UUID、开发者替换席位和 transient team 都由 `TestSessionManager` 记录，延迟回调带 generation，stop、reload、卸载和下一场都会让旧回调失效。lease 绑定 server ID、session/generation、用户名、期望 UUID、过期时间和 nonce，登录仍以 Paper 实际观察到的 UUID 为权威；transient team 不写入正式队伍关系。测试结束先恢复游戏实例和玩家，再撤销 lease、移除临时队伍、清理 ephemeral 身份。
-
-`TEST`/`TEST_EVENT` 通过 `GameExecutionContext` 区分玩法流程与正式赛程所有权：游戏仍执行真实准备、倒计时、玩法、结算和地图恢复，Test Event 由会话按 profile 推进轮次而不接管正式 Schedule；测试上下文允许写入结果、Rank、Redis、事件和远程 match 以便校验，`stop --confirm` 走统一恢复入口，远程 Bingo 等 Worker `RELEASED` 后才释放世界。
-
-Core 与 Worker 的 `test.enabled` 默认关闭；在共用部署中显式开启只打开准入，不会自动创建沙箱或隔离数据，资源冲突仍需由运行安排避免。涉及 common 协议、共享展示、AuthBridge/AuthProxy 或 Worker 释放的版本时，Core、Worker 和认证组件需要配套构建与重启；只修改文档、测试夹具或 Harness 不需要向生产实例投放更新包。
+- `GameExecutionContext` 与 `SettlementPolicy` 区分测试和正式写入。`TEST` 与 `TEST_EVENT` 使用真实比赛流程，以测试会话 ID 标记测试积分。临时队伍不写正式成员关系。正式赛的全局编排只由正式 `ScheduleManager` 接管。普通玩家、正式赛和日常模式保留各自的身份和计分路径。
+- `TestSessionManager` 持有会话 ID、代次、席位、替补和临时队伍。租约绑定服务器、会话、代次、用户名、期望 UUID、过期时间和单次 nonce。异步签发还要匹配当前席位版本。停止、重载、卸载或更换会话使旧回调失效。
+- 正常完成后保留名册和成绩供查阅。`stop --confirm` 或失败清理先撤销租约、取消编排，再停止所持比赛。在线清理要等场地恢复和 Worker 的 `RELEASED`，最后移除临时队伍与临时身份。清理失败保留原所有权。进程丢失时按持久预留和场次核对撤销身份，详见[Bingo 开发准则](../04-development/18-bingo-development.md)。
+- 协议、共享展示和身份组件变化时按[插件升级](../../README.md#插件升级)构建和重启受影响端。只修改文档、测试夹具或 Harness 时无需向生产投放插件。
 
 ## 代码位置
 
 | 代码 | 位置 |
 | --- | --- |
 | 测试会话与名册 | `championships-core/src/main/java/ink/ziip/championshipscore/api/test/` |
-| 测试命令 | `championships-core/src/main/java/ink/ziip/championshipscore/command/game/TestMainCommand.java` |
+| 测试命令 | Core 的 `command/game/TestMainCommand` 与 `TestSessionControl`，Harness 的 `src/core-control.js` |
 | 测试 Event profile | `championships-core/src/main/resources/test/events/` |
-| 测试身份与 lease | `championships-common/src/main/java/ink/ziip/championshipscore/auth/`、Core `api/test/auth/` |
+| 测试身份与 lease | `championships-common/src/main/java/ink/ziip/championshipscore/auth/`、Core `api/test/TestLeaseAdmission` 与 `api/test/auth/` |
 | Remote Bingo admission/release | `championships-core/src/main/java/ink/ziip/championshipscore/api/game/bingo/execution/`、`championships-bingo-worker/src/main/java/ink/ziip/championshipscore/worker/` |
 | 协议客户端 | `championships-test-harness/src/` |
 

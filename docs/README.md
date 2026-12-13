@@ -56,6 +56,7 @@ docs/
 | 4.15 | [比赛生命周期与并发准则](04-development/15-match-lifecycle.md) | 受理、准入、恢复、跨轮、停赛、撤销与异步线程 |
 | 4.16 | [数据一致性与交付准则](04-development/16-data-and-delivery.md) | 正式计分、日常战绩、身份、迁移、评审与回退 |
 | 4.17 | [界面、语言与展示资源](04-development/17-presentation-resources.md) | 配置、GUI、编辑器、占位符、跨服呈现 |
+| 4.18 | [Bingo 开发准则](04-development/18-bingo-development.md) | 题库、变体、判题、展示、胜负、持久化、迁移与评审 |
 
 ### 历史设计与迁移记录
 
@@ -76,6 +77,7 @@ docs/
 | 5.4 | [BuildMart 蓝图验证](05-validation/04-buildmart-blueprint-validation.md) | 材料、完成判定、支撑与六面遮挡 |
 | 5.5 | [Riptide 编辑性能](05-validation/05-riptide-editor-performance.md) | 展示校验、完整规划、缓存与采样 |
 | 5.6 | [比赛生命周期隔离回归](05-validation/06-lifecycle-regression.md) | 五客户端并发、名单保护、轮间占用、重连与计分增量 |
+| 5.7 | [Bingo 回归与排障](05-validation/07-bingo-regression.md) | 固定卡、双端比赛、故障恢复、只读查询与空服验收 |
 
 ## 6. 无人测试（06-unattended-testing）
 

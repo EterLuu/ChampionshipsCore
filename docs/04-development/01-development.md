@@ -14,6 +14,7 @@
 | 正式积分、日常战绩、数据库升级 | [数据一致性与交付](16-data-and-delivery.md) | 重放、事务边界、榜单快照、迁移与回退 |
 | 行为资格、观赛、隐身、Tab 或网络包 | [旁观契约](03-spectator-visibility-contract.md) | 角色、实体线程、双向显隐、客户端呈现 |
 | 消息、GUI、世界文字和跨服显示 | [界面与资源](17-presentation-resources.md) | 缺省值、槽位、点击归属、模板与共享字段 |
+| Bingo 题库、判题、计分与跨服交接 | [Bingo 开发准则](18-bingo-development.md)、[回归与排障](../05-validation/07-bingo-regression.md) | 开局快照、观察基线、规则胜者、事件重投、语言升级和世界换新 |
 | 测试、代码评审和发布 | [测试组织](02-testing.md)、[评审清单](16-data-and-delivery.md#合并前的评审清单)、[隔离回归](../05-validation/06-lifecycle-regression.md) | 失败复现、验证范围、制品与运行状态 |
 
 ## 开发顺序
@@ -89,7 +90,7 @@ LocationConfig.write(configuration, "spawn", player.getLocation());
 
 一个 YAML 文件可以通过 `@ConfigSections` 显式声明多个静态字段分组，`ConfigurationFields` 是加载、保存及校验工具共用的 schema 入口。分组不单独读文件或重载，全部字段先转换校验再发布。重复路径、分组中的实例字段和 final 配置字段在赋值前拒绝。分组沿用已有缺省回退、显式空值、颜色及坐标转换，不改变 YAML 键或用户自定义值。
 
-`MessageConfig` 拥有 message.yml 的文件版本、加载及重载，游戏、管理、编辑器、赛程等消息分别由同包的 `*Messages` 类持有。调用方引用实际字段所属组，不保留旧静态字段别名。字段 schema 检查及测试恢复必须沿用 `ConfigurationFields`，不能只反射 MessageConfig 的直接字段。代码模板、玩家身份、材料和世界文字样式通过同一不可变展示快照替换。Core 向 Worker 冻结的 presentation 字段及旧 manifest 兼容行为保持不变。
+`MessageConfig` 拥有 message.yml 的文件版本、加载及重载，游戏、管理、编辑器、赛程等消息分别由同包的 `*Messages` 类持有。调用方引用实际字段所属组，不保留旧静态字段别名。字段 schema 检查及测试恢复必须沿用 `ConfigurationFields`，不能只反射 MessageConfig 的直接字段。代码模板、玩家身份、材料和世界文字样式通过同一不可变展示快照替换。Core 向 Worker 冻结展示字段。各模板的缺省和版本规则见[界面与资源](17-presentation-resources.md#跨服任务与卡片资源)。协议 11 的任务富文本必须完整，不能在 Worker 重新猜测。
 
 ## 持久化和公共服务
 

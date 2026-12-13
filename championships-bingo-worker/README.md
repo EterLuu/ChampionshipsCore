@@ -8,7 +8,8 @@ Bingo Worker 在独立 Folia 服务端执行 ChampionshipsCore 的远程 Bingo�
 - 配套版本的 Core、双方可访问的 Redis。
 - BungeeCord，或启用 BungeeCord 兼容 channel 的 Velocity。
 - 已加载的主世界、下界和末地，三个维度位于同一主世界目录下。
-- 能处理世界重置标记的外部服务管理流程，见下方说明。
+- 世界根目录和父目录位于同一文件系统，支持创建硬链接。部署方负责停机后接管重置标记，见[世界重置接入](#世界重置接入)。
+- 插件数据目录跨进程持久保存。运行账户要能写入 `matches/`、`outbox/`、世界根目录与父目录。
 
 PlaceholderAPI 可选；FastBoard、Redis 客户端和内部共享模块已包含在 Worker JAR 中。服务端与插件版本以当前 POM 和插件描述为准。
 
@@ -63,9 +64,27 @@ worlds:
 
 任务、计分、倒计时、PvP、效果、语言和 `scoreboards.yml` 模板由 Core 冻结到 manifest。修改 Core 配置影响新比赛，当前比赛继续使用已有快照。手动和正式赛由 Core 在 Worker 就绪后提交，离线名册成员不阻塞开局；只有日常或测试局的必需玩家触发到达屏障。完整规则见 [生命周期与路由](../docs/01-getting-started/02-bingo-remote-architecture.md#生命周期与路由)。
 
+## 出生点搜索
+
+每队在分配区和备用区共用 `scatter-max-tries` 次区块加载额度。默认 32 次，日常 40 次。并发不超过四次。区块内最多检查 256 列，先找本队分区，再尝试与现有队伍保持间隔的候选区块。同队复用同一安全点。地形全部不合格或世界加载失败会中止比赛并进入退场，不能用公共出生点补齐。准备阶段掉线重连先回等待区，搜索完成后再统一安置。详细边界见 [Bingo 开发准则](../docs/04-development/18-bingo-development.md)。
+
+## 成对升级与恢复
+
+1. 按[升级与回退](../docs/01-getting-started/02-bingo-remote-architecture.md#升级与回退)核对两端版本、语言、数据库和世界布局。代理服务名、面板昵称、容器主机名各自核对。一个 Worker 只指回一个 Core，由这个 Core 持续声明可登录。
+2. 旧版有 `test-releases/*.release` 时，先让旧进程完成对应的重建和交还。新版发现这种记录会拒绝启动。不要删除文件绕过检查。
+3. 新进程恢复时先重放 `outbox/`，再核对 `matches/<matchId>-<epoch>.claim`。正常占用记录三个维度的 UUID、复用许可、已落盘序号、终态和预留的释放事件。准入被拒的记录保存原因，不占世界。中断的局走中止和交还，不能从上次画面续赛。
+4. `matches/settled/*.receipt` 保存已交还的原始事件，防止旧 PREPARE 再次取得世界。它是长期凭据。按活动 `*.claim` 和待发事件判断是否有积压，不能把整个目录当缓存清空。
+5. 检查新进程的 `Bingo worker ready`，再启动配套 Core。恢复期间可能需要先完成一次世界轮换。Core 登录就绪后检查回程键续期、未交还场次及两边的消费进度。
+
+### 测试场次的退场
+
+正常 `TEST` 和 `TEST_EVENT` 每轮都返回大厅，等候原名册重新认证。Core 中止时可在 `ABORT` 携带已撤销的测试 UUID。`WorkerRoster` 只接受原场名册的有效子集，重投不能清除已经记录的撤销。`WorkerReturnRouter` 对仍在途的晚到连接也重新核验资格。已撤销者不等回程心跳，直接断开。发出请求后继续核实玩家真实离开，不能提前换世界。
+
+检查退场时把 Core 到场事件、Worker 实际登录、代理离服和最终交还分别计数。中止恰逢转服时，前两者可能不同。若同一 Bot 反复被大厅拒绝，核对原场次、代次、持久预留和当前租约。禁止手改清单或按名字踢人。见[受管测试会话](../docs/05-validation/07-bingo-regression.md#受管测试会话)。
+
 ## 世界重置接入
 
-Worker 每个进程只承载一个活动比赛。`worlds.allow-reuse-without-reset: false` 时，比赛结束后先将玩家送回 Core；全部玩家离开后写入世界容器目录下的 `.championships-bingo-reset`，随后关闭 Folia。
+同一时刻只有一场持有世界。正式赛相邻轮通过经核验的交接直接接续，其余退场均先清理实体、请求回程并等人真正离服。生产保持 `worlds.allow-reuse-without-reset: false`。Worker 封存事件，预留固定的 `RELEASED`，在世界根目录写入 `.championships-bingo-retired`，在其父目录创建同一文件的硬链接 `.championships-bingo-reset`，然后关闭 Folia。
 
 标记采用 UTF-8 三行格式：
 
@@ -75,7 +94,12 @@ Worker 每个进程只承载一个活动比赛。`worlds.allow-reuse-without-res
 <主世界目录名>.cc-reset-<UUID>
 ```
 
-部署方的监督进程应在 Java 完全退出、世界锁释放后读取标记，校验目录均为世界容器内的直接子目录，再把旧主世界目录移到第三行指定的退役目录，处理标记并重新启动 Folia。新 Worker 会异步清理同名 `.cc-reset-` 退役目录。三维度不在同一主世界根目录时，重置协调器会拒绝该布局。
+监督进程按以下顺序处理。
+
+1. 等 Java 完全退出并释放世界锁。核对三行格式、主世界名和退役目录名中的规范 UUID。两条路径必须是容器内的直接子目录，源为真实目录，目标不存在。出现冲突就保留现场，不能覆盖已有目录。
+2. 将整个主世界根目录原地改名为第三行，保留内部凭据。移除外部标记，按原世界名准备三个新维度，启动 Folia。三维度必须共享一个世界根目录。不能写空、改写或截断外部文件，这会同时破坏内部凭据。
+3. 新进程只异步清理目录名与内部凭据完全匹配的退役世界。仅有前缀、符号链接、错误 UUID、目录与凭据不符都不能授权删除。旧部署留下的无凭据目录需由运营者核实归属。
+4. 核对维度名保持一致，新三个 UUID 互异且与旧集合无交集。替换进程确认后发布原 `RELEASED`。只换主世界、复用一个维度或互换旧 UUID 都无法完成生产交还。开发环境直接复用须原记录和当前配置都允许。
 
 仓库不提供监督脚本。普通自动重启若不处理标记，会重复加载旧世界；仅安装 Worker JAR 不构成完整的世界重置部署。新世界的创建、seed 筛选与预生成应纳入外部启动流程，并在接受下一场比赛前完成。
 
@@ -86,7 +110,7 @@ Worker 每个进程只承载一个活动比赛。`worlds.allow-reuse-without-res
 3. Core 先保持 `LOCAL`；空闲时按 [跨服架构](../docs/01-getting-started/02-bingo-remote-architecture.md) 配置 `REMOTE`。
 4. 用测试队伍走通准备、转服、倒计时、任务、结算和返回。
 5. 核对卡片、积分、队伍颜色、完整 Tab、旁观、侧栏、普通聊天和 `/teammsg`。
-6. 确认停服、移走旧世界、重启和第二局均成功，再进行 [容量验证](../docs/05-validation/03-bingo-performance-validation.md)。
+6. 确认停服、移走旧世界、重启和第二局均成功，按[回归手册](../docs/05-validation/07-bingo-regression.md)核对失败路径后进行[容量验证](../docs/05-validation/03-bingo-performance-validation.md)。
 
 ## 排障
 
@@ -94,11 +118,12 @@ Worker 每个进程只承载一个活动比赛。`worlds.allow-reuse-without-res
 | --- | --- |
 | Core 等不到 `READY` | `enabled`、worker ID、Redis 命名空间、pending/DLQ、世界加载 |
 | 玩家未转服或比赛未开始 | 检查代理服务名、channel、manifest 名册和 `START_COMMIT`；仅有必需玩家的场景检查 `PLAYER_ARRIVED` 及到达超时 |
+| 准备期间中止 | 区分 `team-scatter-prepare-failed` 和 `team-scatter-teleport-failed`。先看最内层原因。`No safe Bingo spawn` 给出失败队伍和已尝试区块数。若出现加载错误，核对世界生命周期和调度。若超时，检查新区块生成速度和磁盘。不要用共享落点继续开赛 |
 | 任务不计数或重复 | objective 日志、event/completion 序列、Worker outbox 与 Core inbox |
 | 两端展示不一致 | 构建版本、重启状态、manifest、共享平台层 |
 | 跨服聊天缺失 | Core `instance-id`、Worker `worker-id`、Redis consumer group |
-| 结束后无法返回 | `proxy.return-server`、Core 可用性、代理 channel |
+| 结束后无法返回 | 核对 `proxy.return-server`、代理 channel、Core 登录就绪和 `<namespace>:bingo:lobby:<workerId>` 的 TTL 续期。等待超过 10 秒时查回程警告和在线连接 |
 | TPS 降低 | 各 Folia region 的 MSPT、实体和区块分布，磁盘与新区块生成 |
-| 第二局拒绝或复用旧世界 | 重置标记、监督进程、世界布局与脏世界保护 |
+| 第二局拒绝或旧世界仍在 | 对齐当前 claim、三维度 UUID、内外凭据、监督进程、`RELEASED` 与 Core 的 `workerReleased`。检查正式赛是否还在等相邻轮交接 |
 
 Redis 故障时保留本地 outbox，恢复后按序重投。公共聊天只保留实时窗口。共享实现、线程约束和升级要求见 [开发指南](../docs/04-development/01-development.md) 与 [旁观契约](../docs/04-development/03-spectator-visibility-contract.md)。已有 Worker 按[插件升级](../README.md#插件升级)将同名 JAR 放入 Folia 的 `plugins/update/`，重启后检查 `Bingo worker ready`。共享代码变化时 Core 与 Worker 成对升级。

@@ -129,6 +129,7 @@ Core 的配置位于 `plugins/ChampionshipsCore/`：
 | `enabled-games` | 使用 [游戏指南](docs/02-games/01-games.md)中的配置名称；空列表关闭所有游戏 |
 | `formal-events.<游戏>.maps` | 正式赛地图注册名与顺序。烫手鳕鱼须配置地图池，其他项目见[轮次规则](docs/04-development/14-game-integration.md#游戏接入表) |
 | `mode` / `daily.*` | `CHAMPIONSHIP` 或 `DAILY` 大厅及自由匹配设置 |
+| `bingo/config.yml`、`bingo/areas/`、`bingo/lang/` | 卡池和过滤、地图参数、双语文案。切换跨服执行使用主配置的 `bingo.execution-mode` |
 | `weighted-score.*` | 游戏归一化权重和按轮次配置的倍率 |
 | `message.yml` / `schedule-message.yml` / `gui.yml` | 消息、赛程文案和菜单 |
 | `rules.yml` | 每个注册游戏独立的目标、玩法、计分和提示，详见[介绍格式](docs/04-development/14-game-integration.md#游戏介绍的统一格式) |
@@ -137,7 +138,7 @@ Core 的配置位于 `plugins/ChampionshipsCore/`：
 
 配置变更可在空闲时执行 `/cc admin reload --confirm`；数据库连接等需要重启的变更由命令提示。JAR 更新必须重启。游戏世界、选区和地图资源配置见 [地图编辑指南](docs/02-games/03-map-editing.md)。
 
-远程 Bingo 还需 Redis、代理路由、独立 Folia 世界与外部重置管理流程。先阅读 [跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md) 和 [Worker 安装说明](championships-bingo-worker/README.md)，再切换 `bingo.execution-mode`。
+远程 Bingo 还需 Redis、代理路由、独立 Folia 世界与外部重置管理流程。先阅读 [跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md) 和 [Worker 安装说明](championships-bingo-worker/README.md)，再切换 `bingo.execution-mode` 并重启。升级旧服前按[升级与回退](docs/01-getting-started/02-bingo-remote-architecture.md#升级与回退)排空旧局，核对数据库 v17、语言 v7 和世界监督流程。
 
 ## 文档
 
@@ -147,7 +148,7 @@ Core 的配置位于 `plugins/ChampionshipsCore/`：
 - [地图编辑与发布](docs/02-games/03-map-editing.md)、[自由游玩](docs/02-games/04-daily-mode.md)
 - [积分、观战与展示](docs/02-games/05-presentation.md)
 - [无人测试设计](docs/06-unattended-testing/01-game-test-research.md)、[测试矩阵](docs/06-unattended-testing/02-game-test-matrix.md)
-- [Bingo 跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md)、[容量验证](docs/05-validation/03-bingo-performance-validation.md)
+- [Bingo 跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md)、[Bingo 开发准则](docs/04-development/18-bingo-development.md)、[回归与排障](docs/05-validation/07-bingo-regression.md)、[容量验证](docs/05-validation/03-bingo-performance-validation.md)
 - [开发指南](docs/04-development/01-development.md)、[游戏接入表](docs/04-development/14-game-integration.md#游戏接入表)、[比赛生命周期](docs/04-development/15-match-lifecycle.md)
 - [数据一致性与交付](docs/04-development/16-data-and-delivery.md)、[界面与资源](docs/04-development/17-presentation-resources.md)、[旁观契约](docs/04-development/03-spectator-visibility-contract.md)
 - [测试组织](docs/04-development/02-testing.md)、[多场并发与计分回归](docs/05-validation/06-lifecycle-regression.md)

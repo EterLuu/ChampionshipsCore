@@ -77,13 +77,13 @@ CC_TEST_BOT_PERSISTENT=true \
 npm run connect
 ```
 
-Harness 通过 `TEST_HARNESS` HMAC 客户端调用 `/api/internal/test/bots/provision`，只取得账号密码。它不生成、不提交 UUID，也不接受 UUID 环境变量。Core 创建 session 后执行 `/cc game test lease web`，由 Core 从 cc-web 获取 profile UUID 和签名 lease。
+协调进程为每个账号生成独立密码，经 `TEST_HARNESS` HMAC 客户端提交给 `/api/internal/test/bots/provision`，核对返回名册。它不生成、不提交 UUID，也不接受 UUID 环境变量。Core 创建 session 后执行 `/cc game test lease web`，由 Core 从 cc-web 获取 profile UUID 和签名 lease。
 
 `CC_TEST_BOT_ALLOWED_CIDRS` 应与代理和 AuthBridge 的实际网络一致。cc-web 为每个 Bot 返回的 CIDR 会参与准入检查，账号被停用、撤销或没有有效 CIDR 时，Proxy、Bridge、Yggdrasil 和 Core 都停止接受该 Bot。
 
 Provision 接口成功后默认等待 `CC_TEST_WEB_PROVISION_SETTLE_MS=15000` 毫秒，让身份服务、AuthMe 和 Bridge 消费新的密码；调用方已确认同步完成时可设为 `0`。Bridge 按轮询周期消费 outbox，过短的 settle 会让首次登录在 provision 尚未 ACK 时被拒绝。
 
-设置 `CC_TEST_WEB_DISABLE_ON_FINISH=true` 时，无论是单进程还是分片运行，Harness 在写完报告后都会停用本次 slot；默认值为 `false`，便于 resident 管理员反复使用同一 Bot 池。
+`CC_TEST_WEB_DISABLE_ON_FINISH` 默认关闭，持久账号保留到下一次测试。显式启用时由协调进程统一调用 `/api/internal/test/bots/disable`。受管运行仅在已创建本次会话、能确认当前仍是原会话或已无会话时执行。该选项也会停用预置账号，使用前核对账号归属。
 
 方块挖掘/放置动作默认关闭；`CC_TEST_ALLOW_WORLD_MUTATION=true` 只允许固定窗口或 Core 自动会话，resident 管理员手动测试不能打开它。
 
@@ -105,7 +105,7 @@ CC_TEST_REPORT=/tmp/cc-game-test-harness/reports/resident.json \
 npm run connect
 ```
 
-resident 使用无限等待窗口，直到外部创建 stop file。文件必须是本次运行唯一、启动时不存在的绝对路径。服务端 probe 确认比赛阶段和在线人数后创建它；所有 worker 先写报告，再正常断开。`windowEndReason=control-file` 表示 Harness 由该文件结束。
+resident 使用无限等待窗口，直到外部创建 stop file。文件必须是本次运行唯一、启动时不存在的绝对路径。服务端 probe 确认比赛阶段和在线人数后创建它；各进程在断开连接前采集状态，退出前写出报告。`windowEndReason=control-file` 表示 Harness 由该文件结束。
 
 resident 默认使用 `game`。省略 `CC_TEST_GAME` 时自动识别比赛，指定后锁定该玩法。显式设置 `CC_TEST_ACTION=idle` 可单测登录和连接。Core 仍把 Bot 当作真实玩家处理队伍、传送、玩法、计分、死亡和重生。客户端处理服务端位置、`teleport_confirm`、客户端 `tick_end`、configuration 变更和 keep-alive；收到死亡后发送一次重生请求，等待新的世界位置再恢复连接状态。报告还包含阶段转换、机制动作、计分板快照和注入断线结果，并保留受限的实体、方块、窗口/物品和阶段消息样本，便于把客户端输入与服务端观察分开核对。
 
@@ -117,7 +117,7 @@ CI 可以使用 `CC_TEST_DISCONNECT_PHASE=PROGRESS` 注入一次掉线；需要�
 
 Bot 的 UUID 由 AuthProxy、BungeeCord、Paper 和身份平台提供。Core lease 只保存期望值，用于与 Paper 实际观察值和 AuthMe 登录结果核对。Harness 报告会记录服务器 UUID、登录状态、世界位置、传送确认、死亡/重生包和断线原因。
 
-退出码为 0 代表每个 Bot 完成协议登录，结束时仍在线、已经收到可用世界位置且没有处于死亡状态。AuthMe dialog 提交次数只表示客户端发出了提交；是否准入由 AuthMe、AuthProxy、AuthBridge 和 Core 的服务器状态共同决定。
+退出码为 0 代表每个 Bot 完成协议登录，结束时仍在线、世界就绪且存活，并通过本次启用的断言。退出码 1 表示客户端或报告未达标，2 表示配置、授权、控制、清理或程序错误。控制失败可能没有汇总报告，先看协调进程错误和 Core 的会话状态。AuthMe dialog 提交次数只表示客户端发出了提交；是否准入由 AuthMe、AuthProxy、AuthBridge 和 Core 的服务器状态共同决定。
 
 ## 准备测试环境
 
@@ -127,43 +127,42 @@ Bot 的 UUID 由 AuthProxy、BungeeCord、Paper 和身份平台提供。Core lea
 
 动作 profile 的职责说明见 [`src/profiles/README.md`](src/profiles/README.md)，Core 会话和命令见 [无人测试设计](../docs/06-unattended-testing/01-game-test-research.md) 与 [命令参考](../docs/03-reference/01-commands.md)。
 
-## Core test interface orchestration
+## Core 受管运行
 
-Set `CC_TEST_CORE_AUTO_SESSION=true` to let the coordinator drive a Core test
-session through its RCON console. This mode requires `resident`, `idle` or `game`, the
-cc-web identity mode, and the complete `autobot00` through `autobot63` roster:
+默认手工控制。自动运行由协调进程通过内部 RCON 执行[受管命令协议](../docs/06-unattended-testing/01-game-test-research.md#受管命令协议)。使用配套的 Core 和 Harness，先检查 `cc.test.automation`、两端 `test.enabled`、64 个账号的准入、代理与后端容量。用隔离实例准备[双轮 Bingo 配置](../docs/05-validation/07-bingo-regression.md#受管测试会话)。RCON 端口只允许受控内网访问。
 
-```text
+在安全环境注入 `CC_TEST_CORE_RCON_HOST`、`CC_TEST_CORE_RCON_PASSWORD` 和上面的 Web 参数。按需更改 `CC_TEST_CORE_RCON_PORT`，默认 25575。下例假设代理监听本机 25565，使用 50 秒短回合。运行目录应只对本次操作者开放。不要把凭据放入仓库、示例命令或报告。
+
+```bash
+run_dir="$(mktemp -d /tmp/cc-bingo-run.XXXXXXXX)" || exit 1
+CC_TEST_HOST=127.0.0.1 \
+CC_TEST_PORT=25565 \
 CC_TEST_MODE=resident \
 CC_TEST_ACTION=game \
-CC_TEST_GAME=tntrun \
+CC_TEST_GAME=bingo \
 CC_TEST_IDENTITY_MODE=cc-web \
+CC_TEST_COUNT=64 \
+CC_TEST_CLIENTS_PER_PROCESS=8 \
 CC_TEST_CORE_AUTO_SESSION=true \
-CC_TEST_CORE_RCON_HOST=<core-host> \
-CC_TEST_CORE_RCON_PORT=25575 \
-CC_TEST_CORE_RCON_PASSWORD=<private-rcon-password> \
 CC_TEST_CORE_SESSION_MODE=event \
-CC_TEST_CORE_EVENT_PROFILE=smoke \
-CC_TEST_STOP_FILE=/tmp/cc-game-test-harness/run.finished \
+CC_TEST_CORE_EVENT_PROFILE=bingo-return \
+CC_TEST_CORE_TIMEOUT_MS=600000 \
+CC_TEST_STOP_FILE="$run_dir/finished" \
+CC_TEST_REPORT="$run_dir/report.json" \
 npm run connect
 ```
 
-For a single game use `CC_TEST_CORE_SESSION_MODE=single` together with
-`CC_TEST_CORE_GAME`, `CC_TEST_CORE_MAP`, and optionally `CC_TEST_CORE_PROFILE`,
-`CC_TEST_CORE_DIFFICULTY`, and `CC_TEST_CORE_REMIX`. The coordinator executes
-`single/event start`, `lease web`, `status`, `run`, and `stop --confirm` through
-RCON. It waits for `READY`, 64 bound seats, and 16 transient teams before
-starting the game. When Core reaches `COMPLETED`, it writes the stop file so all
-Bot workers disconnect cleanly. Run the Harness inside the Core/Bungee private
-network or use an equally restricted route; never publish RCON publicly. The
-default remains manual Harness operation.
+- `CC_TEST_STOP_FILE` 必须是此前不存在的绝对路径。每次运行使用独立目录。`CC_TEST_CORE_STATUS_INTERVAL_MS` 默认 1000，单次 `CC_TEST_CORE_RCON_TIMEOUT_MS` 默认 10000。`CC_TEST_CORE_TIMEOUT_MS` 默认 180000，各次等待分别计时。按整场赛程的最长等待设上限，包含分批登录、倒计时、全部回合、回厅重认证、重建世界和交还。双轮长局应相应延长。
+- 单局使用 `CC_TEST_CORE_SESSION_MODE=single`、`CC_TEST_CORE_GAME=bingo` 和 `CC_TEST_CORE_MAP=area`，`CC_TEST_CORE_PROFILE` 默认 `idle`。需要时指定 `CC_TEST_CORE_DIFFICULTY` 和 `CC_TEST_CORE_REMIX`，传变奏时必须同时传难度。客户端的 `CC_TEST_ACTION` 独立选择 `idle` 或 `game`。
+- 固定名册为 `autobot00` 至 `autobot63`。协调进程确认创建回执后才预配账号。已有账号可注入 `CC_TEST_BOT_CREDENTIALS`，值为按精确用户名索引、每项含非空 `password` 的 JSON 对象。预置时跳过 provision，Core 仍向身份服务签发租约。确认本次 `webLeases=64` 后才启动连接。分片通过 IPC 只收取分配给自己的密码和客户端配置，无法执行 Core 控制、账号预配或停用。
+- `CC_TEST_CORE_AUTO_RUN` 和 `CC_TEST_CORE_AUTO_STOP` 默认都为 `true`。会话 `READY`、已绑定 64 人、临时队伍 16 支后执行 `run`。等 `COMPLETED` 写入停止文件，收齐客户端报告并等待子进程退出，再对原会话执行 `stop --confirm` 并确认 `NONE`。关闭自动运行时由操作员开赛并创建停止文件。关闭自动停止时由操作员负责清场。遇到会话替换立即停止控制，先核实当前归属。
+- 报告含账号身份与服务端样本。按需留存脱敏汇总后，清理本次 `CC_TEST_REPORT`、`workerReports` 指向的分片目录和临时凭据。协调进程也会把报告写到标准输出，按同等敏感级别处理日志。
 
-`CC_TEST_WEB_DISABLE_ON_FINISH=true` is an explicit opt-in to call cc-web's
-`/api/internal/test/bots/disable` endpoint after cleanup. Persistent Bot
-accounts remain active by default. The Harness never supplies a UUID: cc-web
-provisions credentials and Core obtains the current UUID and signed leases with
-`lease web`.
+## 断言与复核
 
-CI can run the complete no-network client profile contract with `npm run test:scenarios`; it tests all 19 profiles using synthetic voting, preparation, countdown, progress, reconnect, scoreboard and end-state packets. These fixtures verify client reactions, not actual server mechanics or wire compatibility; each profile is reported separately. `src/matrix.js` is the executable contract behind the game matrix: it declares each profile's legal action families per phase and its `signatureActions` (the mechanic-defining actions), disconnect points with reconnect preservation checks, server evidence and score signals. Game actions are state-driven: profiles target server-observed entities/blocks, check the 4.5-block reach before attacking, aim by real coordinates, select real hotbar slots, and only mutate the world when explicitly allowed. When `CC_TEST_EXPECT_PHASES` includes `PROGRESS`, the report validator automatically requires that profile's declared mechanism, signature action families and server evidence; when it includes `END`, it requires at least one server scoreboard observation. Set `CC_TEST_EXPECT_ACTIONS`, `CC_TEST_EXPECT_SERVER_EVIDENCE` or `CC_TEST_EXPECT_SCORE_PACKETS` explicitly to narrow or extend those requirements for a map. Set `CC_TEST_EXPECT_RECONNECT_PHASES=PREPARATION,PROGRESS,END` to require phase-specific reconnect records; each record must preserve the UUID and restore a ready world.
+`npm run test:scenarios` 按 [matrix.js](src/matrix.js) 对每个游戏执行合成包回归，覆盖阶段切换、动作、重连、计分板和结束。真实环境另核对服务端机制、数据与资源回收。
 
-`CC_TEST_CORE_AUTO_SESSION=true` 会自动填充当前 profile 的 `WAITING,PROGRESS,END`、机制、动作和至少一个计分板包断言；显式设置对应环境变量仍可覆盖这些默认值。
+1. 先逐分片检查进程退出、名册与每个客户端最终状态。单进程和多进程都从逐人记录汇总证据，`CC_TEST_EXPECT_*` 在全场级别执行一次。不同分片可以分别贡献动作与反馈。
+2. 受管 `game` 且固定游戏时自动要求 `WAITING,PROGRESS,END`、`mechanism`、`signatureActions`、`serverEvidence` 和至少一个计分板包。显式值分别覆盖相应默认值。手工窗口自行设置 `CC_TEST_EXPECT_PHASES`，固定游戏并要求 `PROGRESS` 时默认检查机制与特征动作。手工窗口要检查服务端反馈须另设 `CC_TEST_EXPECT_SERVER_EVIDENCE`。
+3. 要求 `PROGRESS` 时该阶段内相应计数必须大于零。Bingo 核对 `task-progress`、`move-ground,use-item,entity-interact` 和 `item,scoreboard`。可分别指定 `CC_TEST_EXPECT_MECHANISMS`、`CC_TEST_EXPECT_ACTIONS` 与 `CC_TEST_EXPECT_SERVER_EVIDENCE`。有游戏矩阵且要求 `END` 时必须在该阶段收到实际 `scoreboard_score` 记录。`CC_TEST_EXPECT_SCORE_PACKETS` 另设全场包数下限，`CC_TEST_EXPECT_SCORE_OBJECTIVE` 指定要出现的目标。
+4. `CC_TEST_EXPECT_RECONNECT_PHASES` 要求每个目标阶段都有重连记录，并逐条核对前后 UUID 和世界恢复。受管固定玩法会从故障注入阶段补齐默认重连阶段及次数。`injectedDisconnects` 在实际触发断开时才增加，`reconnects` 在实际发起新连接时才增加。窗口到期后取消等待中的尝试，旧连接和过期阶段的定时操作不会重放。参见[三阶段重连](../docs/05-validation/07-bingo-regression.md#三阶段重连)。客户端总断言通过后，另按人和轮次核对 `phaseTransitions`、`scoreHistory`、`uuidHistory`、`playLogins` 和重认证。计分板更新只能证明显示链路，实际完成、入账和交还见 [Bingo 回归](../docs/05-validation/07-bingo-regression.md)。

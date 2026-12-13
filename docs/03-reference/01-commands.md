@@ -150,14 +150,15 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc game stop <游戏> <场地> <实例> --confirm` | 精确结束一个实例。已开赛则正常结算，未开赛则无分撤回。不会直接取消整项赛程 |
 | `/cc game test single start <游戏> <地图> [profile] [difficulty] [remix]` | 创建单局无人测试 session；Bingo TEST 可选 `EASY`、`LITE`、`NORMAL`、`HARD`、`EXTREME` 等难度与 `NONE`、`NETHER` 等变体，其他游戏忽略变体参数 |
 | `/cc game test event start <event-profile> [difficulty] [remix]` | 创建 Test Event session；profile 回合可在 YAML 中写 `difficulty`/`remix`，命令参数会覆盖所有回合；远程 Bingo 仍需 Worker 已开启测试入口且自然世界 slot 可用 |
-| `/cc game test lease <signed-token\|web>` | 校验单个签名 lease；`web` 由 Core 使用 `TEST_HARNESS` HMAC 客户端从 cc-web 获取当前 Bot UUID 和整批 lease |
-| `/cc game test status` | 查看 session、认证名册和 transient team 准备状态 |
+| `/cc game test lease <signed-token\|web>` | 校验单个签名 lease。`web` 仅为当前缺少租约的 Bot 申请签发，整批校验成功后登记 |
+| `/cc game test status` | 查看会话、认证名册、临时队伍与轮次状态 |
+| `/cc game test --json <操作>` | 自动控制端的[受管命令协议](../06-unattended-testing/01-game-test-research.md#受管命令协议)。创建和查询直接返回 JSON。签发、开赛和停止必须携带本次创建的会话 ID |
 | `/cc game test run` | 核对全部席位在线后，对已 READY 的单局执行 `GameRunMode.TEST`，对 Test Event 执行隔离的 `GameRunMode.TEST_EVENT`；Event 按 profile 顺序推进轮次 |
 | `/cc game test join <队伍编号>` | 准备阶段用管理员当前玩家替换该队一个 Bot 席位 |
 | `/cc game test leave` | 准备阶段释放当前管理员占用的测试席位 |
 | `/cc game test spectate` | 运行中的测试游戏中，使用统一 `SpectatorManager` 进入旁观；不占用 64 个 roster 席位 |
 | `/cc game test spectate leave` | 通过统一旁观释放路径退出测试游戏旁观 |
-| `/cc game test stop --confirm` | 立即撤销 lease，等待 Core 拥有实例恢复后清理身份/队伍并报告结果 |
+| `/cc game test stop --confirm` | 撤销租约，停止本会话持有的比赛，等场地恢复和远程交还后清理身份及临时队伍 |
 | `/cc admin reload --confirm` | 在空闲时增量重载。活动赛程会停止，数据库、Redis、远程执行及部分并发副本数变化需重启，详见[热重载](../04-development/15-match-lifecycle.md#热重载与卸载) |
 | `/cc admin set-max-player <数量>` | 修改最大玩家数 |
 | `/cc admin mute <玩家> [原因...]` | 永久禁言玩家的公共聊天 |
@@ -178,13 +179,13 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc admin visibility [玩家]` | 查看玩家实体显隐状态与原因 |
 | `/cc switch <championship\|daily>` | 切换大厅为正式赛事或自由游玩 |
 
-自动化 `/cc game test` 命令使用 `cc.test.automation`，服务器管理员不会因为拥有 `cc.admin` 而获得该入口。`/cc team test` 属于 resident 手动测试准备，使用 `cc.test`，`cc.admin` 可用；普通 `/cc game start` 和 `/cc game stop` 仍使用 `cc.admin`。Core 和 Worker 的 `test.enabled` 默认都是 `false`，生产调试部署需要分别打开。
+自动化 `/cc game test` 命令和 `--json` 入口都要求 `cc.test.automation`，控制台同样检查该权限，服务器管理员不会因为拥有 `cc.admin` 而获得该入口。`/cc team test` 属于 resident 手动测试准备，使用 `cc.test`，`cc.admin` 可用；普通 `/cc game start` 和 `/cc game stop` 仍使用 `cc.admin`。Core 和 Worker 的 `test.enabled` 默认都是 `false`，生产调试部署需要分别打开。
 
-测试身份通过签名 lease 登记。`/cc game test lease <signed-token>` 接收身份服务按当前 session、generation、用户名和 UUID 签发的短期 token；`/cc game test lease web` 由 Core 通过 `TEST_HARNESS` HMAC 客户端从 cc-web 获取整批 Bot 的当前 UUID 和 lease。Core 会将 lease 与 Paper 实际观察到的 UUID、AuthMe 登录和 AuthProxy profile 一起核对，不接受裸 UUID 或客户端自报 UUID。
+测试身份通过签名 lease 登记。`/cc game test lease <signed-token>` 接收身份服务按当前 session、generation、用户名和 UUID 签发的短期 token；`/cc game test lease web` 由 Core 通过 `TEST_HARNESS` HMAC 客户端向 cc-web 申请缺席 Bot 的当前 UUID 和租约。命令受理后等待签发完成，不能用旧会话的成功回执继续。Core 会将 lease 与 Paper 实际观察到的 UUID、AuthMe 登录和 AuthProxy profile 一起核对，不接受裸 UUID 或客户端自报 UUID。
 
-`plugins/ChampionshipsCore/test/lease-nonces.tsv` 保存已消费 nonce，`identity-reservations.tsv` 保存测试名称和历史 UUID。两份文件属于测试身份状态，重启、重载和 stop 都会保留。准备阶段 Bot 掉线会撤销 READY，重新连接必须再次通过 AuthMe；开发者替换席位后也要重新签发 Bot lease。开赛后名册冻结。
+`plugins/ChampionshipsCore/test/lease-nonces.tsv` 保存已消费 nonce，`identity-reservations.tsv` 保存测试名称和历史 UUID。两份文件属于测试身份状态，重启、重载和 stop 都会保留。准备阶段 Bot 掉线会撤销 READY，重新连接必须再次通过 AuthMe；开发者归还席位后须补签该 Bot 的租约并重新登录。开赛后名册冻结。
 
-测试会话使用 transient 队伍和独立 ownership，但数据库、Redis namespace、世界、测试结果、Rank 和事件写入当前部署的数据域。测试积分按测试会话 UUID 单独标记，不参与正式排名、撤销与归档。生产调试开启时，管理员必须把测试 Bot、地图、调试时间窗和正式赛程资源冲突纳入排班；Core 会话结束仍由统一释放流程清理身份和临时队伍。远程 Bingo 的 `stop --confirm` 会等待 Worker `RELEASED`；Worker 只有一个自然世界 slot，正式 Bingo 或上一场测试未释放时不能启动下一场。
+测试会话使用 transient 队伍和独立 ownership，但数据库、Redis namespace、世界、测试结果、Rank 和事件写入当前部署的数据域。测试积分按测试会话 UUID 单独标记，不参与正式排名、撤销与归档。生产调试开启时，管理员必须把测试 Bot、地图、调试时间窗和正式赛程资源冲突纳入排班；Core 会话结束仍由统一释放流程清理身份和临时队伍。远程 Bingo 的 `stop --confirm` 会等待 Worker `RELEASED`。清理失败时原会话保留所有权，排障后只对该会话重试。已被撤销且仍在转服途中的 Bot 到达后直接断开。Worker 同时只提供一组三维度世界，上一场未交还时无法复用。
 
 主大厅世界和 Bingo 三维度不能删除或重命名。删除必须显式附加 `confirm`，且不会破坏仍被 ChampionshipsCore 地图配置引用的世界。重命名未加载世界时需给出其原环境；世界名只允许字母、数字、下划线和连字符；`create` 默认使用 `normal` 环境。普通小游戏世界使用虚空生成器，Bingo 的 `bingo`、`bingo_nether` 和 `bingo_the_end` 三个世界则使用原版地形。
 
@@ -205,6 +206,8 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 5. 结束后确认玩家回大厅、场地恢复可用。手动局不写正式榜。
 
 精确结束某局用 `/cc game stop <游戏> <场地> <实例> --confirm`，使用补全显示的实例标识。本地按从 1 开始的运行副本号，远程按比赛 UUID 前八个字符。同一实例内的分区共享结束流程，分区号不能用作独立的实例号。正式赛整体停赛另用 `/cc event stop <游戏>`。
+
+远程 Bingo 也可以在 Worker 执行 `/cc game stop --confirm`。运行中按当前进度结算，准备中取消。本命令只处理该 Worker 的当前场次。收到结束消息后还要等待清理和交还，连续正式轮次由 Core 接续。排查第二局无法进入的情况见[交还与回程](../01-getting-started/02-bingo-remote-architecture.md#交还与回程)。
 
 同一支队伍或玩家不能同时进入多个场地。如果开始命令没有生效，应优先检查场地状态、队伍名称、队伍是否已在其他游戏中，以及地图必需点位是否完整。
 
