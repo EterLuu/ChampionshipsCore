@@ -169,19 +169,24 @@ public class BattleBoxArea extends BasePairedGameInstance {
      */
     @Override
     protected void startFormalPreparation() {
-
         setParticipantMode(GameMode.ADVENTURE);
         if (match != null) {
             match.resetCenterWool();
         }
-
         resetParticipants();
-
-        announceGamePreparation(
-                BattleBoxMessages.BATTLE_BOX_START_PREPARATION,
-                BattleBoxMessages.BATTLE_BOX_START_PREPARATION_TITLE,
-                BattleBoxMessages.BATTLE_BOX_START_PREPARATION_SUBTITLE);
-
+        if (match != null
+                && match.getRightPrepareSpot() != null
+                && match.getLeftPrepareSpot() != null) {
+            teleportTeamToSpawn(match.getRight(), match.getRightPrepareSpot());
+            teleportTeamToSpawn(match.getLeft(), match.getLeftPrepareSpot());
+            announceGamePreparation(
+                    BattleBoxMessages.BATTLE_BOX_START_PREPARATION,
+                    BattleBoxMessages.BATTLE_BOX_START_PREPARATION_TITLE,
+                    BattleBoxMessages.BATTLE_BOX_START_PREPARATION_SUBTITLE);
+            roundClock().start(15, this::showPreparationCountdown, this::startGameProgress);
+            return;
+        }
+        announceGamePreparation(BattleBoxMessages.BATTLE_BOX_START_PREPARATION);
         startGameProgress();
     }
 
@@ -247,11 +252,17 @@ public class BattleBoxArea extends BasePairedGameInstance {
         match.setFinished(true);
         for (ChampionshipTeam team : List.of(match.getRight(), match.getLeft())) {
             for (Player player : team.getOnlinePlayers()) {
+                player.playSound(
+                        player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9F, 1.05F);
                 plugin.getGameManager()
                         .getSpectatorManager()
                         .enterParticipantSpectator(player, this, match.getSpectatorSpawn());
             }
             team.sendMessageToAll(BattleBoxMessages.BATTLE_BOX_GAME_END);
+        }
+        Location spec = match.getSpectatorSpawn();
+        if (spec != null && spec.getWorld() != null) {
+            spec.getWorld().spawnParticle(Particle.FIREWORK, spec, 35, 1.5, 1.0, 1.5, 0.12);
         }
     }
 
@@ -262,7 +273,9 @@ public class BattleBoxArea extends BasePairedGameInstance {
 
         roundClock().cancel();
 
-        if (isSettlementAllowed() && match != null) calculatePoints(match);
+        List<String> postSettlementMessages =
+                isSettlementAllowed() && match != null ? calculatePoints(match) : List.of();
+        BattleBoxMatch settledMatch = match;
 
         beginPostGameSettlement();
 
@@ -271,6 +284,11 @@ public class BattleBoxArea extends BasePairedGameInstance {
 
         finishGameSettlement(
                 () -> {
+                    if (settledMatch != null) {
+                        for (String line : postSettlementMessages) {
+                            messageMatch(settledMatch, line);
+                        }
+                    }
                     announceGameEnd(
                             BattleBoxMessages.BATTLE_BOX_GAME_END_TITLE,
                             BattleBoxMessages.BATTLE_BOX_GAME_END_SUBTITLE);
@@ -278,10 +296,10 @@ public class BattleBoxArea extends BasePairedGameInstance {
     }
 
     /**
-     * Settles one match: compares its wool floor, awards win/draw points and announces to its two
-     * teams.
+     * Settles one match: compares its wool floor, awards win/draw points and returns durable
+     * announcement lines to broadcast after WAL acknowledgement.
      */
-    private void calculatePoints(BattleBoxMatch match) {
+    private List<String> calculatePoints(BattleBoxMatch match) {
         BattleBoxMatch.WoolCount blockCount = match.countWool();
         ChampionshipTeam right = match.getRight();
         ChampionshipTeam left = match.getLeft();
@@ -304,17 +322,13 @@ public class BattleBoxArea extends BasePairedGameInstance {
             message = BattleBoxMessages.BATTLE_BOX_DRAW;
         }
 
-        messageMatch(match, message);
-        right.sendTitleToAll(BattleBoxMessages.BATTLE_BOX_GAME_END_TITLE, message);
-        left.sendTitleToAll(BattleBoxMessages.BATTLE_BOX_GAME_END_TITLE, message);
-
         String points =
                 BattleBoxMessages.BATTLE_BOX_SHOW_POINTS
                         .replace("%team%", right.getColoredName())
                         .replace("%team_points%", LegacyText.formatPoints(getTeamPoints(right)))
                         .replace("%rival%", left.getColoredName())
                         .replace("%rival_points%", LegacyText.formatPoints(getTeamPoints(left)));
-        messageMatch(match, points);
+        return List.of(message, points);
     }
 
     /** Winner of the most recently settled match; {@code null} means a draw or no result. */
@@ -397,10 +411,16 @@ public class BattleBoxArea extends BasePairedGameInstance {
             BattleBoxMatch match = matchOf(player);
             ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
             if (match != null && team != null) {
-                player.teleport(
-                        team.equals(match.getRight())
-                                ? match.getRightSpawn()
-                                : match.getLeftSpawn());
+                boolean right = team.equals(match.getRight());
+                if (getGameStageEnum() == GameStageEnum.PREPARATION
+                        && match.getRightPrepareSpot() != null
+                        && match.getLeftPrepareSpot() != null) {
+                    player.teleport(
+                            right ? match.getRightPrepareSpot() : match.getLeftPrepareSpot());
+                    player.setGameMode(GameMode.ADVENTURE);
+                    return;
+                }
+                player.teleport(right ? match.getRightSpawn() : match.getLeftSpawn());
                 player.setGameMode(GameMode.SURVIVAL);
                 return;
             }
@@ -452,10 +472,12 @@ public class BattleBoxArea extends BasePairedGameInstance {
                 BBWeaponKitEnum selected = playerWeaponKit.get(uuid);
                 if (selected != null) kits.remove(selected);
             }
-            BBWeaponKitEnum selected = kits.iterator().next();
-            if (selected != null) {
-                playerWeaponKit.put(player.getUniqueId(), selected);
-                return selected;
+            if (!kits.isEmpty()) {
+                BBWeaponKitEnum selected = kits.iterator().next();
+                if (selected != null) {
+                    playerWeaponKit.put(player.getUniqueId(), selected);
+                    return selected;
+                }
             }
             return BBWeaponKitEnum.getRandomEnum();
         }

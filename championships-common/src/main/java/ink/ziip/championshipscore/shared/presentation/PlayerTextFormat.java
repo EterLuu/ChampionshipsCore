@@ -16,8 +16,10 @@ public record PlayerTextFormat(
         String inactiveNameColor,
         String identity,
         String chat,
-        String dailyChat) {
+        String dailyChat,
+        String adminLabel) {
     public static final String PREFIX = "presentation.player.";
+    public static final String DEFAULT_ADMIN_LABEL = "&#ff6b26管理员";
     public static final List<String> KEYS =
             List.of(
                     "prefix",
@@ -25,7 +27,18 @@ public record PlayerTextFormat(
                     "inactive-name-color",
                     "identity",
                     "chat",
-                    "daily-chat");
+                    "daily-chat",
+                    "admin-label");
+
+    public PlayerTextFormat(
+            String prefix,
+            String gameLabel,
+            String inactiveNameColor,
+            String identity,
+            String chat,
+            String dailyChat) {
+        this(prefix, gameLabel, inactiveNameColor, identity, chat, dailyChat, DEFAULT_ADMIN_LABEL);
+    }
 
     public PlayerTextFormat {
         Objects.requireNonNull(prefix);
@@ -34,12 +47,21 @@ public record PlayerTextFormat(
         Objects.requireNonNull(identity);
         Objects.requireNonNull(chat);
         Objects.requireNonNull(dailyChat);
+        Objects.requireNonNull(adminLabel);
     }
 
     public Map<String, String> attributes() {
         var values = new LinkedHashMap<String, String>();
         values.put(PREFIX + "version", "1");
-        var templates = List.of(prefix, gameLabel, inactiveNameColor, identity, chat, dailyChat);
+        var templates =
+                List.of(
+                        prefix,
+                        gameLabel,
+                        inactiveNameColor,
+                        identity,
+                        chat,
+                        dailyChat,
+                        adminLabel);
         for (int i = 0; i < KEYS.size(); i++) values.put(PREFIX + KEYS.get(i), templates.get(i));
         return Map.copyOf(values);
     }
@@ -50,13 +72,15 @@ public record PlayerTextFormat(
             return legacy();
         if (!"1".equals(PresentationAttributes.required(values, PREFIX + "version")))
             throw new IllegalArgumentException("Unknown player text schema");
+        String admin = values.get(PREFIX + "admin-label");
         return new PlayerTextFormat(
                 PresentationAttributes.required(values, PREFIX + "prefix"),
                 PresentationAttributes.required(values, PREFIX + "game-label"),
                 PresentationAttributes.required(values, PREFIX + "inactive-name-color"),
                 PresentationAttributes.required(values, PREFIX + "identity"),
                 PresentationAttributes.required(values, PREFIX + "chat"),
-                PresentationAttributes.required(values, PREFIX + "daily-chat"));
+                PresentationAttributes.required(values, PREFIX + "daily-chat"),
+                admin == null || admin.isBlank() ? DEFAULT_ADMIN_LABEL : admin);
     }
 
     public static PlayerTextFormat legacy() {

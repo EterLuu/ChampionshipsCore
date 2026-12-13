@@ -278,20 +278,21 @@ public abstract class BaseGameInstance {
 
     private void award(UUID uuid, double points, boolean feedback) {
         if (!run.scores.award(uuid, points)) return;
+        var pm = plugin != null ? plugin.getPlayerManager() : null;
         logGame(
                 Level.INFO,
                 MessageConfig.codeText("base-game-instance.add-player-points-1"),
                 MessageConfig.codeText(
                         "base-game-instance.add-player-points-3",
-                        plugin.getPlayerManager().getPlayerName(uuid),
+                        pm != null ? pm.getPlayerName(uuid) : uuid.toString(),
                         uuid,
                         formatPointChange(points)));
-        ChampionshipPlayer championshipPlayer = plugin.getPlayerManager().getPlayer(uuid);
+        ChampionshipPlayer championshipPlayer = pm != null ? pm.getPlayer(uuid) : null;
         if (feedback && championshipPlayer != null)
             championshipPlayer.sendActionBar(
                     MessageConfig.codeText("base-game-instance.points-actionbar", points));
         Player online = Bukkit.getPlayer(uuid);
-        if (online != null && plugin.getSidebarManager() != null)
+        if (online != null && plugin != null && plugin.getSidebarManager() != null)
             plugin.getSidebarManager().invalidate(online);
     }
 
@@ -318,9 +319,10 @@ public abstract class BaseGameInstance {
                                         MessageConfig.codeText("base-game-instance.log-game-1"))
                                 || message.startsWith(
                                         MessageConfig.codeText("base-game-instance.log-game-2")));
-        if (importantFlow && plugin.getLogManager() != null)
+        if (importantFlow && plugin != null && plugin.getLogManager() != null)
             plugin.getLogManager().important(formatted);
-        else plugin.getLogger().log(level, formatted);
+        else if (plugin != null && plugin.getLogger() != null)
+            plugin.getLogger().log(level, formatted);
     }
 
     private String formatPointChange(double points) {
@@ -606,6 +608,7 @@ public abstract class BaseGameInstance {
     /** A dedicated viewpoint is optional; every playable map already defines a spectator spawn. */
     protected Location resolveIntroductionSpawnPoint() {
         Location configured = gameConfig.getIntroductionSpawnPoint();
+        if (configured == null) configured = getSpectatorSpawnLocation();
         if (configured == null) configured = gameConfig.getSpectatorSpawnPoint();
         if (configured == null || configured.getWorld() != null) return configured;
 
@@ -640,15 +643,22 @@ public abstract class BaseGameInstance {
         return gameConfig.getIntroductionGameMode();
     }
 
-    void broadcastRuleSection(@NotNull List<String> lines) {
+    protected void broadcastRuleSection(@NotNull List<String> lines) {
         for (String line : lines) audience().message(LegacyText.translateColorCodes(line));
         audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 1, 1F);
     }
 
-    /** One durable chat line at preparation; later phase changes stay out of chat. */
+    /** One durable chat line at preparation; skips title when countdown follows immediately. */
+    protected void announceGamePreparation(String message) {
+        announceGamePreparation(message, null, null);
+    }
+
+    /**
+     * One durable chat line plus optional title for arenas with an independent preparation window.
+     */
     protected void announceGamePreparation(String message, String title, String subtitle) {
         audience().message(message);
-        audience().title(title, subtitle);
+        if (title != null && !title.isBlank()) audience().title(title, subtitle);
         logGame(
                 Level.INFO,
                 MessageConfig.codeText("base-game-instance.reset-game-1"),
@@ -692,7 +702,6 @@ public abstract class BaseGameInstance {
      * Optional block-disappearance selection for this instance, translated by replica subclasses.
      */
     protected Vector[] getCountdownBlockDisappearanceBounds() {
-        if (gameTypeEnum != GameTypeEnum.TGTTOS) return null;
         if (!gameConfig.hasCountdownBlockDisappearance()) return null;
         return new Vector[] {
             gameConfig.getCountdownBlockDisappearancePos1().clone(),
@@ -726,7 +735,11 @@ public abstract class BaseGameInstance {
     }
 
     protected String getFinalCountdownSubtitle(String gameTitle) {
-        return GameMessages.GAME_START_COUNT_DOWN_SUBTITLE.replace("%game%", gameTitle);
+        String name =
+                gameTypeEnum != null && gameTypeEnum.toString() != null
+                        ? gameTypeEnum.toString()
+                        : gameTitle;
+        return GameMessages.GAME_START_COUNT_DOWN_SUBTITLE.replace("%game%", name);
     }
 
     protected String getFinalCountdownTitle(int seconds) {
@@ -770,7 +783,27 @@ public abstract class BaseGameInstance {
                 hasNextRound
                         ? GameMessages.GAME_ROUND_COMPLETE_TITLE
                         : GameMessages.GAME_ROUND_END_TITLE;
-        audience().title(completionTitle, subtitle);
+        String roundCompleteSub =
+                GameMessages.GAME_ROUND_COMPLETE_SUBTITLE != null
+                                && !GameMessages.GAME_ROUND_COMPLETE_SUBTITLE.isBlank()
+                        ? GameMessages.GAME_ROUND_COMPLETE_SUBTITLE
+                        : "&#bababaRound Complete";
+        String gameOverSub =
+                GameMessages.GAME_ROUND_END_SUBTITLE != null
+                                && !GameMessages.GAME_ROUND_END_SUBTITLE.isBlank()
+                        ? GameMessages.GAME_ROUND_END_SUBTITLE
+                        : "&#bababaGame Over";
+        String defaultSubtitle = hasNextRound ? roundCompleteSub : gameOverSub;
+        String trimmedSub = subtitle == null ? "" : subtitle.trim();
+        String plainSub = LegacyText.plainText(trimmedSub);
+        boolean genericSubtitle =
+                trimmedSub.isBlank()
+                        || "Game Over".equalsIgnoreCase(plainSub)
+                        || "Round Complete".equalsIgnoreCase(plainSub)
+                        || trimmedSub.equals(roundCompleteSub)
+                        || trimmedSub.equals(gameOverSub);
+        String completionSubtitle = genericSubtitle ? defaultSubtitle : trimmedSub;
+        audience().title(completionTitle, completionSubtitle);
         logGame(
                 Level.INFO,
                 MessageConfig.codeText("base-game-instance.reset-game-1"),

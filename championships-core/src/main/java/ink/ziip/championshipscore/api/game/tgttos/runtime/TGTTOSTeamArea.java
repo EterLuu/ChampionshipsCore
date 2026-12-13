@@ -6,8 +6,10 @@ import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.tgttos.config.TGTTOSConfig;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.TGTTOSMessages;
 import ink.ziip.championshipscore.configuration.location.LocationConfig;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import lombok.Getter;
@@ -97,17 +99,8 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
      */
     @Override
     protected void startFormalPreparation() {
-
-        teleportAllPlayers(getSpectatorSpawnLocation());
         setParticipantMode(GameMode.ADVENTURE);
-
-        resetParticipants();
-
-        announceGamePreparation(
-                TGTTOSMessages.TGTTOS_START_PREPARATION,
-                TGTTOSMessages.TGTTOS_START_PREPARATION_TITLE,
-                TGTTOSMessages.TGTTOS_START_PREPARATION_SUBTITLE);
-
+        announceGamePreparation(TGTTOSMessages.TGTTOS_START_PREPARATION);
         startGameProgress();
     }
 
@@ -203,6 +196,28 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
 
             addTeamArrivedPlayer(championshipTeam);
 
+            Location loc = player.getLocation();
+            if (loc != null && loc.getWorld() != null) {
+                loc.getWorld()
+                        .spawnParticle(
+                                Particle.FIREWORK,
+                                loc.clone().add(0, 1, 0),
+                                28,
+                                0.4,
+                                0.6,
+                                0.4,
+                                0.12);
+                player.playSound(loc, Sound.ENTITY_PLAYER_LEVELUP, 0.9F, 1.25F);
+            }
+            player.sendTitle(
+                    LegacyText.translateColorCodes(
+                            MessageConfig.codeText("objective.tgttos-finish-title")),
+                    LegacyText.translateColorCodes(
+                            MessageConfig.codeText("objective.tgttos-finish-sub", placement + 1)),
+                    0,
+                    35,
+                    10);
+
             audience()
                     .message(
                             TGTTOSMessages.TGTTOS_ARRIVED_AT_POINT.replace(
@@ -281,6 +296,13 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
                         getGameConfig().getPlayerSpawnYaw(),
                         getGameConfig().getPlayerSpawnPitch());
         if (spawn != null) player.teleport(spawn);
+        Location after = player.getLocation();
+        if (after != null && after.getWorld() != null) {
+            after.getWorld()
+                    .spawnParticle(
+                            Particle.CLOUD, after.clone().add(0, 0.5, 0), 12, 0.3, 0.3, 0.3, 0.03);
+            player.playSound(after, Sound.BLOCK_NOTE_BLOCK_BASS, 0.75F, 0.75F);
+        }
         CoreMessages.sendActionBar(
                 player, TGTTOSMessages.TGTTOS_RETURN_TO_START.replace("%reason%", reason));
     }
@@ -392,7 +414,13 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
                     .scheduleParticipantSpectator(player, this, getSpectatorSpawnLocation(), false);
             return;
         }
-        player.teleport(getSpectatorSpawnLocation());
+        Location rejoinSpawn =
+                randomSpawnLocation(
+                        getGameConfig().getPlayerSpawnAreaPos1(),
+                        getGameConfig().getPlayerSpawnAreaPos2(),
+                        getGameConfig().getPlayerSpawnYaw(),
+                        getGameConfig().getPlayerSpawnPitch());
+        player.teleport(rejoinSpawn != null ? rejoinSpawn : getSpectatorSpawnLocation());
         scheduleParticipantRecovery(
                 player,
                 () -> {
@@ -409,13 +437,6 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
                         case "ELYTRA" -> {
                             player.setGameMode(GameMode.ADVENTURE);
                             giveElytraToPlayer(player);
-                            Location spawn =
-                                    randomSpawnLocation(
-                                            getGameConfig().getPlayerSpawnAreaPos1(),
-                                            getGameConfig().getPlayerSpawnAreaPos2(),
-                                            getGameConfig().getPlayerSpawnYaw(),
-                                            getGameConfig().getPlayerSpawnPitch());
-                            if (spawn != null) player.teleport(spawn);
                         }
                         default -> {
                             player.setGameMode(GameMode.ADVENTURE);

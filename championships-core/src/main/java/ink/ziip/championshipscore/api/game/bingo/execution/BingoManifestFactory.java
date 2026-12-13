@@ -249,8 +249,14 @@ public final class BingoManifestFactory {
                                 ink.ziip.championshipscore.shared.presentation
                                         .PlayerListPresentation.SPECTATOR_PREFIX));
         messages.put("game.name", GameTypeEnum.Bingo.toString());
+        messages.put("game.name-en", GameTypeEnum.Bingo.englishName());
         messages.put("game.preparation-countdown", GameMessages.GAME_PREPARATION_COUNT_DOWN);
         messages.put("game.introduction-title", GameMessages.GAME_INTRODUCTION_TITLE);
+        messages.put(
+                "game.introduction-subtitle",
+                GameMessages.GAME_INTRODUCTION_SUBTITLE != null
+                        ? GameMessages.GAME_INTRODUCTION_SUBTITLE
+                        : "&#bababa%game_en%");
         messages.put("game.start-countdown-title", GameMessages.GAME_START_COUNT_DOWN_TITLE);
         messages.put("game.start-countdown-subtitle", GameMessages.GAME_START_COUNT_DOWN_SUBTITLE);
         messages.put("game.start-action-bar", GameMessages.GAME_START_ACTION_BAR);
@@ -264,6 +270,13 @@ public final class BingoManifestFactory {
                 hasNextRound
                         ? GameMessages.GAME_ROUND_COMPLETE_TITLE
                         : GameMessages.GAME_ROUND_END_TITLE);
+        messages.put(
+                "game.completion-subtitle",
+                hasNextRound
+                        ? (GameMessages.GAME_ROUND_COMPLETE_SUBTITLE != null
+                                ? GameMessages.GAME_ROUND_COMPLETE_SUBTITLE
+                                : "&#bababaRound Complete")
+                        : GameMessages.GAME_ROUND_END_SUBTITLE);
         messages.put("bingo.start-preparation", BingoMessages.BINGO_START_PREPARATION);
         messages.put("bingo.start-preparation-title", BingoMessages.BINGO_START_PREPARATION_TITLE);
         messages.put(
@@ -367,15 +380,17 @@ public final class BingoManifestFactory {
             messages.put(key, lang.tr(key));
         }
         if (plugin.getSidebarManager() != null) {
-            messages.putAll(plugin.getSidebarManager().bingoWorkerPresentation());
-        }
-        if (runMode == GameRunMode.DAILY) {
-            messages.put(
-                    "sidebar.ranking-line",
-                    MessageConfig.codeText("bingo-manifest-factory.presentation-1"));
-            messages.put(
-                    "sidebar.own-ranking-line",
-                    MessageConfig.codeText("bingo-manifest-factory.presentation-2"));
+            int currentRound =
+                    runMode == GameRunMode.EVENT && plugin.getScheduleManager() != null
+                            ? plugin.getScheduleManager().roundNumber(GameTypeEnum.Bingo)
+                            : 0;
+            int totalRounds =
+                    runMode == GameRunMode.EVENT && plugin.getScheduleManager() != null
+                            ? plugin.getScheduleManager().totalRounds(GameTypeEnum.Bingo)
+                            : 0;
+            messages.putAll(
+                    plugin.getSidebarManager()
+                            .bingoWorkerPresentation(runMode, currentRound, totalRounds));
         }
         return new BingoPresentation(messages);
     }

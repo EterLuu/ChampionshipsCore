@@ -505,8 +505,15 @@ final class JointRig {
         if (buttonLabel == null || !buttonLabel.isValid())
             buttonLabel = label(JointPlaza.BUTTON_LABEL, RobotArea.text("joint-button"));
         int distance = piston.extension();
-        String color = !judged ? "&b" : result.outcome() == JointFit.Outcome.PASS ? "&a" : "&c";
-        String bar = color + "■".repeat(distance) + "&8" + "■".repeat(JointPlaza.STROKE - distance);
+        String color =
+                !judged
+                        ? "&#24abff"
+                        : result.outcome() == JointFit.Outcome.PASS ? "&#31e061" : "&#ff5555";
+        String bar =
+                color
+                        + "■".repeat(distance)
+                        + "&#696969"
+                        + "■".repeat(JointPlaza.STROKE - distance);
         if (track == null || !track.isValid()) track = label(JointPlaza.TRACK, bar);
         else if (!bar.equals(trackText)) labelText(track, JointPlaza.TRACK, bar);
         trackText = bar;

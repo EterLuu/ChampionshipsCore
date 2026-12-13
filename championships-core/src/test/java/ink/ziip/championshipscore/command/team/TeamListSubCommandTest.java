@@ -17,10 +17,16 @@ class TeamListSubCommandTest {
     void wholeDefaultRowsRetainLabelsCountsColorsAndEmptyNames() throws Exception {
         MessageConfigurations.defaults().loadFromConfiguration(new YamlConfiguration());
         assertEquals(
-                "\n&r&cRed &#696969(2/3 在线)\n  &#55ff55在线: &fAlice&7, &fBob\n  &#ff6b6b离线: &fCleo",
+                "\n"
+                        + "&r&cRed &#696969(2/3 在线)\n"
+                        + "  &#55ff55在线: &#edededAlice&#bababa, &#edededBob\n"
+                        + "  &#ff6b6b离线: &#edededCleo",
                 TeamListSubCommand.formatTeam("&cRed", List.of("Alice", "Bob"), List.of("Cleo")));
         assertEquals(
-                "\n&r&cRed &#696969(0/0 在线)\n  &#55ff55在线: &f&#696969无\n  &#ff6b6b离线: &f&#696969无",
+                "\n"
+                        + "&r&cRed &#696969(0/0 在线)\n"
+                        + "  &#55ff55在线: &#ededed&#696969无\n"
+                        + "  &#ff6b6b离线: &#ededed&#696969无",
                 TeamListSubCommand.formatTeam("&cRed", List.of(), List.of()));
         assertEquals("\n&#696969共 2 支队伍，2/3 名成员在线", TeamListSubCommand.formatSummary(2, 2, 3));
     }

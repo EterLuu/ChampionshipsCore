@@ -55,7 +55,7 @@ public class TGTTOSPlaceholder extends BaseGamePlaceholder<TGTTOSTeamArea> {
         if (params.startsWith("player_team_not_arrived_")) {
             TGTTOSTeamArea tgttosTeamArea =
                     resolveArea(params, "player_team_not_arrived_", offlinePlayer);
-            if (tgttosTeamArea == null) {
+            if (tgttosTeamArea == null || tgttosTeamArea.notAreaPlayer(player)) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
             return String.valueOf(tgttosTeamArea.getPlayerTeamNotArrived(player));

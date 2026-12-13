@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.HotyCodyDuskyMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import lombok.Getter;
@@ -259,6 +260,7 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
 
         finishGameSettlement(
                 () -> {
+                    audience().message(getTeamPointsRank());
                     announceGameEnd(
                             HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_END_TITLE,
                             HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_END_SUBTITLE);
@@ -271,8 +273,6 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
         ink.ziip.championshipscore.api.game.hotycodydusky.mechanics.HotyCodyDuskyScoring
                 .rankingBonuses(playerDeadTimes, alivePlayers, eliminationBatch + 1)
                 .forEach(this::addPlayerPoints);
-
-        audience().message(getTeamPointsRank());
     }
 
     @Override
@@ -336,18 +336,24 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
             Player p = Bukkit.getPlayer(id);
             if (p != null && isGameplayParticipant(p)) prepareKit(p);
         }
-        announceGamePreparation(
-                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_START_PREPARATION,
-                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_START_PREPARATION_TITLE,
-                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_START_PREPARATION_SUBTITLE);
+        announceGamePreparation(HotyCodyDuskyMessages.HOTY_CODY_DUSKY_START_PREPARATION);
 
         startGameProgress();
     }
 
     protected void startGameProgress() {
+        setParticipantMode(GameMode.ADVENTURE);
+        startFinalCountdown(
+                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_START_SOON_TITLE,
+                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_START_TITLE,
+                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_START_SUBTITLE,
+                this::beginGameProgress);
+    }
+
+    private void beginGameProgress() {
         for (UUID uuid : gamePlayers) {
             Player player = Bukkit.getPlayer(uuid);
-            if (player == null) {
+            if (player == null || !player.isOnline()) {
                 excludeBeforeStart(uuid);
                 if (plugin.getTeamManager().getTeamByPlayer(uuid) != null) {
                     logGame(
@@ -360,20 +366,6 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
                                     uuid));
                 }
             }
-        }
-
-        setParticipantMode(GameMode.ADVENTURE);
-        startFinalCountdown(
-                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_START_SOON_TITLE,
-                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_START_TITLE,
-                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GAME_START_SUBTITLE,
-                this::beginGameProgress);
-    }
-
-    private void beginGameProgress() {
-        for (UUID uuid : gamePlayers) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player == null || !player.isOnline()) excludeBeforeStart(uuid);
         }
         long generation = holderGeneration;
         matchBounds = getGameConfig().getCopyBoxes();
@@ -727,11 +719,19 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
         for (UUID id : victims) {
             Player player = Bukkit.getPlayer(id);
             if (player == null || !isGameplayParticipant(player)) continue;
+            player.playHurtAnimation(0F);
             player.getWorld()
                     .spawnParticle(
                             Particle.SPLASH, player.getLocation().add(0, 1, 0), 30, 0.4, 0.5, 0.4);
             player.getWorld()
                     .playSound(player.getLocation(), Sound.ENTITY_FISHING_BOBBER_SPLASH, 1, 0.85f);
+            player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_DEATH, 0.8f, 1f);
+            player.sendTitle(
+                    LegacyText.translateColorCodes(MessageConfig.codeText("elimination.out-title")),
+                    LegacyText.translateColorCodes(MessageConfig.codeText("elimination.out-sub")),
+                    0,
+                    35,
+                    10);
             plugin.getGameManager()
                     .getSpectatorManager()
                     .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
@@ -803,7 +803,7 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
                 || getGameStageEnum() != GameStageEnum.PROGRESS
                 || deathPlayer.contains(viewer)
                 || terrain == null) {
-            return "&7-";
+            return "&#bababa-";
         }
         PurpleArenaRun.Ability ability = terrain.selected(viewer);
         return MessageConfig.codeText(

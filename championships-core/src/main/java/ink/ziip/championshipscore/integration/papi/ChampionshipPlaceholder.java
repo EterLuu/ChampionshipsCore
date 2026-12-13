@@ -71,13 +71,13 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
                     plugin.getRankManager().getPlayerTeamPoints(offlinePlayer.getUniqueId()));
         }
         if (params.startsWith("player_rank")) {
-            return String.valueOf(
-                    plugin.getRankManager().getPlayerRank(offlinePlayer.getUniqueId()));
+            int rank = plugin.getRankManager().getPlayerRank(offlinePlayer.getUniqueId());
+            return rank <= 0 || rank == Integer.MAX_VALUE ? "-" : String.valueOf(rank);
         }
         if (params.startsWith("player_team_rank")) {
-            if (isDaily()) return "0";
-            return String.valueOf(
-                    plugin.getRankManager().getPlayerTeamRank(offlinePlayer.getUniqueId()));
+            if (isDaily()) return "-";
+            int rank = plugin.getRankManager().getPlayerTeamRank(offlinePlayer.getUniqueId());
+            return rank <= 0 || rank == Integer.MAX_VALUE ? "-" : String.valueOf(rank);
         }
 
         // Placeholder is unknown by the Expansion
@@ -110,9 +110,14 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
                                     "%game%", area.getGameTypeEnum().toString());
             return ChampionshipTabText.bracketedPrefix(MessageConfig.playerTextFormat(), status);
         }
+        var format = MessageConfig.playerTextFormat();
+        org.bukkit.entity.Player online = player.getPlayer();
+        if (online != null && online.hasPermission("cc.admin")) {
+            return ChampionshipTabText.bracketedPrefix(format, format.adminLabel());
+        }
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         String name = team == null ? ScoreMessages.PLACEHOLDER_SPECTATOR : team.getColoredName();
-        return ChampionshipTabText.bracketedPrefix(MessageConfig.playerTextFormat(), name);
+        return ChampionshipTabText.bracketedPrefix(format, name);
     }
 
     private String tabNameColor(OfflinePlayer player) {

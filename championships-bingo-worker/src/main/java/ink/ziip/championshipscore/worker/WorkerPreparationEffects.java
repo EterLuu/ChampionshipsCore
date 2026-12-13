@@ -79,10 +79,19 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
                     else session.spectators().applySpectatorState(player);
                     Location destination = session.introductionLocation();
                     if (destination != null) player.teleportAsync(destination);
+                    var presentationMessages = manifest.runtimeRules().presentation().messages();
+                    Component introSubtitle =
+                            presentationMessages.containsKey("game.introduction-subtitle")
+                                    ? message(
+                                            "game.introduction-subtitle",
+                                            "%game_en%",
+                                            presentationMessages.getOrDefault(
+                                                    "game.name-en", "Bingo"))
+                                    : Component.empty();
                     session.showTitle(
                             player,
                             message("game.introduction-title", "%game%", session.gameName()),
-                            Component.empty(),
+                            introSubtitle,
                             1,
                             100,
                             1);

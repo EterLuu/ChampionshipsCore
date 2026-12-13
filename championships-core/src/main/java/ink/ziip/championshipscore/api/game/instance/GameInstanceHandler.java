@@ -145,8 +145,12 @@ public class GameInstanceHandler extends BaseListener {
         if (event.getTo() != null
                 && event.getTo().getY() < -50
                 && isIntroductionParticipant(player)) {
+            org.bukkit.Location safe = baseArea.resolveParticipantIntroductionSpawn(player);
             player.teleport(
-                    baseArea.getPreparationTeleportLocation(baseArea.getSpectatorSpawnLocation()));
+                    safe != null
+                            ? safe
+                            : baseArea.getPreparationTeleportLocation(
+                                    baseArea.getSpectatorSpawnLocation()));
             return;
         }
         if (isCountdownMovementFrozen(player)

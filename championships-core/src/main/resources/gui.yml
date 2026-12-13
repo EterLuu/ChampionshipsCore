@@ -2925,6 +2925,9 @@ spectator:
       laserbox:
         material: ENDER_EYE
         color: "&#ffffff"
+      iamnotarobot:
+        material: COMPARATOR
+        color: "&#5ee7ff"
     stages:
       waiting: "&#aaaaaa"
       loading: "&#ffff55"
@@ -6412,32 +6415,76 @@ voting:
         games:
           iamnotarobot:
             material: COMPARATOR
-            title: '&b&l人机验证'
-            lore:
-              - '&7跑酷闯关 • 滑块验证 • 立体拼合'
-              - '%bar%'
-              - '&f%votes%票 • %percentage%%'
-              - '&a点击投票'
+            title: "&#ededed&l人机验证"
             states:
+              available:
+                lore:
+                  - "&#696969闯关 • 团队协作"
+                  - "&#a0a0a0跑酷闯关、滑块验证与立体拼合，全员冲线"
+                  - ""
+                  - "%bar%"
+                  - "&#ededed%votes%票 &#696969• %percentage%%"
+                  - ""
+                  - "&#55ff55点击投票"
               selected:
-                title: '&#55ffff&l✓ 人机验证'
+                title: "&#55ffff&l✓ 人机验证"
                 glint: true
+                lore:
+                  - "&#696969闯关 • 团队协作"
+                  - "&#a0a0a0跑酷闯关、滑块验证与立体拼合，全员冲线"
+                  - ""
+                  - "%bar%"
+                  - "&#ededed%votes%票 &#696969• %percentage%%"
+                  - ""
+                  - "&#55ffff&l✓ 我的选择"
+                  - "&#696969点击其他游戏即可改票"
               leading:
-                title: '&#5ee7ff&l★ 人机验证'
+                title: "&#ffaa00&l★ 人机验证"
+                lore:
+                  - "&#696969闯关 • 团队协作"
+                  - "&#a0a0a0跑酷闯关、滑块验证与立体拼合，全员冲线"
+                  - ""
+                  - "%bar%"
+                  - "&#ededed%votes%票 &#696969• %percentage%%"
+                  - ""
+                  - "&#ffaa00&l★ 当前领跑"
+                  - "&#fff566点击投给这个游戏"
           crafting-feast:
             material: SMOKER
-            title: '&#ffaa00&l合成盛宴'
-            lore:
-              - '&#a0a0a0队内合作 • 餐厅经营 • 限时订单'
-              - '%bar%'
-              - '&#ededed%votes%票 • %percentage%%'
-              - '&#55ff55点击投票'
+            title: "&#ededed&l合成盛宴"
             states:
+              available:
+                lore:
+                  - "&#696969经营 • 团队协作"
+                  - "&#a0a0a0分工采集制作并交付堂食与外卖，冲刺高口碑"
+                  - ""
+                  - "%bar%"
+                  - "&#ededed%votes%票 &#696969• %percentage%%"
+                  - ""
+                  - "&#55ff55点击投票"
               selected:
-                title: '&#55ffff&l✓ 合成盛宴'
+                title: "&#55ffff&l✓ 合成盛宴"
                 glint: true
+                lore:
+                  - "&#696969经营 • 团队协作"
+                  - "&#a0a0a0分工采集制作并交付堂食与外卖，冲刺高口碑"
+                  - ""
+                  - "%bar%"
+                  - "&#ededed%votes%票 &#696969• %percentage%%"
+                  - ""
+                  - "&#55ffff&l✓ 我的选择"
+                  - "&#696969点击其他游戏即可改票"
               leading:
-                title: '&#ffaa00&l★ 合成盛宴'
+                title: "&#ffaa00&l★ 合成盛宴"
+                lore:
+                  - "&#696969经营 • 团队协作"
+                  - "&#a0a0a0分工采集制作并交付堂食与外卖，冲刺高口碑"
+                  - ""
+                  - "%bar%"
+                  - "&#ededed%votes%票 &#696969• %percentage%%"
+                  - ""
+                  - "&#ffaa00&l★ 当前领跑"
+                  - "&#fff566点击投给这个游戏"
           bingo:
             material: FILLED_MAP
             title: "&#ededed&l宾果飞速"

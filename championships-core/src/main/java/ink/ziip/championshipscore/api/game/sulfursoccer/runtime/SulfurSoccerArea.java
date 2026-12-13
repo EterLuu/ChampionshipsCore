@@ -341,7 +341,10 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
     @Override
     protected void startFormalPreparation() {
         if (isEventRun()) beginWarmup();
-        else prepareKickoff();
+        else {
+            announceGamePreparation(MessageConfig.codeText("sulfur-soccer-area.start-preparation"));
+            prepareKickoff();
+        }
     }
 
     private static Material concreteMaterial(String colorName) {
@@ -455,7 +458,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                                 openingKickoff
                                         ? SulfurSoccerMessages.SULFUR_SOCCER_OPENING_TITLE
                                         : SulfurSoccerMessages.SULFUR_SOCCER_RESTART_TITLE,
-                                "",
+                                openingKickoff ? GameMessages.GAME_START_SUBTITLE : "",
                                 this::beginPlay);
         transitionTo(GameStageEnum.COUNTDOWN);
         // Regulation continues through goal celebrations and restart countdowns.
@@ -474,20 +477,6 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         spawnBall();
         eachGameTick(1L, this::tick);
         updateScore();
-    }
-
-    @Override
-    protected String getFinalCountdownTitle(int seconds) {
-        return openingKickoff
-                ? SulfurSoccerMessages.SULFUR_SOCCER_UPCOMING_TITLE
-                : super.getFinalCountdownTitle(seconds);
-    }
-
-    @Override
-    protected String getFinalCountdownSubtitle(String gameTitle, int seconds) {
-        return openingKickoff
-                ? MessageConfig.codeText("sulfur-soccer-area.kickoff-countdown-subtitle", seconds)
-                : "";
     }
 
     private void beginWarmup() {
@@ -768,6 +757,29 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         shootout.finishAttempt(scored);
         audience().message(result);
         audience().message(penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE));
+        audience()
+                .title(
+                        MessageConfig.codeText(
+                                scored
+                                        ? "objective.penalty-goal-title"
+                                        : "objective.penalty-miss-title"),
+                        "");
+        audience()
+                .participantSound(
+                        scored ? Sound.ENTITY_PLAYER_LEVELUP : Sound.BLOCK_NOTE_BLOCK_BASS,
+                        0.9F,
+                        scored ? 1.25F : 0.75F);
+        if (ball != null && ball.isValid() && ball.getWorld() != null) {
+            ball.getWorld()
+                    .spawnParticle(
+                            scored ? Particle.FIREWORK : Particle.SMOKE,
+                            ball.getLocation().add(0, 0.5, 0),
+                            scored ? 30 : 18,
+                            0.5,
+                            0.5,
+                            0.5,
+                            scored ? 0.12 : 0.04);
+        }
         if (shootout.winner() != null) finishWithWinner(shootout.winner());
         else preparePenalty();
     }
@@ -874,11 +886,17 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
 
     private void updateScore() {
         if (isShootout() && !paused) {
-            audience()
-                    .actionBar(
-                            penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE)
-                                    + MessageConfig.codeText("sulfur-soccer-area.penalty-separator")
-                                    + getStateText());
+            String bar =
+                    penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE)
+                            + MessageConfig.codeText("sulfur-soccer-area.penalty-separator")
+                            + getStateText();
+            audience().actionBar(bar);
+            if (Bukkit.getServer() != null) {
+                timerBar.show(
+                        bar,
+                        Math.max(0, shootout.secondsRemaining()),
+                        shootout.phaseDurationSeconds());
+            }
             return;
         }
         String text =
@@ -888,7 +906,23 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                                 ? SulfurSoccerMessages.SULFUR_SOCCER_WARMUP_TIME.replace(
                                         "%time%", warmupTime())
                                 : SulfurSoccerMessages.SULFUR_SOCCER_SCORE;
-        audience().actionBar(scoreText(text));
+        String rendered = scoreText(text);
+        audience().actionBar(rendered);
+        if (Bukkit.getServer() == null) return;
+        if (isWarmingUp()) {
+            timerBar.show(
+                    MessageConfig.codeText(
+                            "sulfur-soccer-area.warmup-bossbar",
+                            gameTypeEnum.toString(),
+                            getStateText()),
+                    Math.max(0, match.warmupSeconds()),
+                    WARMUP_SECONDS);
+        } else if (getGameStageEnum() == GameStageEnum.PROGRESS) {
+            timerBar.show(
+                    rendered,
+                    Math.max(0, match.regulationSeconds()),
+                    SulfurSoccerMatch.REGULATION_SECONDS);
+        }
     }
 
     private String warmupTime() {

@@ -200,6 +200,7 @@ class PlayerListenerTest {
                                     case "getUniqueId" -> id;
                                     case "getConnection" -> connection;
                                     case "isOnline" -> true;
+                                    case "hasPermission" -> false;
                                     case "kick" -> {
                                         kicked.add((Player) p);
                                         yield null;

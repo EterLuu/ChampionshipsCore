@@ -61,8 +61,8 @@ class BingoPlaceholderTextTest {
         var rank =
                 BingoPlaceholder.class.getDeclaredMethod("rankEntry", BingoArea.class, int.class);
         rank.setAccessible(true);
-        assertEquals(first.getColoredName() + "&f: 45", rank.invoke(expansion, area, 0));
-        assertEquals(second.getColoredName() + "&f: 20", rank.invoke(expansion, area, 1));
+        assertEquals(first.getColoredName() + "&#ededed: 45", rank.invoke(expansion, area, 0));
+        assertEquals(second.getColoredName() + "&#ededed: 20", rank.invoke(expansion, area, 1));
         assertEquals(ScoreMessages.PLACEHOLDER_NONE, rank.invoke(expansion, area, 2));
         assertEquals(ScoreMessages.PLACEHOLDER_NONE, rank.invoke(expansion, null, 0));
         var document = new YamlConfiguration();

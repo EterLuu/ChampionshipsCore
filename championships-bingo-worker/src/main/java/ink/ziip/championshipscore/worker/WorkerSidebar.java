@@ -109,17 +109,35 @@ final class WorkerSidebar {
             count = 0;
         }
         String status = WorkerPresentationService.sidebarStatus(presentation, currentState);
+        String roundLine = presentation.messages().getOrDefault("sidebar.round-line", "");
         Integer viewerTeamId = viewer.role() == ParticipantRole.PLAYER ? viewer.teamId() : null;
         int viewerTasks =
                 viewerTeamId == null ? 0 : result.completedCells().getOrDefault(viewerTeamId, 0);
+        int effectiveCount = count;
+        if (roundLine.isBlank()) {
+            for (int index = 0; index < count; index++) {
+                if ("{game.round-line}"
+                        .equals(
+                                presentation
+                                        .messages()
+                                        .getOrDefault("sidebar.line." + index, ""))) {
+                    effectiveCount--;
+                }
+            }
+        }
+        int leaderLimit =
+                Math.max(1, Math.min(WorkerSidebarRanking.LEADER_LIMIT, 16 - effectiveCount));
         List<Component> lines = new ArrayList<>();
         for (int index = 0; index < count; index++) {
             String raw = presentation.messages().getOrDefault("sidebar.line." + index, "");
+            if ("{game.round-line}".equals(raw) && roundLine.isBlank()) continue;
             if ("{ranking}".equals(raw)) {
-                appendConfiguredRanking(lines, result, viewerTeamId, presentation);
+                appendConfiguredRanking(lines, result, viewerTeamId, presentation, leaderLimit);
                 continue;
             }
-            raw = WorkerPresentationService.sidebarLine(raw, gameName(), status, viewerTasks);
+            raw =
+                    WorkerPresentationService.sidebarLine(
+                            raw, gameName(), status, viewerTasks, roundLine);
             lines.add(WorkerPresentationService.component(raw));
         }
         if (lines.size() > 15) lines = new ArrayList<>(lines.subList(0, 15));
@@ -135,7 +153,8 @@ final class WorkerSidebar {
             List<Component> lines,
             BingoResult result,
             Integer viewerTeamId,
-            BingoPresentation presentation) {
+            BingoPresentation presentation,
+            int leaderLimit) {
         String normal =
                 presentation
                         .messages()
@@ -143,8 +162,16 @@ final class WorkerSidebar {
                                 "sidebar.ranking-line",
                                 WorkerPresentationService.legacyText("sidebar.ranking-line"));
         String own = presentation.messages().getOrDefault("sidebar.own-ranking-line", normal);
-        for (WorkerSidebarRanking.Entry entry :
-                WorkerSidebarRanking.select(result, teams, viewerTeamId)) {
+        var entries = WorkerSidebarRanking.selectBounded(result, teams, viewerTeamId, leaderLimit);
+        if (entries.isEmpty()) {
+            lines.add(
+                    WorkerPresentationService.component(
+                            presentation
+                                    .messages()
+                                    .getOrDefault("sidebar.ranking-none", "&#bababa暂无排行")));
+            return;
+        }
+        for (WorkerSidebarRanking.Entry entry : entries) {
             TeamSnapshot team = entry.team();
             String raw =
                     (entry.viewerTeam() ? own : normal)

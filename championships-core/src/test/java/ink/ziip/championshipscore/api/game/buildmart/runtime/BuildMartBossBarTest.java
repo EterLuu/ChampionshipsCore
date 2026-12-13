@@ -44,17 +44,17 @@ class BuildMartBossBarTest {
         var title = BuildMartArea.class.getDeclaredMethod("bossBarTitle");
         title.setAccessible(true);
         assertEquals(
-                "&#fff566匹配赛建 &#696969|&#ededed 剩余&#fff56611分40秒 &#696969|&#ededed"
-                        + " &#fff566黄金：&#ededed桥 &#696969（2分40秒）",
+                "&#fff566匹配赛建 &#bababa•&#ededed 剩余 &#ff6b2611分40秒 &#bababa•&#ededed"
+                        + " &#ffd866黄金：&#ededed桥 &#bababa（2分40秒）",
                 title.invoke(area));
         ink.ziip.championshipscore.api.game.instance.InstanceFixture.remaining(area, 60);
         assertEquals(
-                "&#fff566匹配赛建 &#696969|&#ededed 剩余&#fff56660秒 &#696969|&#ededed"
-                        + " &#fff566黄金：&#ededed桥 &#696969（60秒）",
+                "&#fff566匹配赛建 &#bababa•&#ededed 剩余 &#ff6b2660秒 &#bababa•&#ededed"
+                        + " &#ffd866黄金：&#ededed桥 &#bababa（60秒）",
                 title.invoke(area));
         set(area, "currentGolden", null);
         assertEquals(
-                "&#fff566匹配赛建 &#696969|&#ededed 剩余&#fff56660秒 &#696969|&#ededed"
+                "&#fff566匹配赛建 &#bababa•&#ededed 剩余 &#ff6b2660秒 &#bababa•&#ededed"
                         + " &#696969黄金：&#ededed无",
                 title.invoke(area));
     }

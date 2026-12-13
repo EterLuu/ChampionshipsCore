@@ -11,6 +11,8 @@ import lombok.Getter;
 import lombok.Setter;
 
 import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.entity.Chicken;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -211,8 +213,21 @@ public class TGTTOSHandler extends BaseListener {
                 }
 
                 CoreMessages.sendActionBar(player, TGTTOSMessages.TGTTOS_FALL_INTO_VOID);
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.75F, 0.75F);
             }
             tgttosTeamArea.teleportPlayerToSpawnPoint(player);
+            Location after = player.getLocation();
+            if (after != null && after.getWorld() != null) {
+                after.getWorld()
+                        .spawnParticle(
+                                Particle.CLOUD,
+                                after.clone().add(0, 0.5, 0),
+                                10,
+                                0.3,
+                                0.3,
+                                0.3,
+                                0.03);
+            }
             return;
         }
     }

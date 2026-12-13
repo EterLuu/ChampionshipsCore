@@ -742,7 +742,7 @@ class GamePreparationTest {
         }
 
         @Override
-        void broadcastRuleSection(List<String> lines) {
+        protected void broadcastRuleSection(List<String> lines) {
             sections.addAll(lines);
             ruleHook.run();
         }

@@ -113,10 +113,7 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         champion = null;
         paused = false;
         restoreParticipantCollisions();
-        announceGamePreparation(
-                DodgeboltMessages.DODGEBOLT_START_PREPARATION,
-                DodgeboltMessages.DODGEBOLT_START_PREPARATION_TITLE,
-                DodgeboltMessages.DODGEBOLT_START_PREPARATION_SUBTITLE);
+        announceGamePreparation(DodgeboltMessages.DODGEBOLT_START_PREPARATION);
         prepareRound();
     }
 
@@ -141,7 +138,6 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         setParticipantMode(GameMode.SURVIVAL);
         teleportTeamsToRoundSpawns();
         giveBowsToAlivePlayers();
-        updateScoreBar();
         startFinalCountdown(
                 countdownSeconds,
                 DodgeboltMessages.DODGEBOLT_GAME_START_SOON_TITLE,
@@ -280,6 +276,39 @@ public final class DodgeboltArea extends BasePairedGameInstance {
                 || !roster.eliminate(player.getUniqueId())) return false;
         DodgeboltSide side = sideOf(player);
         preserveHeldTokens(player, side);
+        player.playHurtAnimation(0F);
+        Location deathLoc = player.getLocation();
+        if (deathLoc != null && deathLoc.getWorld() != null) {
+            deathLoc.getWorld()
+                    .spawnParticle(
+                            Particle.FIREWORK,
+                            deathLoc.clone().add(0, 1, 0),
+                            30,
+                            0.4,
+                            0.6,
+                            0.4,
+                            0.12);
+            deathLoc.getWorld()
+                    .spawnParticle(
+                            Particle.SMOKE,
+                            deathLoc.clone().add(0, 1, 0),
+                            16,
+                            0.35,
+                            0.5,
+                            0.35,
+                            0.04);
+            deathLoc.getWorld().playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.9F, 1.0F);
+        }
+        player.sendTitle(
+                LegacyText.translateColorCodes(MessageConfig.codeText("elimination.hit-title")),
+                LegacyText.translateColorCodes(
+                        MessageConfig.codeText(
+                                arrowHit
+                                        ? "elimination.hit-arrow-sub"
+                                        : "elimination.hit-hazard-sub")),
+                0,
+                35,
+                10);
         player.getInventory().clear();
         teleportToSpectatorArea(player);
         audience()
@@ -440,12 +469,6 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         roundNumber++;
         int countdownSeconds = Math.max(1, getGameConfig().getRoundRestartDelay()) + 5;
         prepareRound(countdownSeconds);
-        timerBar.show(
-                DodgeboltMessages.DODGEBOLT_NEXT_ROUND
-                        .replace("%round%", String.valueOf(roundNumber))
-                        .replace("%time%", CoreMessages.bossBarTime(countdownSeconds)),
-                countdownSeconds,
-                countdownSeconds);
     }
 
     private void finishMatch() {
@@ -453,20 +476,34 @@ public final class DodgeboltArea extends BasePairedGameInstance {
             return;
         cancelRoundTasks();
         beginPostGameSettlement();
-        if (isSettlementAllowed() && champion != null) {
-            celebration.show(this, roundTasks(), champion, rightWins, leftWins);
-        } else if (isSettlementAllowed()) {
-            CoreMessages.sendMessageToAllPlayers(DodgeboltMessages.DODGEBOLT_STOPPED);
-        }
+        ChampionshipTeam settledChampion = champion;
+        int finalRightWins = rightWins;
+        int finalLeftWins = leftWins;
+        boolean settled = isSettlementAllowed();
         restoreParticipantCollisions();
         setParticipantMode(GameMode.ADVENTURE);
         resetParticipants();
 
         finishGameSettlement(
                 () -> {
-                    announceGameEnd(
-                            DodgeboltMessages.DODGEBOLT_GAME_END_TITLE,
-                            DodgeboltMessages.DODGEBOLT_GAME_END_SUBTITLE);
+                    if (settled && settledChampion != null) {
+                        timerBar.clear();
+                        audience()
+                                .actionBar(
+                                        ink.ziip.championshipscore.configuration.config.message
+                                                .GameMessages.GAME_END_ACTION_BAR
+                                                .replace("%game%", gameTypeEnum.toString()));
+                        celebration.show(
+                                this, roundTasks(), settledChampion, finalRightWins, finalLeftWins);
+                    } else {
+                        if (settled) {
+                            CoreMessages.sendMessageToAllPlayers(
+                                    DodgeboltMessages.DODGEBOLT_STOPPED);
+                        }
+                        announceGameEnd(
+                                DodgeboltMessages.DODGEBOLT_GAME_END_TITLE,
+                                DodgeboltMessages.DODGEBOLT_GAME_END_SUBTITLE);
+                    }
                 });
     }
 

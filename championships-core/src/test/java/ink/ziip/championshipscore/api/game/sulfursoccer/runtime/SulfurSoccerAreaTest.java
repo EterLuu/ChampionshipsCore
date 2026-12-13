@@ -12,14 +12,12 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.ConfigurationStateExtension;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.SulfurSoccerMessages;
-import ink.ziip.championshipscore.support.MessageConfigurations;
 import ink.ziip.championshipscore.support.TestObjects;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.EnderPearl;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitScheduler;
@@ -175,39 +173,36 @@ class SulfurSoccerAreaTest {
         }
 
         @Test
-        void openingCountdownHasTheGameTitleAndLaterCountdownsContainOnlyNumbers()
-                throws Exception {
-            String originalUpcoming = SulfurSoccerMessages.SULFUR_SOCCER_UPCOMING_TITLE;
+        void kickoffCountdownUsesUnifiedBaseGameInstanceTemplates() throws Exception {
+            var titleMethod =
+                    ink.ziip.championshipscore.api.game.instance.BaseGameInstance.class
+                            .getDeclaredMethod("getFinalCountdownTitle", int.class);
+            var subtitleMethod =
+                    ink.ziip.championshipscore.api.game.instance.BaseGameInstance.class
+                            .getDeclaredMethod(
+                                    "getFinalCountdownSubtitle", String.class, int.class);
+            titleMethod.setAccessible(true);
+            subtitleMethod.setAccessible(true);
             String originalCount = GameMessages.GAME_START_COUNT_DOWN_TITLE;
+            String originalSub = GameMessages.GAME_START_COUNT_DOWN_SUBTITLE;
+            String originalName = GameMessages.GAME_SULFUR_SOCCER;
             try {
-                SulfurSoccerMessages.SULFUR_SOCCER_UPCOMING_TITLE = "硫方足球即将开始";
-                GameMessages.GAME_START_COUNT_DOWN_TITLE = "%time%";
-                set("openingKickoff", true);
-                assertEquals("硫方足球即将开始", area.getFinalCountdownTitle(5));
-                assertEquals("&e5", area.getFinalCountdownSubtitle("SulfurSoccer", 5));
-                set("openingKickoff", false);
-                assertEquals("5", area.getFinalCountdownTitle(5));
-                assertEquals("", area.getFinalCountdownSubtitle("SulfurSoccer", 5));
+                GameMessages.GAME_START_COUNT_DOWN_TITLE = "&#ff6b26&l%time%";
+                GameMessages.GAME_START_COUNT_DOWN_SUBTITLE =
+                        "&#fff566&l%game% &#bababa•&#ededed 即将开始";
+                GameMessages.GAME_SULFUR_SOCCER = "硫方足球";
+                set(
+                        "gameTypeEnum",
+                        ink.ziip.championshipscore.api.game.model.GameTypeEnum.SulfurSoccer);
+                assertEquals("&#ff6b26&l5", titleMethod.invoke(area, 5));
+                assertEquals(
+                        "&#fff566&l硫方足球 &#bababa•&#ededed 即将开始",
+                        subtitleMethod.invoke(area, "ignored", 5));
             } finally {
-                SulfurSoccerMessages.SULFUR_SOCCER_UPCOMING_TITLE = originalUpcoming;
                 GameMessages.GAME_START_COUNT_DOWN_TITLE = originalCount;
+                GameMessages.GAME_START_COUNT_DOWN_SUBTITLE = originalSub;
+                GameMessages.GAME_SULFUR_SOCCER = originalName;
             }
-        }
-
-        @Test
-        void configuredOpeningSubtitleFollowsReloadAndAnEmptyTemplateHidesIt() throws Exception {
-            var config = MessageConfigurations.defaults();
-            var document = new YamlConfiguration();
-            document.set("code-text.sulfur-soccer-area.kickoff-countdown-subtitle", "&d[%arg1%]");
-            config.loadFromConfiguration(document);
-            set("openingKickoff", true);
-            assertEquals("&d[2]", area.getFinalCountdownSubtitle("ignored", 2));
-            set("openingKickoff", false);
-            assertEquals("", area.getFinalCountdownSubtitle("ignored", 2));
-            set("openingKickoff", true);
-            document.set("code-text.sulfur-soccer-area.kickoff-countdown-subtitle", "");
-            config.loadFromConfiguration(document);
-            assertEquals("", area.getFinalCountdownSubtitle("ignored", 2));
         }
 
         @Test

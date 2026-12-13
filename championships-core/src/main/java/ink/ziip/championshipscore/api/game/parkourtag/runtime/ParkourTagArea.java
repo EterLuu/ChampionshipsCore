@@ -741,12 +741,16 @@ public class ParkourTagArea extends BasePairedGameInstance {
             for (Player escapee : match.getLeftAreaEscapees()) {
                 escapee.sendMessage(ParkourTagMessages.PARKOUR_TAG_KITS_USE_ENDER_EYE);
                 escapee.setCooldown(Material.ENDER_EYE, 200);
+                escapee.playSound(
+                        escapee.getLocation(), Sound.ENTITY_ENDER_EYE_LAUNCH, 0.8F, 1.15F);
             }
         } else if (team.equals(match.getLeft())) {
             chaser = match.getRightAreaChaserPlayer();
             for (Player escapee : match.getRightAreaEscapees()) {
                 escapee.sendMessage(ParkourTagMessages.PARKOUR_TAG_KITS_USE_ENDER_EYE);
                 escapee.setCooldown(Material.ENDER_EYE, 200);
+                escapee.playSound(
+                        escapee.getLocation(), Sound.ENTITY_ENDER_EYE_LAUNCH, 0.8F, 1.15F);
             }
         }
         if (chaser != null) revealChaser(chaser);
@@ -770,6 +774,27 @@ public class ParkourTagArea extends BasePairedGameInstance {
         if (assailant.getUniqueId().equals(match.getLeftAreaChaser())
                 || assailant.getUniqueId().equals(match.getRightAreaChaser())) {
             if (!match.recordElimination(victim.getUniqueId(), elapsed())) return true;
+            victim.playHurtAnimation(0F);
+            Location loc = victim.getLocation();
+            if (loc != null && loc.getWorld() != null) {
+                loc.getWorld()
+                        .spawnParticle(
+                                Particle.CRIT, loc.clone().add(0, 1, 0), 25, 0.4, 0.6, 0.4, 0.15);
+                loc.getWorld()
+                        .spawnParticle(
+                                Particle.SMOKE, loc.clone().add(0, 1, 0), 15, 0.3, 0.5, 0.3, 0.04);
+                loc.getWorld().playSound(loc, Sound.ENTITY_PLAYER_DEATH, 0.85F, 1.0F);
+            }
+            victim.sendTitle(
+                    LegacyText.translateColorCodes(
+                            MessageConfig.codeText("elimination.caught-title")),
+                    LegacyText.translateColorCodes(
+                            MessageConfig.codeText(
+                                    "elimination.caught-sub",
+                                    CoreMessages.formatPlayerName(assailant))),
+                    0,
+                    35,
+                    10);
             plugin.getGameManager()
                     .getSpectatorManager()
                     .scheduleParticipantSpectator(victim, this, getSpectatorSpawnLocation(), false);

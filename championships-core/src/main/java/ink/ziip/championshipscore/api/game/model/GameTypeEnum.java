@@ -63,6 +63,57 @@ public enum GameTypeEnum {
         return value.toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
     }
 
+    public @NotNull String englishName() {
+        String configured =
+                switch (this) {
+                    case Bingo -> GameMessages.GAME_EN_BINGO;
+                    case ParkourTag -> GameMessages.GAME_EN_PARKOUR_TAG;
+                    case BattleBox -> GameMessages.GAME_EN_BATTLE_BOX;
+                    case TNTRun -> GameMessages.GAME_EN_TNT_RUN;
+                    case LaserShowdown -> GameMessages.GAME_EN_LASER_SHOWDOWN;
+                    case SkyWars -> GameMessages.GAME_EN_SKY_WARS;
+                    case SkyBlockle -> GameMessages.GAME_EN_SKY_BLOCKLE;
+                    case TGTTOS -> GameMessages.GAME_EN_TGTTOS;
+                    case DragonEggCarnival -> GameMessages.GAME_EN_DRAGON_EGG_CARNIVAL;
+                    case ParkourWarrior -> GameMessages.GAME_EN_PARKOUR_WARRIOR;
+                    case HotyCodyDusky -> GameMessages.GAME_EN_HOTY_CODY_DUSKY;
+                    case BuildMart -> GameMessages.GAME_EN_BUILD_MART;
+                    case CraftingFeast -> GameMessages.GAME_EN_CRAFTING_FEAST;
+                    case IAmNotARobot -> GameMessages.GAME_EN_ROBOT;
+                    case Dodgebolt -> GameMessages.GAME_EN_DODGEBOLT;
+                    case AceRace -> GameMessages.GAME_EN_ACE_RACE;
+                    case RiptideRush -> GameMessages.GAME_EN_RIPTIDE_RUSH;
+                    case FrostbiteFrenzy -> GameMessages.GAME_EN_FROSTBITE;
+                    case FrostbiteConquest -> GameMessages.GAME_EN_FROSTBITE_CONQUEST;
+                    case LaserBox -> GameMessages.GAME_EN_LASER_BOX;
+                    case SulfurSoccer -> GameMessages.GAME_EN_SULFUR_SOCCER;
+                };
+        if (configured != null && !configured.isBlank()) return configured;
+        return switch (this) {
+            case Bingo -> "Bingo";
+            case ParkourTag -> "Parkour Tag";
+            case BattleBox -> "Battle Box";
+            case TNTRun -> "TNT Run";
+            case LaserShowdown -> "Laser Showdown";
+            case SkyWars -> "Sky Wars";
+            case SkyBlockle -> "Sky Blockle";
+            case TGTTOS -> "TGTTOS";
+            case DragonEggCarnival -> "Dragon Egg Carnival";
+            case ParkourWarrior -> "Parkour Warrior";
+            case HotyCodyDusky -> "Hoty Cody Dusky";
+            case BuildMart -> "Build Mart";
+            case CraftingFeast -> "Crafting Feast";
+            case IAmNotARobot -> "I am not a ROBOT";
+            case Dodgebolt -> "Dodgebolt";
+            case AceRace -> "Ace Race";
+            case RiptideRush -> "Riptide Rush";
+            case FrostbiteFrenzy -> "Frostbite Showdown";
+            case FrostbiteConquest -> "Frostbite Conquest";
+            case LaserBox -> "Laser Box";
+            case SulfurSoccer -> "Sulfur Soccer";
+        };
+    }
+
     @Override
     public String toString() {
         return switch (this) {

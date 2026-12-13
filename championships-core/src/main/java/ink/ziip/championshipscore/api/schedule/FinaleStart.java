@@ -141,7 +141,7 @@ final class FinaleStart {
                     requester,
                     MessageTemplate.render(
                             EventMessages.SCHEDULE_FINALE_MAP_UNAVAILABLE,
-                            Map.of("%game%", game.name(), "%map%", area)));
+                            Map.of("%game%", game.toString(), "%map%", area)));
             return;
         }
         map = area;
@@ -221,23 +221,45 @@ final class FinaleStart {
                                     if (!owner.owns(this)) return;
                                     try {
                                         owner.presentation().showClock(game, 1, seconds);
-                                        if (game == GameTypeEnum.DragonEggCarnival) {
-                                            if (seconds == RoundPresentation.COUNTDOWN_SECONDS)
+                                        if (seconds == RoundPresentation.COUNTDOWN_SECONDS) {
+                                            List<String> intro =
+                                                    switch (game) {
+                                                        case DragonEggCarnival ->
+                                                                ScheduleMessageConfig
+                                                                        .DRAGON_EGG_CARNIVAL;
+                                                        case Dodgebolt ->
+                                                                ScheduleMessageConfig.DODGEBOLT;
+                                                        case SulfurSoccer ->
+                                                                ScheduleMessageConfig.SULFUR_SOCCER;
+                                                        default -> null;
+                                                    };
+                                            if (intro != null && !intro.isEmpty())
                                                 CoreMessages.sendMessageToAllPlayers(
-                                                        CoreMessages.getMessage(
-                                                                        ScheduleMessageConfig
-                                                                                .DRAGON_EGG_CARNIVAL)
+                                                        CoreMessages.getMessage(intro)
                                                                 .replace(
                                                                         "%team%",
                                                                         right.getColoredName())
                                                                 .replace(
                                                                         "%rival%",
                                                                         left.getColoredName()));
-                                            if (seconds == 5)
-                                                CoreMessages.sendMessageToAllPlayers(
-                                                        CoreMessages.getMessage(
+                                        }
+                                        if (seconds == 5) {
+                                            List<String> rules =
+                                                    switch (game) {
+                                                        case DragonEggCarnival ->
                                                                 ScheduleMessageConfig
-                                                                        .DRAGON_EGG_CARNIVAL_POINTS));
+                                                                        .DRAGON_EGG_CARNIVAL_POINTS;
+                                                        case Dodgebolt ->
+                                                                ScheduleMessageConfig
+                                                                        .DODGEBOLT_POINTS;
+                                                        case SulfurSoccer ->
+                                                                ScheduleMessageConfig
+                                                                        .SULFUR_SOCCER_POINTS;
+                                                        default -> null;
+                                                    };
+                                            if (rules != null && !rules.isEmpty())
+                                                CoreMessages.sendMessageToAllPlayers(
+                                                        CoreMessages.getMessage(rules));
                                         }
                                         if (seconds-- != 0) return;
                                         if (!checkFinalists(right, left)) return;

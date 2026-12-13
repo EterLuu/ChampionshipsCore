@@ -329,12 +329,15 @@ final class WorkerMatchSession {
                 participant == null || participant.teamId() == null
                         ? null
                         : teams.get(participant.teamId());
+        boolean daily =
+                manifest.runMode() == ink.ziip.championshipscore.protocol.MatchRunMode.DAILY;
         return WorkerChampionshipPlaceholderValues.resolve(
                 participant,
                 team,
                 manifest.runtimeRules().presentation(),
                 params,
-                manifest.runMode() == ink.ziip.championshipscore.protocol.MatchRunMode.DAILY);
+                daily,
+                !daily && isAdmin(playerId));
     }
 
     PlayerPresentation playerPresentation(UUID playerId) {
@@ -343,27 +346,34 @@ final class WorkerMatchSession {
                 participant == null || participant.teamId() == null
                         ? null
                         : teams.get(participant.teamId());
+        boolean daily = manifest.runMode() == MatchRunMode.DAILY;
+        var format =
+                ink.ziip.championshipscore.shared.presentation.PlayerTextFormat.from(
+                        manifest.runtimeRules().presentation().messages());
         String spectator = manifest.runtimeRules().presentation().message("papi.spectator");
         String label =
-                team == null
-                        ? manifest.runMode() == MatchRunMode.DAILY
-                                ? ink.ziip.championshipscore.shared.presentation.MessageTemplate
-                                        .render(
+                !daily && isAdmin(playerId)
+                        ? format.adminLabel()
+                        : team == null
+                                ? daily
+                                        ? ink.ziip.championshipscore.shared.presentation
+                                                .MessageTemplate.render(
                                                 manifest.runtimeRules()
                                                         .presentation()
                                                         .message("presentation.daily-game"),
                                                 Map.of("%game%", gameName()))
-                                : spectator
-                        : team.colorCode() + team.name();
+                                        : spectator
+                                : team.colorCode() + team.name();
         boolean activePlayer =
                 participant != null && participant.role() == ParticipantRole.PLAYER && team != null;
         return new PlayerPresentation(
-                label,
-                team == null ? null : team.colorCode(),
-                activePlayer,
-                manifest.runMode() == MatchRunMode.DAILY,
-                ink.ziip.championshipscore.shared.presentation.PlayerTextFormat.from(
-                        manifest.runtimeRules().presentation().messages()));
+                label, team == null ? null : team.colorCode(), activePlayer, daily, format);
+    }
+
+    private boolean isAdmin(UUID playerId) {
+        if (plugin == null || plugin.getServer() == null) return false;
+        Player online = plugin.getServer().getPlayer(playerId);
+        return online != null && online.hasPermission("cc.admin");
     }
 
     boolean sendTeamMessage(Player sender, Component message) {

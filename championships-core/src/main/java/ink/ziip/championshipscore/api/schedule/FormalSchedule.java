@@ -7,6 +7,11 @@ import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 public interface FormalSchedule {
     int getSubRound();
 
+    default int getTotalRounds() {
+        var current = selection();
+        return current == null ? 0 : current.rounds().size();
+    }
+
     void track(BaseGameInstance instance);
 
     void load();

@@ -12,7 +12,6 @@ import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -78,7 +77,8 @@ class LaserCombatMessagesTest {
                 LaserCombatMessages.itemHint("strike", Component.text("定点爆破 · 右键打击敌人"));
         assertFalse(defaultHit.isBlank());
         assertEquals("定点爆破 · 右键打击敌人", LegacyText.plainText(LegacyText.serialize(defaultHint)));
-        assertEquals(NamedTextColor.YELLOW, defaultHint.color());
+        assertEquals(
+                net.kyori.adventure.text.format.TextColor.color(0xFFF566), defaultHint.color());
         overrides.set("laserbox.hit", "");
         overrides.set("laserbox.headshot", "");
         overrides.set("laserbox.item-strike", "");
@@ -128,5 +128,33 @@ class LaserCombatMessagesTest {
                             0),
                     sent.get(i));
         }
+    }
+
+    @Test
+    void deathBeatAndRespawnedTitlesRenderDistinctKillerHeadshotAndEnvironmentFeedback()
+            throws Exception {
+        config();
+        var sent = new ArrayList<List<Object>>();
+        Player player =
+                proxy(
+                        Player.class,
+                        (p, m, a) -> {
+                            assertEquals("sendTitle", m.getName());
+                            sent.add(List.of(a));
+                            return null;
+                        });
+        LaserCombatMessages.showDeathBeat(player, "Alice", false, 80);
+        LaserCombatMessages.showDeathBeat(player, "Bob", true, 61);
+        LaserCombatMessages.showDeathBeat(player, null, false, 40);
+        LaserCombatMessages.showRespawned(player);
+        assertEquals(4, sent.size());
+        assertTrue(LegacyText.plainText((String) sent.get(0).get(0)).contains("已阵亡"));
+        assertTrue(LegacyText.plainText((String) sent.get(0).get(1)).contains("Alice"));
+        assertTrue(LegacyText.plainText((String) sent.get(0).get(1)).contains("4 秒"));
+        assertTrue(LegacyText.plainText((String) sent.get(1).get(1)).contains("爆头击败"));
+        assertTrue(LegacyText.plainText((String) sent.get(1).get(1)).contains("Bob"));
+        assertTrue(LegacyText.plainText((String) sent.get(2).get(1)).contains("意外倒下"));
+        assertTrue(LegacyText.plainText((String) sent.get(2).get(1)).contains("2 秒"));
+        assertTrue(LegacyText.plainText((String) sent.get(3).get(0)).contains("重新出发"));
     }
 }

@@ -33,6 +33,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -256,10 +257,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         teleportAllPlayers(start);
         setParticipantMode(GameMode.ADVENTURE);
         resetParticipants();
-        announceGamePreparation(
-                AceRaceMessages.ACE_RACE_START_PREPARATION,
-                AceRaceMessages.ACE_RACE_START_PREPARATION_TITLE,
-                AceRaceMessages.ACE_RACE_START_PREPARATION_SUBTITLE);
+        announceGamePreparation(AceRaceMessages.ACE_RACE_START_PREPARATION);
         startGameProgress();
     }
 
@@ -854,6 +852,19 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         player.teleport(track.respawn);
         player.setFallDistance(0F);
         track.move(track.respawn);
+        if (track.respawn.getWorld() != null) {
+            track.respawn
+                    .getWorld()
+                    .spawnParticle(
+                            Particle.CLOUD,
+                            track.respawn.clone().add(0, 0.5, 0),
+                            12,
+                            0.3,
+                            0.3,
+                            0.3,
+                            0.03);
+            player.playSound(track.respawn, Sound.BLOCK_NOTE_BLOCK_BASS, 0.75F, 0.75F);
+        }
         CoreMessages.sendActionBar(player, AceRaceMessages.ACE_RACE_RETURNED_TO_RESPAWN_POINT);
     }
 

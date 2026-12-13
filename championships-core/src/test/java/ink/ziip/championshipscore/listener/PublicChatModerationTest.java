@@ -305,15 +305,22 @@ class PublicChatModerationTest {
                 assertEquals(
                         dailyMode
                                 ? "[" + label + "] Muted » hello"
-                                : "Muted <" + label + "> » hello",
+                                : "Muted «" + label + "» » hello",
                         rendered);
                 chatPermissions = Set.of("cc.admin");
-                event.message(Component.text("&c&l&nhello"));
+                AsyncChatEvent adminEvent = chat(player, Component.text("&c&l&nhello"));
+                listener.onPlayerChat(adminEvent);
                 Component adminLine =
-                        event.renderer()
-                                .render(player, Component.text("Muted"), event.message(), player);
+                        adminEvent
+                                .renderer()
+                                .render(
+                                        player,
+                                        Component.text("Muted"),
+                                        adminEvent.message(),
+                                        player);
                 assertEquals(
-                        rendered, PlainTextComponentSerializer.plainText().serialize(adminLine));
+                        dailyMode ? "[" + label + "] Muted » hello" : "Muted «管理员» » hello",
+                        PlainTextComponentSerializer.plainText().serialize(adminLine));
                 assertEquals(
                         "§c§l§nhello",
                         net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
@@ -334,14 +341,12 @@ class PublicChatModerationTest {
     }
 
     private AsyncChatEvent chat() {
+        return chat(player, Component.text("hello"));
+    }
+
+    private AsyncChatEvent chat(Player sender, Component message) {
         return new AsyncChatEvent(
-                true,
-                player,
-                Set.of(),
-                ChatRenderer.defaultRenderer(),
-                Component.text("hello"),
-                Component.text("hello"),
-                null);
+                true, sender, Set.of(), ChatRenderer.defaultRenderer(), message, message, null);
     }
 
     private void run(String... args) {

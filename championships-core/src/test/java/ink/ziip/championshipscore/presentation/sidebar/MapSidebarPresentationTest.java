@@ -43,18 +43,19 @@ class MapSidebarPresentationTest {
     @Test
     void bundledRowsPreserveEveryGameAndPublishState() throws Exception {
         var text = load(defaults()).mapPresentation();
-        var colors = List.of("#ff7373", "#64b5f6", "#81c784", "#ba68c8", "#ffb74d", "#4dd0e1");
+        var colors =
+                List.of("&#ff7373", "&#24abff", "&#31e061", "&#ae70ff", "&#ffb830", "&#3fb2ba");
         for (GameTypeEnum game : GameTypeEnum.values()) {
-            String prefix = "  " + colors.get(game.ordinal() % 6) + game + " &8/ ";
-            assertEquals(prefix + "&a✓ &f地图", text.mapEntry(game, "地图", true, true));
-            assertEquals(prefix + "&e⚠ &f地图", text.mapEntry(game, "地图", false, true));
-            assertEquals(prefix + "&c✗ &f地图", text.mapEntry(game, "地图", false, false));
+            String prefix = "  " + colors.get(game.ordinal() % 6) + game + " &#696969/ ";
+            assertEquals(prefix + "&#31e061✓ &#ededed地图", text.mapEntry(game, "地图", true, true));
+            assertEquals(prefix + "&#fff566⚠ &#ededed地图", text.mapEntry(game, "地图", false, true));
+            assertEquals(prefix + "&#ff5555✗ &#ededed地图", text.mapEntry(game, "地图", false, false));
         }
-        assertEquals("&7 / ", text.runtimeSeparator());
-        assertEquals("&a", text.progressColor(true));
-        assertEquals("&e", text.progressColor(false));
-        assertEquals("&a", text.errorColor(true));
-        assertEquals("&c", text.errorColor(false));
+        assertEquals("&#bababa / ", text.runtimeSeparator());
+        assertEquals("&#31e061", text.progressColor(true));
+        assertEquals("&#fff566", text.progressColor(false));
+        assertEquals("&#31e061", text.errorColor(true));
+        assertEquals("&#ff5555", text.errorColor(false));
     }
 
     @Test

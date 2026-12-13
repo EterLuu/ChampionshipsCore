@@ -20,6 +20,22 @@ class VerificationRunTest {
     }
 
     @Test
+    void partialTeamsOpenWarehouseWhenAssignedMembersArrive() {
+        var solo = new VerificationRun(1);
+        assertTrue(solo.arrive(1, 40));
+        assertEquals(Room.WAREHOUSE, solo.room());
+        assertEquals(40, solo.time(Room.ENTRY));
+
+        var trio = new VerificationRun(3);
+        assertTrue(trio.arrive(0, 20));
+        assertTrue(trio.arrive(1, 30));
+        assertEquals(Room.ENTRY, trio.room());
+        assertTrue(trio.arrive(3, 55));
+        assertEquals(Room.WAREHOUSE, trio.room());
+        assertEquals(55, trio.time(Room.ENTRY));
+    }
+
+    @Test
     void eachAssignedTrackCountsOnceAndTheFourthArrivalStartsTheNextSplit() {
         var team = new VerificationRun();
         assertEquals(Room.ENTRY, team.room());

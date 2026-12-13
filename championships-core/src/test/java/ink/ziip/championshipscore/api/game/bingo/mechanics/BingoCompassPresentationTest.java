@@ -7,8 +7,6 @@ import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.support.MessageConfigurations;
 
-import net.kyori.adventure.text.format.NamedTextColor;
-
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,7 +21,7 @@ class BingoCompassPresentationTest {
                 LegacyText.serialize(
                         LegacyText.component(
                                 MapEditorMessages.MAP_EDITOR_BINGO_NO_TEAMMATES,
-                                NamedTextColor.YELLOW)),
+                                net.kyori.adventure.text.format.TextColor.color(0xFFF566))),
                 LegacyText.serialize(BingoCompassListener.noTeammatesMessage()));
 
         var custom = new YamlConfiguration();
@@ -43,7 +41,7 @@ class BingoCompassPresentationTest {
                 LegacyText.serialize(
                         LegacyText.component(
                                 MapEditorMessages.MAP_EDITOR_BINGO_NO_TEAMMATES,
-                                NamedTextColor.YELLOW)),
+                                net.kyori.adventure.text.format.TextColor.color(0xFFF566))),
                 LegacyText.serialize(BingoCompassListener.noTeammatesMessage()));
     }
 }

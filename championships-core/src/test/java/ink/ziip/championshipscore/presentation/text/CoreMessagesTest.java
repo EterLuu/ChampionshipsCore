@@ -19,11 +19,11 @@ class CoreMessagesTest {
         var config = MessageConfigurations.defaults();
         var styles =
                 java.util.Map.of(
-                        "bingo-area.unreachable", "&e",
-                        "bingo-area.sent-to", "&b",
-                        "area-list-gui.delete-confirmation", "&c",
-                        "parkour-tag-chaser-button-step.sign-click", "&e&l",
-                        "parkour-tag-chaser-button-step.sign-become", "&d&l");
+                        "bingo-area.unreachable", "&#fff566",
+                        "bingo-area.sent-to", "&#24abff",
+                        "area-list-gui.delete-confirmation", "&#ff5555",
+                        "parkour-tag-chaser-button-step.sign-click", "&#fff566&l",
+                        "parkour-tag-chaser-button-step.sign-become", "&#c070ff&l");
         for (var style : styles.entrySet()) {
             assertEquals(
                     LegacyText.serialize(LegacyText.component(style.getValue() + "plain")),
@@ -48,10 +48,10 @@ class CoreMessagesTest {
         config.loadFromConfiguration(document);
         var team = new ChampionshipTeam(1, "Team%arg1%", "red", "&c", null) {};
         assertEquals(
-                LegacyText.translateColorCodes("&fAlice"),
+                LegacyText.translateColorCodes("&#edededAlice"),
                 CoreMessages.formatPlayerName("Alice", null));
         assertEquals(
-                LegacyText.translateColorCodes("&fAlice &7<&cTeam%arg1%&7>"),
+                LegacyText.translateColorCodes("&#edededAlice &#bababa«&cTeam%arg1%&#bababa»"),
                 CoreMessages.formatPlayerName("Alice", team));
         document.set("code-text.core-messages.player-name", "&a[%arg1%]");
         document.set("code-text.core-messages.player-with-team", "%arg2% / &b%arg1%");
@@ -67,7 +67,7 @@ class CoreMessagesTest {
         assertEquals("", CoreMessages.formatPlayerName("Alice", team));
         config.loadFromConfiguration(new YamlConfiguration());
         assertEquals(
-                LegacyText.translateColorCodes("&fAlice"),
+                LegacyText.translateColorCodes("&#edededAlice"),
                 CoreMessages.formatPlayerNameOnly("Alice"));
     }
 

@@ -21,10 +21,19 @@ public final class VerificationRun {
     private final Map<UUID, Integer> sliderPasses = new HashMap<>();
     private final int[] checkpoints = new int[EntryTrack.COUNT];
     private final boolean[] enteredPuzzleRooms = new boolean[EntryTrack.COUNT];
+    private final int requiredArrivals;
     private Room room = Room.ENTRY;
     private boolean begun = true;
     private int arrivedTracks;
     private int lastGate;
+
+    public VerificationRun() {
+        this(EntryTrack.COUNT);
+    }
+
+    public VerificationRun(int requiredArrivals) {
+        this.requiredArrivals = Math.max(1, Math.min(EntryTrack.COUNT, requiredArrivals));
+    }
 
     public Room room() {
         return room;
@@ -85,7 +94,7 @@ public final class VerificationRun {
         if (room != Room.ENTRY || slot < 0 || slot >= EntryTrack.COUNT || arrived(slot))
             return false;
         arrivedTracks |= 1 << slot;
-        if (arrivalCount() == EntryTrack.COUNT) complete(tick);
+        if (arrivalCount() >= requiredArrivals) complete(tick);
         return true;
     }
 

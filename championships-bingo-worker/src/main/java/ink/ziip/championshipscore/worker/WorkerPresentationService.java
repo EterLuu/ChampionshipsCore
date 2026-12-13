@@ -120,11 +120,17 @@ final class WorkerPresentationService {
 
     /** Resolves one Core-owned Bingo sidebar line without invoking PlaceholderAPI on the worker. */
     static String sidebarLine(String template, String gameName, String status, int viewerTasks) {
+        return sidebarLine(template, gameName, status, viewerTasks, "");
+    }
+
+    static String sidebarLine(
+            String template, String gameName, String status, int viewerTasks, String roundLine) {
         return MessageTemplate.render(
                 template,
                 Map.of(
                         "{game.name}", gameName,
                         "{game.status}", status,
+                        "{game.round-line}", roundLine,
                         "{viewer.tasks}", Integer.toString(viewerTasks)));
     }
 

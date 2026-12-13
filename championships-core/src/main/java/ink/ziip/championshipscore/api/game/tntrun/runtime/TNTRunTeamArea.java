@@ -12,6 +12,7 @@ import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.TNTRunMessages;
 import ink.ziip.championshipscore.configuration.location.LocationConfig;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.util.Enchants;
 
@@ -225,15 +226,20 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
 
         giveElytraToAllPlayers();
 
-        announceGamePreparation(
-                TNTRunMessages.TNT_RUN_START_PREPARATION,
-                TNTRunMessages.TNT_RUN_START_PREPARATION_TITLE,
-                TNTRunMessages.TNT_RUN_START_PREPARATION_SUBTITLE);
+        announceGamePreparation(TNTRunMessages.TNT_RUN_START_PREPARATION);
 
         startGameProgress();
     }
 
     public void startGameProgress() {
+        startFinalCountdown(
+                TNTRunMessages.TNT_RUN_START_PREPARATION_TITLE,
+                TNTRunMessages.TNT_RUN_GAME_START_TITLE,
+                TNTRunMessages.TNT_RUN_GAME_START_SUBTITLE,
+                this::beginGameProgress);
+    }
+
+    private void beginGameProgress() {
         int offlinePlayers = 0;
         for (UUID uuid : gamePlayers) {
             Player player = Bukkit.getPlayer(uuid);
@@ -245,20 +251,13 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                         MessageConfig.codeText("tnt-run-team-area.start-game-progress-1"),
                         MessageConfig.codeText(
                                 "tnt-run-team-area.start-game-progress-2",
-                                playerManager.getPlayerName(uuid),
+                                playerManager != null
+                                        ? playerManager.getPlayerName(uuid)
+                                        : uuid.toString(),
                                 uuid));
             }
         }
-        addPointsToAllSurvivePlayers(offlinePlayers * 4);
-
-        startFinalCountdown(
-                TNTRunMessages.TNT_RUN_START_PREPARATION_TITLE,
-                TNTRunMessages.TNT_RUN_GAME_START_TITLE,
-                TNTRunMessages.TNT_RUN_GAME_START_SUBTITLE,
-                this::beginGameProgress);
-    }
-
-    private void beginGameProgress() {
+        if (offlinePlayers > 0) addPointsToAllSurvivePlayers(offlinePlayers * 4);
         int duration = getGameConfig().getTimer();
         if (!roundClock()
                 .start(
@@ -276,6 +275,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
 
                             if (isTntRainStart(seconds)) {
                                 audience().actionBar(TNTRunMessages.TNT_RUN_TNT_RAIN);
+                                playCue(() -> Sound.ENTITY_TNT_PRIMED, 0.9F, 1.0F);
 
                                 startTntRain();
                             }
@@ -342,6 +342,17 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
             }
             audience().message(TNTRunMessages.TNT_RUN_ELYTRA_REMOVED);
             audience().actionBar(TNTRunMessages.TNT_RUN_ELYTRA_REMOVED);
+            playCue(() -> Sound.ENTITY_ITEM_BREAK, 0.9F, 0.9F);
+        }
+    }
+
+    private void playCue(
+            java.util.function.Supplier<Sound> soundSupplier, float volume, float pitch) {
+        try {
+            Sound sound = soundSupplier.get();
+            if (sound != null) audience().participantSound(sound, volume, pitch);
+        } catch (LinkageError | RuntimeException ignored) {
+            // Headless unit test harnesses without Bukkit's sound registry skip audio cues.
         }
     }
 
@@ -486,6 +497,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
 
         finishGameSettlement(
                 () -> {
+                    audience().message(getTeamPointsRank());
                     announceGameEnd(
                             TNTRunMessages.TNT_RUN_GAME_END_TITLE,
                             TNTRunMessages.TNT_RUN_GAME_END_SUBTITLE);
@@ -515,13 +527,26 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
             if (deathPlayer.size() >= 2)
                 addPlayerPoints(deathPlayer.get(deathPlayer.size() - 2), 30);
         }
-
-        audience().message(getTeamPointsRank());
     }
 
     public void addDeathPlayer(Player player) {
         UUID uuid = player.getUniqueId();
         if (addDeathPlayer(uuid)) {
+            player.playHurtAnimation(0F);
+            Location loc = player.getLocation();
+            if (loc != null && loc.getWorld() != null) {
+                loc.getWorld()
+                        .spawnParticle(
+                                Particle.CLOUD, loc.clone().add(0, 1, 0), 22, 0.4, 0.5, 0.4, 0.04);
+                loc.getWorld().playSound(loc, Sound.ENTITY_PLAYER_DEATH, 0.85F, 1.0F);
+            }
+            player.sendTitle(
+                    LegacyText.translateColorCodes(
+                            MessageConfig.codeText("elimination.void-title")),
+                    LegacyText.translateColorCodes(MessageConfig.codeText("elimination.out-sub")),
+                    0,
+                    35,
+                    10);
             audience()
                     .message(
                             TNTRunMessages.TNT_RUN_FALL_INTO_VOID.replace(

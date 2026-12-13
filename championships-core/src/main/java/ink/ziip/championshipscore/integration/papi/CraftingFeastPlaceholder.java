@@ -31,7 +31,11 @@ public final class CraftingFeastPlaceholder extends BaseGamePlaceholder<Crafting
             String prefix = "player_" + metric + "_";
             if (!params.startsWith(prefix)) continue;
             CraftingFeastArea area = resolveArea(params, prefix, player);
-            if (area == null) return "rating".equals(metric) ? "" : "0";
+            org.bukkit.entity.Player online = player.getPlayer();
+            if (area == null || online == null || area.notAreaPlayer(online)) {
+                return ink.ziip.championshipscore.configuration.config.message.ScoreMessages
+                        .PLACEHOLDER_NONE;
+            }
             return switch (metric) {
                 case "score" -> LegacyText.formatPoints(area.score(player.getUniqueId()));
                 case "completed" -> Integer.toString(area.completed(player.getUniqueId()));

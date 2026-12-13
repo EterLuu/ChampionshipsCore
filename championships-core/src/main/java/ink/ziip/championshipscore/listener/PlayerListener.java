@@ -371,13 +371,19 @@ public class PlayerListener extends BaseListener {
                     true,
                     MessageConfig.playerTextFormat());
         }
-        String label = team == null ? ScoreMessages.PLACEHOLDER_SPECTATOR : team.getColoredName();
+        var format = MessageConfig.playerTextFormat();
+        String label =
+                player.hasPermission("cc.admin")
+                        ? format.adminLabel()
+                        : team == null
+                                ? ScoreMessages.PLACEHOLDER_SPECTATOR
+                                : team.getColoredName();
         return new PlayerPresentation(
                 label,
                 team == null ? null : team.getColorCode(),
                 playerArea != null && team != null,
                 false,
-                MessageConfig.playerTextFormat());
+                format);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)

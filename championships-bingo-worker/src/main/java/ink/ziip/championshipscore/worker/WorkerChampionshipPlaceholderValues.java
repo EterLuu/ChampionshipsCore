@@ -26,10 +26,23 @@ final class WorkerChampionshipPlaceholderValues {
             BingoPresentation presentation,
             String params,
             boolean daily) {
+        return resolve(player, team, presentation, params, daily, false);
+    }
+
+    static String resolve(
+            PlayerSnapshot player,
+            TeamSnapshot team,
+            BingoPresentation presentation,
+            String params,
+            boolean daily,
+            boolean formalAdmin) {
         PlayerTextFormat format = PlayerTextFormat.from(presentation.messages());
         String none = presentation.message("papi.none");
         String spectator = presentation.message("papi.spectator");
         if (params.equals("tab_prefix")) {
+            if (!daily && formalAdmin) {
+                return ChampionshipTabText.bracketedPrefix(format, format.adminLabel());
+            }
             if (daily && player != null && player.role() == ParticipantRole.PLAYER) {
                 return ChampionshipTabText.gamePrefix(format, presentation.message("game.name"));
             }

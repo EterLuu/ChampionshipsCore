@@ -94,13 +94,13 @@ public final class SidebarConfiguration {
 
         EnumMap<GameTypeEnum, GameTemplate> games = new EnumMap<>(GameTypeEnum.class);
         ConfigurationSection gamesSection = requiredSection(yaml, "boards.games");
+        var defaultGames = requiredSection(defaults, "boards.games");
         for (GameTypeEnum gameType : GameTypeEnum.values()) {
             ConfigurationSection gameSection =
                     findSection(gamesSection, gameType.configurationName());
-            if (gameSection == null
-                    && gameType == GameTypeEnum.IAmNotARobot
-                    && !gamesSection.isSet(gameType.name()))
-                gameSection = requiredSection(defaults, "boards.games." + gameType.name());
+            if (gameSection == null && !gamesSection.isSet(gameType.configurationName())) {
+                gameSection = findSection(defaultGames, gameType.configurationName());
+            }
             if (gameSection == null) {
                 throw new IllegalArgumentException(
                         "missing game sidebar template " + gameType.name());
@@ -257,6 +257,26 @@ public final class SidebarConfiguration {
         result.put("sidebar.title", bingo.base().title());
         result.put("sidebar.ranking-line", bingo.rankingLine());
         result.put("sidebar.own-ranking-line", bingo.ownRankingLine());
+        result.put(
+                "sidebar.ranking-none",
+                value(
+                        "ranking.none",
+                        ink.ziip.championshipscore.configuration.config.message.MessageConfig
+                                .codeText("core-sidebar-manager.render-local-bingo-ranking-1")));
+        for (String stage :
+                List.of(
+                        "waiting",
+                        "loading",
+                        "preparation",
+                        "countdown",
+                        "progress",
+                        "stopping",
+                        "end")) {
+            String colored = values.get("game.status." + stage);
+            if (colored != null && !colored.isBlank()) {
+                result.put("sidebar.status." + stage, colored);
+            }
+        }
         for (int index = 0; index < bingo.base().lines().size(); index++) {
             result.put("sidebar.line." + index, bingo.base().lines().get(index));
         }
