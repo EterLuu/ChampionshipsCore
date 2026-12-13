@@ -71,49 +71,37 @@ public final class SafeScatterService {
     }
 
     /**
-     * Finds a safe column within inclusive bounds, without falling back to the shared world spawn.
+     * Checks one reserved chunk on its owning region. No safe column is a normal terrain miss;
+     * loading and scheduling failures retain their cause. Never place competing teams at spawn.
      */
-    public CompletableFuture<Location> findSafeLocationAsync(
-            World world, int minX, int maxX, int minZ, int maxZ, int maxTries) {
-        if (world == null || minX > maxX || minZ > maxZ) {
-            return CompletableFuture.failedFuture(
-                    new IllegalArgumentException("Invalid scatter search bounds"));
-        }
-        return findBoundedSpotAsync(world, minX, maxX, minZ, maxZ, Math.max(1, maxTries));
-    }
-
-    private CompletableFuture<Location> findBoundedSpotAsync(
-            World world, int minX, int maxX, int minZ, int maxZ, int triesLeft) {
+    public CompletableFuture<Location> findSafeLocationInChunk(
+            World world, int chunkX, int chunkZ) {
         if (cancelled)
             return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException());
-        if (triesLeft <= 0)
-            return CompletableFuture.failedFuture(
-                    new IllegalStateException(
-                            "No safe Bingo location within ["
-                                    + minX
-                                    + ","
-                                    + maxX
-                                    + "] x ["
-                                    + minZ
-                                    + ","
-                                    + maxZ
-                                    + "] in "
-                                    + world.getName()));
-        Random random = ThreadLocalRandom.current();
-        int x = random.nextInt(minX, maxX + 1);
-        int z = random.nextInt(minZ, maxZ + 1);
-        Location region = new Location(world, x, 0, z);
+        Location region = new Location(world, chunkX << 4, 0, chunkZ << 4);
         return loadChunk(region)
                 .thenCompose(
-                        chunk ->
+                        loaded ->
                                 scheduler.supplyAt(
-                                        region, () -> cancelled ? null : toTopSafe(world, x, z)))
-                .thenCompose(
-                        location ->
-                                location != null
-                                        ? CompletableFuture.completedFuture(location)
-                                        : findBoundedSpotAsync(
-                                                world, minX, maxX, minZ, maxZ, triesLeft - 1));
+                                        region,
+                                        () -> {
+                                            int start = ThreadLocalRandom.current().nextInt(256);
+                                            // An odd stride visits each of the 256 columns once,
+                                            // keeping all reads local.
+                                            for (int step = 0; step < 256; step++) {
+                                                if (cancelled)
+                                                    throw new java.util.concurrent
+                                                            .CancellationException();
+                                                int index = (start + step * 73) & 255;
+                                                var safe =
+                                                        toTopSafe(
+                                                                world,
+                                                                region.getBlockX() + (index & 15),
+                                                                region.getBlockZ() + (index >> 4));
+                                                if (safe != null) return safe;
+                                            }
+                                            return null;
+                                        }));
     }
 
     /**
@@ -322,6 +310,7 @@ public final class SafeScatterService {
     private Location toTopSafe(World world, int x, int z) {
         if (world.getEnvironment() == World.Environment.NETHER) return toNetherSafe(world, x, z);
         int surfaceY = world.getHighestBlockYAt(x, z);
+        if (surfaceY <= world.getMinHeight()) return null;
         Biome biome = world.getBiome(x, surfaceY, z);
         if (biome != null && WaterBiomes.VALUES.contains(biome)) return null;
         Block top = world.getBlockAt(x, surfaceY, z);

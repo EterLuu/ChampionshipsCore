@@ -88,18 +88,39 @@ class SafeScatterServiceTest {
     }
 
     @Test
-    void aWorkerSearchRespectsItsOwnLimitAndNeverUsesTheSharedSpawn() {
+    void aWorkerAttemptInspectsOnlyItsLoadedChunkAndNeverUsesTheSharedSpawn() {
         var f = new Fixture();
-        f.unsafe = true;
-        var search = f.service.findSafeLocationAsync(f.world, 0, 16, 0, 16, 2);
-        assertTrue(search.isCompletedExceptionally());
-        assertEquals(2, f.candidates);
+        f.emptyOverworld = true;
+        assertNull(f.service.findSafeLocationInChunk(f.world, -17, 3).join());
+        assertEquals(1, f.candidates);
+        assertEquals(0, f.otherChunks);
+        assertEquals(256, f.columns.size());
+        assertTrue(
+                f.columns.stream()
+                        .allMatch(
+                                column ->
+                                        column.getFirst() >> 4 == -17
+                                                && column.getLast() >> 4 == 3));
+        f.service.cancelPending();
+        assertTrue(f.service.findSafeLocationInChunk(f.world, -17, 3).isCompletedExceptionally());
+        assertEquals(1, f.candidates);
+    }
+
+    @Test
+    void aRejectedChunkIsAServiceFailureNotATerrainMiss() {
+        var f = new Fixture();
+        f.rejectChunk = true;
+        var failed = f.service.findSafeLocationInChunk(f.world, -17, 3);
+        assertTrue(failed.isCompletedExceptionally());
+        assertEquals(1, f.candidates);
         assertEquals(0, f.otherChunks);
     }
 
     private static final class Fixture {
         final Map<UUID, Player> online = new HashMap<>();
         final List<Player> resets = new ArrayList<>();
+        final Set<List<Integer>> columns = new HashSet<>();
+        boolean emptyOverworld;
         boolean rejectChunk;
         boolean unsafe;
         int candidates;
@@ -111,13 +132,21 @@ class SafeScatterServiceTest {
                                 switch (m.getName()) {
                                     case "getName" -> "bingo";
                                     case "getSpawnLocation" -> new Location((World) p, 0, 64, 0);
-                                    case "getEnvironment" -> World.Environment.NETHER;
+                                    case "getEnvironment" ->
+                                            emptyOverworld
+                                                    ? World.Environment.NORMAL
+                                                    : World.Environment.NETHER;
+                                    case "getHighestBlockYAt" -> {
+                                        columns.add(List.of((int) a[0], (int) a[1]));
+                                        yield -1;
+                                    }
                                     case "getMinHeight" -> 0;
                                     case "getMaxHeight" -> 8;
                                     case "getChunkAtAsync" -> {
                                         if (((Location) a[0]).getY() == 0) candidates++;
                                         else otherChunks++;
-                                        if (unsafe) yield CompletableFuture.completedFuture(null);
+                                        if (unsafe || emptyOverworld)
+                                            yield CompletableFuture.completedFuture(null);
                                         if (rejectChunk)
                                             throw new IllegalStateException("World unloaded");
                                         yield ((Location) a[0]).getY() == 0

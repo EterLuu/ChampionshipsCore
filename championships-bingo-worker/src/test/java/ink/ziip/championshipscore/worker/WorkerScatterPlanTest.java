@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.worker;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,35 @@ class WorkerScatterPlanTest {
                         assertTrue(
                                 area.minZ() <= preferred.minZ() && area.maxZ() >= preferred.maxZ());
                     });
+        }
+    }
+
+    @Test
+    void simultaneousRelocationsRespectAllPendingAndAcceptedChunks() {
+        for (int count : List.of(2, 3, 16, 17, 64)) {
+            for (int seed = 0; seed < 12; seed++) {
+                var plan = new WorkerScatterPlan(teamIds(count), new Random(seed), 32);
+                var all = new HashSet<WorkerScatterPlan.SearchArea>();
+                Map<Integer, WorkerScatterPlan.SearchArea> claimed = new java.util.HashMap<>();
+                for (int attempt = 0; attempt < 32; attempt++) {
+                    for (int id : plan.teams()) {
+                        if (id % 3 == 0 && attempt > 0) continue;
+                        var area = plan.next(id, attempt);
+                        assertTrue(
+                                area != null,
+                                "count=" + count + " seed=" + seed + " attempt=" + attempt);
+                        assertTrue(all.add(area));
+                        assertEquals(0, Math.floorMod(area.minX(), 16));
+                        assertEquals(0, Math.floorMod(area.minZ(), 16));
+                        assertEquals(15, area.maxX() - area.minX());
+                        assertEquals(15, area.maxZ() - area.minZ());
+                        claimed.put(id, area);
+                        if (id % 3 == 0) plan.placed(id, area);
+                    }
+                    assertBufferedAndSeparated(claimed, count == 64 ? 650 : 1024);
+                }
+                assertNull(plan.next(1, 32));
+            }
         }
     }
 
