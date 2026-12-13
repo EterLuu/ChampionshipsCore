@@ -2,7 +2,7 @@
 
 本文说明远程 Bingo 的容量规划、性能采样和端到端验收方法。测试人数与门槛由部署方确定；64 人（16 队×4 人）是本文的示例场景，容量需在实际硬件、Folia 版本、地图与插件组合上验证。
 
-部署前先阅读 [Worker README](../../championships-bingo-worker/README.md) 和 [跨服架构](../01-getting-started/02-bingo-remote-architecture.md)。
+先按[功能回归](07-bingo-regression.md)验证判题、计分与世界交还，确认无遗留占用再做容量试验。部署前先阅读 [Worker README](../../championships-bingo-worker/README.md) 和 [跨服架构](../01-getting-started/02-bingo-remote-architecture.md)。
 
 ## 测试准备
 
@@ -53,7 +53,7 @@ LoadTest 把结果追加到插件数据目录的 `results.jsonl`，日志输出 
 
 | 项目 | 检查目标 |
 | --- | --- |
-| 时长 | 完整配置比赛时长，加准备、结算和回收；默认 Bingo 比赛为 12 分钟 |
+| 时长 | 完整配置比赛时长，加准备、结算和回收。默认地图为 12 分钟，DAILY 按难度和奇遇取值 |
 | 玩家 | 目标人数的真实连接；64 人场景为 16 队×4 人 |
 | Tick | 活跃 region 尽量保持 20 TPS，记录持续低于 18 TPS 的窗口与原因 |
 | 区块 | 预生成范围内 P95 小于 1 秒、P99 小于 3 秒，队列不持续增长 |

@@ -23,7 +23,9 @@ Profile 只描述协议客户端发送的动作，不复制 Core 或 Worker 的�
 - 战斗类先**选武器**：从背包 36–44 槽位挑选剑/斧/弓/三叉戟等并发送 `held_item_slot`，没有背包信息时安全跳过。
 - 移动类按 profile 的 `stride`/`jumpEvery` 做有界跑动、冲刺和跳跃；追击类朝目标三维位置推进。
 
-具体机制：BattleBox 选武器→瞄准→近战攻击；LaserShowdown/LaserBox 瞄准→左键射击→右键技能；Dodgebolt 找箭、瞄准、拉弓并松手放箭；SkyWars 追击→投掷物→近战；BuildMart 对服务端观察到的方块交替挖掘/放置，仅在显式开启世界修改时执行；SulfurSoccer 只锁定 `sulfur_cube` 并踢球/掷珍珠；Bingo 按就近实体、可挖方块、否则 roaming 三态切换；DragonEggCarnival 走近目标实体后交互；ParkourTag 用羽毛或末影之眼识别角色，追击者拍人，逃脱者避开追击者；其余跑图游戏执行移动/冲刺/跳跃/视角。
+具体机制：BattleBox 选武器→瞄准→近战攻击；LaserShowdown/LaserBox 瞄准→左键射击→右键技能；Dodgebolt 找箭、瞄准、拉弓并松手放箭；SkyWars 追击→投掷物→近战；BuildMart 对服务端观察到的方块交替挖掘/放置，仅在显式开启世界修改时执行；SulfurSoccer 只锁定 `sulfur_cube` 并踢球/掷珍珠；DragonEggCarnival 走近目标实体后交互；ParkourTag 用羽毛或末影之眼识别角色，追击者拍人，逃脱者避开追击者；其余跑图游戏执行移动/冲刺/跳跃/视角。
+
+Bingo 在交互间保持走动，按节拍使用物品。其他交互优先选择 4.5 格内可达的实体。没有合适实体、已允许修改世界且服务端给出可达方块时才尝试挖掘，否则继续走动。回归要让队友整场停在附近，确认 `PROGRESS` 仍有 `move-ground`、`entity-interact` 和 `use-item`，并核对服务端返回的物品与计分板更新。任务、连线与真实积分按[回归步骤](../../../docs/05-validation/07-bingo-regression.md#受管测试会话)核实。
 
 HotyCodyDusky 根据第五格、其他玩家及替身的头盔、道具展示物与交互实体做决定。空闲时分散跑动，接近持鱼人时逃跑，持鱼后追人并使用第五格技能。拾取前检查两个道具格，已穿戴背心的标记占一格。CraftingFeast 会走近正在点餐的顾客并右键接单。
 

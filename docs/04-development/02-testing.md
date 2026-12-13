@@ -11,7 +11,7 @@
 | Harness 回归 | `championships-test-harness` 内 `npm test` | 客户端处理模拟输入、构造动作和判定报告；不连接 Minecraft 服 |
 | 原生验收 | Harness 连接隔离测试服 | 真实协议、线程、地图机制、身份和跨服生命周期，按对应验证矩阵执行 |
 
-`championships-bingo-loadtest` 是可运行的压测插件，Core `api/test/` 和 Worker 的测试会话释放也是运行功能。不能因为名称含 test 就把它们当作废弃 JUnit 工程删除。压测、协议客户端和单元测试各有职责，不相互代替。
+`championships-bingo-loadtest` 是可运行的压测插件，Core `api/test/` 和 Worker 的跨模式资源交还也是运行功能。不能因为名称含 test 就把它们当作废弃 JUnit 工程删除。压测、协议客户端和单元测试各有职责，不相互代替。
 
 ## 归属
 
@@ -57,7 +57,7 @@ JUnit 报告中的数量是执行次数，参数化方法按每种游戏或输�
 | Maven 参数 | 前置条件 | 主要验证点 |
 | --- | --- | --- |
 | `-Dtest.mariadb.uri` | 已按 Core 当前 schema 初始化的隔离库，含身份唯一键 | `PlayerIdentityConcurrencyTest` 并发建档、同名冲突、替补与迁移 |
-| `-Dtest.mariadb.scoring.uri` | 测试账号可在独立实例创建和删除 `ccrun_` 前缀的临时数据库 | `ScoreRunIntegrationTest` 计分迁移及重放，`DailyMatchWriterTest` 多表原子性、回滚及重试 |
+| `-Dtest.mariadb.scoring.uri` | 测试账号可在独立实例创建和删除 `ccrun_` 前缀的临时数据库 | `ScoreRunIntegrationTest` 计分迁移及重放，`DailyMatchWriterTest` 多表原子性、回滚及重试，`RemoteBingoStoreTest` 的 v17 迁移、归属、顺序与释放 |
 | `-Dtest.redis.uri` | 独立 Redis 测试实例 | 消费组、重投、确认和死信 |
 
 下例假设已经设置凭据，`CC_IDENTITY_JDBC`、`CC_SCORING_JDBC` 和 `CC_REDIS_URI` 为本地示例变量。两个 JDBC 地址可以指向同一台隔离实例，地址使用 `jdbc:mariadb://` 格式。需要交付时将 `clean test` 换成 `clean package`。
@@ -69,7 +69,7 @@ mvn -B -ntp clean test \
   -Dtest.redis.uri="$CC_REDIS_URI"
 ```
 
-参数缺失会导致部分集成用例跳过。按模块检查 Surefire 报告与跳过原因，核对上述测试实际执行。异常退出后只清理能确认属于本次测试的临时库和进程。业务回归的数据库查询与判定见[隔离回归](../05-validation/06-lifecycle-regression.md#核对数据库)。
+参数缺失会导致部分集成用例跳过。按模块检查 Surefire 报告与跳过原因，核对上述测试实际执行。异常退出后只清理能确认属于本次测试的临时库和进程。业务回归的数据库查询与判定见[隔离回归](../05-validation/06-lifecycle-regression.md#核对数据库)。Bingo 的测试选择、固定卡、双服故障矩阵和只读 SQL 见[专项回归](../05-validation/07-bingo-regression.md)。
 
 ## 原生服与协议客户端
 
@@ -79,9 +79,10 @@ mvn -B -ntp clean test \
 cd championships-test-harness
 npm ci --ignore-scripts --no-audit --no-fund
 npm test
+npm run test:scenarios
 ```
 
-运行前确认数据库、Redis namespace、世界、身份域和正式赛程的使用边界。使用自动化测试会话时，Core 先创建测试 session 并执行 `lease`，Harness 再连接；测试完成后由 Core 的 `stop --confirm` 和 Worker 的释放流程清理。报告同时查看客户端状态、Core roster、游戏阶段、数据库/Redis 写入和世界状态。
+运行前确认数据库、Redis namespace、世界、身份域和正式赛程的使用边界。按[受管命令协议](../06-unattended-testing/01-game-test-research.md#受管命令协议)确认本次会话 ID 和全部租约已登记，再连接客户端。收齐分片报告后，按原会话 ID 停止，确认清理完成。核对客户端状态、Core 名册、各阶段动作及服务端反馈、实际交易、Redis 消费组与世界状态。全场断言之外要另看逐人逐轮证据，详见[受管测试会话](../05-validation/07-bingo-regression.md#受管测试会话)。
 
 ## 隔离和断言
 

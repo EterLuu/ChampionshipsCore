@@ -22,15 +22,22 @@ SQL、连接、事务、schema 和 DAO 都放在 Core 的 `database/`。活动�
 ## 正式积分与撤销
 
 1. 启动普通正式项目时先登记计分场次。`ownerSessionId` 区分本次赛程，`scoringRunId` 识别排名登记。未撤销或重置的同一项目可能复用登记。每笔分数还有自己的事务 ID。写入与重放保留原 ID。本地 `GameSettlement` 的 `player_points.round` 沿用固定值 `scc`，不能将它当作小轮号或去重键。
-2. 结算前冻结本局名册和分数。`ScoreJournal.append` 通过 `PendingPointTransactionStore` 将一批分数原子写入 `pending-point-transactions.yml`，持久记录成功才确认接收。数据库按待写批次在同一事务提交。日志失败不能先公布完赛。恢复启动读取待写数据，重试提交尚未得到数据库确认的事务，提交成功后再确认并移出待写集合。
+2. 结算前冻结本局名册和分数。`ScoreJournal.append` 通过 `PendingPointTransactionStore` 将一批分数原子写入 `pending-point-transactions.yml`，持久记录成功才确认接收。数据库按待写批次在同一事务提交。首次 `stageAll` 失败但日志存储仍保留冻结批次时，原调用保持待确认。重试实际落盘后才完成同一个确认，禁止另建批次或提前宣布完赛。恢复启动读取待写数据，重试提交尚未得到数据库确认的事务，提交成功后再确认并移出待写集合。
 3. 日志已确认而数据库暂时失败时，保留原事务等待重试。检查日志、待写项和数据库中的事务 ID，禁止手工重复加分来处理尚未刷新的排行榜。`flush` 要求已验证的待写项全部得到确认。
 4. 撤销以最近的状态行、游戏和计分 UUID 为目标，处理同一登记下的全部轮次、副本及仍在日志里的事务。数据库确认后才移除相应待写项，旧分数重放不能复活已撤销的场次。
 5. 重置赛程删除登记，保留原始分数记录。跨届导入按同一事务使旧分数失效并清理赛程，同届换人保留登记。正式排名与归档按当前登记读取。测试成绩保留测试标记和会话身份，不能进入正式榜。
 
 `GAME` 的局内分数、DAILY 的独立记录以及三个决赛的裁判结果不走普通正式积分提交流程。远端结果须核对原场次、代次、顺序、名册及结果摘要，再按协议提交。详见[正式赛登记迁移说明](06-refactoring.md)及[跨服架构](../01-getting-started/02-bingo-remote-architecture.md)。
 
+### 远程 Bingo 交还
+
+`remote_bingo_matches` 的 `state` 与 `workerReleased` 分别表示比赛状态和世界占用是否结束。v17 增加 `lastEventSeq` 和交还列。`RemoteBingoStore` 将活动局连续序号、inbox 和状态变更放进同一事务。丢失提交响应后通过已提交事件身份继续确认，不能重放奖励。孤局只允许有效的末次交还凭据跨序号缺口对账，不补旧游戏。升级先排空旧版本终局，详见[迁移和回退](../01-getting-started/02-bingo-remote-architecture.md#升级与回退)。
+
+远端完成序号与事件序号各自连续。`RemoteBingoScoring` 使用冻结名册与原交易身份提交已封存的奖励，`SETTLING` 等待本次预写确认。生产验收同时核对未交还数、待写交易、消息积压和实际登录就绪。对账查询见[只读核查](../05-validation/07-bingo-regression.md#只读核查)。
+
 ## 日常战绩
 
+- Bingo 记录完成数、连线、首抢和明确的规则胜者。队友离开后仍更新留场成员。全零无胜者，不能从原始积分自行推选。
 - `DailyMatchProgress` 随 `DailySession` 持有进度、里程碑和去重信息。开局、退出、结束按实际场次归属判断。`startSettlement()` 只成功一次，冻结要提交的玩家、统计和纪录。结算后迟到的进度更新不再进入这场比赛。
 - `DailyStatsDaoImpl.saveMatch` 在一个数据库事务中写明细 `daily_match_results`、总榜 `daily_player_stats`、地图统计 `daily_map_player_stats` 和相应的跑路战士纪录 `daily_pkw_records`。只给本次新插入的明细加聚合值。某位玩家后续写入失败要回滚这一批的所有表。
 - 明细唯一键为 `(matchId, uuid)`，相同明细重投不重复累计。部分重放只补新玩家。当前实现依赖该表唯一键的语义，新增唯一约束前要重新检查重复键的错误分流，不能吞掉长度、格式或其他约束错误。

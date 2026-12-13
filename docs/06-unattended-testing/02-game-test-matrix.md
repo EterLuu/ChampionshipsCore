@@ -1,34 +1,36 @@
 # 无人测试游戏矩阵
 
-这份矩阵是 Core、Worker 和 `championships-test-harness` 共同使用的测试契约。每一行规定四件事：Bot 在各阶段发送什么客户端输入、在哪些阶段注入掉线并重连、如何验证机制和积分。Harness 只产生真实客户端输入并记录观察结果；游戏规则、淘汰、积分和结算仍由 Core 或 Bingo Worker 决定。
+矩阵记录客户端动作、掉线与重连、机制反馈和积分的验证要求。Harness 负责发送输入和记录服务端反馈，Core 或 Worker 负责玩法和结算。
 
-通用阶段为 `WAITING → VOTING → PREPARATION → COUNTDOWN → PROGRESS → END`。某个游戏没有投票或准备阶段时，阶段仍记录为跳过。服务端标题、ActionBar、系统消息和投票窗口才参与阶段文本识别；实体、计分板和队伍包只作为观察证据，不能把已进入比赛的 Bot 回退到 `WAITING`。死亡/重生、实体、计分板和队伍包由 Harness 的 `PhaseTracker` 归一为阶段事件。
+阶段通常按 `WAITING → VOTING → PREPARATION → COUNTDOWN → PROGRESS → END` 推进。按实际收到的标题、ActionBar、系统消息和窗口信号记录，部分玩法会跳过投票或准备。死亡、重生和换服另记连接与世界状态。实体、计分板和队伍资料用于核实实际反馈。
 
 ## Profile 和运行方式
 
-`src/matrix.js` 是这份文档的可执行契约，逐一声明每个游戏各阶段动作、掉线阶段及重连后必须保留的身份/队伍/世界/回合/结算状态、机制证据、积分信号和生命周期检查项；`src/profiles/index.js` 将它与具体客户端 profile 合并。每个游戏还声明 `signatureActions`：`actions` 是合法动作词汇，`signatureActions` 是必须在 `PROGRESS` 中实际触发的机制动作，报告校验默认按 signature 断言。`src/packets.js` 是唯一的动作发包入口。profile 可以组合移动、跳跃、冲刺、视角、挥手、使用物品、攻击、方块挖掘/放置、实体交互、投票点击和窗口操作。profile 不直接判断胜负，也不伪造服务端分数。
+`src/matrix.js` 声明每个游戏的阶段动作、特征动作、掉线点、恢复要求、服务端证据和生命周期检查。`src/profiles/index.js` 组合并执行动作。`src/packets.js` 提供发包方法。`actions` 定义合法词汇，`signatureActions` 是启用进行阶段校验时默认要求的子集。
 
-游戏动作是**状态驱动**而不是盲目轮询：实体目标来自服务端实体包、方块目标来自 `block_change`、武器/道具来自玩家背包槽位；攻击和交互先做 4.5 格距离判定，超出范围改为转向移动；出手前按目标坐标计算 yaw/pitch 瞄准；战斗类先切换真实武器槽；BuildMart 只在显式开启世界修改时对已观察方块挖掘/放置。因此每个 Bot 的动作会随服务端世界状态变化，而不是每 tick 固定把全部动作发一遍。
+目标取自服务端给出的实体、方块和背包。交互先核对距离与目标位置。方块挖掘或放置需要明确允许修改世界。Bingo 在交互间持续走动，隔一段时间使用物品。仅在没有合适实体、已获许可且目标方块在 4.5 格内时尝试挖掘。
 
 CI 的单次连接测试使用 `window`；需要真实比赛生命周期时使用自动 Core session。阶段掉线回归通过 `CC_TEST_DISCONNECT_PHASE` 注入一次断线，Harness 使用既有 reconnect 逻辑重新登录，并在报告中记录 `phaseTransitions`、`injectedDisconnects`、`deaths`、`respawnPackets` 和 `mechanismPackets`。
 
-每个玩家报告还会写入 `reconnectHistory`：每次注入断线记录断线时阶段、断线前后 UUID、重连后的世界就绪状态，以及重连后收到的队伍/模式资料。死亡和复活包也进入阶段历史与重生计数，便于区分“死亡后重连”和普通网络重连。设置 `CC_TEST_EXPECT_RECONNECT_PHASES` 后，CI 会逐阶段要求该记录存在、身份未变且世界已恢复；这使矩阵中的阶段重连保留项成为实际失败条件，而不是只统计重连次数。
+每个玩家报告还会写入 `reconnectHistory`：每次注入断线记录断线时阶段、断线前后 UUID、重连后的世界就绪状态，以及重连后收到的队伍/模式资料。死亡和复活包也进入阶段历史与重生计数，便于区分“死亡后重连”和普通网络重连。`CC_TEST_EXPECT_RECONNECT_PHASES` 要求指定阶段均有记录，且其中每次重连都观察到相同的 UUID 和就绪的世界。全员注入时另逐人检查实际次数、队伍与恢复状态，参见[三阶段重连](../05-validation/07-bingo-regression.md#三阶段重连)。
 
 需要覆盖多个阶段时使用逗号分隔的 `CC_TEST_DISCONNECT_PHASES=PREPARATION,PROGRESS,END`；每个阶段只注入一次，Bot 会在每次重连后保留最近观察到的比赛阶段。
 
 ```text
 CC_TEST_MODE=window \
 CC_TEST_ACTION=game \
-CC_TEST_GAME=<token> \
+CC_TEST_GAME=bingo \
 CC_TEST_DISCONNECT_PHASE=PROGRESS \
 CC_TEST_RECONNECT_ATTEMPTS=1 \
+CC_TEST_EXPECT_RECONNECT_PHASES=PROGRESS \
 CC_TEST_EXPECT_PHASES=WAITING,PROGRESS,END \
-CC_TEST_EXPECT_MECHANISMS=weapon-combat \
-CC_TEST_EXPECT_SCORE_OBJECTIVE=points \
+CC_TEST_EXPECT_SERVER_EVIDENCE=item,scoreboard \
 npm run connect
 ```
 
-当 `CC_TEST_EXPECT_PHASES` 包含 `PROGRESS` 时，Harness 会从 `src/matrix.js` 自动要求当前游戏的机制标签、动作族和 `serverEvidence` 出现在报告中，并要求这些服务端证据确实发生在 `PROGRESS`；包含 `END` 时至少要求收到一个 `END` 阶段的服务端计分板包。`CC_TEST_EXPECT_ACTIONS`、`CC_TEST_EXPECT_SERVER_EVIDENCE` 和 `CC_TEST_EXPECT_SCORE_PACKETS` 可按地图实际能力覆盖要求。动作证据只证明客户端确实发出了合法输入；`serverEvidence` 只证明客户端观察到了对应服务端包，积分、淘汰、世界变化和结算仍必须由 Core/Worker 的事件、计分板、Redis 或正式状态核对。
+以上是已配置好登录和测试窗口的手工示例。选择 `game` 并锁定游戏后，要求 `PROGRESS` 默认校验矩阵机制和特征动作。手工窗口另用 `CC_TEST_EXPECT_SERVER_EVIDENCE` 指定需要检查的反馈。[受管运行](../../championships-test-harness/README.md#core-受管运行)使用固定游戏时默认补入该项、阶段、动作、机制和至少一个计分板包，可逐项覆盖。
+
+先检查各分片名册和每人最终状态，再合并逐人证据。`CC_TEST_EXPECT_*` 以全场为单位校验一次。要求 `PROGRESS` 时，在该阶段逐项检查动作、机制和指定反馈计数大于零。固定游戏的矩阵校验要求 `END` 时，至少要有一条该阶段的 `scoreboard_score`。计分板目标创建和移除都不满足这一条。逐人逐轮可见性和实际入账另外核对，详见[报告断言与复核](../../championships-test-harness/README.md#断言与复核)。
 
 契约中的 `phaseActions` 固定等待/投票/准备/倒计时/进行/结束各阶段的动作边界；`reconnect` 为矩阵中的每个掉线阶段声明重连后必须保留的身份、队伍、世界、模式、回合或结算状态。实际报告仍需由服务端队伍包、模式包、世界位置、回合状态和积分结果完成断言。
 
@@ -54,7 +56,7 @@ npm run connect
 
 | 游戏 | token / 拓扑 | resident profile 动作 | 阶段与机制验证 | 掉线/重连场景 | 积分与结束断言 | 当前证据 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Bingo | `bingo` / 远程 Worker，16×4 | 地面移动、就近实体交互、观察方块采集、任务动作 | manifest 冻结；任务动作；死亡/重生；三世界 | PREPARATION（READY 后）、PROGRESS（任务进行中）、END（RELEASED 前） | 任务完成、个人/队伍分、`FINISHED/ABORTED → RELEASED`、三世界 UUID 变化 | 可执行 profile；远程三世界闭环待原生验收 |
+| Bingo | `bingo` / 远程 Worker，16×4 | 走动、使用物品、实体交互，按许可采集 | `task-progress`，物品与计分板反馈，任务去重、连线、死亡与重生 | PREPARATION、PROGRESS、END 分阶段注入，另测转服途中撤销 | 测试积分独立、逐人结算分数、三维度全换、`RELEASED`、`workerReleased` 和再次准入 | [隔离单局、双轮及三阶段重连实测](03-game-test-progress.md#bingo-隔离实测范围)。真实身份服务与生产容量另验 |
 | TNTRun | `tntrun` / 多队单实例 | 移动、sprint、周期跳跃、挥手 | 地板破坏、坠落淘汰、旁观 | COUNTDOWN、PROGRESS、END（淘汰/第二场前） | 淘汰顺序、队伍排名、结算只发生一次、第二场可启动 | 可执行 profile；原生行为待验收 |
 | ParkourTag | `parkourtag` / 双队副本 | 移动、sprint、跳跃、追击/视角、道具使用、右键追逐按钮 | 追逐者分配、触碰淘汰、轮间恢复 | PREPARATION（分配后）、PROGRESS（追逐中）、END | 生存时间、追逐者得分、轮间累计和队伍恢复 | 可执行 profile；原生行为待验收 |
 | BattleBox | `battlebox` / 双队副本 | 视角、跳跃、冲刺、选武器、攻击、物品使用、右键套件告示牌 | 武器使用、伤害、回合结束、装备清理 | COUNTDOWN、PROGRESS（战斗中）、END（回合结束后） | 回合胜负、击杀/队伍分、复位后第二回合 | 可执行 profile；原生行为待验收 |
@@ -78,13 +80,11 @@ npm run connect
 
 ## CI 结果判定
 
-CI 读取 Harness JSON 报告和 Core/Test Event 状态，至少要求：
+先执行 `npm run test:scenarios` 检查全部 profile 的合成场景。再用实际客户端、服务端与存储核对以下各项，区分直接报告和需要另外取证的结果。
 
-没有运行中的 Minecraft 服时，先执行 `npm run test:scenarios`，它对 21 个 profile 运行阶段、动作、重连、计分包和结束状态的客户端模拟场景；接着在真实地图上执行本矩阵的原生断言。
+- 名册与预期 Bot 完全一致，每个 Bot 在窗口终点已登录、在线、存活、世界就绪。死亡后复活须有独立记录。核对测试身份唯一且重连后不变。
+- `phaseTransitions` 包含目标阶段，`injectedDisconnects` 符合本轮设置，重连后能恢复世界、队伍和回合。区分正常换服、注入掉线和意外断开。
+- 逐阶段核对动作与反馈。通过 Core 或 Worker 的比赛事件、交易、世界和 Redis 核对实际机制及结算。
+- Test Event 要先完成下一轮并核对结果。会话完成后执行 `stop --confirm`，等到无会话，再检查临时队伍、有效租约、世界占用与旧任务清理。
 
-- roster 与预期 Bot 完全一致；所有 Bot 在终点仍已登录、在线、世界就绪；意外断线、死亡或重复 UUID 使测试失败。
-- `phaseTransitions` 包含矩阵要求的阶段；`injectedDisconnects` 等于预期注入次数；重连后的 `playLogins`、传送确认、队伍和身份与断线前一致。
-- `mechanismPackets` 包含当前 profile 的机制标签；服务端结果必须由 Core/Worker 的事件、积分、世界或 Redis 状态核对，客户端动作包本身不能作为得分证据。
-- 单局结束后执行 `stop --confirm`，检查临时队伍、lease、世界 slot 和延迟任务清零；Test Event 再启动第二轮确认没有旧状态泄漏。
-
-`npm run test:scenarios` 为全部 profile 提供客户端模拟阶段、动作、重连、计分包和结束场景证据。表格中的“当前证据”只描述代码与契约具备的能力；原生机制、阶段掉线、积分和第二场证据必须在对应地图上实际开局后补齐，未完成的行保持“可执行 profile；原生行为待验收”，不标记为已完成。
+表中注明客户端场景与已核对的原生范围。原生机制、阶段掉线、计分和第二场须在对应地图上实际开局后补齐。

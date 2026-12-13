@@ -145,11 +145,11 @@ Bingo 队友传送使用同一个玩家列表窗口，配置入口为 `games.bin
 
 Bingo 的语言文件首先继承同语种内置资源，再进行语言回退。Core 冻结到 manifest 的共享展示由 Worker 使用，不能在 Worker 重新维护另一份文案。GUI 与 Bingo 普通参数通过 common 的 `MessageTemplate` 单次替换，保留颜色以及参数内的占位符、美元符和反斜杠。Worker 的 `%prefix%` 是既有的显式前缀装饰步骤，允许用于嵌套消息。不得把这种特例扩大为任意参数的递归求值。
 
-Bingo 任务名称的颜色、括号、星号、统计分隔符、集合前缀布局及成员说明行由 `bingo/lang/<locale>.yml` 的 `task.presentation.*` 拥有。成就聊天说明另用 `advancement-description`。`MessageService.rich` 通过平台 `ComponentTemplates` 单次插入富文本，保留原版物品/实体/药水/成就/统计翻译节点及参数自身样式。模板可以重排参数或显式为空。未知参数和参数内容中的 `%...%` 不再展开。任务定义中的材料、事件、统计标识与计数属于玩法数据。未知自定义标识的可读回退不是另一份固定语言文案。
+Bingo 任务名称的颜色、括号、星号、统计分隔符、集合前缀布局及成员说明行由 `bingo/lang/<locale>.yml` 的 `task.presentation.*` 拥有。`MessageService.rich` 通过平台 `ComponentTemplates` 单次插入富文本，保留原版物品/实体/药水/成就/统计翻译节点及参数自身样式。模板可以重排参数或显式为空。未知参数和参数内容中的 `%...%` 不再展开。任务定义中的材料、事件、统计标识与计数属于玩法数据。未知自定义标识的可读回退不是另一份固定语言文案。
 
-Core 使用平台 `FrozenBingoTaskText` 一次生成完整名称及 lore，再发布到任务 attributes。新快照带 `display.text-version=1`，继续保留既有 `display.name` / `display.lore-size` / `display.lore.N` 字段，旧接收端可读取。禁止为通过无服务器测试而吞掉注册表、语言或序列化异常。无原生注册表的测试只验证不依赖它的任务，材料/成就及完整池在隔离 Paper/Folia 验证。Worker 在 PREPARE 校验所有带标记任务，未知版本、缺失字段、损坏 JSON 或非法行数应拒绝，不能显示部分文本或回退成英文标识。重排/差分卡片只能复用这些已验证任务，不能重建文本。Core 语言重载只影响之后生成的快照。
+Core 使用平台 `FrozenBingoTaskText` 一次生成完整名称及 lore。协议 11 的任务必须提供 `display.text-version=1`、`display.name`、`display.lore-size` 及对应 `display.lore.N`，同步冻结 `display.material`、`display.amount` 和 `display.glow`。`WorkerBoard` 在 PREPARE 通过 `WorkerTaskDisplay` 解析基础、差异和变奏全部批次，拒绝缺字段、越界行数、未知版本和非法注册项。地图、菜单与完成消息共享解析结果。不能重猜旧标题、图标或从独立 Worker 语言文件补齐。
 
-历史任务完全没有 `display.text-version` 时，保留原有可选名称/说明的读取与跳过规则。Worker 的独立旧名称格式仅存于不可变 `presentation/legacy-task-names.properties`，不能成为新对局配置入口。读取不得修改旧 manifest 或哈希。兼容说明按已有行索引排序，避免巨大但稀疏的旧行数造成无界循环。验证需覆盖实际完整任务池、七类任务、中英文、翻译节点和有效样式、自定义/空模板、完整二进制传输与哈希，以及损坏新快照的 PREPARE 拒绝。语言 schema 迁移先暂存，构建和原生验证成功后与 Core/Worker JAR 一起发布。Worker 没有独立运行语言文件，两服均需重启。
+`BingoRuleText` 用本局规则生成 `card.win_hint`，卡片和投票显示取决于相同参数。双语 v7 迁移的子键、难度参数、GUI 与赛程文案见[语言与配置迁移](18-bingo-development.md#语言与配置迁移)。验证完整任务池、七类题目、双语组件样式、二进制往返和损坏清单的预备拒绝。任务文本要求只涉及该组字段，其他共享展示仍按各自 schema 规则处理缺省与显式空值。
 
 Bingo 卡片的逻辑尺寸只由 `CardSize` 保存。背包布局由 `games.bingo.menus.card.screens.x3/x4/x5` 分别配置尺寸和全部任务槽位，不再使用卡片根节点下旧的未消费 `layout.content`。每个列表必须正好覆盖 9/16/25 个任务，槽位唯一、不越界，不能占用信息卡。布局顺序只改变呈现位置，不改变任务编号、连线、完成状态或变体的逻辑顺序。信息卡默认继承父级 `items.info.slot`，单个窗口可用 `layout.footer.info` 覆盖。校验与渲染采用相同优先级。
 

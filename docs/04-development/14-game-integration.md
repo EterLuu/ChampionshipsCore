@@ -8,7 +8,7 @@
 
 | 枚举 | 命令 | 启动类型 | 内部分区 | 正式轮次 | DAILY 适配器 | 主要入口与注意事项 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `Bingo` | `bingo` | 多队 | 否 | 按序 | 有 | `BingoManager` 经执行路由启动，远端席位由 `RemoteBingoSlots` 管理 |
+| `Bingo` | `bingo` | 多队 | 否 | 按序 | 有 | `BingoManager` 经执行路由启动，`RemoteBingoSlots` 管理一次性场地，轮间交接与世界释放按[Bingo 准则](18-bingo-development.md#远端提交与资源交还)执行 |
 | `ParkourTag` | `parkourtag` | 双队副本 | 否 | 配对 | 无 | `ParkourTagManager`，按参赛名册校验整场追击次数 |
 | `BattleBox` | `battlebox` | 双队副本 | 否 | 配对 | 无 | `BattleBoxManager`，每对队伍独占副本，整批预热 |
 | `TNTRun` | `tntrun` | 多队 | 是 | 首图三轮 | 无 | `TNTRunManager`，消失方块及边界只影响所选区 |
