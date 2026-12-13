@@ -76,23 +76,25 @@ class ChampionshipTabTextTest {
         assertEquals(
                 "§f队伍: §x§5§5§f§f§f§f青队",
                 ChampionshipTabText.dailyTeamFooter("&f队伍: %team%", "&#55ffff青队"));
-        assertEquals("§8[§x§f§f§f§5§6§6王牌竞速§8]§r ", ChampionshipTabText.gamePrefix("王牌竞速"));
+        assertEquals(
+                "§x§b§a§b§a§b§a[§x§f§f§f§5§6§6王牌竞速§x§b§a§b§a§b§a]§r ",
+                ChampionshipTabText.gamePrefix("王牌竞速"));
     }
 
     @Test
     void colorsOnlyActivePlayersAndResetsEveryoneElse() {
         assertEquals("§x§f§f§f§5§6§6", ChampionshipTabText.playerNameColor("&#fff566", true));
-        assertEquals("§f", ChampionshipTabText.playerNameColor("&#fff566", false));
-        assertEquals("§f", ChampionshipTabText.playerNameColor(null, true));
+        assertEquals("§x§e§d§e§d§e§d", ChampionshipTabText.playerNameColor("&#fff566", false));
+        assertEquals("§x§e§d§e§d§e§d", ChampionshipTabText.playerNameColor(null, true));
     }
 
     @Test
     void sharesTheWholeTabIdentityWithJoinMessages() {
         assertEquals(
-                "§8[§x§f§f§5§5§5§5红队§8]§r §x§f§f§5§5§5§5Player§r",
+                "§x§b§a§b§a§b§a[§x§f§f§5§5§5§5红队§x§b§a§b§a§b§a]§r §x§f§f§5§5§5§5Player§r",
                 ChampionshipTabText.playerIdentity("&#ff5555红队", "&#ff5555", true, "Player"));
         assertEquals(
-                "§8[§a大厅§8]§r §fPlayer§r",
+                "§x§b§a§b§a§b§a[§a大厅§x§b§a§b§a§b§a]§r §x§e§d§e§d§e§dPlayer§r",
                 ChampionshipTabText.playerIdentity("&a大厅", "&#ff5555", false, "Player"));
     }
 
@@ -103,10 +105,10 @@ class ChampionshipTabTextTest {
         Component chat =
                 ChampionshipTabText.chatLine("&#ff5555红队", "&#ff5555", true, "Player", message);
         assertEquals(
-                "Player <红队> » hello", PlainTextComponentSerializer.plainText().serialize(chat));
+                "Player «红队» » hello", PlainTextComponentSerializer.plainText().serialize(chat));
         assertEquals(message.color(), messageNode(chat).color());
         assertEquals(
-                "Viewer <旁观> » hello",
+                "Viewer «旁观» » hello",
                 PlainTextComponentSerializer.plainText()
                         .serialize(
                                 ChampionshipTabText.chatLine(

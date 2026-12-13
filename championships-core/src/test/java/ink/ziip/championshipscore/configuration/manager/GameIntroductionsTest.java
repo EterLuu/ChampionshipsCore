@@ -30,7 +30,17 @@ class GameIntroductionsTest {
             for (int n = 0; n < 4; n++) {
                 var page = pages.get(n);
                 assertTrue(page.getFirst().endsWith((n + 1) + "/4"));
-                assertTrue(page.stream().skip(1).allMatch(s -> s.startsWith("&#ff6b26• &#ededed")));
+                String expectedPrefix =
+                        ink.ziip.championshipscore.platform.bukkit.text.LegacyText
+                                .translateColorCodes("&#ff6b26• &#ededed");
+                assertTrue(
+                        page.stream()
+                                .skip(1)
+                                .allMatch(
+                                        s ->
+                                                ink.ziip.championshipscore.platform.bukkit.text
+                                                        .LegacyText.translateColorCodes(s)
+                                                        .startsWith(expectedPrefix)));
             }
         }
         doc.set("skywars.goal", List.of("新版介绍"));

@@ -112,6 +112,11 @@ public final class SulfurSoccerShootout {
         return (Math.max(0, ticks) + 19) / 20;
     }
 
+    public int phaseDurationSeconds() {
+        int ticks = preparing() ? PREPARATION_TICKS : struck ? FLIGHT_TICKS : AIM_TICKS;
+        return Math.max(1, ticks / 20);
+    }
+
     public void finishAttempt(boolean scored) {
         if (winner != null)
             throw new IllegalStateException(

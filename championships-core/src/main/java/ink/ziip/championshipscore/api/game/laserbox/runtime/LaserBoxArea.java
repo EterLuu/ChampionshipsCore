@@ -200,12 +200,26 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     }
 
     @Override
+    protected GameMode participantIntroductionMode() {
+        return isInteractiveIntroduction()
+                ? GameMode.ADVENTURE
+                : super.participantIntroductionMode();
+    }
+
+    @Override
     protected void onIntroductionStarted() {
         LaserBoxIntroductionArena arena = introductionArena();
         introductionRun = arena == null ? null : arena.begin(this);
         if (introductionRun == null) return;
         round = new LaserBoxRound();
         timer = INTRODUCTION_DURATION;
+        audience()
+                .title(
+                        "&#fff566&l" + gameTypeEnum.toString(),
+                        "&#bababa" + gameTypeEnum.englishName(),
+                        100);
+        var rules = getIntroductionRules();
+        if (rules != null && !rules.isEmpty()) broadcastRuleSection(rules.getFirst());
         introductionTick =
                 roundTasks().repeat(GameStageEnum.PREPARATION, 1L, 1L, this::tickIntroduction);
     }
@@ -377,25 +391,9 @@ public final class LaserBoxArea extends BasePairedGameInstance {
             spawnPlayer(player, false);
             if (firstRoundGunSelectionWindow) loadout.openGunMenu(player);
         }
-        announceGamePreparation(
-                LaserBoxMessages.LASER_BOX_START_PREPARATION,
-                LaserBoxMessages.LASER_BOX_START_PREPARATION_TITLE,
-                LaserBoxMessages.LASER_BOX_START_PREPARATION_SUBTITLE);
-        if (firstRoundGunSelectionWindow)
-            startSelectionCountdown(
-                    15, GameMessages.GAME_LASER_BOX, this::finishGunSelectionCountdown);
-        else startFormalGameCountdown();
-    }
-
-    /** Closes the initial selection view before the normal five-second game countdown. */
-    private void finishGunSelectionCountdown() {
-        firstRoundGunSelectionWindow = false;
-        for (Player player : players()) player.closeInventory();
-        startFormalGameCountdown();
-    }
-
-    private void startFormalGameCountdown() {
+        announceGamePreparation(LaserBoxMessages.LASER_BOX_START_PREPARATION);
         startFinalCountdown(
+                firstRoundGunSelectionWindow ? 15 : 5,
                 GameMessages.GAME_LASER_BOX,
                 LaserBoxMessages.LASER_BOX_GAME_START_TITLE,
                 LaserBoxMessages.LASER_BOX_GAME_START_SUBTITLE,
@@ -465,6 +463,8 @@ public final class LaserBoxArea extends BasePairedGameInstance {
             round.protect(id);
             if (!isIntroductionCombat()) syncChestplate(player);
             plugin.getGameManager().getSpectatorManager().resumeParticipant(player, this);
+            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6F, 1.35F);
+            LaserCombatMessages.showRespawned(player);
         }
     }
 
@@ -737,7 +737,26 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         if (result == LaserBoxRound.DamageResult.DAMAGED) {
             syncChestplate(victim);
             victim.setLevel((int) Math.ceil(round.health(id)));
+            victim.playHurtAnimation(0F);
+            victim.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, 0.7F, 1.0F);
             return true;
+        }
+        victim.playHurtAnimation(0F);
+        Location deathLoc = victim.getLocation();
+        if (deathLoc != null && deathLoc.getWorld() != null) {
+            deathLoc.getWorld().playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.7F, 1.0F);
+            if (hitRegion == LaserGun.HitRegion.HEAD) {
+                victim.playSound(deathLoc, Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.7F, 0.95F);
+            }
+            deathLoc.getWorld()
+                    .spawnParticle(
+                            Particle.CLOUD,
+                            deathLoc.clone().add(0, 1, 0),
+                            10,
+                            0.3,
+                            0.45,
+                            0.3,
+                            0.03);
         }
         if (killer != null && !introduction) {
             ChampionshipTeam killerTeam =
@@ -765,6 +784,13 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         victim.removePotionEffect(PotionEffectType.GLOWING);
         plugin.getGameManager().getSpectatorManager().enterParticipantSpectator(victim, this);
         loadout.clearMovementSpeed(victim);
+        if (round.respawning(id)) {
+            LaserCombatMessages.showDeathBeat(
+                    victim,
+                    killer == null ? null : CoreMessages.formatPlayerName(killer),
+                    hitRegion == LaserGun.HitRegion.HEAD,
+                    Math.max(1, round.respawnRemaining(id)));
+        }
         if (killer != null && !introduction) {
             addPlayerPoints(killer, getGameConfig().getKillPoints());
             Player player = Bukkit.getPlayer(killer);
@@ -913,8 +939,13 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         else if (teaching && introductionRun.needsSpawn(player)) {
             spawnPlayer(player, false);
             introductionRun.markSpawned(player);
-        } else if (round.respawning(id) && round.tick() % 20 == 0)
-            LaserCombatMessages.showRespawn(player, round.respawnRemaining(id));
+        } else if (round.respawning(id)) {
+            int remaining = round.respawnRemaining(id);
+            if (remaining > 0 && remaining % 20 == 0 && remaining <= 60) {
+                LaserCombatMessages.showRespawn(player, remaining);
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.35F, 1.2F);
+            }
+        }
         loadout.syncGunSelection(player);
         cancelReloadIfNotHolding(player);
         loadout.syncAiming(player);
@@ -973,6 +1004,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         }
         if (!round.finish()) return;
         cleanup();
+        String resultMessage = null;
         if (isSettlementAllowed()) {
             ChampionshipTeam winner =
                     round.right() > round.left()
@@ -987,20 +1019,21 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                 addPlayerPointsToAllTeamMembers(
                         leftChampionshipTeam, getGameConfig().getDrawPoints());
             }
-            audience()
-                    .message(
-                            winner == null
-                                    ? LaserBoxMessages.LASER_BOX_DRAW
-                                    : LaserBoxMessages.LASER_BOX_WINNER.replace(
-                                            "%team%", winner.getColoredName()));
+            resultMessage =
+                    winner == null
+                            ? LaserBoxMessages.LASER_BOX_DRAW
+                            : LaserBoxMessages.LASER_BOX_WINNER.replace(
+                                    "%team%", winner.getColoredName());
         }
 
         beginPostGameSettlement();
 
         resetParticipants();
         setParticipantMode(GameMode.ADVENTURE);
+        String finalResultMessage = resultMessage;
         finishGameSettlement(
                 () -> {
+                    if (finalResultMessage != null) audience().message(finalResultMessage);
                     announceGameEnd(
                             LaserBoxMessages.LASER_BOX_END_TITLE,
                             LaserBoxMessages.LASER_BOX_END_SUBTITLE

@@ -153,11 +153,83 @@ public final class GameMessages {
     @ConfigOption(path = "game.sulfursoccer")
     public static String GAME_SULFUR_SOCCER;
 
+    @ConfigOption(path = "game-en.bingo", nullable = true)
+    public static String GAME_EN_BINGO;
+
+    @ConfigOption(path = "game-en.parkourtag", nullable = true)
+    public static String GAME_EN_PARKOUR_TAG;
+
+    @ConfigOption(path = "game-en.battlebox", nullable = true)
+    public static String GAME_EN_BATTLE_BOX;
+
+    @ConfigOption(path = "game-en.tntrun", nullable = true)
+    public static String GAME_EN_TNT_RUN;
+
+    @ConfigOption(path = "game-en.lasershowdown", nullable = true)
+    public static String GAME_EN_LASER_SHOWDOWN;
+
+    @ConfigOption(path = "game-en.skywars", nullable = true)
+    public static String GAME_EN_SKY_WARS;
+
+    @ConfigOption(path = "game-en.skyblockle", nullable = true)
+    public static String GAME_EN_SKY_BLOCKLE;
+
+    @ConfigOption(path = "game-en.tgttos", nullable = true)
+    public static String GAME_EN_TGTTOS;
+
+    @ConfigOption(path = "game-en.dragoneggcarnival", nullable = true)
+    public static String GAME_EN_DRAGON_EGG_CARNIVAL;
+
+    @ConfigOption(path = "game-en.parkourwarrior", nullable = true)
+    public static String GAME_EN_PARKOUR_WARRIOR;
+
+    @ConfigOption(path = "game-en.hotycodydusky", nullable = true)
+    public static String GAME_EN_HOTY_CODY_DUSKY;
+
+    @ConfigOption(path = "game-en.buildmart", nullable = true)
+    public static String GAME_EN_BUILD_MART;
+
+    @ConfigOption(path = "game-en.dodgebolt", nullable = true)
+    public static String GAME_EN_DODGEBOLT;
+
+    @ConfigOption(path = "game-en.acerace", nullable = true)
+    public static String GAME_EN_ACE_RACE;
+
+    @ConfigOption(path = "game-en.riptiderush", nullable = true)
+    public static String GAME_EN_RIPTIDE_RUSH;
+
+    @ConfigOption(path = "game-en.frostbite-showdown", nullable = true)
+    public static String GAME_EN_FROSTBITE;
+
+    @ConfigOption(path = "game-en.frostbite-conquest", nullable = true)
+    public static String GAME_EN_FROSTBITE_CONQUEST;
+
+    @ConfigOption(path = "game-en.laserbox", nullable = true)
+    public static String GAME_EN_LASER_BOX;
+
+    @ConfigOption(path = "game-en.sulfursoccer", nullable = true)
+    public static String GAME_EN_SULFUR_SOCCER;
+
+    @ConfigOption(path = "game-en.craftingfeast", nullable = true)
+    public static String GAME_EN_CRAFTING_FEAST;
+
+    @ConfigOption(path = "game-en.iamnotarobot", nullable = true)
+    public static String GAME_EN_ROBOT;
+
     @ConfigOption(path = "game.preparation-count-down")
     public static String GAME_PREPARATION_COUNT_DOWN;
 
     @ConfigOption(path = "game.introduction-title")
     public static String GAME_INTRODUCTION_TITLE;
+
+    @ConfigOption(path = "game.introduction-subtitle", nullable = true)
+    public static String GAME_INTRODUCTION_SUBTITLE;
+
+    @ConfigOption(path = "game.introduction-section-header", nullable = true)
+    public static String GAME_INTRODUCTION_SECTION_HEADER;
+
+    @ConfigOption(path = "game.introduction-section-line", nullable = true)
+    public static String GAME_INTRODUCTION_SECTION_LINE;
 
     @ConfigOption(path = "game.round-preparation-action-bar")
     public static String GAME_ROUND_PREPARATION_ACTION_BAR;
@@ -171,6 +243,12 @@ public final class GameMessages {
     @ConfigOption(path = "game.start-action-bar")
     public static String GAME_START_ACTION_BAR;
 
+    @ConfigOption(path = "game.start-title", nullable = true)
+    public static String GAME_START_TITLE;
+
+    @ConfigOption(path = "game.start-subtitle", nullable = true)
+    public static String GAME_START_SUBTITLE;
+
     @ConfigOption(path = "game.end-action-bar")
     public static String GAME_END_ACTION_BAR;
 
@@ -179,6 +257,9 @@ public final class GameMessages {
 
     @ConfigOption(path = "game.round-complete-title")
     public static String GAME_ROUND_COMPLETE_TITLE;
+
+    @ConfigOption(path = "game.round-complete-subtitle", nullable = true)
+    public static String GAME_ROUND_COMPLETE_SUBTITLE;
 
     @ConfigOption(path = "game.round-end-subtitle")
     public static String GAME_ROUND_END_SUBTITLE;

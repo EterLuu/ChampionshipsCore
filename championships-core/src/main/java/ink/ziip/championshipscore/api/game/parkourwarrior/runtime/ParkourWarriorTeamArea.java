@@ -358,10 +358,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
 
         plugin.getTeamManager().setCollision(false);
 
-        announceGamePreparation(
-                ParkourWarriorMessages.PARKOUR_WARRIOR_START_PREPARATION,
-                ParkourWarriorMessages.PARKOUR_WARRIOR_START_PREPARATION_TITLE,
-                ParkourWarriorMessages.PARKOUR_WARRIOR_START_PREPARATION_SUBTITLE);
+        announceGamePreparation(ParkourWarriorMessages.PARKOUR_WARRIOR_START_PREPARATION);
 
         startGameProgress();
     }
@@ -403,7 +400,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
                                                         .PARKOUR_WARRIOR_START_SUDDEN_DEATH_TITLE,
                                                 ParkourWarriorMessages
                                                         .PARKOUR_WARRIOR_START_SUDDEN_DEATH_SUBTITLE);
-                                audience().participantSound(Sound.BLOCK_BELL_USE, 1, 12F);
+                                audience().participantSound(Sound.BLOCK_BELL_USE, 1, 1.2F);
                             }
 
                             String timerTemplate =
@@ -508,13 +505,10 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         player.teleport(spawn(player.getUniqueId()));
         if (broadcast) {
             String name = CoreMessages.formatPlayerName(player);
-            audience()
-                    .spectatorMessage(
+            player.sendActionBar(
+                    LegacyText.component(
                             ParkourWarriorMessages.PARKOUR_WARRIOR_FALL_INTO_VOID.replace(
-                                    "%player%", name));
-            player.sendMessage(
-                    ParkourWarriorMessages.PARKOUR_WARRIOR_FALL_INTO_VOID.replace(
-                            "%player%", name));
+                                    "%player%", name)));
         }
     }
 

@@ -23,12 +23,14 @@ import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.RiptideRushMessages;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -166,6 +168,13 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     protected boolean isInteractiveIntroduction() {
         RiptideIntroductionArena arena = introductionArena();
         return arena != null && arena.availableTo(this);
+    }
+
+    @Override
+    protected GameMode participantIntroductionMode() {
+        return isInteractiveIntroduction()
+                ? GameMode.ADVENTURE
+                : super.participantIntroductionMode();
     }
 
     @Override
@@ -418,10 +427,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                             MessageConfig.codeText(
                                     "riptide-rush-area.finish-formal-preparation-1"));
         assignAndTeleportSpawns();
-        announceGamePreparation(
-                RiptideRushMessages.RIPTIDE_RUSH_START_PREPARATION,
-                RiptideRushMessages.RIPTIDE_RUSH_START_PREPARATION_TITLE,
-                RiptideRushMessages.RIPTIDE_RUSH_START_PREPARATION_SUBTITLE);
+        announceGamePreparation(RiptideRushMessages.RIPTIDE_RUSH_START_PREPARATION);
         startFinalCountdown(
                 GameMessages.GAME_RIPTIDE_RUSH,
                 RiptideRushMessages.RIPTIDE_RUSH_GAME_START_TITLE,
@@ -770,6 +776,37 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                                         .replace("%reason%", reason));
             }
             if (player != null && !player.isDead()) {
+                player.playHurtAnimation(0F);
+                Location deathLoc = player.getLocation();
+                if (deathLoc != null && deathLoc.getWorld() != null) {
+                    deathLoc.getWorld()
+                            .spawnParticle(
+                                    Particle.SPLASH,
+                                    deathLoc.clone().add(0, 1, 0),
+                                    30,
+                                    0.4,
+                                    0.6,
+                                    0.4,
+                                    0.05);
+                    deathLoc.getWorld()
+                            .spawnParticle(
+                                    Particle.CLOUD,
+                                    deathLoc.clone().add(0, 1, 0),
+                                    16,
+                                    0.35,
+                                    0.45,
+                                    0.35,
+                                    0.03);
+                    deathLoc.getWorld().playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.85F, 1.0F);
+                }
+                player.sendTitle(
+                        LegacyText.translateColorCodes(
+                                MessageConfig.codeText("elimination.out-title")),
+                        LegacyText.translateColorCodes(
+                                MessageConfig.codeText("elimination.out-sub")),
+                        0,
+                        35,
+                        10);
                 stops.restoreInventory(player);
                 player.setVelocity(new Vector());
                 plugin.getGameManager()
@@ -802,6 +839,16 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         }
         finishGameSettlement(
                 () -> {
+                    for (UUID winner : roundLedger.winners()) {
+                        audience()
+                                .message(
+                                        RiptideRushMessages.RIPTIDE_RUSH_WINNER.replace(
+                                                "%player%",
+                                                Objects.toString(
+                                                        playerManager.getPlayerName(winner),
+                                                        winner.toString().substring(0, 8))));
+                    }
+                    audience().message(getTeamPointsRank());
                     announceGameEnd(
                             RiptideRushMessages.RIPTIDE_RUSH_GAME_END_TITLE,
                             RiptideRushMessages.RIPTIDE_RUSH_GAME_END_SUBTITLE);
@@ -810,17 +857,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
 
     private void calculatePoints() {
         roundLedger.placementBonuses().forEach(this::addPlayerPoints);
-        Collection<UUID> winners = roundLedger.winners();
-        for (UUID winner : winners) {
-            audience()
-                    .message(
-                            RiptideRushMessages.RIPTIDE_RUSH_WINNER.replace(
-                                    "%player%",
-                                    Objects.toString(
-                                            playerManager.getPlayerName(winner),
-                                            winner.toString().substring(0, 8))));
-        }
-        audience().message(getTeamPointsRank());
     }
 
     @Override

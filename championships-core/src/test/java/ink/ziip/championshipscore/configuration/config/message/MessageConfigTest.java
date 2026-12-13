@@ -62,8 +62,8 @@ class MessageConfigTest {
                             StandardCharsets.UTF_8)) {
                 yaml = YamlConfiguration.loadConfiguration(reader);
             }
-            assertEquals(14, yaml.getInt("dont-edit-this.version"));
-            assertEquals(14, config.getLatestVersion());
+            assertEquals(15, yaml.getInt("dont-edit-this.version"));
+            assertEquals(15, config.getLatestVersion());
             config.loadFromConfiguration(yaml);
             var rules = List.copyOf(ScheduleMessageConfig.LASER_BOX);
             var points = List.copyOf(ScheduleMessageConfig.LASER_BOX_POINTS);
@@ -137,7 +137,7 @@ class MessageConfigTest {
             config.loadFromConfiguration(document);
             assertEquals(List.of(), FrostbiteMessages.FROSTBITE_ITEM_LORE);
             config.loadFromConfiguration(new YamlConfiguration());
-            assertEquals(List.of("&7%description%"), FrostbiteMessages.FROSTBITE_ITEM_LORE);
+            assertEquals(List.of("&#bababa%description%"), FrostbiteMessages.FROSTBITE_ITEM_LORE);
             assertEquals("  ", MessageConfig.materialDisplayFormat().separator());
         }
 
@@ -171,7 +171,7 @@ class MessageConfigTest {
             document.set("frostbite.item-presentation.lore", List.of(42));
             assertThrows(
                     IllegalArgumentException.class, () -> config.loadFromConfiguration(document));
-            assertEquals(List.of("&7%description%"), FrostbiteMessages.FROSTBITE_ITEM_LORE);
+            assertEquals(List.of("&#bababa%description%"), FrostbiteMessages.FROSTBITE_ITEM_LORE);
         }
     }
 }

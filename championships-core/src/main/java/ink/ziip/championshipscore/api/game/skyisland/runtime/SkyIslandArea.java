@@ -158,10 +158,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
         resetParticipants();
 
-        announceGamePreparation(
-                message(SkyIslandMessages.START_PREPARATION),
-                message(SkyIslandMessages.START_PREPARATION_TITLE),
-                message(SkyIslandMessages.START_PREPARATION_SUBTITLE));
+        announceGamePreparation(message(SkyIslandMessages.START_PREPARATION));
 
         startGameProgress();
     }
@@ -246,6 +243,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                                     == settings().rules().disableHealthRegainAtRemainingSeconds()) {
                                 audience().message(message(SkyIslandMessages.DEDUCT_FOOD_LEVEL));
                                 audience().actionBar(message(SkyIslandMessages.DEDUCT_FOOD_LEVEL));
+                                audience().participantSound(Sound.ENTITY_WITHER_SPAWN, 0.45F, 1.2F);
                             }
 
                             if (seconds
@@ -298,7 +296,9 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
             audience().actionBar(announcement);
             audience()
                     .participantSound(
-                            border.begins() ? Sound.BLOCK_ANVIL_USE : Sound.BLOCK_BELL_USE, 1, 12F);
+                            border.begins() ? Sound.BLOCK_ANVIL_USE : Sound.BLOCK_BELL_USE,
+                            1,
+                            1.2F);
         }
         var bounds = border.bounds();
         Location center = mapGeometry().getBoundaryCenter();
@@ -339,6 +339,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
         finishGameSettlement(
                 () -> {
+                    audience().message(getTeamPointsRank());
                     announceGameEnd(
                             message(SkyIslandMessages.GAME_END_TITLE),
                             message(SkyIslandMessages.GAME_END_SUBTITLE));
@@ -347,7 +348,6 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
     protected void calculatePoints() {
         awardSurvivors(settings().scoring().survive());
-        audience().message(getTeamPointsRank());
     }
 
     private boolean hasSurvivor(ChampionshipTeam team) {
@@ -515,6 +515,14 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
             audience().message(message);
 
             addPlayerPoints(assailantUuid, settings().scoring().kill());
+            Player killerPlayer = Bukkit.getPlayer(assailantUuid);
+            if (killerPlayer != null && killerPlayer.isOnline()) {
+                killerPlayer.playSound(
+                        killerPlayer.getLocation(),
+                        Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
+                        0.85F,
+                        1.3F);
+            }
         } else {
 
             String message = message(SkyIslandMessages.PLAYER_DEATH);

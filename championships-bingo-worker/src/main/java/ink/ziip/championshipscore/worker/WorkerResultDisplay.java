@@ -63,7 +63,14 @@ final class WorkerResultDisplay {
                                                                         winner.name(),
                                                                         teamColor(winner))));
         Component endTitle = session.message("game.completion-title");
-        Component endSubtitle = session.message("bingo.game-end-subtitle");
+        Component endSubtitle =
+                session.manifest()
+                                .runtimeRules()
+                                .presentation()
+                                .messages()
+                                .containsKey("game.completion-subtitle")
+                        ? session.message("game.completion-subtitle")
+                        : session.message("bingo.game-end-subtitle");
         Component bar = session.message("game.end-action-bar", "%game%", session.gameName());
         session.forEachOnlineParticipant(
                 (player, snapshot) -> {

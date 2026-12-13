@@ -212,10 +212,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         choices = roundHistory(LaserChoices.class, LaserChoices::new);
         assignSpawnLocations();
 
-        announceGamePreparation(
-                LaserShowdownMessages.LASER_SHOWDOWN_START_PREPARATION,
-                LaserShowdownMessages.LASER_SHOWDOWN_START_PREPARATION_TITLE,
-                LaserShowdownMessages.LASER_SHOWDOWN_START_PREPARATION_SUBTITLE);
+        announceGamePreparation(LaserShowdownMessages.LASER_SHOWDOWN_START_PREPARATION);
 
         firstRoundGunSelectionWindow = LaserChoices.showInitialMenu(getExecutionContext());
         startGameProgress();
@@ -301,6 +298,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
 
         finishGameSettlement(
                 () -> {
+                    audience().message(getTeamPointsRank());
                     announceGameEnd(
                             LaserShowdownMessages.LASER_SHOWDOWN_GAME_END_TITLE,
                             LaserShowdownMessages.LASER_SHOWDOWN_GAME_END_SUBTITLE);
@@ -309,7 +307,6 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
 
     protected void calculatePoints() {
         scores.awardRanks(getGameTeams(), this::addPlayerPoints);
-        audience().message(getTeamPointsRank());
     }
 
     @Override
@@ -335,6 +332,20 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         UUID id = player.getUniqueId();
         var state = assignments.player(id);
         if (getGameStageEnum() == GameStageEnum.PROGRESS && state != null) {
+            player.playHurtAnimation(0F);
+            Location deathLoc = player.getLocation();
+            if (deathLoc != null && deathLoc.getWorld() != null) {
+                deathLoc.getWorld()
+                        .spawnParticle(
+                                Particle.CLOUD,
+                                deathLoc.clone().add(0, 1, 0),
+                                10,
+                                0.3,
+                                0.45,
+                                0.3,
+                                0.03);
+                deathLoc.getWorld().playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.7F, 1.0F);
+            }
             clearLaserEffects(player);
             finishLife(id);
             spawnSelector.died(id, player.getLocation());
@@ -346,11 +357,16 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
                     if (getGameStageEnum() == GameStageEnum.PROGRESS) {
                         if (state != null
                                 && state == assignments.player(id)
-                                && state.respawnAt() != null)
+                                && state.respawnAt() != null) {
                             plugin.getGameManager()
                                     .getSpectatorManager()
                                     .enterParticipantSpectator(player, this);
-                        else restoreConnection(player);
+                            LaserCombatMessages.showDeathBeat(
+                                    player,
+                                    null,
+                                    false,
+                                    Math.max(1, state.respawnAt() - laserTick));
+                        } else restoreConnection(player);
                     } else {
                         if (assignments.seat(id) != null && !isIntroductionPhase())
                             givePlayerItem(player);
@@ -518,6 +534,8 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         teleportPlayerToSpawnLocation(player);
         givePlayerItem(player);
         syncGunSelection(player);
+        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6F, 1.35F);
+        LaserCombatMessages.showRespawned(player);
         if (respawnGlow == null)
             respawnGlow = new ink.ziip.championshipscore.util.glow.TimedPlayerGlow(plugin);
         respawnGlow.show(
@@ -624,7 +642,10 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
             if (state.respawnAt() != null) {
                 int remaining = state.respawnAt() - laserTick;
                 if (remaining <= 0) respawnPlayer(player);
-                else if (laserTick % 20 == 0) LaserCombatMessages.showRespawn(player, remaining);
+                else if (remaining % 20 == 0 && remaining <= 60) {
+                    LaserCombatMessages.showRespawn(player, remaining);
+                    player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.35F, 1.2F);
+                }
                 continue;
             }
             if (!active(player)) {
@@ -1032,7 +1053,26 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         lockGunSelection(victim);
         if (health > 0) {
             victim.setLevel((int) Math.ceil(health));
+            victim.playHurtAnimation(0F);
+            victim.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, 0.7F, 1.0F);
             return true;
+        }
+        victim.playHurtAnimation(0F);
+        Location deathLoc = victim.getLocation();
+        if (deathLoc != null && deathLoc.getWorld() != null) {
+            deathLoc.getWorld().playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.7F, 1.0F);
+            if (region == LaserGun.HitRegion.HEAD) {
+                victim.playSound(deathLoc, Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.7F, 0.95F);
+            }
+            deathLoc.getWorld()
+                    .spawnParticle(
+                            Particle.CLOUD,
+                            deathLoc.clone().add(0, 1, 0),
+                            10,
+                            0.3,
+                            0.45,
+                            0.3,
+                            0.03);
         }
         spawnSelector.died(victimId, victim.getLocation());
         finishLife(victimId);
@@ -1041,6 +1081,13 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         victim.getInventory().clear();
         victim.setLevel(0);
         plugin.getGameManager().getSpectatorManager().enterParticipantSpectator(victim, this);
+        if (victimState.respawnAt() != null) {
+            LaserCombatMessages.showDeathBeat(
+                    victim,
+                    CoreMessages.formatPlayerName(attacker),
+                    region == LaserGun.HitRegion.HEAD,
+                    Math.max(1, victimState.respawnAt() - laserTick));
+        }
         ChampionshipTeam killerTeam = attackerTeam;
         if (killerTeam != null)
             LaserKillFeedback.burst(
@@ -1060,6 +1107,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         audience()
                 .message(
                         LaserCombatMessages.elimination(
+                                gameTypeEnum.toString(),
                                 region,
                                 CoreMessages.formatPlayerName(attacker),
                                 CoreMessages.formatPlayerName(victim),

@@ -71,7 +71,7 @@ class TeamManagerTest {
             var manager = TestObjects.allocate(TeamManager.class);
             assertEquals(
                     LegacyText.translateColorCodes(
-                            "&r========&cTeam %arg1%&r========\nPlayer%arg1%\n"),
+                            "&#bababa━━━━━━ &cTeam %arg1% &#bababa━━━━━━\nPlayer%arg1%\n"),
                     manager.getTeamInfo(team));
             document.set("code-text.team-manager.info-header", "[%arg2%]");
             document.set("code-text.team-manager.info-member", "- %arg1%");

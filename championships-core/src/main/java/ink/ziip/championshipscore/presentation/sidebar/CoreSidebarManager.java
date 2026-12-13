@@ -146,6 +146,30 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         return config == null ? Map.of() : config.bingoWorkerFields();
     }
 
+    public Map<String, String> bingoWorkerPresentation(
+            GameRunMode runMode, int currentRound, int totalRounds) {
+        SidebarConfiguration config = configuration;
+        if (config == null) return Map.of();
+        LinkedHashMap<String, String> fields = new LinkedHashMap<>(config.bingoWorkerFields());
+        fields.put(
+                "sidebar.round-line", formatRoundLine(config, runMode, currentRound, totalRounds));
+        if (runMode == GameRunMode.DAILY) {
+            fields.put(
+                    "sidebar.ranking-line",
+                    config.value(
+                            "ranking.bingo-daily-row",
+                            MessageConfig.codeText(
+                                    "core-sidebar-manager.render-local-bingo-ranking-2")));
+            fields.put(
+                    "sidebar.own-ranking-line",
+                    config.value(
+                            "ranking.bingo-daily-own-row",
+                            MessageConfig.codeText(
+                                    "core-sidebar-manager.render-local-bingo-ranking-3")));
+        }
+        return Map.copyOf(fields);
+    }
+
     /** Explicit invalidation hook used by game and prepare lifecycle transitions. */
     public void invalidate(@NotNull Player player) {
         rendered.remove(player.getUniqueId());
@@ -219,7 +243,10 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
             values.put("daily.queue-players", Integer.toString(daily.queuePlayers()));
             values.put(
                     "daily.countdown",
-                    daily.countdown() < 0 ? "-" : Integer.toString(daily.countdown()));
+                    daily.countdown() < 0
+                            ? "-"
+                            : ink.ziip.championshipscore.presentation.text.CoreMessages.bossBarTime(
+                                    daily.countdown()));
             return renderTemplate(player, config.dailyLobby(), values);
         }
 
@@ -242,7 +269,8 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         values.put("game.name", instance.getGameTypeEnum().toString());
         values.put("game.map", Objects.toString(instance.getGameConfig().getConfigName(), "-"));
         values.put("game.world", Objects.toString(instance.getWorldName(), "-"));
-        values.put("game.status", instance.getGameStageEnum().toString());
+        values.put("game.status", formatGameStatus(config, instance));
+        values.put("game.round-line", formatRoundLine(config, instance));
         values.put("game.run-mode", instance.getRunMode().name());
         values.put("game.instance", Integer.toString(instance.getCopyIndex() + 1));
         values.put(
@@ -282,34 +310,47 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         }
         putGameValues(config, values, instance, player.getUniqueId(), spectator);
 
+        boolean blankRoundLine = values.getOrDefault("game.round-line", "").isBlank();
+        int effectiveTemplateLines =
+                template.lines().size()
+                        - (blankRoundLine && template.lines().contains("{game.round-line}")
+                                ? 1
+                                : 0);
+        int rankingLimit = Math.max(1, Math.min(8, 16 - effectiveTemplateLines));
         List<String> lines = new ArrayList<>();
         for (String raw : template.lines()) {
+            if ("{game.round-line}".equals(raw) && blankRoundLine) continue;
             if ("{hoty.holders}".equals(raw) && instance instanceof HotyCodyDuskyTeamArea hoty) {
                 UUID viewer = player.getUniqueId();
                 lines.addAll(
                         holderRows(
                                 hoty.getCodyHolders(viewer),
                                 viewer,
-                                template.lines().size(),
+                                effectiveTemplateLines,
                                 id -> {
                                     var team = plugin.getTeamManager().getTeamByPlayer(id);
                                     return "  "
-                                            + (team == null ? "&f" : team.getColorCode())
+                                            + (team == null ? "&#ededed" : team.getColorCode())
                                             + plugin.getPlayerManager().getPlayerName(id);
                                 }));
                 continue;
             }
             if ("{ranking}".equals(raw) && instance instanceof ConquestArea conquest) {
-                lines.addAll(conquest.rankingRows());
+                lines.addAll(
+                        renderLocalConquestRanking(
+                                config, conquest, game, viewerTeam, rankingLimit));
                 continue;
             }
             if ("{ranking}".equals(raw) && instance instanceof BingoArea bingo) {
-                lines.addAll(renderLocalBingoRanking(config, bingo, game, viewerTeam));
+                lines.addAll(
+                        renderLocalBingoRanking(config, bingo, game, viewerTeam, rankingLimit));
                 continue;
             }
             if ("{ranking}".equals(raw)
                     && instance instanceof LaserShowdownTeamArea lasershowdown) {
-                lines.addAll(renderLocalLaserShowdownRanking(config, player, lasershowdown, game));
+                lines.addAll(
+                        renderLocalLaserShowdownRanking(
+                                config, lasershowdown, game, viewerTeam, rankingLimit));
                 continue;
             }
             String line = raw;
@@ -424,11 +465,47 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         }
     }
 
+    private static String formatGameStatus(SidebarConfiguration config, BaseGameInstance instance) {
+        var stage = instance.getGameStageEnum();
+        return config.value(
+                "game.status." + stage.name().toLowerCase(java.util.Locale.ROOT), stage.toString());
+    }
+
+    private String formatRoundLine(SidebarConfiguration config, BaseGameInstance instance) {
+        int current = 0;
+        int total = 0;
+        if (instance.isFormalEventRun() && plugin.getScheduleManager() != null) {
+            current = plugin.getScheduleManager().roundNumber(instance.getGameTypeEnum());
+            total = plugin.getScheduleManager().totalRounds(instance.getGameTypeEnum());
+        }
+        return formatRoundLine(config, instance.getRunMode(), current, total);
+    }
+
+    private static String formatRoundLine(
+            SidebarConfiguration config, GameRunMode runMode, int currentRound, int totalRounds) {
+        if (runMode == GameRunMode.EVENT) {
+            int current = Math.max(1, currentRound);
+            int total = Math.max(current, totalRounds);
+            return config.value(
+                            "game.round-event",
+                            MessageConfig.codeText("core-sidebar-manager.round-event"))
+                    .replace("{round}", Integer.toString(current))
+                    .replace("{total}", Integer.toString(total));
+        }
+        if (runMode == GameRunMode.DAILY) {
+            return config.value(
+                    "game.round-daily", MessageConfig.codeText("core-sidebar-manager.round-daily"));
+        }
+        return config.value(
+                "game.round-manual", MessageConfig.codeText("core-sidebar-manager.round-manual"));
+    }
+
     private List<String> renderLocalBingoRanking(
             SidebarConfiguration config,
             BingoArea bingo,
             SidebarConfiguration.GameTemplate template,
-            ChampionshipTeam viewerTeam) {
+            ChampionshipTeam viewerTeam,
+            int leaderLimit) {
         BingoRound round = bingo.getRound();
         if (round == null)
             return List.of(
@@ -437,7 +514,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                             MessageConfig.codeText(
                                     "core-sidebar-manager.render-local-bingo-ranking-1")));
         List<ChampionshipTeam> ranked = round.rankedTeams();
-        List<ChampionshipTeam> selected = selectRankingRows(ranked, viewerTeam);
+        List<ChampionshipTeam> selected = selectRankingRows(ranked, viewerTeam, leaderLimit);
         List<String> result = new ArrayList<>();
         for (ChampionshipTeam team : selected) {
             int position = ranked.indexOf(team) + 1;
@@ -468,9 +545,10 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
 
     private List<String> renderLocalLaserShowdownRanking(
             SidebarConfiguration config,
-            Player player,
             LaserShowdownTeamArea lasershowdown,
-            SidebarConfiguration.GameTemplate template) {
+            SidebarConfiguration.GameTemplate template,
+            ChampionshipTeam viewerTeam,
+            int leaderLimit) {
         List<ChampionshipTeam> ranked = lasershowdown.getRankedTeams();
         if (ranked.isEmpty())
             return List.of(
@@ -478,9 +556,8 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                             "ranking.none",
                             MessageConfig.codeText(
                                     "core-sidebar-manager.render-local-bingo-ranking-1")));
-        ChampionshipTeam viewerTeam = plugin.getTeamManager().getTeamByPlayer(player);
         List<String> result = new ArrayList<>();
-        for (ChampionshipTeam team : selectRankingRows(ranked, viewerTeam)) {
+        for (ChampionshipTeam team : selectRankingRows(ranked, viewerTeam, leaderLimit)) {
             int position = ranked.indexOf(team) + 1;
             String raw =
                     team.equals(viewerTeam) ? template.ownRankingLine() : template.rankingLine();
@@ -495,8 +572,39 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         return result;
     }
 
+    private List<String> renderLocalConquestRanking(
+            SidebarConfiguration config,
+            ConquestArea conquest,
+            SidebarConfiguration.GameTemplate template,
+            ChampionshipTeam viewerTeam,
+            int leaderLimit) {
+        List<ChampionshipTeam> ranked = conquest.rankedTeams();
+        if (ranked.isEmpty())
+            return List.of(
+                    config.value(
+                            "ranking.none",
+                            MessageConfig.codeText(
+                                    "core-sidebar-manager.render-local-bingo-ranking-1")));
+        List<String> result = new ArrayList<>();
+        for (ChampionshipTeam team : selectRankingRows(ranked, viewerTeam, leaderLimit)) {
+            int position = ranked.indexOf(team) + 1;
+            String raw =
+                    team.equals(viewerTeam) ? template.ownRankingLine() : template.rankingLine();
+            result.add(
+                    raw.replace("{rank.team-color}", team.getColorCode())
+                            .replace("{rank.position}", Integer.toString(position))
+                            .replace("{rank.team}", team.getName())
+                            .replace("{rank.score}", Integer.toString(conquest.scoreOf(team))));
+        }
+        return result;
+    }
+
     static <T> List<T> selectRankingRows(List<T> ranked, T viewerEntry) {
         return RankingWindow.select(ranked, viewerEntry, 8);
+    }
+
+    static <T> List<T> selectRankingRows(List<T> ranked, T viewerEntry, int maxRows) {
+        return RankingWindow.selectBounded(ranked, viewerEntry, maxRows);
     }
 
     private RenderedSidebar renderEdit(
@@ -556,7 +664,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         values.put(
                 "map.runtime-status",
                 maps.stream()
-                        .map(entry -> entry.instance().getGameStageEnum().toString())
+                        .map(entry -> formatGameStatus(config, entry.instance()))
                         .distinct()
                         .reduce(
                                 (left, right) ->
@@ -571,10 +679,11 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                 Integer.toString(
                         Objects.requireNonNullElse(primary.config().getPrepareRevision(), 0)));
 
+        int maxMapEntries = Math.max(1, Math.min(4, 16 - config.mapStatus().lines().size()));
         List<Component> lines = new ArrayList<>();
         for (String raw : config.mapStatus().lines()) {
             if ("{map.entries}".equals(raw)) {
-                for (MapDescriptor descriptor : maps.stream().limit(4).toList()) {
+                for (MapDescriptor descriptor : maps.stream().limit(maxMapEntries).toList()) {
                     lines.add(
                             LegacyText.component(
                                     config.mapPresentation()
@@ -683,12 +792,16 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
 
     private Map<String, String> withViewerValues(Player player, Map<String, String> values) {
         ChampionshipTeam viewerTeam = plugin.getTeamManager().getTeamByPlayer(player);
+        SidebarConfiguration config = configuration;
+        String spectatorLabel =
+                config != null
+                        ? config.value(
+                                "game.spectator",
+                                MessageConfig.codeText("core-sidebar-manager.render-game-3"))
+                        : MessageConfig.codeText("core-sidebar-manager.render-game-3");
         Map<String, String> effective = new LinkedHashMap<>();
         effective.put(
-                "viewer.team",
-                viewerTeam == null
-                        ? MessageConfig.codeText("core-sidebar-manager.render-game-3")
-                        : viewerTeam.getColoredName());
+                "viewer.team", viewerTeam == null ? spectatorLabel : viewerTeam.getColoredName());
         effective.putAll(values);
         return effective;
     }

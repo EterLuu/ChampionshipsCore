@@ -47,7 +47,7 @@ class CrossServerChatTextTest {
         assertTrue(
                 PlainTextComponentSerializer.plainText()
                         .serialize(CrossServerChatText.render(CrossServerChatMessage.parse(legacy)))
-                        .startsWith("Alice <Viewers> » "));
+                        .startsWith("Alice «Viewers» » "));
         var invalid = new java.util.HashMap<>(sent.fields());
         invalid.put("renderedJson", "{");
         assertThrows(
@@ -80,7 +80,7 @@ class CrossServerChatTextTest {
                             .serialize(rendered),
                     "daily=" + daily);
             assertEquals(
-                    daily ? "[红队] Alice » hello" : "Alice <红队> » hello",
+                    daily ? "[红队] Alice » hello" : "Alice «红队» » hello",
                     PlainTextComponentSerializer.plainText().serialize(rendered),
                     "daily=" + daily);
         }

@@ -62,7 +62,7 @@ public class BuildMartPlaceholder extends BaseGamePlaceholder<BuildMartArea> {
             String params, String prefix, OfflinePlayer offlinePlayer) {
         BuildMartArea area = resolveArea(params, prefix, offlinePlayer);
         Player player = offlinePlayer.getPlayer();
-        if (area == null || player == null) return null;
+        if (area == null || player == null || area.notAreaPlayer(player)) return null;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         return team == null ? null : area.teamStateOf(team);
     }

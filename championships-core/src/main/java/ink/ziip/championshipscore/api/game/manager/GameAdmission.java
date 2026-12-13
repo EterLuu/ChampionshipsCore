@@ -479,7 +479,11 @@ public class GameAdmission {
                         "game-manager.validate-start-teams-2", team.getName());
             if (game == GameTypeEnum.FrostbiteConquest && selected.size() > 4)
                 return MessageConfig.codeText("conquest.team-size", team.getName());
-            if (game == GameTypeEnum.IAmNotARobot && selected.size() != EntryTrack.COUNT)
+            if (game == GameTypeEnum.FrostbiteFrenzy && selected.size() > 4)
+                return MessageConfig.codeText("frostbite.team-size", team.getName());
+            if (game == GameTypeEnum.SulfurSoccer && selected.size() > 4)
+                return MessageConfig.codeText("sulfur-soccer.team-size", team.getName());
+            if (game == GameTypeEnum.IAmNotARobot && selected.size() > EntryTrack.COUNT)
                 return MessageConfig.codeText("robot.team-size", team.getName(), selected.size());
             if (games.participants.teamBusy(team)
                     || schedules != null && schedules.reservesTeam(team, admittingEvent))

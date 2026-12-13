@@ -128,6 +128,10 @@ public final class ConquestSupplies {
                 LegacyText.component(
                         MessageConfig.codeText(
                                 "conquest.supply-picked", kind.title(), kind.hint())));
+        if (player.getLocation() != null) {
+            player.playSound(
+                    player.getLocation(), org.bukkit.Sound.BLOCK_NOTE_BLOCK_CHIME, 0.7f, 1.35f);
+        }
     }
 
     public ConquestSupply held(Player p) {

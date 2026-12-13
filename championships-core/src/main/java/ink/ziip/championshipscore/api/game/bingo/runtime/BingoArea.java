@@ -856,16 +856,16 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         setBingoPvP(true); // restore world PvP for between rounds / next round
 
         // Resolve the winner and stamp the outcome so the card-map renderer paints the win overlay.
+        String winnerAnnouncement = null;
         if (isSettlementAllowed() && round != null) {
             ChampionshipTeam winner = round.finish();
             if (getRunMode() == GameRunMode.DAILY)
                 plugin.getDailyManager().statsManager().recordBingoWinner(this, winner);
             if (winner != null) {
-                audience()
-                        .message(
-                                BingoMessages.BINGO_GAME_WINNER
-                                        .replace("%team%", winner.getColoredName())
-                                        .replace("%points%", String.valueOf(round.score(winner))));
+                winnerAnnouncement =
+                        BingoMessages.BINGO_GAME_WINNER
+                                .replace("%team%", winner.getColoredName())
+                                .replace("%points%", String.valueOf(round.score(winner)));
             }
         }
 
@@ -876,8 +876,11 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         setParticipantMode(GameMode.ADVENTURE);
         resetParticipants();
 
+        String finalWinnerAnnouncement = winnerAnnouncement;
         finishGameSettlement(
                 () -> {
+                    if (finalWinnerAnnouncement != null)
+                        audience().message(finalWinnerAnnouncement);
                     announceGameEnd(
                             BingoMessages.BINGO_GAME_END_TITLE,
                             BingoMessages.BINGO_GAME_END_SUBTITLE);

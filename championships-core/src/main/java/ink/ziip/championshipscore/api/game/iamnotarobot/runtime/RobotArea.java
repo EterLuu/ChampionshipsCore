@@ -50,6 +50,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             Vector entryOrigin,
             ChampionshipTeam team,
             List<UUID> members,
+            int[] slots,
             RobotProps props,
             Warehouse warehouse,
             long generation,
@@ -57,7 +58,26 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             List<SliderStation> sliders,
             SliderAssignment assignment,
             VerificationRun run,
-            JointRig joint) {}
+            JointRig joint) {
+        int slotOf(UUID id) {
+            int idx = members.indexOf(id);
+            return idx >= 0 && idx < slots.length ? slots[idx] : -1;
+        }
+
+        boolean hasSlot(int slot) {
+            for (int assigned : slots) if (assigned == slot) return true;
+            return false;
+        }
+    }
+
+    private static int[] assignedSlots(int memberCount) {
+        return switch (memberCount) {
+            case 1 -> new int[] {1};
+            case 2 -> new int[] {0, 1};
+            case 3 -> new int[] {0, 1, 3};
+            default -> new int[] {0, 1, 2, 3};
+        };
+    }
 
     private record DigAttempt(JointRig rig, long epoch, int x, int y, int z) {}
 
@@ -128,7 +148,8 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             return super.resolveParticipantIntroductionSpawn(player);
         Lane lane = lane(player.getUniqueId());
         if (lane == null) return super.resolveParticipantIntroductionSpawn(player);
-        int slot = lane.members.indexOf(player.getUniqueId());
+        int slot = lane.slotOf(player.getUniqueId());
+        if (slot < 0) return super.resolveParticipantIntroductionSpawn(player);
         return lane.entryOrigin
                 .clone()
                 .add(EntryTrack.forSlot(slot).checkpointSpawn(0))
@@ -169,7 +190,11 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     @Override
     public boolean tryStartGame(List<ChampionshipTeam> teams) {
         return canAssign(teams)
-                && teams.stream().allMatch(t -> t.getMembers().size() == EntryTrack.COUNT)
+                && teams.stream()
+                        .allMatch(
+                                t ->
+                                        !t.getMembers().isEmpty()
+                                                && t.getMembers().size() <= EntryTrack.COUNT)
                 && super.tryStartGame(teams);
     }
 
@@ -179,9 +204,13 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                 && players != null
                 && teams.stream()
                         .allMatch(
-                                t ->
-                                        t.getMembers().stream().filter(players::contains).count()
-                                                == EntryTrack.COUNT)
+                                t -> {
+                                    long active =
+                                            t.getMembers().stream()
+                                                    .filter(players::contains)
+                                                    .count();
+                                    return active >= 1 && active <= EntryTrack.COUNT;
+                                })
                 && super.tryStartGame(teams, players);
     }
 
@@ -278,12 +307,15 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                                                     plugin, world, origin, h, deck, maps, edition,
                                                     sweep, props))
                             .toList();
+            List<UUID> laneMembers =
+                    team.getMembers().stream().filter(gamePlayers::contains).toList();
             var lane =
                     new Lane(
                             VerificationCourse.GRID.origin(selected.get(i)),
                             EntryTrack.origin(selected.get(i)),
                             team,
-                            team.getMembers().stream().filter(gamePlayers::contains).toList(),
+                            laneMembers,
+                            assignedSlots(laneMembers.size()),
                             props,
                             new Warehouse(
                                     Objects.requireNonNull(Bukkit.getWorld(getWorldName())),
@@ -294,7 +326,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                             sweep,
                             stations,
                             new SliderAssignment(),
-                            new VerificationRun(),
+                            new VerificationRun(laneMembers.size()),
                             new JointRig(
                                     world, origin, joints, maps.jointWork, props, this::elapsed));
             lanes.add(lane);
@@ -337,7 +369,16 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                         if (player != null) restoreLane(player);
                     });
         }
-        positions.add(() -> startFinalCountdown(text("name"), text("start"), "", this::begin));
+        positions.add(
+                () -> {
+                    announceGamePreparation(text("start-preparation"));
+                    startFinalCountdown(
+                            text("name"),
+                            text("start"),
+                            ink.ziip.championshipscore.configuration.config.message.GameMessages
+                                    .GAME_START_SUBTITLE,
+                            this::begin);
+                });
         // Manual starts can skip the introduction entirely.
         queuePreparation(
                 captureGameGeneration(),
@@ -387,7 +428,10 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                             if (seconds != remaining || tick < 3) {
                                 remaining = seconds;
                                 timerBar.show(
-                                        text("timer", remaining),
+                                        text(
+                                                "timer",
+                                                ink.ziip.championshipscore.presentation.text
+                                                        .CoreMessages.bossBarTime(remaining)),
                                         remaining,
                                         getGameConfig().getTimer());
                             }
@@ -499,8 +543,9 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             }
         }
         int atFinish = 0;
-        for (int slot = 0; slot < lane.members.size(); slot++) {
-            UUID id = lane.members.get(slot);
+        for (int i = 0; i < lane.members.size(); i++) {
+            int slot = lane.slots[i];
+            UUID id = lane.members.get(i);
             var p = Bukkit.getPlayer(id);
             if (p == null || !admitted(p) || !inWorld(p)) {
                 if (p != null) {
@@ -546,7 +591,31 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             lane.warehouse.finish(lane.members);
             opened(lane, Room.WAREHOUSE);
         } else if (run.crossFinish(needed > 0 && atFinish == needed, tick)) {
-            audience().message(text("finish", lane.team.getColoredName(), seconds(tick)));
+            String elapsed = seconds(tick);
+            audience().message(text("finish", lane.team.getColoredName(), elapsed));
+            for (Player player : presentMembers(lane)) {
+                player.playSound(
+                        player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9F, 1.1F);
+                Location loc = player.getLocation();
+                if (loc.getWorld() != null) {
+                    loc.getWorld()
+                            .spawnParticle(
+                                    Particle.FIREWORK,
+                                    loc.clone().add(0, 1, 0),
+                                    28,
+                                    0.5,
+                                    0.6,
+                                    0.5,
+                                    0.12);
+                }
+                player.showTitle(
+                        Title.title(
+                                LegacyText.component(
+                                        MessageConfig.codeText("objective.robot-finish-title")),
+                                LegacyText.component(
+                                        MessageConfig.codeText(
+                                                "objective.robot-finish-sub", elapsed))));
+            }
         }
     }
 
@@ -566,7 +635,8 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         if (present.isEmpty()) return;
         var missing = new ArrayList<Player>();
         for (Player p : present) {
-            int slot = lane.members.indexOf(p.getUniqueId());
+            int slot = lane.slotOf(p.getUniqueId());
+            if (slot < 0) continue;
             Vector position = p.getLocation().toVector().subtract(lane.origin);
             if (room.entered(slot, position, p.getBoundingBox().getMinZ() - lane.origin.getZ())) {
                 lane.run.enterPuzzleRooms(slot);
@@ -605,7 +675,8 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         switch (room) {
             case WAREHOUSE -> {
                 lane.warehouse.open();
-                for (Player p : present) equipMiner(lane, p, lane.members.indexOf(p.getUniqueId()));
+                for (Player p : present) equipMiner(lane, p, lane.slotOf(p.getUniqueId()));
+                sendUnoccupiedConsoleClues(lane, present);
             }
             case SLIDER -> {
                 assignSliders(lane, present);
@@ -620,6 +691,16 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                                             && station.column(p) >= 0);
             }
             case JOINT -> lane.joint.open();
+        }
+    }
+
+    private void sendUnoccupiedConsoleClues(Lane lane, Collection<Player> recipients) {
+        for (int consoleSlot : new int[] {0, 3}) {
+            if (lane.hasSlot(consoleSlot)) continue;
+            Component clue = lane.warehouse.consoleClue(consoleSlot);
+            for (Player p : recipients) {
+                if (p != null && admitted(p)) p.sendMessage(clue);
+            }
         }
     }
 
@@ -689,8 +770,9 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     }
 
     private void sampleEntry(Lane lane, int tick) {
-        for (int slot = 0; slot < lane.members.size(); slot++) {
-            Player player = Bukkit.getPlayer(lane.members.get(slot));
+        for (int i = 0; i < lane.members.size(); i++) {
+            int slot = lane.slots[i];
+            Player player = Bukkit.getPlayer(lane.members.get(i));
             if (player == null || !admitted(player) || !inWorld(player)) continue;
             Vector position = player.getLocation().toVector().subtract(lane.entryOrigin);
             int x = position.getBlockX(), y = position.getBlockY(), z = position.getBlockZ();
@@ -715,7 +797,13 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                             SoundCategory.PLAYERS,
                             0.6f,
                             1.25f);
-                    teamMessage(lane, text("arrival", player.getName(), lane.run.arrivalCount()));
+                    teamMessage(
+                            lane,
+                            text(
+                                    "arrival",
+                                    player.getName(),
+                                    lane.run.arrivalCount(),
+                                    lane.members.size()));
                     if (lane.run.room() == Room.WAREHOUSE) {
                         opened(lane, Room.ENTRY);
                         return;
@@ -740,7 +828,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     }
 
     private boolean canUse(Lane lane, Player p, Location loc) {
-        int slot = lane.members.indexOf(p.getUniqueId());
+        int slot = lane.slotOf(p.getUniqueId());
         return slot >= 0 && warehousePlayer(lane, p) && lane.warehouse.canOpen(p, slot, loc);
     }
 
@@ -775,7 +863,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                 || b.getWorld() != p.getWorld()
                 || p.getLocation().distanceSquared(b.getLocation().add(.5, .5, .5)) > 36)
             return false;
-        int slot = lane.members.indexOf(p.getUniqueId());
+        int slot = lane.slotOf(p.getUniqueId());
         return WarehouseRoom.miner(slot)
                 && lane.warehouse.inRole(p, slot)
                 && lane.warehouse.mineable(b) != null;
@@ -951,8 +1039,11 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         }
         for (UUID id : lane.members) {
             Player player = Bukkit.getPlayer(id);
-            if (player != null && admitted(player) && inWorld(player))
+            if (player != null && admitted(player) && inWorld(player)) {
+                player.playSound(player.getLocation(), Sound.BLOCK_IRON_DOOR_OPEN, 0.9F, 1.1F);
+                player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7F, 1.25F);
                 announceRoom(player, lane.run.room());
+            }
         }
     }
 
@@ -1122,7 +1213,8 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         leaveStations(lane, p);
         lane.joint.tools.remove(p);
         p.setGameMode(GameMode.ADVENTURE);
-        int slot = lane.members.indexOf(p.getUniqueId());
+        int slot = lane.slotOf(p.getUniqueId());
+        if (slot < 0) return;
         Room room = lane.run.room();
         if (room == Room.ENTRY) {
             restoreEntryPosition(p, lane, slot);
@@ -1136,6 +1228,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             if (room == Room.WAREHOUSE) {
                 lane.run.enterPuzzleRooms(slot);
                 equipMiner(lane, p, slot);
+                if (lane.run.begun()) sendUnoccupiedConsoleClues(lane, List.of(p));
             } else if (jointPlayer(lane, p)) lane.joint.tools.give(p);
         }
         if (lane.run.finished()) tell(p, "done");
@@ -1221,6 +1314,9 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             lane.warehouse.finish(lane.members);
             stripLane(lane);
         }
+        setParticipantMode(GameMode.ADVENTURE);
+        resetParticipants();
+        Map<Lane, Integer> settledScores = new LinkedHashMap<>();
         if (isSettlementAllowed()) {
             var field = lanes.stream().map(Lane::run).toList();
             for (var lane : lanes) {
@@ -1228,12 +1324,14 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                 if (points > 0)
                     for (var id : lane.members)
                         addPlayerPoints(id, (double) points / lane.members.size());
-                teamMessage(lane, text("result", points));
+                settledScores.put(lane, points);
             }
         }
 
         finishGameSettlement(
                 () -> {
+                    settledScores.forEach(
+                            (lane, points) -> teamMessage(lane, text("result", points)));
                     announceGameEnd(text("end"), text("end-hint"));
                     audience().message(getTeamPointsRank());
                 });

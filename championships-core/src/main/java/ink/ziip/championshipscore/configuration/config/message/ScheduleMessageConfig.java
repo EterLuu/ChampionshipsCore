@@ -19,7 +19,7 @@ public class ScheduleMessageConfig extends BaseConfigurationFile {
 
     @Override
     public int getLatestVersion() {
-        return 14;
+        return 15;
     }
 
     @ConfigOption(path = "parkour-tag")
@@ -75,6 +75,18 @@ public class ScheduleMessageConfig extends BaseConfigurationFile {
 
     @ConfigOption(path = "dragon-egg-carnival-points")
     public static List<String> DRAGON_EGG_CARNIVAL_POINTS;
+
+    @ConfigOption(path = "dodgebolt", nullable = true)
+    public static List<String> DODGEBOLT;
+
+    @ConfigOption(path = "dodgebolt-points", nullable = true)
+    public static List<String> DODGEBOLT_POINTS;
+
+    @ConfigOption(path = "sulfur-soccer", nullable = true)
+    public static List<String> SULFUR_SOCCER;
+
+    @ConfigOption(path = "sulfur-soccer-points", nullable = true)
+    public static List<String> SULFUR_SOCCER_POINTS;
 
     @ConfigOption(path = "parkour-warrior")
     public static List<String> PARKOUR_WARRIOR;

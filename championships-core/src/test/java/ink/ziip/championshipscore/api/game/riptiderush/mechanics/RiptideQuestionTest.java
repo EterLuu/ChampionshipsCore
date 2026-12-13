@@ -152,7 +152,7 @@ class RiptideQuestionTest {
                         directions.add(q.fromRight());
                         int index = q.fromRight() ? q.clues().size() - q.target() : q.target() + 1;
                         assertEquals(
-                                "§f从" + (q.fromRight() ? "右" : "左") + "数第" + index + "项？",
+                                "&#ededed从" + (q.fromRight() ? "右" : "左") + "数第" + index + "项？",
                                 q.prompt());
                     }
                 }
@@ -169,12 +169,18 @@ class RiptideQuestionTest {
             for (String variant : RiptideQuestion.variants()) {
                 var q = RiptideQuestion.generate(variant, new Random(123), 10, 99);
                 var display = RiptideQuestionDisplay.of(q, 1);
-                assertEquals(q.clue(), display.title());
+                assertEquals(
+                        ink.ziip.championshipscore.platform.bukkit.text.LegacyText
+                                .translateColorCodes(q.clue()),
+                        display.title());
                 assertTrue(display.subtitle().contains("left " + q.leftAnswer()));
                 assertTrue(display.subtitle().contains("right " + q.rightAnswer()));
                 if (!q.prompt().isEmpty()) {
-                    assertFalse(display.title().contains(q.prompt()));
-                    assertTrue(display.subtitle().startsWith(q.prompt()));
+                    String translatedPrompt =
+                            ink.ziip.championshipscore.platform.bukkit.text.LegacyText
+                                    .translateColorCodes(q.prompt());
+                    assertFalse(display.title().contains(translatedPrompt));
+                    assertTrue(display.subtitle().startsWith(translatedPrompt));
                 }
                 assertFalse(display.title().contains("\n"));
                 assertFalse(display.subtitle().contains("\n"));

@@ -15,4 +15,4 @@ arena-min: null
 arena-max: null
 spectator-spawn: null
 introduction-spawn-point: null
-introduction-game-mode: SPECTATOR
+introduction-game-mode: ADVENTURE

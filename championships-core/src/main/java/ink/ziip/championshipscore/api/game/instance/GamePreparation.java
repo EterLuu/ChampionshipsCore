@@ -84,14 +84,24 @@ final class GamePreparation {
             if (!currentIntroduction(run)) return;
             instance.teleportIntroductionParticipants(spawn);
             if (!currentIntroduction(run)) return;
-            if (!interactive)
+            if (!interactive) {
+                String introSubtitleTemplate =
+                        GameMessages.GAME_INTRODUCTION_SUBTITLE != null
+                                        && !GameMessages.GAME_INTRODUCTION_SUBTITLE.isBlank()
+                                ? GameMessages.GAME_INTRODUCTION_SUBTITLE
+                                : "&#bababa%game_en%";
                 instance.audience()
                         .title(
                                 MessageTemplate.render(
                                         GameMessages.GAME_INTRODUCTION_TITLE,
                                         Map.of("%game%", instance.getGameTypeEnum().toString())),
-                                "",
+                                MessageTemplate.render(
+                                        introSubtitleTemplate,
+                                        Map.of(
+                                                "%game_en%",
+                                                instance.getGameTypeEnum().englishName())),
                                 100);
+            }
             schedule(run, () -> tickIntroduction(run, rules, interactive, onComplete));
         } catch (Throwable error) {
             fail(run, error);
@@ -166,6 +176,14 @@ final class GamePreparation {
         if (!currentCountdown(run)) return;
         try {
             if (run.remaining > 0) {
+                if (start != null && run.remaining > 5) {
+                    instance.showPreparationCountdown(run.remaining);
+                    run.remaining--;
+                    return;
+                }
+                if (start != null && run.duration > 5 && run.remaining == 5) {
+                    instance.timerBar.clear();
+                }
                 instance.audience()
                         .title(
                                 instance.getFinalCountdownTitle(run.remaining),
@@ -177,6 +195,7 @@ final class GamePreparation {
             }
             countdown = null;
             run.stop();
+            instance.timerBar.clear();
             if (start != null) instance.transitionTo(GameStageEnum.PROGRESS);
             if (!belongsToCurrentRun(run)) return;
             onStart.run();

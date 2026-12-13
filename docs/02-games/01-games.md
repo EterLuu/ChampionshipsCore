@@ -21,8 +21,8 @@
 | [躲避箭](#躲避箭) | `dodgebolt` | `Dodgebolt` |
 | [王牌竞速](#王牌竞速) | `acerace` | `AceRace` |
 | [激流勇进](#激流勇进) | `riptide` | `RiptideRush` |
-| [霜冻决斗 · Frostbite Showdown](#霜冻决斗) | `frostbite-showdown` | `frostbite-showdown` |
-| [霜冻纷争 · Frostbite Conquest](#霜冻纷争) | `frostbite-conquest` | `frostbite-conquest` |
+| [霜冻决斗](#霜冻决斗) | `frostbite-showdown` | `frostbite-showdown` |
+| [霜冻纷争](#霜冻纷争) | `frostbite-conquest` | `frostbite-conquest` |
 | [激光方盒](#激光方盒) | `laserbox` | `LaserBox` |
 | [硫方足球](#硫方足球) | `sulfursoccer` | `SulfurSoccer` |
 

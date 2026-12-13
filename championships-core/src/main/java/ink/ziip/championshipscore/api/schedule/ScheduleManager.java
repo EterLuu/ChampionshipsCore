@@ -12,7 +12,6 @@ import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.game.start.GameStartArguments;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
-import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
@@ -150,6 +149,11 @@ public class ScheduleManager extends BaseManager {
     public int roundNumber(GameTypeEnum game) {
         FormalSchedule schedule = schedules.get(game);
         return schedule == null ? 0 : schedule.getSubRound();
+    }
+
+    public int totalRounds(GameTypeEnum game) {
+        FormalSchedule schedule = schedules.get(game);
+        return schedule == null ? 0 : schedule.getTotalRounds();
     }
 
     /** A pending or failed scoring registration blocks admission without blocking the server. */
@@ -433,10 +437,6 @@ public class ScheduleManager extends BaseManager {
         }
 
         CoreMessages.playSoundToAllPlayers(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1, 1F);
-        CoreMessages.sendTitleToAllPlayers(
-                GameMessages.GAME_ROUND_END_TITLE.replace("%game%", gameType.toString()),
-                GameMessages.GAME_ROUND_END_SUBTITLE,
-                60);
         plugin.getRankManager().broadcastFinalRankings(gameType);
     }
 
@@ -526,7 +526,8 @@ public class ScheduleManager extends BaseManager {
         if (!plugin.getGameManager().isGameEnabled(gameType)) {
             CoreMessages.sendAdminError(
                     requester,
-                    EventMessages.SCHEDULE_FINALE_GAME_DISABLED.replace("%game%", gameType.name()));
+                    EventMessages.SCHEDULE_FINALE_GAME_DISABLED.replace(
+                            "%game%", gameType.toString()));
             return;
         }
         if (forcePartialRoster && !definition.supportsPartialRoster()) {
@@ -539,7 +540,7 @@ public class ScheduleManager extends BaseManager {
             CoreMessages.sendAdminInfo(
                     requester,
                     EventMessages.SCHEDULE_FINALE_EMERGENCY_STOPPED.replace(
-                            "%game%", gameType.name()));
+                            "%game%", gameType.toString()));
             return;
         }
         if (pendingChange != null || pendingUndo != null || isAnyFinaleRunning()) {

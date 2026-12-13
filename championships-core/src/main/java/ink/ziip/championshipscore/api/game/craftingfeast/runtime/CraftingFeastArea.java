@@ -164,6 +164,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
                 equip(player);
             }
         }
+        announceGamePreparation(FeastKitchen.text("start-preparation"));
         startFinalCountdown(
                 FeastKitchen.text("preparing"),
                 FeastKitchen.text("start"),
@@ -291,6 +292,14 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
                         config.getSpecialChancePercent(),
                         config.vipGuestList());
         restaurants.forEach(FeastRestaurant::arrive);
+        timerBar.show(
+                FeastKitchen.text(
+                        "timer",
+                        ink.ziip.championshipscore.presentation.text.CoreMessages.bossBarTime(
+                                timer),
+                        flow),
+                timer,
+                config.getTimer());
         roundTasks()
                 .repeat(
                         GameStageEnum.PROGRESS,
@@ -321,10 +330,14 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
                                     if (!rush)
                                         audience().actionBar(FeastKitchen.text("flow-up", percent));
                                 }
+                                String formattedTime =
+                                        ink.ziip.championshipscore.presentation.text.CoreMessages
+                                                .bossBarTime(timer);
                                 timerBar.show(
                                         rush
-                                                ? FeastKitchen.text("timer-rush", timer)
-                                                : FeastKitchen.text("timer", timer, percent),
+                                                ? FeastKitchen.text("timer-rush", formattedTime)
+                                                : FeastKitchen.text(
+                                                        "timer", formattedTime, percent),
                                         timer,
                                         config.getTimer());
                                 if (--nextArrival <= 0) {
@@ -511,6 +524,8 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
             return;
         stopRuntime();
         beginPostGameSettlement();
+        setParticipantMode(GameMode.ADVENTURE);
+        resetParticipants();
 
         finishGameSettlement(
                 () -> {

@@ -405,20 +405,23 @@ final class WorkerMatchRegistry {
     }
 
     synchronized PlayerPresentation playerPresentation(UUID playerId) {
-        return active == null
-                ? new PlayerPresentation(
-                        latestPresentation == null
+        if (active != null) return active.playerPresentation(playerId);
+        var format =
+                latestPresentation == null
+                        ? ink.ziip.championshipscore.shared.presentation.PlayerTextFormat.legacy()
+                        : ink.ziip.championshipscore.shared.presentation.PlayerTextFormat.from(
+                                latestPresentation.messages());
+        Player online =
+                plugin == null || plugin.getServer() == null
+                        ? null
+                        : plugin.getServer().getPlayer(playerId);
+        String label =
+                !latestDaily && online != null && online.hasPermission("cc.admin")
+                        ? format.adminLabel()
+                        : latestPresentation == null
                                 ? ""
-                                : latestPresentation.message("papi.spectator"),
-                        null,
-                        false,
-                        latestDaily,
-                        latestPresentation == null
-                                ? ink.ziip.championshipscore.shared.presentation.PlayerTextFormat
-                                        .legacy()
-                                : ink.ziip.championshipscore.shared.presentation.PlayerTextFormat
-                                        .from(latestPresentation.messages()))
-                : active.playerPresentation(playerId);
+                                : latestPresentation.message("papi.spectator");
+        return new PlayerPresentation(label, null, false, latestDaily, format);
     }
 
     void sendTeamMessage(Player sender, Component message) {
@@ -462,7 +465,10 @@ final class WorkerMatchRegistry {
     }
 
     private boolean isNativeSpectator(UUID playerId) {
-        Player online = plugin.getServer().getPlayer(playerId);
+        Player online =
+                plugin == null || plugin.getServer() == null
+                        ? null
+                        : plugin.getServer().getPlayer(playerId);
         return online != null && online.getGameMode() == org.bukkit.GameMode.SPECTATOR;
     }
 

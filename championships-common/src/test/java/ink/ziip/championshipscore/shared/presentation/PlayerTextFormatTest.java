@@ -15,7 +15,9 @@ class PlayerTextFormatTest {
         var old = new BingoPresentation(Map.of("game.name", "Bingo"));
         assertEquals(PlayerTextFormat.legacy(), PlayerTextFormat.from(old.messages()));
         assertEquals(Map.of("game.name", "Bingo"), old.messages());
-        assertEquals("&8[%label%&8]&r ", PlayerTextFormat.legacy().prefix());
+        assertEquals("&#bababa[%label%&#bababa]&r ", PlayerTextFormat.legacy().prefix());
+        assertEquals("&#ff6b26管理员", PlayerTextFormat.legacy().adminLabel());
+        assertTrue(PlayerTextFormat.legacy().chat().contains("«%label%&#bababa»"));
     }
 
     @Test

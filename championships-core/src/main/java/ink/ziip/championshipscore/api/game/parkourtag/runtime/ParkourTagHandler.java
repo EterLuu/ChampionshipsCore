@@ -152,6 +152,7 @@ public class ParkourTagHandler extends BaseListener {
             if (mainHandItem.getType() == Material.FEATHER
                     || offHandItem.getType() == Material.FEATHER) {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 120, 1));
+                player.playSound(player.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 0.8F, 1.35F);
                 player.sendMessage(ParkourTagMessages.PARKOUR_TAG_KITS_USE_FEATHER);
                 mainHandItem.setAmount(0);
                 offHandItem.setAmount(0);

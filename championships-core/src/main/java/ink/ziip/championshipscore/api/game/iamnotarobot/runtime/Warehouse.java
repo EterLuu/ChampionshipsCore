@@ -128,6 +128,34 @@ final class Warehouse {
         for (int i = 0; i < barrels.size(); i++) createLabel(WarehouseRoom.barrelX(i), i + 1);
     }
 
+    net.kyori.adventure.text.Component consoleClue(int slot) {
+        boolean materials = slot == code.materialReader();
+        var builder =
+                net.kyori.adventure.text.Component.text()
+                        .append(
+                                LegacyText.component(
+                                        RobotArea.text(
+                                                materials
+                                                        ? "unoccupied-material-console"
+                                                        : "unoccupied-count-console")));
+        var separator = LegacyText.component(RobotArea.text("console-clue-separator"));
+        for (int i = 0; i < code.digits().size(); i++) {
+            if (i > 0) builder.append(separator);
+            var digit = code.digits().get(i);
+            builder.append(LegacyText.component(RobotArea.text("console-clue-index", i + 1)));
+            if (materials) {
+                builder.append(
+                        net.kyori.adventure.text.Component.translatable(
+                                        digit.material().translationKey())
+                                .color(net.kyori.adventure.text.format.TextColor.color(0xFFF566)));
+            } else {
+                builder.append(
+                        LegacyText.component(RobotArea.text("console-clue-count", digit.amount())));
+            }
+        }
+        return builder.build();
+    }
+
     private void createLabel(int bx, int number) {
         Location labelLocation =
                 origin.clone().add(new Vector(bx + 0.5, 2.25, 12.5)).toLocation(world);

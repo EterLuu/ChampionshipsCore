@@ -22,6 +22,7 @@ import org.bukkit.GameRules;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.advancement.Advancement;
 import org.bukkit.advancement.AdvancementProgress;
@@ -164,39 +165,33 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
     protected void prepareArena() {
         configureFightWorld();
         prepareBothSpawnPlatforms();
-        ensureVanillaDragon();
     }
 
     @Override
     protected void startFormalPreparation() {
         configureFightWorld();
         prepareBothSpawnPlatforms();
+        ensureVanillaDragon();
         resetParticipants();
         setParticipantMode(GameMode.ADVENTURE);
         teleportTeamsToPlatforms();
-
-        announceGamePreparation(
-                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_START_PREPARATION,
-                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_START_PREPARATION_TITLE,
-                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_START_PREPARATION_SUBTITLE);
-        startGameProgress();
+        announceGamePreparation(DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_START_PREPARATION);
+        waitForDragonThenStartCountdown();
     }
 
     protected void startGameProgress() {
-        prepareBothSpawnPlatforms();
         resetParticipants();
         revokeVictoryAdvancements();
         giveStartingKits();
-        teleportTeamsToPlatforms();
         setParticipantMode(GameMode.SURVIVAL);
         addFinalTagToTeam(rightChampionshipTeam);
         addFinalTagToTeam(leftChampionshipTeam);
-        waitForDragonThenStartCountdown();
+        startFightCountdown();
     }
 
     private void waitForDragonThenStartCountdown() {
         if (isVanillaDragonReady()) {
-            startFightCountdown();
+            startGameProgress();
             return;
         }
         waitingForDragon = true;
@@ -208,7 +203,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
                         () -> {
                             if (!isVanillaDragonReady()) return;
                             waitingForDragon = false;
-                            startFightCountdown();
+                            startGameProgress();
                         });
     }
 
@@ -370,6 +365,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
         }
 
         updateTeamProgress(team, completed.size());
+        audience().participantSound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9F, 1.05F);
         audience()
                 .message(
                         DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_ADVANCEMENT
@@ -400,7 +396,11 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
                 teamEnchantments.computeIfAbsent(
                         team, ignored -> new EnumMap<>(RewardEnchant.class));
         int level = levels.merge(reward, 1, Integer::sum);
-        for (Player member : team.getOnlinePlayers()) syncCrystalRewards(member, team);
+        for (Player member : team.getOnlinePlayers()) {
+            syncCrystalRewards(member, team);
+            member.playSound(member.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.9F, 1.25F);
+        }
+        audience().participantSound(Sound.ENTITY_GENERIC_EXPLODE, 0.55F, 1.3F);
 
         audience()
                 .message(
@@ -433,6 +433,12 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
         if (crossed <= 0) return;
 
         applyDragonPressure(opponent);
+        for (Player member : team.getOnlinePlayers()) {
+            member.playSound(member.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.35F);
+        }
+        for (Player rival : opponent.getOnlinePlayers()) {
+            rival.playSound(rival.getLocation(), Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.5F, 1.1F);
+        }
         audience()
                 .message(
                         DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_DRAGON_PRESSURE
@@ -505,10 +511,22 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
         plugin.getGameManager()
                 .getSpectatorManager()
                 .enterParticipantSpectator(player, this, getCentralCooldownLocation());
+        refreshCooldownActionBar(player, cooldown);
+    }
+
+    private void refreshCooldownActionBar(Player player, DragonRespawns.Cooldown cooldown) {
+        if (getGameStageEnum() != GameStageEnum.PROGRESS
+                || respawns.pending(player.getUniqueId()) != cooldown
+                || !player.isOnline()) return;
+        int delaySeconds = cooldown.secondsLeft(System.currentTimeMillis());
+        if (delaySeconds <= 0) return;
         CoreMessages.sendActionBar(
                 player,
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_RESPAWN_COUNTDOWN.replace(
                         "%time%", String.valueOf(delaySeconds)));
+        if (delaySeconds > 1) {
+            laterInGame(20L, () -> refreshCooldownActionBar(player, cooldown));
+        }
     }
 
     private void scheduleRelease(DragonRespawns.Cooldown cooldown) {
@@ -533,6 +551,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
         player.setGameMode(GameMode.SURVIVAL);
         player.setFallDistance(0F);
         applyRespawnBuffs(player);
+        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6F, 1.3F);
         CoreMessages.sendActionBar(player, DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_RESPAWNED);
     }
 

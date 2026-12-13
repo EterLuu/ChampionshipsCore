@@ -14,8 +14,8 @@ admin:
   max-players-greater-than-zero: 人数必须大于0。
   max-players-set: "每场游戏最大玩家数已设为&#fff566%count%&#ededed。"
   player-offline: "玩家不在线：%player%&#ededed。"
-  visibility-header: "&6[玩家显隐] &f%player% &7（%uuid%）"
-  visibility-line: "&7- &f%line%"
+  visibility-header: "&#bababa[&#fff566玩家显隐&#bababa]&#ededed %player% &#bababa（%uuid%）"
+  visibility-line: "&#bababa• &#ededed%line%"
   world:
     delete-command: "/cc admin world delete %world% confirm"
     list-separator: "&#696969, &#bababa"
@@ -72,7 +72,7 @@ admin:
     reset-failures: " &#ff5555• 重置失败=%count%&#ededed"
     bingo-failure: " &#ff5555• 宾果内容配置加载失败&#ededed"
     config-failures: " &#ff5555• 地图配置失败=%count%&#ededed"
-    remote-stopped: " &#696969• 已终止远程宾果飞速=%count%&#ededed"
+    remote-stopped: " &#696969• 已终止远程宾果飞速对局=%count%&#ededed"
     completed: "配置已热重载&#696969 •&#ededed 复用场地=%reused%&#696969 •&#ededed 刷新地图配置=%reloaded%%configFailure%&#696969 •&#ededed 重置进行中场地=%reset%%resetFailure%&#696969 •&#ededed 新启用管理器=%enabled%&#696969 •&#ededed 停用管理器=%disabled%%remote%%bingoFailure%%restartNotice%&#ededed"
   sudo-all: "已让&#fff566%count%&#ededed名在线玩家执行命令。"
   sudo-team: "已让队伍 %team%&#ededed的&#fff566%count%&#ededed名在线玩家执行命令。"
@@ -133,16 +133,16 @@ event:
     done: "已撤销&#fff566%game%&#ededed 的正式比赛轮次与成绩。"
     failed: "未能确认撤销结果，请检查赛程与服务器日志。"
 auth:
-  identity-verification-failed: "&c无法验证玩家身份，请确认服务器 UUID 模式与登录代理配置一致。"
+  identity-verification-failed: "&#ff5555无法验证玩家身份，请确认服务器 UUID 模式与登录代理配置一致。"
 dont-edit-this:
-  version: 73
+  version: 74
 no-permission: "&#bababa[&#ff6b26管理&#bababa]&#ededed 权限不足"
 server-mode-switched: "服务器游玩方式已切换为&#fff566%mode%&#ededed。"
 server-full: 服务器成员数已达上限！
 command:
   player-only: "&#bababa[&#ff6b26管理&#bababa]&#ededed 该命令只能由玩家执行。"
-  unknown-game: "&c未知游戏。"
-  daily-stats: "&e%game% &7| &f场次&#ededed %games% &7| &b具体数据请打开个人战绩菜单查看"
+  unknown-game: "&#ff5555未知游戏。"
+  daily-stats: "&#fff566%game% &#bababa| &#ededed场次&#ededed %games% &#bababa| &#24abff具体数据请打开个人战绩菜单查看"
   help-header: "&#bababa━━━━━━━━ &#fff566&l命令帮助 &#bababa━━━━━━━━"
   help-row: "&#bababa•&#ededed %command%&#696969 —&#bababa %description%&#696969 %detail%"
   help-more: "&#696969..."
@@ -215,7 +215,7 @@ daily:
     needs-group: "&#bababa•&#fff566 还需另一个玩家或小队"
   queue-clear:
     championship: "&#ededed服务器已切换到正式比赛模式，匹配队列已清空。"
-    reload: "&#edededDAILY 游戏配置已重载，请重新加入匹配。"
+    reload: "&#ededed自由游玩配置已重载，请重新加入匹配。"
   queue-paused-member: "&#ededed有成员离线或进入其他游戏，排队已暂停。"
   leaderboard:
     row-count: "&#ededed# %rank%&#24abff %player% &#bababa•&#31e061 %value%"
@@ -237,9 +237,9 @@ daily:
   party-info: "&#fff566队长: &#ededed%leader% &#696969• &#fff566成员: &#ededed%members% &#696969• &#fff566选择: &#ededed%game%"
 team:
   no-teams: "&#696969没有已创建的队伍。"
-  successfully-added: "&#bababa[&#ff6b26管理&#bababa]&#ededed 已添加队伍%team%"
+  successfully-added: "&#bababa[&#fff566管理&#bababa]&#ededed 已添加队伍%team%"
   added-failed: "&#bababa[&#ff6b26管理&#bababa]&#ededed 无法添加队伍%team% &#696969• %reason%"
-  successfully-deleted: "&#bababa[&#ff6b26管理&#bababa]&#ededed 已删除队伍%team%"
+  successfully-deleted: "&#bababa[&#fff566管理&#bababa]&#ededed 已删除队伍%team%"
   deleted-failed: "&#bababa[&#ff6b26管理&#bababa]&#ededed 无法删除队伍%team% &#696969• %reason%"
 spawn:
   in-game-or-spectating: "&#bababa[&#ff6b26大厅&#bababa] &#ededed正在游戏或观战，不能返回大厅"
@@ -281,10 +281,10 @@ rank:
   player-board-bar: "&#bababa━━━━━━━━ &#fff566&l个人总榜 &#bababa━━━━━━━━"
   player-board-row: "&#ededed  # %player_rank%&#24abff %player% &#bababa•&#ff6b26 %player_point%分"
   player-board-entry: "&#24abff%player% &#bababa•&#ff6b26 %player_point%分"
-  not-player: "&#bababa[&#31e061CC&#bababa]&r&#696969 你是黑队的？"
-  final-board-bar: "&#bababa━━━━━━━━ &#8a70ff&l%game%&#fff566最终积分 &#bababa━━━━━━━━"
-  final-recap-hint: "&#bababa完整总榜&#ededed /cc rank teamboard &#bababa• 再次查看结果&#ededed /cc rank recap"
-  no-recap: "&#bababa[&#31e061CC&#bababa]&r&#ededed 目前没有可再次查看的结果。"
+  not-player: "&#bababa[&#ffb028&lC&#ff6b18&lC&#bababa]&r&#696969 你是黑队的？"
+  final-board-bar: "&#bababa━━━━━━ &#8a70ff&l%game%&#fff566最终积分 &#bababa━━━━━━"
+  final-recap-hint: "&#bababa完整总榜 &#ededed/cc rank teamboard &#bababa• 再次查看结果 &#ededed/cc rank recap"
+  no-recap: "&#bababa[&#ffb028&lC&#ff6b18&lC&#bababa]&r&#ededed 目前没有可再次查看的结果。"
   final-title: "&#fff566&l本轮结算"
   final-subtitle: "&#ededed第1名 %winner% &#bababa•&#ff6b26 %points%分"
   recap-hint-actionbar: "&#bababa聊天被顶掉？ &#ededed/cc rank recap &#bababa可重看本次结算"
@@ -350,18 +350,19 @@ presentation:
         line-width: 250
       riptide-color-target: {}
   player:
-    prefix: "&8[%label%&8]&r "
+    prefix: "&#bababa[%label%&#bababa]&r "
     game-label: "&#fff566%game%"
-    inactive-name-color: "&f"
+    inactive-name-color: "&#ededed"
     identity: "%prefix%%player%&r"
-    chat: "%player%&r &8<%label%&8>&r&#696969 » &#ededed%message%"
+    chat: "%player%&r &#bababa«%label%&#bababa»&r &#696969» &#ededed%message%"
     daily-chat: "%identity%&#696969 » &#ededed%message%"
-  daily-lobby: "&a大厅"
-  daily-game: "&6%game%"
+    admin-label: "&#ff6b26管理员"
+  daily-lobby: "&#31e061大厅"
+  daily-game: "&#fff566%game%"
   tab:
-    team-footer: "&f队伍: %team% &f| 积分: %points%"
-    daily-team-footer: "&f队伍: %team%"
-    current-game-footer: "&f当前游戏: &b%game%"
+    team-footer: "&#ededed队伍：%team% &#bababa• 积分：&#ff6b26%points%"
+    daily-team-footer: "&#ededed队伍：%team%"
+    current-game-footer: "&#ededed当前游戏：&#fff566%game%"
 spectator:
   display:
     remote: "%area% &#696969•&#ededed 对局 %token%"
@@ -398,25 +399,31 @@ game:
   buildmart: 匹配赛建
   dodgebolt: 躲避箭
   riptiderush: 激流勇进
-  frostbite-showdown: 霜冻决斗 · Frostbite Showdown
-  frostbite-conquest: 霜冻纷争 · Frostbite Conquest
+  frostbite-showdown: 霜冻决斗
+  frostbite-conquest: 霜冻纷争
   laserbox: 激光方盒
   sulfursoccer: 硫方足球
   acerace: 王牌竞速
-  preparation-count-down: "&#fff566%game% &#bababa•&#ededed 准备&#ff6b26%time%"
+  preparation-count-down: "&#fff566%game% &#bababa•&#ededed 准备 &#ff6b26%time%"
   introduction-title: "&#fff566&l%game%"
-  round-preparation-action-bar: "&#fff566%game% &#bababa•&#ededed 第%round%轮进入场地&#ff6b26%time%"
+  introduction-subtitle: "&#bababa%game_en%"
+  introduction-section-header: "&#fff566&l%game% &#bababa•&#ededed %title% &#bababa%index%/%total%"
+  introduction-section-line: "&#ff6b26• &#ededed%line%"
+  round-preparation-action-bar: "&#fff566%game% &#bababa•&#ededed 第%round%轮进入场地 &#ff6b26%time%"
   start-count-down-title: "&#ff6b26&l%time%"
-  start-count-down-subtitle: "%game% &#bababa•&#ededed 即将开始"
+  start-count-down-subtitle: "&#fff566&l%game% &#bababa•&#ededed 即将开始"
   start-action-bar: "&#fff566%game% &#bababa•&#ff6b26&l 开赛"
+  start-title: "&#ff6b26&l游戏开始"
+  start-subtitle: "&#bababaGame Start"
   end-action-bar: "&#fff566%game% &#bababa•&#ededed 结束，积分结算中"
   round-end-title: "&#fff566&l游戏结束"
   round-complete-title: "&#fff566&l本轮结束"
-  round-end-subtitle: "&#ededed最终积分结算中"
+  round-complete-subtitle: "&#bababaRound Complete"
+  round-end-subtitle: "&#bababaGame Over"
   stop:
-    instance: "&#fff566%game% &7/ &f%area% &7/ &f%token%"
+    instance: "&#fff566%game% &#bababa/ &#ededed%area% &#bababa/ &#ededed%token%"
     unknown-game: "未知游戏：&#fff566%game%&#ededed。"
-    instance-missing: "找不到该场地的活动实例：&#fff566%token%&#ededed；可用实例：&f%available%&#ededed。"
+    instance-missing: "找不到该场地的活动实例：&#fff566%token%&#ededed；可用实例：&#ededed%available%&#ededed。"
     instance-ambiguous: 实例标识不唯一，请使用命令补全重新选择；未结束任何实例。
     exception: "结束实例时发生异常：%instance%&#ededed。"
     settled: "已按当前成绩正常结束并结算：%instance%&#ededed。"
@@ -424,77 +431,99 @@ game:
     not-active: "该实例已结束或正在结算：%instance%&#ededed。"
     replaced: "该实例已被替换，请重新使用命令补全选择：%instance%&#ededed。"
     failed: "实例未能安全结束，请查看服务端日志：%instance%&#ededed。"
+game-en:
+  bingo: Bingo
+  parkourtag: Parkour Tag
+  battlebox: Battle Box
+  tntrun: TNT Run
+  lasershowdown: Laser Showdown
+  skywars: Sky Wars
+  skyblockle: Sky Blockle
+  tgttos: TGTTOS
+  dragoneggcarnival: Dragon Egg Carnival
+  parkourwarrior: Parkour Warrior
+  hotycodydusky: Hoty Cody Dusky
+  buildmart: Build Mart
+  dodgebolt: Dodgebolt
+  acerace: Ace Race
+  riptiderush: Riptide Rush
+  frostbite-showdown: Frostbite Showdown
+  frostbite-conquest: Frostbite Conquest
+  laserbox: Laser Box
+  sulfursoccer: Sulfur Soccer
+  craftingfeast: Crafting Feast
+  iamnotarobot: I am not a ROBOT
 laserbox:
-  start-preparation: "&#fff566激光方盒 &#bababa•&#ededed 两队交战，准备入场"
+  start-preparation: "&#bababa[&#fff566激光方盒&#bababa]&#ededed 两队交战，选择装备准备入场"
   start-preparation-title: "&#fff566&l激光方盒"
   start-preparation-subtitle: "&#ededed选择装备，准备开战"
-  game-start-title: "&#fff566&l激光方盒"
-  game-start-subtitle: "&#ededed击倒对手得分，阵亡后 4 秒重生"
-  boss-bar: "&#fff566激光方盒 &#bababa•&#ededed %right_team% &#ff6b26%right% &#bababa: &#ff6b26%left% %left_team% &#bababa•&#ededed &#ff6b26%time%"
-  hit: "&e%attacker% &7击倒了 &f%victim%"
-  special-attack-name: "Special Attack"
-  headshot: "&e%attacker% &7爆头击倒了 &f%victim%"
-  respawn-title: "&e重新出发"
-  respawn-subtitle: "&e%seconds% 秒后重生"
-  winner: "%team% &e获胜！"
-  draw: "&e本轮平局"
-  end-title: "&e&l本轮结束"
-  end-subtitle: "&f%right% : %left%"
-  item-shield: "&e%item%"
-  item-grenade: "&e%item%"
-  item-strike: "&e%item%"
-  item-reveal: "&e%item%"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  boss-bar: "&#fff566激光方盒 &#bababa•&#ededed %right_team% &#ff6b26%right% &#bababa: &#ff6b26%left% %left_team% &#bababa• &#ff6b26%time%"
+  hit: "&#bababa[&#fff566%game%&#bababa]&#ededed %attacker% &#ff6b26→&#ededed %victim%"
+  special-attack-name: "特殊攻击"
+  headshot: "&#bababa[&#fff566%game%&#bababa]&#ededed %attacker% &#ff6b26爆头→&#ededed %victim%"
+  respawn-title: "&#fff566&l重新出发"
+  respawn-subtitle: "&#ededed%seconds% 秒后重生"
+  winner: "&#bababa[&#fff566激光方盒&#bababa] %team% &#fff566获胜"
+  draw: "&#bababa[&#fff566激光方盒&#bababa]&#fff566 本轮平局"
+  end-title: "&#fff566&l本轮结束"
+  end-subtitle: "&#ededed%right% &#bababa: &#ededed%left%"
+  item-shield: "&#fff566%item%"
+  item-grenade: "&#fff566%item%"
+  item-strike: "&#fff566%item%"
+  item-reveal: "&#fff566%item%"
   gun-selection-title: "&#fff566选择装备"
   gun-selection-subtitle: "&#ededed选择一件武器"
-  gun-selection-chosen: "&#a8ff78已装备 %gun%"
+  gun-selection-chosen: "&#31e061已装备 %gun%"
   gun-selection-default: "&#bababa已自动装备步枪"
   ammo: "&#fff566%gun% &#bababa• &#ff6b26%ammo%&#ededed/%magazine%"
   reload: "&#fff566%gun% &#bababa• &#ededed正在换弹"
-  reload-complete: "&#a8ff78%gun% · 换弹完成"
+  reload-complete: "&#31e061%gun% &#bababa• &#ededed换弹完成"
   no-ammo: "&#ff6b26弹药耗尽，正在换弹"
   ammo-item: "&#fff566弹药"
-  gun-magazine: "&#bababa弹匣 %magazine% 发 · 换弹 %seconds% 秒"
+  gun-magazine: "&#bababa弹匣 %magazine% 发 • 换弹 %seconds% 秒"
   gun-fire-rate: "&#bababa射速 %rate% 发/秒"
-  gun-selected: "&#a8ff78✓ 当前装备"
+  gun-selected: "&#31e061✓ 当前装备"
   guns:
     sniper:
-      name: "&#ffd35a莽侠· 狙击枪"
-      description: "&#ededed精准点射 · 爆头致命，开镜更稳"
+      name: "&#ffd866莽侠 • 狙击枪"
+      description: "&#ededed精准点射 • 爆头致命，开镜更稳"
     rifle:
-      name: "&#d9b38c戍卫 · 步枪"
-      description: "&#ededed中距精准点射 · 30格内身体三枪击倒"
+      name: "&#d9b38c戍卫 • 步枪"
+      description: "&#ededed中距精准点射 • 30格内身体三枪击倒"
     smg:
-      name: "&#c0c0c0骇灵 · 冲锋枪"
-      description: "&#ededed近距连射 · 轻装快速推进"
+      name: "&#c0c0c0骇灵 • 冲锋枪"
+      description: "&#ededed近距连射 • 轻装快速推进"
     machine:
-      name: "&#9b9b9b战神 · 机枪"
-      description: "&#ededed大弹匣压制 · 蹲伏射击更稳"
+      name: "&#9b9b9b战神 • 机枪"
+      description: "&#ededed大弹匣压制 • 蹲伏射击更稳"
     shotgun:
-      name: "&#b9f2ff判官 · 霰弹枪"
-      description: "&#ededed近距霰弹 · 快速连续爆发"
+      name: "&#24abff判官 • 霰弹枪"
+      description: "&#ededed近距霰弹 • 快速连续爆发"
 frostbite:
   item-presentation:
     lore:
-      - "&7%description%"
-  start-preparation: "&#bff6ff霜冻决斗 &#bababa•&#ededed 三轮乱斗，冻结敌人并争夺补给"
-  start-preparation-title: "&#bff6ff&l霜冻决斗"
-  start-preparation-subtitle: "&#ededed确认场地与补给，准备开始乱斗"
-  game-start-title: "&#bff6ff&l霜冻决斗"
-  game-start-subtitle: "&#ededed冻结敌人，争夺补给！"
-  arena: "&#bff6ff霜冻决斗 &f第 %arena% 场地&#bababa｜&#ededed冻结 %freeze% 秒后失温，击杀得分；三轮累加队伍成绩。"
-  frozen-actionbar: "&b被冻结 &f%seconds%秒%campfire%"
-  status-actionbar: "&f击杀 &b%kills% &7｜ &f场地 %arena%%heated%"
-  kill: "&b❄ &f%killer% &7击杀了 &f%victim%"
-  respawn-title: "&b重新出发"
-  respawn-subtitle: "失温后快速重生，短暂保温保护"
-  boss-bar: "&#bff6ff霜冻决斗 &#bababa•&#ededed 剩余&#ff6b26%time%"
-  end-title: "&b本轮结束"
-  end-subtitle: "&f击杀积分与排名奖励已汇入队伍成绩"
-  phoenix-consumed: "&6凤凰余烬已消耗，抵挡了一次冻结"
-  campfire-returned: "&6营火生效，已返回营火位置"
-  freeze-success: "&b冻结成功 &f→ &b%player%"
-  freeze: "&b❄ &f%attacker% &b冻结了 &f%victim%"
-  frozen: "&b被冻结"
+      - "&#bababa%description%"
+  start-preparation: "&#bababa[&#fff566霜冻决斗&#bababa]&#ededed 分区乱斗，冻结敌人并争夺补给"
+  start-preparation-title: "&#fff566&l霜冻决斗"
+  start-preparation-subtitle: "&#ededed确认场地与补给，准备乱斗"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  arena: "&#bababa[&#fff566霜冻决斗&#bababa]&#ededed 第 &#ff6b26%arena% &#ededed场地 &#bababa•&#ededed 冻结 %freeze% 秒后失温"
+  frozen-actionbar: "&#24abff被冻结 &#ededed%seconds%秒%campfire%"
+  status-actionbar: "&#ededed击杀 &#ff6b26%kills% &#bababa• &#ededed场地 %arena%%heated%"
+  kill: "&#bababa[&#fff566霜冻决斗&#bababa]&#ededed %killer% &#ff6b26→&#ededed %victim%"
+  respawn-title: "&#fff566&l重新出发"
+  respawn-subtitle: "&#ededed失温重生，获得短暂保温保护"
+  boss-bar: "&#fff566霜冻决斗 &#bababa•&#ededed 剩余 &#ff6b26%time%"
+  end-title: "&#fff566&l本轮结束"
+  end-subtitle: "&#bababaRound Complete"
+  phoenix-consumed: "&#ff6b26凤凰余烬生效 &#bababa• &#ededed抵挡一次冻结"
+  campfire-returned: "&#ff6b26营火生效 &#bababa• &#ededed已返回营火位置"
+  freeze-success: "&#24abff冻结成功 &#bababa• &#ededed%player%"
+  freeze: "&#bababa[&#fff566霜冻决斗&#bababa]&#ededed %attacker% &#24abff冻结了 &#ededed%victim%"
+  frozen: "&#24abff已被冻结"
   item:
     avalanche:
       title: "雪崩"
@@ -546,11 +575,11 @@ battlebox:
   start-preparation-title: "&#fff566&l斗战方框"
   start-preparation-subtitle: "&#ededed选择装备 &#bababa•&#ff6b26 开赛前完成"
   game-start-soon-title: "&#fff566&l斗战方框"
-  game-start-title: "&#ff6b26&l斗战方框"
-  game-start-subtitle: "&#fff566&l游戏开始"
-  game-end: "&#fff566斗战方框 &#bababa•&#ededed 本场结束，正在结算积分"
-  game-end-title: "&#fff566&l斗战方框"
-  game-end-subtitle: "&#ededed本场结束 &#bababa•&#ff6b26 积分结算中"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  game-end: "&#bababa[&#fff566斗战方框&#bababa]&#ededed 本场结束，正在结算积分"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaGame Over"
   win: "&#bababa[&#fff566斗战方框&#bababa] %team%&#ededed赢下本场"
   draw: "&#bababa[&#fff566斗战方框&#bababa]&#ededed 本场平局"
   kill-player: "&#bababa[&#fff566斗战方框&#bababa] %killer%&#ff6b26 →&#ededed %player%"
@@ -569,11 +598,11 @@ parkourtag:
   start-preparation-title: "&#fff566&l跑酷追击"
   start-preparation-subtitle: "&#ededed按按钮选择追击者"
   game-start-soon-title: "&#fff566&l跑酷追击"
-  game-start-title: "&#ff6b26&l跑酷追击"
-  game-start-subtitle: "&#fff566&l追击开始"
-  game-end-title: "&#fff566&l跑酷追击"
-  game-end-subtitle: "&#ededed本场结束 &#bababa•&#ff6b26 积分结算中"
-  catch-player: "&#bababa[&#fff566跑酷追击&#bababa] %chaser%&#ff6b26抓住&#ededed%player%"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaGame Over"
+  catch-player: "&#bababa[&#fff566跑酷追击&#bababa] %chaser% &#ff6b26抓住&#ededed %player%"
   player-leave: "&#bababa[&#fff566跑酷追击&#bababa]&#ededed %player%&#696969离场，计为被抓"
   become-chaser: "&#bababa[&#fff566跑酷追击&#bababa]&#ededed 追击者：%player%&#696969（之后剩余%times%次）"
   become-chaser-last: "&#bababa[&#fff566跑酷追击&#bababa]&#ededed 追击者：%player%&#ff6b26（最后一次机会）"
@@ -597,10 +626,10 @@ sky-island:
   start-preparation-title: "&#fff566&l%game%"
   start-preparation-subtitle: "&#ededed出生岛就位 &#bababa•&#ff6b26 准备"
   game-start-soon-title: "&#fff566&l%game%"
-  game-start-title: "&#ff6b26&l%game%"
-  game-start-subtitle: "&#fff566&l开始生存"
-  game-end-title: "&#fff566&l%game%"
-  game-end-subtitle: "&#ededed本场结束 &#bababa•&#ff6b26 积分结算中"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaGame Over"
   kill-player: "&#bababa[&#fff566%game%&#bababa] %killer%&#ff6b26 →&#ededed %player%"
   kill-team-player: "&#bababa[&#fff566%game%&#bababa] %killer%&#ff6b26误伤&#ededed%player%"
   kill-player-by-creeper: "&#bababa[&#fff566%game%&#bababa] %killer%&#ff6b26苦力怕→&#ededed %player%"
@@ -617,9 +646,9 @@ sky-island:
   boss-bar-drain: "&#fff566%game% &#bababa•&#ededed 剩余&#ff6b26%time% &#bababa•&#ff6b26 生命持续流失"
   boss-bar-shrink-drain: "&#fff566%game% &#bababa•&#ededed 剩余&#ff6b26%time% &#bababa•&#ff6b26 边界收缩中&#ededed%shrink-time% &#bababa•&#ff6b26 生命持续流失"
   stop-board-shrink: "&#bababa[&#fff566%game%&#bababa]&#ededed 边界收缩完成"
-  happy-ghast-spawned: "&#bababa[&#fff566%game%&#bababa]&#ededed 各存活队伍的快乐恶魂已在出生岛生成"
-  happy-ghast-count-down: "&#fff566%game% &#bababa•&#ededed 快乐恶魂将在&#ff6b26%time%秒&#ededed后生成"
-  happy-ghast-spawned-action-bar: "&#fff566%game% &#bababa•&#ff6b26 快乐恶魂已生成"
+  happy-ghast-spawned: "&#bababa[&#fff566%game%&#bababa]&#ededed 各存活队伍的乐魂已在出生岛生成"
+  happy-ghast-count-down: "&#fff566%game% &#bababa•&#ededed 乐魂将在 &#ff6b26%time%秒 &#ededed后生成"
+  happy-ghast-spawned-action-bar: "&#fff566%game% &#bababa•&#ff6b26 乐魂已生成"
   deduct-food-level: "&#bababa[&#fff566%game%&#bababa]&#ff6b26 生存阶段 &#bababa•&#ededed 生命将持续流失"
   health-drain-count-down: "&#fff566%game% &#bababa•&#ededed 生命流失将在&#ff6b26%time%秒&#ededed后开始"
   out-of-border: "&#fff566%game% &#bababa•&#ff6b26 返回边界内"
@@ -632,10 +661,10 @@ tgttos:
   start-preparation-subtitle: "&#ededed确认路线 &#bababa•&#ff6b26 倒计时后出发"
   game-start-soon-title: "&#fff566&l去到另一边"
   action-bar-count-down: "&#fff566去到另一边 &#bababa•&#ededed 剩余&#ff6b26%time%"
-  game-start-title: "&#ff6b26&l去到另一边"
-  game-start-subtitle: "&#fff566&l立即出发"
-  game-end-title: "&#fff566&l去到另一边"
-  game-end-subtitle: "&#ededed本场结束 &#bababa•&#ff6b26 积分结算中"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaGame Over"
   arrived-at-end-point: "&#bababa[&#fff566去到另一边&#bababa]&#ededed %player%&#ff6b26到达终点"
   team-arrived-at-end-point: "&#bababa[&#fff566去到另一边&#bababa] %team%&#fff566全员到达"
   fall-into-void: "&#fff566去到另一边 &#bababa•&#696969 已返回起点"
@@ -644,14 +673,14 @@ acerace:
   start-preparation: "&#bababa[&#fff566王牌竞速&#bababa]&#ededed 起跑线就位"
   start-preparation-title: "&#fff566&l王牌竞速"
   start-preparation-subtitle: "&#ededed确认赛道 &#bababa•&#ff6b26 准备出发"
-  game-start-title: "&#ff6b26&l王牌竞速"
-  game-start-subtitle: "&#fff566&l立即出发"
-  game-end-title: "&#fff566&l王牌竞速"
-  game-end-subtitle: "&#ededed本场结束 &#bababa•&#ff6b26 积分结算中"
-  action-bar-count-down: "&#fff566王牌竞速 &#bababa•&#ededed 剩余&#ff6b26%time% &#bababa•&#ededed 本圈&#ff6b26%lap-time%"
-  received-elytra: "&#fff566王牌竞速 &#bababa•&#ededed 获得了&#ff6b26鞘翅"
-  received-trident: "&#fff566王牌竞速 &#bababa•&#ededed 获得了&#ff6b26激流三叉戟"
-  received-dolphins-grace: "&#fff566王牌竞速 &#bababa•&#ededed 获得了&#ff6b26海豚的恩惠"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaGame Over"
+  action-bar-count-down: "&#fff566王牌竞速 &#bababa•&#ededed 剩余 &#ff6b26%time% &#bababa•&#ededed 本圈 &#ff6b26%lap-time%"
+  received-elytra: "&#bababa[&#fff566王牌竞速&#bababa]&#ededed 已装备&#ff6b26鞘翅"
+  received-trident: "&#bababa[&#fff566王牌竞速&#bababa]&#ededed 已装备&#ff6b26激流三叉戟"
+  received-dolphins-grace: "&#bababa[&#fff566王牌竞速&#bababa]&#ededed 已获得&#ff6b26海豚的恩惠"
   lap-completed: "&#bababa[&#fff566王牌竞速&#bababa]&#ededed %player%&#fff566完成第%lap%/%total%圈"
   finished: "&#bababa[&#fff566王牌竞速&#bababa]&#ededed %player%&#ff6b26第%place%名完成比赛"
   returned-to-respawn-point: "&#fff566王牌竞速 &#bababa•&#696969 已返回最近重生点"
@@ -662,12 +691,12 @@ bingo:
   start-preparation: "&#bababa[&#fff566宾果飞速&#bababa]&#ededed 准备探索"
   start-preparation-title: "&#fff566&l宾果飞速"
   start-preparation-subtitle: "&#ededed确认分工 &#bababa•&#ff6b26 准备探索"
-  game-start: "&#ff6b26宾果飞速 &#bababa•&#ededed 卡片已发放，开始探索"
-  game-start-title: "&#ff6b26&l宾果飞速"
-  game-start-subtitle: "&#fff566&l卡片已发放"
-  game-end: "&#fff566宾果飞速 &#bababa•&#ededed 本场结束，正在结算积分"
-  game-end-title: "&#fff566&l宾果飞速"
-  game-end-subtitle: "&#ededed本场结束 &#bababa•&#ff6b26 积分结算中"
+  game-start: "&#bababa[&#fff566宾果飞速&#bababa]&#ededed 卡片已发放，开始探索"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  game-end: "&#bababa[&#fff566宾果飞速&#bababa]&#ededed 本场结束，正在结算积分"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaGame Over"
   action-bar-count-down: "&#fff566宾果飞速 &#bababa•&#ededed 剩余 &#ff6b26%time%"
   action-bar-count-down-pvp: "&#fff566宾果飞速 &#bababa•&#ededed 剩余 &#ff6b26%time% &#bababa•&#ff6b26 PvP已开启"
   action-bar-count-down-protection: "&#fff566宾果飞速 &#bababa•&#ededed 剩余 &#ff6b26%time% &#bababa•&#31e061 PvP保护&#ededed%grace%"
@@ -680,25 +709,25 @@ bingo:
 buildmart:
   material-display:
     columns: 2
-    style: "&f"
+    style: "&#ededed"
     entry: "%material% × %count%"
     separator: "  "
   bossbar:
-    title: "&#fff566匹配赛建 &#696969|&#ededed 剩余&#fff566%timer% &#696969|&#ededed %golden%"
+    title: "&#fff566匹配赛建 &#bababa•&#ededed 剩余 &#ff6b26%timer% &#bababa•&#ededed %golden%"
     golden-none: "&#696969黄金：&#ededed无"
-    golden-active: "&#fff566黄金：&#ededed%blueprint% &#696969（%seconds%）"
+    golden-active: "&#ffd866黄金：&#ededed%blueprint% &#bababa（%seconds%）"
   start-preparation: "&#bababa[&#fff566匹配赛建&#bababa]&#ededed 准备开工"
   start-preparation-title: "&#fff566&l匹配赛建"
   start-preparation-subtitle: "&#ededed确认分工 &#bababa•&#ff6b26 准备建造"
-  game-start-title: "&#ff6b26&l匹配赛建"
-  game-start-subtitle: "&#fff566&l开始建造"
-  game-end-title: "&#fff566&l匹配赛建"
-  game-end-subtitle: "&#ededed本场结束 &#bababa•&#ff6b26 积分结算中"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaGame Over"
   build-completed: "&#bababa[&#fff566匹配赛建&#bababa] %team%&#ff6b26完成&#fff566%blueprint%&#696969（%stars%★ +%points%）"
   golden-build-completed: "&#bababa[&#fff566匹配赛建&#bababa] %team%&#ff6b26完成黄金建筑&#fff566%blueprint%&#696969（+%points%）"
   golden-refreshed: "&#bababa[&#fff566匹配赛建&#bababa]&#fff566 黄金建筑已刷新 &#bababa•&#ededed 限时3分钟"
   golden-expired: "&#bababa[&#fff566匹配赛建&#bababa]&#696969 黄金建筑已过期"
-  submit-differences: "&#bababa缺失 %missing% • 材质不符 %material% • 方块状态不符 %state%。"
+  submit-differences: "&#bababa[&#fff566匹配赛建&#bababa]&#bababa 缺失 %missing% • 材质不符 %material% • 方块状态不符 %state%。"
   submit-incomplete: "&#bababa[&#ff6b26匹配赛建&#bababa]&#fff566 %blueprint% &#bababa•&#ededed 完成度%matched%/%total%"
   submit-locked: "&#bababa[&#ff6b26匹配赛建&#bababa]&#ededed 结算阶段不能提交"
   golden-submit-failed: "&#bababa[&#ff6b26匹配赛建&#bababa]&#fff566 %blueprint% &#bababa•&#ededed 未完成，黄金区已清空"
@@ -711,16 +740,16 @@ tntrun:
   start-preparation: "&#bababa[&#fff566TNT飞跃&#bababa]&#ededed 准备开始"
   start-preparation-title: "&#fff566&lTNT飞跃"
   start-preparation-subtitle: "&#ededed保持移动 &#bababa•&#ff6b26 尽全力存活"
-  game-start-title: "&#ff6b26&lTNT飞跃"
-  game-start-subtitle: "&#fff566&l脚下方块开始消失"
-  game-end-title: "&#fff566&lTNT飞跃"
-  game-end-subtitle: "&#ededed本场结束 &#bababa•&#ff6b26 积分结算中"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaGame Over"
   fall-into-void: "&#bababa[&#fff566TNT飞跃&#bababa]&#ededed %player%&#ff6b26出局"
   tnt-rain: "&#fff566TNT飞跃 &#bababa•&#ff6b26 TNT雨来袭"
   tnt-rain-count-down: "&#fff566TNT飞跃 &#bababa•&#ededed TNT雨将在&#ff6b26%time%秒&#ededed后来袭"
-  elytra-removal-warning: "&#fff566TNT飞跃 &#bababa•&#ededed 所有玩家的鞘翅将在&#ff6b26%time%秒&#ededed后被收回，请准备降落！"
-  elytra-removal-count-down: "&#fff566TNT飞跃 &#bababa•&#ededed 鞘翅收回倒计时：&#ff6b26%time%秒"
-  elytra-removed: "&#fff566TNT飞跃 &#bababa•&#ff6b26 所有玩家的鞘翅已收回！"
+  elytra-removal-warning: "&#bababa[&#fff566TNT飞跃&#bababa]&#ededed 所有玩家的鞘翅将在 &#ff6b26%time%秒 &#ededed后收回，请准备降落"
+  elytra-removal-count-down: "&#fff566TNT飞跃 &#bababa•&#ededed 鞘翅收回倒计时 &#ff6b26%time%秒"
+  elytra-removed: "&#bababa[&#fff566TNT飞跃&#bababa]&#ff6b26 所有玩家的鞘翅已收回"
   boss-bar: "&#fff566TNT飞跃 &#bababa•&#ededed 剩余&#ff6b26%time%"
   boss-bar-tnt-rain: "&#fff566TNT飞跃 &#bababa•&#ededed 剩余&#ff6b26%time% &#bababa•&#ff6b26 TNT雨进行中&#ededed%rain-time%"
 dragoneggcarnival:
@@ -728,11 +757,11 @@ dragoneggcarnival:
   start-preparation-title: "&#fff566&l龙蛋狂欢"
   start-preparation-subtitle: "&#ededed完整末影龙战 &#bababa•&#ff6b26 三选二获胜"
   game-start-soon-title: "&#fff566&l龙蛋狂欢"
-  game-start-title: "&#ff6b26&l龙蛋狂欢"
-  game-start-subtitle: "&#fff566&l完成任意两项末地进度"
-  action-bar-count-down: "&#fff566龙蛋狂欢 &#bababa•&#ededed 已进行&#ff6b26%time%"
-  game-end-title: "&#fff566&l龙蛋狂欢"
-  game-end-subtitle: "&#ededed对决结束 &#bababa•&#ff6b26 结果结算中"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  action-bar-count-down: "&#fff566龙蛋狂欢 &#bababa•&#ededed 已进行 &#ff6b26%time%"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaChampion"
   kill-player: "&#bababa[&#fff566龙蛋狂欢&#bababa] %killer%&#ff6b26 →&#ededed %player%"
   kill-player-by-void: "&#bababa[&#fff566龙蛋狂欢&#bababa] %killer%&#ff6b26击落&#ededed%player%"
   player-death: "&#bababa[&#fff566龙蛋狂欢&#bababa]&#ededed %player%&#ff6b26倒下"
@@ -750,16 +779,16 @@ dodgebolt:
   start-preparation-title: "&#fff566&l躲避箭"
   start-preparation-subtitle: "&#ededed五局三胜 &#bababa•&#ff6b26 一箭淘汰"
   game-start-soon-title: "&#fff566&l躲避箭"
-  game-start-title: "&#ff6b26&l躲避箭"
-  game-start-subtitle: "&#fff566&l决赛开始"
-  game-end-title: "&#fff566&l躲避箭"
-  game-end-subtitle: "&#ededed冠军决出"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaChampion"
   hit: "&#bababa[&#fff566躲避箭&#bababa]&#ededed %player%&#ff6b26被箭命中，淘汰"
   eliminated: "&#bababa[&#fff566躲避箭&#bababa]&#ededed %player%&#ff6b26跌出平台，淘汰"
   shrink: "&#bababa[&#fff566躲避箭&#bababa]&#ededed 场地收缩&#ff6b26%level%&#bababa/%max%"
   shrink-warning: "&#fff566躲避箭 &#bababa•&#ededed 边界将在&#ff6b26%time%秒&#ededed后收缩"
   round-win: "&#bababa[&#fff566躲避箭&#bababa]&#ededed 第%round%局 &#bababa• %team%&#fff566获胜&#696969（%right_wins%-%left_wins%）"
-  round-win-title: "&#fff566&l本场结束"
+  round-win-title: "&#fff566&l本局结束"
   round-win-subtitle: "%team% &#bababa•&#ff6b26 %right_wins%-%left_wins%"
   next-round: "&#fff566躲避箭 &#bababa•&#ededed 第%round%局进入场地&#ff6b26%time%"
   score-bar: "&#fff566第%round%局 &#bababa• %right%&#ff6b26 %right_wins%&#696969[%right_alive%] &#bababa- &#696969[%left_alive%]&#ff6b26 %left_wins%%left% &#bababa• %state%"
@@ -773,7 +802,7 @@ dodgebolt:
   resumed-subtitle: "&#ededed决赛继续"
   round-restarted: "&#bababa[&#fff566躲避箭&#bababa]&#ededed 管理员已重开当前小局"
   champion: |-
-    &#bababa━━━━━━━━ &#fff566&lCC冠军 &#bababa━━━━━━━━
+    &#bababa━━━━━━ &#ffb028&lC&#ff6b18&lC&#fff566&l 冠军 &#bababa━━━━━━
     %team%&#ededed赢得躲避箭决赛 &#bababa•&#ff6b26 %score%
   champion-title: "&#fff566&l冠军诞生"
   champion-subtitle: "%team% &#bababa•&#ff6b26 %score%"
@@ -783,12 +812,12 @@ dodgebolt:
 lasershowdown:
   start-preparation: "&#bababa[&#fff566激光乱斗&#bababa]&#ededed 战场就位，选择枪械"
   start-preparation-title: "&#fff566&l激光乱斗"
-  start-preparation-subtitle: "&#ededed选择 LaserBox 枪械 &#bababa•&#ff6b26 准备交战"
+  start-preparation-subtitle: "&#ededed选择激光方盒枪械 &#bababa•&#ff6b26 准备交战"
   game-start-soon-title: "&#fff566&l激光乱斗"
-  game-start-title: "&#ff6b26&l激光乱斗"
-  game-start-subtitle: "&#fff566&l激光开火"
-  game-end-title: "&#fff566&l激光乱斗"
-  game-end-subtitle: "&#ededed本场结束 &#bababa•&#ff6b26 积分结算中"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaGame Over"
   action-bar-count-down: "&#fff566激光乱斗 &#bababa•&#ededed 剩余&#ff6b26%time%"
   kill-player: "&#bababa[&#fff566激光乱斗&#bababa] %killer%&#ff6b26 →&#ededed %player%"
   player-death: "&#bababa[&#fff566激光乱斗&#bababa]&#ededed %player%&#ff6b26倒下"
@@ -802,10 +831,10 @@ parkourwarrior:
   action-bar-count-down: "&#fff566跑路战士 &#bababa•&#ededed 剩余&#ff6b26%time%"
   sudden-death-count-down: "&#fff566跑路战士 &#bababa•&#ff6b26 突然死亡 &#bababa•&#ededed %time%"
   sudden-death-start-count-down: "&#fff566跑路战士 &#bababa•&#ededed 突然死亡将在&#ff6b26%time%秒&#ededed后开始"
-  game-start-title: "&#ff6b26&l跑路战士"
-  game-start-subtitle: "&#fff566&l开始挑战"
-  game-end-title: "&#fff566&l跑路战士"
-  game-end-subtitle: "&#ededed本场结束 &#bababa•&#ff6b26 积分结算中"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaGame Over"
   arrived-at-checkpoint: "&#bababa[&#fff566跑路战士&#bababa]&#ededed %player% &#bababa•&#fff566 %checkpoint%"
   arrived-at-sub-checkpoint: "&#bababa[&#fff566跑路战士&#bababa]&#ededed %player% &#bababa•&#fff566 %checkpoint%&#696969/%sub-checkpoint%"
   complete-sub-checkpoint: "&#bababa[&#fff566跑路战士&#bababa]&#ededed %player%&#ff6b26完成&#fff566%checkpoint%"
@@ -815,52 +844,52 @@ parkourwarrior:
   start-sudden-death-title: "&#ff6b26&l突然死亡"
   start-sudden-death-subtitle: "&#fff566跑路战士 &#bababa•&#ededed 坠落后无法复活"
   kits:
-    back-tool: "&d右键返回支线选择点"
+    back-tool: "&#c070ff右键返回支线选择点"
 hotycodydusky:
-  start-preparation: "&#fff566谁头顶有鱼，谁就被标记了！&#ededed拍一下同区没被标记的人，就能把鱼传走。"
+  start-preparation: "&#bababa[&#fff566烫手鳕鱼&#bababa]&#ededed 被标记后尽快拍打同区未标记对手传走鳕鱼"
   start-preparation-title: "&#fff566&l烫手鳕鱼"
-  start-preparation-subtitle: "&#fff566先认认路，等会儿好开溜！"
+  start-preparation-subtitle: "&#ededed确认路线，准备开跑"
   game-start-soon-title: "&#fff566&l烫手鳕鱼"
-  game-start-title: "&#ff6b26&l烫手鳕鱼"
-  game-start-subtitle: "&#31e061先自由散开 15 秒，再开始首轮点名！"
-  game-end-title: "&#fff566&l烫手鳕鱼"
-  game-end-subtitle: "&#fff566鳕鱼收工！&#ededed正在结算积分"
-  action-bar-count-down: "&#fff566第 %wave% 趟 &#bababa• &#fff566鳕鱼抓人倒数 &#ff6b26%time%"
-  give-cody-to-player: "&#fff566%from% &#ededed把鱼塞给了 %to%&#ededed，鳕鱼换目标啦！"
-  player-death: "&#fff566扑通！%player% &#ededed被鳕鱼抓走啦！"
-  player-received-cody: "&#fff566鳕鱼点到你了！&#ededed快拍没被标记的人！"
-  player-leave: "&#bababa[&#fff566烫手鳕鱼&#bababa]&#ededed %player% &#696969离开了场地"
-  whole-team-was-killed: "&#bababa[&#fff566烫手鳕鱼&#bababa] %team% &#ff6b26全队出局，场边集合！"
-  intermission: "&#fff566鳕鱼歇口气 &#bababa• &#ededed距下趟点名 &#fff566%time%"
-  immunity: "&#fff566第 %wave% 趟 &#bababa• &#c084fc开局免疫 &#fff566%immunity% &#bababa• &#ededed抓人倒数 &#ff6b26%time%"
-  scatter: "&#31e061开局散开 &#bababa• &#ededed自由分散占点，首轮点名倒数 &#fff566%time%"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaGame Over"
+  action-bar-count-down: "&#fff566第 %wave% 趟 &#bababa• &#ededed倒计时 &#ff6b26%time%"
+  give-cody-to-player: "&#bababa[&#fff566烫手鳕鱼&#bababa]&#ededed %from% &#ff6b26传给&#ededed %to%"
+  player-death: "&#bababa[&#fff566烫手鳕鱼&#bababa]&#ededed %player% &#ff6b26出局"
+  player-received-cody: "&#ff6b26已被标记 &#bababa• &#ededed快拍打未标记对手传鱼"
+  player-leave: "&#bababa[&#fff566烫手鳕鱼&#bababa]&#ededed %player% &#696969离场"
+  whole-team-was-killed: "&#bababa[&#fff566烫手鳕鱼&#bababa] %team% &#ff6b26全队出局"
+  intermission: "&#fff566休整换趟 &#bababa• &#ededed距下趟点名 &#ff6b26%time%"
+  immunity: "&#fff566第 %wave% 趟 &#bababa• &#8a70ff免疫 &#fff566%immunity% &#bababa• &#ededed剩余 &#ff6b26%time%"
+  scatter: "&#31e061开局散开 &#bababa• &#ededed首轮点名倒计时 &#ff6b26%time%"
 placeholder:
   none: 无
-  spectator: 观战
-  parkourtag-spectator: 观察者
+  spectator: 观战者
+  parkourtag-spectator: 观战者
   parkourtag-chaser: 追击者
   parkourtag-escapee: 逃脱者
 vote:
   unavailable-played: "本届比赛已进行过此游戏"
   unavailable-unpublished: "尚无可用的已发布地图"
-  vote-failed-unpublished: "&#bababa[&#31e061CC&#bababa]&r&#ededed 投票失败，该游戏尚无可用的已发布地图。"
+  vote-failed-unpublished: "&#bababa[&#ffb028&lC&#ff6b18&lC&#bababa]&r&#ededed 投票失败，该游戏尚无可用的已发布地图。"
   no-valid-votes: "&#ededed本轮没有有效投票"
   tied-winner: "&#ededed  最高票并列，随机选中&#fff566 %game%"
   start-vote: |-
-    &#bababa━━━━━━━━ &#8a70ff&l游戏投票 &#bababa━━━━━━━━
+    &#bababa━━━━━━ &#8a70ff&l游戏投票 &#bababa━━━━━━
     &#ededed打开菜单：&#fff566/cc vote &#bababa•&#ededed 或直接输入：&#fff566/cc vote <游戏>
     &#ededed限时&#ff6b2690秒&#ededed。
   start-vote-title: "&#8a70ff&l游戏投票"
   start-vote-subtitle: "&#ededed打开&#fff566 /cc vote"
-  end-vote: "&#bababa━━━━━━━━ &#fff566&l投票结果 &#bababa━━━━━━━━"
+  end-vote: "&#bababa━━━━━━ &#fff566&l投票结果 &#bababa━━━━━━"
   end-vote-title: "&#fff566&l投票结束"
   end-vote-subtitle: "&#ededed最高票：&#8a70ff%game% &#bababa•&#ff6b26 %votes%票"
-  player-vote: "&#bababa[&#31e061CC&#bababa]&r&#ededed 你投票了游戏：&#fff566%game%&#ededed。"
-  vote-failed-not-time: "&#bababa[&#31e061CC&#bababa]&r&#ededed 投票失败，当前非投票时间段。"
-  vote-failed-not-game: "&#bababa[&#31e061CC&#bababa]&r&#ededed 投票失败，游戏名称错误。"
-  vote-failed-already-played: "&#bababa[&#31e061CC&#bababa]&r&#ededed 投票失败，不能投票已经玩过的游戏。"
-  vote-failed-not-player: "&#bababa[&#31e061CC&#bababa]&r&#ededed 投票失败，非游戏玩家无法投票。"
-  vote-failed-admin: "&#bababa[&#31e061CC&#bababa]&r&#ededed 管理员仅可预览投票菜单，不能参与投票。"
+  player-vote: "&#bababa[&#ffb028&lC&#ff6b18&lC&#bababa]&r&#ededed 你投票了游戏：&#fff566%game%&#ededed。"
+  vote-failed-not-time: "&#bababa[&#ffb028&lC&#ff6b18&lC&#bababa]&r&#ededed 投票失败，当前非投票时间段。"
+  vote-failed-not-game: "&#bababa[&#ffb028&lC&#ff6b18&lC&#bababa]&r&#ededed 投票失败，游戏名称错误。"
+  vote-failed-already-played: "&#bababa[&#ffb028&lC&#ff6b18&lC&#bababa]&r&#ededed 投票失败，不能投票已经玩过的游戏。"
+  vote-failed-not-player: "&#bababa[&#ffb028&lC&#ff6b18&lC&#bababa]&r&#ededed 投票失败，非游戏玩家无法投票。"
+  vote-failed-admin: "&#bababa[&#ffb028&lC&#ff6b18&lC&#bababa]&r&#ededed 管理员仅可预览投票菜单，不能参与投票。"
   vote-board-row: "&#ededed  # %game_rank%&#24abff %game% &#bababa•&#ff6b26 %game_votes%票"
   boss-bar: "&#ededed剩余&#ff6b26%time% &#bababa•&#fff566 已投%votes%/%players% &#bababa•&#ededed 我的选择：&#24abff%vote%"
   not-voted: 未投票
@@ -1001,11 +1030,11 @@ schedule-finale:
   tie-break-required: 第二名与第三名同分，请显式指定两支决赛队伍。
   teams-must-differ: 决赛必须指定两支不同队伍。
   dragon-egg:
-    scheduled: "龙蛋狂欢决赛已排定&#bababa • %right%&#ededed vs %left%&#bababa • &#ededed地图%map%&#ededed。"
+    scheduled: "龙蛋狂欢决赛已排定&#bababa • %right% &#bababa对阵 %left%&#bababa • &#ededed地图%map%&#ededed。"
     start-failed: 龙蛋狂欢决赛启动失败，请检查队员在线状态和场地占用。
   dodgebolt:
     tie-seed: 两队积分相同，第一参数队伍将作为第一局两箭队伍。
-    scheduled: "躲避箭决赛已排定&#bababa • %right%&#ededed vs %left%&#bababa • &#ededed地图%map%&#ededed。"
+    scheduled: "躲避箭决赛已排定&#bababa • %right% &#bababa对阵 %left%&#bababa • &#ededed地图%map%&#ededed。"
     scheduled-forced: "躲避箭决赛已排定&#bababa • %right%&#ededed vs %left%&#bababa • &#ededed地图%map%&#bababa • &#ff6b26强制阵容&#ededed。"
     announcement: "&#bababa━━━━━━━━ &#fff566&l躲避箭决赛 &#bababa━━━━━━━━\n%right%&#ededed vs %left%\n&#ededed第一局两箭：%first%&#ededed"
     start-failed: 躲避箭决赛启动失败，请检查队员在线状态和场地占用。
@@ -1206,15 +1235,15 @@ map-editor-parkourtag:
   track-2-boundary-set: 已设置赛道2完整边界。
   track-2-chaser-set: 已设置赛道2的B队追击者出生点。
 riptiderush:
-  sweep-title: "&e侧向来墙！"
-  departure-actionbar: "&e木筏即将前进！"
+  sweep-title: "&#fff566侧向来墙！"
+  departure-actionbar: "&#fff566木筏即将前进！"
   start-preparation: "&#bababa[&#fff566激流勇进&#bababa]&#ededed 登上木筏，准备穿越障碍"
   start-preparation-title: "&#fff566&l激流勇进"
   start-preparation-subtitle: "&#ededed保持移动 &#bababa•&#ff6b26 活到最后"
-  game-start-title: "&#ff6b26&l激流勇进"
-  game-start-subtitle: "&#fff566&l木筏出发"
-  game-end-title: "&#fff566&l激流勇进"
-  game-end-subtitle: "&#ededed本场结束 &#bababa•&#ff6b26 积分结算中"
+  game-start-title: "&#ff6b26&l游戏开始"
+  game-start-subtitle: "&#bababaGame Start"
+  game-end-title: "&#fff566&l游戏结束"
+  game-end-subtitle: "&#bababaGame Over"
   eliminated: "&#bababa[&#fff566激流勇进&#bababa]&#ededed %player%&#ff6b26出局 &#696969•&#ededed %reason%"
   eliminated-fall: |
     &#bababa[&#fff566激流勇进&#bababa]&#ededed %player%&#ff6b26没站稳，掉下木筏，淘汰
@@ -1234,7 +1263,7 @@ riptiderush:
     &#bababa[&#fff566激流勇进&#bababa]&#ededed %player%&#ff6b26断开连接，淘汰
   winner: "&#bababa[&#fff566激流勇进&#bababa]&#ededed %player%&#fff566存活到最后"
   speed-shield-break: "&#ff6b26航程达到30%，剩余护盾破碎！"
-  shield-broken: "&c护盾已破碎"
+  shield-broken: "&#ff5555护盾已破碎"
   speed-boost-title: "&#ff6b26&l速度提升"
   speed-boost-subtitle: "&#ededed木筏正在加速"
   final-sprint-title: "&#fff566&l最后冲刺"
@@ -1271,65 +1300,75 @@ riptiderush:
   trial-aborted: "试玩终止：%reason%"
 
 sulfursoccer:
-  upcoming-title: "&e&l硫方足球即将开始"
-  opening-title: "&e&l开球"
-  restart-title: "&e&l开始"
-  warmup-start: "&e开始 3 分钟试踢，不计分；试踢结束后进入正式比赛。"
-  warmup-time: "&e试踢剩余 %time% &7| 不计分 &f| 末影珍珠冷却 8 秒"
-  pearl-rejected: "&c无法使用末影珍珠传送：比赛未进行、已暂停，或落点在球场外／高于球场地面 2 格。"
-  score: "&f%right% &e%right_goals% &7: &e%left_goals% &f%left% &7| 剩余 %time% | 先到 %target% 球获胜"
-  time-up: "&e12 分钟比赛时间结束，比分 &e%right_goals% &7: &e%left_goals%，领先队伍获胜。"
-  shootout-start: "&e12 分钟结束时平局，进入点球大战！双方轮流射门，各射 4 球，每人按顺序射门及守门；仍平局则继续双方各射一球，直到分出胜负。"
-  penalty-turn: "&e点球第 %round% 轮：&f%shooter% &e射门，&f%keeper% &e守门。3 秒后可射门，15 秒内只能攻击击球一次；守门员用快捷栏 1/2/3 选择挡左/中/右。"
-  penalty-goal: "&a点球进球！&f%shooter% &a射门得分。"
-  penalty-miss: "&e点球未进：&f%shooter% &e的射门被挡、出界或超时。"
-  penalty-score: "&f%right% &7点球 &e%right_penalties% &7: &e%left_penalties% &f%left%"
-  state-end: "比赛结束"
+  upcoming-title: "&#fff566&l硫方足球"
+  opening-title: "&#ff6b26&l游戏开始"
+  restart-title: "&#ff6b26&l重新开球"
+  warmup-start: "&#bababa[&#fff566硫方足球&#bababa]&#ededed 开始 3 分钟试踢热身，不计分；结束后进入正式比赛。"
+  warmup-time: "&#fff566试踢剩余 &#ff6b26%time% &#bababa•&#ededed 不计分 &#bababa•&#ededed 末影珍珠冷却 8 秒"
+  pearl-rejected: "&#ff6b26无法传送 &#bababa•&#ededed 比赛未进行、已暂停或落点超出有效区域"
+  score: "&#ededed%right% &#ff6b26%right_goals% &#bababa: &#ff6b26%left_goals% &#ededed%left% &#bababa•&#ededed 剩余 &#ff6b26%time% &#bababa•&#ededed 先到 %target% 球获胜"
+  time-up: "&#bababa[&#fff566硫方足球&#bababa]&#ededed 常规时间结束，比分 &#ff6b26%right_goals% &#bababa: &#ff6b26%left_goals%&#ededed，领先队伍获胜。"
+  shootout-start: "&#bababa[&#fff566硫方足球&#bababa]&#fff566 常规时间战平，进入点球大战！&#ededed双方交替各射 4 球，仍平局则逐对加赛。"
+  penalty-turn: "&#bababa[&#fff566硫方足球&#bababa]&#ededed 点球第 &#ff6b26%round% &#ededed轮 &#bababa•&#ededed %shooter% 射门，%keeper% 守门（1/2/3 选扑救方向）。"
+  penalty-goal: "&#bababa[&#fff566硫方足球&#bababa]&#31e061 点球命中！&#ededed%shooter% 射门得分。"
+  penalty-miss: "&#bababa[&#fff566硫方足球&#bababa]&#ff6b26 点球未进 &#bababa•&#ededed %shooter% 的射门被挡、出界或超时。"
+  penalty-score: "&#ededed%right% &#bababa点球 &#ff6b26%right_penalties% &#bababa: &#ff6b26%left_penalties% &#ededed%left%"
+  state-end: "已结束"
   state-paused: "等待选手重连"
   state-warmup: "试踢 %time%（不计分）"
-  state-shootout: "点球 %right_penalties%:%left_penalties% 第 %round% 轮 %phase% %seconds% 秒"
+  state-shootout: "点球 %right_penalties%:%left_penalties% 第 %round% 轮 %phase% %seconds%秒"
   state-regulation: "剩余 %time%"
-  goal: "&e进球！%team% &f得分，当前比分 &e%right_goals% &7: &e%left_goals%"
-  goal-title: "&e&l进球！"
-  goal-subtitle: "%team% &f得分 &e%right_goals% &7: &e%left_goals%"
-  ball-reset: "&e足球出界或失效，回到中圈重新开球，不计分。"
-  paused: "&e比赛暂停：等待全部选手重连"
-  resumed: "&a全部选手已重连，比赛继续！"
-  champion: "&6&l硫方足球冠军：%team% &f| 最终比分 &e%right_goals% &7: &e%left_goals%"
-  champion-subtitle: "%team% &6获胜 &e%right_goals% &7: &e%left_goals%"
-  stopped: "&e硫方足球决赛已结束。"
-  end-title: "&e&l硫方足球比赛结束"
-  scheduled: "硫方足球决赛将在 10 秒后准备：%right% vs %left%，场地 %map%"
-  finalists: "&6&l硫方足球最终决赛 &f%right% &7vs &f%left%"
-  start-failed: "硫方足球决赛启动失败：请确认场地已发布、双方各有 1–4 名队员且全部在线。"
+  goal: "&#bababa[&#fff566硫方足球&#bababa]&#fff566 进球！&#ededed%team% 得分 &#bababa•&#ff6b26 %right_goals% &#bababa: &#ff6b26%left_goals%"
+  goal-title: "&#fff566&l进球！"
+  goal-subtitle: "%team% &#bababa• &#ff6b26%right_goals% &#bababa: &#ff6b26%left_goals%"
+  ball-reset: "&#bababa[&#fff566硫方足球&#bababa]&#ededed 足球出界，回到中圈重新开球。"
+  paused: "&#bababa[&#ff6b26硫方足球&#bababa]&#ededed 比赛暂停 &#bababa•&#ededed 等待全部选手重连"
+  resumed: "&#bababa[&#fff566硫方足球&#bababa]&#31e061 全部选手已重连，比赛继续。"
+  champion: |-
+    &#bababa━━━━━━ &#ffb028&lC&#ff6b18&lC&#fff566&l 冠军 &#bababa━━━━━━
+    %team% &#ededed赢得硫方足球决赛 &#bababa• &#ff6b26%right_goals% &#bababa: &#ff6b26%left_goals%
+  champion-subtitle: "%team% &#bababa• &#ff6b26%right_goals% &#bababa: &#ff6b26%left_goals%"
+  stopped: "&#bababa[&#ff6b26硫方足球&#bababa]&#ededed 决赛已由管理员终止。"
+  end-title: "&#fff566&l游戏结束"
+  scheduled: "&#bababa[&#fff566硫方足球&#bababa]&#ededed 决赛将在 10 秒后准备：%right% &#bababa对阵 %left%，场地 %map%"
+  finalists: |-
+    &#bababa━━━━━━ &#fff566&l硫方足球决赛 &#bababa━━━━━━
+    %right% &#bababa对阵 %left%
+  start-failed: "&#bababa[&#ff5555硫方足球&#bababa]&#ff5555 决赛启动失败：请确认场地已发布、双方各有 1–4 名队员且全部在线。"
 
 # Text extracted from Java; %argN% preserves each dynamic argument.
 code-text:
   robot:
-    name: '&b&lI am not a ROBOT'
+    name: '&#fff566&l人机验证'
     settings: '赛道数量须为 1–16，时限须为 1–900 秒。'
     venue-state: '无法确认或保存主场地状态，已停止生成。请检查地图的建场记录、地形和文件写入权限。'
     venue-floor: '赛道 (%arg1%, %arg2%, %arg3%) 缺少地板。请修复主场地或重新生成副本后重试。'
     capacity: '本次有 %arg1% 支队伍，仅选中 %arg2% 条赛道。每队需要独立赛道。'
-    start: '&b请验证你是人类...开始！'
-    timer: '&b人机验证 &7· &f剩余 %arg1% 秒'
-    team-size: '%arg1% 有 %arg2% 名参赛队员，人机验证每队需要四人。'
-    entry: '第零关 · 请开始验证'
-    checkpoint: '&b继续前进！'
-    arrival: '&a✓ %arg1% 到达个人终点 &f（%arg2%/4）'
-    wait-entry: '&b已完成个人赛道，等待队友到齐开启第一关。'
-    wait-members: '&b等待队友进入：%arg1%'
+    start: '&#ff6b26&l游戏开始'
+    start-preparation: '&#bababa[&#fff566人机验证&#bababa]&#ededed 各队已进入起点，准备开始验证！'
+    timer: '&#fff566人机验证 &#bababa•&#ededed 剩余 &#ff6b26%arg1%'
+    team-size: '%arg1% 有 %arg2% 名参赛队员，人机验证每队最多四人。'
+    entry: '第零关 • 请开始验证'
+    checkpoint: '&#bababa[&#fff566人机验证&#bababa]&#31e061 通过检查点 &#bababa•&#ededed 继续前进'
+    arrival: '&#bababa[&#fff566人机验证&#bababa]&#31e061 %arg1% &#ededed到达个人终点 &#bababa（%arg2%/%arg3%）'
+    unoccupied-material-console: '&#bababa[&#fff566人机验证&#bababa]&#ededed 无人值守控制台（材质）：'
+    unoccupied-count-console: '&#bababa[&#fff566人机验证&#bababa]&#ededed 无人值守控制台（数量）：'
+    console-clue-index: '&#bababa#%arg1% '
+    console-clue-count: '&#ff6b26%arg1%个'
+    console-clue-separator: ' &#696969• '
+    wait-entry: '&#bababa[&#fff566人机验证&#bababa]&#ededed 已完成个人赛道，等待队友到齐开启第一关。'
+    wait-members: '&#24abff等待队友进入 &#bababa•&#ededed %arg1%'
     wait-separator: '、'
-    approach-warehouse: '&e请前往下一关：向南穿过个人赛道终点门，进入仓库。'
-    approach-slider: '&e请前往下一关：向南穿过仓库出口，经转运廊中央门进入滑轨大厅。'
-    approach-joint: '&e请前往下一关：从滑轨大厅南墙中央的门进入工地。'
-    approach-sprint: '&e请前往下一关：从工地南侧中央的门进入冲刺直道。'
-    warehouse: '第一关 · 请输入验证码'
-    slider: '第二关 · 请对齐滑动图案'
-    slider-assigned: '&f你的滑轨：%arg1%%arg2% &f· %arg3%'
-    slider-partner: '&f你的滑轨：%arg1% · 搭档 %arg2% 在 %arg3% 轨。你们互相看对方的屏幕指挥。'
-    slider-no-partner: '&f你的滑轨：%arg1% · %arg2% 轨暂无搭档，请队友帮你看 %arg1% 屏。'
-    slider-guide: '&b前往 %arg1% 号滑轨：%arg2%（%arg3%色名牌）'
+    approach-warehouse: '&#fff566前往下一关 &#bababa•&#ededed 向南穿过个人赛道终点门进入仓库'
+    approach-slider: '&#fff566前往下一关 &#bababa•&#ededed 穿过仓库出口经转运廊进入滑轨大厅'
+    approach-joint: '&#fff566前往下一关 &#bababa•&#ededed 从滑轨大厅南墙中央门进入工地'
+    approach-sprint: '&#fff566前往下一关 &#bababa•&#ededed 从工地南侧中央门进入冲刺直道'
+    warehouse: '第一关 • 请输入验证码'
+    slider: '第二关 • 请对齐滑动图案'
+    slider-assigned: '&#bababa[&#fff566人机验证&#bababa]&#ededed 你的滑轨：%arg1%%arg2% &#bababa•&#ededed %arg3%'
+    slider-partner: '&#bababa[&#fff566人机验证&#bababa]&#ededed 你的滑轨：%arg1% &#bababa•&#ededed 搭档 %arg2% 在 %arg3% 轨，请互相指挥。'
+    slider-no-partner: '&#bababa[&#fff566人机验证&#bababa]&#ededed 你的滑轨：%arg1% &#bababa•&#ededed %arg2% 轨暂无搭档，请队友协助看屏。'
+    slider-guide: '&#24abff前往 %arg1% 号滑轨 &#bababa•&#ededed %arg2%（%arg3%色名牌）'
     slider-place-a: '进门右手边'
     slider-place-b: '进门左手边'
     slider-place-c: '对面出口门右侧'
@@ -1341,70 +1380,70 @@ code-text:
     slider-name: '%arg1%%arg2% · %arg3%'
     slider-name-free: '%arg1%%arg2% · 空闲'
     slider-name-done: '%arg1%%arg2% · %arg3% ✓'
-    slider-other: '&e这是 %arg1% 的 %arg2% 轨，你的滑轨是 %arg3%。'
-    slider-unassigned: '&e%arg1% 轨空闲，你的滑轨是 %arg2%。'
-    slider-loading: '&f验证码加载中'
-    slider-title: '&8&l请完成安全验证'
-    slider-idle: '&8拖动下方滑块开始验证'
-    slider-held: '&3%arg1% 正在验证 · 第 %arg2%/3 轮'
-    slider-pass: '&a&l✓ 验证通过'
-    slider-waiting: '&f&l等待另一侧...'
-    slider-check: '&a&l✓'
-    slider-fail: '&c✕ 验证失败，请重试'
-    slider-handle: '&b滑块手柄'
-    slider-occupied: '&e%arg1% 正在拖动这个滑块'
-    slider-locked: '&e复位中'
-    slider-self-done: '&a你已完成 3 次验证，请为队友指挥'
-    slider-ahead: '&b缺口在前方 %arg1% 格'
-    slider-behind: '&b缺口在后方 %arg1% 格'
-    slider-here: '&a就是这里'
-    slider-result: '&a✓ %arg1% 通过 %arg2% 第 %arg3%/3 轮（个人 %arg6%/3）· 用时 %arg4% 秒，%arg5%'
+    slider-other: '&#fff566这是 %arg1% 的 %arg2% 轨，你的滑轨是 %arg3%。'
+    slider-unassigned: '&#fff566%arg1% 轨空闲，你的滑轨是 %arg2%。'
+    slider-loading: '&#ededed验证码加载中'
+    slider-title: '&#696969&l请完成安全验证'
+    slider-idle: '&#696969拖动下方滑块开始验证'
+    slider-held: '&#24abff%arg1% 正在验证 · 第 %arg2%/3 轮'
+    slider-pass: '&#31e061&l✓ 验证通过'
+    slider-waiting: '&#ededed&l等待另一侧...'
+    slider-check: '&#31e061&l✓'
+    slider-fail: '&#ff5555✕ 验证失败，请重试'
+    slider-handle: '&#24abff滑块手柄'
+    slider-occupied: '&#fff566%arg1% 正在拖动这个滑块'
+    slider-locked: '&#fff566复位中'
+    slider-self-done: '&#31e061你已完成 3 次验证，请为队友指挥'
+    slider-ahead: '&#24abff缺口在前方 %arg1% 格'
+    slider-behind: '&#24abff缺口在后方 %arg1% 格'
+    slider-here: '&#31e061就是这里'
+    slider-result: '&#31e061✓ %arg1% 通过 %arg2% 第 %arg3%/3 轮（个人 %arg6%/3）· 用时 %arg4% 秒，%arg5%'
     slider-first: '你是本场第一位通过的用户'
     slider-percent: '超过 %arg1%% 的用户'
-    joint: '第三关 · 向右推动滑块到底，完全嵌合'
-    joint-title: '&8&l向右推动滑块到底，完全嵌合'
-    joint-idle: '&8等待开启验证'
-    joint-round: '&3第 %arg1%/3 轮'
-    joint-testing: '&3验证中…'
-    joint-pass: '&2✓ 验证通过'
-    joint-carving: '&3出题中…'
-    joint-locked: '&e复位中'
-    joint-eject: '&e活塞作业中，已移至安全区'
-    joint-blocked: '&c滑块向右推进 %arg1%/%arg2% 格后受阻'
-    joint-gap: '&c滑块已到底，还有 %arg1% 处缝隙未嵌合'
-    joint-result: '&a✓ %arg1% 完成第 %arg2%/3 轮 · 用时 %arg3% 秒，%arg4%'
+    joint: '第三关 • 立体拼合'
+    joint-title: '&#696969&l向右推动滑块到底，完全嵌合'
+    joint-idle: '&#696969等待开启验证'
+    joint-round: '&#24abff第 %arg1%/3 轮'
+    joint-testing: '&#24abff验证中…'
+    joint-pass: '&#31e061✓ 验证通过'
+    joint-carving: '&#24abff出题中…'
+    joint-locked: '&#fff566复位中'
+    joint-eject: '&#fff566活塞作业中，已移至安全区'
+    joint-blocked: '&#ff5555滑块向右推进 %arg1%/%arg2% 格后受阻'
+    joint-gap: '&#ff5555滑块已到底，还有 %arg1% 处缝隙未嵌合'
+    joint-result: '&#31e061✓ %arg1% 完成第 %arg2%/3 轮 · 用时 %arg3% 秒，%arg4%'
     joint-first: '你是本场第一位通过的用户'
     joint-percent: '超过 %arg1%% 的用户'
-    joint-tool: '&b验证刻刀'
-    joint-tool-lore: '&7左键挖掘灰色混凝土，右键大按钮将白色滑块向右推到底。'
-    joint-block: '&7灰色补块'
-    joint-block-lore: '&7右键放入灰色混凝土区域补回挖错的格子，不会消耗。'
-    joint-button: '&f&l向右推动滑块'
-    joint-demo: '&3演示：活塞向右推动白色滑块'
-    joint-demo-done: '&e演示：滑块推进 %arg1%/%arg2% 格后受阻。请挖出与白块互补的凹槽，再按按钮。'
-    sprint: '终点冲刺'
+    joint-tool: '&#24abff验证刻刀'
+    joint-tool-lore: '&#bababa左键挖掘灰色混凝土，右键大按钮将白色滑块向右推到底。'
+    joint-block: '&#bababa灰色补块'
+    joint-block-lore: '&#bababa右键放入灰色混凝土区域补回挖错的格子，不会消耗。'
+    joint-button: '&#ededed&l向右推动滑块'
+    joint-demo: '&#bababa[&#fff566人机验证&#bababa]&#24abff 演示：活塞向右推动白色滑块'
+    joint-demo-done: '&#bababa[&#fff566人机验证&#bababa]&#fff566 演示：滑块推进 %arg1%/%arg2% 格后受阻。请挖出与白块互补的凹槽，再按按钮。'
+    sprint: '终点 • 冲刺'
     material-console: '方块控制台 · 从左到右'
     count-console: '数量控制台 · 从左到右'
-    pick: '&b仓库采集镐'
-    inventory-full: '&c背包已满，请先腾出空间。'
+    pick: '&#24abff仓库采集镐'
+    inventory-full: '&#ff5555背包已满，请先腾出空间。'
     barrel: '验证码 · 第 %arg1% 桶'
-    barrel-label: "&b&l【 %arg1% 】\n&f验证码提交"
-    finish: '%arg1% &a全队验证通过 &7· &f全程 %arg2% 秒'
-    done: '验证通过'
-    result: '&b人机验证 &7· &f本队获得 %arg1% 分，按参赛人数平分。'
-    end: '&b验证结束'
-    end-hint: '&f已完成的关卡均参与排名'
-    joint-reset: '&e活塞已复位，请重新验证。'
+    barrel-label: "&#24abff&l【 %arg1% 】\n&#ededed验证码提交"
+    finish: '&#bababa[&#fff566人机验证&#bababa]&#ededed %arg1% &#31e061全队验证通过 &#bababa•&#ededed 全程 &#ff6b26%arg2%秒'
+    done: '&#bababa[&#fff566人机验证&#bababa]&#31e061 验证通过'
+    result: '&#bababa[&#fff566人机验证&#bababa]&#ededed 本队获得 &#ff6b26%arg1%分&#ededed，按参赛人数平分。'
+    end: '&#fff566&l游戏结束'
+    end-hint: '&#bababaGame Over'
+    joint-reset: '&#bababa[&#fff566人机验证&#bababa]&#fff566 活塞已复位，请重新验证。'
   game-pickup:
-    held-name: "%title% &8· &7%description%"
+    held-name: "%title% &#696969· &#bababa%description%"
   hoty-items:
-    compass-result: "&#ffd35d追踪 %arg1% &f· 显形 2 秒 &7· 剩余 %arg2% 次"
+    compass-result: "&#ffd35d追踪 %arg1% &#ededed· 显形 2 秒 &#bababa· 剩余 %arg2% 次"
     totem-already: "&#ffd35d已有一次护身保护，这枚图腾留在背包中。"
-    totem-armed: "&#ffd35d护身图腾已启用 &f· 下次被抓时自动脱身"
-    pickup: "%arg1% &8· %arg2%"
+    totem-armed: "&#ffd35d护身图腾已启用 &#ededed· 下次被抓时自动脱身"
+    pickup: "%arg1% &#696969· %arg2%"
     inventory-full: "&#ffb83e两格道具都装满啦！先用掉一件。"
-    more-holders: "&7  还有 %arg1% 人"
-    holders-none: "  &7暂无"
+    more-holders: "&#bababa  还有 %arg1% 人"
+    holders-none: "  &#bababa暂无"
     boundary-safe: "&#94ed90回到安全区啦！"
     infection-boundary: "&#ffb83e快回安全区！再过 %arg1% 秒，鳕鱼就会标记你！"
     frozen: "&#94e9ff谁按停了鳕鱼的表？倒数暂停 5 秒，照样能传鱼！"
@@ -1416,16 +1455,16 @@ code-text:
     tagback-blocked: "&#ffb83e反传保护中（剩余 %arg1% 秒），快去追其他对手！"
     tagback-blocked-duel: "&#ffb83e反传冷却中（剩余 %arg1% 秒），先稳住身位！"
     frenzy-start: "&#ff5555最后 10 秒！持鱼者全速冲刺，猎物轮廓周期暴露！"
-    skill-ready: "&#ffd35d%arg1% &a[就绪]"
-    skill-cooldown: "&#ffd35d%arg1% &7[冷却]"
+    skill-ready: "&#ffd35d%arg1% &#31e061[就绪]"
+    skill-cooldown: "&#ffd35d%arg1% &#bababa[冷却]"
     exposure: "&#76d6ff避开蓝色鱼汁！鳕鱼标记进度 %arg1%%"
     clock: "&#ffd35d偷闲怀表"
     clock-hint: "&#eeeeee右键按停倒数，多争取5秒传鱼"
     totem: "&#ffd35d护身图腾"
     totem-hint: "&#eeeeee右键护身，下次被抓或陷进流沙时救你一次"
-    ability: "&#ffd35d已选「%arg1%」 &7· &f持鱼时按 F 发动"
-    ability-controls: "&#ffd35d第5格 · %arg1% &f右键出招，潜行右键换招"
-    cooldown: "&7再过 %arg1% 秒就能出招"
+    ability: "&#ffd35d已选「%arg1%」 &#bababa· &#ededed持鱼时按 F 发动"
+    ability-controls: "&#ffd35d第5格 · %arg1% &#ededed右键出招，潜行右键换招"
+    cooldown: "&#bababa再过 %arg1% 秒就能出招"
     skill-speed: "甩尾冲刺"
     skill-invisible: "隐身开溜"
     skill-darkness: "蒙眼恶作剧"
@@ -1433,8 +1472,8 @@ code-text:
     skill-reach: "长臂传鱼"
     skill-clone: "分身追人"
     rope-grab: "&#ffcf68脚陷进沙里了！点击上方绳子抓稳脱身"
-    rope-right: "&#ffcf68脚陷进沙里了！右键抓绳 &f%arg1%/5"
-    rope-left: "&#ffcf68拉自己一把！左键拉绳 &f%arg1%/5"
+    rope-right: "&#ffcf68脚陷进沙里了！右键抓绳 &#ededed%arg1%/5"
+    rope-left: "&#ffcf68拉自己一把！左键拉绳 &#ededed%arg1%/5"
     escaped: "&#94ed90嘿咻！你拽着绳子爬出了流沙！"
     lift-up: "&#94e9ff▲ 电梯上升中..."
     lift-down: "&#ffd35d▼ 电梯下降中..."
@@ -1451,7 +1490,7 @@ code-text:
     trident-hint: "&#eeeeee按住右键蓄力，松手投出。手里有鱼时，命中就能传鱼"
     vest: "&#ffd35d防鱼背心"
     vest-hint: "&#eeeeee右键穿上，占住这格。挡下一次传鱼或陨石后腾空"
-    vest-worn: "&#ffd35d防鱼背心 &a[已穿戴]"
+    vest-worn: "&#ffd35d防鱼背心 &#31e061[已穿戴]"
     vest-worn-hint: "&#eeeeee背心替你挡下一次传鱼或陨石后，这格就空出来"
     key: "&#ffd35d鱼笼钥匙"
     key-hint: "&#eeeeee对准身边的人右键，把对方关进鱼笼2.5秒"
@@ -1465,75 +1504,77 @@ code-text:
     wind-hint: "&#eeeeee右键扔出一阵风，吹飞落点附近的人。朝脚下扔能弹起自己"
     decoy: "&#ffd35d替身人偶"
     decoy-hint: "&#eeeeee右键留下15秒替身，持鱼人打中它会眼前一黑、脚步变慢"
-    slot-filled: "&8已占用"
-    slot-locked: "&c技能未解锁 · 你还没拿到鳕鱼"
-    slot-locked-hint: "&7被鳕鱼盯上时，第5格会变成你的招数"
+    slot-filled: "&#696969已占用"
+    slot-locked: "&#ff5555技能未解锁 · 你还没拿到鳕鱼"
+    slot-locked-hint: "&#bababa被鳕鱼盯上时，第5格会变成你的招数"
     slot-skill: "&#ffd35d持鱼招数 · %arg1%"
-    slot-controls: "&f右键出招，潜行右键换招"
-    slot-shortcuts: "&7也可按 F 出招，潜行按 F 换招。招数共用15秒冷却"
-    skill-speed-hint: "&f甩尾加速5秒，追上前面的人传鱼"
-    skill-invisible-hint: "&f隐身20秒，偷偷靠近下一个接鱼的人"
-    skill-darkness-hint: "&f让附近最多5人眼前一黑，持续10秒"
-    skill-corruption-hint: "&f向自己和附近两人前方泼鱼汁5秒，谁踩满就传给谁"
-    skill-reach-hint: "&f伸长手臂10秒，隔远一点也能拍人传鱼"
-    skill-clone-hint: "&f放出自己的分身，替你追人传鱼"
+    slot-controls: "&#ededed右键出招，潜行右键换招"
+    slot-shortcuts: "&#bababa也可按 F 出招，潜行按 F 换招。招数共用15秒冷却"
+    skill-speed-hint: "&#ededed甩尾加速5秒，追上前面的人传鱼"
+    skill-invisible-hint: "&#ededed隐身20秒，偷偷靠近下一个接鱼的人"
+    skill-darkness-hint: "&#ededed让附近最多5人眼前一黑，持续10秒"
+    skill-corruption-hint: "&#ededed向自己和附近两人前方泼鱼汁5秒，谁踩满就传给谁"
+    skill-reach-hint: "&#ededed伸长手臂10秒，隔远一点也能拍人传鱼"
+    skill-clone-hint: "&#ededed放出自己的分身，替你追人传鱼"
   crafting-feast:
     capacity: "合成盛宴需要 %arg1% 间餐厅，所选场地只有 %arg2% 间。请减少队伍或增加 --arena。"
-    supply-label: "&f%arg1%"
-    full: '&c背包已满，请先腾出空间。'
-    dish: '%arg1%&7×%arg2%'
-    vip-dish: '&6★%arg1%&7×%arg2%'
-    special-dish: '&d✦%arg1%&7×%arg2%'
-    special-tag: '&d✦%arg1%'
-    vip-tag: '&6★%arg1%'
-    star-on: '&e★'
-    star-off: '&8☆'
-    board-header: '&6&l自取 &7等餐倒计时'
-    board-time: '&f#%arg1% %arg2%%arg3%s'
-    board-none: '&8暂无等餐订单'
-    board-more: '&7…另有 %arg1% 单'
-    delivery-header: '&b&l外卖'
-    delivery-eta: '&f骑手 &e%arg1%s &f后到达'
-    delivery-waiting: '&c骑手已到达 &f最多再等 &c%arg1%s'
-    delivery-ticket: '&bW%arg1% %arg2%'
-    delivery-ready: '&a✔'
-    delivery-none: '&8暂无外卖订单'
-    delivery-area-label: '&b&l外卖出餐 &7按单号放入'
-    delivery-slot-label: '&b&lW%arg1%'
-    delivery-slot-free: '&8空'
+    start-preparation: '&#bababa[&#fff566合成盛宴&#bababa]&#ededed 各队已进入餐厅，准备开始营业！'
+    supply-label: "&#ededed%arg1%"
+    full: '&#bababa[&#fff566合成盛宴&#bababa] &#ff5555背包已满，请先腾出空间。'
+    dish: '%arg1%&#bababa×%arg2%'
+    vip-dish: '&#ff6b26★%arg1%&#bababa×%arg2%'
+    special-dish: '&#c070ff✦%arg1%&#bababa×%arg2%'
+    special-tag: '&#c070ff✦%arg1%'
+    vip-tag: '&#ff6b26★%arg1%'
+    star-on: '&#fff566★'
+    star-off: '&#696969☆'
+    board-header: '&#ff6b26&l自取 &#bababa等餐倒计时'
+    board-time: '&#ededed#%arg1% %arg2%%arg3%s'
+    board-none: '&#696969暂无等餐订单'
+    board-more: '&#bababa…另有 %arg1% 单'
+    delivery-header: '&#24abff&l外卖'
+    delivery-eta: '&#ededed骑手 &#fff566%arg1%s &#ededed后到达'
+    delivery-waiting: '&#ff5555骑手已到达 &#ededed最多再等 &#ff5555%arg1%秒'
+    delivery-ticket: '&#24abffW%arg1% %arg2%'
+    delivery-ready: '&#31e061✔'
+    delivery-none: '&#696969暂无外卖订单'
+    delivery-area-label: '&#24abff&l外卖出餐 &#bababa按单号放入'
+    delivery-slot-label: '&#24abff&lW%arg1%'
+    delivery-slot-free: '&#696969空'
     delivery-slot-title: '外卖 W%arg1% · %arg2%×%arg3%'
-    delivery-slot-empty: '&7这个外卖格暂无订单'
-    delivery-new: '&b外卖 W%arg1% &f%arg2%&7×%arg3% &7· 骑手 %arg4%s 后到达'
-    delivery-arrived: '&b外卖骑手已到达 &f%arg1% 单 &7· 最多等待 %arg2%s'
-    delivery-picked: '&a✔ 外卖 %arg1% 单全部送出 &e+%arg2%'
-    delivery-expired: '&c✘ 外卖骑手已离开 &7· %arg1% 单全部作废'
-    rider-coming: '&b外卖骑手 &7%arg1%s'
-    rider-waiting: '&b外卖骑手 &c等待 %arg1%s'
-    rider-happy: '&b外卖骑手 &a已取餐'
-    rider-angry: '&b外卖骑手 &c超时离开'
-    name-queued: '&7排队中'
-    name-ordering: '&e点餐 &f%arg1% &7%arg2%s'
-    name-seating: '&7#%arg1% 入座中'
-    name-waiting: '&f#%arg1% %arg2% %arg3%'
-    name-happy: '&a满意'
-    name-angry: '&c不满'
-    name-leaving: '&7离店'
-    order-taken: '&a已接单 &f#%arg1% %arg2%'
-    wrong-dish: '&e#%arg1% 要 %arg2%'
-    served: '&a✔ #%arg1% %arg2% &e+%arg3% &7连单%arg4%'
-    lost: '&c✘ #%arg1% &7顾客流失 · 口碑下降'
-    impatient: '&c⚠ #%arg1% &7快等不及了'
-    rush-title: '&c&l晚高峰'
-    rush-subtitle: '&f客流已达峰值'
-    flow-up: '&e客流上升 &f%arg1%%'
-    summary: '&6营业总结 &f完成 &a%arg1% &f流失 &c%arg2% &f外卖 &b%arg5%&7/&c%arg6% &f最高连单 &b%arg3% &f口碑 %arg4%'
-    preparing: '&6餐厅准备开门'
-    start: '&6开门营业！'
-    start-hint: '&f分工采集制作，及时交付订单'
-    timer: '&6合成盛宴 &f%arg1%s &7客流 %arg2%%'
-    timer-rush: '&c晚高峰 &f%arg1%s'
-    end: '&6营业结束'
-    end-hint: '&f正在结算队伍积分'
+    delivery-slot-empty: '&#bababa这个外卖格暂无订单'
+    delivery-new: '&#bababa[&#fff566合成盛宴&#bababa] &#24abff外卖 W%arg1% &#ededed%arg2%&#bababa×%arg3% &#bababa· 骑手 %arg4%s 后到达'
+    delivery-arrived: '&#bababa[&#fff566合成盛宴&#bababa] &#24abff外卖骑手已到达 &#ededed%arg1% 单 &#bababa· 最多等待 %arg2%s'
+    delivery-picked: '&#bababa[&#fff566合成盛宴&#bababa] &#31e061✔ 外卖 %arg1% 单全部送出 &#fff566+%arg2%'
+    delivery-expired: '&#bababa[&#fff566合成盛宴&#bababa] &#ff5555✘ 外卖骑手已离开 &#bababa· %arg1% 单全部作废'
+    rider-coming: '&#24abff外卖骑手 &#bababa%arg1%秒'
+    rider-waiting: '&#24abff外卖骑手 &#ff5555等待 %arg1%秒'
+    rider-happy: '&#24abff外卖骑手 &#31e061已取餐'
+    rider-angry: '&#24abff外卖骑手 &#ff5555超时离开'
+    name-queued: '&#bababa排队中'
+    name-ordering: '&#fff566点餐 &#ededed%arg1% &#bababa%arg2%s'
+    name-seating: '&#bababa#%arg1% 入座中'
+    name-waiting: '&#ededed#%arg1% %arg2% %arg3%'
+    name-happy: '&#31e061满意'
+    name-angry: '&#ff5555不满'
+    name-leaving: '&#bababa离店'
+    order-taken: '&#bababa[&#fff566合成盛宴&#bababa] &#31e061已接单 &#ededed#%arg1% %arg2%'
+    wrong-dish: '&#bababa[&#fff566合成盛宴&#bababa] &#fff566#%arg1% 要 %arg2%'
+    served: '&#bababa[&#fff566合成盛宴&#bababa] &#31e061✔ #%arg1% %arg2% &#fff566+%arg3% &#bababa连单%arg4%'
+    lost: '&#bababa[&#fff566合成盛宴&#bababa] &#ff5555✘ #%arg1% &#bababa顾客流失 · 口碑下降'
+    impatient: '&#bababa[&#fff566合成盛宴&#bababa] &#ff5555⚠ #%arg1% &#bababa快等不及了'
+    rush-title: '&#ff5555&l晚高峰'
+    rush-subtitle: '&#ededed客流已达峰值'
+    flow-up: '&#fff566客流上升 &#ededed%arg1%%'
+    summary: '&#bababa[&#fff566合成盛宴&#bababa]&#ededed 营业总结 &#bababa•&#ededed 完成 &#31e061%arg1% &#bababa•&#ededed 流失 &#ff5555%arg2% &#bababa•&#ededed 外卖 &#24abff%arg5%&#bababa/&#ff5555%arg6% &#bababa•&#ededed 连单 &#fff566%arg3% &#bababa•&#ededed 口碑 %arg4%'
+    preparing: '&#fff566&l合成盛宴'
+    start: '&#ff6b26&l游戏开始'
+    start-preparation: '&#bababa[&#fff566人机验证&#bababa]&#ededed 各队已进入起点，准备开始验证！'
+    start-hint: '&#bababaGame Start'
+    timer: '&#fff566合成盛宴 &#bababa•&#ededed 剩余 &#ff6b26%arg1% &#bababa•&#ededed 客流 &#fff566%arg2%%'
+    timer-rush: '&#ff5555&l晚高峰 &#bababa•&#ededed 剩余 &#ff6b26%arg1%'
+    end: '&#fff566&l游戏结束'
+    end-hint: '&#bababaGame Over'
     tutorial:
       run-failed: '合成盛宴新手教学运行失败，正在中止并恢复本次场地。'
       welcome-title: '&#fff566&l开张啦！'
@@ -1591,14 +1632,14 @@ code-text:
     run-failed: "测试游戏未启动：%arg1%"
     stopped: "测试会话已停止并清理。"
   area-list-gui:
-    delete-confirmation: "&c%message%"
+    delete-confirmation: "&#ff5555%message%"
   parkour-tag-chaser-button-step:
-    sign-click: "&e&l%message%"
-    sign-become: "&d&l%message%"
+    sign-click: "&#fff566&l%message%"
+    sign-become: "&#c070ff&l%message%"
   bingo-compass-listener:
-    no-teammates: "&e%message%"
+    no-teammates: "&#fff566%message%"
   bingo-placeholder:
-    rank-entry: "%arg1%&f: %arg2%"
+    rank-entry: "%arg1%&#ededed: %arg2%"
   laser-equipment:
     gun-selector: 枪械选择器
     grenade: 烟幕弹
@@ -1615,39 +1656,39 @@ code-text:
   laser-combat:
     protection: " &#bababa• &#a8ff78重生保护 %arg1% 秒"
   riptide-introduction-arena:
-    load-failed: 'Riptide 教学场地加载失败，将使用原规则介绍地点。'
-    run-failed: 'Riptide 教学体验失败，正在中止并恢复本次场地。'
+    load-failed: '激流勇进教学场地加载失败，将使用原规则介绍地点。'
+    run-failed: '激流勇进教学体验失败，正在中止并恢复本次场地。'
   riptide-introduction-run:
-    color-target: "&e%block%"
-    welcome: '&b激流勇进！&f跟随木筏前进，通过沿途挑战，抵达终点。'
-    follow: '&e跟上木筏！&f自己向前走，留在移动的木板上。'
-    pass: '&e穿过墙洞！&f找准洞口，按需要移动、跳跃或潜行通过。'
-    math: '&e选择正确答案！&f看清题目和选项，穿过对应门洞：左红、右蓝。'
-    color: '&e踩中目标方块！&f每次倒数结束前站到指定方块上，共七轮。'
-    transfer: '&e继续前进！&f木筏重新出发，准备下一个挑战。'
-    dodge: '&e躲开冲刺生物！&f观察来向，侧移避开，别离开木筏。'
-    speed: '&6木筏加速了！&f跟上脚步，注意前方障碍。'
-    rhythm: '&e跟着节拍过门！&f看绿灯、听音符，穿过开启的窗口。'
-    finish: '&a已抵达终点！&f等待本轮结束。'
-    shield-expired: '&6航程达到30%，剩余护盾破碎！'
-    color-prompt: '&e请踩：'
-    fall: '&e注意脚下，跟上木筏。'
-    wrong-color: '&e没有踩中目标方块，注意下一轮的提示。'
-    wrong-answer: '&e答案选错了，先读题，再选择对应门洞。'
-    correct-answer: '&a答案正确！'
-    hit: '&e被撞到了，注意来向并提前避开。'
-    shield-used: '&b护盾已消耗。'
-    retry: '&e回到木筏，继续前进！'
-    departure: '&e%arg1% &f秒后出发 · 站稳在木筏上'
-    coach: "&b&l%arg1% &7%arg2%/%arg3%\n&f%arg4%"
+    color-target: "&#fff566%block%"
+    welcome: '&#24abff激流勇进！&#ededed跟随木筏前进，通过沿途挑战，抵达终点。'
+    follow: '&#fff566跟上木筏！&#ededed自己向前走，留在移动的木板上。'
+    pass: '&#fff566穿过墙洞！&#ededed找准洞口，按需要移动、跳跃或潜行通过。'
+    math: '&#fff566选择正确答案！&#ededed看清题目和选项，穿过对应门洞：左红、右蓝。'
+    color: '&#fff566踩中目标方块！&#ededed每次倒数结束前站到指定方块上，共七轮。'
+    transfer: '&#fff566继续前进！&#ededed木筏重新出发，准备下一个挑战。'
+    dodge: '&#fff566躲开冲刺生物！&#ededed观察来向，侧移避开，别离开木筏。'
+    speed: '&#ff6b26木筏加速了！&#ededed跟上脚步，注意前方障碍。'
+    rhythm: '&#fff566跟着节拍过门！&#ededed看绿灯、听音符，穿过开启的窗口。'
+    finish: '&#31e061已抵达终点！&#ededed等待本轮结束。'
+    shield-expired: '&#ff6b26航程达到30%，剩余护盾破碎！'
+    color-prompt: '&#fff566请踩：'
+    fall: '&#fff566注意脚下，跟上木筏。'
+    wrong-color: '&#bababa[&#fff566激流勇进&#bababa]&#ff6b26 没有踩中目标方块，留意下一轮提示。'
+    wrong-answer: '&#bababa[&#fff566激流勇进&#bababa]&#ff6b26 答案选错了，先读题再选择对应门洞。'
+    correct-answer: '&#bababa[&#fff566激流勇进&#bababa]&#31e061 答案正确！'
+    hit: '&#bababa[&#fff566激流勇进&#bababa]&#ff6b26 被撞到了，注意来向提前避开。'
+    shield-used: '&#bababa[&#fff566激流勇进&#bababa]&#24abff 护盾已消耗。'
+    retry: '&#bababa[&#fff566激流勇进&#bababa]&#fff566 回到木筏，继续前进！'
+    departure: '&#fff566%arg1%秒后出发 &#bababa•&#ededed 站稳在木筏上'
+    coach: "&#fff566&l%arg1% &#bababa%arg2%/%arg3%\n&#ededed%arg4%"
     zone:
-      follow: '&b&l起航营地'
-      pass: '&e&l穿越建筑'
-      math: '&c&l左红 &f· &b&l右蓝'
-      color: '&a&l停泊挑战 · 踩色'
-      dodge: '&a&l停泊挑战 · 躲避'
-      rhythm: '&f&l节奏门'
-      finish: '&a&l救援港'
+      follow: '&#24abff&l起航营地'
+      pass: '&#fff566&l穿越建筑'
+      math: '&#ff5555&l左红 &#ededed· &#24abff&l右蓝'
+      color: '&#31e061&l停泊挑战 · 踩色'
+      dodge: '&#31e061&l停泊挑战 · 躲避'
+      rhythm: '&#ededed&l节奏门'
+      finish: '&#31e061&l救援港'
     stage:
       welcome:
         name: '激流勇进'
@@ -1715,7 +1756,7 @@ code-text:
     trident-1: "三叉戟"
     dolphins-grace-1: "海豚的恩惠"
   ace-race-area:
-    racer-name: "&f%player%"
+    racer-name: "&#ededed%player%"
     load-course-points-1: "进度点"
     load-course-points-2: "跳过不完整进度点=%arg1%"
     load-course-points-3: "重生点"
@@ -1738,13 +1779,13 @@ code-text:
     invalid-spawns: "比赛时长必须为正数，第一场地必须设置 1 至 128 个重生点"
     spawn-outside: "重生点不在第一场地边界内：%arg1%"
   frostbite-prepare-flow:
-    build-steps-1: "§a已设置第一张地图边界"
-    build-steps-2: "§a已设置观战出生点"
+    build-steps-1: "&#31e061已设置第一张地图边界"
+    build-steps-2: "&#31e061已设置观战出生点"
   laser-box-prepare-flow:
-    build-steps-1: "LaserBox 对战边界已设置"
-    build-steps-2: "§a已设置黄队出生点"
-    build-steps-3: "§a已设置紫队出生点"
-    build-steps-4: "§a已设置观战点"
+    build-steps-1: "&#31e061激光方盒对战边界已设置"
+    build-steps-2: "&#31e061已设置黄队出生点"
+    build-steps-3: "&#31e061已设置紫队出生点"
+    build-steps-4: "&#31e061已设置观战点"
   prepare-session-manager:
     player-busy: "请先退出排队、测试、比赛或观赛，再进入地图编辑。"
     map-busy: "该地图正在比赛、准备或保存中，请稍后再试。"
@@ -1847,19 +1888,19 @@ code-text:
     load-global-config-2: "无法写出 bingo/config.yml | %arg1%"
     load-global-config-3: "无法解析 bingo/config.yml"
   bingo-manifest-factory:
-    presentation-1: "{rank.team-color}{rank.position}. {rank.team} &7({rank.tasks} 项)"
-    presentation-2: "{rank.team-color}&l▶ {rank.position}. {rank.team} &7({rank.tasks} 项)"
+    presentation-1: "{rank.team-color}{rank.position}. {rank.team} &#bababa({rank.tasks} 项)"
+    presentation-2: "{rank.team-color}&l▶ {rank.position}. {rank.team} &#bababa({rank.tasks} 项)"
   bingo-permanent-effects:
     parse-1: "加载"
     parse-2: "配置"
   bingo-area:
-    unreachable: "&e%message%"
-    sent-to: "&b%message%"
+    unreachable: "&#fff566%message%"
+    sent-to: "&#24abff%message%"
     start-game-progress-1: "世界"
     start-game-progress-2: "世界=%arg1% 不存在，无法开始"
-    start-timed-remix-1: "&8✦ 终曲：一项任务被锁定"
-    start-timed-remix-2: "&e✦ 变奏：未完成的任务已刷新！"
-    start-timed-remix-3: "&8✦ 视障揭示了一项任务"
+    start-timed-remix-1: "&#bababa[&#fff566宾果飞速&#bababa]&#ff6b26 终曲 &#bababa•&#ededed 一项任务已被锁定"
+    start-timed-remix-2: "&#bababa[&#fff566宾果飞速&#bababa]&#fff566 变奏 &#bababa•&#ededed 未完成的任务已刷新"
+    start-timed-remix-3: "&#bababa[&#fff566宾果飞速&#bababa]&#24abff 视障 &#bababa•&#ededed 一项任务已揭示"
   tag-filter-loader:
     load-1: "解析标签 bingo/tags/%arg1% 失败 | %arg2%"
     load-2: "已加载标签=%arg1% 排除=%arg2% 上限=%arg3%"
@@ -2028,8 +2069,8 @@ code-text:
     validate-4: "需要 16–128 个重生点和 1–128 个补给点"
     validate-5: "坐标无效或超出地图：%arg1%"
   frostbite-item:
-    display-name: "&b%arg1%"
-    pickup-hint: "&b%arg1% &7%arg2%"
+    display-name: "&#24abff%arg1%"
+    pickup-hint: "&#24abff%arg1% &#bababa%arg2%"
     avalanche-1: "雪崩"
     avalanche-2: "右键投出一个雪球，落地生成持续减速的药水云"
     axe-1: "冰镐"
@@ -2060,57 +2101,62 @@ code-text:
     frost-trap-2: "右键在脚下展开6秒冰区，进入的敌人会被冻结"
     whoaball-1: "霜爆雪球"
     whoaball-2: "右键投出，落点5格内敌人被冻结"
+  frostbite:
+    team-size: "霜冻决斗每队最多 4 人：%arg1%"
+  sulfur-soccer:
+    team-size: "硫方足球每队最多 4 人：%arg1%"
   conquest:
-    floor-plan: "&b赛场平面图"
+    floor-plan: "&#24abff赛场平面图"
     team-count: "霜冻纷争需要 2–16 支队伍"
     team-size: "霜冻纷争每队最多 4 人：%arg1%"
     editor-spectator: "观赛平台"
     editor-starts: "出生舱 · 依次记录 最外圈 1–2、2–3 至 8–1 各区的两座独立木屋"
     editor-returns: "队伍重生点 · 按出生屋编号"
     editor-supplies: "补给位 · 依次记录各处金块"
-    supply-full: "&7第一格已有道具。"
-    supply-picked: "&e获得 %arg1% &7· %arg2%"
-    supply-wave: "§6通道补给已轮换！§7 留意发光的道具，每人只能携带一件。"
-    ice-bow: "&b冰雪援护弓"
+    supply-full: "&#bababa第一格已有道具"
+    supply-picked: "&#bababa[&#fff566霜冻纷争&#bababa]&#ededed 获得 %arg1% &#bababa•&#ededed %arg2%"
+    supply-wave: "&#bababa[&#fff566霜冻纷争&#bababa]&#fff566 通道补给已轮换 &#bababa•&#ededed 每人限带一件"
+    ice-bow: "&#24abff冰雪援护弓"
     ice-bow-hint: "拉弓松手射箭，共三发；命中敌人冻结，命中失温队友解冻。"
-    hot-rod: "&6保温棒"
+    hot-rod: "&#ff6b26保温棒"
     hot-rod-hint: "右键保温 3.5 秒，可普攻和救人，保温期间不计入据点人数。"
-    hot-shot: "&6热弹弩"
+    hot-shot: "&#ff6b26热弹弩"
     hot-shot-hint: "按住右键装填，松开后再次右键发射。落点五格内的失温队友解冻。"
-    phoenix: "&c凤凰引燃"
+    phoenix: "&#ff5555凤凰引燃"
     phoenix-hint: "右键牺牲自己，解冻十六格内的所有失温队友。"
-    scout: "&a据点侦察墨囊"
-    scout-report: "§a据点侦察 · %arg1% 有 %arg2% 名敌人。"
+    scout: "&#31e061据点侦察墨囊"
+    scout-report: "&#bababa[&#fff566霜冻纷争&#bababa]&#31e061 据点侦察 &#bababa•&#ededed %arg1% 有 &#ff6b26%arg2% &#ededed名敌人"
     scout-hint: "右键使最近开放据点内的敌人发光十秒。"
-    decoy: "&#ffd35d替身人偶"
+    decoy: "&#ffd866替身人偶"
     decoy-hint: "右键留下你的替身 15 秒。敌人近战击中后，替身消失，攻击者获得 3 秒黑暗和缓慢。"
-    no-target: "&7没有有效目标，道具已保留。"
-    editor-sites: "计分点 · 最外圈 1–8、内圈 1–4、中央"
+    no-target: "&#bababa没有有效目标，道具已保留"
+    editor-sites: "计分点 • 最外圈 1–8、内圈 1–4、中央"
     editor-count: "按顺序记录 %arg1% 个点位"
-    start: "争夺开始"
-    start-subtitle: "争夺最外圈据点"
-    state-viewer: "旁观"
-    state-active: "行动中"
-    state-frozen: "冻结"
-    state-heated: "保温"
-    state-queued: "等待重生"
-    state-out: "已淘汰"
-    hypothermia: "§b淘汰"
-    frozen: "§b冻结"
-    rescue: "队友普攻即可解冻"
-    overtime: "§6加时！打破本轮首名平局即结束，最多 30 秒。"
-    overtime-clock: "&#bff6ff霜冻纷争 &#bababa•&#ededed 加时 &#ff6b26"
-    round-clock: "&#bff6ff霜冻纷争 &#bababa•&#ededed 剩余 &#ff6b26"
-    seal: "最外圈停止计分，内圈开放并开始缩圈。每人还有最后一次重生。"
-    core-open: "中央开放，按人数优势双倍计分。内圈继续计分。"
-    fast: "寒潮加速！补给点每九秒刷新。"
+    start: "&#ff6b26&l游戏开始"
+    start-subtitle: "&#bababaGame Start"
+    start-preparation: "&#bababa[&#fff566霜冻纷争&#bababa]&#ededed 各队就位，准备争夺据点"
+    state-viewer: "&#bababa观战者"
+    state-active: "&#31e061行动中"
+    state-frozen: "&#24abff冻结"
+    state-heated: "&#ff6b26保温"
+    state-queued: "&#fff566等待重生"
+    state-out: "&#bababa已淘汰"
+    hypothermia: "&#ff5555&l已淘汰"
+    frozen: "&#24abff&l已被冻结"
+    rescue: "&#ededed队友普攻即可解冻"
+    overtime: "&#bababa[&#fff566霜冻纷争&#bababa]&#ff6b26 加时开始 &#bababa•&#ededed 打破首名平局即结束，最多 30 秒"
+    overtime-clock: "&#fff566霜冻纷争 &#bababa•&#ededed 加时 &#ff6b26"
+    round-clock: "&#fff566霜冻纷争 &#bababa•&#ededed 剩余 &#ff6b26"
+    seal: "&#bababa[&#fff566霜冻纷争&#bababa]&#fff566 最外圈停止计分，内圈开放并缩圈 &#bababa•&#ededed 每人获一次重生"
+    core-open: "&#bababa[&#fff566霜冻纷争&#bababa]&#fff566 中央据点开放 &#bababa•&#ededed 双倍计分，内圈继续计分"
+    fast: "&#bababa[&#fff566霜冻纷争&#bababa]&#ff6b26 寒潮加速 &#bababa•&#ededed 补给点每 9 秒刷新"
     core: "中央"
-    capturing: "§b占点中 §f%arg1%"
-    rank-entry: "§7#%arg1% %arg2% §f%arg3% 分"
+    capturing: "&#24abff占点中 &#bababa• &#ededed%arg1%"
+    rank-entry: "&#bababa#%arg1% %arg2% &#ededed%arg3%分"
     vacant: "空闲"
     contested: "争夺"
-    title: "霜冻纷争"
-    end: "本轮结束"
+    title: "&#fff566&l霜冻纷争"
+    end: "&#fff566&l本轮结束"
     outer-site: "最外圈 %arg1%"
     inner-site: "内圈 %arg1%"
     next-seal: "内圈开放"
@@ -2118,31 +2164,52 @@ code-text:
     next-fast: "缩圈与补给加速"
     next-limit: "常规时间结束"
     next-end: "本轮结束"
-    countdown: "§e%arg1% §7· §f%arg2% 秒"
-    phase-seal: "内圈开放 · 开始缩圈"
-    phase-core: "中央开放 · 双倍计分"
-    phase-fast: "缩圈加速 · 补给每 9 秒刷新"
-    phase-overtime: "加时开始"
-    boss-outer: "最外圈计分"
-    boss-inner: "内圈计分 · 缩圈中"
-    boss-core: "中央与内圈计分 · 缩圈中"
-    boss-fast: "中央与内圈计分 · 加速缩圈"
-    boss-overtime: "中央与内圈计分 · 加时"
-    boss-clock: "&#bff6ff%arg1% &#bababa•&#ededed 剩余 &#ff6b26%arg2%"
-    state-cold: "圈外失温"
-    frozen-countdown: "§b冻结 §7· §f失温 %arg1% 秒后淘汰"
-    border-countdown: "§b圈外失温 §7· §f%arg1% 秒后淘汰，返回圈内解除"
-    thawed: "§b已解冻 §7· §6保温 1 秒"
-    respawned: "§b已重生 §7· §6保温 4 秒"
+    countdown: "&#fff566%arg1% &#bababa• &#ededed%arg2%秒"
+    phase-seal: "&#fff566内圈开放 &#bababa•&#ededed 开始缩圈"
+    phase-core: "&#fff566中央开放 &#bababa•&#ededed 双倍计分"
+    phase-fast: "&#ff6b26缩圈加速 &#bababa•&#ededed 补给每 9 秒刷新"
+    phase-overtime: "&#ff6b26加时开始"
+    boss-outer: "霜冻纷争 &#bababa•&#ededed 最外圈计分"
+    boss-inner: "霜冻纷争 &#bababa•&#ededed 内圈计分"
+    boss-core: "霜冻纷争 &#bababa•&#ededed 中央与内圈计分"
+    boss-fast: "霜冻纷争 &#bababa•&#ededed 加速缩圈"
+    boss-overtime: "霜冻纷争 &#bababa•&#ededed 加时赛"
+    boss-clock: "&#fff566%arg1% &#bababa•&#ededed 剩余 &#ff6b26%arg2%"
+    state-cold: "&#24abff圈外失温"
+    frozen-countdown: "&#24abff已被冻结 &#bababa• &#ededed失温 &#ff6b26%arg1%秒 &#ededed后淘汰"
+    border-countdown: "&#24abff圈外失温 &#bababa• &#ff6b26%arg1%秒 &#ededed后淘汰，返回圈内解除"
+    thawed: "&#31e061已解冻 &#bababa• &#ff6b26保温 1 秒"
+    respawned: "&#31e061已重生 &#bababa• &#ff6b26保温 4 秒"
     ember-hint: "受到冻结时自动消耗并解冻，获得 1 秒保温。"
+    ember-used: "&#ff6b26凤凰余烬触发 &#bababa• &#31e061自动解冻并保温 1 秒"
+    freeze-hit: "&#24abff已冻结 &#ededed%arg1%"
+    site-captured: "&#bababa[&#fff566霜冻纷争&#bababa]&#31e061 本队已占领 &#fff566%arg1% &#bababa(%arg2%)"
+    site-lost: "&#bababa[&#fff566霜冻纷争&#bababa]&#ff5555 %arg1% &#ededed已被 %arg2% &#ededed夺走！"
+    site-contested-lost: "&#bababa[&#fff566霜冻纷争&#bababa]&#ff6b26 %arg1% &#ededed陷入争夺，已停止计分！"
+    site-contesting-action: "&#ff6b26争夺中 &#bababa• &#ededed%arg1%（人数持平）"
+    site-outnumbered-action: "&#ff5555夺点受阻 &#bababa• &#ededed%arg1%（%arg2%&#ededed领先）"
+    phoenix-sacrifice: "&#bababa[&#fff566霜冻纷争&#bababa]&#ff6b26 %arg1% &#ededed引燃凤凰牺牲自己，解冻了 &#31e061%arg2% &#ededed名队友！"
+    phoenix-title: "&#ff6b26&l凤凰引燃"
+    phoenix-respawn-sub: "&#ededed解冻 %arg1% 名队友 &#bababa• &#fff5662 秒后重生"
+    phoenix-out-title: "&#ff5555&l壮烈牺牲"
+    phoenix-out-sub: "&#ededed解冻 %arg1% 名队友 &#bababa• &#ff5555本轮已阵亡"
+    downed-title: "&#24abff&l失温倒下"
+    downed-sub: "&#ededed2 秒后返回赛场"
+    hypothermia-out-sub: "&#bababa本轮复活机会已用尽"
+    downed-chat: "&#bababa[&#fff566霜冻纷争&#bababa]&#24abff %arg1% &#ededed因失温倒下，即将返回赛场"
+    eliminated-chat: "&#bababa[&#fff566霜冻纷争&#bababa]&#ff5555 %arg1% &#ededed因失温彻底淘汰"
   frostbite-area:
     valid-roster-1: "参赛"
     valid-roster-2: "霜冻决斗需要2–16支队伍，每队需要1–4人"
     prepare-round-1: "准备"
-    tick-round-1: " &6保温中"
-    tick-round-2: " &6营火将自动返回"
+    tick-round-1: " &#ff6b26保温中"
+    tick-round-2: " &#ff6b26营火将自动返回"
     spawn-1: "场地没有安全重生点"
-    collect-1: "&e已有道具，无法额外获得补给"
+    collect-1: "&#fff566已有道具，无法额外获得补给"
+    environment-death: "&#bababa[&#fff566霜冻决斗&#bababa]&#24abff %arg1% &#ededed失温倒下"
+    death-title: "&#ff5555&l已被淘汰"
+    death-sub-killer: "&#ededed被 %arg1% &#ededed击败 &#bababa• &#fff566即将重生"
+    death-sub-env: "&#ededed失温倒下 &#bababa• &#fff566即将重生"
   frostbite-round:
     constructor-1: "霜冻子场地编号须为 1–4 且不重复"
     constructor-2: "需要 2–16 支队伍，轮次须为 1–4"
@@ -2166,7 +2233,7 @@ code-text:
     add-team-death-player-1: "淘汰"
     add-team-death-player-2: "队伍=%arg1% 已淘汰人数=%arg2%"
   base-game-instance:
-    points-actionbar: "&e[+] %arg1%"
+    points-actionbar: "&#fff566[+] %arg1%"
     reset-game-1: "流程"
     reset-game-2: "场地已重置，等待下一场"
     start-game-preparation-after-preload-1: "区块"
@@ -2431,20 +2498,20 @@ code-text:
     remove-1: "清理激流原生活塞失败"
     settle-1: "结束激流原生活塞移动失败"
   riptide-observation-question:
-    colors-1: "§c红"
-    colors-2: "§b蓝"
-    colors-3: "§e黄"
-    colors-4: "§a绿"
-    colors-5: "§d紫"
-    prompt-1: "%arg1%§f有几个？"
+    colors-1: "&#ff5555红"
+    colors-2: "&#24abff蓝"
+    colors-3: "&#fff566黄"
+    colors-4: "&#31e061绿"
+    colors-5: "&#ae70ff紫"
+    prompt-1: "%arg1%&#ededed有几个？"
     prompt-2: "左"
     prompt-3: "右"
-    prompt-4: "§f从%arg1%数第%arg2%项？"
-    prompt-5: "§f最小的数？"
-    prompt-6: "§f最大的数？"
-    prompt-7: "§f偶数有几个？"
-    prompt-8: "§f奇数有几个？"
-    prompt-9: "§f只出现一次的数？"
+    prompt-4: "&#ededed从%arg1%数第%arg2%项？"
+    prompt-5: "&#ededed最小的数？"
+    prompt-6: "&#ededed最大的数？"
+    prompt-7: "&#ededed偶数有几个？"
+    prompt-8: "&#ededed奇数有几个？"
+    prompt-9: "&#ededed只出现一次的数？"
   riptide-pass-run:
     tick-1: "%.1f秒后判题"
     render-1: "放置侧墙方块实体失败"
@@ -2553,8 +2620,10 @@ code-text:
     side-2: "%arg1%球门前未找到独立石英或白色混凝土出生点：请在禁区外保留独立白色标记，且上方两格为空"
     side-3: "%arg1%球门前有多块独立白色标记：请在地图编辑器将第 4 个出生点设在禁区外的目标标记上"
   sulfur-soccer-area:
-    penalty-separator: " &7| "
-    kickoff-countdown-subtitle: "&e%arg1%"
+    penalty-separator: " &#bababa• "
+    start-preparation: "&#bababa[&#fff566硫方足球&#bababa]&#ededed 双方就位，准备开球"
+    warmup-bossbar: "&#fff566%arg1% &#bababa•&#ededed %arg2%"
+    kickoff-countdown-subtitle: "&#fff566%arg1%"
     get-state-text-1: "比赛结束"
     get-state-text-2: "等待选手重连"
     get-state-text-3: "试踢 %time%（不计分）"
@@ -2674,7 +2743,7 @@ code-text:
     start-game-1: "激流勇进正式比赛未启动：没有可用地图"
   team-manager:
     roster-in-use: "队伍已被比赛选中，请在比赛结束后调整成员。"
-    info-header: "&r========%arg1%%arg2%&r========"
+    info-header: "&#bababa━━━━━━ %arg1%%arg2% &#bababa━━━━━━"
     info-member: "%arg1%"
     remove-transient-teams-1: "临时队伍清理"
     apply-identity-migration-1: "玩家=%arg1% 已迁移至队伍ID=%arg2%，但当前缓存中不存在该队伍"
@@ -2936,11 +3005,11 @@ code-text:
     constructor-2: "/cc team info <队伍ID>"
   team-list-sub-command:
     constructor-1: "查看全部队伍名单与在线情况"
-    header: "&#696969&m────────&r &#fff566全部队伍名单 &#696969&m────────"
-    row: "\n&r%team% &#696969(%online-count%/%member-count% 在线)\n  &#55ff55在线: &f%online-names%\n  &#ff6b6b离线: &f%offline-names%"
+    header: "&#bababa━━━━━━ &#fff566&l全部队伍名单 &#bababa━━━━━━"
+    row: "\n&r%team% &#696969(%online-count%/%member-count% 在线)\n  &#55ff55在线: &#ededed%online-names%\n  &#ff6b6b离线: &#ededed%offline-names%"
     summary: "\n&#696969共 %teams% 支队伍，%online%/%members% 名成员在线"
     empty: "&#696969无"
-    names-separator: "&7, &f"
+    names-separator: "&#bababa, &#ededed"
   team-main-command:
     constructor-1: "队伍与成员管理"
   team-test-sub-command:
@@ -2963,10 +3032,10 @@ code-text:
     coerce-location-section-2: "配置文件=%arg1% 路径=%arg2% 世界=%arg3% 不存在；已加载世界=%arg4%，相关传送将失败"
     validate-version-1: "配置文件 %arg1% 版本 %arg2% 与当前版本 %arg3% 不一致；请直接更新配置文件"
   riptide-presentation:
-    floor-separator: " §7| "
+    floor-separator: " &#bababa• "
   daily-bingo-vote-controller:
-    remix-title: "&d%title%"
-    remix-subtitle: "&7%name%&7 • %description%"
+    remix-title: "&#c070ff%title%"
+    remix-subtitle: "&#bababa%name%&#bababa • %description%"
   gui-text:
     coordinate: "%arg1%, %arg2%, %arg3%"
     versus-1: "对阵"
@@ -3038,34 +3107,37 @@ code-text:
     reload-3: "已加载 scoreboards.yml"
     render-game-1: "参赛"
     render-game-2: "观战"
-    render-game-3: "&7观战者"
-    put-matchup-1: "&7待定"
-    render-local-bingo-ranking-1: "&7暂无排行"
-    render-local-bingo-ranking-2: "{rank.team-color}{rank.position}. {rank.team} &7({rank.tasks} 项)"
-    render-local-bingo-ranking-3: "{rank.team-color}&l▶ {rank.position}. {rank.team} &7({rank.tasks} 项)"
-    render-edit-1: "&c尚未绑定"
-    render-edit-2: "&c错误"
-    render-edit-3: "&a正确"
-    render-map-status-1: "&e存在草稿或未保存修改"
-    render-map-status-2: "&a全部已发布"
-    render-map-status-3: "&7未知"
-    publish-status-1: "&a已发布"
-    publish-status-2: "&e有未发布修改"
-    publish-status-3: "&c尚未发布"
-    edit-warning-1: "&c&l✗ 当前不在绑定世界，无法安全捕获配置"
-    edit-warning-2: "&c&l✗ 地图配置尚未完成"
-    edit-warning-3: "#ff6b26&l⚠ 修改尚未发布，不能用于比赛"
-    edit-warning-4: "&a&l✓ 配置完整且已发布"
+    render-game-3: "&#bababa观战者"
+    put-matchup-1: "&#bababa待定"
+    render-local-bingo-ranking-1: "&#bababa暂无排行"
+    render-local-bingo-ranking-2: "{rank.team-color}{rank.position}. {rank.team} &#bababa({rank.tasks} 项)"
+    render-local-bingo-ranking-3: "{rank.team-color}&l▶ {rank.position}. {rank.team} &#bababa({rank.tasks} 项)"
+    render-edit-1: "&#ff5555尚未绑定"
+    render-edit-2: "&#ff5555错误"
+    render-edit-3: "&#31e061正确"
+    render-map-status-1: "&#fff566存在草稿或未保存修改"
+    render-map-status-2: "&#31e061全部已发布"
+    render-map-status-3: "&#bababa未知"
+    publish-status-1: "&#31e061已发布"
+    publish-status-2: "&#fff566有未发布修改"
+    publish-status-3: "&#ff5555尚未发布"
+    edit-warning-1: "&#ff5555&l✗ 当前不在绑定世界，无法安全捕获配置"
+    edit-warning-2: "&#ff5555&l✗ 地图配置尚未完成"
+    edit-warning-3: "&#ff6b26&l⚠ 修改尚未发布，不能用于比赛"
+    edit-warning-4: "&#31e061&l✓ 配置完整且已发布"
+    round-event: "&#bababa轮次：&#ff6b26{round}&#bababa/{total}"
+    round-daily: "&#bababa模式：&#24abff日常局"
+    round-manual: "&#bababa模式：&#ededed练习局"
   sidebar-configuration:
     load-1: "&#dfff2b当前游戏: &#f6ffa8{daily.selected-game}"
     load-2: "&#ff0808当前状态: &#ff7373{daily.queue-state}"
-    load-3: "&f同行队长: &#24abff{daily.party-leader}"
-    load-4: "&f同行人数: &#ff6e26{daily.party-size}"
+    load-3: "&#ededed同行队长: &#24abff{daily.party-leader}"
+    load-4: "&#ededed同行人数: &#ff6e26{daily.party-size}"
     load-5: "&#4287f5等候人数: &#ff6e26{daily.queue-players}"
     load-6: "&#4287f5启程倒计时: &#ff6e26{daily.countdown}"
   core-messages:
-    player-with-team: "&f%arg1% &7<%arg2%&7>"
-    player-name: "&f%arg1%"
+    player-with-team: "&#ededed%arg1% &#bababa«%arg2%&#bababa»"
+    player-name: "&#ededed%arg1%"
     format-admin-success-1: "&#bababa[&#fff566管理&#bababa] &#ededed%arg1%"
     format-admin-info-1: "&#bababa[&#fff566管理&#bababa] &#bababa%arg1%"
     format-admin-error-1: "&#bababa[&#ff6b26管理&#bababa] &#ededed%arg1%"
@@ -3109,3 +3181,26 @@ code-text:
     copy-world-files-5: "无法读取源目录 %arg1%"
     move-directory-1: "重命名"
     move-directory-2: "无法移动 %arg1% -> %arg2%"
+  elimination:
+    out-title: "&#ff5555&l已出局"
+    out-sub: "&#d6e4f0已进入旁观视角"
+    void-title: "&#ff5555&l坠落出局"
+    caught-title: "&#ff5555&l已被抓捕"
+    caught-sub: "&#d6e4f0被 %arg1% 抓获"
+    hit-title: "&#ff5555&l已被淘汰"
+    hit-arrow-sub: "&#d6e4f0被箭矢命中"
+    hit-hazard-sub: "&#d6e4f0跌落场地出局"
+  objective:
+    tgttos-finish-title: "&#31e061&l抵达终点"
+    tgttos-finish-sub: "&#ffd166第 %arg1% 名完成本轮"
+    robot-finish-title: "&#31e061&l验证完成"
+    robot-finish-sub: "&#ffd166用时 %arg1% 秒"
+    penalty-goal-title: "&#31e061&l点球命中"
+    penalty-miss-title: "&#ff6b6b&l点球失手"
+  laser:
+    death-title: "&#ff5555&l已阵亡"
+    death-sub-killer: "&#ededed被 %arg1% &#ededed击败 &#bababa• &#fff566%arg2% 秒后重生"
+    death-sub-headshot: "&#ededed被 %arg1% &#ff6b26爆头击败 &#bababa• &#fff566%arg2% 秒后重生"
+    death-sub-env: "&#ededed意外倒下 &#bababa• &#fff566%arg1% 秒后重生"
+    respawned-title: "&#fff566&l重新出发"
+    respawned-sub: "&#ededed已返回战场，获得短暂保护"

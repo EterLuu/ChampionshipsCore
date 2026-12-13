@@ -26,6 +26,9 @@ public class SchedulePlaceholder extends BasePlaceholder {
         if (params.startsWith("round_total")) {
             return String.valueOf(plugin.getRankManager().getRound());
         }
+        if (params.startsWith("round_max")) {
+            return String.valueOf(plugin.getRankManager().getTotalEventRounds());
+        }
         if (params.startsWith("round_points")) {
             return String.valueOf(
                     plugin.getRankManager()

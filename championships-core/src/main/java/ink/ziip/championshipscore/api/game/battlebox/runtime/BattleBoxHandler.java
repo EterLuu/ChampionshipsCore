@@ -185,8 +185,10 @@ public class BattleBoxHandler extends BaseListener {
         BattleBoxMatch match = battleBoxArea.matchOf(player);
         if (match == null || !match.isInWool(event.getBlock().getLocation().toVector())) {
             event.setCancelled(true);
+            return;
         }
 
+        player.playSound(event.getBlock().getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.6F, 1.35F);
         event.getItemInHand().setAmount(64);
     }
 

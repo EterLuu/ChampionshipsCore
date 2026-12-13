@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.game.laser.presentation;
 
 import ink.ziip.championshipscore.api.game.laser.model.LaserGun;
 import ink.ziip.championshipscore.configuration.config.message.LaserBoxMessages;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
@@ -10,6 +11,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 
 import org.bukkit.entity.Player;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 
@@ -19,12 +21,34 @@ public final class LaserCombatMessages {
 
     public static String elimination(
             LaserGun.HitRegion region, String attacker, String victim, String weapon) {
+        return elimination(
+                ink.ziip.championshipscore.api.game.model.GameTypeEnum.LaserBox.toString(),
+                region,
+                attacker,
+                victim,
+                weapon);
+    }
+
+    public static String elimination(
+            String gameName,
+            LaserGun.HitRegion region,
+            String attacker,
+            String victim,
+            String weapon) {
         return MessageTemplate.render(
                 LaserGunItems.text(
                         region == LaserGun.HitRegion.HEAD
                                 ? LaserBoxMessages.LASER_BOX_HEADSHOT
                                 : LaserBoxMessages.LASER_BOX_HIT),
-                Map.of("%attacker%", attacker, "%victim%", victim, "%gun%", weapon));
+                Map.of(
+                        "%game%",
+                        gameName == null ? "" : gameName,
+                        "%attacker%",
+                        attacker,
+                        "%victim%",
+                        victim,
+                        "%gun%",
+                        weapon));
     }
 
     public static void showRespawn(Player player, int remainingTicks) {
@@ -38,6 +62,33 @@ public final class LaserCombatMessages {
                 0,
                 25,
                 0);
+    }
+
+    public static void showDeathBeat(
+            Player victim, @Nullable String killerName, boolean headshot, int remainingTicks) {
+        int seconds = Math.max(1, (remainingTicks + 19) / 20);
+        String subtitle =
+                killerName == null || killerName.isBlank()
+                        ? MessageConfig.codeText("laser.death-sub-env", seconds)
+                        : MessageConfig.codeText(
+                                headshot ? "laser.death-sub-headshot" : "laser.death-sub-killer",
+                                killerName,
+                                seconds);
+        victim.sendTitle(
+                LegacyText.translateColorCodes(MessageConfig.codeText("laser.death-title")),
+                LegacyText.translateColorCodes(subtitle),
+                0,
+                35,
+                5);
+    }
+
+    public static void showRespawned(Player player) {
+        player.sendTitle(
+                LegacyText.translateColorCodes(MessageConfig.codeText("laser.respawned-title")),
+                LegacyText.translateColorCodes(MessageConfig.codeText("laser.respawned-sub")),
+                0,
+                20,
+                5);
     }
 
     public static void showReloadComplete(Player player, LaserGun gun) {

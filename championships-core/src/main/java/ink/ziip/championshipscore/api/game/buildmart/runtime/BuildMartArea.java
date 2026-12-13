@@ -261,17 +261,10 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         setParticipantMode(GameMode.ADVENTURE);
 
         // Assign seats before the countdown so every participant starts, waits, and begins from
-        // their
-        // own team's base rather than from the spectator spawn.
+        // their own team's base rather than from the spectator spawn.
         assignTeamSeats();
-        teleportTeamsToBases();
 
-        resetParticipants();
-
-        announceGamePreparation(
-                BuildMartMessages.BUILD_MART_START_PREPARATION,
-                BuildMartMessages.BUILD_MART_START_PREPARATION_TITLE,
-                BuildMartMessages.BUILD_MART_START_PREPARATION_SUBTITLE);
+        announceGamePreparation(BuildMartMessages.BUILD_MART_START_PREPARATION);
 
         startGameProgress();
     }
@@ -459,7 +452,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             if (view != null) {
                 World world = Bukkit.getWorld(getWorldName());
                 if (world != null) {
-                    BuildMartSelfMapRenderer.attach(view, world);
+                    BuildMartSelfMapRenderer.attach(view, world, this::mapTeammates);
                     equipmentMap = view;
                 }
                 meta.setMapView(view);
@@ -467,6 +460,19 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             item.setItemMeta(meta);
         }
         return item;
+    }
+
+    private List<Player> mapTeammates(Player viewer) {
+        if (viewer == null || plugin == null || plugin.getTeamManager() == null) return List.of();
+        ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(viewer);
+        if (team == null) return List.of();
+        List<Player> allies = new ArrayList<>();
+        for (UUID memberId : team.getMembers()) {
+            if (memberId.equals(viewer.getUniqueId()) || !gamePlayers.contains(memberId)) continue;
+            Player ally = Bukkit.getPlayer(memberId);
+            if (ally != null && ally.isOnline() && isGameplayParticipant(ally)) allies.add(ally);
+        }
+        return allies;
     }
 
     private void clearEquipmentMapRenderer() {

@@ -16,9 +16,44 @@ final class WorkerSidebarRanking {
 
     static List<Entry> select(
             BingoResult result, Map<Integer, TeamSnapshot> teams, Integer viewerTeamId) {
-        List<Integer> ranked = result.rankedTeamIds().stream().filter(teams::containsKey).toList();
-        List<Integer> visible = RankingWindow.select(ranked, viewerTeamId, LEADER_LIMIT);
-        List<Entry> selected = new ArrayList<>(LEADER_LIMIT + 1);
+        return select(result, teams, viewerTeamId, LEADER_LIMIT);
+    }
+
+    static List<Entry> select(
+            BingoResult result,
+            Map<Integer, TeamSnapshot> teams,
+            Integer viewerTeamId,
+            int leaderLimit) {
+        return mapEntries(
+                result,
+                teams,
+                viewerTeamId,
+                RankingWindow.select(rankedIds(result, teams), viewerTeamId, leaderLimit));
+    }
+
+    static List<Entry> selectBounded(
+            BingoResult result,
+            Map<Integer, TeamSnapshot> teams,
+            Integer viewerTeamId,
+            int maxRows) {
+        return mapEntries(
+                result,
+                teams,
+                viewerTeamId,
+                RankingWindow.selectBounded(rankedIds(result, teams), viewerTeamId, maxRows));
+    }
+
+    private static List<Integer> rankedIds(BingoResult result, Map<Integer, TeamSnapshot> teams) {
+        return result.rankedTeamIds().stream().filter(teams::containsKey).toList();
+    }
+
+    private static List<Entry> mapEntries(
+            BingoResult result,
+            Map<Integer, TeamSnapshot> teams,
+            Integer viewerTeamId,
+            List<Integer> visible) {
+        List<Integer> ranked = rankedIds(result, teams);
+        List<Entry> selected = new ArrayList<>(visible.size());
         for (int teamId : visible) {
             selected.add(
                     new Entry(

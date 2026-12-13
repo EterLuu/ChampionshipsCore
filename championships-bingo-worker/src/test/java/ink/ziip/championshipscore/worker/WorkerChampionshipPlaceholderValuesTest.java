@@ -43,6 +43,18 @@ class WorkerChampionshipPlaceholderValuesTest {
                         PLAYER, TEAM, frozen, "tab_name_color", true));
     }
 
+    @Test
+    void formalModeAdminAlwaysUsesAdminTagEvenWhenInTeam() {
+        assertEquals(
+                "§x§b§a§b§a§b§a[§x§f§f§6§b§2§6管理员§x§b§a§b§a§b§a]§r ",
+                WorkerChampionshipPlaceholderValues.resolve(
+                        PLAYER, TEAM, PRESENTATION, "tab_prefix", false, true));
+        assertEquals(
+                "§x§b§a§b§a§b§a[§x§f§f§f§5§6§6宾果时速§x§b§a§b§a§b§a]§r ",
+                WorkerChampionshipPlaceholderValues.resolve(
+                        PLAYER, TEAM, PRESENTATION, "tab_prefix", true, true));
+    }
+
     private static final UUID PLAYER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final BingoPresentation PRESENTATION =
             new BingoPresentation(
@@ -85,22 +97,37 @@ class WorkerChampionshipPlaceholderValuesTest {
                         false,
                         "tab_footer_status",
                         "§f队伍: §x§f§f§f§5§6§6金队 §f| 积分: 1235"),
-                Arguments.of(PLAYER, TEAM, false, "tab_prefix", "§8[§x§f§f§f§5§6§6金队§8]§r "),
+                Arguments.of(
+                        PLAYER,
+                        TEAM,
+                        false,
+                        "tab_prefix",
+                        "§x§b§a§b§a§b§a[§x§f§f§f§5§6§6金队§x§b§a§b§a§b§a]§r "),
                 Arguments.of(PLAYER, TEAM, false, "player_rank", null),
                 // Championship spectator: Core fallback text and zero points.
                 Arguments.of(SPECTATOR, null, false, "player_team_name", "旁观"),
                 Arguments.of(SPECTATOR, null, false, "player_team_color", "无"),
                 Arguments.of(SPECTATOR, null, false, "player_team_points", "0"),
-                Arguments.of(SPECTATOR, null, false, "tab_name_color", "§f"),
+                Arguments.of(SPECTATOR, null, false, "tab_name_color", "§x§e§d§e§d§e§d"),
                 // DAILY player: temporary color team without championship points.
                 Arguments.of(PLAYER, TEAM, true, "player_team_name", "§x§f§f§f§5§6§6金队"),
                 Arguments.of(PLAYER, TEAM, true, "player_team_color", "YELLOW"),
                 Arguments.of(PLAYER, TEAM, true, "player_team_points", "0"),
-                Arguments.of(PLAYER, TEAM, true, "tab_prefix", "§8[§x§f§f§f§5§6§6宾果时速§8]§r "),
+                Arguments.of(
+                        PLAYER,
+                        TEAM,
+                        true,
+                        "tab_prefix",
+                        "§x§b§a§b§a§b§a[§x§f§f§f§5§6§6宾果时速§x§b§a§b§a§b§a]§r "),
                 Arguments.of(PLAYER, TEAM, true, "tab_footer_status", "§f队伍: §x§f§f§f§5§6§6金队"),
                 Arguments.of(PLAYER, TEAM, true, "tab_name_color", "§x§f§f§f§5§6§6"),
                 // DAILY spectator: the same game identity as Core.
-                Arguments.of(SPECTATOR, null, true, "tab_prefix", "§8[§6宾果时速§8]§r "),
+                Arguments.of(
+                        SPECTATOR,
+                        null,
+                        true,
+                        "tab_prefix",
+                        "§x§b§a§b§a§b§a[§6宾果时速§x§b§a§b§a§b§a]§r "),
                 Arguments.of(SPECTATOR, null, true, "tab_footer_status", "§f当前游戏: §b宾果时速"));
     }
 

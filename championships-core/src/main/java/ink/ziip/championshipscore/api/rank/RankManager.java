@@ -462,6 +462,10 @@ public class RankManager extends BaseManager {
         return configuredPointMultiple(round, roundMultipliers());
     }
 
+    public int getTotalEventRounds() {
+        return Math.max(1, roundMultipliers().size());
+    }
+
     private List<Double> roundMultipliers() {
         EventStateStore.ActiveEvent event = activeEvent;
         return event == null ? CCConfig.WEIGHTED_SCORE_ROUND_MULTIPLIERS : event.roundMultipliers();

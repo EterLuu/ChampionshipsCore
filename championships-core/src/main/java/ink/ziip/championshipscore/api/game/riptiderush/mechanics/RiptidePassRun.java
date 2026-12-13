@@ -124,13 +124,16 @@ public final class RiptidePassRun implements AutoCloseable {
                                 - frame.localTick();
                 title = display.title();
                 subtitle =
-                        (tick < RiptideSideSweep.WARNING_TICKS ? warning + " §f• " : "")
-                                + display.subtitle()
-                                + " §f• "
-                                + String.format(
-                                        Locale.ROOT,
-                                        MessageConfig.codeText("riptide-pass-run.tick-1"),
-                                        remaining / 20D);
+                        LegacyText.translateColorCodes(
+                                (tick < RiptideSideSweep.WARNING_TICKS
+                                                ? warning + " &#bababa• "
+                                                : "")
+                                        + display.subtitle()
+                                        + " &#bababa• "
+                                        + String.format(
+                                                Locale.ROOT,
+                                                MessageConfig.codeText("riptide-pass-run.tick-1"),
+                                                remaining / 20D));
             }
             for (var player : players) {
                 titleRecipients.add(player);

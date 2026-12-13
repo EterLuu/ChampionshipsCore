@@ -173,7 +173,11 @@ public final class DailyLobbyDisplay {
         DailyParty party = daily.partyManager().getParty(uuid);
         UUID leaderId = party == null ? uuid : party.leader();
         OfflinePlayer leader = Bukkit.getOfflinePlayer(leaderId);
-        String leaderName = leader.getName() == null ? leaderId.toString() : leader.getName();
+        String leaderName = leader.getName();
+        if (leaderName == null && plugin.getPlayerManager() != null) {
+            leaderName = plugin.getPlayerManager().getPlayerName(leaderId);
+        }
+        if (leaderName == null || leaderName.isBlank()) leaderName = "-";
         DailySession session = daily.session(uuid);
         GameTypeEnum queued = daily.queuedGame(uuid);
         int size = party == null ? 1 : party.size();
