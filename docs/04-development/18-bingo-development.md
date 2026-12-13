@@ -181,7 +181,7 @@ singletons:
 - 修改 `remote_bingo_matches` 或 `remote_bingo_inbox` 须成对更新 `schema.sql` 与 `DatabaseMigrationController`，覆盖空库、旧库、半完成迁移、重试和中断恢复。v17 迁移的终态回填只适用于升级前已排空的旧库。在线运行以新交还标记为准。
 - `RemoteBingoStore` 在事务里按所有者、场次与代次核对、锁定及推进记录。提交成功但丢失客户端响应时必须识别相同事件并完成剩余本地动作。跨代、同 ID 不同载荷等冲突不能算一次成功重放。
 - 正式交易由 `DeterministicIds.scoreTransaction` 绑定比赛、代次、完成序号、受奖玩家与奖励类型。不要用队伍当前成员、显示名、墙钟时间或 SQL 自增 ID 重新生成。预写、提交、撤销顺序按[数据一致性与交付](16-data-and-delivery.md#正式积分与撤销)。
-- 文件格式变更覆盖占用、已结凭据、outbox、监督进程和运行盘。禁止通过删除目录、伪造 `RELEASED` 或关闭校验来消除冲突。新流程必须给旧版本留出完成在途交还的发布窗口。
+- 文件格式变更覆盖占用、已结凭据、outbox、[监督进程](../../scripts/bingo-reset-loop.sh)和运行盘。`WorkerWorldRetirement` 与监督脚本共享三行格式和硬链接身份，变更时在 Linux 运行 `WorkerWorldSupervisorTest`，再做[两局换图复核](../05-validation/07-bingo-regression.md#监督进程与真实换图)。禁止通过删除目录、伪造 `RELEASED` 或关闭校验来消除冲突。新流程必须给旧版本留出完成在途交还的发布窗口。
 
 ## 语言与配置迁移
 

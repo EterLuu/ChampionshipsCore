@@ -149,6 +149,12 @@ export CC_TEST_RECONNECT_DELAY_MS=2400
 | 连线 | 每队 1 条。每人 50 分，共 64 笔 3,200 分 |
 | 落库 | 16 队各 7 笔，112 个唯一交易 ID，合计 4,130 测试分。按积分从 10 到 60 分依次应为 33、3、3、3、67、3 笔。每位队员至少有 1 笔。正式积分和日常战绩总数不变 |
 
+再测一格同时补齐两条线。按从零开始的行优先序号选 3×3 题面，先让每队四名成员都持有第 2、3、5、6 格需要的物品。等服务端确认 64 格、尚无线后，再统一提供第 4 格的物品，补齐中间一行和右上到左下的对角线。其他格保持未完成。
+
+- 16 队各完成 5 格，共 80 格、32 条线。每格 16 队合计 310 分，单格总分 1,550。
+- 两条线同一次完成，每名队员应获得一笔 100 分，64 笔共 6,400 分。验证累计线数和交易 ID，不能按一次连线发 50 分，也不能重复整个批次。
+- 每队 5 笔单格加 4 笔连线，共 144 个唯一交易 ID、7,950 测试分。按 10、20、30、40、50、60、100 分核对笔数，依次为 55、5、5、5、5、5、64。
+
 ### 受管会话负例
 
 仅在隔离环境逐次执行，每次从干净会话开始。外部签发可以替身控制延迟或返回值，记录替代范围。
@@ -177,6 +183,7 @@ export CC_TEST_RECONNECT_DELAY_MS=2400
 | Worker 比赛中异常退出 | 检查 outbox 重放、旧占用中止、重置监督流程、替换进程就绪，旧场无法复活 | `WorkerMatchJournalTest` |
 | Core 比赛中退出、启动登录延迟、热重载禁用 Bingo | 原场中止或恢复对账，登录就绪前不转回，恢复后实际回厅。切换 LOCAL 有遗留占用时保留 Redis 到交还结束 | `RemoteBingoReleaseTest`、`WorkerMatchRegistryTest` |
 | 交接中止、前后轮凭据错误、旧清理迟到 | 后继不能越权接管。前任完整释放或成功交接，两种结局只能有一个 | `WorkerMatchRegistryTest`、`RemoteBingoReleaseTest` |
+| 监督进程收到单独标记、同内容副本、符号链接、非规范后缀、截断或多余行，或两条目录同时存在 | 用临时目录执行仓库脚本，退出码 74，未拉起子进程，标记和原路径状态不变。真实 Worker 凭据应在正常改名及改名后中断恢复时各成功一次 | `WorkerWorldSupervisorTest` |
 | 三界只更换部分 UUID、改动复用开关、无凭据同名前缀目录 | 不确认旧世界已换新，不删除无归属目录。只有合法新三界或双方均允许的复用才交还 | `WorkerWorldRetirementTest`、`WorkerMatchJournalTest` |
 | 转服在途撤销、原 Core 丢失或历史清单损坏 | 迟到撤销身份实际离服，缺乏匹配凭据时仅普通中止，不伤及其它玩家 | `WorkerMatchSessionTest`、`RemoteBingoReleaseTest`、`RemoteBingoStoreTest` |
 | 旧 ID 控制新会话、末份 lease 错配、开发者归还席位、异步签发失败 | 旧请求无副作用，失败批次无部分生效，当前会话可按缺席补签 | `TestSessionControlTest`、`TestWebLeasesTest` |
@@ -215,6 +222,12 @@ FROM daily_match_results WHERE game = 'Bingo' GROUP BY matchId;
 - 用隔离 Redis 客户端对 `<namespace>:bingo:events` 和 `<namespace>:bingo:commands:<workerId>` 分别执行 `XINFO GROUPS`。有 pending 再用 `XPENDING` 核对最长空闲、投递次数和消费者。调查对应死信流。流长度包含历史，不要求为零。新局不应新增按场次永久保存的 manifest 键。
 - 对 `<namespace>:bingo:lobby:<workerId>` 多次执行 `PTTL`，跨越至少一个 4 秒租期。正常 REMOTE 空闲时应持续续期。缺失或永久键都不允许回程。十秒后仍等待时核对 `Bingo returns pending`、登录入口和代理目标，检查转服后原后端是否真正零人。
 - 检查 Core 待写事务列表、Worker 的 `outbox/` 和 `matches/*.claim`。`matches/settled/*.receipt` 随历史局保留。新进程就绪还要核对旧场次的实际释放和下一局准入。命令投递、进程存活、比赛结束或世界目录改名都无法单独证明这一步。
+
+### 监督进程与真实换图
+
+Linux 环境执行 `WorkerWorldSupervisorTest`，用真实 `WorkerWorldRetirement.prepare()` 生成交接文件，临时子进程模拟最后一次落盘、退出与下一次启动。另核对 TERM 正常转发，子进程未退出前不能移动目录。带信号正常停服时不应自发重启。文件内容相等不足以判断同一文件，须同时验证路径类型与设备号、inode。
+
+集成联调时用[同一份脚本](../../scripts/bingo-reset-loop.sh)包装隔离 Folia 的实际启动命令。对比普通停服前后的三个世界 UUID，确认没有请求时原世界保持不变。再让两局自然结束，每轮核对实际离服、外部标记、旧世界改名、下一进程就绪、异步清理、三维度 UUID 全部换新及原场次 `RELEASED`。交还由 Worker 的新进程确认，监督进程只负责目录交接。生产环境等自然比赛验证，不能向运行目录写入模拟标记。
 
 ## 发布验收与留证
 
