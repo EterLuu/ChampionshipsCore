@@ -272,7 +272,7 @@ public class BuildMartConfig extends BaseGameConfig {
         if (configuration == null) return null;
         ConfigurationSection section = configuration.getConfigurationSection("base");
         if (section == null) return null;
-        return new BuildMartBase(0, section);
+        return new BuildMartBase(0, section, this::runtimePoint);
     }
 
     /**
@@ -302,7 +302,7 @@ public class BuildMartConfig extends BaseGameConfig {
     public boolean isInPlayableArea(@Nullable Location location) {
         if (location == null
                 || location.getWorld() == null
-                || !location.getWorld().getName().equals(getConfiguredWorld())) {
+                || !location.getWorld().getName().equals(runtimeWorldName())) {
             return false;
         }
         if (isInJumpPadFlightPath(location)) return true;
@@ -335,7 +335,7 @@ public class BuildMartConfig extends BaseGameConfig {
     private boolean isInJumpPadFlightPath(@NotNull Location location) {
         if (jumpPads.isEmpty()
                 || location.getWorld() == null
-                || !location.getWorld().getName().equals(getConfiguredWorld())) return false;
+                || !location.getWorld().getName().equals(runtimeWorldName())) return false;
         for (JumpPadZone zone : jumpPads) {
             Vector min = Vector.getMinimum(zone.pos1(), zone.pos2());
             Vector max = Vector.getMaximum(zone.pos1(), zone.pos2());
@@ -352,7 +352,7 @@ public class BuildMartConfig extends BaseGameConfig {
     /** True when a location is inside the stamped base cuboid for a particular seat. */
     public boolean isInBase(@NotNull Location location, int seat) {
         if (location.getWorld() == null
-                || !location.getWorld().getName().equals(getConfiguredWorld())) return false;
+                || !location.getWorld().getName().equals(runtimeWorldName())) return false;
         Vector size = baseSchematicSize;
         if (size == null || seat < 0 || seat >= Math.max(0, baseCount)) return false;
         Vector origin = getBaseGrid().origin(playableCopyIndex(seat));
@@ -362,7 +362,7 @@ public class BuildMartConfig extends BaseGameConfig {
     /** True when a location is inside the physical 0th template cuboid. */
     public boolean isInBaseTemplate(@NotNull Location location) {
         if (location.getWorld() == null
-                || !location.getWorld().getName().equals(getConfiguredWorld())) return false;
+                || !location.getWorld().getName().equals(runtimeWorldName())) return false;
         if (baseSchematicSize == null) return false;
         return insideCuboid(location, getBaseGrid().origin(0), baseSchematicSize);
     }

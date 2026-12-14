@@ -932,11 +932,6 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public String getWorldName() {
-        return gameConfig.getConfiguredWorld();
-    }
-
-    @Override
     public void contributeSidebar(SidebarContribution sidebar) {
         var viewer = sidebar.viewer();
         sidebar.put("conquest.score", teamScore(viewer));

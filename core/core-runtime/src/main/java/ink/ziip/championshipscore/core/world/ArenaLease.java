@@ -7,7 +7,7 @@ public final class ArenaLease implements AutoCloseable {
     private final CompletableFuture<Void> ready;
     private Runnable release;
 
-    ArenaLease(CompletableFuture<Void> ready, Runnable release) {
+    public ArenaLease(CompletableFuture<Void> ready, Runnable release) {
         this.ready = ready;
         this.release = release;
     }

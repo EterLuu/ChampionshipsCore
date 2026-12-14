@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.core.world.template.MapTemplateStore;
 import ink.ziip.championshipscore.core.world.template.RuntimeWorldProtectionListener;
 import ink.ziip.championshipscore.core.world.template.TemplateRuntimeService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoWorldRules;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
 import org.bukkit.*;
 import org.bukkit.configuration.ConfigurationSection;
@@ -163,6 +164,15 @@ public class WorldManager extends BaseManager {
     public synchronized MapTemplateStore templates() {
         if (templates == null) templates = new MapTemplateStore(plugin.getDataFolder().toPath());
         return templates;
+    }
+
+    /** A broken published revision must fail admission, never redirect it to the draft. */
+    public boolean published(MapTemplateId id) {
+        try {
+            return templates().readManifest(id).filter(m -> m.currentRevision() > 0).isPresent();
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
     }
 
     public synchronized TemplateRuntimeService templateRuntime() {

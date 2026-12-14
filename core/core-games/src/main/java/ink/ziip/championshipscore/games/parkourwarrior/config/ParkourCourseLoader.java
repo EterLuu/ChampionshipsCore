@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.games.parkourwarrior.config;
 
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.games.parkourwarrior.model.*;
 import ink.ziip.championshipscore.games.parkourwarrior.model.CCSelection;
 import ink.ziip.championshipscore.games.parkourwarrior.model.PKWCheckPointTypeEnum;
@@ -51,7 +50,7 @@ public final class ParkourCourseLoader {
                             value(row, "type", PKWCheckPointTypeEnum.class, null),
                             List.copyOf(sections),
                             selection(row, "enter", world),
-                            LocationConfig.readLocation(row.getConfigurationSection("spawn")),
+                            config.runtimePoint(row.getConfigurationSection("spawn")),
                             value(
                                     row,
                                     "final-check-point-type",

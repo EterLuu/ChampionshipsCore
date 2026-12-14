@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes;
 import ink.ziip.championshipscore.games.craftingfeast.runtime.CraftingFeastArea;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import java.io.File;
 import java.util.List;
@@ -25,7 +26,7 @@ public final class CraftingFeastManager extends BaseGameInstanceManager<Crafting
     private void loadDefinition(String name, File file) {
         CraftingFeastConfig config = new CraftingFeastConfig(plugin, name);
         config.initializeConfiguration(plugin.getFolder());
-        if (!loadConfiguredWorld(config)) return;
+        if (!loadConfiguredWorld(GameTypeEnum.CraftingFeast, config)) return;
         if (config.isPreparePublished()) {
             try {
                 // isPrepareReady() hides the reason; name any configuration or recipe gap once.

@@ -56,11 +56,6 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public String getWorldName() {
-        return getGameConfig().getWorldName();
-    }
-
-    @Override
     public int getTimer() {
         return timer;
     }

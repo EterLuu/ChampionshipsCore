@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.games.parkourtag.geometry;
 
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.game.spatial.SpatialTemplate;
 import ink.ziip.championshipscore.core.game.spatial.SpatialTransform;
 import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
@@ -61,25 +60,25 @@ public final class ParkourTagGeometry implements SpatialTemplate<ParkourTagGeome
                 Vector.getMaximum(config.getAreaPos1(), config.getAreaPos2()),
                 new ChaseZone(
                         config.getLeftAreaChaserSpawnPoint(),
-                        locations(config.getLeftAreaEscapeeSpawnPoints()),
+                        locations(config, config.getLeftAreaEscapeeSpawnPoints()),
                         Vector.getMinimum(
                                 config.getLeftAreaAreaPos1(), config.getLeftAreaAreaPos2()),
                         Vector.getMaximum(
                                 config.getLeftAreaAreaPos1(), config.getLeftAreaAreaPos2())),
                 new ChaseZone(
                         config.getRightAreaChaserSpawnPoint(),
-                        locations(config.getRightAreaEscapeeSpawnPoints()),
+                        locations(config, config.getRightAreaEscapeeSpawnPoints()),
                         Vector.getMinimum(
                                 config.getRightAreaAreaPos1(), config.getRightAreaAreaPos2()),
                         Vector.getMaximum(
                                 config.getRightAreaAreaPos1(), config.getRightAreaAreaPos2())));
     }
 
-    private static List<Location> locations(List<String> raw) {
+    private static List<Location> locations(ParkourTagConfig config, List<String> raw) {
         List<Location> locations = new ArrayList<>();
         if (raw != null) {
             for (String value : raw) {
-                Location location = LocationConfig.readLocation(value);
+                Location location = config.runtimePoint(value);
                 if (location != null) locations.add(location);
             }
         }

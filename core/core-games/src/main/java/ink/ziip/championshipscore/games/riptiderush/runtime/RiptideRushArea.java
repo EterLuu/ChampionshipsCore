@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.core.game.arena.ArenaChunkPreloader;
 import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGenerator;
@@ -88,7 +89,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
     @Override
     public void prepareParticipantForNextRound(@NotNull Player player) {
         plugin.getGameManager().getSpectatorManager().prepareParticipantTransition(player, this);
-        teleportSpectatorAsync(player, getSpectatorSpawnLocation());
+        teleportSpectatorAsync(player, roundWaitingSpawn());
     }
 
     @Override
@@ -131,9 +132,16 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
                 || !plugin.getPrepareSessionManager()
                         .canStart(GameTypeEnum.RiptideRush, getGameConfig().getConfigName()))
             return null;
+        var mount = plugin.getScheduleManager().matchWorld(this, owner);
+        var courseConfig =
+                mount == null
+                        ? getGameConfig()
+                        : (RiptideRushConfig)
+                                mount.project(mapDefinition(), templateId(), owner.roundNumber());
         var reservation = new CourseReservation(owner);
         upcomingCourse = reservation;
         prepareCourse(
+                        courseConfig,
                         () ->
                                 upcomingCourse == reservation
                                         && getGameStageEnum() == GameStageEnum.WAITING)
@@ -260,16 +268,35 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
 
     @Override
     public void onWorldMounted() {
-        geometry = null;
+        if (upcomingCourse == null) geometry = null;
+    }
+
+    private String lessonName;
+
+    @Override
+    protected ArenaLease acquireAuxiliaryWorlds() {
+        if (!introductionRequested()) return ArenaLease.empty();
+        var manager = plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH);
+        return manager == null
+                ? ArenaLease.empty()
+                : manager.acquireLesson(name -> lessonName = name);
+    }
+
+    @Override
+    protected void onWorldReleased() {
+        lessonName = null;
     }
 
     @Override
     public java.util.Set<String> eventWorlds() {
         var manager = plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH);
-        return manager != null
-                        && manager.lessonEnabled()
-                        && !"riptide_introduction".equals(getWorldName())
-                ? java.util.Set.of(getWorldName(), "riptide_introduction")
+        String lesson = lessonName;
+        if (lesson == null
+                && manager != null
+                && manager.lessonEnabled()
+                && !manager.publishedLesson()) lesson = "riptide_introduction";
+        return lesson != null && !lesson.equals(getWorldName())
+                ? java.util.Set.of(getWorldName(), lesson)
                 : super.eventWorlds();
     }
 
@@ -295,7 +322,9 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
     protected void startFormalPreparation() {
         CompletableFuture<Boolean> ready;
         if (upcomingCourse == null) {
-            ready = prepareCourse(() -> getGameStageEnum() == GameStageEnum.PREPARATION);
+            ready =
+                    prepareCourse(
+                            getGameConfig(), () -> getGameStageEnum() == GameStageEnum.PREPARATION);
         } else {
             if (!upcomingCourse.readyFor(getExecutionContext())) {
                 failCurrentRun(
@@ -334,7 +363,8 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
                 });
     }
 
-    private CompletableFuture<Boolean> prepareCourse(BooleanSupplier phase) {
+    private CompletableFuture<Boolean> prepareCourse(
+            RiptideRushConfig config, BooleanSupplier phase) {
         CompletableFuture<Boolean> result = new CompletableFuture<>();
         long epoch = ++generationEpoch;
         long gameGeneration = captureGameGeneration();
@@ -345,9 +375,8 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
                                 && plugin.isLoaded()
                                 && phase.getAsBoolean();
         try {
-            coursePlan =
-                    RiptideCoursePlanner.plan(getGameConfig(), getGameConfig().nextCourseSeed());
-            geometry = getGameConfig().resolveGeometry(coursePlan);
+            coursePlan = RiptideCoursePlanner.plan(config, config.nextCourseSeed());
+            geometry = config.resolveGeometry(coursePlan);
             logGame(
                     Level.INFO,
                     MessageConfig.codeText("riptide-rush-area.start-formal-preparation-3"),
@@ -360,17 +389,17 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
                             + " length="
                             + coursePlan.totalSteps()
                             + " mathMin="
-                            + getGameConfig().getMinimumOperand()
+                            + config.getMinimumOperand()
                             + " mathMax="
-                            + getGameConfig().getMaximumOperand()
+                            + config.getMaximumOperand()
                             + " plan="
                             + new com.google.gson.Gson().toJson(coursePlan.logLevels()));
             List<Location> chunks = new ArrayList<>();
-            var reserved = getGameConfig().resolveGenerationGeometry();
+            var reserved = config.resolveGenerationGeometry();
             for (int step = -geometry.halfLength(); step <= reserved.totalSteps(); step += 16)
                 chunks.add(geometry.centerAt(step));
             chunks.add(geometry.centerAt(reserved.totalSteps() + geometry.halfLength()));
-            var finishPlatform = getGameConfig().resolveFinishPlatform();
+            var finishPlatform = config.resolveFinishPlatform();
             if (finishPlatform != null) chunks.addAll(finishPlatform.preloadLocations(geometry));
             ArenaChunkPreloader.preload(plugin, chunks, 1, courseTickets, current)
                     .whenComplete(
@@ -384,7 +413,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
                                     return;
                                 }
                                 RiptideCourseGenerator.generateAsync(
-                                                plugin, getGameConfig(), coursePlan, current)
+                                                plugin, config, coursePlan, current)
                                         .whenComplete(
                                                 (built, failure) -> {
                                                     if (!current.getAsBoolean()) {
@@ -402,7 +431,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
                                                     try {
                                                         courseReveal =
                                                                 new RiptideCourseReveal(
-                                                                        getGameConfig(),
+                                                                        config,
                                                                         geometry,
                                                                         coursePlan.levels());
                                                         result.complete(true);
@@ -624,7 +653,8 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
         upcomingCourse = null;
         generationEpoch++;
         try {
-            RiptideCourseGenerator.cancel(Bukkit.getWorld(getWorldName()));
+            RiptideCourseGenerator.cancel(
+                    geometry == null ? getWorld() : geometry.centerAt(0).getWorld());
             if (courseReveal != null) {
                 courseReveal.close();
                 courseReveal = null;
@@ -882,11 +912,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
     @Override
     public RiptideRushHandler getGameHandler() {
         return (RiptideRushHandler) gameHandler;
-    }
-
-    @Override
-    public String getWorldName() {
-        return gameConfig.getConfiguredWorld();
     }
 
     @Override

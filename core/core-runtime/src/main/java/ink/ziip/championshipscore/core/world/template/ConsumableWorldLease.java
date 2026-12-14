@@ -12,6 +12,10 @@ public final class ConsumableWorldLease implements AutoCloseable {
         this.cells = List.copyOf(cells);
     }
 
+    public String worldName() {
+        return lease.worldName();
+    }
+
     public CompletableFuture<String> readyWorldName() {
         return lease.readyWorldName();
     }

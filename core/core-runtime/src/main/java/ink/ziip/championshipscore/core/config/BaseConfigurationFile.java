@@ -351,7 +351,7 @@ public abstract class BaseConfigurationFile {
         return null;
     }
 
-    protected final Location resolveLocation(ConfiguredLocation coordinates) {
+    protected Location resolveLocation(ConfiguredLocation coordinates) {
         if (coordinates == null) return null;
         String name = coordinates.world() == null ? defaultWorldName() : coordinates.world();
         var world =

@@ -19,6 +19,7 @@ import ink.ziip.championshipscore.games.iamnotarobot.model.SliderAssignment;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderDeck;
 import ink.ziip.championshipscore.games.iamnotarobot.model.VerificationRun;
 import ink.ziip.championshipscore.games.iamnotarobot.model.WarehouseCode;
+import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -112,6 +113,11 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
+    public void onWorldMounted() {
+        plugin.getGameManager().manager(GameModule.I_AM_NOT_A_ROBOT).checkMapInterval(getWorld());
+    }
+
+    @Override
     public RobotConfig getGameConfig() {
         return (RobotConfig) gameConfig;
     }
@@ -119,11 +125,6 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     @Override
     public BaseListener getGameHandler() {
         return gameHandler;
-    }
-
-    @Override
-    public String getWorldName() {
-        return getGameConfig().getWorldName();
     }
 
     @Override

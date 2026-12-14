@@ -23,9 +23,6 @@ public class AceRaceManager extends BaseGameInstanceManager<AceRaceArea> {
 
     @Override
     public void load() {
-        if (!loadArenaWorld("acerace")) return;
-        World world = plugin.getServer().getWorld("acerace");
-        if (world != null) world.setGameRule(GameRules.FALL_DAMAGE, false);
         loadMapDefinitions(
                 new File(plugin.getDataFolder(), "acerace"),
                 (name, file) -> registerExisting(name));
@@ -48,7 +45,13 @@ public class AceRaceManager extends BaseGameInstanceManager<AceRaceArea> {
     private synchronized boolean registerExisting(String name) {
         if (areas.containsKey(name)) return false;
         var config = new AceRaceConfig(plugin, name);
-        if (!config.initializeConfigurationChecked(plugin.getFolder())) return false;
+        if (!config.initializeConfigurationChecked(plugin.getFolder())
+                || !loadConfiguredWorld(GameTypeEnum.AceRace, config)) return false;
+        World world =
+                config.getConfiguredWorld().isBlank()
+                        ? null
+                        : plugin.getServer().getWorld(config.getConfiguredWorld());
+        if (world != null) world.setGameRule(GameRules.FALL_DAMAGE, false);
         createInstances(name, config);
         return true;
     }
@@ -61,10 +64,5 @@ public class AceRaceManager extends BaseGameInstanceManager<AceRaceArea> {
                         .dailyGame(GameTypeEnum.AceRace)
                         .concurrentInstances(),
                 index -> new AceRaceArea(plugin, config, index, false));
-    }
-
-    @Override
-    protected boolean allowsSharedMapWorlds() {
-        return true;
     }
 }

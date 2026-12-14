@@ -126,4 +126,27 @@ public class SkyIslandConfig extends BaseGameConfig {
     protected org.bukkit.Location configuredPlayerSpawn() {
         return GameSpawnResolver.firstString(this.getTeamSpawnPoints());
     }
+
+    public Vector getAreaPos1() {
+        return resolveRuntimeVector(areaPos1);
+    }
+
+    public Vector getAreaPos2() {
+        return resolveRuntimeVector(areaPos2);
+    }
+
+    public List<String> getTeamSpawnPoints() {
+        return runtimePoints(teamSpawnPoints);
+    }
+
+    @Override
+    public List<Location> roundPreloadLocations() {
+        var points = new java.util.ArrayList<>(super.roundPreloadLocations());
+        points.add(getBoundaryCenterPoint());
+        for (var raw : getTeamSpawnPoints())
+            points.add(
+                    ink.ziip.championshipscore.core.config.location.LocationConfig.readLocation(
+                            raw));
+        return points;
+    }
 }

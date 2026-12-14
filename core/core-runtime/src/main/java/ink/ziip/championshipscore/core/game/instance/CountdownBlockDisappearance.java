@@ -8,6 +8,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.BlockState;
+import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
@@ -15,8 +16,11 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /** Removes a configured map cuboid over the first three seconds of the final countdown. */
@@ -27,6 +31,8 @@ public final class CountdownBlockDisappearance {
     private final RuntimePlugin plugin;
     private final BaseGameInstance instance;
     private final List<BlockState> snapshots = new ArrayList<>();
+    private final Set<UUID> virtualViewers = new LinkedHashSet<>();
+    private boolean virtualOnly;
     private BukkitTask task;
     private long generation;
 
@@ -67,12 +73,12 @@ public final class CountdownBlockDisappearance {
             for (int y = minY; y <= maxY; y++) {
                 for (int z = minZ; z <= maxZ; z++) {
                     BlockState state = world.getBlockAt(x, y, z).getState();
-                    if (state.getType() != Material.AIR && !state.getType().isAir())
-                        snapshots.add(state);
+                    if (!isAir(state.getType())) snapshots.add(state);
                 }
             }
         }
         if (snapshots.isEmpty()) return;
+        virtualOnly = instance.sharesOverlappingTrackCoordinates();
 
         Mode mode = Mode.parse(config.getCountdownBlockDisappearanceMode());
         if (mode == Mode.DIRECT) {
@@ -185,6 +191,22 @@ public final class CountdownBlockDisappearance {
     /** Restore the captured map state before the next run or before an instance is unloaded. */
     void restore() {
         cancelTask();
+        if (virtualOnly) {
+            if (!snapshots.isEmpty()) {
+                List<BlockState> restoreStates = List.copyOf(snapshots);
+                for (UUID id : audienceIds(true)) {
+                    Player viewer = plugin.getServer().getPlayer(id);
+                    if (viewer != null
+                            && viewer.isOnline()
+                            && viewer.getWorld().equals(restoreStates.getFirst().getWorld()))
+                        viewer.sendBlockChanges(restoreStates);
+                }
+            }
+            virtualViewers.clear();
+            virtualOnly = false;
+            snapshots.clear();
+            return;
+        }
         for (BlockState state : snapshots) {
             World world = state.getWorld();
             if (world != null && Bukkit.getWorld(world.getUID()) != null) state.update(true, false);
@@ -199,6 +221,28 @@ public final class CountdownBlockDisappearance {
     private void removeRange(int fromInclusive, int toExclusive) {
         int from = Math.max(0, Math.min(fromInclusive, snapshots.size()));
         int limit = Math.max(from, Math.min(toExclusive, snapshots.size()));
+        if (from >= limit) return;
+        if (virtualOnly) {
+            List<BlockState> cleared = new ArrayList<>(limit - from);
+            World world = null;
+            for (int index = from; index < limit; index++) {
+                BlockState state = snapshots.get(index);
+                if (state.getWorld() == null) continue;
+                world = state.getWorld();
+                BlockState air = state.copy();
+                air.setType(Material.AIR);
+                cleared.add(air);
+            }
+            if (world == null || cleared.isEmpty()) return;
+            for (UUID id : audienceIds(false)) {
+                Player viewer = plugin.getServer().getPlayer(id);
+                if (viewer != null && viewer.isOnline() && viewer.getWorld().equals(world)) {
+                    virtualViewers.add(id);
+                    viewer.sendBlockChanges(cleared);
+                }
+            }
+            return;
+        }
         for (int index = from; index < limit; index++) {
             BlockState state = snapshots.get(index);
             if (state.getWorld() != null)
@@ -206,6 +250,21 @@ public final class CountdownBlockDisappearance {
                         .getBlockAt(state.getX(), state.getY(), state.getZ())
                         .setType(Material.AIR, false);
         }
+    }
+
+    private Set<UUID> audienceIds(boolean includePrevious) {
+        Set<UUID> ids = new LinkedHashSet<>();
+        if (includePrevious) ids.addAll(virtualViewers);
+        ids.addAll(instance.getParticipantUniqueIds());
+        ids.addAll(instance.getSpectatorUniqueIds());
+        return ids;
+    }
+
+    private static boolean isAir(Material type) {
+        return type == null
+                || type == Material.AIR
+                || type == Material.CAVE_AIR
+                || type == Material.VOID_AIR;
     }
 
     private void cancelTask() {

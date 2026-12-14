@@ -3,128 +3,17 @@ package ink.ziip.championshipscore.core.world.template;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.world.WorldManager;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.*;
 
 import org.bukkit.*;
-import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.logging.Logger;
 
-class TemplateRuntimeServiceTest {
-    @TempDir Path root;
-    final MapTemplateId race = new MapTemplateId(GameTypeEnum.AceRace, "track");
-    final MapTemplateId run = new MapTemplateId(GameTypeEnum.TGTTOS, "round");
-    final Map<String, World> loaded = new HashMap<>();
-    final BlockingQueue<Runnable> queue = new LinkedBlockingQueue<>();
-    WorldManager worlds;
-    TemplateRuntimeService runtime;
-    Path source;
-    Server server;
-
-    @BeforeEach
-    void setup() throws Exception {
-        var plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
-        server = mock(Server.class);
-        var scheduler = mock(BukkitScheduler.class);
-        when(plugin.getServer()).thenReturn(server);
-        when(server.getScheduler()).thenReturn(scheduler);
-        when(scheduler.runTask(eq(plugin), any(Runnable.class)))
-                .thenAnswer(
-                        call -> {
-                            queue.add(call.getArgument(1));
-                            return null;
-                        });
-        when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
-        when(plugin.getDataFolder()).thenReturn(root.toFile());
-        when(server.getWorld(anyString()))
-                .thenAnswer(call -> loaded.get((String) call.getArgument(0)));
-        when(server.unloadWorld(any(World.class), anyBoolean()))
-                .thenAnswer(
-                        call -> {
-                            assertEquals(Boolean.FALSE, call.getArgument(1));
-                            World world = call.getArgument(0);
-                            return loaded.remove(world.getName(), world);
-                        });
-        Thread main = Thread.currentThread();
-        worlds =
-                new WorldManager(plugin) {
-                    @Override
-                    public java.io.File getDimensionsContainer() {
-                        return root.toFile();
-                    }
-
-                    @Override
-                    public boolean isMainWorld(World world) {
-                        return false;
-                    }
-
-                    @Override
-                    public boolean cloneWithLinks() {
-                        return true;
-                    }
-
-                    @Override
-                    public boolean prepareWorldForFirstLoad(String name) {
-                        assertNotSame(main, Thread.currentThread());
-                        return true;
-                    }
-
-                    @Override
-                    public boolean loadWorld(
-                            String name, World.Environment environment, boolean readOnly) {
-                        assertSame(main, Thread.currentThread());
-                        assertTrue(readOnly);
-                        World world = mock(World.class);
-                        when(world.getName()).thenReturn(name);
-                        when(world.getWorldFolder()).thenReturn(root.resolve(name).toFile());
-                        return loaded.put(name, world) == null;
-                    }
-                };
-        runtime = worlds.templateRuntime();
-        source = Files.createDirectory(root.resolve("source"));
-        Files.writeString(source.resolve("level.dat"), "test");
-    }
-
-    void publish(MapTemplateId id) throws Exception {
-        worlds.templates()
-                .publishRevision(
-                        id,
-                        source,
-                        null,
-                        null,
-                        TemplateConsumptionMode.defaultFor(id.game()),
-                        World.Environment.NORMAL,
-                        1,
-                        -1,
-                        null);
-    }
-
-    String ready(CompletableFuture<String> future) throws Exception {
-        while (!future.isDone()) Objects.requireNonNull(queue.poll(5, TimeUnit.SECONDS)).run();
-        return future.join();
-    }
-
-    @AfterEach
-    void drain() throws Exception {
-        worlds.unload();
-        while (!queue.isEmpty()) queue.remove().run();
-        assertTrue(loaded.isEmpty());
-        try (var paths = Files.list(root)) {
-            assertFalse(
-                    paths.anyMatch(
-                            p -> p.getFileName().toString().matches("(inst_|run_|[.]retired-).*")));
-        }
-    }
-
+class TemplateRuntimeServiceTest extends TemplateWorldFixture {
     @Test
     void sharedMountSurvivesConsecutiveUsesAndIdleHonorsPlayers() throws Exception {
         publish(race);

@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.games.battlebox.geometry;
 
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.game.spatial.SpatialTemplate;
 import ink.ziip.championshipscore.core.game.spatial.SpatialTransform;
 import ink.ziip.championshipscore.games.battlebox.config.BattleBoxConfig;
@@ -57,7 +56,7 @@ public final class BattleBoxGeometry implements SpatialTemplate<BattleBoxGeometr
         List<Location> potions = new ArrayList<>();
         if (config.getPotionSpawnPoints() != null) {
             for (String raw : config.getPotionSpawnPoints()) {
-                Location location = LocationConfig.readLocation(raw);
+                Location location = config.runtimePoint(raw);
                 if (location != null) potions.add(location);
             }
         }

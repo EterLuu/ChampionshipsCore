@@ -84,7 +84,8 @@ public class TGTTOSConfig extends BaseGameConfig {
     protected org.bukkit.Location configuredPlayerSpawn() {
         Vector first = this.getPlayerSpawnAreaPos1();
         Vector second = this.getPlayerSpawnAreaPos2();
-        if (first == null || second == null) return null;
+        if (first == null || second == null)
+            return GameSpawnResolver.firstString(getLegacyPlayerSpawnPoints());
         World world = GameSpawnResolver.world(this);
         if (world == null) return null;
         double x =
@@ -103,5 +104,64 @@ public class TGTTOSConfig extends BaseGameConfig {
                 z,
                 this.getPlayerSpawnYaw() == null ? 0f : this.getPlayerSpawnYaw(),
                 this.getPlayerSpawnPitch() == null ? 0f : this.getPlayerSpawnPitch());
+    }
+
+    public Vector getAreaPos1() {
+        return resolveRuntimeVector(areaPos1);
+    }
+
+    public Vector getAreaPos2() {
+        return resolveRuntimeVector(areaPos2);
+    }
+
+    public Vector getPlayerSpawnAreaPos1() {
+        return resolveRuntimeVector(playerSpawnAreaPos1);
+    }
+
+    public Vector getPlayerSpawnAreaPos2() {
+        return resolveRuntimeVector(playerSpawnAreaPos2);
+    }
+
+    public Vector getChickenSpawnAreaPos1() {
+        return resolveRuntimeVector(chickenSpawnAreaPos1);
+    }
+
+    public Vector getChickenSpawnAreaPos2() {
+        return resolveRuntimeVector(chickenSpawnAreaPos2);
+    }
+
+    public List<String> getMonsterSpawnPoints() {
+        return runtimePoints(monsterSpawnPoints);
+    }
+
+    public List<String> getLegacyPlayerSpawnPoints() {
+        return legacyPoints("legacy-player-spawn-points");
+    }
+
+    public List<String> getLegacyChickenSpawnPoints() {
+        return legacyPoints("legacy-chicken-spawn-points");
+    }
+
+    private List<String> legacyPoints(String key) {
+        return configuration == null ? List.of() : runtimePoints(configuration.getStringList(key));
+    }
+
+    @Override
+    public List<Location> roundPreloadLocations() {
+        var points = new java.util.ArrayList<>(super.roundPreloadLocations());
+        var world = GameSpawnResolver.world(this);
+        for (var point :
+                java.util.Arrays.asList(
+                        getPlayerSpawnAreaPos1(),
+                        getPlayerSpawnAreaPos2(),
+                        getChickenSpawnAreaPos1(),
+                        getChickenSpawnAreaPos2()))
+            if (point != null) points.add(point.toLocation(world));
+        for (var list : List.of(getLegacyPlayerSpawnPoints(), getLegacyChickenSpawnPoints()))
+            for (var raw : list)
+                points.add(
+                        ink.ziip.championshipscore.core.config.location.LocationConfig.readLocation(
+                                raw));
+        return points;
     }
 }

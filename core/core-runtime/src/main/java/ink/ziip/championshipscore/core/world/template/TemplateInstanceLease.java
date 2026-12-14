@@ -9,11 +9,13 @@ import java.util.concurrent.CompletableFuture;
 public final class TemplateInstanceLease implements AutoCloseable {
     private final MapTemplateId id;
     private final int revision;
+    private final String name;
     private final ArenaLease arena;
     private final CompletableFuture<String> ready;
 
     TemplateInstanceLease(MapTemplateId id, int revision, String name, ArenaLease arena) {
         this.id = id;
+        this.name = name;
         this.revision = revision;
         this.arena = arena;
         ready = arena.ready().thenApply(ignored -> name);
@@ -25,6 +27,10 @@ public final class TemplateInstanceLease implements AutoCloseable {
 
     public int revision() {
         return revision;
+    }
+
+    public String worldName() {
+        return name;
     }
 
     public CompletableFuture<String> readyWorldName() {

@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.dodgebolt.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.DodgeboltMessages;
 import ink.ziip.championshipscore.core.config.message.EventMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
@@ -693,7 +692,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
         for (Player player : participants()) {
             if (sideOf(player) != side) continue;
             int spawnIndex = index++;
-            Location spawn = LocationConfig.readLocation(spawns.get(spawnIndex % spawns.size()));
+            Location spawn = getGameConfig().runtimePoint(spawns.get(spawnIndex % spawns.size()));
             player.teleport(
                     TeleportPositions.getCollisionSafeTeleportLocation(
                             spawn, spawnIndex / spawns.size()));
@@ -725,7 +724,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
                         ? getGameConfig().getRightSpawnPoints()
                         : getGameConfig().getLeftSpawnPoints();
         if (spawns != null && !spawns.isEmpty())
-            player.teleport(LocationConfig.readLocation(spawns.getFirst()));
+            player.teleport(getGameConfig().runtimePoint(spawns.getFirst()));
     }
 
     private static void cancelTask(@Nullable RoundTasks.Handle task) {
@@ -785,11 +784,6 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     @Override
     public Location getSpectatorSpawnLocation() {
         return getGameConfig().getSpectatorSpawnPoint();
-    }
-
-    @Override
-    public String getWorldName() {
-        return getGameConfig().getConfiguredWorld();
     }
 
     @Override

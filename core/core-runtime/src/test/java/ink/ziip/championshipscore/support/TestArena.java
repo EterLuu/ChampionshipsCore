@@ -16,6 +16,13 @@ public class TestArena extends BaseMultiTeamGameInstance {
         super(plugin, null, null, config);
     }
 
+    protected TestArena(
+            RuntimePlugin plugin,
+            ink.ziip.championshipscore.spi.game.GameTypeEnum game,
+            BaseGameConfig config) {
+        super(plugin, game, new BaseListener(plugin) {}, config);
+    }
+
     @Override
     public BaseGameConfig getGameConfig() {
         return gameConfig;
@@ -28,7 +35,7 @@ public class TestArena extends BaseMultiTeamGameInstance {
 
     @Override
     public String getWorldName() {
-        return "world";
+        return usesTemplateWorld() ? super.getWorldName() : "world";
     }
 
     @Override

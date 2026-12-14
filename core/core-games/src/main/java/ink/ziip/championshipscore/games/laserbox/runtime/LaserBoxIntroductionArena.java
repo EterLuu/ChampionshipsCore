@@ -26,7 +26,7 @@ import java.util.Set;
  */
 public final class LaserBoxIntroductionArena implements AutoCloseable {
     private static final int REQUIRED_LANES = 4;
-    private static final String LOCAL_WORLD_NAME = "laserbox";
+
     private static final int SOURCE_MIN_X = -214;
     private static final int SOURCE_MIN_Y = -37;
     private static final int SOURCE_MIN_Z = -268;
@@ -87,6 +87,12 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
         }
     }
 
+    public LaserBoxIntroductionArena newArena() {
+        var arena = new LaserBoxIntroductionArena(plugin);
+        arena.definitions.putAll(definitions);
+        return arena;
+    }
+
     public void bind(World localWorld) {
         if (boundTo(localWorld)) return;
         for (var entry : definitions.entrySet())
@@ -120,7 +126,7 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
                                         "laser-box-manager.bound",
                                         mapName,
                                         lanes.size(),
-                                        LOCAL_WORLD_NAME,
+                                        localWorld.getName(),
                                         LOCAL_MIN_X,
                                         LOCAL_MIN_Y,
                                         LOCAL_MIN_Z)));

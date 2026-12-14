@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.game.start.StartTargets;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.world.ArenaLease;
+import ink.ziip.championshipscore.core.world.template.MatchWorld;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -30,6 +31,14 @@ final class FinaleStart {
     private final boolean forcePartialRoster;
     private BukkitTask clock;
     private ArenaLease lease;
+    private MatchWorld template;
+
+    MatchWorld world(BaseGameInstance area) {
+        return area.getGameTypeEnum() == game && usesMap(area.getGameConfig().getConfigName())
+                ? template
+                : null;
+    }
+
     private String map;
     private EventRoster roster;
 
@@ -165,8 +174,10 @@ final class FinaleStart {
                 Double.compare(r, l) == 0,
                 forcePartialRoster);
         if (!owner.owns(this)) return;
-        lease = instance.acquireArenaWorlds();
-        var ready = lease.ready();
+        if (instance.hasPublishedTemplate())
+            template = MatchWorld.acquire(plugin, List.of(instance.templateId()));
+        else lease = instance.acquireArenaWorlds();
+        var ready = template == null ? lease.ready() : template.ready();
         clock =
                 plugin.getServer()
                         .getScheduler()
@@ -228,6 +239,7 @@ final class FinaleStart {
     void cancel() {
         owner.release(this);
         if (lease != null) lease.close();
+        if (template != null) template.close();
         if (clock != null) {
             clock.cancel();
             clock = null;

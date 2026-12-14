@@ -984,10 +984,6 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
                 });
     }
 
-    public String getWorldName() {
-        return gameConfig.getConfiguredWorld();
-    }
-
     @Nullable
     private World fightWorld() {
         return Bukkit.getWorld(getWorldName());

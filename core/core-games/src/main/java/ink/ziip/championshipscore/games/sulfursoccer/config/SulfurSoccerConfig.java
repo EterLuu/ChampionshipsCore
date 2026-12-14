@@ -134,7 +134,7 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
     public Location bind(Location location) {
         if (location == null) return null;
         Location result = location.clone();
-        result.setWorld(Bukkit.getWorld(getConfiguredWorld()));
+        result.setWorld(Bukkit.getWorld(runtimeWorldName()));
         return result;
     }
 

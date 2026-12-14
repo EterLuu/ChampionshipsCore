@@ -60,10 +60,11 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
 
         arrivedTeamNumbers = 0;
 
-        for (BlockState blockState : blockStates) {
-            blockState.setType(Material.AIR);
-            blockState.update(true);
-        }
+        if (!usesConsumableWorld())
+            for (BlockState blockState : blockStates) {
+                blockState.setType(Material.AIR);
+                blockState.update(true);
+            }
 
         blockStates.clear();
 
@@ -299,6 +300,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         giveElytraToPlayer(player);
         Location spawn =
                 randomSpawnLocation(
+                        false,
                         getGameConfig().getPlayerSpawnAreaPos1(),
                         getGameConfig().getPlayerSpawnAreaPos2(),
                         getGameConfig().getPlayerSpawnYaw(),
@@ -424,6 +426,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         }
         Location rejoinSpawn =
                 randomSpawnLocation(
+                        false,
                         getGameConfig().getPlayerSpawnAreaPos1(),
                         getGameConfig().getPlayerSpawnAreaPos2(),
                         getGameConfig().getPlayerSpawnYaw(),
@@ -572,6 +575,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
             if (player != null) {
                 Location spawn =
                         randomSpawnLocation(
+                                false,
                                 getGameConfig().getPlayerSpawnAreaPos1(),
                                 getGameConfig().getPlayerSpawnAreaPos2(),
                                 getGameConfig().getPlayerSpawnYaw(),
@@ -602,6 +606,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         for (UUID uuid : gamePlayers) {
             Location spawn =
                     randomSpawnLocation(
+                            true,
                             getGameConfig().getChickenSpawnAreaPos1(),
                             getGameConfig().getChickenSpawnAreaPos2(),
                             0F,
@@ -612,8 +617,19 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         }
     }
 
-    private Location randomSpawnLocation(Vector pos1, Vector pos2, Float yaw, Float pitch) {
-        if (pos1 == null || pos2 == null || pos1.getBlockY() != pos2.getBlockY()) return null;
+    private Location randomSpawnLocation(
+            boolean chicken, Vector pos1, Vector pos2, Float yaw, Float pitch) {
+        if (pos1 == null || pos2 == null) {
+            var points =
+                    chicken
+                            ? getGameConfig().getLegacyChickenSpawnPoints()
+                            : getGameConfig().getLegacyPlayerSpawnPoints();
+            return points.isEmpty()
+                    ? null
+                    : LocationConfig.readLocation(
+                            points.get(ThreadLocalRandom.current().nextInt(points.size())));
+        }
+        if (pos1.getBlockY() != pos2.getBlockY()) return null;
         Location spectatorSpawn = getSpectatorSpawnLocation();
         World world = spectatorSpawn == null ? null : spectatorSpawn.getWorld();
         if (world == null) return null;
@@ -675,7 +691,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public String getWorldName() {
-        return gameConfig.getConfiguredWorld();
+    protected Collection<Location> getStartPreloadLocations() {
+        return getGameConfig().roundPreloadLocations();
     }
 }

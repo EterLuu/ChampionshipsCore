@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagArea;
 import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagRotation;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -24,7 +25,7 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
                 (name, file) -> {
                     var config = new ParkourTagConfig(plugin, name);
                     config.initializeConfiguration(plugin.getFolder());
-                    if (!loadConfiguredWorld(config)) return;
+                    if (!loadConfiguredWorld(GameTypeEnum.ParkourTag, config)) return;
                     createInstances(name, config);
                 });
     }
@@ -44,11 +45,6 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
                 mapName,
                 config.getCopyCount(),
                 index -> new ParkourTagArea(plugin, config, index, false));
-    }
-
-    @Override
-    protected boolean allowsSharedMapWorlds() {
-        return true;
     }
 
     @Override

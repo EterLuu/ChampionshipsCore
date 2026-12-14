@@ -66,6 +66,10 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
         border = null;
         lastTeamEndCheckScheduled = false;
 
+        if (usesConsumableWorld()) {
+            mapGeometry = null;
+            return;
+        }
         if (isRoundTransitionPending()) {
             if (eventSnapshot == null)
                 throw new IllegalStateException("Missing sky island event arena snapshot");
@@ -145,6 +149,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
     @Override
     protected void prepareArena() {
+        if (usesConsumableWorld()) return;
         boolean needsRoundReset = isEventRun();
         if (isFormalEventRun()) {
             needsRoundReset = plugin.getScheduleManager().hasNextRound(getGameTypeEnum());
@@ -846,7 +851,8 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
         return (SkyIslandHandler) gameHandler;
     }
 
-    public String getWorldName() {
-        return gameConfig.getConfiguredWorld();
+    @Override
+    protected Collection<Location> getStartPreloadLocations() {
+        return getGameConfig().roundPreloadLocations();
     }
 }

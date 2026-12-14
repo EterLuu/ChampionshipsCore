@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.games.tntrun.runtime.TNTRunTeamArea;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
@@ -25,10 +26,10 @@ public class TNTRunManager extends BaseGameInstanceManager<TNTRunTeamArea> {
                 (name, file) -> {
                     var config = new TNTRunConfig(plugin, name);
                     config.initializeConfiguration(plugin.getFolder());
-                    if (!loadConfiguredWorld(config)) return;
+                    if (!loadConfiguredWorld(GameTypeEnum.TNTRun, config)) return;
                     TNTRunTeamArea area = new TNTRunTeamArea(plugin, config, false, name);
                     areas.put(name, area);
-                    area.initializeInSharedWorld();
+                    area.initializeForSetup();
                 });
     }
 
@@ -51,7 +52,7 @@ public class TNTRunManager extends BaseGameInstanceManager<TNTRunTeamArea> {
         config.initializeConfiguration(plugin.getFolder());
         TNTRunTeamArea area = new TNTRunTeamArea(plugin, config, false, name);
         areas.put(name, area);
-        area.initializeInSharedWorld();
+        area.initializeForSetup();
         return true;
     }
 
@@ -67,10 +68,5 @@ public class TNTRunManager extends BaseGameInstanceManager<TNTRunTeamArea> {
         if (world == null) return CompletableFuture.completedFuture(false);
         world.save();
         return CompletableFuture.completedFuture(true);
-    }
-
-    @Override
-    protected boolean allowsSharedMapWorlds() {
-        return true;
     }
 }

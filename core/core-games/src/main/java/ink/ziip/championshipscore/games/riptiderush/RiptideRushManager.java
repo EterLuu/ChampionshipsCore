@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.riptiderush;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGenerator;
 import ink.ziip.championshipscore.games.riptiderush.editor.RiptideCourseTrial;
@@ -10,6 +11,8 @@ import ink.ziip.championshipscore.games.riptiderush.editor.RiptideWorkshop;
 import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideIntroductionArena;
 import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideRushArea;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
 import lombok.Getter;
 
@@ -19,7 +22,69 @@ import org.jetbrains.annotations.NotNull;
 import java.io.File;
 
 public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRushArea> {
+    private static final MapTemplateId INTRODUCTION =
+            MapTemplateId.system(GameTypeEnum.RiptideRush, "_introduction");
     @Getter private RiptideIntroductionArena introductionArena;
+    private World lessonWorld;
+    private int lessonUsers;
+
+    public String lessonName() {
+        return lessonWorld == null ? "riptide_introduction" : lessonWorld.getName();
+    }
+
+    public boolean publishedLesson() {
+        return lessonEnabled() && plugin.getWorldManager().published(INTRODUCTION);
+    }
+
+    public ArenaLease acquireLesson(java.util.function.Consumer<String> bind) {
+        if (!lessonEnabled()) return ArenaLease.empty();
+        if (!publishedLesson())
+            return plugin.getWorldManager()
+                    .virtualization()
+                    .acquire(java.util.List.of("riptide_introduction"));
+        try {
+            var lease =
+                    plugin.getWorldManager().templateRuntime().acquireNonConsumable(INTRODUCTION);
+            bind.accept(lease.worldName());
+            lessonUsers++;
+            var ready =
+                    lease.readyWorldName()
+                            .thenCompose(
+                                    name -> {
+                                        if (lessonUsers == 0)
+                                            return java.util.concurrent.CompletableFuture
+                                                    .failedFuture(
+                                                            new IllegalStateException(
+                                                                    "Lesson retired"));
+                                        var mounted =
+                                                java.util.Objects.requireNonNull(
+                                                        plugin.getServer().getWorld(name));
+                                        if (lessonWorld == mounted)
+                                            return introductionArena.readiness();
+                                        lessonWorld = mounted;
+                                        introductionArena =
+                                                new RiptideIntroductionArena(plugin, lesson);
+                                        introductionArena.bind(mounted);
+                                        return introductionArena.readiness();
+                                    });
+            return new ArenaLease(
+                    ready,
+                    () -> {
+                        try {
+                            if (--lessonUsers == 0 && lessonWorld != null) {
+                                introductionArena.close();
+                                introductionArena = null;
+                                lessonWorld = null;
+                            }
+                        } finally {
+                            lease.close();
+                        }
+                    });
+        } catch (java.io.IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
+    }
+
     private ink.ziip.championshipscore.games.riptiderush.config.RiptideIntroductionConfig lesson;
 
     public boolean lessonEnabled() {
@@ -36,7 +101,7 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
                 new ink.ziip.championshipscore.games.riptiderush.config.RiptideIntroductionConfig(
                         plugin);
         lesson.initializeConfiguration(plugin.getFolder());
-        if (lessonEnabled()) {
+        if (lessonEnabled() && !publishedLesson()) {
             if (CCConfig.lazyArenaLoading(plugin)) {
                 plugin.getWorldManager()
                         .virtualization()
@@ -68,21 +133,20 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
 
     @Override
     public boolean protectsWorld(String name) {
-        return name.equals("riptide_introduction")
-                && introductionArena != null
-                && introductionArena.busy();
+        return name.equals(lessonName()) && introductionArena != null && introductionArena.busy();
     }
 
     @Override
     public void unload() {
+        super.unload();
         if (introductionArena != null) introductionArena.close();
+        lessonWorld = null;
         if (CCConfig.lazyArenaLoading(plugin))
             plugin.getWorldManager().virtualization().forget("riptide_introduction");
         introductionArena = null;
         RiptideWorkshop.cancelAll();
         RiptideCourseTrial.stopAll();
         RiptideCourseGenerator.cancelAll();
-        super.unload();
     }
 
     @Override

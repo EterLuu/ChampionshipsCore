@@ -63,8 +63,8 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
         }
     }
 
-    /** Registers this map against its already loaded shared world. */
-    public void initializeInSharedWorld() {
+    /** Register the definition before the first mount. */
+    public void initializeForSetup() {
         transitionTo(GameStageEnum.WAITING);
     }
 
@@ -110,9 +110,8 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
         playerSpawnLocations.clear();
         deathPlayer.clear();
 
-        // Restore only this map's copies. Unloading the physical world would interrupt other maps
-        // that
-        // deliberately occupy independent regions in the same TNTRun world.
+        if (usesConsumableWorld()) return;
+        // Only unmigrated arenas need an in-place reset.
         World world = Bukkit.getWorld(getWorldName());
         File schematic =
                 new File(
@@ -745,10 +744,6 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     @Override
     public TNTRunHandler getGameHandler() {
         return (TNTRunHandler) gameHandler;
-    }
-
-    public String getWorldName() {
-        return gameConfig.getConfiguredWorld();
     }
 
     @Override

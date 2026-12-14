@@ -219,6 +219,10 @@ final class GameMapLifecycle {
      * editable draft world instead of deleting it and then failing a template copy.
      */
     private CompletableFuture<Boolean> restorePublishedMapOrDraft(World.Environment environment) {
+        if (instance.usesTemplateWorld() || instance.hasPublishedTemplate()) {
+            if (!instance.usesTemplateWorld()) instance.transitionTo(GameStageEnum.WAITING);
+            return CompletableFuture.completedFuture(true);
+        }
         if (instance.getGameConfig().isWorldBindingPending()) {
             instance.transitionTo(GameStageEnum.WAITING);
             instance.logGame(

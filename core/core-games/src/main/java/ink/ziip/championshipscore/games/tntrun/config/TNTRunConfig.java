@@ -98,7 +98,7 @@ public class TNTRunConfig extends BaseGameConfig {
     public ArenaGrid getCopyGrid() {
         Vector origin = copyLayoutOrigin == null ? TNTRunLayout.FIRST : copyLayoutOrigin;
         Vector step = copyLayoutStep == null ? TNTRunLayout.STEP : copyLayoutStep;
-        return new RowArenaGrid(origin, step);
+        return new RowArenaGrid(resolveRuntimeVector(origin), step);
     }
 
     public ArenaGrid prepareCopyGrid(Vector size) {
@@ -183,15 +183,42 @@ public class TNTRunConfig extends BaseGameConfig {
         if (copySpawn != null && copies > 0) {
             List<String> derived = new ArrayList<>();
             for (int i = 0; i < copies; i++) {
-                derived.add(copySpawn.offset(getCopyGrid().delta(i)).asString());
+                derived.add(
+                        runtimeCoordinates(copySpawn).offset(getCopyGrid().delta(i)).asString());
             }
             return derived;
         }
-        return spawnPoints;
+        return getSpawnPoints();
     }
 
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
         return GameSpawnResolver.firstString(this.getPlayerSpawnPoints());
+    }
+
+    public Vector getAreaPos1() {
+        return resolveRuntimeVector(areaPos1);
+    }
+
+    public Vector getAreaPos2() {
+        return resolveRuntimeVector(areaPos2);
+    }
+
+    public Vector getCopyLayoutOrigin() {
+        return resolveRuntimeVector(copyLayoutOrigin);
+    }
+
+    public List<String> getSpawnPoints() {
+        return runtimePoints(spawnPoints);
+    }
+
+    @Override
+    public List<Location> roundPreloadLocations() {
+        var points = new ArrayList<>(super.roundPreloadLocations());
+        for (var raw : getPlayerSpawnPoints())
+            points.add(
+                    ink.ziip.championshipscore.core.config.location.LocationConfig.readLocation(
+                            raw));
+        return points;
     }
 }

@@ -157,7 +157,13 @@ public final class SpectatorRouting {
             if (player == null || !player.isOnline()) {
                 assign(id, target);
                 plugin.getVisibilityManager().reconcilePlayer(id);
-            } else move(player, target, null);
+            } else {
+                // Focus changes at PREPARATION, before the roster leaves the previous cell.
+                move(
+                        player,
+                        target,
+                        target.usesConsumableWorld() ? target.getSpectatorSpawnLocation() : null);
+            }
         }
     }
 

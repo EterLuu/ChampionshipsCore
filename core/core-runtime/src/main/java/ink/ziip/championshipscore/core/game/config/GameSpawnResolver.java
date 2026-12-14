@@ -19,7 +19,8 @@ public final class GameSpawnResolver {
     public static Location resolve(@NotNull BaseGameConfig config) {
         Location location = config.configuredPlayerSpawn();
         Location fallback = location != null ? location : spectator(config);
-        if (fallback != null && fallback.getWorld() == null) {
+        if (fallback != null
+                && (config.getActiveRuntimeWorldName() != null || fallback.getWorld() == null)) {
             World world = world(config);
             if (world != null) fallback.setWorld(world);
         }
@@ -74,7 +75,7 @@ public final class GameSpawnResolver {
 
     @Nullable
     public static World world(@NotNull BaseGameConfig config) {
-        String name = config.getConfiguredWorld();
+        String name = config.runtimeWorldName();
         return name == null || name.isBlank() ? null : Bukkit.getWorld(name);
     }
 

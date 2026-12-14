@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 
@@ -26,7 +27,85 @@ import java.util.List;
 import java.util.logging.Level;
 
 @Getter
-public abstract class BaseGameConfig extends BaseConfigurationFile {
+public abstract class BaseGameConfig extends BaseConfigurationFile implements Cloneable {
+    // Each slot gets a read-only projection of the definition. No option, YAML section or
+    // coordinate is edited, even when previewing a second cell of the same map.
+    private String activeRuntimeWorldName;
+    private int gridDeltaX;
+    private int gridDeltaZ;
+
+    public final BaseGameConfig runtimeView(String world, int dx, int dz) {
+        try {
+            var view = (BaseGameConfig) super.clone();
+            view.activeRuntimeWorldName = java.util.Objects.requireNonNull(world);
+            view.gridDeltaX = dx;
+            view.gridDeltaZ = dz;
+            return view;
+        } catch (CloneNotSupportedException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    public final String runtimeWorldName() {
+        return activeRuntimeWorldName == null ? getConfiguredWorld() : activeRuntimeWorldName;
+    }
+
+    @Override
+    protected final Location resolveLocation(ConfiguredLocation point) {
+        return resolveRuntimeLocation(point);
+    }
+
+    public final Location resolveRuntimeLocation(ConfiguredLocation point) {
+        if (activeRuntimeWorldName == null || point == null) return super.resolveLocation(point);
+        return runtimeCoordinates(point).resolve(org.bukkit.Bukkit::getWorld);
+    }
+
+    protected final ConfiguredLocation runtimeCoordinates(ConfiguredLocation point) {
+        if (activeRuntimeWorldName == null) return point;
+        return new ConfiguredLocation(
+                activeRuntimeWorldName,
+                point.x() + gridDeltaX,
+                point.y(),
+                point.z() + gridDeltaZ,
+                point.yaw(),
+                point.pitch());
+    }
+
+    public final Location runtimePoint(Object raw) {
+        return activeRuntimeWorldName == null
+                ? LocationConfig.readLocation(raw)
+                : resolveRuntimeLocation(ConfiguredLocation.read(raw));
+    }
+
+    protected final List<String> runtimePoints(List<String> points) {
+        if (points == null || activeRuntimeWorldName == null) return points;
+        return points.stream()
+                .map(ConfiguredLocation::read)
+                .map(this::runtimeCoordinates)
+                .map(ConfiguredLocation::asString)
+                .toList();
+    }
+
+    public final Vector resolveRuntimeVector(Vector point) {
+        return point == null ? null : point.clone().add(new Vector(gridDeltaX, 0, gridDeltaZ));
+    }
+
+    public final org.bukkit.util.BoundingBox resolveRuntimeBoundingBox(Vector a, Vector b) {
+        return org.bukkit.util.BoundingBox.of(resolveRuntimeVector(a), resolveRuntimeVector(b));
+    }
+
+    public Vector getCountdownBlockDisappearancePos1() {
+        return resolveRuntimeVector(countdownBlockDisappearancePos1);
+    }
+
+    public Vector getCountdownBlockDisappearancePos2() {
+        return resolveRuntimeVector(countdownBlockDisappearancePos2);
+    }
+
+    public List<Location> roundPreloadLocations() {
+        return java.util.Arrays.asList(getGameSpawnPoint(), getSpectatorSpawnPoint());
+    }
+
     protected final String configName;
 
     @Setter
