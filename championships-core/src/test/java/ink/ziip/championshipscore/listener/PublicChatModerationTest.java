@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.chat.PublicChatMuteManager;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.player.PlayerManager;
 import ink.ziip.championshipscore.api.player.identity.PlayerUuidLookupException;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -56,7 +57,6 @@ import java.util.logging.Logger;
 @ExtendWith(ConfigurationStateExtension.class)
 class PublicChatModerationTest {
     @TempDir Path directory;
-    private Object previousPlugin;
     private Object previousServer;
     private ChampionshipsCore plugin;
     private PublicChatMuteManager mutes;
@@ -81,10 +81,8 @@ class PublicChatModerationTest {
 
     @BeforeEach
     void setup() throws Exception {
-        previousPlugin = field(ChampionshipsCore.class, "instance").get(null);
         previousServer = field(Bukkit.class, "server").get(null);
         plugin = allocate(ChampionshipsCore.class);
-        field(ChampionshipsCore.class, "instance").set(null, plugin);
         set(plugin, "dataFolder", directory.toFile());
         set(plugin, "logger", Logger.getAnonymousLogger());
         set(plugin, "isEnabled", true);
@@ -162,15 +160,14 @@ class PublicChatModerationTest {
         AdminMessages.CHAT_MUTED_TEMPORARY = "public chat muted: %remaining% %reason%";
         AdminMessages.CHAT_UNMUTED = "public chat unmuted";
         AdminMessages.CHAT_TEAM_PREFIX = "[Team] ";
-        commands = new MainCommand();
-        commands.addSubCommand(new AdminMainCommand());
+        commands = new MainCommand(plugin);
+        commands.addSubCommand(new AdminMainCommand(plugin));
     }
 
     @AfterEach
     void cleanup() throws Exception {
         if (mutes != null) mutes.unload();
         field(Bukkit.class, "server").set(null, previousServer);
-        field(ChampionshipsCore.class, "instance").set(null, previousPlugin);
     }
 
     @Test
@@ -415,7 +412,7 @@ class PublicChatModerationTest {
 
     private static final class TestGames extends GameManager {
         private TestGames() {
-            super(null);
+            super(null, GameModule::createAll);
         }
 
         @Override

@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.player.PlayerManager;
 import ink.ziip.championshipscore.api.player.entry.PlayerIdentityMigrationResult;
@@ -58,7 +59,7 @@ class TeamManagerMemberIdentityTest {
         BaseGameInstance area;
 
         Games() {
-            super(null);
+            super(null, GameModule::createAll);
         }
 
         @Override

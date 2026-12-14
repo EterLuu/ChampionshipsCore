@@ -35,7 +35,7 @@ class BaseGameInstanceManagerTest {
         var game = GameTypeEnum.ParkourTag;
         var schedules = allocate(ScheduleManager.class);
         set(plugin, "scheduleManager", schedules);
-        var round = new RoundSchedule(plugin, game);
+        var round = new RoundSchedule(plugin, schedules, game);
         set(round, "enabled", true);
         set(
                 round,

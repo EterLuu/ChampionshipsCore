@@ -15,6 +15,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 
 public final class AccessListener implements Listener {
+    private final ChampionshipsCore core;
     private final LocalAccessState state;
     private final boolean failClosed;
     private final String maintenanceMessage;
@@ -57,6 +58,31 @@ public final class AccessListener implements Listener {
             BanPresentation banPresentation,
             AuthAdmissionOwner admissionOwner,
             BotLoginPolicy botLoginPolicy) {
+        this(
+                state,
+                failClosed,
+                maintenanceMessage,
+                unavailableMessage,
+                uuidMismatchMessage,
+                unboundMessage,
+                banPresentation,
+                admissionOwner,
+                botLoginPolicy,
+                null);
+    }
+
+    AccessListener(
+            LocalAccessState state,
+            boolean failClosed,
+            String maintenanceMessage,
+            String unavailableMessage,
+            String uuidMismatchMessage,
+            String unboundMessage,
+            BanPresentation banPresentation,
+            AuthAdmissionOwner admissionOwner,
+            BotLoginPolicy botLoginPolicy,
+            ChampionshipsCore core) {
+        this.core = core;
         this.state = state;
         this.failClosed = failClosed;
         this.maintenanceMessage = maintenanceMessage;
@@ -110,7 +136,7 @@ public final class AccessListener implements Listener {
     }
 
     private void confirmCoreTestIdentity(LoginEvent event) {
-        ChampionshipsCore core = ChampionshipsCore.getInstance();
+
         TestSessionManager tests = core == null ? null : core.getTestSessionManager();
         if (core == null
                 || !core.isEnabled()

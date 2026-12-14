@@ -20,6 +20,8 @@ ALLOWED_NAMES = {"SpectatorManager.java", "SpectatorStateService.java"}
 def find_violations(root: Path) -> list[tuple[Path, int, str]]:
     source_roots = [
         root / "championships-core/src/main/java",
+        root / "championships-engine/src/main/java",
+        root / "championships-games/src/main/java",
         root / "championships-platform-bukkit/src/main/java",
         root / "championships-bingo-worker/src/main/java",
     ]

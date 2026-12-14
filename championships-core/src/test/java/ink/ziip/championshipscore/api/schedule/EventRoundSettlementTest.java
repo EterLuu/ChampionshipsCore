@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.api.daily.DailyManager;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.CountdownBlockDisappearance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.parkourwarrior.runtime.ParkourWarriorTeamArea;
 
@@ -222,7 +223,7 @@ class EventRoundSettlementTest {
 
     private static final class Game extends GameManager {
         private Game() {
-            super(null);
+            super(null, GameModule::createAll);
         }
 
         @Override

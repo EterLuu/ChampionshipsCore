@@ -18,6 +18,8 @@
         <module>championships-redis</module>
         <module>championships-bingo-worker</module>
         <module>championships-bingo-loadtest</module>
+        <module>championships-engine</module>
+        <module>championships-games</module>
         <module>championships-core</module>
         <module>championships-auth-bridge</module>
         <module>championships-auth-proxy</module>

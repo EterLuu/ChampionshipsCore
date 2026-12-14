@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyManager;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.parkourwarrior.runtime.ParkourWarriorTeamArea;
@@ -246,7 +247,7 @@ class BaseGameInstanceWaitingTest {
         boolean held;
 
         private Manager() {
-            super(null);
+            super(null, GameModule::createAll);
         }
 
         public BaseGameInstance getBasePlayerArea(UUID id) {

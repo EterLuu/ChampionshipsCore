@@ -58,7 +58,7 @@ class SpectatorDestinationTest {
             var manager = new SpectatorManager(plugin, game);
             set(SpectatorManager.class, manager, "gameManager", game);
             set(SpectatorManager.class, manager, "sessions", new HashMap<>());
-            set(ChampionshipsCore.class, plugin, "gameManager", game);
+            ink.ziip.championshipscore.support.TestObjects.set(plugin, "gameManager", game);
             set(GameManager.class, game, "spectatorManager", manager);
             for (var type : GameTypeEnum.values()) {
                 var area = allocate(TestArea.class);

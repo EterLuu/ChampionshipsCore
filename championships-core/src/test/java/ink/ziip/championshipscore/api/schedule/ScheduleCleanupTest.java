@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 
 import org.bukkit.Server;
@@ -96,7 +97,7 @@ class ScheduleCleanupTest {
             set(plugin, "gameManager", games);
             schedule = new ScheduleManager(plugin);
             set(plugin, "scheduleManager", schedule);
-            var schedules = FormalScheduleRegistry.create(plugin);
+            var schedules = FormalScheduleRegistry.create(plugin, schedule);
             set(schedule, "schedules", schedules);
             manager = schedules.get(game);
             set(manager, "subRound", 1);
@@ -145,7 +146,7 @@ class ScheduleCleanupTest {
         List<GameTypeEnum> spectators, participants;
 
         private Game() {
-            super(null);
+            super(null, GameModule::createAll);
         }
 
         @Override

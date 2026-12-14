@@ -25,11 +25,8 @@ class GameManagerRoundTransitionTest {
 
         var manager = allocate(GameManager.class);
         var plugin = allocate(ChampionshipsCore.class);
-        set(
-                ChampionshipsCore.class,
-                plugin,
-                "visibilityManager",
-                new PlayerVisibilityManager(plugin));
+        ink.ziip.championshipscore.support.TestObjects.set(
+                plugin, "visibilityManager", new PlayerVisibilityManager(plugin));
         var spectators = new SpectatorManager(plugin, manager);
         set(GameManager.class, manager, "spectatorManager", spectators);
         set(SpectatorManager.class, spectators, "loaded", true);

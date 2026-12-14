@@ -24,7 +24,9 @@
 | `championships-platform-bukkit` | Paper/Folia 调度、任务观察、玩家状态、世界规则、散布与共享展示 |
 | `championships-redis` | Streams、consumer group、pending 接管、DLQ 与公共聊天 |
 | `championships-bingo-worker` | 世界、玩家、UI、任务观察和事件回传 |
-| `championships-core` | 赛程、manifest、事件重放、积分和数据库 |
+| `championships-engine` | 赛程、执行接口、积分和数据库 |
+| `championships-games` | Bingo 实现、manifest 和事件重放 |
+| `championships-core` | Bukkit 入口、服务装配和默认资源 |
 | `championships-bingo-loadtest` | 隔离区块与实体压测，不参与正式比赛 |
 
 协议 11 在开赛前固定共用卡、差异玩法的队伍和个人卡，以及每四分钟一批的变奏替换任务。序列化和校验摘要使用同一份排序后的数据。变奏按格号从小到大取本批任务，已有人完成的格子不替换。差异卡按 UUID 分配，重连沿用原卡。结果仍以逻辑格号计分。

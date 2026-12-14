@@ -28,7 +28,9 @@ class RemoteMatchDriverTest {
                             throw new AssertionError("Unexpected server access: " + m.getName());
                         }));
         var id = UUID.randomUUID();
-        var area = new RemoteBingoInstance(core, allocate(BingoConfig.class), id, 1);
+        var area =
+                new RemoteBingoInstance(
+                        core, core.getRemoteBingoManager(), allocate(BingoConfig.class), id, 1);
         assertTrue(area.isRemoteExecution());
         var actors = new ink.ziip.championshipscore.api.game.presence.ActorPresenceRegistry();
         var viewer = UUID.randomUUID();

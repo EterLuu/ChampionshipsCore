@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.*;
 import ink.ziip.championshipscore.api.game.parkourwarrior.runtime.ParkourWarriorTeamArea;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -146,7 +147,7 @@ class DailyArenaReleaseTest {
         int releases;
 
         Games() {
-            super(null);
+            super(null, GameModule::createAll);
         }
 
         @Override

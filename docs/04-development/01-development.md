@@ -34,16 +34,22 @@
 | Core/Worker 共用的 Bukkit 行为、玩家呈现和调度 | `championships-platform-bukkit` |
 | Redis 连接、发布与消费 | `championships-redis` |
 | 远程 Bingo 会话、世界和命令 | `championships-bingo-worker` |
-| 地图、赛程、队伍、DAILY 和其他游戏 | `championships-core` |
+| 地图接口、赛程、队伍、DAILY、通用命令和持久化 | `championships-engine` |
+| 具体游戏、地图编辑流程、蓝图命令和游戏占位符 | `championships-games` |
+| Bukkit 入口、生命周期装配、默认资源和最终打包 | `championships-core` |
 | 登录准入和 UUID 资料同步 | `championships-auth-proxy`、`championships-auth-bridge` |
 | 可丢弃环境的压力插件 | `championships-bingo-loadtest` |
 | 协议客户端、resident 和测试驱动 | `championships-test-harness`，独立运行 Node 测试 |
+
+`championships-games` 依赖 `championships-engine`。引擎只通过 `GameRegistry` 和能力接口使用游戏。装配模块将 `GameModule::createAll` 传给 `GameManager`，并把两个模块及共享依赖打入根目录的 Core JAR。`plugin.yml`、`message.yml`、`gui.yml` 和 `rules.yml` 由装配模块维护。单元测试与实现同模块同包，涉及插件实例、跨模块夹具或打包资源的集成测试放在装配模块。
+
+`ChampionshipsCore` 为每次启用创建 `CoreServices`。`LifecycleGraph` 按依赖启动服务。配置加载后构造管理器，数据库异步就绪后在主线程激活其余服务，在线玩家恢复后开放准入。停服先撤回远程大厅并关闭输入菜单，再按实际启动的逆序释放服务。管理器构造时显式传入所需服务。静态单例入口仅供外部插件使用。所有模块的生产 Java 文件（含注释）禁止汉字，显示文本使用语言资源。移动包后删除空目录。
 
 Core 每个游戏以 `api/game/<game>/` 为功能边界。根目录的 Manager 注册地图和创建实例。`config/` 读取地图选项，`runtime/` 管理场地、回合、事件和清理，`model/` 保存模型，`geometry/` 处理空间算法，`mechanics/` 实现游戏机制。按需要创建子包，无需为空的职责建目录。Riptide 另有 `course/` 负责关卡池与生成，`editor/` 负责建筑草稿和试玩。游戏模型放在所属游戏内，共享的游戏类型、运行模式和阶段位于 `api/game/model/`，对局配对模型位于 `api/schedule/model/`。模型按所属领域组织，禁止放入通用的 `api/object/` 包。
 
 Laser 类游戏统一使用中立的 `api/game/laser/` 枪械包。`model/LaserGun` 定义枪械数值，`runtime/LaserWeaponState` 管理每个对局的弹药、换弹、连射及射击截止时间，`mechanics/LaserShotEngine` 负责射线检测和霰弹合并，`presentation/` 负责枪械物品、弹药显示、激光、开镜与击杀反馈。接入方式及生命周期见 [Laser 枪械接入](../03-reference/02-laser-weapons.md)。
 
-新增玩法时在 `GameTypeEnum` 和 `GameModule` 登记类型与构造方法，接入对应地图 Manager 和 prepare 流程。`GameManager` 按枚举构造唯一的管理器表。已知玩法用 `manager(GameModule.BINGO)` 这样的类型化查询，动态选择用 `getAreaManager(game)`。远程 Bingo 由 `RemoteBingoSlots` 管理一次性场地，预留、交接与释放均核对具体实例。
+新增玩法时在 `GameTypeEnum` 和 `GameModule` 登记类型与构造方法，接入对应地图 Manager 和 prepare 流程。`GameManager` 按枚举构造唯一的管理器表。游戏模块内的已知玩法用 `manager(GameModule.BINGO)` 这样的类型化查询，动态选择用 `getAreaManager(game)`。远程 Bingo 由 `RemoteBingoSlots` 管理一次性场地，预留、交接与释放均核对具体实例。
 
 生产实现放各模块的 `src/main/java`，JUnit 与夹具放 `src/test/java`，与被测类同包。运行中的测试会话和 LoadTest 插件属于运行功能。包迁移同步检查 package、import、反射名、资源、工具和文档，并用 clean build 清理旧 class。
 

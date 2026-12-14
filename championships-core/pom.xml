@@ -15,6 +15,16 @@
 
     <dependencies>
         <dependency>
+            <groupId>ink.ziip</groupId>
+            <artifactId>championships-engine</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>ink.ziip</groupId>
+            <artifactId>championships-games</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>com.github.retrooper</groupId>
             <artifactId>packetevents-api</artifactId>
             <version>${packetevents.version}</version>
@@ -156,6 +166,8 @@
                     <createDependencyReducedPom>false</createDependencyReducedPom>
                     <artifactSet>
                         <includes>
+                            <include>ink.ziip:championships-engine</include>
+                            <include>ink.ziip:championships-games</include>
                             <include>ink.ziip:championships-common</include>
                             <include>ink.ziip:championships-bingo-engine</include>
                             <include>ink.ziip:championships-platform-bukkit</include>

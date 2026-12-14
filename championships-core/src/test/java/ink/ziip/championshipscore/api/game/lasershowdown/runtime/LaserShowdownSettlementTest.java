@@ -5,8 +5,8 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.api.daily.LaserShowdownStats;
 import ink.ziip.championshipscore.api.game.laser.model.LaserGun;
-import ink.ziip.championshipscore.api.game.lasershowdown.model.LaserShowdownStats;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 

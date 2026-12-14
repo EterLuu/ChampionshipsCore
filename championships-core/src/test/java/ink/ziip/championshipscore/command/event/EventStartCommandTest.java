@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.command.event;
 
 import static ink.ziip.championshipscore.support.TestObjects.allocate;
-import static ink.ziip.championshipscore.support.TestObjects.field;
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,15 +33,12 @@ class EventStartCommandTest {
     @TempDir Path directory;
     private ChampionshipsCore plugin;
     private TestSchedule schedule;
-    private Object previousPlugin;
     private CommandSender sender;
     private List<String> messages;
 
     @BeforeEach
     void setup() throws Exception {
-        previousPlugin = field(ChampionshipsCore.class, "instance").get(null);
         plugin = allocate(ChampionshipsCore.class);
-        field(ChampionshipsCore.class, "instance").set(null, plugin);
         set(plugin, "dataFolder", directory.toFile());
         GameManager manager = allocate(GameManager.class);
         set(
@@ -82,11 +78,6 @@ class EventStartCommandTest {
         EventMessages.EVENT_START_ARCHIVED = "archived";
     }
 
-    @AfterEach
-    void restore() throws Exception {
-        field(ChampionshipsCore.class, "instance").set(null, previousPlugin);
-    }
-
     @Test
     void completionWorksBeforeImportAndIncludesAllNewEnabledGames() {
         assertEquals(
@@ -98,11 +89,11 @@ class EventStartCommandTest {
                         "laserbox",
                         "sulfursoccer"),
                 Set.copyOf(
-                        new EventMainCommand()
+                        new EventMainCommand(plugin)
                                 .onTabComplete(sender, null, "cc", new String[] {"start", ""})));
         assertEquals(
                 List.of("laserbox"),
-                new EventMainCommand()
+                new EventMainCommand(plugin)
                         .onTabComplete(sender, null, "cc", new String[] {"start", "La"}));
     }
 
@@ -111,14 +102,14 @@ class EventStartCommandTest {
         saveEvent(List.of(GameTypeEnum.TNTRun));
         new EventStateStore(plugin).markArchived();
         assertTrue(
-                EventCommandSupport.enabledFormalGames()
+                EventCommandSupport.enabledFormalGames(plugin)
                         .containsAll(
                                 List.of(
                                         "riptide",
                                         "frostbite-showdown",
                                         "frostbite-conquest",
                                         "laserbox")));
-        assertFalse(EventCommandSupport.enabledFormalGames().contains("bingo"));
+        assertFalse(EventCommandSupport.enabledFormalGames(plugin).contains("bingo"));
     }
 
     @Test
@@ -136,7 +127,7 @@ class EventStartCommandTest {
                         GameTypeEnum.FrostbiteConquest,
                         GameTypeEnum.LaserBox)) {
             schedule.started = null;
-            new EventMainCommand()
+            new EventMainCommand(plugin)
                     .onCommand(sender, null, "cc", new String[] {"start", game.commandName()});
             assertEquals(game, schedule.started);
             assertNull(schedule.finale);
@@ -146,7 +137,8 @@ class EventStartCommandTest {
     @Test
     void sulfurSoccerUsesFinaleRulesAndCanBeStoppedThroughEvent() throws Exception {
         saveEvent(List.of(GameTypeEnum.LaserBox, GameTypeEnum.SulfurSoccer));
-        new EventStartSubCommand().onCommand(sender, null, "cc", new String[] {"sulfursoccer"});
+        new EventStartSubCommand(plugin)
+                .onCommand(sender, null, "cc", new String[] {"sulfursoccer"});
         assertEquals(GameTypeEnum.SulfurSoccer, schedule.finale);
         assertNull(schedule.started);
         assertTrue(schedule.stopFormalEvent(GameTypeEnum.SulfurSoccer));
@@ -159,7 +151,7 @@ class EventStartCommandTest {
         set(plugin.getGameManager(), "enabledGames", EnumSet.allOf(GameTypeEnum.class));
         assertNull(new EventStateStore(plugin).load());
         assertTrue(schedule.supportsFormalEvent(game));
-        new EventMainCommand()
+        new EventMainCommand(plugin)
                 .onCommand(sender, null, "cc", new String[] {"start", game.commandName()});
         if (FinaleGameRegistry.isRegistered(game)) {
             assertEquals(game, schedule.finale);
@@ -173,7 +165,7 @@ class EventStartCommandTest {
 
     @Test
     void gameOutsideTheImportedPoolStartsWithAWarning() throws Exception {
-        var start = new EventStartSubCommand();
+        var start = new EventStartSubCommand(plugin);
         saveEvent(List.of(GameTypeEnum.TNTRun));
         start.onCommand(sender, null, "cc", new String[] {"laserbox"});
         assertEquals(GameTypeEnum.LaserBox, schedule.started);
@@ -190,7 +182,8 @@ class EventStartCommandTest {
     @Test
     void finaleOutsideTheImportedPoolIsStillRequested() throws Exception {
         saveEvent(List.of(GameTypeEnum.TNTRun));
-        new EventStartSubCommand().onCommand(sender, null, "cc", new String[] {"sulfursoccer"});
+        new EventStartSubCommand(plugin)
+                .onCommand(sender, null, "cc", new String[] {"sulfursoccer"});
         assertEquals(GameTypeEnum.SulfurSoccer, schedule.finale);
         assertTrue(messages.getLast().contains("outside pool"));
     }
@@ -202,7 +195,7 @@ class EventStartCommandTest {
         saveEvent(List.of(GameTypeEnum.TNTRun));
         schedule.action = ScheduleManager.EventAction.UNAVAILABLE;
         schedule.failure = "busy";
-        new EventStartSubCommand().onCommand(sender, null, "cc", new String[] {"laserbox"});
+        new EventStartSubCommand(plugin).onCommand(sender, null, "cc", new String[] {"laserbox"});
         assertTrue(messages.stream().noneMatch(message -> message.contains("outside pool")));
     }
 
@@ -210,7 +203,7 @@ class EventStartCommandTest {
     void archivedEventStillBlocksFurtherStarts() throws Exception {
         saveEvent(List.of(GameTypeEnum.TNTRun));
         new EventStateStore(plugin).markArchived();
-        new EventStartSubCommand().onCommand(sender, null, "cc", new String[] {"tntrun"});
+        new EventStartSubCommand(plugin).onCommand(sender, null, "cc", new String[] {"tntrun"});
         assertNull(schedule.started);
         assertTrue(messages.getLast().contains("archived"));
     }
@@ -221,7 +214,7 @@ class EventStartCommandTest {
         EventMessages.EVENT_START_UNAVAILABLE = "%game%无法启动：%detail%。";
         schedule.action = ScheduleManager.EventAction.UNAVAILABLE;
         schedule.failure = "需要8个空闲场地副本，当前只有1个";
-        new EventStartSubCommand().onCommand(sender, null, "cc", new String[] {"laserbox"});
+        new EventStartSubCommand(plugin).onCommand(sender, null, "cc", new String[] {"laserbox"});
         assertTrue(messages.getLast().contains("激光方盒"));
         assertTrue(messages.getLast().contains(schedule.failure));
         assertFalse(messages.getLast().contains("宾果"));

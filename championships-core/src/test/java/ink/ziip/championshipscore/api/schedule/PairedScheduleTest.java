@@ -65,7 +65,11 @@ class PairedScheduleTest {
                                 GameTypeEnum.ParkourTag,
                                 ParkourTagArea.class)
                         .entrySet()) {
-            var schedule = new PairedSchedule(allocate(ChampionshipsCore.class), entry.getKey());
+            var schedule =
+                    new PairedSchedule(
+                            allocate(ChampionshipsCore.class),
+                            allocate(ScheduleManager.class),
+                            entry.getKey());
             var area = allocate(entry.getValue());
             set(area, "rightChampionshipTeam", teams.getFirst());
             set(area, "leftChampionshipTeam", teams.getLast());

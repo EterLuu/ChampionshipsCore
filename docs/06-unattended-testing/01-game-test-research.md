@@ -143,11 +143,11 @@ Core 和 Worker 的 `test.enabled` 默认关闭。显式开启仅允许测试准
 
 | 代码 | 位置 |
 | --- | --- |
-| 测试会话与名册 | `championships-core/src/main/java/ink/ziip/championshipscore/api/test/` |
+| 测试会话与名册 | `championships-engine/src/main/java/ink/ziip/championshipscore/api/test/` |
 | 测试命令 | Core 的 `command/game/TestMainCommand` 与 `TestSessionControl`，Harness 的 `src/core-control.js` |
 | 测试 Event profile | `championships-core/src/main/resources/test/events/` |
 | 测试身份与 lease | `championships-common/src/main/java/ink/ziip/championshipscore/auth/`、Core `api/test/TestLeaseAdmission` 与 `api/test/auth/` |
-| Remote Bingo admission/release | `championships-core/src/main/java/ink/ziip/championshipscore/api/game/bingo/execution/`、`championships-bingo-worker/src/main/java/ink/ziip/championshipscore/worker/` |
+| Remote Bingo admission/release | `championships-games/src/main/java/ink/ziip/championshipscore/api/game/bingo/execution/`、`championships-bingo-worker/src/main/java/ink/ziip/championshipscore/worker/` |
 | 协议客户端 | `championships-test-harness/src/` |
 
 ## 扩展游戏测试

@@ -89,7 +89,7 @@ class RoundMatchupsTest {
                                         }
                                         default -> throw new AssertionError(m);
                                     }));
-            var view = new RoundPresentation();
+            var view = new RoundPresentation(game -> 0);
             view.countdown(GameTypeEnum.BattleBox, 1, 10);
             view.countdown(GameTypeEnum.ParkourTag, 1, 9);
             view.countdown(GameTypeEnum.BattleBox, 1, 8);

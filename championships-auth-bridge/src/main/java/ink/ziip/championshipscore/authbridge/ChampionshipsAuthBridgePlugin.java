@@ -96,7 +96,11 @@ public final class ChampionshipsAuthBridgePlugin extends JavaPlugin {
                                 admissionOwner,
                                 BotLoginPolicy.of(
                                         getConfig().getString("bot.username-prefix", "autobot"),
-                                        getConfig().getStringList("bot.allowed-cidrs"))),
+                                        getConfig().getStringList("bot.allowed-cidrs")),
+                                (ink.ziip.championshipscore.ChampionshipsCore)
+                                        getServer()
+                                                .getPluginManager()
+                                                .getPlugin("ChampionshipsCore")),
                         this);
         long period = Math.max(5L, getConfig().getLong("api.poll-seconds", 10)) * 20L;
         getServer().getScheduler().runTaskTimerAsynchronously(this, synchronizer, 1L, period);
