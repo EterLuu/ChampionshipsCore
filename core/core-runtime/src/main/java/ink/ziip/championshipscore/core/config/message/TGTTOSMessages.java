@@ -9,12 +9,6 @@ public final class TGTTOSMessages {
     @ConfigOption(path = "tgttos.start-preparation")
     public static String TGTTOS_START_PREPARATION;
 
-    @ConfigOption(path = "tgttos.start-preparation-title")
-    public static String TGTTOS_START_PREPARATION_TITLE;
-
-    @ConfigOption(path = "tgttos.start-preparation-subtitle")
-    public static String TGTTOS_START_PREPARATION_SUBTITLE;
-
     @ConfigOption(path = "tgttos.game-start-soon-title")
     public static String TGTTOS_GAME_START_SOON_TITLE;
 

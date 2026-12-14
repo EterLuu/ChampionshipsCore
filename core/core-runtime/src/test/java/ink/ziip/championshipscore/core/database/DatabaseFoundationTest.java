@@ -55,7 +55,8 @@ class DatabaseFoundationTest {
     void configure() throws Exception {
         for (var field : CCConfig.class.getFields())
             if (field.getName().startsWith("DATABASE_")) settings.put(field, field.get(null));
-        when(plugin.getDataFolder()).thenReturn(folder.toFile());
+        when(plugin.paths())
+                .thenReturn(ink.ziip.championshipscore.core.config.PluginPaths.of(folder));
         when(plugin.getDatabaseManager()).thenReturn(database);
         when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
         CCConfig.DATABASE_POOL_SIZE = 2;

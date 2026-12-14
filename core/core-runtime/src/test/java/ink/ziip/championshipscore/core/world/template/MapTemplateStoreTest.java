@@ -188,4 +188,51 @@ class MapTemplateStoreTest {
         assertThrows(IOException.class, () -> store.saveDraftConfig(id, config));
         assertTrue(Files.exists(source.resolve("level.dat")));
     }
+
+    @Test
+    void missingPublishedDocumentNeverExposesAnUnpublishedDraft() throws Exception {
+        publish(0);
+        store.saveDraftConfig(id, config);
+        Files.delete(store.revisionConfigFile(id, 1));
+        assertEquals(store.revisionConfigFile(id, 1), store.activeConfigFile(id));
+        assertEquals(store.revisionAssetsDir(id, 1), store.activeAssetsDir(id));
+        assertEquals(List.of(), store.listMaps(id.game()));
+        assertTrue(store.hasDraft(id));
+    }
+
+    @Test
+    void gridRejectsLinkedDimensionBeforeReadingItsRegions() throws Exception {
+        for (var dimension : List.of("DIM1", "DIM-1")) {
+            Path world = Files.createDirectory(root.resolve("linked" + dimension));
+            Files.createSymbolicLink(world.resolve(dimension), source);
+            assertThrows(IOException.class, () -> TemplateGeometry.dimensionRoot(world));
+        }
+    }
+
+    @Test
+    void failedRollbackDoesNotExposeTentativeRevisionToOtherReaders() throws Exception {
+        publish(1);
+        var current = publish(2);
+        var reader =
+                new java.util.concurrent.FutureTask<>(() -> store.readManifest(id).orElseThrow());
+        assertThrows(
+                IOException.class,
+                () ->
+                        store.rollbackRevision(
+                                id,
+                                restored -> {
+                                    assertEquals(1, restored.currentRevision());
+                                    Thread.startVirtualThread(reader);
+                                    assertThrows(
+                                            java.util.concurrent.TimeoutException.class,
+                                            () ->
+                                                    reader.get(
+                                                            100,
+                                                            java.util.concurrent.TimeUnit
+                                                                    .MILLISECONDS));
+                                    throw new IOException("Rejected rollback");
+                                }));
+        assertEquals(current, reader.get(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals(current, store.readManifest(id).orElseThrow());
+    }
 }

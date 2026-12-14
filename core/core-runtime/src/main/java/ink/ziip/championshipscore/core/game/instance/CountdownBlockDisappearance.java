@@ -194,7 +194,7 @@ public final class CountdownBlockDisappearance {
         if (virtualOnly) {
             if (!snapshots.isEmpty()) {
                 List<BlockState> restoreStates = List.copyOf(snapshots);
-                for (UUID id : audienceIds(true)) {
+                for (UUID id : List.copyOf(virtualViewers)) {
                     Player viewer = plugin.getServer().getPlayer(id);
                     if (viewer != null
                             && viewer.isOnline()
@@ -234,7 +234,7 @@ public final class CountdownBlockDisappearance {
                 cleared.add(air);
             }
             if (world == null || cleared.isEmpty()) return;
-            for (UUID id : audienceIds(false)) {
+            for (UUID id : audienceIds()) {
                 Player viewer = plugin.getServer().getPlayer(id);
                 if (viewer != null && viewer.isOnline() && viewer.getWorld().equals(world)) {
                     virtualViewers.add(id);
@@ -252,9 +252,14 @@ public final class CountdownBlockDisappearance {
         }
     }
 
-    private Set<UUID> audienceIds(boolean includePrevious) {
+    void releaseViewer(Player player) {
+        if (!virtualViewers.remove(player.getUniqueId()) || snapshots.isEmpty()) return;
+        if (player.isOnline() && player.getWorld().equals(snapshots.getFirst().getWorld()))
+            player.sendBlockChanges(List.copyOf(snapshots));
+    }
+
+    private Set<UUID> audienceIds() {
         Set<UUID> ids = new LinkedHashSet<>();
-        if (includePrevious) ids.addAll(virtualViewers);
         ids.addAll(instance.getParticipantUniqueIds());
         ids.addAll(instance.getSpectatorUniqueIds());
         return ids;

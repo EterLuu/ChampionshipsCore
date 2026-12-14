@@ -80,7 +80,6 @@ event:
   unknown-error: 未知错误
   import:
     incomplete: 赛事信息不完整。
-    not-ready: 赛事尚未进入比赛就绪状态。
     games-empty: 赛事游戏列表为空。
     game-invalid: "赛事游戏无效或重复：%game%&#ededed。"
     variant-invalid: "赛事游戏变体无效：%game%&#ededed。"
@@ -96,7 +95,6 @@ event:
     username-invalid: "玩家名无效：%player%&#ededed。"
     uuid-invalid: "玩家UUID无效：%player%&#ededed。"
     player-duplicate: "玩家在阵容中重复：%player%&#ededed。"
-    running: 正式比赛正在运行，不能替换队伍。
     validating: 正在从cc-web校验阵容；同一赛事只更新阵容并保留积分，不同赛事会结束上一届有效积分并整体替换队伍。
     database-failed: 队伍数据库事务失败或比赛状态已变化。
     state-save-failed: 队伍已导入，但赛事状态写入失败；请勿开始比赛并检查日志。
@@ -135,7 +133,7 @@ event:
 auth:
   identity-verification-failed: "&#ff5555无法验证玩家身份，请确认服务器 UUID 模式与登录代理配置一致。"
 dont-edit-this:
-  version: 75
+  version: 76
 no-permission: "&#bababa[&#ff6b26管理&#bababa]&#ededed 权限不足"
 server-mode-switched: "服务器游玩方式已切换为&#fff566%mode%&#ededed。"
 server-full: 服务器成员数已达上限！
@@ -189,7 +187,6 @@ daily:
     waiting-member: 等待队友
     queued: 匹配中
     playing: 游玩中
-  team-name: "%color%队"
   unavailable: "&#ededed该模式当前未开放。"
   already-playing: "&#ededed你已经加入了一场游戏。"
   game-unavailable: "&#ededed该游戏尚未开放。"
@@ -275,7 +272,6 @@ rank:
     &#ededed个人&#fff566 # %player_rank% &#bababa•&#ff6b26 %player_point%分
     &#ededed队伍&#fff566 # %team_rank% &#bababa•&#ff6b26 %team_point%分
   team-board-bar: "&#bababa━━━━━━━━ &#fff566&l队伍总榜 &#bababa━━━━━━━━"
-  game-team-board-bar: "&#bababa━━━━━━━━ &#8a70ff&l%game%&#fff566积分 &#bababa━━━━━━━━"
   team-board-row: "&#ededed  # %team_rank% %team% &#bababa•&#ff6b26 %team_point%分"
   team-board-entry: "%team% &#bababa•&#ff6b26 %team_point%分"
   player-board-bar: "&#bababa━━━━━━━━ &#fff566&l个人总榜 &#bababa━━━━━━━━"
@@ -378,10 +374,6 @@ spectator:
   cant-join-area: "&#bababa[&#ff6b26观战&#bababa]&#ededed 已在观战其他场地 &#696969•&#ededed /cc spectate leave"
 game:
   iamnotarobot: 人机验证
-  team-game-start-successful: "&#bababa[&#fff566场地&#bababa]&#fff566 %game% &#bababa•&#ededed %area% &#bababa• %team%&#ededed对阵%rival% &#bababa•&#ededed 已开始准备"
-  team-game-start-failed: "&#bababa[&#ff6b26场地&#bababa]&#fff566 %game% &#bababa•&#ededed %area% &#bababa•&#ededed 无法开始%team%&#ededed对阵%rival%"
-  single-game-start-successful: "&#bababa[&#fff566场地&#bababa]&#fff566 %game% &#bababa•&#ededed %area% &#bababa•&#ededed 已开始准备"
-  single-game-start-failed: "&#bababa[&#ff6b26场地&#bababa]&#fff566 %game% &#bababa•&#ededed %area% &#bababa•&#ededed 无法开始"
   board-bar: "&#bababa━━━━━━━━ &#8a70ff&l%game%&#fff566本场积分 &#bababa━━━━━━━━"
   board-row: "&#ededed  # %team_rank% %team% &#bababa•&#ff6b26 %team_point%分"
   parkourtag: 跑酷追击
@@ -455,8 +447,6 @@ game-en:
   iamnotarobot: I am not a ROBOT
 laserbox:
   start-preparation: "&#bababa[&#fff566激光方盒&#bababa]&#ededed 两队交战，选择装备准备入场"
-  start-preparation-title: "&#fff566&l激光方盒"
-  start-preparation-subtitle: "&#ededed选择装备，准备开战"
   game-start-title: "&#ff6b26&l游戏开始"
   game-start-subtitle: "&#bababaGame Start"
   boss-bar: "&#fff566激光方盒 &#bababa•&#ededed %right_team% &#ff6b26%right% &#bababa: &#ff6b26%left% %left_team% &#bababa• &#ff6b26%time%"
@@ -476,11 +466,9 @@ laserbox:
   gun-selection-title: "&#fff566选择装备"
   gun-selection-subtitle: "&#ededed选择一件武器"
   gun-selection-chosen: "&#31e061已装备 %gun%"
-  gun-selection-default: "&#bababa已自动装备步枪"
   ammo: "&#fff566%gun% &#bababa• &#ff6b26%ammo%&#ededed/%magazine%"
   reload: "&#fff566%gun% &#bababa• &#ededed正在换弹"
   reload-complete: "&#31e061%gun% &#bababa• &#ededed换弹完成"
-  no-ammo: "&#ff6b26弹药耗尽，正在换弹"
   ammo-item: "&#fff566弹药"
   gun-magazine: "&#bababa弹匣 %magazine% 发 • 换弹 %seconds% 秒"
   gun-fire-rate: "&#bababa射速 %rate% 发/秒"
@@ -506,8 +494,6 @@ frostbite:
     lore:
       - "&#bababa%description%"
   start-preparation: "&#bababa[&#fff566霜冻决斗&#bababa]&#ededed 分区乱斗，冻结敌人并争夺补给"
-  start-preparation-title: "&#fff566&l霜冻决斗"
-  start-preparation-subtitle: "&#ededed确认场地与补给，准备乱斗"
   game-start-title: "&#ff6b26&l游戏开始"
   game-start-subtitle: "&#bababaGame Start"
   arena: "&#bababa[&#fff566霜冻决斗&#bababa]&#ededed 第 &#ff6b26%arena% &#ededed场地 &#bababa•&#ededed 冻结 %freeze% 秒后失温"
@@ -615,16 +601,10 @@ parkourtag:
   kits:
     ender-eye: "&#24abff显示追击者轮廓三秒。"
     feather: "&#8a70ff获得6秒的速度II效果。"
-    wind-charge: "&#8a70ff使追击者浮空1.5秒。"
     use-ender-eye: "&#bababa[&#fff566跑酷追击&#bababa]&#ededed 追击者轮廓&#ff6b263秒"
-    use-ender-eye-failed: "&#bababa[&#ff6b26跑酷追击&#bababa]&#ededed 道具尚未就绪"
     use-feather: "&#bababa[&#fff566跑酷追击&#bababa]&#ededed 速度II&#ff6b26 6秒"
-    use-wind-charge: "&#bababa[&#fff566跑酷追击&#bababa]&#ededed 追击者浮空&#ff6b261.5秒"
-    use-wind-charge-failed: "&#bababa[&#ff6b26跑酷追击&#bababa]&#ededed 本场已使用"
 sky-island:
   start-preparation: "&#bababa[&#fff566%game%&#bababa]&#ededed 出生岛就位"
-  start-preparation-title: "&#fff566&l%game%"
-  start-preparation-subtitle: "&#ededed出生岛就位 &#bababa•&#ff6b26 准备"
   game-start-soon-title: "&#fff566&l%game%"
   game-start-title: "&#ff6b26&l游戏开始"
   game-start-subtitle: "&#bababaGame Start"
@@ -651,14 +631,11 @@ sky-island:
   happy-ghast-spawned-action-bar: "&#fff566%game% &#bababa•&#ff6b26 乐魂已生成"
   deduct-food-level: "&#bababa[&#fff566%game%&#bababa]&#ff6b26 生存阶段 &#bababa•&#ededed 生命将持续流失"
   health-drain-count-down: "&#fff566%game% &#bababa•&#ededed 生命流失将在&#ff6b26%time%秒&#ededed后开始"
-  out-of-border: "&#fff566%game% &#bababa•&#ff6b26 返回边界内"
   wrong-team-ghast: "&#fff566%game% &#bababa• &#ff6b26这不是你们队的乐魂"
 tgttos:
   return-reason:
     accident: "发生事故"
   start-preparation: "&#bababa[&#fff566去到另一边&#bababa]&#ededed 起点就位"
-  start-preparation-title: "&#fff566&l去到另一边"
-  start-preparation-subtitle: "&#ededed确认路线 &#bababa•&#ff6b26 倒计时后出发"
   game-start-soon-title: "&#fff566&l去到另一边"
   action-bar-count-down: "&#fff566去到另一边 &#bababa•&#ededed 剩余&#ff6b26%time%"
   game-start-title: "&#ff6b26&l游戏开始"
@@ -671,8 +648,6 @@ tgttos:
   return-to-start: "&#fff566%reason%，返回起点"
 acerace:
   start-preparation: "&#bababa[&#fff566王牌竞速&#bababa]&#ededed 起跑线就位"
-  start-preparation-title: "&#fff566&l王牌竞速"
-  start-preparation-subtitle: "&#ededed确认赛道 &#bababa•&#ff6b26 准备出发"
   game-start-title: "&#ff6b26&l游戏开始"
   game-start-subtitle: "&#bababaGame Start"
   game-end-title: "&#fff566&l游戏结束"
@@ -718,7 +693,6 @@ buildmart:
     golden-active: "&#ffd866黄金：&#ededed%blueprint% &#bababa（%seconds%）"
   start-preparation: "&#bababa[&#fff566匹配赛建&#bababa]&#ededed 准备开工"
   start-preparation-title: "&#fff566&l匹配赛建"
-  start-preparation-subtitle: "&#ededed确认分工 &#bababa•&#ff6b26 准备建造"
   game-start-title: "&#ff6b26&l游戏开始"
   game-start-subtitle: "&#bababaGame Start"
   game-end-title: "&#fff566&l游戏结束"
@@ -739,7 +713,6 @@ buildmart:
 tntrun:
   start-preparation: "&#bababa[&#fff566TNT飞跃&#bababa]&#ededed 准备开始"
   start-preparation-title: "&#fff566&lTNT飞跃"
-  start-preparation-subtitle: "&#ededed保持移动 &#bababa•&#ff6b26 尽全力存活"
   game-start-title: "&#ff6b26&l游戏开始"
   game-start-subtitle: "&#bababaGame Start"
   game-end-title: "&#fff566&l游戏结束"
@@ -754,8 +727,6 @@ tntrun:
   boss-bar-tnt-rain: "&#fff566TNT飞跃 &#bababa•&#ededed 剩余&#ff6b26%time% &#bababa•&#ff6b26 TNT雨进行中&#ededed%rain-time%"
 dragoneggcarnival:
   start-preparation: "&#bababa[&#fff566龙蛋狂欢&#bababa]&#ededed 双方就位 &#bababa•&#ff6b26 率先完成2项目标"
-  start-preparation-title: "&#fff566&l龙蛋狂欢"
-  start-preparation-subtitle: "&#ededed完整末影龙战 &#bababa•&#ff6b26 三选二获胜"
   game-start-soon-title: "&#fff566&l龙蛋狂欢"
   game-start-title: "&#ff6b26&l游戏开始"
   game-start-subtitle: "&#bababaGame Start"
@@ -776,8 +747,6 @@ dragoneggcarnival:
   win: "&#bababa[&#fff566龙蛋狂欢&#bababa] %team%&#fff566赢下对决"
 dodgebolt:
   start-preparation: "&#bababa[&#fff566躲避箭&#bababa]&#ededed 决赛队伍就位 &#bababa•&#ff6b26 五局三胜"
-  start-preparation-title: "&#fff566&l躲避箭"
-  start-preparation-subtitle: "&#ededed五局三胜 &#bababa•&#ff6b26 一箭淘汰"
   game-start-soon-title: "&#fff566&l躲避箭"
   game-start-title: "&#ff6b26&l游戏开始"
   game-start-subtitle: "&#bababaGame Start"
@@ -790,7 +759,6 @@ dodgebolt:
   round-win: "&#bababa[&#fff566躲避箭&#bababa]&#ededed 第%round%局 &#bababa• %team%&#fff566获胜&#696969（%right_wins%-%left_wins%）"
   round-win-title: "&#fff566&l本局结束"
   round-win-subtitle: "%team% &#bababa•&#ff6b26 %right_wins%-%left_wins%"
-  next-round: "&#fff566躲避箭 &#bababa•&#ededed 第%round%局进入场地&#ff6b26%time%"
   score-bar: "&#fff566第%round%局 &#bababa• %right%&#ff6b26 %right_wins%&#696969[%right_alive%] &#bababa- &#696969[%left_alive%]&#ff6b26 %left_wins%%left% &#bababa• %state%"
   state-live: "&#31e061进行中"
   state-paused: "&#ff6b26已暂停"
@@ -811,22 +779,16 @@ dodgebolt:
   cant-cross: "&#ff6b26不能越过中央分界线"
 lasershowdown:
   start-preparation: "&#bababa[&#fff566激光乱斗&#bababa]&#ededed 战场就位，选择枪械"
-  start-preparation-title: "&#fff566&l激光乱斗"
-  start-preparation-subtitle: "&#ededed选择激光方盒枪械 &#bababa•&#ff6b26 准备交战"
   game-start-soon-title: "&#fff566&l激光乱斗"
   game-start-title: "&#ff6b26&l游戏开始"
   game-start-subtitle: "&#bababaGame Start"
   game-end-title: "&#fff566&l游戏结束"
   game-end-subtitle: "&#bababaGame Over"
   action-bar-count-down: "&#fff566激光乱斗 &#bababa•&#ededed 剩余&#ff6b26%time%"
-  kill-player: "&#bababa[&#fff566激光乱斗&#bababa] %killer%&#ff6b26 →&#ededed %player%"
   player-death: "&#bababa[&#fff566激光乱斗&#bababa]&#ededed %player%&#ff6b26倒下"
-  player-death-by-void: "&#bababa[&#fff566激光乱斗&#bababa]&#ededed %player%&#ff6b26坠入虚空"
   player-leave: "&#bababa[&#fff566激光乱斗&#bababa]&#ededed %player%&#696969离场"
 parkourwarrior:
   start-preparation: "&#bababa[&#fff566跑路战士&#bababa]&#ededed 起点就位，确认路线"
-  start-preparation-title: "&#fff566&l跑路战士"
-  start-preparation-subtitle: "&#ededed确认路线 &#bababa•&#ff6b26 准备挑战"
   game-start-soon-title: "&#fff566&l跑路战士"
   action-bar-count-down: "&#fff566跑路战士 &#bababa•&#ededed 剩余&#ff6b26%time%"
   sudden-death-count-down: "&#fff566跑路战士 &#bababa•&#ff6b26 突然死亡 &#bababa•&#ededed %time%"
@@ -847,8 +809,6 @@ parkourwarrior:
     back-tool: "&#c070ff右键返回支线选择点"
 hotycodydusky:
   start-preparation: "&#bababa[&#fff566烫手鳕鱼&#bababa]&#ededed 被标记后尽快拍打同区未标记对手传走鳕鱼"
-  start-preparation-title: "&#fff566&l烫手鳕鱼"
-  start-preparation-subtitle: "&#ededed确认路线，准备开跑"
   game-start-soon-title: "&#fff566&l烫手鳕鱼"
   game-start-title: "&#ff6b26&l游戏开始"
   game-start-subtitle: "&#bababaGame Start"
@@ -892,7 +852,6 @@ vote:
   vote-failed-admin: "&#bababa[&#ffb028&lC&#ff6b18&lC&#bababa]&r&#ededed 管理员仅可预览投票菜单，不能参与投票。"
   vote-board-row: "&#ededed  # %game_rank%&#24abff %game% &#bababa•&#ff6b26 %game_votes%票"
   boss-bar: "&#ededed剩余&#ff6b26%time% &#bababa•&#fff566 已投%votes%/%players% &#bababa•&#ededed 我的选择：&#24abff%vote%"
-  not-voted: 未投票
 team-gui:
   add-member-database-error: 无法保存队伍资料，请稍后重试。
   add-member-identity-conflict: 添加失败；玩家可能已在队伍中，或存在同名身份冲突。
@@ -951,9 +910,7 @@ map-editor-session:
   usage-hint: "使用热键栏配置地图准备&#696969 • &#ededed 打开箱子编辑步骤&#696969 • &#ededed 屏障退出。"
   exited: "已退出地图准备&#696969 • &#ededed 物品栏已还原。"
   go-to-world: 请先前往当前地图世界%world%。
-  publish-instance-running: 同一地图仍有游戏实例运行，无法发布。
   publish-started: 正在发布地图，请稍候……
-  save-instance-running: 同一地图仍有游戏实例运行，无法保存草稿。
   save-started: 正在保存地图草稿，请稍候……
   save-failed: 草稿保存失败，请查看控制台日志。
   saved: "地图草稿已保存&#696969 • &#ededed 仍需完成全部点位后再发布。"
@@ -1025,7 +982,6 @@ schedule-finale:
   emergency-stopped: "已通过重复 start 紧急停止正式决赛：&#fff566%game%&#ededed。"
   other-running: 已有其他正式决赛正在准备或进行。
   map-unavailable: "&#fff566%game%&#ededed地图不存在或尚未发布：&#fff566%map%&#ededed。"
-  start-not-implemented: 该决赛游戏尚未实现启动流程。
   auto-finalists-unavailable: 队伍总榜不足两支队伍，无法自动选出决赛队伍。
   tie-break-required: 第二名与第三名同分，请显式指定两支决赛队伍。
   teams-must-differ: 决赛必须指定两支不同队伍。
@@ -1238,8 +1194,6 @@ riptiderush:
   sweep-title: "&#fff566侧向来墙！"
   departure-actionbar: "&#fff566木筏即将前进！"
   start-preparation: "&#bababa[&#fff566激流勇进&#bababa]&#ededed 登上木筏，准备穿越障碍"
-  start-preparation-title: "&#fff566&l激流勇进"
-  start-preparation-subtitle: "&#ededed保持移动 &#bababa•&#ff6b26 活到最后"
   game-start-title: "&#ff6b26&l游戏开始"
   game-start-subtitle: "&#bababaGame Start"
   game-end-title: "&#fff566&l游戏结束"
@@ -1300,7 +1254,6 @@ riptiderush:
   trial-aborted: "试玩终止：%reason%"
 
 sulfursoccer:
-  upcoming-title: "&#fff566&l硫方足球"
   opening-title: "&#ff6b26&l游戏开始"
   restart-title: "&#ff6b26&l重新开球"
   warmup-start: "&#bababa[&#fff566硫方足球&#bababa]&#ededed 开始 3 分钟试踢热身，不计分；结束后进入正式比赛。"
@@ -1497,7 +1450,6 @@ code-text:
     escaped: "&#94ed90嘿咻！你拽着绳子爬出了流沙！"
     lift-up: "&#94e9ff▲ 电梯上升中..."
     lift-down: "&#ffd35d▼ 电梯下降中..."
-    boundary: "&#ffb83e跑过头啦！快回盆地，%arg1% 秒后会被送回出生点。"
     mushroom: "&#ffd35d缩身菇"
     mushroom-hint: "&#eeeeee按住右键吃菇，缩小身子跑得更快，持续10秒"
     chorus: "&#ffd35d闪身果"
@@ -1589,7 +1541,6 @@ code-text:
     summary: '&#bababa[&#fff566合成盛宴&#bababa]&#ededed 营业总结 &#bababa•&#ededed 完成 &#31e061%arg1% &#bababa•&#ededed 流失 &#ff5555%arg2% &#bababa•&#ededed 外卖 &#24abff%arg5%&#bababa/&#ff5555%arg6% &#bababa•&#ededed 连单 &#fff566%arg3% &#bababa•&#ededed 口碑 %arg4%'
     preparing: '&#fff566&l合成盛宴'
     start: '&#ff6b26&l游戏开始'
-    start-preparation: '&#bababa[&#fff566人机验证&#bababa]&#ededed 各队已进入起点，准备开始验证！'
     start-hint: '&#bababaGame Start'
     timer: '&#fff566合成盛宴 &#bababa•&#ededed 剩余 &#ff6b26%arg1% &#bababa•&#ededed 客流 &#fff566%arg2%%'
     timer-rush: '&#ff5555&l晚高峰 &#bababa•&#ededed 剩余 &#ff6b26%arg1%'
@@ -1743,7 +1694,6 @@ code-text:
   championships-core:
     on-enable-1: "依赖"
     on-enable-2: "缺少必要插件=%arg1%，ChampionshipsCore 已关闭"
-    finish-bootstrap-1: "数据库"
     finish-bootstrap-2: "数据库初始化或迁移失败，ChampionshipsCore 已关闭"
     finish-manager-bootstrap-1: "服务器处于 offline-mode；必须仅允许可信代理访问后端端口，并由代理或认证层完成可信身份校验"
     finish-manager-bootstrap-2: "启动"
@@ -1763,8 +1713,6 @@ code-text:
     accept-1: "小队成员发生变化"
     disband-1: "小队已解散"
     handle-offline-1: "有成员下线，排队已暂停"
-  daily-stats-manager:
-    drain-database-tasks-1: "DAILY 数据库队列任务失败"
   web-leaderboard-manager:
     load-1: "配置"
     load-2: "排行榜同步配置无效，同步未启用"
@@ -1786,7 +1734,6 @@ code-text:
     load-course-points-3: "重生点"
     load-course-points-4: "跳过格式无效的重生点=%arg1%"
     load-course-points-5: "跳过世界无效的重生点=%arg1%"
-    rebuild-respawn-progress-point-bindings-1: "未能按坐标为进度点 #%arg1% 找到绑定重生点"
     start-game-preparation-1: "启动"
     start-game-preparation-2: "赛道缺少进度点、重生点、起点出生点、起点线或终点线，已取消本场"
     hide-racer-1: "Ace Race 开始后一分钟内隐藏其他玩家"
@@ -1803,7 +1750,6 @@ code-text:
     invalid-spawns: "比赛时长必须为正数，第一场地必须设置 1 至 128 个重生点"
     spawn-outside: "重生点不在第一场地边界内：%arg1%"
   frostbite-prepare-flow:
-    build-steps-1: "&#31e061已设置第一张地图边界"
     build-steps-2: "&#31e061已设置观战出生点"
   laser-box-prepare-flow:
     build-steps-1: "&#31e061激光方盒对战边界已设置"
@@ -1815,7 +1761,6 @@ code-text:
     map-busy: "该地图正在比赛、准备或保存中，请稍后再试。"
     edited-during-save: "保存期间地图有新的修改，请重新校验并发布。"
     load-1: "存储"
-    load-2: "无法创建会话目录 | %arg1%"
     get-start-failure-reason-1: "不存在或尚未加载"
     get-start-failure-reason-2: "尚未发布"
     get-start-failure-reason-3: "有尚未发布的修改，请重新发布"
@@ -1856,23 +1801,14 @@ code-text:
     level-type-1: "此类别没有独立关卡类型"
   formal-event-map-rename:
     rename-1: "主配置尚未加载"
-  map-asset-rename:
-    validate-1: "地图资产路径不是目录：%arg1%"
-    validate-2: "目标地图资产目录已存在：%arg1%"
-    rollback-1: "无法回滚地图资产，原目录已重新出现：%arg1%"
-    validate-manifest-1: "材料清单路径不是文件：%arg1%"
-    validate-manifest-2: "目标材料清单已存在：%arg1%"
   map-config-file-rename:
     rename-1: "原配置文件不存在：%arg1%"
     rename-2: "目标配置文件已存在：%arg1%"
   map-rename-service:
-    execute-1: "地图改名数据库回滚失败"
     execute-2: "地图改名失败，已执行回滚：%arg1% -> %arg2%"
     rollback-runtime-1: "地图改名回滚时卸载新场地失败"
     rollback-runtime-2: "地图改名回滚时无法恢复配置文件"
-    rollback-runtime-3: "地图改名回滚时无法恢复地图资产"
     rollback-runtime-4: "地图改名回滚时无法恢复正式赛程地图配置"
-    rollback-runtime-5: "地图改名回滚时无法恢复 Build Mart 世界"
     rollback-runtime-6: "地图改名回滚时无法恢复待提交积分记录"
     rollback-runtime-7: "地图改名回滚时无法重新加载原场地"
   arena-layout-planner:
@@ -1886,7 +1822,6 @@ code-text:
     origin-1: "副本编号超出布局范围"
   battle-box-area:
     try-start-game-1: "启动"
-    try-start-game-2: "地图配置尚未完成，无法创建实例几何"
     try-start-game-3: "地图配置尚未完成，无法开始游戏"
   remote-bingo-manager:
     activation: "控制通道"
@@ -1911,20 +1846,14 @@ code-text:
   bingo-manager:
     remote-content: "远程题库"
     baseline: "版本基线=%arg1% 保留=%arg2% 排除=%arg3%"
-    load-1: "加载"
     load-2: "世界"
     load-3: "世界加载失败，游戏未注册"
-    reload-content-configuration-1: "重载"
     reload-content-configuration-2: "内容"
     reload-content-configuration-3: "Bingo 内容配置重载失败"
     load-global-config-1: "配置"
     load-global-config-2: "无法写出 games/bingo/config.yml | %arg1%"
     load-global-config-3: "无法解析 games/bingo/config.yml"
-  bingo-manifest-factory:
-    presentation-1: "{rank.team-color}{rank.position}. {rank.team} &#bababa({rank.tasks} 项)"
-    presentation-2: "{rank.team-color}&l▶ {rank.position}. {rank.team} &#bababa({rank.tasks} 项)"
   bingo-permanent-effects:
-    parse-1: "加载"
     parse-2: "配置"
   bingo-area:
     unreachable: "&#fff566%message%"
@@ -1940,7 +1869,6 @@ code-text:
     ensure-bundled-1: "无法创建目录=%arg1%"
     ensure-bundled-2: "无法写出 games/bingo/tags/%arg1%.yml | %arg2%"
     ensure-bundled-3: "已生成 games/bingo/tags/%arg1%.yml"
-    game-log-1: "加载"
     game-log-2: "标签"
   task-pool-loader:
     load-1: "卡池=%arg1% 无法加载，回退到 default"
@@ -1965,7 +1893,6 @@ code-text:
     expand-entry-1: "%arg1% 通配任务=%arg2% 未匹配 %arg3%，已跳过"
     parse-difficulty-1: "%arg1% 任务=%arg2% difficulty=%arg3% 无效，使用 MEDIUM"
     parse-dimension-1: "%arg1% 任务=%arg2% dimension=%arg3% 无效，使用 overworld"
-    game-log-1: "加载"
     game-log-2: "卡池"
   task-pool-spec:
     to-pool-1: "无效任务=%arg1%/%arg2%，已跳过"
@@ -1975,7 +1902,6 @@ code-text:
     to-pool-5: "one_of 任务没有有效成员，已跳过"
     to-pool-6: "all_of 任务没有有效成员，已跳过"
     to-pool-7: "未知 event 触发器=%arg1%，已跳过"
-    game-log-1: "加载"
     game-log-2: "卡池"
   tierlist-loader:
     load-1: "难度"
@@ -1988,13 +1914,10 @@ code-text:
     ensure-bundled-1: "无法创建目录=%arg1%"
     ensure-bundled-2: "无法写出 games/bingo/tierlists/%arg1%.yml | %arg2%"
     ensure-bundled-3: "已生成 games/bingo/tierlists/%arg1%.yml"
-    game-log-1: "加载"
   build-mart-manager:
-    copy-example-blueprints-1: "加载"
     copy-example-blueprints-2: "蓝图"
     copy-example-blueprints-3: "无法写出示例蓝图=%arg1% | %arg2%"
   build-mart-blueprint:
-    load-1: "加载"
     load-2: "蓝图"
     load-3: "文件=%arg1% 已整张拒绝: %arg2%"
     from-yaml-1: "blocks 必须为非空列表"
@@ -2014,7 +1937,6 @@ code-text:
     audit-5: "材料清单不存在，未检查覆盖"
     audit-6: "当前星级与建议星级不一致"
   build-mart-order-pool:
-    load-1: "加载"
     load-2: "蓝图"
     load-3: "蓝图=%arg1% 重复，已跳过文件=%arg2%"
     load-4: "蓝图=%arg1% 星级=%arg2% 不在普通 1-5 范围，已跳过"
@@ -2078,7 +2000,6 @@ code-text:
     rename-world-references-1: "重命名世界"
     rename-world-references-2: "配置文件=%arg1% 无法更新世界=%arg2% -> %arg3%"
     bind-configured-world-1: "无法绑定地图世界"
-    rebind-unresolved-location-worlds-1: "无法绑定地图位置世界: %arg1%"
   dragon-egg-carnival-area:
     sharpness-1: "锋利"
     protection-1: "保护"
@@ -2144,14 +2065,9 @@ code-text:
     team-size: "霜冻纷争每队最多 4 人：%arg1%"
     editor-spectator: "观赛平台"
     editor-starts: "出生舱 · 依次记录 最外圈 1–2、2–3 至 8–1 各区的两座独立木屋"
-    editor-returns: "队伍重生点 · 按出生屋编号"
     editor-supplies: "补给位 · 依次记录各处金块"
     supply-full: "&#bababa第一格已有道具"
     supply-picked: "&#bababa[&#fff566霜冻纷争&#bababa]&#ededed 获得 %arg1% &#bababa•&#ededed %arg2%"
-    supply-wave: "&#bababa[&#fff566霜冻纷争&#bababa]&#fff566 通道补给已轮换 &#bababa•&#ededed 每人限带一件"
-    ice-bow: "&#24abff冰雪援护弓"
-    ice-bow-hint: "拉弓松手射箭，共三发；命中敌人冻结，命中失温队友解冻。"
-    hot-rod: "&#ff6b26保温棒"
     hot-rod-hint: "右键保温 3.5 秒，可普攻和救人，保温期间不计入据点人数。"
     hot-shot: "&#ff6b26热弹弩"
     hot-shot-hint: "按住右键装填，松开后再次右键发射。落点五格内的失温队友解冻。"
@@ -2178,8 +2094,6 @@ code-text:
     frozen: "&#24abff&l已被冻结"
     rescue: "&#ededed队友普攻即可解冻"
     overtime: "&#bababa[&#fff566霜冻纷争&#bababa]&#ff6b26 加时开始 &#bababa•&#ededed 打破首名平局即结束，最多 30 秒"
-    overtime-clock: "&#fff566霜冻纷争 &#bababa•&#ededed 加时 &#ff6b26"
-    round-clock: "&#fff566霜冻纷争 &#bababa•&#ededed 剩余 &#ff6b26"
     seal: "&#bababa[&#fff566霜冻纷争&#bababa]&#fff566 最外圈停止计分，内圈开放并缩圈 &#bababa•&#ededed 每人获一次重生"
     core-open: "&#bababa[&#fff566霜冻纷争&#bababa]&#fff566 中央据点开放 &#bababa•&#ededed 双倍计分，内圈继续计分"
     fast: "&#bababa[&#fff566霜冻纷争&#bababa]&#ff6b26 寒潮加速 &#bababa•&#ededed 补给点每 9 秒刷新"
@@ -2189,7 +2103,6 @@ code-text:
     vacant: "空闲"
     contested: "争夺"
     title: "&#fff566&l霜冻纷争"
-    end: "&#fff566&l本轮结束"
     outer-site: "最外圈 %arg1%"
     inner-site: "内圈 %arg1%"
     next-seal: "内圈开放"
@@ -2262,9 +2175,6 @@ code-text:
   hoty-cody-dusky-team-area:
     start-game-progress-1: "玩家"
     start-game-progress-2: "玩家=%arg1% uuid=%arg2% 状态=离线，计入淘汰"
-    begin-game-progress-1: "待定"
-    add-team-death-player-1: "淘汰"
-    add-team-death-player-2: "队伍=%arg1% 已淘汰人数=%arg2%"
   base-game-instance:
     initializing: "初始化"
     points-actionbar: "&#fff566[+] %arg1%"
@@ -2279,17 +2189,12 @@ code-text:
     add-player-points-3: "玩家=%arg1% uuid=%arg2% 变更=%arg3%"
     log-game-1: "游戏开始"
     log-game-2: "游戏结束"
-    add-player-points-to-database-1: "批量积分尚未确认持久化，请检查暂存重试日志 | failure=%arg1% | transactions=%arg2%"
-    set-game-stage-enum-1: "异常状态跳转 %arg1% -> %arg2%"
     load-map-1: "世界"
     load-map-2: "开始加载 %arg1%"
-    load-map-3: "加载失败：首次加载前世界修复未完成 %arg1%"
     load-map-4: "加载失败：Bukkit 无法卸载 %arg1%"
     load-map-5: "加载任务异常 %arg1% | %arg2%"
     finish-map-load-1: "加载失败：无法异步重建地图文件 %arg1%"
     finish-map-load-2: "加载失败：Bukkit 无法加载 %arg1%"
-    finish-map-load-3: "配置"
-    finish-map-load-4: "地图配置重载失败，场地保持禁用 %arg1%"
     finish-map-load-5: "加载完成 %arg1% | 主线程卸载=%arg2%ms 异步文件=%arg3%ms 主线程加载=%arg4%ms"
     load-published-map-or-draft-1: "地图草稿尚未绑定世界，等待 prepare 设置"
     load-published-map-or-draft-2: "已发布地图缺少模板，已降为草稿并禁止开赛：%arg1%"
@@ -2311,7 +2216,6 @@ code-text:
     rollback-published-template-3: "新 revision 加载失败且回滚失败：%arg1%"
     run-async-file-operation-1: "无法提交异步文件任务 | %arg1%"
     run-async-file-operation-2: "异步文件任务异常 | %arg1%"
-    set-boss-bar-1: "未找到 %arg1%"
     announce-game-preparation-1: "进入场地准备"
     start-final-countdown-1: "开始 %arg1% 秒开赛倒计时"
     start-final-countdown-2: "开赛回调异常，终止并恢复场地 | %arg1%"
@@ -2328,7 +2232,6 @@ code-text:
     validate-2: "双方出生点和观战点必须在已加载世界的边界内"
     validate-3: "请在边界内设置补给点"
   laser-box-area:
-    try-start-game-1: "启动"
     hit-1: "场地"
   base-game-instance-manager:
     delete-area-1: "无法删除地图配置 %arg1% | %arg2%"
@@ -2341,7 +2244,6 @@ code-text:
     get-enabled-games-2: "enabled-games 包含未知游戏=%arg1%，已忽略"
     stop-game-instance-1: "管理员停止"
     stop-game-instance-2: "正常结算入口异常"
-    abort-remote-bingo-1: "远端执行中止，已释放 Core 侧队伍与玩家占用"
     validate-start-teams-1: "参赛队伍为空或重复"
     validate-start-teams-2: "队伍没有参赛成员：%arg1%"
     validate-start-teams-3: "队伍已经参加其他比赛：%arg1%"
@@ -2354,7 +2256,6 @@ code-text:
   parkour-tag-area:
     no-chaser: "队伍 %arg1% 的登记名册可用追击次数不足以完成赛程，请检查队员人数及次数上限。"
     try-start-game-1: "启动"
-    try-start-game-2: "地图配置尚未完成，无法创建实例几何"
     try-start-game-3: "地图配置尚未完成，无法开始游戏"
     begin-game-progress-1: "%arg1% &#bababa• &#ededed追击者 &#fff566%arg2%"
     format-chaser-name-1: "待定"
@@ -2547,8 +2448,6 @@ code-text:
     tick-1: "%.1f秒后判题"
     render-1: "放置侧墙方块实体失败"
   riptide-rush-area:
-    start-formal-preparation-1: "配置"
-    start-formal-preparation-2: "木筏赛道无效，已终止本场 | %arg1%"
     start-formal-preparation-3: "随机赛道"
     start-formal-preparation-4: "赛道准备失败，已终止本场 | %arg1%"
     start-formal-preparation-5: "赛道生成失败，已终止本场 | %arg1%"
@@ -2654,7 +2553,6 @@ code-text:
     penalty-separator: " &#bababa• "
     start-preparation: "&#bababa[&#fff566硫方足球&#bababa]&#ededed 双方就位，准备开球"
     warmup-bossbar: "&#fff566%arg1% &#bababa•&#ededed %arg2%"
-    kickoff-countdown-subtitle: "&#fff566%arg1%"
     get-state-text-1: "比赛结束"
     get-state-text-2: "等待选手重连"
     get-state-text-3: "试踢 %time%（不计分）"
@@ -2685,7 +2583,6 @@ code-text:
     handle-routed-player-move-low-1: "落地"
     handle-routed-player-move-low-2: "飞出赛道"
   tnt-run-team-area:
-    reset-area-1: "重置"
     reset-area-2: "共享世界地图无法局部恢复：世界、arena.schem 或副本数量无效"
     reset-area-3: "局部恢复失败，地图保持禁用 | %arg1%"
     start-game-progress-1: "玩家"
@@ -2696,22 +2593,11 @@ code-text:
     prepare-identity-4: "玩家=%arg1% 当前UUID=%arg2% 同步失败=%arg3%"
   pending-point-transaction-store:
     load-1: "暂存事务"
-    load-2: "无法读取事务=%arg1%，该记录保留在暂存文件中"
     save-1: "无法写入积分暂存文件=%arg1%"
   rank-manager:
     load-1: "暂存事务"
     load-2: "恢复待提交积分事务=%arg1%"
-    add-player-points-1: "积分"
-    add-player-points-2: "积分提交失败 玩家=%arg1%"
-    add-player-points-batch-1: "积分提交拒绝：玩家没有正式队伍，保留以下事务供恢复：%arg1%"
     add-player-points-batch-2: "积分暂存写入失败，事务保留在内存并自动重试；请勿重启，事务数=%arg1%"
-    drain-rank-task-queue-1: "异步任务"
-    drain-rank-task-queue-2: "积分数据库任务失败"
-  base-single-game-schedule:
-    start-round-1: "首轮启动失败，执行端未就绪或参赛者不可用"
-    start-next-round-countdown-1: "下一轮启动失败，已释放轮间玩家"
-    handle-start-result-1: "调度"
-    handle-start-result-2: "中止"
   schedule-manager:
     round-matchups-border: "&#696969━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     round-matchups-header: "&#fff566&l%arg1% &#bababa•&#ededed 第&#ff6b26%arg2%&#ededed轮对局"
@@ -2720,58 +2606,6 @@ code-text:
     start-or-stop-formal-event-3: "没有正式比赛地图"
     abort-formal-event-1: "调度"
     abort-formal-event-2: "中止"
-    settle-event-round-1: "结算"
-    settle-event-round-2: "未找到等待释放的 EVENT 实例"
-  battle-box-schedule-manager:
-    cycle-generate-pairs-1: "调度"
-    cycle-generate-pairs-2: "对阵"
-    cycle-generate-pairs-3: "队伍数=%arg1%，至少需要两支且必须为偶数"
-    start-battle-box-1: "启动"
-    start-battle-box-2: "无法开始：未配置地图"
-    start-battle-box-3: "无法开始：需要实例=%arg1%，空闲实例=%arg2%"
-    start-round-battle-1: "第 %arg1% 轮无法开始：地图不存在"
-    start-round-battle-2: "第 %arg1% 轮启动失败"
-    start-round-battle-3: "轮次"
-    start-round-battle-4: "第 %arg1% 轮开始，对局数=%arg2%"
-    abort-schedule-1: "中止"
-    prepare-next-round-1: "无法在不重复对手的前提下生成第 %arg1% 轮"
-  frostbite-schedule-manager:
-    no-maps: "%arg1%正式比赛未启动：没有可用地图"
-    start-game-1: "霜冻决斗正式比赛未启动：没有可用地图"
-  hoty-cody-dusky-schedule-manager:
-    start-hoty-cody-dusky-round-1: "首轮启动失败"
-    next-hoty-cody-dusky-round-1: "下一轮启动失败"
-    abort-schedule-1: "调度"
-    abort-schedule-2: "中止"
-  laser-box-schedule-manager:
-    start-game-1: "激光方盒赛程正在运行"
-    start-game-2: "至少需要两支队伍，队伍数必须为偶数"
-    start-game-3: "没有已加载的激光方盒地图"
-    start-game-4: "地图“%arg1%”%arg2%"
-    start-game-5: "需要 %arg1% 个空闲场地副本，当前只有 %arg2% 个"
-    reject-1: "调度"
-    reject-2: "启动"
-    start-round-battle-1: "中止"
-    start-round-battle-2: "本轮对阵启动失败"
-    start-round-battle-3: "轮次"
-    start-round-battle-4: "第 %arg1% 轮开始，对局数=%arg2%"
-    prepare-next-round-1: "对阵"
-    prepare-next-round-2: "无法在不重复对手的前提下生成第 %arg1% 轮"
-  parkour-tag-schedule-manager:
-    cycle-generate-pairs-1: "调度"
-    cycle-generate-pairs-2: "对阵"
-    cycle-generate-pairs-3: "队伍数=%arg1%，至少需要两支且必须为偶数"
-    start-parkour-tag-1: "启动"
-    start-parkour-tag-2: "无法开始：缺少 formal-events 地图 %arg1%"
-    start-parkour-tag-3: "无法开始：需要实例=%arg1%，空闲实例=%arg2%"
-    start-round-battle-1: "第 %arg1% 轮无法开始：地图不存在"
-    start-round-battle-2: "第 %arg1% 轮启动失败"
-    start-round-battle-3: "轮次"
-    start-round-battle-4: "第 %arg1% 轮开始，对局数=%arg2%"
-    abort-schedule-1: "中止"
-    prepare-next-round-1: "无法在不重复对手的前提下生成第 %arg1% 轮"
-  riptide-rush-schedule-manager:
-    start-game-1: "激流勇进正式比赛未启动：没有可用地图"
   team-manager:
     roster-in-use: "队伍已被比赛选中，请在比赛结束后调整成员。"
     info-header: "&#bababa━━━━━━ %arg1%%arg2% &#bababa━━━━━━"
@@ -3067,8 +2901,6 @@ code-text:
     save-options-1: "保存"
     save-options-2: "配置文件=%arg1% 保存选项失败"
     load-from-configuration-1: "配置文件=%arg1% 缺少路径=%arg2%"
-    coerce-location-section-1: "世界"
-    coerce-location-section-2: "配置文件=%arg1% 路径=%arg2% 世界=%arg3% 不存在；已加载世界=%arg4%，相关传送将失败"
     validate-version-1: "配置文件 %arg1% 版本 %arg2% 与当前版本 %arg3% 不一致；请直接更新配置文件"
   riptide-presentation:
     floor-separator: " &#bababa• "
@@ -3116,12 +2948,6 @@ code-text:
     add-player-points-2: "积分"
     add-player-points-3: "玩家=%arg1% 队伍=%arg2% 游戏=%arg3% 场地=%arg4% 变更=%arg5%"
     get-game-status-list-1: "查询游戏状态"
-    get-game-status-order-1: "查询游戏顺序"
-    add-game-status-1: "新增游戏状态"
-    delete-game-status-1: "删除游戏状态"
-    delete-player-points-1: "作废玩家积分"
-    delete-team-points-1: "作废队伍积分"
-    delete-game-points-1: "作废游戏积分"
     log-failure-1: "操作=%arg1% 失败"
   team-dao-impl:
     get-team-list-if-available-1: "查询队伍列表"
@@ -3167,13 +2993,6 @@ code-text:
     round-event: "&#bababa轮次：&#ff6b26{round}&#bababa/{total}"
     round-daily: "&#bababa模式：&#24abff日常局"
     round-manual: "&#bababa模式：&#ededed练习局"
-  sidebar-configuration:
-    load-1: "&#dfff2b当前游戏: &#f6ffa8{daily.selected-game}"
-    load-2: "&#ff0808当前状态: &#ff7373{daily.queue-state}"
-    load-3: "&#ededed同行队长: &#24abff{daily.party-leader}"
-    load-4: "&#ededed同行人数: &#ff6e26{daily.party-size}"
-    load-5: "&#4287f5等候人数: &#ff6e26{daily.queue-players}"
-    load-6: "&#4287f5启程倒计时: &#ff6e26{daily.countdown}"
   core-messages:
     player-with-team: "&#ededed%arg1% &#bababa«%arg2%&#bababa»"
     player-name: "&#ededed%arg1%"
@@ -3211,10 +3030,6 @@ code-text:
     repair-paper-world-configuration-3: "世界=%arg1% 来源=%arg2% 删除失效 feature-seeds=%arg3% 备份=%arg4% 键=%arg5%"
     get-current-feature-seed-keys-1: "无法读取主世界 feature-seeds 基准=%arg1%"
     get-current-feature-seed-keys-2: "当前 Paper feature-seeds 基准不可用；遇到旧配置时将清空 features 段并由 Paper 重建"
-    backup-world-directory-1: "备份"
-    backup-world-directory-2: "拒绝覆盖已有备份=%arg1%"
-    backup-world-directory-3: "世界完整备份失败，源=%arg1% 目标=%arg2%"
-    delete-tree-1: "无法清理不完整备份=%arg1%"
     copy-world-files-1: "复制"
     copy-world-files-2: "源文件不存在=%arg1% 目标=%arg2%"
     copy-world-files-3: "世界文件复制失败，源=%arg1% 目标=%arg2%"

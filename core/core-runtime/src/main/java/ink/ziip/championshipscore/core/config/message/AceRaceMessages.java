@@ -9,12 +9,6 @@ public final class AceRaceMessages {
     @ConfigOption(path = "acerace.start-preparation")
     public static String ACE_RACE_START_PREPARATION;
 
-    @ConfigOption(path = "acerace.start-preparation-title")
-    public static String ACE_RACE_START_PREPARATION_TITLE;
-
-    @ConfigOption(path = "acerace.start-preparation-subtitle")
-    public static String ACE_RACE_START_PREPARATION_SUBTITLE;
-
     @ConfigOption(path = "acerace.game-start-title")
     public static String ACE_RACE_GAME_START_TITLE;
 

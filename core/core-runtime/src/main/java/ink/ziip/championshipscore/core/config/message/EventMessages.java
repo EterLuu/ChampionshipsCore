@@ -69,9 +69,6 @@ public final class EventMessages {
     @ConfigOption(path = "schedule-finale.map-unavailable")
     public static String SCHEDULE_FINALE_MAP_UNAVAILABLE;
 
-    @ConfigOption(path = "schedule-finale.start-not-implemented")
-    public static String SCHEDULE_FINALE_START_NOT_IMPLEMENTED;
-
     @ConfigOption(path = "schedule-finale.auto-finalists-unavailable")
     public static String SCHEDULE_FINALE_AUTO_FINALISTS_UNAVAILABLE;
 
@@ -110,9 +107,6 @@ public final class EventMessages {
 
     @ConfigOption(path = "event.import.incomplete")
     public static String EVENT_IMPORT_INCOMPLETE;
-
-    @ConfigOption(path = "event.import.not-ready")
-    public static String EVENT_IMPORT_NOT_READY;
 
     @ConfigOption(path = "event.import.games-empty")
     public static String EVENT_IMPORT_GAMES_EMPTY;
@@ -158,9 +152,6 @@ public final class EventMessages {
 
     @ConfigOption(path = "event.import.player-duplicate")
     public static String EVENT_IMPORT_PLAYER_DUPLICATE;
-
-    @ConfigOption(path = "event.import.running")
-    public static String EVENT_IMPORT_RUNNING;
 
     @ConfigOption(path = "event.import.validating")
     public static String EVENT_IMPORT_VALIDATING;

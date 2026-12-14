@@ -324,4 +324,27 @@ class PendingPointTransactionStoreTest {
         restarted.complete(fresh);
         assertEquals(1, new PendingPointTransactionStore(file, logger).load().size());
     }
+
+    @Test
+    void failedRenameRestoresOnlySourceTransactionsAcrossRestart() {
+        var file = directory.resolve("pending.wal");
+        var store = new PendingPointTransactionStore(file, logger);
+        var existing = entry(UUID.randomUUID(), 30);
+        var source = entry(UUID.randomUUID(), 40);
+        assertTrue(store.stage(existing));
+        var game = GameTypeEnum.RiptideRush;
+        assertTrue(store.renameArea(game, "raft", "ocean"));
+        assertTrue(store.stage(source));
+        var undo = store.renameWithRollback(game, "RAFT", "ocean");
+        assertNotNull(undo);
+        assertEquals(
+                List.of("ocean", "ocean"),
+                store.verifiedSnapshot().stream().map(PlayerPointEntry::getArea).toList());
+        undo.run();
+        var rows = new PendingPointTransactionStore(file, logger).load();
+        assertEquals(
+                List.of("ocean", "raft"), rows.stream().map(PlayerPointEntry::getArea).toList());
+        assertEquals(existing.getTransactionId(), rows.getFirst().getTransactionId());
+        assertEquals(source.getTransactionId(), rows.getLast().getTransactionId());
+    }
 }

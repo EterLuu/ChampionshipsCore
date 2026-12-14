@@ -9,12 +9,6 @@ public final class DodgeboltMessages {
     @ConfigOption(path = "dodgebolt.start-preparation", nullable = true)
     public static String DODGEBOLT_START_PREPARATION;
 
-    @ConfigOption(path = "dodgebolt.start-preparation-title", nullable = true)
-    public static String DODGEBOLT_START_PREPARATION_TITLE;
-
-    @ConfigOption(path = "dodgebolt.start-preparation-subtitle", nullable = true)
-    public static String DODGEBOLT_START_PREPARATION_SUBTITLE;
-
     @ConfigOption(path = "dodgebolt.game-start-soon-title", nullable = true)
     public static String DODGEBOLT_GAME_START_SOON_TITLE;
 
@@ -50,9 +44,6 @@ public final class DodgeboltMessages {
 
     @ConfigOption(path = "dodgebolt.round-win-subtitle", nullable = true)
     public static String DODGEBOLT_ROUND_WIN_SUBTITLE;
-
-    @ConfigOption(path = "dodgebolt.next-round", nullable = true)
-    public static String DODGEBOLT_NEXT_ROUND;
 
     @ConfigOption(path = "dodgebolt.score-bar", nullable = true)
     public static String DODGEBOLT_SCORE_BAR;

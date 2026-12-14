@@ -9,12 +9,6 @@ public final class HotyCodyDuskyMessages {
     @ConfigOption(path = "hotycodydusky.start-preparation")
     public static String HOTY_CODY_DUSKY_START_PREPARATION;
 
-    @ConfigOption(path = "hotycodydusky.start-preparation-title")
-    public static String HOTY_CODY_DUSKY_START_PREPARATION_TITLE;
-
-    @ConfigOption(path = "hotycodydusky.start-preparation-subtitle")
-    public static String HOTY_CODY_DUSKY_START_PREPARATION_SUBTITLE;
-
     @ConfigOption(path = "hotycodydusky.game-start-soon-title")
     public static String HOTY_CODY_DUSKY_GAME_START_SOON_TITLE;
 

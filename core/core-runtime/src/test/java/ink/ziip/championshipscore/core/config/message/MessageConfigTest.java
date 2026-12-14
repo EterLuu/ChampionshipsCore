@@ -188,4 +188,27 @@ class MessageConfigTest {
             assertEquals(List.of("&#bababa%description%"), FrostbiteMessages.FROSTBITE_ITEM_LORE);
         }
     }
+
+    @Test
+    void bundledMessagesUseDistinctPreparationTextAndRetireLegacyHandlers() throws Exception {
+        var document = BundledYaml.load("message.yml");
+        assertEquals(
+                new MessageConfig(allocate(TestPlugin.class)).getLatestVersion(),
+                document.getInt("dont-edit-this.version"));
+        assertTrue(document.getString("code-text.crafting-feast.start-preparation").contains("餐厅"));
+        assertTrue(document.getString("code-text.robot.start-preparation").contains("验证"));
+        assertFalse(document.contains("acerace.start-preparation-title"));
+        assertFalse(document.contains("game.team-game-start-successful"));
+        assertFalse(document.contains("code-text.conquest.ice-bow"));
+        assertFalse(document.contains("code-text.hoty-items.boundary"));
+        assertTrue(document.contains("code-text.hoty-items.infection-boundary"));
+        assertTrue(document.contains("code-text.conquest.hot-shot-hint"));
+        for (String group :
+                List.of(
+                        "map-asset-rename",
+                        "battle-box-schedule-manager",
+                        "laser-box-schedule-manager",
+                        "parkour-tag-schedule-manager"))
+            assertFalse(document.contains("code-text." + group));
+    }
 }

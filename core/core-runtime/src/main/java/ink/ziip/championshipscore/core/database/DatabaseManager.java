@@ -176,7 +176,7 @@ public class DatabaseManager extends BaseManager {
 
     private void configureSQLite(HikariDataSource pool, int connect) {
         Path file = Path.of(CCConfig.DATABASE_SQLITE_FILE);
-        if (!file.isAbsolute()) file = plugin.getDataFolder().toPath().resolve(file);
+        if (!file.isAbsolute()) file = plugin.paths().root().resolve(file);
         file = file.toAbsolutePath().normalize();
         try {
             Files.createDirectories(file.getParent());

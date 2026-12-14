@@ -72,18 +72,6 @@ public final class GameMessages {
     @ConfigOption(path = "spectator.cant-join-area")
     public static String SPECTATOR_CANT_JOIN_AREA;
 
-    @ConfigOption(path = "game.team-game-start-successful")
-    public static String GAME_TEAM_GAME_START_SUCCESSFUL;
-
-    @ConfigOption(path = "game.team-game-start-failed")
-    public static String GAME_TEAM_GAME_START_FAILED;
-
-    @ConfigOption(path = "game.single-game-start-successful")
-    public static String GAME_SINGLE_GAME_START_SUCCESSFUL;
-
-    @ConfigOption(path = "game.single-game-start-failed")
-    public static String GAME_SINGLE_GAME_START_FAILED;
-
     @ConfigOption(path = "game.board-bar")
     public static String GAME_BOARD_BAR;
 

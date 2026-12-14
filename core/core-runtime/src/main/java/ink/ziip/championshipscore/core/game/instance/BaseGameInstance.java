@@ -1468,6 +1468,10 @@ public abstract class BaseGameInstance
         }
     }
 
+    public final void releaseCountdownViewer(Player player) {
+        if (countdownBlockDisappearance != null) countdownBlockDisappearance.releaseViewer(player);
+    }
+
     public void removeSpectator(@NotNull UUID uuid) {
         if (plugin.getGameManager().getPlayerSpectatorStatus(uuid) != this) return;
         var player = Bukkit.getPlayer(uuid);
@@ -1477,6 +1481,7 @@ public abstract class BaseGameInstance
 
     public void removeSpectator(@NotNull Player player) {
         if (!isSpectator(player)) return;
+        releaseCountdownViewer(player);
         timerBar.remove(player);
         recovery().teleportToLobby(player);
         clearSpectatorGameMode(player);

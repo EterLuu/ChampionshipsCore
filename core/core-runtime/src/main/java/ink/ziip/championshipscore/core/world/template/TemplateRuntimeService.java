@@ -73,11 +73,8 @@ public final class TemplateRuntimeService {
 
     private Source resolve(MapTemplateId id, TemplateConsumptionMode expected) throws IOException {
         var manifest = store.readManifest(id).orElse(null);
-        if (manifest == null || manifest.currentRevision() == 0) {
-            if (defaultFor(id.game()) != expected)
-                throw new IllegalArgumentException("Wrong template mode");
-            return new Source(store.legacyWorld(id), 0, World.Environment.NORMAL, 0, 0);
-        }
+        if (manifest == null || manifest.currentRevision() == 0)
+            throw new NoSuchFileException("Unpublished template: " + id);
         if (manifest.consumptionMode() != expected)
             throw new IllegalArgumentException("Wrong template mode");
         return new Source(

@@ -39,6 +39,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -62,6 +63,7 @@ public class PrepareSessionManager extends BaseManager
         if (lease != null) lease.close();
     }
 
+    private final Set<TemplateEditorTarget> retiring = ConcurrentHashMap.newKeySet();
     private final PrepareWrites writes = new PrepareWrites();
     private final Map<UUID, Snapshot> snapshots = new ConcurrentHashMap<>();
     private final Path sessionsDir;
@@ -181,6 +183,8 @@ public class PrepareSessionManager extends BaseManager
                 plugin.getLogger().log(java.util.logging.Level.SEVERE, "Cannot stop editor", error);
             }
         }
+        // A quit may have scheduled teardown for a tick that will never run on disable.
+        new ArrayList<>(retiring).forEach(this::closeSandbox);
         flows.values().forEach(PrepareFlowDefinition::onUnload);
         writes.cancelAll();
 
@@ -276,13 +280,12 @@ public class PrepareSessionManager extends BaseManager
                         sender, MessageConfig.codeText("template-editor.no-previous"));
                 return;
             }
-            var restored = store.rollbackRevision(id).orElseThrow();
-            try {
-                TemplateEditorTarget.apply(plugin, id, live, restored);
-            } catch (IOException | RuntimeException e) {
-                store.rollbackRevision(id);
-                throw e;
-            }
+            var restored =
+                    store.rollbackRevision(
+                                    id,
+                                    revision ->
+                                            TemplateEditorTarget.apply(plugin, id, live, revision))
+                            .orElseThrow();
             CoreMessages.sendAdminSuccess(
                     sender,
                     MessageConfig.codeText("template-editor.restored", restored.currentRevision()));
@@ -577,6 +580,33 @@ public class PrepareSessionManager extends BaseManager
         else releaseLease(player.getUniqueId());
     }
 
+    void retireSandbox(TemplateEditorTarget sandbox, boolean defer) {
+        retiring.add(sandbox);
+        if (defer) {
+            try {
+                plugin.getServer().getScheduler().runTask(plugin, () -> closeSandbox(sandbox));
+                return;
+            } catch (RuntimeException failure) {
+                plugin.getLogger()
+                        .log(
+                                java.util.logging.Level.WARNING,
+                                "Cannot defer sandbox cleanup",
+                                failure);
+            }
+        }
+        closeSandbox(sandbox);
+    }
+
+    private void closeSandbox(TemplateEditorTarget sandbox) {
+        if (!retiring.remove(sandbox)) return;
+        try {
+            sandbox.close();
+        } catch (IOException | RuntimeException failure) {
+            plugin.getLogger()
+                    .log(java.util.logging.Level.SEVERE, "Cannot retire sandbox", failure);
+        }
+    }
+
     private void finishSession(
             Player player, PrepareSession session, boolean saveDraft, boolean forced) {
         var key = lockKey(session.getGameType(), session.getAreaName());
@@ -618,23 +648,7 @@ public class PrepareSessionManager extends BaseManager
                 mapLocks.remove(key, id);
                 snapshots.remove(id);
                 releaseLease(id);
-                if (sandbox != null) {
-                    Runnable retire =
-                            () -> {
-                                try {
-                                    sandbox.close();
-                                } catch (IOException | RuntimeException e) {
-                                    plugin.getLogger()
-                                            .log(
-                                                    java.util.logging.Level.SEVERE,
-                                                    "Cannot retire sandbox",
-                                                    e);
-                                }
-                            };
-                    if (forced && plugin.isEnabled())
-                        plugin.getServer().getScheduler().runTask(plugin, retire);
-                    else retire.run();
-                }
+                if (sandbox != null) retireSandbox(sandbox, forced && plugin.isEnabled());
             }
         }
         if (player != null && !forced) {

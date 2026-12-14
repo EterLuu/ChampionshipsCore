@@ -9,12 +9,6 @@ public final class ParkourWarriorMessages {
     @ConfigOption(path = "parkourwarrior.start-preparation")
     public static String PARKOUR_WARRIOR_START_PREPARATION;
 
-    @ConfigOption(path = "parkourwarrior.start-preparation-title")
-    public static String PARKOUR_WARRIOR_START_PREPARATION_TITLE;
-
-    @ConfigOption(path = "parkourwarrior.start-preparation-subtitle")
-    public static String PARKOUR_WARRIOR_START_PREPARATION_SUBTITLE;
-
     @ConfigOption(path = "parkourwarrior.game-start-soon-title")
     public static String PARKOUR_WARRIOR_GAME_START_SOON_TITLE;
 

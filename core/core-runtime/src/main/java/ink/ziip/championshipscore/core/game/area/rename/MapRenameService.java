@@ -241,15 +241,17 @@ public final class MapRenameService {
 
     /** Register the inverse of each completed change before beginning the next one. */
     private void migrateRegistration(RenameContext context, Deque<Rollback> undo) throws Exception {
-        renamePendingPoints(context.game(), context.oldDisplayName(), context.newName());
+        var restorePoints =
+                plugin.getRankManager()
+                        .renamePendingAreaRecords(
+                                context.game(), context.oldDisplayName(), context.newName());
+        if (restorePoints == null)
+            throw new IllegalStateException(
+                    MapEditorMessages.MAP_EDITOR_RENAME_PENDING_SYNC_FAILED);
         undo.push(
                 new Rollback(
                         MessageConfig.codeText("map-rename-service.rollback-runtime-6"),
-                        () ->
-                                renamePendingPoints(
-                                        context.game(),
-                                        context.newName(),
-                                        context.oldDisplayName())));
+                        restorePoints::run));
         if (context.game() == GameTypeEnum.Bingo) {
             Path dir = plugin.paths().bingoAreasDir();
             var file =
@@ -263,12 +265,6 @@ public final class MapRenameService {
                             () -> MapConfigFileRename.rollback(file)));
         } else renameTemplate(context, undo);
         runOnMain(() -> registerTarget(context, undo));
-    }
-
-    private void renamePendingPoints(GameTypeEnum game, String oldName, String newName) {
-        if (!plugin.getRankManager().renamePendingAreaRecords(game, oldName, newName))
-            throw new IllegalStateException(
-                    MapEditorMessages.MAP_EDITOR_RENAME_PENDING_SYNC_FAILED);
     }
 
     private void renameTemplate(RenameContext context, Deque<Rollback> undo) throws Exception {

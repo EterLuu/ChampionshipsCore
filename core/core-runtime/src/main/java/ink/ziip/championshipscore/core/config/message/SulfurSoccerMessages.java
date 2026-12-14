@@ -18,9 +18,6 @@ public final class SulfurSoccerMessages {
     @ConfigOption(path = "sulfursoccer.goal-subtitle")
     public static String SULFUR_SOCCER_GOAL_SUBTITLE;
 
-    @ConfigOption(path = "sulfursoccer.upcoming-title", nullable = true)
-    public static String SULFUR_SOCCER_UPCOMING_TITLE;
-
     @ConfigOption(path = "sulfursoccer.opening-title", nullable = true)
     public static String SULFUR_SOCCER_OPENING_TITLE;
 

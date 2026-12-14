@@ -153,4 +153,17 @@ class ArenaWorldListenerTest {
                                     "Classification must not access entity state: " + method);
                         });
     }
+
+    @Test
+    void mountedEditorIsExcludedFromArenaCleanupAndCoralProtection() throws Exception {
+        var worlds = allocate(WorldManager.class);
+        set(worlds, "arenaWorlds", Set.of("edit_track"));
+        var edit = world("edit_track");
+        assertFalse(worlds.isArenaWorld(edit));
+        var listener = new ArenaWorldListener(null, worlds);
+        var fade = fadeEvent(edit, Material.TUBE_CORAL_FAN);
+        listener.onCoralFade(fade);
+        assertFalse(fade.isCancelled());
+        assertTrue(worlds.isArenaWorld(world("inst_track_r1")));
+    }
 }

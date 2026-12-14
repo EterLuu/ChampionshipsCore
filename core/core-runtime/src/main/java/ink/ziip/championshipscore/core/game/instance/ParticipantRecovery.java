@@ -175,6 +175,9 @@ public class ParticipantRecovery {
     }
 
     void clear(Player player, boolean teleport) {
+        area.releaseCountdownViewer(player);
+        var movement = area.plugin.getMovementAuthority();
+        if (movement != null) movement.clear(player.getUniqueId());
         area.plugin.getGameManager().getSpectatorManager().resumeParticipant(player, area);
         player.getInventory().clear();
         PlayerStateService.clearEffects(player);

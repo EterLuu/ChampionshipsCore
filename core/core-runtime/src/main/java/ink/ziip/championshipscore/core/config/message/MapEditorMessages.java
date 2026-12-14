@@ -504,14 +504,8 @@ public final class MapEditorMessages {
     @ConfigOption(path = "map-editor-session.go-to-world")
     public static String MAP_EDITOR_SESSION_GO_TO_WORLD;
 
-    @ConfigOption(path = "map-editor-session.publish-instance-running")
-    public static String MAP_EDITOR_SESSION_PUBLISH_INSTANCE_RUNNING;
-
     @ConfigOption(path = "map-editor-session.publish-started")
     public static String MAP_EDITOR_SESSION_PUBLISH_STARTED;
-
-    @ConfigOption(path = "map-editor-session.save-instance-running")
-    public static String MAP_EDITOR_SESSION_SAVE_INSTANCE_RUNNING;
 
     @ConfigOption(path = "map-editor-session.save-started")
     public static String MAP_EDITOR_SESSION_SAVE_STARTED;
