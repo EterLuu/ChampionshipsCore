@@ -45,6 +45,14 @@ public final class BingoWorkerPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        if (workerConfig.forwardingVerifier().enabled())
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(
+                            new WorkerForwardingListener(
+                                    workerConfig.forwardingVerifier(),
+                                    workerConfig.ticketRejectedMessage()),
+                            this);
         if (!workerConfig.enabled()) {
             getLogger()
                     .warning(

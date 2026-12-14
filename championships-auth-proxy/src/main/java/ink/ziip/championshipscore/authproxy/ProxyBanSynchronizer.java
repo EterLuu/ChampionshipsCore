@@ -1,5 +1,8 @@
 package ink.ziip.championshipscore.authproxy;
 
+import ink.ziip.championshipscore.auth.AuthSyncLoop.Outcome;
+
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -38,13 +41,25 @@ final class ProxyBanSynchronizer implements Runnable {
 
     @Override
     public void run() {
-        if (!running.compareAndSet(false, true)) return;
+        syncOnce(Duration.ZERO);
+    }
+
+    Outcome syncOnce(Duration waitDuration) {
+        if (!running.compareAndSet(false, true)) return Outcome.PAUSED;
         try {
-            if (!state.initialized()) bootstrap();
-            else applyChanges();
+            Outcome outcome;
+            if (!state.initialized()) {
+                bootstrap();
+                outcome = Outcome.DRAIN;
+            } else outcome = applyChanges(waitDuration);
             consecutiveFailures = 0;
+            return outcome;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return Outcome.PAUSED;
         } catch (Exception exception) {
             logFailure(exception);
+            return Outcome.FAILED;
         } finally {
             running.set(false);
         }
@@ -78,15 +93,15 @@ final class ProxyBanSynchronizer implements Runnable {
         }
     }
 
-    private void applyChanges() throws Exception {
+    private Outcome applyChanges(Duration waitDuration) throws Exception {
         String cursor = state.cursor();
         ProxyIdentityClient.ProxyChangeBatch batch;
         try {
-            batch = client.changesAfter(cursor);
+            batch = client.changesAfter(cursor, waitDuration);
         } catch (ProxyIdentityClient.BridgeHttpException exception) {
             if (!exception.rejectsCursor()) throw exception;
             resynchronize(cursor, exception);
-            return;
+            return Outcome.DRAIN;
         }
         if (batch == null || batch.maintenance == null || batch.changes == null) {
             throw new IllegalStateException("Bridge proxy change batch is incomplete");
@@ -101,6 +116,7 @@ final class ProxyBanSynchronizer implements Runnable {
                 kickRevokedPlayer.accept(change.authmeUsername, Boolean.TRUE.equals(change.bot));
             }
         }
+        return batch.changes.isEmpty() ? Outcome.CAUGHT_UP : Outcome.DRAIN;
     }
 
     /**

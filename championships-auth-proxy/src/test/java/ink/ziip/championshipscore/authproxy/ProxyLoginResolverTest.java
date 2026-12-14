@@ -36,12 +36,14 @@ class ProxyLoginResolverTest {
         server.start();
         Path cache = tempDirectory.resolve("persisted.properties");
         ProxyIdentityClient client = client(server.getAddress().getPort());
-        ProxyLoginResolver resolver = resolver(client, new ProxyAccessState(cache.toFile()));
+        var state = new ProxyAccessState(cache.toFile());
+        ProxyLoginResolver resolver = resolver(client, state);
 
         assertEquals(UUID, resolver.lookup("Player").uuid);
         server.stop(0);
 
         assertEquals(UUID, resolver.lookup("Player").uuid);
+        state.close();
         assertEquals(
                 UUID,
                 resolver(
@@ -68,12 +70,9 @@ class ProxyLoginResolverTest {
                     }
                 });
         server.start();
-        try {
-            ProxyLoginResolver resolver =
-                    resolver(
-                            client(server.getAddress().getPort()),
-                            new ProxyAccessState(
-                                    tempDirectory.resolve("unauthorized.properties").toFile()));
+        try (var state =
+                new ProxyAccessState(tempDirectory.resolve("unauthorized.properties").toFile())) {
+            ProxyLoginResolver resolver = resolver(client(server.getAddress().getPort()), state);
             assertEquals(UUID, resolver.lookup("Player").uuid);
             assertThrows(
                     ProxyIdentityClient.BridgeHttpException.class, () -> resolver.lookup("Player"));
@@ -109,13 +108,10 @@ class ProxyLoginResolverTest {
                                         + UUID
                                         + "\",\"bot\":true,\"allowedCidrs\":[\"10.20.0.0/16\"]}"));
         server.start();
-        try {
+        try (var state =
+                new ProxyAccessState(tempDirectory.resolve("bot-outage.properties").toFile())) {
             ProxyIdentityClient client = client(server.getAddress().getPort());
-            ProxyLoginResolver resolver =
-                    resolver(
-                            client,
-                            new ProxyAccessState(
-                                    tempDirectory.resolve("bot-outage.properties").toFile()));
+            ProxyLoginResolver resolver = resolver(client, state);
             assertEquals(UUID, resolver.lookup("autobot00").uuid);
             server.stop(0);
             assertThrows(IOException.class, () -> resolver.lookup("autobot00"));

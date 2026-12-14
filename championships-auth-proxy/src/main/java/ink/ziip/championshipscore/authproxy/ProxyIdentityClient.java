@@ -52,13 +52,28 @@ final class ProxyIdentityClient implements AutoCloseable {
     }
 
     ProxyChangeBatch changesAfter(String cursor) throws Exception {
-        return signedGet(
-                PROXY_CHANGES_PATH + "?after=" + SignedRequests.cursor(cursor) + "&limit=100",
+        return changesAfter(cursor, Duration.ZERO);
+    }
+
+    ProxyChangeBatch changesAfter(String cursor, Duration waitDuration) throws Exception {
+        return send(
+                requests.changesGet(
+                        baseUri.resolve(
+                                PROXY_CHANGES_PATH
+                                        + "?after="
+                                        + SignedRequests.cursor(cursor)
+                                        + "&limit=100"),
+                        requestTimeout,
+                        waitDuration),
                 ProxyChangeBatch.class);
     }
 
     private <T> T signedGet(String requestPath, Class<T> responseType) throws Exception {
         HttpRequest request = requests.get(baseUri.resolve(requestPath), requestTimeout);
+        return send(request, responseType);
+    }
+
+    private <T> T send(HttpRequest request, Class<T> responseType) throws Exception {
         HttpResponse<String> response =
                 client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         if (response.statusCode() != 200)

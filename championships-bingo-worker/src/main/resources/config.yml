@@ -37,3 +37,9 @@ worlds:
 # Other gameplay and presentation settings (phases, waiting spawns, tasks, scoring, PvP, effects,
 # language text and scoreboard labels) are frozen by Core in each match manifest. This file contains
 # only worker infrastructure and physical world-slot names.
+forwarding-ticket:
+  # DISABLED | OPTIONAL | REQUIRED
+  mode: DISABLED
+  hmac-secret: ""
+  ttl-seconds: 60
+  rejected-message: "Invalid or expired proxy forwarding ticket."

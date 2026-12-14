@@ -29,4 +29,26 @@ class WorkerConfigTest {
         config.set("test.enabled", true);
         assertTrue(WorkerConfig.load(config).testEnabled());
     }
+
+    @Test
+    void forwardingDefaultsOffAndInvalidRequiredSecretKeepsLoginClosed() throws Exception {
+        try (var input = WorkerConfigTest.class.getResourceAsStream("/config.yml")) {
+            var config =
+                    YamlConfiguration.loadConfiguration(
+                            new InputStreamReader(
+                                    Objects.requireNonNull(input), StandardCharsets.UTF_8));
+            assertFalse(WorkerConfig.load(config).forwardingVerifier().enabled());
+            config.set("forwarding-ticket", null);
+            assertFalse(WorkerConfig.load(config).forwardingVerifier().enabled());
+            config.set("forwarding-ticket.mode", "REQUIRED");
+            var verifier = WorkerConfig.load(config).forwardingVerifier();
+            assertTrue(verifier.enabled());
+            assertFalse(
+                    verifier.verify(
+                            "host",
+                            "Player",
+                            java.util.UUID.randomUUID(),
+                            java.net.InetAddress.getLoopbackAddress()));
+        }
+    }
 }

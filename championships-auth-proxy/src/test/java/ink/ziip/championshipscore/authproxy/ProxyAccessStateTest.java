@@ -12,6 +12,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 class ProxyAccessStateTest {
     private static final String UUID = "11111111-1111-4111-8111-111111111111";
@@ -118,6 +121,7 @@ class ProxyAccessStateTest {
         ProxyIdentityClient.LoginProfile live = profile(null, "ALLOWED", UUID);
         Instant recordedAt = Instant.parse("2026-08-30T00:00:00Z");
         state.recordLiveProfile("Player", live, recordedAt);
+        state.close();
 
         assertEquals(
                 UUID,
@@ -136,6 +140,7 @@ class ProxyAccessStateTest {
         live.bot = true;
         live.allowedCidrs = List.of("10.20.0.0/16");
         state.recordLiveProfile("autobot00", live, Instant.now());
+        state.close();
 
         ProxyIdentityClient.LoginProfile restored =
                 new ProxyAccessState(file.toFile())
@@ -160,5 +165,120 @@ class ProxyAccessStateTest {
         ban.reason = reason;
         ban.expiresAt = expiresAt;
         return ban;
+    }
+
+    @Test
+    void concurrentLoginsCoalesceAndClosePersistsEveryEntry() throws Exception {
+        Path file = tempDirectory.resolve("coalesced.properties");
+        var writes = new java.util.concurrent.atomic.AtomicInteger();
+        var target =
+                new java.io.File(file.toString()) {
+                    @Override
+                    public Path toPath() {
+                        writes.incrementAndGet();
+                        return super.toPath();
+                    }
+                };
+        var state = new ProxyAccessState(target, 60000);
+        try (state) {
+            java.util.stream.IntStream.range(0, 128)
+                    .parallel()
+                    .forEach(
+                            i -> {
+                                String name = "User" + i;
+                                state.recordLiveProfile(
+                                        name, profile(name, "ALLOWED", UUID), Instant.now());
+                                assertEquals(
+                                        UUID,
+                                        state.cachedProfile(name, Duration.ZERO, Instant.now())
+                                                .uuid);
+                            });
+            assertFalse(java.nio.file.Files.exists(file));
+            assertEquals(0, writes.get());
+        }
+        assertEquals(1, writes.get());
+        try (var restored = new ProxyAccessState(file.toFile())) {
+            for (int i = 0; i < 128; i++)
+                assertEquals(
+                        UUID,
+                        restored.cachedProfile("User" + i, Duration.ZERO, Instant.now()).uuid);
+        }
+    }
+
+    @Test
+    void backgroundFlushAndDurableTransitionsCannotOverwriteEachOther() throws Exception {
+        Path file = tempDirectory.resolve("background.properties");
+        try (var state = new ProxyAccessState(file.toFile(), 5)) {
+            state.recordLiveProfile("User", profile("User", "ALLOWED", UUID), Instant.now());
+            long deadline = System.nanoTime() + Duration.ofSeconds(3).toNanos();
+            while (!java.nio.file.Files.exists(file) && System.nanoTime() < deadline)
+                Thread.sleep(5);
+            assertTrue(java.nio.file.Files.isRegularFile(file));
+            state.recordLiveProfile("User", profile("User", "ALLOWED", UUID), Instant.now());
+            var snapshot = new ProxyIdentityClient.ProxyBanSnapshot();
+            snapshot.nextCursor = "12";
+            snapshot.maintenance = false;
+            snapshot.bans = List.of();
+            snapshot.profiles = List.of(profile("User", "REVOKED", null));
+            state.replaceSnapshot(snapshot, Instant.now());
+        }
+        try (var restored = new ProxyAccessState(file.toFile())) {
+            assertEquals(
+                    "REVOKED", restored.cachedProfile("User", Duration.ZERO, Instant.now()).status);
+            assertEquals("12", restored.cursor());
+        }
+    }
+
+    @Test
+    void readersSeeCompleteOldSnapshotWhileNewSnapshotIsSaving() throws Exception {
+        var writing = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var target =
+                new java.io.File(tempDirectory.resolve("reads.properties").toString()) {
+                    @Override
+                    public Path toPath() {
+                        if (isFile()) {
+                            writing.countDown();
+                            try {
+                                if (!release.await(5, TimeUnit.SECONDS))
+                                    throw new AssertionError("Readers blocked on disk");
+                            } catch (InterruptedException ex) {
+                                throw new AssertionError(ex);
+                            }
+                        }
+                        return super.toPath();
+                    }
+                };
+        try (var state = new ProxyAccessState(target);
+                var executor = Executors.newSingleThreadExecutor()) {
+            var snapshot = new ProxyIdentityClient.ProxyBanSnapshot();
+            snapshot.maintenance = false;
+            snapshot.bans = List.of();
+            snapshot.nextCursor = "1";
+            snapshot.profiles = List.of(profile("User", "ALLOWED", UUID));
+            state.replaceSnapshot(snapshot, Instant.now());
+            snapshot.nextCursor = "2";
+            snapshot.profiles = List.of(profile("User", "REVOKED", null));
+            var transition =
+                    executor.submit(
+                            () -> {
+                                state.replaceSnapshot(snapshot, Instant.now());
+                                return null;
+                            });
+            try {
+                assertTrue(writing.await(2, TimeUnit.SECONDS));
+                assertTrue(state.initialized());
+                assertEquals("1", state.cursor());
+                assertEquals(
+                        "ALLOWED",
+                        state.cachedProfile("User", Duration.ZERO, Instant.now()).status);
+            } finally {
+                release.countDown();
+            }
+            transition.get(2, TimeUnit.SECONDS);
+            assertEquals("2", state.cursor());
+            assertEquals(
+                    "REVOKED", state.cachedProfile("User", Duration.ZERO, Instant.now()).status);
+        }
     }
 }

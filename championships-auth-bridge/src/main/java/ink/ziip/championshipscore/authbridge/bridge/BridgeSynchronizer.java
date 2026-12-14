@@ -7,7 +7,9 @@ import ink.ziip.championshipscore.api.player.event.PlayerNameChangeEvent;
 import ink.ziip.championshipscore.api.player.event.PlayerUnknownRemovalEvent;
 import ink.ziip.championshipscore.auth.AuthAdmissionOwner;
 import ink.ziip.championshipscore.auth.AuthIdentity;
+import ink.ziip.championshipscore.auth.AuthSyncLoop.Outcome;
 import ink.ziip.championshipscore.auth.BanPresentation;
+import ink.ziip.championshipscore.auth.SignedRequests;
 import ink.ziip.championshipscore.authbridge.BridgeText;
 import ink.ziip.championshipscore.authbridge.authme.AuthMeHashStore;
 import ink.ziip.championshipscore.authbridge.model.BridgeChange;
@@ -24,6 +26,7 @@ import org.bukkit.plugin.Plugin;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.http.HttpTimeoutException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -77,19 +80,49 @@ public final class BridgeSynchronizer implements Runnable {
 
     @Override
     public void run() {
-        if (!running.compareAndSet(false, true)) return;
+        syncOnce(Duration.ZERO);
+    }
+
+    public Outcome syncOnce(Duration waitDuration) {
+        if (!running.compareAndSet(false, true)) return Outcome.PAUSED;
         try {
+            boolean pending =
+                    !state.bindingSnapshotApplied()
+                            || !state.synchronizedOnce()
+                            || state.resynchronizing()
+                            || state.pendingAcknowledgement() != null
+                            || state.pendingControlCompletion() != null
+                            || state.maintenanceInProgress();
             applyBindingSnapshotIfNeeded();
             retryPendingAcknowledgement();
             retryPendingControlCompletion();
-            if (!processControlJob()) return;
+            Outcome control = processControlJob();
+            if (control == Outcome.PAUSED || control == Outcome.FAILED) return control;
 
-            BridgeChangeBatch batch = client.changesAfter(state.cursor());
+            BridgeChangeBatch batch =
+                    client.changesAfter(
+                            state.cursor(),
+                            pending || control == Outcome.DRAIN ? Duration.ZERO : waitDuration);
             validateBatch(batch);
-            for (BridgeChange change : batch.changes()) {
-                if (change == null)
-                    throw new IllegalStateException("Bridge API response contains a null change");
-                apply(change);
+            String lastAppliedId = null;
+            try {
+                for (BridgeChange change : batch.changes()) {
+                    if (change == null)
+                        throw new IllegalStateException(
+                                "Bridge API response contains a null change");
+                    String id = change.id() == null ? null : SignedRequests.cursor(change.id());
+                    apply(change);
+                    if (id != null) lastAppliedId = id;
+                }
+            } catch (RuntimeException failure) {
+                if (lastAppliedId != null) {
+                    try {
+                        state.advance(lastAppliedId);
+                    } catch (IOException checkpointFailure) {
+                        failure.addSuppressed(checkpointFailure);
+                    }
+                }
+                throw failure;
             }
             state.advance(batch.nextCursor());
             client.acknowledge(batch.nextCursor());
@@ -104,8 +137,16 @@ public final class BridgeSynchronizer implements Runnable {
                                         + ".");
             }
             consecutiveFailures = 0;
+            return batch.changes().size() >= BridgeApiClient.CHANGE_PAGE_SIZE
+                    ? Outcome.DRAIN
+                    : Outcome.CAUGHT_UP;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return Outcome.PAUSED;
         } catch (Exception exception) {
-            if (!resynchronizeAfterRejectedCursor(exception)) logFailure(exception);
+            if (resynchronizeAfterRejectedCursor(exception)) return Outcome.DRAIN;
+            logFailure(exception);
+            return Outcome.FAILED;
         } finally {
             running.set(false);
         }
@@ -215,6 +256,8 @@ public final class BridgeSynchronizer implements Runnable {
     private static boolean isWebUnavailable(Throwable failure) {
         Throwable current = failure;
         while (current != null) {
+            if (current instanceof BridgeApiException api
+                    && (api.status() == 429 || api.status() >= 500)) return true;
             if (current instanceof ConnectException
                     || current instanceof HttpTimeoutException
                     || current instanceof java.net.UnknownHostException
@@ -247,7 +290,7 @@ public final class BridgeSynchronizer implements Runnable {
         if (batch.nextCursor() == null || batch.nextCursor().isBlank()) {
             throw new IllegalStateException("Bridge API response is missing nextCursor");
         }
-        ink.ziip.championshipscore.auth.SignedRequests.cursor(batch.nextCursor());
+        SignedRequests.cursor(batch.nextCursor());
     }
 
     private void apply(BridgeChange change) {
@@ -287,8 +330,8 @@ public final class BridgeSynchronizer implements Runnable {
             case "USERNAME_UPDATED" -> {
                 String oldUsername = requireUsername(change.oldAuthmeUsername());
                 authMe.rename(oldUsername, username, requireUuid(uuid));
-                state.rename(oldUsername, username, accountId, uuid.toString());
                 notifyCoreNameChange(oldUsername, username, uuid);
+                state.rename(oldUsername, username, accountId, uuid.toString());
                 kick(
                         oldUsername,
                         replacePlaceholders(usernameUpdatedMessage, oldUsername, username));
@@ -301,8 +344,8 @@ public final class BridgeSynchronizer implements Runnable {
                             Boolean.TRUE.equals(change.bot()),
                             change.allowedCidrs());
             case "REVOKED" -> {
-                state.revoke(username);
                 authMe.remove(username);
+                state.revoke(username);
                 if (admissionOwner == AuthAdmissionOwner.BRIDGE
                         || Boolean.TRUE.equals(change.bot())) kick(username, accessRevokedMessage);
             }
@@ -344,15 +387,15 @@ public final class BridgeSynchronizer implements Runnable {
         state.setAuthVersion(change.authmeUsername(), change.version());
     }
 
-    private boolean processControlJob() throws Exception {
+    private Outcome processControlJob() throws Exception {
         var envelope = client.controlJob();
         if (envelope == null || envelope.job() == null) {
-            return !state.maintenanceInProgress();
+            return state.maintenanceInProgress() ? Outcome.PAUSED : Outcome.CAUGHT_UP;
         }
         BridgeControlJob job = envelope.job();
         parseUuid(job.id(), "control job id");
         state.beginMaintenance(job.id());
-        if (!serverIsEmpty()) return false;
+        if (!serverIsEmpty()) return Outcome.PAUSED;
         boolean identityMigration = "IDENTITY_MODE_MIGRATION".equals(job.operation());
         try {
             Map<String, Object> result =
@@ -365,10 +408,9 @@ public final class BridgeSynchronizer implements Runnable {
                                         "Unknown control operation: " + job.operation());
                     };
             state.stageControlCompletion(job.id(), result);
-            client.completeControlJob(job.id(), true, result, null);
-            state.finishControlCompletion(job.id());
-            return true;
         } catch (Exception failure) {
+            if (Thread.currentThread().isInterrupted() || failure instanceof InterruptedException)
+                throw failure;
             try {
                 client.completeControlJob(
                         job.id(),
@@ -389,8 +431,12 @@ public final class BridgeSynchronizer implements Runnable {
             }
             plugin.getLogger()
                     .log(Level.WARNING, "Bridge control job failed: " + job.id(), failure);
-            return false;
+            return Outcome.FAILED;
         }
+        // A lost success response leaves the staged completion for retry. Never report
+        // the already-applied operation as failed just because its HTTP reply was lost.
+        retryPendingControlCompletion();
+        return Outcome.DRAIN;
     }
 
     private Map<String, Object> migrateIdentities(BridgeControlJob job) {

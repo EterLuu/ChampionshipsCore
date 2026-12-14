@@ -47,6 +47,18 @@ public final class SignedRequests {
         return value;
     }
 
+    public HttpRequest changesGet(URI uri, Duration requestTimeout, Duration waitDuration)
+            throws GeneralSecurityException {
+        long millis =
+                waitDuration.compareTo(Duration.ofSeconds(25)) >= 0
+                        ? 25000
+                        : waitDuration.isNegative() ? 0 : waitDuration.toMillis();
+        if (millis == 0) return get(uri, requestTimeout);
+        return get(
+                URI.create(uri + "&waitMs=" + millis),
+                requestTimeout.plusMillis(millis).plusSeconds(2));
+    }
+
     public HttpRequest get(URI uri, Duration timeout) throws GeneralSecurityException {
         return signed("GET", uri, timeout, "").GET().build();
     }

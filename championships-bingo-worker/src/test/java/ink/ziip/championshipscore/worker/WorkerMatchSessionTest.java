@@ -630,7 +630,9 @@ class WorkerMatchSessionTest {
                         "bingo_the_end",
                         true,
                         null,
-                        false);
+                        false,
+                        ink.ziip.championshipscore.auth.ProxyForwardingTicket.Verifier.disabled(),
+                        "");
         set(
                 session,
                 "departure",

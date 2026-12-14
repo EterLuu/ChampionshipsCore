@@ -127,7 +127,9 @@ class WorkerMatchClockTest {
                         "end",
                         false,
                         null,
-                        true);
+                        true,
+                        ink.ziip.championshipscore.auth.ProxyForwardingTicket.Verifier.disabled(),
+                        "");
         set(session, "worlds", new WorkerWorldController(plugin, config));
         set(session, "preparation", new WorkerPreparation(null, 0, 0, 0));
         set(session, "travel", new WorkerTravel(session, plugin, scheduler));

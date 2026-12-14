@@ -16,6 +16,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -305,5 +307,90 @@ class ProxyBanSynchronizerTest {
         exchange.sendResponseHeaders(status, bytes.length);
         exchange.getResponseBody().write(bytes);
         exchange.close();
+    }
+
+    @Test
+    void proxyLoopBootstrapsDrainsAndRenewsLongPollUntilInterrupted() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        List<String> queries = java.util.Collections.synchronizedList(new ArrayList<>());
+        server.createContext(
+                "/api/internal/bridge/proxy-ban-snapshot",
+                e -> respond(e, "{\"maintenance\":false,\"bans\":[],\"nextCursor\":\"8\"}"));
+        server.createContext(
+                "/api/internal/bridge/proxy-changes",
+                e -> {
+                    queries.add(e.getRequestURI().getQuery());
+                    if (queries.size() == 3) {
+                        started.countDown();
+                        try {
+                            release.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException ex) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    String changes =
+                            queries.size() == 1
+                                    ? "{\"status\":\"REVOKED\",\"authmeUsername\":\"User\"}"
+                                    : "";
+                    respond(
+                            e,
+                            "{\"maintenance\":false,\"changes\":["
+                                    + changes
+                                    + "],\"nextCursor\":\"9\"}");
+                });
+        server.start();
+        List<String> observed = new ArrayList<>();
+        try (var client = client(server);
+                var state =
+                        new ProxyAccessState(tempDirectory.resolve("loop.properties").toFile())) {
+            var sync =
+                    new ProxyBanSynchronizer(
+                            client,
+                            state,
+                            (name, reason, expiry) -> {},
+                            (name, bot) ->
+                                    observed.add(
+                                            Thread.currentThread().getName()
+                                                    + ":"
+                                                    + Thread.currentThread().isDaemon()),
+                            Logger.getLogger("test"));
+            try (var loop = new ProxySyncLoop(sync, 10, 100)) {
+                loop.start();
+                assertTrue(started.await(5, TimeUnit.SECONDS));
+                assertEquals(
+                        List.of(
+                                "after=8&limit=100",
+                                "after=9&limit=100",
+                                "after=9&limit=100&waitMs=25000"),
+                        queries);
+                assertEquals(List.of("cc-auth-proxy-sync:true"), observed);
+                org.junit.jupiter.api.Assertions.assertTimeout(Duration.ofSeconds(2), loop::close);
+            }
+        } finally {
+            release.countDown();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void clientKeepsLegacyQueryAndSupportsMillisecondWaits() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var queries = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        server.createContext(
+                "/api/internal/bridge/proxy-changes",
+                exchange -> {
+                    queries.add(exchange.getRequestURI().getQuery());
+                    respond(exchange, "{}");
+                });
+        server.start();
+        try (var client = client(server)) {
+            client.changesAfter("4");
+            client.changesAfter("4", Duration.ofMillis(123));
+            assertEquals(List.of("after=4&limit=100", "after=4&limit=100&waitMs=123"), queries);
+        } finally {
+            server.stop(0);
+        }
     }
 }

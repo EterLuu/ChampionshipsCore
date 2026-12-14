@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.authbridge.model.BridgeChangeBatch;
 import ink.ziip.championshipscore.authbridge.model.BridgeControlJobEnvelope;
 import ink.ziip.championshipscore.authbridge.model.BridgeSnapshot;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -44,31 +45,24 @@ public final class BridgeApiClient implements AutoCloseable {
     }
 
     public BridgeChangeBatch changesAfter(String cursor) throws Exception {
+        return changesAfter(cursor, Duration.ZERO);
+    }
+
+    public BridgeChangeBatch changesAfter(String cursor, Duration waitDuration) throws Exception {
         try {
             SignedRequests.cursor(cursor);
         } catch (IllegalArgumentException malformed) {
             throw BridgeApiException.invalidLocalCursor();
         }
         URI uri = baseUri.resolve(CHANGE_PATH + "?after=" + cursor + "&limit=" + CHANGE_PAGE_SIZE);
-        HttpRequest request = requests.get(uri, requestTimeout);
-        HttpResponse<String> response =
-                client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (!isSuccess(response.statusCode()))
-            throw new BridgeApiException(
-                    "Bridge API", response.statusCode(), errorCode(response.body()));
-        return mapper.readValue(response.body(), BridgeChangeBatch.class);
+        HttpRequest request = requests.changesGet(uri, requestTimeout, waitDuration);
+        return mapper.readValue(send(request, "Bridge API"), BridgeChangeBatch.class);
     }
 
     public BridgeSnapshot snapshot() throws Exception {
         String path = "/api/internal/bridge/snapshot";
         HttpRequest request = requests.get(baseUri.resolve(path), requestTimeout);
-        HttpResponse<String> response =
-                client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (!isSuccess(response.statusCode())) {
-            throw new IllegalStateException(
-                    "Bridge snapshot API returned HTTP " + response.statusCode());
-        }
-        return mapper.readValue(response.body(), BridgeSnapshot.class);
+        return mapper.readValue(send(request, "Bridge snapshot API"), BridgeSnapshot.class);
     }
 
     public void acknowledge(String cursor) throws Exception {
@@ -77,23 +71,14 @@ public final class BridgeApiClient implements AutoCloseable {
         payload.put("through", cursor);
         String body = mapper.writeValueAsString(payload);
         HttpRequest request = requests.post(baseUri.resolve(path), requestTimeout, body);
-        HttpResponse<String> response =
-                client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (!isSuccess(response.statusCode()))
-            throw new BridgeApiException(
-                    "Bridge acknowledgment", response.statusCode(), errorCode(response.body()));
+        send(request, "Bridge acknowledgment");
     }
 
     public BridgeControlJobEnvelope controlJob() throws Exception {
         String path = "/api/internal/bridge/control-job";
         HttpRequest request = requests.get(baseUri.resolve(path), requestTimeout);
-        HttpResponse<String> response =
-                client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (!isSuccess(response.statusCode())) {
-            throw new IllegalStateException(
-                    "Bridge control API returned HTTP " + response.statusCode());
-        }
-        return mapper.readValue(response.body(), BridgeControlJobEnvelope.class);
+        return mapper.readValue(
+                send(request, "Bridge control API"), BridgeControlJobEnvelope.class);
     }
 
     public void completeControlJob(
@@ -108,11 +93,17 @@ public final class BridgeApiClient implements AutoCloseable {
             payload.put("error", error.length() > 1000 ? error.substring(0, 1000) : error);
         String body = mapper.writeValueAsString(payload);
         HttpRequest request = requests.post(baseUri.resolve(path), requestTimeout, body);
-        HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
-        if (!isSuccess(response.statusCode())) {
-            throw new IllegalStateException(
-                    "Bridge control completion returned HTTP " + response.statusCode());
-        }
+        send(request, "Bridge control completion");
+    }
+
+    private String send(HttpRequest request, String operation)
+            throws IOException, InterruptedException {
+        HttpResponse<String> response =
+                client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (!isSuccess(response.statusCode()))
+            throw new BridgeApiException(
+                    operation, response.statusCode(), errorCode(response.body()));
+        return response.body();
     }
 
     /** cc-web reports failures as {@code {"message": "STABLE_CODE", ...}}. */
