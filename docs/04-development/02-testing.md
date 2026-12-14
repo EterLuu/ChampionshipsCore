@@ -8,28 +8,31 @@
 | --- | --- | --- |
 | 静态检查 | `scripts/check-source-layout.py`、`scripts/check-docs.py`、`scripts/check-spectator-contract.py --strict` | 目录、引用和源码接入约束，不执行游戏 |
 | Java 回归 | 根目录 Maven `test` | 生产入口的算法、配置、接入和隔离生命周期；Bukkit 替身不等于原生服 |
-| Harness 回归 | `championships-test-harness` 内 `npm test` | 客户端处理模拟输入、构造动作和判定报告；不连接 Minecraft 服 |
+| Harness 回归 | `harness/protocol-client` 内 `npm test` | 客户端处理模拟输入、构造动作和判定报告；不连接 Minecraft 服 |
 | 原生验收 | Harness 连接隔离测试服 | 真实协议、线程、地图机制、身份和跨服生命周期，按对应验证矩阵执行 |
 
-`championships-bingo-loadtest` 是可运行的压测插件，Core `api/test/` 和 Worker 的跨模式资源交还也是运行功能。不能因为名称含 test 就把它们当作废弃 JUnit 工程删除。压测、协议客户端和单元测试各有职责，不相互代替。
+`bingo/bingo-loadtest` 是可运行的压测插件，Core `core/test/` 和 Worker 的跨模式资源交还也是运行功能。不能因为名称含 test 就把它们当作废弃 JUnit 工程删除。压测、协议客户端和单元测试各有职责，不相互代替。
 
 ## 归属
 
 | 模块 | 重点 |
 | --- | --- |
-| common | 协议编解码、不可变快照、状态机与确定性 ID |
-| bingo-engine | 计分、排名、重放和结果哈希 |
-| platform-bukkit | 共享状态、文本、调度和任务机制 |
-| redis | 消息编解码、消费组起点、重投次数和死信 |
+| shared/common | 协议编解码、不可变快照、状态机与确定性 ID |
+| bingo/bingo-rules | 计分、排名、重放和结果哈希 |
+| shared/platform-bukkit | 共享状态、文本、调度和任务机制 |
+| shared/redis | 消息编解码、消费组起点、重投次数和死信 |
 | Core 正式赛积分 | 迁移、历史与测试成绩隔离、重复投递、撤销后重放、跨届导入回滚和重开 |
 | Core 日常战绩 | 整批写入、部分重放、提交应答丢失、快照发布与排行榜 |
 | Core 身份并发 | 首次登录去重、同名冲突、原行改名、UUID 迁移和替补转队 |
-| Worker | manifest 接入、观察、停止、outbox 和世界生命周期 |
-| Core | 游戏、地图、DAILY、赛程、持久化与管理入口 |
-| auth-bridge / auth-proxy | 签名、账号事件、准入、身份解析、维护与故障回退 |
-| bingo-loadtest | 压力配置、逻辑加载者、指标与资源清理 |
+| bingo/bingo-worker | manifest 接入、观察、停止、outbox 和世界生命周期 |
+| core/core-spi | 运行模式、比赛类型和共享契约 |
+| core/core-runtime | DAILY、赛程、持久化与管理入口 |
+| core/core-games | 游戏、地图、编辑器与玩法占位符 |
+| core/core-plugin | 插件入口、生命周期与跨模块集成 |
+| auth/auth-bridge / auth/auth-proxy | 签名、账号事件、准入、身份解析、维护与故障回退 |
+| bingo/bingo-loadtest | 压力配置、逻辑加载者、指标与资源清理 |
 
-JUnit 与夹具仅放各模块 `src/test/java`，与被测类同包。测试类使用 `*Test.java`，由父 POM 固定版本的 Surefire 发现；目录检查会拒绝无法被默认规则发现的测试文件。共享夹具使用测试 support 包，不从另一测试类借方法，不进入生产 JAR。
+JUnit 与夹具仅放各模块 `src/test/java`，与被测类同包。测试类使用 `*Test.java`，由父 POM 固定版本的 Surefire 发现；目录检查会拒绝无法被默认规则发现的测试文件。共享夹具使用测试 support 包。运行时与游戏模块在 test-compile 阶段生成夹具 JAR，下游仅通过 test 作用域引用。跨模块集成测试放在插件的 integration 包，夹具不进入生产 JAR。
 
 Core 和 Worker 的对象分配、继承字段查找、字段设置和接口代理分别复用各自测试 support 包的 `TestObjects`。只有绕过 Bukkit 启动构造器确有必要时才使用 `allocate`，所需状态由用例显式建立；可以正常构造的模型直接调用构造器。游戏专属夹具继续留在该游戏的测试 support 包，不新建跨模块测试框架或生产依赖来共享几行工具。
 
@@ -77,10 +80,10 @@ mvn -B -ntp clean test \
 
 ## 原生服与协议客户端
 
-需要验证 Paper/Folia、BungeeCord、AuthMe、UUID、传送、重生、旁观或游戏结算时，使用 `championships-test-harness` 连接测试服或已明确开启调试入口的生产服。Harness 的 `resident + idle` 适合先建立 64 Bot 长驻基线，游戏动作再按 [无人测试游戏矩阵](../06-unattended-testing/02-game-test-matrix.md) 添加 profile。
+需要验证 Paper/Folia、BungeeCord、AuthMe、UUID、传送、重生、旁观或游戏结算时，使用 `harness/protocol-client` 连接测试服或已明确开启调试入口的生产服。Harness 的 `resident + idle` 适合先建立 64 Bot 长驻基线，游戏动作再按 [无人测试游戏矩阵](../06-unattended-testing/02-game-test-matrix.md) 添加 profile。
 
 ```bash
-cd championships-test-harness
+cd harness/protocol-client
 npm ci --ignore-scripts --no-audit --no-fund
 npm test
 npm run test:scenarios
@@ -99,13 +102,21 @@ npm run test:scenarios
 从仓库根目录执行模块及 reactor 依赖测试。
 
 ```bash
-mvn -B -ntp -pl championships-core,championships-bingo-worker -am test
+mvn -B -ntp -pl core/core-plugin,bingo/bingo-worker -am test
+```
+
+单独运行运行时或游戏模块的测试时，先将上游依赖及测试夹具安装到 Maven 本地仓库。上游代码、资源或夹具变化后重新安装，或直接使用上面的 `-am` 命令。
+
+```bash
+mvn -B -ntp -DskipTests -pl core/core-games -am install
+mvn -B -ntp test -pl core/core-runtime
+mvn -B -ntp test -pl core/core-games
 ```
 
 只定位一项回归时指定测试类，并允许 reactor 上游没有同名测试。
 
 ```bash
-mvn -B -ntp -pl championships-core -am test \
+mvn -B -ntp -pl core/core-plugin -am test \
   -Dtest=GameStartServiceTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
 

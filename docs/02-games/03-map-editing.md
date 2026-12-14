@@ -121,6 +121,6 @@ skywars/area1.yml               # 空岛乱斗
 skyblockle/area2.yml            # 空岛生存战，世界名仍为 skywars_area2
 ```
 
-BattleBox、ParkourTag、LaserBox、LaserShowdown、Frostbite、HotyCodyDusky 与 TNTRun 的场地模板位于各自目录的 `schematics/<地图>/arena.schem`。资源和配置模板位于源码 `championships-core/src/main/resources/`；目录并不意味着仓库附带可直接开赛的完整地图。
+BattleBox、ParkourTag、LaserBox、LaserShowdown、Frostbite、HotyCodyDusky 与 TNTRun 的场地模板位于各自目录的 `schematics/<地图>/arena.schem`。资源和配置模板位于源码 `core/core-games/src/main/resources/`；目录并不意味着仓库附带可直接开赛的完整地图。
 
 地图改名的资产与数据库事务见 [改名契约](../04-development/05-map-rename-contract.md)。修改地图前备份数据目录与数据库，并在空闲窗口保存、重载或编辑场地配置。

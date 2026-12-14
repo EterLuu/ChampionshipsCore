@@ -30,7 +30,7 @@
 
 ## 验收范围
 
-- 从根目录运行 `mvn -pl championships-core,championships-bingo-worker -am clean package`，测试使用隔离 MariaDB 和 Redis。协议 67、Bingo 引擎 10、平台 88、Redis 7、Worker 169、Core 1,954，共 2,295 项，零失败、零错误、零跳过。Java 格式、源码归属、文档、旁观契约和 Git 空白检查通过。
+- 从根目录运行 `mvn -pl core/core-plugin,bingo/bingo-worker -am clean package`，测试使用隔离 MariaDB 和 Redis。协议 67、Bingo 引擎 10、平台 88、Redis 7、Worker 169、Core 1,954，共 2,295 项，零失败、零错误、零跳过。Java 格式、源码归属、文档、旁观契约和 Git 空白检查通过。
 - 隔离 Paper 26.3 使用四个模拟客户端。通过临时 BattleBox 场地验证两人进入旁观、轮间切换 DAILY、等待时重连、同场接续、切换副本、再次重连和退出。服务端保持真实旁观模式，客户端登录及模式变化显示 Adventure。普通玩家看不到旁观实体，两名旁观者能互见并看见隐身玩家，退出后恢复真实隐身位。两次断线和重连期间其余客户端的 Tab 人数均为 4 → 3 → 4。
 - 隔离 Folia 26.3 验证 Worker 加载和 Core 远程控制面就绪。Bingo 题卡、计分和重放主要由自动化测试覆盖。没有把 20 个玩法逐个打满整场，也未在生产进行故障注入或压力测试。
 - 发布前及两次重启之间核对三服在线人数、比赛日志、Worker 待发消息和 Core 待写积分。Worker 启动计数从 8 到 9，Core 从 10 到 11，代理保持 1。两端更新目录已清空，启动日志未出现错误。Core 沿用 DAILY 和远程 Bingo 配置，AuthBridge、1,801 项任务卡池和远程控制面就绪。三服状态查询均已恢复。

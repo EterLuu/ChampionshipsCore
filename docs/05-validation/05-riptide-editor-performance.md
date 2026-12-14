@@ -23,7 +23,7 @@
 回归检查展示不执行搜索、完整校验仍拒绝不可行地图、编辑立即可见、池不可变、重载/回滚失效及规划确定性。原生测试进入和退出编辑模式，观察 tick、GC、侧栏与旧回调。
 
 ```bash
-mvn -B -ntp -pl championships-core -am test
+mvn -B -ntp -pl core/core-plugin -am test
 ```
 
 对大关卡池使用相同输入重复比较，避免用单次本机耗时声称通用性能提升。

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check Maven source ownership and package layout without generated build outputs."""
 
+from collections import defaultdict
 import os
 from pathlib import Path
 import re
@@ -14,7 +15,8 @@ HAN = re.compile(
     r"\U00016fe2\U00016fe3\U00016ff0-\U00016ff6\U00020000-\U0002fa1f\U00030000-\U0003347f]"
 )
 SINGLETON = re.compile(r"\bChampionshipsCore\s*(?:\.\s*getInstance\s*\(|::\s*getInstance\b)")
-CORE_MODULES = {"championships-core", "championships-engine", "championships-games"}
+CORE_MODULES = {"core/core-spi", "core/core-runtime", "core/core-games", "core/core-plugin"}
+IGNORED = {"target", "node_modules"}
 
 TEST_ANNOTATION = re.compile(
     r"^\s*@(?:org\.junit\.jupiter\.(?:api|params)\.)?"
@@ -25,9 +27,7 @@ TEST_ANNOTATION = re.compile(
 
 def java_files(module: Path):
     for directory, children, files in os.walk(module):
-        if Path(directory) == module and "target" in children:
-            children.remove("target")
-        children.sort()
+        children[:] = sorted(set(children) - IGNORED)
         for name in sorted(files):
             if name.endswith(".java"):
                 yield Path(directory) / name
@@ -37,38 +37,36 @@ def check(root: Path) -> tuple[int, list[str]]:
     errors = []
     count = 0
     package = Path("ink/ziip/championshipscore")
-    games = root / "championships-games/src/main/java" / package
-    infrastructure = {
-        "area",
-        "arena",
-        "config",
-        "framework",
-        "instance",
-        "manager",
-        "presence",
-        "spi",
-        "setup",
-        "studio",
-        "spatial",
-        "start",
-        "spectate",
-        "model",
-    }
-    runtime_types = {path.stem for path in (games / "api/game").glob("*/runtime/**/*.java")}
+    main_packages = defaultdict(set)
+    test_packages = defaultdict(set)
+    for entry in root.iterdir():
+        if entry.name in {"target", "logs", "paper.pid"} or entry.suffix == ".zip":
+            errors.append(f"{entry.name}: generated output at repository root")
+
+    games = root / "core/core-games/src/main/java" / package / "games"
+    runtime_types = {path.stem for path in games.glob("*/runtime/**/*.java")}
     runtime_types.add("RemoteBingoInstance")
     concrete_pattern = re.compile(
         r"\b(?:instanceof|case)\s+(?:" + "|".join(sorted(runtime_types)) + r")\b"
     )
     runtime_package = re.compile(
-        r"\bink\.ziip\.championshipscore\.api\.game\.\w+\.runtime\."
-        r"|\bRemoteBingoInstance\b"
+        r"\bink\.ziip\.championshipscore\.games\.\w+\.runtime\.|\bRemoteBingoInstance\b"
     )
-    for pom in sorted(root.glob("*/pom.xml")):
-        module = pom.parent
+    modules = [
+        pom.parent
+        for pom in sorted(root.glob("*/*/pom.xml"))
+        if not IGNORED.intersection(pom.relative_to(root).parts)
+    ]
+    for module in modules:
+        name = module.relative_to(root).as_posix()
         for kind in ("main", "test"):
             source = module / "src" / kind / "java"
             for directory in sorted(source.rglob("*")):
-                if directory.is_dir() and not any(directory.iterdir()):
+                if (
+                    directory.is_dir()
+                    and not IGNORED.intersection(directory.relative_to(source).parts)
+                    and not any(directory.iterdir())
+                ):
                     errors.append(f"{directory.relative_to(root)}: empty Java package")
         for file in java_files(module):
             count += 1
@@ -85,6 +83,18 @@ def check(root: Path) -> tuple[int, list[str]]:
             match = re.search(r"^package ([\w.]+);", text, re.MULTILINE)
             if match is None or file.relative_to(source) != Path(*match[1].split(".")) / file.name:
                 errors.append(f"{relative}: package must match its source directory")
+            if match:
+                owners = main_packages if kind == "main" else test_packages
+                owners[match[1]].add(name)
+                if (
+                    kind == "main"
+                    and name == "core/core-games"
+                    and not (
+                        match[1] == "ink.ziip.championshipscore.games"
+                        or match[1].startswith("ink.ziip.championshipscore.games.")
+                    )
+                ):
+                    errors.append(f"{relative}: game packages must use games.*, never api.*")
             if kind == "main" and (
                 re.search(r"import (?:static )?(?:org\.junit|org\.mockito)\b", text)
                 or TEST_ANNOTATION.search(text)
@@ -98,7 +108,7 @@ def check(root: Path) -> tuple[int, list[str]]:
                 errors.append(f"{relative}: test name must match Surefire discovery (*Test.java)")
             if (
                 kind == "main"
-                and module.name == "championships-bingo-worker"
+                and name == "bingo/bingo-worker"
                 and re.search(
                     r"\bnew\s+NativeTeamService\s*\(|\bNativeTeamService\s*\.\s*mainScoreboard\b"
                     r"|\.\s*(?:registerNewTeam|getMainScoreboard)\s*\(",
@@ -116,25 +126,26 @@ def check(root: Path) -> tuple[int, list[str]]:
                         f"{relative}: inject services instead of calling ChampionshipsCore.getInstance()"
                     )
             core = source / package
-            if kind != "main" or module.name not in CORE_MODULES or not file.is_relative_to(core):
+            if kind != "main" or name not in CORE_MODULES or not file.is_relative_to(core):
                 continue
             owned = file.relative_to(core)
-            game_owned = (
-                owned.parts[:2] == ("api", "game")
-                and len(owned.parts) >= 4
-                and owned.parts[2] not in infrastructure
-            )
-            if not game_owned and owned != Path("api/game/manager/GameModule.java"):
+            game_owned = owned.parts[0] == "games"
+            game_code = game_owned or owned.parts[:2] == ("core", "game")
+            if not game_owned:
                 # Include static and wildcard imports, qualified names split by the formatter,
                 # and pattern switches in addition to ordinary instanceof expressions.
                 normalized = re.sub(r"\s*\.\s*", ".", text)
+                if name in {"core/core-spi", "core/core-runtime"} and re.search(
+                    r"\bink\.ziip\.championshipscore\.games\.", normalized
+                ):
+                    errors.append(f"{relative}: game implementations belong behind the SPI")
                 if runtime_package.search(normalized) or concrete_pattern.search(normalized):
                     errors.append(
                         f"{relative}: Core infrastructure must use game capabilities, "
                         "not concrete game runtimes"
                     )
             if (
-                owned.parts[:2] == ("api", "game")
+                game_code
                 and file.name.endswith("Area.java")
                 and re.search(r"\.\s*runTask\w*\s*\(", text)
             ):
@@ -144,13 +155,13 @@ def check(root: Path) -> tuple[int, list[str]]:
             ):
                 errors.append(f"{relative}: JDBC implementation belongs in database")
             if re.search(
-                r"\bLocation\.deserialize\s*\(|import ink\.ziip\.championshipscore\.util\.Utils;",
+                r"\bLocation\.deserialize\s*\(|import ink\.ziip\.championshipscore\.(?:core\.)?util\.Utils;",
                 text,
             ):
                 errors.append(f"{relative}: use the shared configuration/presentation entry points")
             if (
                 file.name.endswith("Manager.java")
-                and owned.parts[:2] == ("api", "game")
+                and game_code
                 and file.name != "BaseGameInstanceManager.java"
                 and re.search(r"instancesByMap\s*=\s*new", text)
             ):
@@ -159,14 +170,25 @@ def check(root: Path) -> tuple[int, list[str]]:
                 )
             if owned.parts[:2] == ("api", "object"):
                 errors.append(f"{relative}: models belong in their owning game or schedule domain")
-            if owned.parts[:2] == ("api", "game") and len(owned.parts) == 4:
-                game = owned.parts[2]
-                if game not in infrastructure and not file.stem.endswith("Manager"):
-                    errors.append(f"{relative}: game root contains only its registration Manager")
-    for file in sorted(root.glob("championships-*/src/main/resources/**/*.yml")):
+            if (
+                game_owned
+                and len(owned.parts) == 3
+                and owned.parts[1] not in {"prepare", "registry", "placeholder"}
+                and not file.stem.endswith("Manager")
+            ):
+                errors.append(f"{relative}: game root contains only its registration Manager")
+    for namespace, owners in sorted(main_packages.items()):
+        if len(owners) > 1:
+            errors.append(f"{namespace}: split package in {', '.join(sorted(owners))}")
+        for module in sorted(test_packages[namespace]):
+            if owners - {module}:
+                errors.append(f"{namespace}: orphaned tests in {module}, owned by {sorted(owners)}")
+    for file in sorted(
+        file for module in modules for file in module.glob("src/main/resources/**/*.yml")
+    ):
         text = file.read_text(encoding="utf-8")
         if (
-            file.is_relative_to(root / "championships-core/src/main/resources")
+            file.is_relative_to(root / "core/core-games/src/main/resources")
             and (file.name in {"area.yml", "template.yml"} or file.parent.name == "areas")
             and re.search(r"""^['"]?rules['"]?\s*:""", text, re.MULTILINE)
         ):
@@ -182,7 +204,9 @@ def main() -> int:
         print(error, file=sys.stderr)
     if errors:
         return 1
-    print(f"Source ownership and package layout passed: {count} Java files")
+    print(
+        f"Source ownership and package layout passed: {count} Java files, 0 split packages, 0 orphaned test packages"
+    )
     return 0
 
 

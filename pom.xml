@@ -12,17 +12,18 @@
     <name>Championships</name>
 
     <modules>
-        <module>championships-common</module>
-        <module>championships-bingo-engine</module>
-        <module>championships-platform-bukkit</module>
-        <module>championships-redis</module>
-        <module>championships-bingo-worker</module>
-        <module>championships-bingo-loadtest</module>
-        <module>championships-engine</module>
-        <module>championships-games</module>
-        <module>championships-core</module>
-        <module>championships-auth-bridge</module>
-        <module>championships-auth-proxy</module>
+        <module>shared/common</module>
+        <module>shared/redis</module>
+        <module>shared/platform-bukkit</module>
+        <module>bingo/bingo-rules</module>
+        <module>bingo/bingo-worker</module>
+        <module>bingo/bingo-loadtest</module>
+        <module>core/core-spi</module>
+        <module>core/core-runtime</module>
+        <module>core/core-games</module>
+        <module>core/core-plugin</module>
+        <module>auth/auth-bridge</module>
+        <module>auth/auth-proxy</module>
     </modules>
 
     <licenses>
@@ -74,6 +75,11 @@
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.4.1</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-shade-plugin</artifactId>
                     <version>3.6.2</version>
                 </plugin>
@@ -118,6 +124,41 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>ink.ziip</groupId>
+                <artifactId>championships-core-spi</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ink.ziip</groupId>
+                <artifactId>championships-core-runtime</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ink.ziip</groupId>
+                <artifactId>championships-core-games</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ink.ziip</groupId>
+                <artifactId>ChampionshipsCore</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ink.ziip</groupId>
+                <artifactId>championships-bingo-loadtest</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ink.ziip</groupId>
+                <artifactId>championships-auth-bridge</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ink.ziip</groupId>
+                <artifactId>championships-auth-proxy</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <dependency>
                 <groupId>com.fasterxml.jackson.core</groupId>
                 <artifactId>jackson-databind</artifactId>

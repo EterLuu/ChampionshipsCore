@@ -5,10 +5,10 @@
 | 脚本 | 用途 | 依赖 |
 | --- | --- | --- |
 | `format-java.sh` | 按 Google Java Format 1.33.0 AOSP 样式格式化或检查 Maven Java 源码 | Bash、Git、ripgrep、curl、JDK 25、Python 3.11+ |
-| `check-source-layout.py` | 检查所有 Maven 模块的源码归属、空包、生产 Java 汉字和单例调用，以及场地调度、Worker 队伍和地图配置归属 | Python 3.11+ 标准库 |
+| `check-source-layout.py` | 检查两级 Maven 模块的包归属、跨模块测试、游戏命名空间、空包、生产 Java 汉字和单例调用，以及场地调度、Worker 队伍和地图配置归属。根目录禁止出现 `target/`、`logs/`、`paper.pid` 或 ZIP 文件 | Python 3.11+ 标准库 |
 | `check-docs.py` | 检查 Markdown 链接、文件路径、类型名、配置键和游戏显示名与代码一致 | Python 3.11+ 标准库 |
 | `check-spectator-contract.py` | 筛查可能绕开统一管理器的实体显隐调用，默认仅提示，需人工区分玩家与非玩家 Display | Python 3.11+ 标准库 |
-| [`bingo-reset-loop.sh`](bingo-reset-loop.sh) | 在 Worker 世界容器目录启动 Folia，验证双份硬链接凭据并交接旧世界。见[世界重置接入](../championships-bingo-worker/README.md#世界重置接入) | Linux、Bash、支持 `mv -nT` 的 coreutils、支持硬链接的文件系统 |
+| [`bingo-reset-loop.sh`](bingo-reset-loop.sh) | 在 Worker 世界容器目录启动 Folia，验证双份硬链接凭据并交接旧世界。见[世界重置接入](../bingo/bingo-worker/README.md#世界重置接入) | Linux、Bash、支持 `mv -nT` 的 coreutils、支持硬链接的文件系统 |
 | `rotate-production-secrets.sh` | 轮换 Web/Bridge/AuthMe/测试会话凭据并写入 Core、Bungee、Bingo 生产配置 | Bash、OpenSSL、Python 3.11+、root |
 | `buildmart_blueprint_audit.py` | 只读检查蓝图难度与材料区覆盖，输出 Markdown、CSV、JSON | Python 3.11+ 标准库 |
 

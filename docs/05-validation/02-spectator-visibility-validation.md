@@ -53,7 +53,7 @@
 ## 自动回归
 
 ```bash
-mvn -B -ntp -pl championships-core,championships-bingo-worker -am test
+mvn -B -ntp -pl core/core-plugin,bingo/bingo-worker -am test
 ```
 
 共享修改须同时核对两端默认资源与部署配置。具体交付和重启要求见 [开发指南](../04-development/01-development.md)。

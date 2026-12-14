@@ -2,7 +2,7 @@
 
 本文说明远程 Bingo 的容量规划、性能采样和端到端验收方法。测试人数与门槛由部署方确定；64 人（16 队×4 人）是本文的示例场景，容量需在实际硬件、Folia 版本、地图与插件组合上验证。
 
-先按[功能回归](07-bingo-regression.md)验证判题、计分与世界交还，确认无遗留占用再做容量试验。部署前先阅读 [Worker README](../../championships-bingo-worker/README.md) 和 [跨服架构](../01-getting-started/02-bingo-remote-architecture.md)。
+先按[功能回归](07-bingo-regression.md)验证判题、计分与世界交还，确认无遗留占用再做容量试验。部署前先阅读 [Worker README](../../bingo/bingo-worker/README.md) 和 [跨服架构](../01-getting-started/02-bingo-remote-architecture.md)。
 
 ## 测试准备
 
@@ -16,7 +16,7 @@ Worker 世界边界默认为 16000×16000 格。预生成范围应覆盖允许�
 
 | 层次 | 方法 | 覆盖范围 |
 | --- | --- | --- |
-| 区块和实体压力 | [LoadTest](../../championships-bingo-loadtest/README.md) 的逻辑加载者 | 加载窗口、移动、AI 实体、region 热点和清理 |
+| 区块和实体压力 | [LoadTest](../../bingo/bingo-loadtest/README.md) 的逻辑加载者 | 加载窗口、移动、AI 实体、region 热点和清理 |
 | 端到端比赛 | 真实协议客户端或真人 | 网络、追踪、背包/统计观察、UI、代理、Redis、数据库、结算和重置 |
 
 逻辑加载者不是实际玩家，不覆盖完整任务与网络成本。先从低压力阶梯测试起，再运行目标人数的完整比赛。每轮从相同干净地图开始，每次只调整一类参数。

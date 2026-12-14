@@ -29,25 +29,28 @@
 
 | 功能 | 所在位置 |
 | --- | --- |
-| 比赛协议、manifest、命令和事件 | `championships-common` |
-| 不依赖 Bukkit 的 Bingo 判题和计分 | `championships-bingo-engine` |
-| Core/Worker 共用的 Bukkit 行为、玩家呈现和调度 | `championships-platform-bukkit` |
-| Redis 连接、发布与消费 | `championships-redis` |
-| 远程 Bingo 会话、世界和命令 | `championships-bingo-worker` |
-| 地图接口、赛程、队伍、DAILY、通用命令和持久化 | `championships-engine` |
-| 具体游戏、地图编辑流程、蓝图命令和游戏占位符 | `championships-games` |
-| Bukkit 入口、生命周期装配、默认资源和最终打包 | `championships-core` |
-| 登录准入和 UUID 资料同步 | `championships-auth-proxy`、`championships-auth-bridge` |
-| 可丢弃环境的压力插件 | `championships-bingo-loadtest` |
-| 协议客户端、resident 和测试驱动 | `championships-test-harness`，独立运行 Node 测试 |
+| 比赛协议、manifest、命令和事件 | `shared/common` |
+| 不依赖 Bukkit 的 Bingo 判题和计分 | `bingo/bingo-rules` |
+| Core/Worker 共用的 Bukkit 行为、玩家呈现和调度 | `shared/platform-bukkit` |
+| Redis 连接、发布与消费 | `shared/redis` |
+| 远程 Bingo 会话、世界和命令 | `bingo/bingo-worker` |
+| 宿主接口、游戏契约、身份事件与测试租约 | `core/core-spi` |
+| 地图接口、赛程、队伍、DAILY、通用命令和持久化 | `core/core-runtime` |
+| 具体游戏、地图编辑流程、蓝图命令和游戏占位符 | `core/core-games` |
+| Bukkit 入口、生命周期装配、插件描述和最终打包 | `core/core-plugin` |
+| 登录准入和 UUID 资料同步 | `auth/auth-proxy`、`auth/auth-bridge` |
+| 可丢弃环境的压力插件 | `bingo/bingo-loadtest` |
+| 协议客户端、resident 和测试驱动 | `harness/protocol-client`，独立运行 Node 测试 |
 
-`championships-games` 依赖 `championships-engine`。引擎只通过 `GameRegistry` 和能力接口使用游戏。装配模块将 `GameModule::createAll` 传给 `GameManager`，并把两个模块及共享依赖打入根目录的 Core JAR。`plugin.yml`、`message.yml`、`gui.yml` 和 `rules.yml` 由装配模块维护。单元测试与实现同模块同包，涉及插件实例、跨模块夹具或打包资源的集成测试放在装配模块。
+`core/core-games` 依赖 `core/core-runtime`，两者都依赖 `core/core-spi`。AuthBridge 只通过 SPI 查询测试租约、确认登录和接收身份事件。装配模块通过 `GameRegistry`、`CommandContributor` 和 `PlaceholderContributor` 接入游戏。运行时不引用具体玩法。游戏名和阶段名通过 `GameLabels` 加载，运行时的 `ConfiguredGameLabels` 在每次读取时使用最新语言配置。为兼容 CCAntiCheat，`ChampionshipsCore` 保留根包入口，`api.team` 仅由运行时提供。
+
+`core/core-plugin` 保留 `plugin.yml`，从运行时打包默认配置、消息、Bingo 语言文件和数据库脚本，从游戏模块打包地图模板、蓝图和游戏资源。最终制品为 `core/core-plugin/target/ChampionshipsCore-1.3-SNAPSHOT.jar`。各模块生产包独占，单元测试放在生产包所属模块。跨模块装配测试放在插件的根包或 `integration` 包。
 
 `ChampionshipsCore` 为每次启用创建 `CoreServices`。`LifecycleGraph` 按依赖启动服务。配置加载后构造管理器，数据库异步就绪后在主线程激活其余服务，在线玩家恢复后开放准入。停服先撤回远程大厅并关闭输入菜单，再按实际启动的逆序释放服务。管理器构造时显式传入所需服务。静态单例入口仅供外部插件使用。所有模块的生产 Java 文件（含注释）禁止汉字，显示文本使用语言资源。移动包后删除空目录。
 
-Core 每个游戏以 `api/game/<game>/` 为功能边界。根目录的 Manager 注册地图和创建实例。`config/` 读取地图选项，`runtime/` 管理场地、回合、事件和清理，`model/` 保存模型，`geometry/` 处理空间算法，`mechanics/` 实现游戏机制。按需要创建子包，无需为空的职责建目录。Riptide 另有 `course/` 负责关卡池与生成，`editor/` 负责建筑草稿和试玩。游戏模型放在所属游戏内，共享的游戏类型、运行模式和阶段位于 `api/game/model/`，对局配对模型位于 `api/schedule/model/`。模型按所属领域组织，禁止放入通用的 `api/object/` 包。
+Core 每个游戏以 `games/<game>/` 为功能边界。根目录的 Manager 注册地图和创建实例。`config/` 读取地图选项，`runtime/` 管理场地、回合、事件和清理，`model/` 保存模型，`geometry/` 处理空间算法，`mechanics/` 实现游戏机制。按需要创建子包，无需为空的职责建目录。Riptide 另有 `course/` 负责关卡池与生成，`editor/` 负责建筑草稿和试玩。游戏模型放在所属游戏内，共享的游戏类型、运行模式和阶段位于 `spi/game/`，对局配对模型位于 `core/schedule/model/`。模型按所属领域组织，禁止放入通用的 `api/object/` 包。
 
-Laser 类游戏统一使用中立的 `api/game/laser/` 枪械包。`model/LaserGun` 定义枪械数值，`runtime/LaserWeaponState` 管理每个对局的弹药、换弹、连射及射击截止时间，`mechanics/LaserShotEngine` 负责射线检测和霰弹合并，`presentation/` 负责枪械物品、弹药显示、激光、开镜与击杀反馈。接入方式及生命周期见 [Laser 枪械接入](../03-reference/02-laser-weapons.md)。
+Laser 类游戏统一使用中立的 `games/laser/` 枪械包。`model/LaserGun` 定义枪械数值，`runtime/LaserWeaponState` 管理每个对局的弹药、换弹、连射及射击截止时间，`mechanics/LaserShotEngine` 负责射线检测和霰弹合并，`presentation/` 负责枪械物品、弹药显示、激光、开镜与击杀反馈。接入方式及生命周期见 [Laser 枪械接入](../03-reference/02-laser-weapons.md)。
 
 新增玩法时在 `GameTypeEnum` 和 `GameModule` 登记类型与构造方法，接入对应地图 Manager 和 prepare 流程。`GameManager` 按枚举构造唯一的管理器表。游戏模块内的已知玩法用 `manager(GameModule.BINGO)` 这样的类型化查询，动态选择用 `getAreaManager(game)`。远程 Bingo 由 `RemoteBingoSlots` 管理一次性场地，预留、交接与释放均核对具体实例。
 
@@ -134,7 +137,7 @@ scripts/format-java.sh --check
 python3 scripts/check-source-layout.py
 python3 scripts/check-docs.py
 python3 scripts/check-spectator-contract.py --strict
-mvn -B -ntp -pl championships-core,championships-bingo-worker -am clean package
+mvn -B -ntp -pl core/core-plugin,bingo/bingo-worker -am clean package
 ```
 
 Java 格式脚本只处理 Maven 模块的生产和测试源码。首次缺少工具时会下载固定版本并核对摘要。维护脚本及用法见 [脚本指南](../../scripts/README.md)。Python 脚本使用 Python 3.11 或更高版本和标准库。格式检查使用 Ruff 0.11.13，执行 `ruff format --check scripts`，配置由根目录 `pyproject.toml` 管理。生产源码放 `src/main/java`，JUnit 和测试夹具放 `src/test/java`。测试与被测类同包。多个包共用的夹具放测试源码的 support 包。

@@ -105,7 +105,16 @@ EXTERNAL_IDENTIFIERS = {
 }
 
 # Runtime/config-relative paths that are not repository files.
-RUNTIME_PREFIXES = ("plugins/", "buildmart/", "sulfursoccer/", "riptiderush/", "test/")
+RUNTIME_PREFIXES = (
+    "plugins/",
+    "bingo/config.yml",
+    "bingo/lang/",
+    "bingo/cards/",
+    "buildmart/",
+    "sulfursoccer/",
+    "riptiderush/",
+    "test/",
+)
 
 FILE_EXTS = (
     ".java",
@@ -309,7 +318,7 @@ def parse_game_names(message_yml):
 
 def check_game_names():
     games_doc = Path(DOCS, "02-games", "01-games.md")
-    resources = Path(ROOT, "championships-core/src/main/resources")
+    resources = Path(ROOT, "core/core-runtime/src/main/resources")
     names = parse_game_names((resources / "message.yml").read_text(encoding="utf-8"))
     rules = (resources / "rules.yml").read_text(encoding="utf-8")
     games = re.findall(r"^([a-z0-9-]+):\s*$", rules, re.MULTILINE)

@@ -1,0 +1,81 @@
+package ink.ziip.championshipscore.games.bingo.task;
+
+import ink.ziip.championshipscore.core.presentation.bingo.MessageService;
+import ink.ziip.championshipscore.games.bingo.task.pool.Dimension;
+import ink.ziip.championshipscore.games.bingo.util.BingoComponents;
+
+import net.kyori.adventure.text.Component;
+
+import org.bukkit.Material;
+
+import java.util.Map;
+import java.util.Objects;
+
+/** Collect {@code count} of {@code itemType}. */
+public record ItemTask(Material itemType, int count, Dimension dimension) implements TaskData {
+
+    public ItemTask(Material itemType) {
+        this(itemType, 1);
+    }
+
+    public ItemTask(Material itemType, int count) {
+        this(itemType, count, Dimension.OVERWORLD);
+    }
+
+    public ItemTask(Material itemType, int count, Dimension dimension) {
+        this.itemType = itemType;
+        this.count = Math.clamp(count, 1, 64);
+        this.dimension = dimension == null ? Dimension.OVERWORLD : dimension;
+    }
+
+    @Override
+    public TaskType getType() {
+        return TaskType.ITEM;
+    }
+
+    @Override
+    public String objectiveId() {
+        return itemType.name();
+    }
+
+    @Override
+    public Component getName() {
+        return MessageService.global()
+                .rich(
+                        "task.presentation.item-name",
+                        Map.of("%name%", BingoComponents.itemName(itemType)));
+    }
+
+    @Override
+    public Component[] getItemDescription() {
+        return new Component[] {MessageService.global().component("task.collect")};
+    }
+
+    @Override
+    public boolean shouldItemGlow() {
+        return false;
+    }
+
+    @Override
+    public Material getDisplayMaterial(CardDisplayInfo context) {
+        return itemType;
+    }
+
+    @Override
+    public int getRequiredAmount() {
+        return count;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        ItemTask itemTask = (ItemTask) o;
+        return itemType.equals(itemTask.itemType);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(itemType);
+    }
+}

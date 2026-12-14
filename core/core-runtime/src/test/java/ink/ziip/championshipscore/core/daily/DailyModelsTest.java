@@ -1,0 +1,156 @@
+package ink.ziip.championshipscore.core.daily;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.message.GuiConfig;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.support.BundledYaml;
+
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import java.lang.reflect.Field;
+import java.util.List;
+import java.util.UUID;
+
+class DailyModelsTest {
+    @Nested
+    class DailyMapStatCases {
+        @Test
+        void mapStatsKeepPeaksAndSumCountersLikeTheSqlUpsert() {
+            var first = new DailyMapStat(1, 1, 1, 18, 2, 5, 210.5, 1, 0, 0, 32, 1);
+            var second = new DailyMapStat(1, 0, 1, 22, 1, 3, 180.25, 0, 1, 1, 27, 0);
+            assertEquals(
+                    new DailyMapStat(2, 1, 2, 22, 2, 5, 210.5, 1, 1, 1, 32, 1),
+                    first.merge(second));
+        }
+    }
+
+    @ExtendWith(ConfigurationStateExtension.class)
+    @Nested
+    class DailyMetricCases {
+        @BeforeAll
+        static void loadGuiMetricFormats() throws Exception {
+            YamlConfiguration gui = BundledYaml.load("gui.yml");
+            Field active = GuiConfig.class.getDeclaredField("active");
+            active.setAccessible(true);
+            active.set(null, gui);
+        }
+
+        @Test
+        void boardIdsSeparateMapScopesFromTheOverallAggregate() {
+            assertEquals(
+                    "acerace_fastest_lap_overall", DailyMetric.ACERACE_FASTEST_LAP.boardId(null));
+            assertEquals(
+                    "acerace_fastest_lap_map_end_plains",
+                    DailyMetric.ACERACE_FASTEST_LAP.boardId("End Plains"));
+            assertEquals(
+                    "dragon_first_liberate_rate_map_a",
+                    DailyMetric.DRAGON_FIRST_LIBERATE_RATE.boardId("A"));
+        }
+
+        @Test
+        void everyGameListsItsMetricsInDisplayOrderAndFormatsValues() {
+            assertEquals(
+                    List.of(
+                            DailyMetric.BINGO_MAX_TASKS,
+                            DailyMetric.BINGO_MAX_LINES,
+                            DailyMetric.BINGO_MAX_FIRSTS),
+                    DailyMetric.forGame(GameTypeEnum.Bingo));
+            assertEquals(
+                    List.of(
+                            DailyMetric.ACERACE_FASTEST_LAP,
+                            DailyMetric.ACERACE_FASTEST_THREE_LAPS),
+                    DailyMetric.forGame(GameTypeEnum.AceRace));
+            assertEquals(4, DailyMetric.forGame(GameTypeEnum.DragonEggCarnival).size());
+            assertEquals(
+                    List.of(DailyMetric.PKW_STARS_TIME, DailyMetric.PKW_POINTS_TIME),
+                    DailyMetric.forGame(GameTypeEnum.ParkourWarrior));
+            assertEquals(0, DailyMetric.forGame(GameTypeEnum.TNTRun).size());
+
+            assertEquals("1:02.500", DailyMetric.format(DailyMetric.ACERACE_FASTEST_LAP, 62_500));
+            assertEquals("324.7", DailyMetric.format(DailyMetric.DRAGON_MAX_DAMAGE, 324.71));
+            assertEquals(
+                    "66.7%", DailyMetric.format(DailyMetric.DRAGON_FIRST_GATEWAY_RATE, 66.666));
+            assertEquals("18", DailyMetric.format(DailyMetric.BINGO_MAX_TASKS, 18));
+            assertEquals(
+                    "24⭐ 00:10:22", DailyMetric.format(DailyMetric.PKW_STARS_TIME, 24, 622_000));
+            assertEquals(
+                    "123分 00:10:22", DailyMetric.format(DailyMetric.PKW_POINTS_TIME, 123, 622_000));
+        }
+
+        @Test
+        void laserShowdownFavoriteWeaponIsPersonalTextAndNeverANumericRanking() {
+            assertEquals(
+                    List.of(
+                            DailyMetric.LASERSHOWDOWN_WINS,
+                            DailyMetric.LASERSHOWDOWN_AVERAGE_KILLS,
+                            DailyMetric.LASERSHOWDOWN_HEADSHOT_RATE,
+                            DailyMetric.LASERSHOWDOWN_FAVORITE_GUN),
+                    DailyMetric.forGame(GameTypeEnum.LaserShowdown));
+            assertEquals(
+                    List.of(
+                            DailyMetric.LASERSHOWDOWN_WINS,
+                            DailyMetric.LASERSHOWDOWN_AVERAGE_KILLS,
+                            DailyMetric.LASERSHOWDOWN_HEADSHOT_RATE),
+                    DailyMetric.rankedForGame(GameTypeEnum.LaserShowdown));
+            assertFalse(DailyMetric.LASERSHOWDOWN_FAVORITE_GUN.rankable());
+            assertEquals("2.5", DailyMetric.format(DailyMetric.LASERSHOWDOWN_AVERAGE_KILLS, 2.5));
+            assertEquals("25.0%", DailyMetric.format(DailyMetric.LASERSHOWDOWN_HEADSHOT_RATE, 25));
+        }
+
+        @Test
+        void rateBoardsDemandMoreGamesThanCountBoards() {
+            assertEquals(1, DailyMetric.BINGO_MAX_TASKS.leaderboardMinGames());
+            assertEquals(5, DailyMetric.DRAGON_FIRST_NEXT_GEN_RATE.leaderboardMinGames());
+            assertTrue(DailyMetric.ACERACE_FASTEST_LAP.lowerBetter());
+            assertFalse(DailyMetric.PKW_STARS_TIME.lowerBetter());
+            assertFalse(DailyMetric.DRAGON_MAX_DAMAGE.lowerBetter());
+        }
+    }
+
+    @Nested
+    class DailyPartyCases {
+        @Test
+        void selectionIsPartyWideAndLeadershipTransfersOnLeave() {
+            UUID creator = UUID.randomUUID();
+            UUID member = UUID.randomUUID();
+            DailyParty party = new DailyParty(creator);
+            assertTrue(party.add(member));
+
+            long revision = party.select(GameTypeEnum.Bingo);
+            assertEquals(GameTypeEnum.Bingo, party.selectedGame());
+            assertEquals(revision, party.revision());
+
+            assertTrue(party.remove(creator));
+            assertEquals(member, party.leader());
+        }
+    }
+
+    @Nested
+    class DailyRulesCases {
+        @Test
+        void rulesClampInvalidConfigurationToUsableCapacity() {
+            DailyRules rules = new DailyRules(99, 99, 2, 3, 0);
+
+            assertEquals(6, rules.maxPlayers());
+            assertEquals(6, rules.minPlayers());
+            assertEquals(3, rules.countdownSeconds());
+        }
+    }
+
+    @Nested
+    class DailyStatSnapshotCases {
+        @Test
+        void statsAccumulateProgressAndKeepTheLargestSingleMatchCount() {
+            var snapshot = DailyStatSnapshot.EMPTY.add(true, 3, 25).add(false, 1, 14);
+            assertEquals(new DailyStatSnapshot(2, 1, 4, 39, 25), snapshot);
+        }
+    }
+}

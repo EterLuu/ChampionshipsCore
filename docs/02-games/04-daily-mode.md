@@ -41,7 +41,7 @@ Laser Showdown 的五种枪与 LaserBox 共用枪械物品控制、射击节奏�
 
 ## 数据与 PAPI
 
-数据表结构维护在 `championships-core/src/main/resources/database/`，业务由 `DailyStatsManager` 管理。日常成绩使用以下五张表。
+数据表结构维护在 `core/core-runtime/src/main/resources/database/`，业务由 `DailyStatsManager` 管理。日常成绩使用以下五张表。
 
 - `daily_player_stats`：按玩家和游戏聚合场次、胜场；Bingo 额外保存连线数、完成任务总数和单场最多完成数。
 - `daily_match_results`：每场每位玩家的独立战绩，包含该场积分及 Bingo 进度，`matchId + uuid` 保证幂等。

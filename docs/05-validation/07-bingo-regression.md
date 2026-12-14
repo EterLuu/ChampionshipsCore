@@ -5,11 +5,11 @@
 ## 建立隔离环境
 
 1. 使用独立 Paper、Folia、代理、世界根目录、服务名和合成账号。绑定回环或封闭网络，独立 MariaDB 和 Redis。客户端实验与 Maven 集成测试也要分库、分命名空间。禁止在生产注入断电、断网、伪造消息、刷物品或主动试赛。
-2. 记录提交、JDK、服务端和发包库版本、地图、规则、世界复用开关及基线总数。两端从同一提交构建，使用生成的配置按需合并。按[Worker 世界重置接入](../../championships-bingo-worker/README.md#世界重置接入)准备监督流程。确认退役目录都属于本次临时服。
+2. 记录提交、JDK、服务端和发包库版本、地图、规则、世界复用开关及基线总数。两端从同一提交构建，使用生成的配置按需合并。按[Worker 世界重置接入](../../bingo/bingo-worker/README.md#世界重置接入)准备监督流程。确认退役目录都属于本次临时服。
 3. 用[测试组织](../04-development/02-testing.md)所列的隔离数据库账号和地址。定向命令用于定位问题，交付前恢复全量检查。确认数据库和 Redis 集成用例实际执行，核对跳过原因。
 
 ```bash
-mvn -B -ntp -pl championships-core,championships-bingo-worker -am test \
+mvn -B -ntp -pl core/core-plugin,bingo/bingo-worker -am test \
   '-Dtest=Bingo*,DefaultBingo*,RemoteBingo*,TaskGenerator*,TaskPool*,Worker*,DurableEventOutboxTest,ScoreJournalTest,Daily*,Redis*,TestWebLeasesTest,TestSession*,TestIdentity*,TestAuth*,TestLease*,TestBot*' \
   -Dsurefire.failIfNoSpecifiedTests=false \
   -Dtest.mariadb.uri="$CC_IDENTITY_JDBC" \
@@ -25,7 +25,7 @@ python3 scripts/check-source-layout.py
 python3 scripts/check-docs.py
 python3 scripts/check-spectator-contract.py --strict
 git diff --check
-(cd championships-test-harness && npm test)
+(cd harness/protocol-client && npm test)
 ```
 
 4. 先在 `LOCAL` 验证。空闲时切换 `REMOTE`，先启动 Worker 再启动 Core。核对登录入口、Redis 名称空间、命令与事件消费组、代理注册名及实际后端状态。测试模式需要两个进程都明确启用并使用有效租约。普通手动局无需启用该入口。
@@ -105,7 +105,7 @@ singletons:
 这个场景检查 16 队 × 4 个席位的准入和回收。它与普通手动局、正式双轮及[容量验证](03-bingo-performance-validation.md)分别记录。使用默认卡池和难度表，保留三维度重建策略。先记下正式玩家、队伍、成员、积分、日常战绩行数以及本代世界 UUID。
 
 1. 两端显式开启 `test.enabled`。给控制命令的发送者单独授予 `cc.test.automation`。该权限默认关闭，连控制台也要核对。确认代理与两端可容纳全部连接。租约寿命应覆盖排队、回程与下一轮登录。接入见[身份与 UUID](../06-unattended-testing/01-game-test-research.md#身份与-uuid)。
-2. 输入 `/cc game test single start bingo area default EASY NONE`。从当前会话获取租约，使用[常驻客户端](../../championships-test-harness/README.md)先接入 1 个账号，再接完整名册。使用离线夹具也要让 AuthMe 与 AuthBridge 完成确认。不要在日志、命令示例或报告里保留签名值。
+2. 输入 `/cc game test single start bingo area default EASY NONE`。从当前会话获取租约，使用[常驻客户端](../../harness/protocol-client/README.md)先接入 1 个账号，再接完整名册。使用离线夹具也要让 AuthMe 与 AuthBridge 完成确认。不要在日志、命令示例或报告里保留签名值。
 3. `/cc game test status` 同时满足 `READY`、已绑定 64、`transient teams=16`，再执行 `/cc game test run`。只看到已绑定时检查每个 Bot 的准入与登录确认。会话 `RUNNING` 可以早于 Worker 收到清单。另查本场的 `READY`、64 个不同选手实际到场和 `STARTED`。超时需计入[路由间隔](../01-getting-started/02-bingo-remote-architecture.md#日常或测试局入场超时)。
 4. 按本轮实际卡片完成几格，让同队第二人重复提交其中一格。对照 `TASK_COMPLETED`、`testRun=1` 的独立交易和测试排名。正式记录不应增加。检查 `FINISHED` 后的回程与重新登录、三个 UUID 全换新、`RELEASED` 和 `workerReleased=1`。自然结束时会话转 `COMPLETED`，仍能查到队伍与成绩。读取 Harness 报告后用 `/cc game test stop --confirm` 关闭会话。确认清理成功、当前无会话，原正式数据未变。
 5. 在隔离 Core 数据目录的 `test/events/bingo-return.yml` 写入下列两轮。输入 `/cc game test event start bingo-return`，用新租约重新接入并运行。前一会话仍在清理时，新会话应被拒绝。
@@ -117,13 +117,13 @@ rounds:
 ```
 
 6. 每轮分别查清单、全员到场、难度、回程和交还。`TEST_EVENT` 每轮回厅。第一轮完成后，64 人须重新认证，仍使用原 16 队，成绩保留到第二轮。第二轮要有新场次、新世界。终局按单局方式关闭，检查临时身份和队伍清除，下一会话可建。
-7. 用[受管运行示例](../../championships-test-harness/README.md#core-受管运行)走一次自动流程。等待签发完成后才允许客户端接入。用 `game` 固定 `bingo`，分 8 个进程各 8 人。观察 64 个唯一身份，所有人两次依序收到 `PREPARATION → COUNTDOWN → PROGRESS → END`。在无重连、每次回厅均重新认证的环境中，每人应有 5 次 PLAY 和 3 次认证提交。把每人的 `scoreHistory` 按 `phaseTransitions` 切开，两个 `END` 段都要有服务端实际更新分数的记录。移除目标或仅有目标名称不能证明结算可见。
+7. 用[受管运行示例](../../harness/protocol-client/README.md#core-受管运行)走一次自动流程。等待签发完成后才允许客户端接入。用 `game` 固定 `bingo`，分 8 个进程各 8 人。观察 64 个唯一身份，所有人两次依序收到 `PREPARATION → COUNTDOWN → PROGRESS → END`。在无重连、每次回厅均重新认证的环境中，每人应有 5 次 PLAY 和 3 次认证提交。把每人的 `scoreHistory` 按 `phaseTransitions` 切开，两个 `END` 段都要有服务端实际更新分数的记录。移除目标或仅有目标名称不能证明结算可见。
 8. 检查全场报告。`PROGRESS` 中必须有正数的移动、使用、实体交互、任务机制、物品和计分板反馈。保持队友在交互范围内也要有移动。将同一轮的动作和反馈分在不同进程应通过。另用保存的脱敏夹具测试无移动、动作只在等待阶段、只有目标移除、缺分片和超过全场总包数的断言，均应失败。全场汇总不能代替上一步的逐人逐轮核对。
 9. 记录双方的 `matchId + epoch`、测试 `runId`、任务格与连线。相同测试赛程的各轮共用测试会话 ID，独立核对每轮明细增量。用测试交易数、去重交易数与总分核对服务端结算。客户端计分板可能只更新显示行序，不能用它反推账本。核实 `COMPLETED` 后停止文件出现，各进程报告写完，关闭的始终是原会话。最后确认 `NONE`、无在途占用、正式数据与基线一致。
 
 ### 三阶段重连
 
-在双轮自然成功后，使用新会话与停止路径，给[自动运行示例](../../championships-test-harness/README.md#core-受管运行)增加以下参数。在隔离服按真实等待时间设置断线延迟与重试间隔。
+在双轮自然成功后，使用新会话与停止路径，给[自动运行示例](../../harness/protocol-client/README.md#core-受管运行)增加以下参数。在隔离服按真实等待时间设置断线延迟与重试间隔。
 
 ```bash
 export CC_TEST_DISCONNECT_PHASES=PREPARATION,PROGRESS,END
