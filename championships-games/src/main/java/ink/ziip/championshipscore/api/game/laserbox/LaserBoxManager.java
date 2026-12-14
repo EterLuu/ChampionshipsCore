@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.api.game.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.api.game.laserbox.runtime.LaserBoxArea;
 import ink.ziip.championshipscore.api.game.laserbox.runtime.LaserBoxIntroductionArena;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
 
 import lombok.Getter;
 
@@ -29,8 +30,7 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
     public void load() {
         deferMapLoad(
                 () -> {
-                    introductionArena = new LaserBoxIntroductionArena(plugin);
-                    introductionArena.load();
+                    if (!CCConfig.LAZY_ARENA_LOADING) loadIntroduction();
                     Set<String> loadedWorlds = new HashSet<>();
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "laserbox"),
@@ -49,6 +49,25 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
                                 createInstances(name, config);
                             });
                 });
+    }
+
+    private void loadIntroduction() {
+        if (introductionArena != null) introductionArena.close();
+        introductionArena = new LaserBoxIntroductionArena(plugin);
+        introductionArena.load();
+    }
+
+    public void demandIntroduction() {
+        var world = plugin.getServer().getWorld("laserbox");
+        if (introductionArena != null && world != null && introductionArena.boundTo(world)) return;
+        loadIntroduction();
+        if (!plugin.getWorldManager().virtualization().names().contains("laserbox")
+                && plugin.getServer().getWorld("laserbox") != null) loadArenaWorld("laserbox");
+    }
+
+    @Override
+    public boolean protectsWorld(String name) {
+        return name.equals("laserbox") && introductionArena != null && introductionArena.busy();
     }
 
     @Override

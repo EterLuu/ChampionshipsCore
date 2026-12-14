@@ -763,6 +763,38 @@ public class GameManager extends BaseManager {
         if (area != null) area.removeSpectator(id);
     }
 
+    public boolean worldInUse(String name) {
+        for (var manager : areaManagers.values()) {
+            if (manager.protectsWorld(name)) return true;
+            if (manager.remoteExecutionConfigured()) continue;
+            for (var area : manager.getRuntimeInstances()) {
+                if (area.eventWorlds().contains(name)
+                        && (area.getGameStageEnum() != GameStageEnum.WAITING
+                                || area.hasPendingPreparation()
+                                || plugin.getScheduleManager()
+                                        .usesMap(
+                                                area.getGameTypeEnum(),
+                                                area.getGameConfig().getConfigName()))) return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean refreshWorld(String name) {
+        var refreshed = new java.util.HashSet<>();
+        for (var manager : areaManagers.values()) {
+            if (manager.remoteExecutionConfigured()) continue;
+            for (var area : manager.getRuntimeInstances()) {
+                if (!name.equals(area.getWorldName())) continue;
+                var config = area.getGameConfig();
+                if (refreshed.add(config) && !config.reloadConfigurationChecked(plugin.getFolder()))
+                    return false;
+                area.onWorldMounted();
+            }
+        }
+        return true;
+    }
+
     public Set<String> locatorWorlds() {
         return areaManagers.values().stream()
                 .flatMap(manager -> manager.getRuntimeInstances().stream())

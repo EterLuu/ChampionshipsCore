@@ -16,7 +16,9 @@ import java.util.UUID;
 
 /** Dependency-free, length-prefixed wire codec used inside Redis stream payload fields. */
 public final class BinaryProtocolCodec {
-    private static final int MAGIC = 0x43434231; // CCB1
+    private static final int MAGIC = 0x43434232; // CCB2
+    private static final int PRESENTATION = 1;
+    private static final int LEGACY_MAGIC = 0x43434231; // CCB1
     private static final int MANIFEST = 1;
     private static final int COMMAND = 2;
     private static final int EVENT = 3;
@@ -27,6 +29,8 @@ public final class BinaryProtocolCodec {
         ProtocolSupport.required(manifest, "manifest");
         return encode(
                 MANIFEST,
+                manifest.protocolVersion(),
+                manifest.presentationBundleId(),
                 out -> {
                     out.writeInt(manifest.protocolVersion());
                     writeUuid(out, manifest.matchId());
@@ -154,6 +158,8 @@ public final class BinaryProtocolCodec {
         ProtocolSupport.required(command, "command");
         return encode(
                 COMMAND,
+                command.protocolVersion(),
+                null,
                 out -> {
                     out.writeInt(command.protocolVersion());
                     writeUuid(out, command.messageId());
@@ -184,6 +190,8 @@ public final class BinaryProtocolCodec {
         ProtocolSupport.required(event, "event");
         return encode(
                 EVENT,
+                event.protocolVersion(),
+                null,
                 out -> {
                     out.writeInt(event.protocolVersion());
                     writeUuid(out, event.messageId());
@@ -381,6 +389,26 @@ public final class BinaryProtocolCodec {
                 in.readFloat());
     }
 
+    public static byte[] encodeMessages(Map<String, String> messages) {
+        var bytes = new ByteArrayOutputStream();
+        try {
+            writeAttributes(new DataOutputStream(bytes), messages);
+            return bytes.toByteArray();
+        } catch (IOException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    public static PresentationBundle decodeBundle(String id, byte[] bytes) {
+        try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            var bundle = new PresentationBundle(id, readAttributes(in));
+            if (in.available() != 0) throw new IOException("Trailing presentation bytes");
+            return bundle;
+        } catch (IOException bad) {
+            throw new IllegalArgumentException(bad);
+        }
+    }
+
     private static void writeAttributes(DataOutputStream out, Map<String, String> attributes)
             throws IOException {
         Map<String, String> sorted = new TreeMap<>(attributes);
@@ -442,12 +470,24 @@ public final class BinaryProtocolCodec {
         }
     }
 
-    private static byte[] encode(int kind, Writer writer) {
+    private static byte[] encode(int kind, int version, String bundle, Writer writer) {
         try (ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                 DataOutputStream out = new DataOutputStream(bytes)) {
-            out.writeInt(MAGIC);
+            out.writeInt(version == ProtocolVersion.LEGACY ? LEGACY_MAGIC : MAGIC);
             out.writeByte(kind);
             writer.write(out);
+            if (version == ProtocolVersion.CURRENT) {
+                var frame = new ByteArrayOutputStream();
+                if (bundle != null) {
+                    var extensions = new DataOutputStream(frame);
+                    byte[] payload = bundle.getBytes(StandardCharsets.US_ASCII);
+                    VarInts.write(extensions, PRESENTATION);
+                    VarInts.write(extensions, payload.length);
+                    extensions.write(payload);
+                }
+                VarInts.write(out, frame.size());
+                frame.writeTo(out);
+            }
             out.flush();
             return bytes.toByteArray();
         } catch (IOException impossible) {
@@ -459,10 +499,37 @@ public final class BinaryProtocolCodec {
     private static <T> T decode(byte[] bytes, int expectedKind, Reader<T> reader) {
         ProtocolSupport.required(bytes, "bytes");
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            if (in.readInt() != MAGIC) throw new IOException("Invalid protocol magic");
+            int magic = in.readInt();
+            if (magic != MAGIC && magic != LEGACY_MAGIC)
+                throw new IOException("Invalid protocol magic");
             int kind = in.readUnsignedByte();
             if (kind != expectedKind) throw new IOException("Unexpected message kind " + kind);
+            in.mark(4);
+            if (in.readInt() != (magic == MAGIC ? ProtocolVersion.CURRENT : ProtocolVersion.LEGACY))
+                throw new IOException("Version/magic mismatch");
+            in.reset();
             T value = reader.read(in);
+            if (magic == MAGIC) {
+                int length = VarInts.bounded(in, in.available());
+                if (length != in.available()) throw new IOException("Invalid extension frame");
+                boolean seen = false;
+                while (in.available() > 0) {
+                    int tag = VarInts.read(in);
+                    int size = VarInts.bounded(in, in.available());
+                    if (tag == PRESENTATION && value instanceof MatchManifest manifest) {
+                        if (seen || size != 64) throw new IOException("Invalid bundle extension");
+                        seen = true;
+                        String id = new String(in.readNBytes(size), StandardCharsets.US_ASCII);
+                        @SuppressWarnings("unchecked")
+                        T extended =
+                                (T)
+                                        manifest.withPresentation(
+                                                id,
+                                                manifest.runtimeRules().presentation().messages());
+                        value = extended;
+                    } else in.skipNBytes(size);
+                }
+            }
             if (in.available() != 0) throw new IOException("Trailing bytes after protocol message");
             return value;
         } catch (EOFException truncated) {

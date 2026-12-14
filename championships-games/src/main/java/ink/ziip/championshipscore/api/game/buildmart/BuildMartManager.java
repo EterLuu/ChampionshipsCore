@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
+import ink.ziip.championshipscore.util.world.blueprint.BinaryBlueprintCodec;
 
 import lombok.Getter;
 
@@ -28,6 +29,14 @@ import java.util.Set;
 public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
     /** Shared blueprint pool (normal + golden), loaded once and read by every area's library. */
     @Getter private BuildMartOrderPool orderPool = new BuildMartOrderPool();
+
+    @Override
+    public java.util.Map<String, BinaryBlueprintCodec.Blueprint> exportBlueprints() {
+        return orderPool.getAll().stream()
+                .collect(
+                        java.util.stream.Collectors.toUnmodifiableMap(
+                                blueprint -> blueprint.getId(), blueprint -> blueprint.binary()));
+    }
 
     public BuildMartManager(CorePlugin championshipsCore) {
         super(championshipsCore);
@@ -89,7 +98,16 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
      * empty.
      */
     private void copyExampleBlueprints(File blueprintsFolder) {
-        String[] existing = blueprintsFolder.list((d, n) -> n.toLowerCase().endsWith(".yml"));
+        String[] existing =
+                blueprintsFolder.list(
+                        (d, n) ->
+                                n.toLowerCase().endsWith(".yml")
+                                        || (n.endsWith(".ccbp")
+                                                && !new File(
+                                                                d,
+                                                                n.substring(0, n.length() - 5)
+                                                                        + ".yml")
+                                                        .exists()));
         if (existing != null && existing.length > 0) return;
         for (String name : EXAMPLE_BLUEPRINTS) {
             File target = new File(blueprintsFolder, name);

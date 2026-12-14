@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.command.BaseSubCommand;
 import ink.ziip.championshipscore.configuration.config.message.AdminMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.util.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.util.world.WorldManager;
 
 import org.bukkit.Bukkit;
@@ -52,7 +53,8 @@ public class WorldRenameSubCommand extends BaseSubCommand {
         String oldWorldName = args[0];
         String newWorldName = args[1];
         WorldManager worldManager = plugin.getWorldManager();
-        if (!WorldManager.isValidWorldName(oldWorldName)
+        if (EphemeralWorldClone.reserved(newWorldName)
+                || !WorldManager.isValidWorldName(oldWorldName)
                 || !WorldManager.isValidWorldName(newWorldName)) {
             CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_WORLD_INVALID_NAME);
             return true;

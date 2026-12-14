@@ -170,6 +170,7 @@ public final class GameStartService {
             GameRunMode mode,
             int teamCount,
             ArenaSelection arenas) {
+        manager.demandMap(map);
         if (!plugin.getPrepareSessionManager().canStart(game, map, mode))
             throw new IllegalArgumentException(
                     MessageConfig.codeText("game-start-service.start-manual-5", map));

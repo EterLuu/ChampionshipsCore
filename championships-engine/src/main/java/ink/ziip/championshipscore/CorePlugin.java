@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.api.event.EventStateStore;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.spi.MapPreparation;
 import ink.ziip.championshipscore.api.game.spi.bingo.RemoteBingoControl;
+import ink.ziip.championshipscore.api.game.studio.StudioSessionManager;
 import ink.ziip.championshipscore.api.gui.AnvilInputMenu;
 import ink.ziip.championshipscore.api.player.PlayerManager;
 import ink.ziip.championshipscore.api.rank.RankManager;
@@ -81,6 +82,8 @@ public abstract class CorePlugin extends JavaPlugin {
     public abstract RankManager getRankManager();
 
     public abstract WorldManager getWorldManager();
+
+    public abstract StudioSessionManager getStudioSessionManager();
 
     public abstract GlowingEntities getGlowingEntities();
 

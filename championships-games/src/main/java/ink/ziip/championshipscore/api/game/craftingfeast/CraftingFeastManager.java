@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.api.game.craftingfeast.config.CraftingFeastCon
 import ink.ziip.championshipscore.api.game.craftingfeast.mechanics.FeastVanillaRecipes;
 import ink.ziip.championshipscore.api.game.craftingfeast.runtime.CraftingFeastArea;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -30,7 +31,7 @@ public final class CraftingFeastManager extends BaseGameInstanceManager<Crafting
         if (!worldName.isBlank() && !loadArenaWorld(worldName)) return;
         CraftingFeastConfig config = new CraftingFeastConfig(plugin, name);
         config.initializeConfiguration(plugin.getFolder());
-        if (config.isPreparePublished()) {
+        if (config.isPreparePublished() && !CCConfig.LAZY_ARENA_LOADING) {
             try {
                 // isPrepareReady() hides the reason; name any configuration or recipe gap once.
                 config.validate();

@@ -27,6 +27,7 @@ import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.util.world.EphemeralWorldClone;
 
 import org.bukkit.*;
 import org.bukkit.entity.Item;
@@ -460,6 +461,21 @@ public abstract class BaseGameInstance
             var router = plugin.getGameManager().getEventRouter();
             if (router != null) router.unbind(this);
         }
+    }
+
+    public void onWorldMounted() {}
+
+    public void onWorldDemand() {}
+
+    public final boolean ensureArenaWorlds() {
+        if (EphemeralWorldClone.reserved(getWorldName())) return false;
+        if (!CCConfig.LAZY_ARENA_LOADING || mapLifecycle == null) return true;
+        var service = plugin.getWorldManager().virtualization();
+        for (String name : eventWorlds()) {
+            if (!service.ensureWorldLoaded(name)) return false;
+        }
+        onWorldDemand();
+        return true;
     }
 
     public Set<String> eventWorlds() {

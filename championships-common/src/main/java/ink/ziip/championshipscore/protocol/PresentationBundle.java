@@ -1,0 +1,28 @@
+package ink.ziip.championshipscore.protocol;
+
+import java.security.*;
+import java.util.*;
+
+/** Content address covers sorted length-framed UTF-8 pairs, independent of map iteration order. */
+public record PresentationBundle(String bundleId, Map<String, String> messages) {
+    public PresentationBundle {
+        messages = ProtocolSupport.immutableAttributes(messages);
+        if (!digest(messages).equals(bundleId))
+            throw new IllegalArgumentException("Invalid presentation digest");
+    }
+
+    public static PresentationBundle of(Map<String, String> messages) {
+        return new PresentationBundle(digest(messages), messages);
+    }
+
+    private static String digest(Map<String, String> messages) {
+        try {
+            return HexFormat.of()
+                    .formatHex(
+                            MessageDigest.getInstance("SHA-256")
+                                    .digest(BinaryProtocolCodec.encodeMessages(messages)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+}

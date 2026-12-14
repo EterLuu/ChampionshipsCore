@@ -269,6 +269,10 @@ public final class RiptideIntroductionArena implements AutoCloseable {
         close();
     }
 
+    public boolean busy() {
+        return owner != null || buildTask != null;
+    }
+
     public boolean availableTo(RiptideRushArea area) {
         return ready && !closed && (owner == null || owner == area);
     }

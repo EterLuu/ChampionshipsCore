@@ -20,9 +20,13 @@ import java.util.List;
 
 public class WorldTeleportSubCommand extends BaseSubCommand {
     public WorldTeleportSubCommand(CorePlugin plugin) {
+        this(plugin, "teleport");
+    }
+
+    public WorldTeleportSubCommand(CorePlugin plugin, String name) {
         super(
                 plugin,
-                "teleport",
+                name,
                 MessageConfig.codeText("world-teleport-sub-command.constructor-1"),
                 MessageConfig.codeText("world-teleport-sub-command.constructor-2"));
     }
@@ -42,6 +46,7 @@ public class WorldTeleportSubCommand extends BaseSubCommand {
             return true;
         }
 
+        plugin.getWorldManager().virtualization().ensureWorldLoaded(args[0]);
         World world = Bukkit.getWorld(args[0]);
         if (world == null) {
             CoreMessages.sendAdminError(
@@ -73,7 +78,14 @@ public class WorldTeleportSubCommand extends BaseSubCommand {
             @NotNull String label,
             @NotNull String[] args) {
         if (args.length == 1)
-            return filterStartsWith(plugin.getWorldManager().getLoadedWorldNames(), args[0]);
+            return filterStartsWith(
+                    java.util.stream.Stream.concat(
+                                    plugin.getWorldManager().getLoadedWorldNames().stream(),
+                                    plugin.getWorldManager().virtualization().names().stream())
+                            .distinct()
+                            .sorted()
+                            .toList(),
+                    args[0]);
         return Collections.emptyList();
     }
 }

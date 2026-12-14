@@ -18,6 +18,7 @@ import ink.ziip.championshipscore.api.game.start.StartTargets;
 import ink.ziip.championshipscore.api.game.start.SubArenaSupport;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import org.bukkit.Bukkit;
@@ -327,6 +328,13 @@ public class GameAdmission {
             if (area.isDisposed()
                     || area.getGameStageEnum() != GameStageEnum.WAITING
                     || !allowedCopy(area, context.runMode())
+                    || !area.ensureArenaWorlds()
+                    || (CCConfig.LAZY_ARENA_LOADING
+                            && !games.core()
+                                    .getPrepareSessionManager()
+                                    .canStart(
+                                            area.getGameTypeEnum(),
+                                            area.getGameConfig().getConfigName()))
                     || !area.mayStart(context)
                     || !games.isRegisteredRuntimeInstance(area)
                     || games.participants.current(area) != null) return false;

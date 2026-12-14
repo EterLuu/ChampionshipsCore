@@ -236,3 +236,8 @@ bingo:
   arrival-timeout-seconds: 45
   # Running matches are aborted if the worker produces no ordered event or heartbeat in this window.
   heartbeat-timeout-seconds: 20
+
+world-virtualization:
+  lazy-arena-loading: false
+  idle-unload-seconds: 300
+  ephemeral-cow-cloning: true

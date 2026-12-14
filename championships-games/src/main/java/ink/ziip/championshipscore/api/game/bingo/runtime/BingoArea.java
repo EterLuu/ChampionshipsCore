@@ -20,6 +20,7 @@ import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoFireworkSupply;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoWorldRules;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerRespawnRecovery;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
@@ -1013,13 +1014,18 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         if (player == null || notAreaPlayer(player)) return;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team == null) return;
-        if (!BingoStarterKit.hasKit(player)) {
-            boolean dailyRun = getRunMode() == GameRunMode.DAILY;
-            BingoStarterKit.give(
-                    plugin.getMovementAuthority(), player, team, activeVariant.remix(), dailyRun);
-        }
-        ensureCardFor(player);
-        // Death clears potion effects in vanilla; restore the permanent ones on respawn.
+        BingoStarterKitService.ensureKitAndCard(
+                player,
+                () -> {
+                    boolean dailyRun = getRunMode() == GameRunMode.DAILY;
+                    BingoStarterKit.give(
+                            plugin.getMovementAuthority(),
+                            player,
+                            team,
+                            activeVariant.remix(),
+                            dailyRun);
+                },
+                () -> ensureCardFor(player));
         ensurePermanentEffects(player);
     }
 

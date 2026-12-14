@@ -23,9 +23,9 @@ import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
 import ink.ziip.championshipscore.bingo.engine.PlayerAward;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoAdvancementBaselines;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoBlockActions;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveEvaluator;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveRule;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoItemCounts;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveMatcher;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveMatcher.*;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveProgressTracker;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStatistics;
@@ -47,6 +47,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -87,10 +88,13 @@ public final class BingoRound {
     private final Map<UUID, ItemStack> playerMapItems = new HashMap<>();
 
     public static final class LayoutProgress {
-        private record EventCell(int index, BingoEventObjectiveRule rule) {}
 
         private record CompiledCard(
-                BingoStatistics statistics, List<EventCell> signals, List<EventCell> polling) {}
+                BingoStatistics statistics,
+                List<Item> items,
+                List<Counter> counters,
+                List<Event> signals,
+                List<Event> polling) {}
 
         private final Map<BingoCard, CompiledCard> cards = new HashMap<>();
 
@@ -100,12 +104,27 @@ public final class BingoRound {
 
         private static CompiledCard compile(BingoCard card) {
             var targets = new ArrayList<BingoStatistics.Target>();
-            var signals = new ArrayList<EventCell>();
-            var polling = new ArrayList<EventCell>();
+            var items = new ArrayList<Item>();
+            var signals = new ArrayList<Event>();
+            var polling = new ArrayList<Event>();
             var tasks = card.getTasks();
             for (int index = 0; index < tasks.size(); index++) {
                 var data = tasks.get(index).data;
-                if (data instanceof StatisticTask task) {
+                if (data instanceof ItemTask item)
+                    items.add(new Item(index, Set.of(item.itemType()), item.count(), null, false));
+                else if (data instanceof OneOfTask any)
+                    items.add(new Item(index, any.items(), any.count(), null, false));
+                else if (data instanceof AllOfTask all)
+                    items.add(new Item(index, all.items(), all.count(), null, true));
+                else if (data instanceof PotionTask potion)
+                    items.add(
+                            new Item(
+                                    index,
+                                    Set.of(potion.form().material),
+                                    potion.count(),
+                                    potion.effect(),
+                                    false));
+                else if (data instanceof StatisticTask task) {
                     var handle = task.statistic();
                     targets.add(
                             new BingoStatistics.Target(
@@ -128,11 +147,15 @@ public final class BingoRound {
                                     event.members(),
                                     biomes);
                     var cells = rule.trigger().pollable() ? polling : signals;
-                    cells.add(new EventCell(index, rule));
+                    cells.add(new Event(index, rule));
                 }
             }
             return new CompiledCard(
-                    new BingoStatistics(targets), List.copyOf(signals), List.copyOf(polling));
+                    new BingoStatistics(targets),
+                    List.copyOf(items),
+                    targets.stream().map(Counter::new).toList(),
+                    List.copyOf(signals),
+                    List.copyOf(polling));
         }
 
         private final BingoBlockActions blocks = new BingoBlockActions();
@@ -496,30 +519,26 @@ public final class BingoRound {
     /** Use the same cell order and whole-inventory observation as the remote worker. */
     public List<CompletionResult> tryCompleteItems(
             Player player, ChampionshipTeam team, long gameTick) {
-        var tasks = contentCardOf(player.getUniqueId(), team).getTasks();
-        var matches = new ArrayList<Integer>();
-        BingoItemCounts items = null;
-        for (int index = 0; index < tasks.size(); index++) {
-            GameTask task = tasks.get(index);
-            if (!(task.data instanceof ItemTask
-                            || task.data instanceof OneOfTask
-                            || task.data instanceof AllOfTask
-                            || task.data instanceof PotionTask)
-                    || !canAttempt(team, index, task)) continue;
-            if (items == null) items = new BingoItemCounts(player);
-            boolean held =
-                    switch (task.data) {
-                        case ItemTask item -> items.has(item.itemType(), item.count());
-                        case OneOfTask any -> items.hasAny(any.items(), any.count());
-                        case AllOfTask all -> items.hasAll(all.items(), all.count());
-                        case PotionTask potion ->
-                                items.hasPotion(
-                                        potion.form().material, potion.effect(), potion.count());
-                        default -> false;
-                    };
-            if (held) matches.add(index);
-        }
-        List<CompletionResult> completed = new ArrayList<>();
+        return poll(player, team, gameTick, LayoutProgress.CompiledCard::items);
+    }
+
+    private List<CompletionResult> poll(
+            Player player,
+            ChampionshipTeam team,
+            long gameTick,
+            Function<LayoutProgress.CompiledCard, List<? extends Cell>> select) {
+        var card = contentCardOf(player.getUniqueId(), team);
+        var tasks = card.getTasks();
+        var objectives = layoutProgress.objectives(card);
+        var matches =
+                BingoObjectiveMatcher.matching(
+                        player,
+                        index -> canAttempt(team, index, tasks.get(index)),
+                        select.apply(objectives),
+                        objectives.statistics(),
+                        eventTracker);
+        if (matches.isEmpty()) return List.of();
+        var completed = new ArrayList<CompletionResult>();
         for (int index : matches)
             completeTask(tasks.get(index), index, player, team, gameTick).ifPresent(completed::add);
         return completed;
@@ -545,11 +564,13 @@ public final class BingoRound {
     public Optional<CompletionResult> tryCompleteEventSignal(
             Player player, ChampionshipTeam team, String trigger, String param, long gameTick) {
         var content = contentCardOf(player.getUniqueId(), team);
-        for (var cell : layoutProgress.objectives(content).signals()) {
-            if (!cell.rule().matchesSignal(trigger, param)) continue;
-            int index = cell.index();
+        for (int index :
+                BingoObjectiveMatcher.signals(
+                        layoutProgress.objectives(content).signals(),
+                        trigger,
+                        param,
+                        i -> canAttempt(team, i, content.getTasks().get(i)))) {
             var task = content.getTasks().get(index);
-            if (!canAttempt(team, index, task)) continue;
             var completion = completeTask(task, index, player, team, gameTick);
             if (completion.isPresent()) return completion;
         }
@@ -558,35 +579,13 @@ public final class BingoRound {
 
     public List<CompletionResult> tryCompleteStatistics(
             Player player, ChampionshipTeam team, long gameTick) {
-        var content = contentCardOf(player.getUniqueId(), team);
-        var stats = layoutProgress.objectives(content).statistics();
-        if (stats.targets().isEmpty()) return List.of();
-        var completed = new ArrayList<CompletionResult>();
-        for (var target : stats.targets()) {
-            int index = target.cell();
-            var task = content.getTasks().get(index);
-            if (canAttempt(team, index, task) && stats.matches(player, target))
-                completeTask(task, index, player, team, gameTick).ifPresent(completed::add);
-        }
-        return completed;
+        return poll(player, team, gameTick, LayoutProgress.CompiledCard::counters);
     }
 
     /** Checks every state/tracked EventTask for the player's team. */
     public List<CompletionResult> tryCompletePollableEvents(
             Player player, ChampionshipTeam team, long gameTick) {
-        var content = contentCardOf(player.getUniqueId(), team);
-        var polling = layoutProgress.objectives(content).polling();
-        if (polling.isEmpty()) return List.of();
-        var completed = new ArrayList<CompletionResult>();
-        for (var cell : polling) {
-            int index = cell.index();
-            var task = content.getTasks().get(index);
-            if (!canAttempt(team, index, task)
-                    || !BingoEventObjectiveEvaluator.matches(player, cell.rule(), eventTracker))
-                continue;
-            completeTask(task, index, player, team, gameTick).ifPresent(completed::add);
-        }
-        return completed;
+        return poll(player, team, gameTick, LayoutProgress.CompiledCard::polling);
     }
 
     private boolean canAttempt(ChampionshipTeam team, int index, GameTask task) {
@@ -610,17 +609,16 @@ public final class BingoRound {
             throw new IllegalStateException(
                     "Accepted Bingo completion could not be projected to the card");
 
-        if (variant.remix() == BingoRemix.COOP) {
-            for (ChampionshipTeam collaborator : teams) {
-                if (collaborator == team) continue;
-                task.complete(
-                        new GameTask.Completion(
-                                player.getUniqueId(),
-                                completion.playerName(),
-                                BingoTeamAdapter.color(collaborator),
-                                BingoTeamAdapter.id(collaborator),
-                                completion.completedAt()));
-            }
+        for (int credited : scoring.creditedTeams(scoringTeamId(team))) {
+            ChampionshipTeam collaborator = scoringTeams.get(credited);
+            if (collaborator == team) continue;
+            task.complete(
+                    new GameTask.Completion(
+                            player.getUniqueId(),
+                            completion.playerName(),
+                            BingoTeamAdapter.color(collaborator),
+                            BingoTeamAdapter.id(collaborator),
+                            completion.completedAt()));
         }
         return Optional.of(
                 new CompletionResult(

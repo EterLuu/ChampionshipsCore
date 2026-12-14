@@ -265,6 +265,16 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
         }
     }
 
+    @Override
+    public void onWorldMounted() {
+        geometry = null;
+    }
+
+    @Override
+    public void onWorldDemand() {
+        plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH).demandIntroduction();
+    }
+
     public void preloadMap() {
         geometry = null;
         loadPublishedMapOrDraft(World.Environment.NORMAL);

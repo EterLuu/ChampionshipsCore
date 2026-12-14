@@ -32,6 +32,58 @@ owns_request() {
         && -f "$marker_path" && ! -L "$marker_path" && "$receipt" -ef "$marker_path" ]]
 }
 
+# The supervisor owns retention, including when pruning is disabled.
+export CC_BINGO_RETIRED_KEEP="${CC_BINGO_RETIRED_KEEP:-2}"
+if [[ ! "$CC_BINGO_RETIRED_KEEP" =~ ^(0|[1-9][0-9]{0,8})$ ]]; then
+    echo "[BingoReset] Invalid retired world limit" >&2
+    exit 64
+fi
+
+verified_standby() {
+    local standby="$1"
+    [[ -d "$standby" && ! -L "$standby" \
+        && -f "$standby/level.dat" && ! -L "$standby/level.dat" \
+        && ! -e "$standby/session.lock" && ! -L "$standby/session.lock" \
+        && ! -e "$standby/.championships-bingo-retired" && ! -L "$standby/.championships-bingo-retired" ]]
+}
+
+install_standby() {
+    local world="$1" standby="$1.standby"
+    if [[ -e "$world" || -L "$world" || ( ! -e "$standby" && ! -L "$standby" ) ]]; then
+        return 0
+    fi
+    verified_standby "$standby" || return 1
+    mv -nT -- "$standby" "$world" || return 1
+    [[ ! -e "$standby" && ! -L "$standby" ]] && verified_standby "$world"
+}
+
+verified_retired() {
+    local root="$1" name="$2" receipt="$1/.championships-bingo-retired"
+    local suffix="${root#"$PWD/$name.cc-reset-"}"
+    [[ "$suffix" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ \
+        && "$root" == "$PWD/$name.cc-reset-$suffix" \
+        && -d "$root" && ! -L "$root" && -f "$receipt" && ! -L "$receipt" ]] || return 1
+    printf '1\n%s\n%s\n' "$name" "${root##*/}" | cmp -s -- "$receipt" -
+}
+
+prune_retired() {
+    local name="$1" root stamp count=0
+    (( CC_BINGO_RETIRED_KEEP )) || return 0
+    # Newest first. Only verified receipts count toward the limit.
+    while IFS= read -r -d '' root; do
+        root="${root#* }"
+        verified_retired "$root" "$name" || continue
+        (( ++count <= CC_BINGO_RETIRED_KEEP )) && continue
+        rm -rf --one-file-system -- "$root" || return 1
+    done < <(
+        for root in "$PWD/$name.cc-reset-"*; do
+            verified_retired "$root" "$name" || continue
+            stamp=$(stat -c %y -- "$root/.championships-bingo-retired") || continue
+            printf '%s %s\0' "${stamp// /_}" "$root"
+        done | LC_ALL=C sort -zr
+    )
+}
+
 process_reset_marker() {
     # A successful read means a NUL or the size limit was reached before EOF.
     local LC_ALL=C payload=""
@@ -64,7 +116,17 @@ process_reset_marker() {
         echo "[BingoReset] Unable to verify the retired world" >&2
         return 1
     fi
+    local candidate
+    for candidate in "$world" "${world}_nether" "${world}_the_end"; do
+        if [[ ! -e "$candidate" && ! -L "$candidate" && ( -e "$candidate.standby" || -L "$candidate.standby" ) ]]; then
+            verified_standby "$candidate.standby" || return 1
+        fi
+    done
     rm -- "$marker_path" || return 1
+    for candidate in "$world" "${world}_nether" "${world}_the_end"; do
+        install_standby "$candidate" || return 1
+    done
+    prune_retired "$world_name" || return 1
     echo "[BingoReset] Retired $world_name as $retired_name"
 }
 

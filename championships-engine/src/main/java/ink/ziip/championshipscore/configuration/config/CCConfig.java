@@ -290,6 +290,15 @@ public class CCConfig extends BaseConfigurationFile {
     @ConfigOption(path = "team.max-event-roster-members")
     public static int TEAM_MAX_EVENT_ROSTER_MEMBERS;
 
+    @ConfigOption(path = "world-virtualization.lazy-arena-loading")
+    public static boolean LAZY_ARENA_LOADING;
+
+    @ConfigOption(path = "world-virtualization.idle-unload-seconds")
+    public static int IDLE_UNLOAD_SECONDS = 300;
+
+    @ConfigOption(path = "world-virtualization.ephemeral-cow-cloning")
+    public static boolean EPHEMERAL_COW_CLONING = true;
+
     // Lobby
     @ConfigOption(path = "lobby.location")
     public static Location LOBBY_LOCATION;

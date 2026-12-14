@@ -12,6 +12,7 @@ import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.presence.ActorPresence;
 import ink.ziip.championshipscore.api.game.spi.EditorSession;
 import ink.ziip.championshipscore.api.game.spi.MapPreparation;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
@@ -76,14 +77,15 @@ public class PrepareSessionManager extends BaseManager implements MapPreparation
     }
 
     public boolean isEditing(UUID id) {
-        return sessionOf(id) != null;
+        return plugin.getGameManager().presence().presenceOf(id).editor() != null;
     }
 
     private boolean mayEnter(Player player) {
         UUID id = player.getUniqueId();
         var games = plugin.getGameManager();
         var actor = games.presence().presenceOf(id);
-        if ((actor.role() == ActorPresence.Role.LOBBY_IDLE || actor.editor() != null)
+        if ((actor.role() == ActorPresence.Role.LOBBY_IDLE
+                        || actor.editor() instanceof PrepareSession)
                 && !games.reservedOutsideMatch(id)) return true;
         CoreMessages.sendAdminError(
                 player, MessageConfig.codeText("prepare-session-manager.player-busy"));
@@ -98,8 +100,19 @@ public class PrepareSessionManager extends BaseManager implements MapPreparation
                 && !plugin.getGameManager().hasGameAssignment(player.getUniqueId());
     }
 
+    @Override
+    public boolean usesWorld(String name) {
+        return mapLocks.values().stream()
+                .map(this::sessionOf)
+                .filter(java.util.Objects::nonNull)
+                .anyMatch(session -> name.equals(session.getTarget().worldName()));
+    }
+
     public boolean hasActiveSessions() {
-        return !mapLocks.isEmpty() || writes.active();
+        return !mapLocks.isEmpty()
+                || writes.active()
+                || (plugin.getStudioSessionManager() != null
+                        && !plugin.getStudioSessionManager().activeEditors().isEmpty());
     }
 
     boolean blocksFluid(org.bukkit.Location from, org.bukkit.Location to) {
@@ -257,7 +270,11 @@ public class PrepareSessionManager extends BaseManager implements MapPreparation
                     MapEditorMessages.MAP_EDITOR_SESSION_MAP_MISSING.replace("%map%", areaName));
             return;
         }
-        if (!target.canSaveMap() || writes.busy(target.config())) {
+        if (!target.canSaveMap()
+                || writes.busy(target.config())
+                || (!target.config().isWorldBindingPending()
+                        && mgr.getArea(areaName) != null
+                        && !mgr.getArea(areaName).ensureArenaWorlds())) {
             CoreMessages.sendAdminError(
                     player, MessageConfig.codeText("prepare-session-manager.map-busy"));
             return;
@@ -500,7 +517,14 @@ public class PrepareSessionManager extends BaseManager implements MapPreparation
             return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-2");
         if (config.isPrepareDirty())
             return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-3");
-        if (!config.isPrepareReady())
+        // Availability scans must not mount every daily candidate. Recheck geometry on admission.
+        boolean deferred =
+                CCConfig.LAZY_ARENA_LOADING
+                        && !mgr.remoteExecutionConfigured()
+                        && !config.isWorldBindingPending()
+                        && mgr.getArea(mapName) != null
+                        && plugin.getServer().getWorld(mgr.getArea(mapName).getWorldName()) == null;
+        if (!deferred && !config.isPrepareReady())
             return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-4");
         if (writes.busy(config) || mapLocks.containsKey(lockKey(gameType, mapName)))
             return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-5");

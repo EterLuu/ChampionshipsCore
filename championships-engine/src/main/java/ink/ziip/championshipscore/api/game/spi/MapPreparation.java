@@ -23,6 +23,10 @@ public interface MapPreparation {
 
     boolean hasActiveSessions();
 
+    default boolean usesWorld(String name) {
+        return false;
+    }
+
     void openAreaListGui(Player player, GameTypeEnum game);
 
     void closeAreaListMenus();

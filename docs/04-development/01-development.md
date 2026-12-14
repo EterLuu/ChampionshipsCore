@@ -96,7 +96,7 @@ LocationConfig.write(configuration, "spawn", player.getLocation());
 
 一个 YAML 文件可以通过 `@ConfigSections` 显式声明多个静态字段分组，`ConfigurationFields` 是加载、保存及校验工具共用的 schema 入口。分组不单独读文件或重载，全部字段先转换校验再发布。重复路径、分组中的实例字段和 final 配置字段在赋值前拒绝。分组沿用已有缺省回退、显式空值、颜色及坐标转换，不改变 YAML 键或用户自定义值。
 
-`MessageConfig` 拥有 message.yml 的文件版本、加载及重载，游戏、管理、编辑器、赛程等消息分别由同包的 `*Messages` 类持有。调用方引用实际字段所属组，不保留旧静态字段别名。字段 schema 检查及测试恢复必须沿用 `ConfigurationFields`，不能只反射 MessageConfig 的直接字段。代码模板、玩家身份、材料和世界文字样式通过同一不可变展示快照替换。Core 向 Worker 冻结展示字段。各模板的缺省和版本规则见[界面与资源](17-presentation-resources.md#跨服任务与卡片资源)。协议 11 的任务富文本必须完整，不能在 Worker 重新猜测。
+`MessageConfig` 拥有 message.yml 的文件版本、加载及重载，游戏、管理、编辑器、赛程等消息分别由同包的 `*Messages` 类持有。调用方引用实际字段所属组，不保留旧静态字段别名。字段 schema 检查及测试恢复必须沿用 `ConfigurationFields`，不能只反射 MessageConfig 的直接字段。代码模板、玩家身份、材料和世界文字样式通过同一不可变展示快照替换。Core 向 Worker 冻结展示字段。各模板的缺省和版本规则见[界面与资源](17-presentation-resources.md#跨服任务与卡片资源)。协议 12 的任务富文本必须完整，不能在 Worker 重新猜测。
 
 ## 持久化和公共服务
 
@@ -155,3 +155,13 @@ Java 格式脚本只处理 Maven 模块的生产和测试源码。首次缺少�
 - 仍受支持的兼容格式和迁移步骤属于当前行为，保留其触发条件、边界与操作要求。删除说明前确认代码及实际配置已不依赖它。
 - 使用仓库相对路径或服务端标准目录。示例服务名、数据库凭据、地图和玩家名称明确为示例。不提交个人工作目录或私有服务地址。
 - 移动、合并或删除文档时同步索引、模块 README 和章节链接，检查本地目标与标题锚点。提交前运行 `python3 scripts/check-docs.py` 校验链接、路径、类名、配置键和游戏显示名。文档检查无需运行 Maven 或投放更新包。
+
+## 世界按需加载与隔离编辑
+
+Core 的 `config.yml` 在 `world-virtualization` 下提供三个选项。启动时 `lazy-arena-loading` 默认为 `false`，保持预加载。启用后只配置大厅，登记场地加载方式，在开赛、赛程占用、世界传送或编辑时挂载。Paper 自行持有的维度不受接管。`idle-unload-seconds` 默认为 300。没有玩家、进行中的比赛、准备、编辑、赛程占用或租约后才累计空闲时间。大厅始终保留。切换启动方式需重启 Core。
+
+`ephemeral-cow-cloning` 默认为 `true`。只读暂存阶段可硬链接 region、poi、entities 的 MCA 文件，跨设备退回复制。挂载前解除共享，避免 Paper 原地写入源文件。关闭此项后全量复制。会话锁、世界 UUID 和符号链接不参与复制。`run_` 和 `draft_` 为临时名称前缀，仅允许创建方释放经核实的目录。
+
+[工作室命令](../03-reference/01-commands.md)使用 Core 内的独立世界和统一编辑身份。优先取已发布模板，无模板时从空闲世界保存副本。关闭、断线或插件卸载会撤销草稿。发布在插件目录 `artifacts/` 下原子生成独立的 `.ccmap` 目录，含 `manifest.json`、`world/` 及游戏提供的 `.ccbp`。发布不会改写现役地图。原有 prepare 仍负责正式配置与上线。
+
+Build Mart 支持单独的 `.ccbp` 及同名 YAML 缓存。YAML 更新或缓存损坏时重新解析并生成缓存。二进制文件以 `CCBP001` 开头，GZIP 内容依次保存方块状态调色板、方块数、三个 ZigZag 相对坐标和调色板索引组成的 varint 记录，最后保存名称和星级。

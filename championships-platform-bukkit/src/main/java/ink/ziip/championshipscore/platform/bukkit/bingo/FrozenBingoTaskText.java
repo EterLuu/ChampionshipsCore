@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Required Core-owned text in every protocol 11 layout, including future replacements. */
+/** Required Core-owned text in every version 11 and 12 layout, including future replacements. */
 public record FrozenBingoTaskText(Component name, List<Component> lore) {
     private static final String VERSION = "display.text-version";
 

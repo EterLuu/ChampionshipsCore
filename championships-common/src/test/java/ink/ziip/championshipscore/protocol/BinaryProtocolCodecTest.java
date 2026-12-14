@@ -82,6 +82,40 @@ class BinaryProtocolCodecTest {
                         .decodeManifest(new BinaryProtocolCodec().encodeManifest(manifest));
 
         assertEquals(manifest, decoded);
+        var codec = new BinaryProtocolCodec();
+        byte[] encoded = codec.encodeManifest(manifest);
+        assertEquals('2', encoded[3]);
+        byte[] legacy = java.util.Arrays.copyOf(encoded, encoded.length - 1);
+        legacy[3] = '1';
+        legacy[8] = 11;
+        var restored = codec.decodeManifest(legacy);
+        assertEquals(11, restored.protocolVersion());
+        assertEquals(manifest.runtimeRules(), restored.runtimeRules());
+        assertEquals(manifest.configHash(), BingoManifestHasher.hash(restored));
+        org.junit.jupiter.api.Assertions.assertArrayEquals(legacy, codec.encodeManifest(restored));
+        byte[] future = java.util.Arrays.copyOf(encoded, encoded.length + 4);
+        future[encoded.length - 1] = 4;
+        future[encoded.length] = (byte) 0x80;
+        future[encoded.length + 1] = 1;
+        future[encoded.length + 2] = 1;
+        future[encoded.length + 3] = 50;
+        assertEquals(manifest, codec.decodeManifest(future));
+        future[encoded.length + 2] = 2;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeManifest(future));
+        var table = new java.util.HashMap<String, String>();
+        for (int i = 0; i < 120; i++) table.put("label." + i, "Message " + i);
+        var bundle = PresentationBundle.of(table);
+        var compact = manifest.withPresentation(bundle.bundleId(), Map.of());
+        assertEquals(compact, codec.decodeManifest(codec.encodeManifest(compact)));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                codec.encodeManifest(compact).length
+                        < codec.encodeManifest(manifest.withPresentation(null, table)).length / 2);
+        var payload = BinaryProtocolCodec.encodeMessages(table);
+        assertEquals(bundle, BinaryProtocolCodec.decodeBundle(bundle.bundleId(), payload));
+        payload[payload.length - 1] ^= 1;
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> BinaryProtocolCodec.decodeBundle(bundle.bundleId(), payload));
         assertEquals(
                 List.of(List.of("&#ff6b26第一段", "&f第二行")),
                 decoded.runtimeRules().introductionRules());

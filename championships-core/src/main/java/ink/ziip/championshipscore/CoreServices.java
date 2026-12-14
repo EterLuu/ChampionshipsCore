@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoManager;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
+import ink.ziip.championshipscore.api.game.studio.StudioSessionManager;
 import ink.ziip.championshipscore.api.gui.AnvilInputMenu;
 import ink.ziip.championshipscore.api.player.PlayerManager;
 import ink.ziip.championshipscore.api.rank.RankManager;
@@ -75,6 +76,7 @@ final class CoreServices implements AutoCloseable {
     private RemoteBingoManager remoteBingoManager;
     private RankManager rankManager;
     private WorldManager worldManager;
+    private StudioSessionManager studioSessionManager;
     private GlowingEntities glowingEntities;
     private PlaceholderManager placeholderManager;
     private VoteManager voteManager;
@@ -152,6 +154,7 @@ final class CoreServices implements AutoCloseable {
         var ranks = new RankManager(plugin);
         rankManager = ranks;
         worldManager = new WorldManager(plugin);
+        studioSessionManager = new StudioSessionManager(plugin);
         placeholderManager = new PlaceholderManager(plugin);
         voteManager = new VoteManager(plugin, ranks);
         scheduleManager = new ScheduleManager(plugin);
@@ -220,6 +223,7 @@ final class CoreServices implements AutoCloseable {
         manager(dailyManager, GameManager.class, DailyStatsManager.class);
         manager(webLeaderboardManager, DailyManager.class);
         manager(prepareSessionManager, GameManager.class);
+        manager(studioSessionManager, GameManager.class);
         manager(voteManager, RankManager.class, PrepareSessionManager.class);
         manager(scheduleManager, VoteManager.class, GameManager.class);
         manager(placeholderManager, ScheduleManager.class, DailyManager.class);

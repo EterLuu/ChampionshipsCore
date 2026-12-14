@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.api.event.EventStateStore;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoManager;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.studio.StudioSessionManager;
 import ink.ziip.championshipscore.api.gui.AnvilInputMenu;
 import ink.ziip.championshipscore.api.player.PlayerManager;
 import ink.ziip.championshipscore.api.player.event.PlayerIdentityMigrationEvent;
@@ -359,6 +360,10 @@ public final class ChampionshipsCore extends CorePlugin {
 
     public RankManager getRankManager() {
         return services == null ? null : services.getRankManager();
+    }
+
+    public StudioSessionManager getStudioSessionManager() {
+        return services == null ? null : services.getStudioSessionManager();
     }
 
     public WorldManager getWorldManager() {

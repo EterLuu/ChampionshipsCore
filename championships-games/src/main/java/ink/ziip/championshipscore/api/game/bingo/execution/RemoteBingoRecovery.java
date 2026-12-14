@@ -12,7 +12,6 @@ import ink.ziip.championshipscore.redis.RedisMatchConsumer;
 
 import org.jetbrains.annotations.Nullable;
 
-import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Function;
@@ -39,14 +38,7 @@ final class RemoteBingoRecovery implements AutoCloseable {
             @Nullable String workerId,
             Function<MatchInboundMessage.Event, CompletionStage<DeliveryDisposition>> handler) {
         return plugin.getDatabaseManager()
-                .query(
-                        () -> {
-                            try {
-                                return store.outstandingMatches();
-                            } catch (SQLException failure) {
-                                throw new CompletionException(failure);
-                            }
-                        })
+                .submit(store::outstandingMatches)
                 .thenCompose(
                         records -> {
                             for (var record : records) orphans.put(record.key(), record);
@@ -100,16 +92,11 @@ final class RemoteBingoRecovery implements AutoCloseable {
         if (!MatchMessages.validRelease(event))
             return CompletableFuture.completedFuture(DeliveryDisposition.ACK);
         return plugin.getDatabaseManager()
-                .query(
+                .submit(
                         () -> {
-                            try {
-                                if (!store.reconcileRelease(event))
-                                    return DeliveryDisposition.RETRY;
-                                orphans.remove(orphan.key(), orphan);
-                                return DeliveryDisposition.ACK;
-                            } catch (SQLException failure) {
-                                throw new CompletionException(failure);
-                            }
+                            if (!store.reconcileRelease(event)) return DeliveryDisposition.RETRY;
+                            orphans.remove(orphan.key(), orphan);
+                            return DeliveryDisposition.ACK;
                         });
     }
 

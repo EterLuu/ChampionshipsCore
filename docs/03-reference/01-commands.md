@@ -174,7 +174,10 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc admin world create <世界> [normal\|nether\|the_end]` | 创建世界，或加载已有世界 |
 | `/cc admin world rename <旧世界> <新世界> [normal\|nether\|the_end]` | 重命名世界；地图世界会同步更新配置与模板 |
 | `/cc admin world delete <世界> confirm` | 永久删除未被地图配置引用的世界 |
-| `/cc admin world teleport <世界>` | 传送到世界出生点并开启飞行 |
+| `/cc admin world teleport <世界>` 或 `/cc world tp <世界>` | 按需加载已注册世界，优先使用地图传送点，否则使用世界出生点 |
+| `/cc admin world studio open <游戏> <地图>` | 管理员在 Core 打开独立世界草稿，进入创造模式 |
+| `/cc admin world studio publish` | 发布独立的 `.ccmap` 版本并关闭草稿，保留当前比赛使用的地图 |
+| `/cc admin world studio close` 或 `/cc admin world studio abort` | 放弃草稿并返回大厅 |
 | `/cc admin world unload <世界>` | 保存并卸载世界，不删除世界文件 |
 | `/cc admin visibility [玩家]` | 查看玩家实体显隐状态与原因 |
 | `/cc switch <championship\|daily>` | 切换大厅为正式赛事或自由游玩 |

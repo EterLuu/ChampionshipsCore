@@ -1,0 +1,222 @@
+package ink.ziip.championshipscore.util.world;
+
+import ink.ziip.championshipscore.configuration.config.CCConfig;
+
+import org.bukkit.World;
+
+import java.io.*;
+import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+
+/** Only directories created by this service can be mounted or retired through it. */
+public final class EphemeralWorldClone {
+    private final WorldManager worlds;
+
+    private record Ownership(Object identity, boolean linked) {}
+
+    private final Map<String, Ownership> owned = new HashMap<>();
+    private final Set<CompletableFuture<Void>> deletions = new HashSet<>();
+
+    public EphemeralWorldClone(WorldManager worlds) {
+        this.worlds = worlds;
+    }
+
+    public static boolean reserved(String name) {
+        if (name == null) return false;
+        String key = name.toLowerCase(Locale.ROOT);
+        return key.startsWith("draft_") || key.startsWith("run_");
+    }
+
+    private static String segment(String value) {
+        String safe = value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]+", "_");
+        if (safe.isBlank()) throw new IllegalArgumentException("Missing world component");
+        return safe;
+    }
+
+    public String draft(Path source, String game, String map) throws IOException {
+        return create(source, "draft_" + segment(game) + "_" + segment(map));
+    }
+
+    public String run(Path source, String game) throws IOException {
+        return create(
+                source,
+                "run_" + segment(game) + "_" + UUID.randomUUID().toString().substring(0, 8));
+    }
+
+    private String create(Path source, String name) throws IOException {
+        Path target = worlds.getWorldFolder(name).toPath();
+        if (worlds.loaded(name) != null || owned.containsKey(name))
+            throw new FileAlreadyExistsException(name);
+        boolean linked = CCConfig.EPHEMERAL_COW_CLONING;
+        copyTemplate(source, target, linked);
+        try {
+            owned.put(name, new Ownership(identity(target), linked));
+            return name;
+        } catch (IOException failure) {
+            deleteTree(target);
+            throw failure;
+        }
+    }
+
+    private static Object identity(Path path) throws IOException {
+        var attributes =
+                Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!attributes.isDirectory() || attributes.fileKey() == null)
+            throw new IOException("Unverifiable clone");
+        return attributes.fileKey();
+    }
+
+    private Path verified(String name) throws IOException {
+        if (!WorldManager.isValidWorldName(name) || !reserved(name) || !owned.containsKey(name))
+            throw new IllegalArgumentException("Unowned world");
+        Path path = worlds.getWorldFolder(name).toPath();
+        if (!identity(path).equals(owned.get(name).identity()))
+            throw new IOException("Clone was replaced");
+        return path;
+    }
+
+    /**
+     * Hardlinks are immutable staging only. Paper can write region files even with autosave off.
+     */
+    public World mount(String name, World.Environment environment) throws IOException {
+        Path root = verified(name);
+        if (worlds.loaded(name) != null) throw new IOException("Already mounted");
+        if (owned.get(name).linked()) detachRegions(root);
+        if (!worlds.loadWorld(name, environment, false))
+            throw new IOException("Clone mount failed");
+        return worlds.loaded(name);
+    }
+
+    public CompletableFuture<Void> disposeEphemeralWorld(String name) throws IOException {
+        Path root = verified(name);
+        World world = worlds.loaded(name);
+        if (world != null
+                && (worlds.isMainWorld(world)
+                        || !world.getWorldFolder().toPath().toRealPath().equals(root.toRealPath())
+                        || !worlds.unloadWorld(name, false)))
+            throw new IOException("Cannot retire mounted clone");
+        verified(name);
+        Path retired =
+                Files.move(
+                        root,
+                        root.resolveSibling(".retired-" + UUID.randomUUID()),
+                        StandardCopyOption.ATOMIC_MOVE);
+        owned.remove(name);
+        deletions.removeIf(task -> task.isDone() && !task.isCompletedExceptionally());
+        var deletion =
+                CompletableFuture.runAsync(
+                        () -> {
+                            try {
+                                deleteTree(retired);
+                            } catch (IOException error) {
+                                throw new UncheckedIOException(error);
+                            }
+                        });
+        deletions.add(deletion);
+        return deletion;
+    }
+
+    void drain() {
+        for (String name : List.copyOf(owned.keySet())) {
+            try {
+                disposeEphemeralWorld(name);
+            } catch (IOException failure) {
+                worlds.reportCleanupFailure(name, failure);
+            }
+        }
+        CompletableFuture.allOf(deletions.toArray(CompletableFuture[]::new)).join();
+        deletions.clear();
+    }
+
+    private static boolean region(Path path) {
+        return path.getFileName().toString().endsWith(".mca")
+                && Set.of("region", "entities", "poi")
+                        .contains(path.getParent().getFileName().toString());
+    }
+
+    public static void copyTemplate(Path source, Path target, boolean link) throws IOException {
+        if (!Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS)
+                || target.getParent().toRealPath().startsWith(source.toRealPath()))
+            throw new IOException("Invalid template");
+        Files.createDirectory(target);
+        try {
+            Files.walkFileTree(
+                    source,
+                    new SimpleFileVisitor<>() {
+                        @Override
+                        public FileVisitResult preVisitDirectory(
+                                Path path, BasicFileAttributes attrs) throws IOException {
+                            if (!path.equals(source))
+                                Files.createDirectory(target.resolve(source.relativize(path)));
+                            return FileVisitResult.CONTINUE;
+                        }
+
+                        @Override
+                        public FileVisitResult visitFile(Path path, BasicFileAttributes attrs)
+                                throws IOException {
+                            if (!attrs.isRegularFile()
+                                    || Set.of("session.lock", "uid.dat")
+                                            .contains(path.getFileName().toString()))
+                                return FileVisitResult.CONTINUE;
+                            Path dest = target.resolve(source.relativize(path));
+                            if (link && region(path)) {
+                                try {
+                                    Files.createLink(dest, path);
+                                    return FileVisitResult.CONTINUE;
+                                } catch (IOException | UnsupportedOperationException unsupported) {
+                                    /* Cross-device copy below. */
+                                }
+                            }
+                            Files.copy(path, dest, LinkOption.NOFOLLOW_LINKS);
+                            return FileVisitResult.CONTINUE;
+                        }
+                    });
+        } catch (IOException | RuntimeException failure) {
+            deleteTree(target);
+            throw failure;
+        }
+    }
+
+    static void detachRegions(Path root) throws IOException {
+        try (var paths = Files.walk(root)) {
+            for (Path path : paths.filter(EphemeralWorldClone::region).toList()) {
+                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                    throw new IOException("Invalid region");
+                Path temp = Files.createTempFile(path.getParent(), ".region-", ".tmp");
+                try {
+                    Files.copy(path, temp, StandardCopyOption.REPLACE_EXISTING);
+                    Files.move(
+                            temp,
+                            path,
+                            StandardCopyOption.ATOMIC_MOVE,
+                            StandardCopyOption.REPLACE_EXISTING);
+                } finally {
+                    Files.deleteIfExists(temp);
+                }
+            }
+        }
+    }
+
+    static void deleteTree(Path root) throws IOException {
+        Files.walkFileTree(
+                root,
+                new SimpleFileVisitor<>() {
+                    @Override
+                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
+                            throws IOException {
+                        Files.delete(file);
+                        return FileVisitResult.CONTINUE;
+                    }
+
+                    @Override
+                    public FileVisitResult postVisitDirectory(Path dir, IOException error)
+                            throws IOException {
+                        if (error != null) throw error;
+                        Files.delete(dir);
+                        return FileVisitResult.CONTINUE;
+                    }
+                });
+    }
+}

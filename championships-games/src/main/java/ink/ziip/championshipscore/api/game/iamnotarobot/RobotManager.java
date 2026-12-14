@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.api.game.iamnotarobot.geometry.WarehouseRoom;
 import ink.ziip.championshipscore.api.game.iamnotarobot.runtime.RobotArea;
 import ink.ziip.championshipscore.api.game.iamnotarobot.runtime.SliderMaps;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
 
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -23,7 +24,19 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
     private static final String PRESET = "verification";
     private static final String PRESET_WORLD = "robot_verification";
 
+    private boolean pendingPreset;
     private final SliderMaps sliderMaps;
+
+    @Override
+    protected java.util.Set<String> registeredNames() {
+        return pendingPreset ? java.util.Set.of(PRESET) : super.registeredNames();
+    }
+
+    @Override
+    public void demandMap(String name) {
+        if (pendingPreset && PRESET.equals(name))
+            plugin.getWorldManager().virtualization().ensureWorldLoaded(PRESET_WORLD);
+    }
 
     public RobotManager(CorePlugin plugin) {
         super(plugin);
@@ -32,6 +45,8 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
 
     @Override
     public synchronized void clearAreas() {
+        if (pendingPreset) plugin.getWorldManager().virtualization().forget(PRESET_WORLD);
+        pendingPreset = false;
         super.clearAreas();
         sliderMaps.unload();
     }
@@ -56,32 +71,50 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
                                     && !plugin.getWorldManager()
                                             .getWorldFolder(PRESET_WORLD)
                                             .exists();
-                    loadMapDefinitions(folder, this::loadDefinition);
-                    if (install && addArea(PRESET, PRESET_WORLD)) {
-                        var config = getArea(PRESET).getGameConfig();
-                        var world = Bukkit.getWorld(PRESET_WORLD);
-                        try {
-                            int lanes = config.getLanes();
-                            RobotPrepareFlow.configureLanes(plugin, world, config, lanes);
-                            config.recordLaneLayout(lanes);
-                            world.save();
-                            if (!config.markPreparePublished())
-                                throw new IOException(
-                                        "Could not persist published verification map");
-                            plugin.getLogger()
-                                    .info(
-                                            "Published I am not a ROBOT map verification ("
-                                                    + config.getLanes()
-                                                    + " lanes)");
-                        } catch (IOException failure) {
-                            throw new IllegalStateException(
-                                    "Could not install verification course; map remains a draft",
-                                    failure);
-                        }
-                    }
+                    if (!install) loadMapDefinitions(folder, this::loadDefinition);
+                    if (install && CCConfig.LAZY_ARENA_LOADING) {
+                        pendingPreset = true;
+                        plugin.getWorldManager()
+                                .virtualization()
+                                .register(
+                                        PRESET_WORLD,
+                                        () -> {
+                                            if (!plugin.getWorldManager()
+                                                    .loadWorld(
+                                                            PRESET_WORLD,
+                                                            World.Environment.NORMAL,
+                                                            false)) return false;
+                                            pendingPreset = false;
+                                            installPreset();
+                                            return true;
+                                        });
+                    } else if (install) installPreset();
                     var verification = Bukkit.getWorld(PRESET_WORLD);
                     if (verification != null) checkMapInterval(verification);
                 });
+    }
+
+    private void installPreset() {
+        if (addArea(PRESET, PRESET_WORLD)) {
+            var config = getArea(PRESET).getGameConfig();
+            var world = Bukkit.getWorld(PRESET_WORLD);
+            try {
+                int lanes = config.getLanes();
+                RobotPrepareFlow.configureLanes(plugin, world, config, lanes);
+                config.recordLaneLayout(lanes);
+                world.save();
+                if (!config.markPreparePublished())
+                    throw new IOException("Could not persist published verification map");
+                plugin.getLogger()
+                        .info(
+                                "Published I am not a ROBOT map verification ("
+                                        + config.getLanes()
+                                        + " lanes)");
+            } catch (IOException failure) {
+                throw new IllegalStateException(
+                        "Could not install verification course; map remains a draft", failure);
+            }
+        }
     }
 
     private void checkMapInterval(World world) {

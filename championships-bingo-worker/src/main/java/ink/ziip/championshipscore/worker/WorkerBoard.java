@@ -197,17 +197,14 @@ final class WorkerBoard {
         int cell = observation.cellIndex();
         var completed = new ArrayList<>(completionsByCell.getOrDefault(cell, List.of()));
         completed.add(completion);
-        if (manifest.scoring().variant().remix() == BingoRemix.COOP) {
-            for (TeamSnapshot creditedTeam : manifest.teams()) {
-                int teamId = creditedTeam.id();
-                if (completed.stream().noneMatch(value -> value.teamId() == teamId))
-                    completed.add(
-                            new WorkerTaskCompletion(
-                                    teamId,
-                                    completion.playerId(),
-                                    completion.playerName(),
-                                    completion.seconds()));
-            }
+        for (int teamId : scoring.creditedTeams(player.teamId())) {
+            if (teamId != player.teamId())
+                completed.add(
+                        new WorkerTaskCompletion(
+                                teamId,
+                                completion.playerId(),
+                                completion.playerName(),
+                                completion.seconds()));
         }
         completionsByCell.put(cell, List.copyOf(completed));
     }

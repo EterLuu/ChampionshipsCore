@@ -46,7 +46,16 @@ public class BuildMartOrderPool {
      */
     public static BuildMartOrderPool load(CorePlugin plugin, File blueprintsDir) {
         BuildMartOrderPool pool = new BuildMartOrderPool();
-        File[] files = blueprintsDir.listFiles((d, n) -> n.toLowerCase().endsWith(".yml"));
+        File[] files =
+                blueprintsDir.listFiles(
+                        (d, n) ->
+                                n.toLowerCase().endsWith(".yml")
+                                        || (n.endsWith(".ccbp")
+                                                && !new File(
+                                                                d,
+                                                                n.substring(0, n.length() - 5)
+                                                                        + ".yml")
+                                                        .exists()));
         if (files != null) {
             for (File file : files) {
                 BuildMartBlueprint blueprint = BuildMartBlueprint.load(plugin, file);

@@ -35,6 +35,22 @@ public class DatabaseManager extends BaseManager {
 
     private final LifecycleTasks queries = new LifecycleTasks("cc-database-queries", 512);
 
+    @FunctionalInterface
+    public interface DatabaseCall<T> {
+        T run() throws java.sql.SQLException;
+    }
+
+    public <T> java.util.concurrent.CompletableFuture<T> submit(DatabaseCall<T> call) {
+        return query(
+                () -> {
+                    try {
+                        return call.run();
+                    } catch (java.sql.SQLException failure) {
+                        throw new java.util.concurrent.CompletionException(failure);
+                    }
+                });
+    }
+
     public <T> java.util.concurrent.CompletableFuture<T> query(
             java.util.function.Supplier<T> action) {
         return queries.supply(action);

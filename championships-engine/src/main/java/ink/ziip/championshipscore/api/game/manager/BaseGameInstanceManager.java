@@ -9,7 +9,10 @@ import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.setup.MapSetupTarget;
 import ink.ziip.championshipscore.api.game.setup.SetupTarget;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.util.world.EphemeralWorldClone;
+import ink.ziip.championshipscore.util.world.blueprint.BinaryBlueprintCodec;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -229,7 +232,7 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
     public final synchronized boolean addArea(String name, String worldName) {
         if (renaming(name) || registeredNames().stream().anyMatch(name::equalsIgnoreCase))
             return false;
-        return createAreaDraft(name, worldName);
+        return !EphemeralWorldClone.reserved(worldName) && createAreaDraft(name, worldName);
     }
 
     protected abstract boolean createAreaDraft(String name, String worldName);
@@ -363,6 +366,7 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
      */
     @Nullable
     public SetupTarget getSetupTarget(GameTypeEnum gameType, String name) {
+        demandMap(name);
         T representative = getArea(name);
         if (representative == null) return null;
         return new MapSetupTarget(plugin, gameType, name, representative.getGameConfig(), this);
@@ -384,6 +388,7 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
     }
 
     public synchronized boolean bindMapWorld(String name, World world) {
+        if (EphemeralWorldClone.reserved(world.getName())) return false;
         T representative = areas.get(name);
         if (representative == null || !canEditMap(name)) return false;
         boolean usedByOtherMap =
@@ -422,7 +427,9 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
 
     /** Loads and takes ownership of a void arena world for this enabled game. */
     protected boolean loadArenaWorld(String worldName) {
-        if (!plugin.getWorldManager().loadWorld(worldName, World.Environment.NORMAL, false))
+        if (EphemeralWorldClone.reserved(worldName)) return false;
+        if (CCConfig.LAZY_ARENA_LOADING) registerLazy(worldName, World.Environment.NORMAL, false);
+        else if (!plugin.getWorldManager().loadWorld(worldName, World.Environment.NORMAL, false))
             return false;
         managedWorlds.add(worldName);
         return true;
@@ -430,14 +437,27 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
 
     /** Loads and takes ownership of one vanilla-survival Bingo dimension. */
     protected boolean loadBingoWorld(String worldName, World.Environment environment) {
-        if (!plugin.getWorldManager().loadBingoWorld(worldName, environment)) return false;
+        if (CCConfig.LAZY_ARENA_LOADING) registerLazy(worldName, environment, true);
+        else if (!plugin.getWorldManager().loadBingoWorld(worldName, environment)) return false;
         managedWorlds.add(worldName);
         return true;
     }
 
+    private void registerLazy(String worldName, World.Environment environment, boolean bingo) {
+        var worlds = plugin.getWorldManager();
+        worlds.virtualization()
+                .register(worldName, () -> worlds.mountArena(worldName, environment, bingo));
+    }
+
     /** Updates ownership after an idle map world has been renamed by the admin world command. */
     public void renameManagedWorld(String oldWorldName, String newWorldName) {
-        if (managedWorlds.remove(oldWorldName)) managedWorlds.add(newWorldName);
+        if (managedWorlds.remove(oldWorldName)) {
+            managedWorlds.add(newWorldName);
+            if (CCConfig.LAZY_ARENA_LOADING) {
+                plugin.getWorldManager().virtualization().forget(oldWorldName);
+                registerLazy(newWorldName, World.Environment.NORMAL, false);
+            }
+        }
     }
 
     public synchronized void clearAreas() {
@@ -447,9 +467,23 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
         List.copyOf(areas.keySet()).forEach(this::onAreaDetached);
         instancesByMap.clear();
         areas.clear();
-        for (String worldName : managedWorlds)
+        for (String worldName : managedWorlds) {
+            if (CCConfig.LAZY_ARENA_LOADING)
+                plugin.getWorldManager().virtualization().forget(worldName);
             plugin.getWorldManager().unloadWorld(worldName, true);
+        }
         managedWorlds.clear();
+    }
+
+    public java.util.Map<String, BinaryBlueprintCodec.Blueprint> exportBlueprints() {
+        return java.util.Map.of();
+    }
+
+    /** Materialize bundled first-install maps only on explicit admission or editor entry. */
+    public void demandMap(String name) {}
+
+    public boolean protectsWorld(String name) {
+        return false;
     }
 
     public boolean remoteExecutionConfigured() {

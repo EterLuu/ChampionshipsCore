@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.CorePlugin;
 import ink.ziip.championshipscore.api.daily.DailyRecordType;
 import ink.ziip.championshipscore.api.game.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.api.game.acerace.config.AceRaceCourseLoader;
+import ink.ziip.championshipscore.api.game.acerace.editor.AceRaceCourseEditor;
 import ink.ziip.championshipscore.api.game.acerace.editor.AceRaceEditorPreview;
 import ink.ziip.championshipscore.api.game.acerace.geometry.AceRaceSpeedStations;
 import ink.ziip.championshipscore.api.game.acerace.mechanics.AceRaceEquipment;
@@ -15,6 +16,7 @@ import ink.ziip.championshipscore.api.game.acerace.model.AceRaceProgress.Placeme
 import ink.ziip.championshipscore.api.game.acerace.model.AceRaceProgressPoint;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.RaceCompletion;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -79,7 +81,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     private static final double RIPTIDE_EXTRA_MULTIPLIER = 0.01D;
     private AceRaceCourse course = AceRaceCourse.EMPTY;
 
-    private final AceRaceEditorPreview mapEditPreview;
     private final AceRaceLaunchPads launchPads;
     private final AceRaceProgress raceProgress = new AceRaceProgress();
     private final Map<UUID, AceRaceTrackState> tracks = new HashMap<>();
@@ -106,9 +107,9 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
                                         && isGameplayParticipant(player)
                                         && !raceProgress.isFinished(player.getUniqueId()),
                         this::clearTrackContact);
-        this.mapEditPreview = new AceRaceEditorPreview(plugin, this, this::previewCourse);
+
         getGameHandler().setAceRaceArea(this);
-        loadCoursePoints();
+        course = readCourse();
         transitionTo(GameStageEnum.WAITING);
     }
 
@@ -117,9 +118,17 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
         return copyIndex;
     }
 
+    @Override
+    public void onWorldMounted() {
+        plugin.getServer()
+                .getWorld(getWorldName())
+                .setGameRule(org.bukkit.GameRules.FALL_DAMAGE, false);
+        loadCoursePoints();
+    }
+
     public void loadCoursePoints() {
         course = readCourse();
-        mapEditPreview.refresh();
+        editor().preview(this).ifPresent(AceRaceEditorPreview::refresh);
     }
 
     private AceRaceCourse readCourse() {
@@ -168,24 +177,30 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
         return true;
     }
 
+    private AceRaceCourseEditor editor() {
+        return plugin.getGameManager().manager(GameModule.ACE_RACE).getEditor();
+    }
+
     public boolean toggleMapEditPreview(@NotNull Player viewer) {
-        return mapEditPreview.toggle(viewer);
+        return editor().toggle(this, viewer, this::previewCourse);
     }
 
     public boolean isMapEditPreviewEnabled(EditorSession session) {
-        return mapEditPreview.enabled(session);
+        return editor().preview(this).map(preview -> preview.enabled(session)).orElse(false);
     }
 
     public void disableMapEditPreview(EditorSession session) {
-        mapEditPreview.stopSession(session);
+        editor().end(this, session);
     }
 
     public int mapEditPreviewRespawnIndex(@NotNull Entity entity) {
-        return mapEditPreview.markerIndex(entity);
+        return editor().preview(this).map(preview -> preview.markerIndex(entity)).orElse(-1);
     }
 
     public int mapEditPreviewRespawnIndex(Player viewer, Entity entity) {
-        return mapEditPreview.markerIndex(viewer, entity);
+        return editor().preview(this)
+                .map(preview -> preview.markerIndex(viewer, entity))
+                .orElse(-1);
     }
 
     private AceRaceEditorPreview.Course previewCourse() {
@@ -218,7 +233,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
 
     @Override
     public void resetArea() {
-        mapEditPreview.stop();
+        editor().detach(this);
         presentation.close();
         launchPads.stop();
         raceProgress.reset();
@@ -232,7 +247,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
 
     @Override
     protected void prepareArena() {
-        mapEditPreview.stop();
+        editor().detach(this);
         if (course.progressPoints().isEmpty()
                 || course.respawns().isEmpty()
                 || getGameConfig().getStartSpawnPoint() == null
@@ -1040,7 +1055,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
 
     @Override
     public void dispose() {
-        mapEditPreview.close();
+        editor().detach(this);
         launchPads.close();
         presentation.close();
         super.dispose();

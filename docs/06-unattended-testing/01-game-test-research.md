@@ -122,7 +122,7 @@ RCON 发送下表中的完整字符串，省略游戏内命令的斜线。`<id>`
 2. `mode` 为 `SINGLE_GAME` 或 `EVENT`。`webLeases` 表示当前席位版本的 Web 登记已成功后，登记表中的身份数。`leaseFailed` 说明本次异步签发失败。全 Bot 自动会话等待 64，再接入客户端。`bound` 统计已有 UUID 的席位，包含开发者。到达 `READY`、`bound=64` 且 `transientTeams=16` 后才能 `run`。
 3. `eventRound` 是从 0 开始的轮次索引，单局、尚未开始或编排已解除时为 -1。`standings` 是已有累计成绩的玩家数。`RUNNING` 可含路由、回厅和世界恢复，不能单凭会话状态认定 Worker 已开赛。跨服逐场核对 `matchId + epoch` 与 `STARTED`。
 4. 自动开赛的正常终点仅为 `COMPLETED`。`FAILED`、`STOPPING`、`CLOSED`、提前消失或变更 ID 都会失败。读取终局后协调进程创建 stop file，等待各进程交报告，再按配置关闭原会话。`cleanupFailed` 时保留现场，修复原因后仅对原 ID 重试停止。`lease`、`run` 和 `stop` 回执都只表示受理，后续观察结果决定成败。
-5. 同步修改 `TestSessionControl`、`TestSessionManager.Status`、`src/core-control.js` 及两端测试。先部署能识别该接口的 Core，再运行对应版本的协调进程。旧控制器不得用状态文本兜底。这个接口独立于 Core 与 Worker 间的比赛协议 v11。
+5. 同步修改 `TestSessionControl`、`TestSessionManager.Status`、`src/core-control.js` 及两端测试。先部署能识别该接口的 Core，再运行对应版本的协调进程。旧控制器不得用状态文本兜底。这个接口独立于 Core 与 Worker 间的比赛协议 v12。
 
 ## 运行模式与数据
 
@@ -130,7 +130,7 @@ Core 和 Worker 的 `test.enabled` 默认关闭。显式开启仅允许测试准
 
 1. 为每个 Core 配置唯一的 `test.auth.server-id`。Core 的 `test.auth.hmac-secret` 与 Web 的 `TEST_LEASE_HMAC_SECRET` 专用于签发和验证租约。另配 `test.identity.*`，其中 `test.identity.hmac-secret` 和 Harness 的 Web 凭据使用受 `TEST_HARNESS` 角色限制的客户端。两种密钥相互独立，禁止写入仓库。
 2. Bot 经代理登录。手动常驻无需 RCON。先查 `status`，用一个 Bot 验证认证，再扩大至完整名册。正式赛期间不要抢占地图实例或 Worker。
-3. 远程 Bingo 使用内部协议 v11。认证桥和代理使用独立的身份协议。一场取得唯一一组三维度世界的占用，退场和交还见[世界重置接入](../../championships-bingo-worker/README.md#世界重置接入)。
+3. 远程 Bingo 使用内部协议 v12。认证桥和代理使用独立的身份协议。一场取得唯一一组三维度世界的占用，退场和交还见[世界重置接入](../../championships-bingo-worker/README.md#世界重置接入)。
 
 ## 与正式功能的边界
 

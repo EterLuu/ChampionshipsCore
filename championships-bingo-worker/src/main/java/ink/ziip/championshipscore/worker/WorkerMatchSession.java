@@ -786,16 +786,18 @@ final class WorkerMatchSession {
         player.setAllowFlight(false);
         player.setFlying(false);
         PlayerStateService.resetVitals(player);
-        if (!BingoStarterKitService.hasKit(player)) {
-            WorkerStarterKit.give(
-                    movement,
-                    player,
-                    team,
-                    manifest.runtimeRules().presentation(),
-                    manifest.scoring().variant().remix(),
-                    manifest.runMode() == MatchRunMode.DAILY);
-        }
-        cards.ensureCard(player, team.id());
+        BingoStarterKitService.ensureKitAndCard(
+                player,
+                () -> {
+                    WorkerStarterKit.give(
+                            movement,
+                            player,
+                            team,
+                            manifest.runtimeRules().presentation(),
+                            manifest.scoring().variant().remix(),
+                            manifest.runMode() == MatchRunMode.DAILY);
+                },
+                () -> cards.ensureCard(player, team.id()));
         progress.prepare(player);
     }
 
