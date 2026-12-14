@@ -27,22 +27,26 @@ class LanguageResourcesTest {
                 Pattern.compile(
                         "GuiConfig\\.(text|component|line|lines)\\(\\s*\"([^\"]+)\"(?=\\s*[,\\)])");
         var errors = new ArrayList<String>();
-        try (var sources = Files.walk(Path.of("src/main/java"))) {
-            for (var source : sources.filter(path -> path.toString().endsWith(".java")).toList()) {
-                var matcher = reference.matcher(Files.readString(source));
-                while (matcher.find()) {
-                    String method = matcher.group(1), key = matcher.group(2);
-                    boolean list = method.equals("line") || method.equals("lines");
-                    if (!(list ? gui.isList(key) : gui.isString(key)))
-                        errors.add(
-                                source.getFileName()
-                                        + ": "
-                                        + key
-                                        + " must be a "
-                                        + (list ? "list" : "string"));
+        for (String module :
+                java.util.List.of(
+                        "championships-engine", "championships-games", "championships-core"))
+            try (var sources = Files.walk(Path.of("..", module, "src/main/java"))) {
+                for (var source :
+                        sources.filter(path -> path.toString().endsWith(".java")).toList()) {
+                    var matcher = reference.matcher(Files.readString(source));
+                    while (matcher.find()) {
+                        String method = matcher.group(1), key = matcher.group(2);
+                        boolean list = method.equals("line") || method.equals("lines");
+                        if (!(list ? gui.isList(key) : gui.isString(key)))
+                            errors.add(
+                                    source.getFileName()
+                                            + ": "
+                                            + key
+                                            + " must be a "
+                                            + (list ? "list" : "string"));
+                    }
                 }
             }
-        }
         assertEquals(List.of(), errors);
     }
 
@@ -78,10 +82,7 @@ class LanguageResourcesTest {
                     }
                 }
                 for (String key : List.of("columns", "style", "entry", "separator"))
-                    declared.add(
-                            ink.ziip.championshipscore.api.game.buildmart.presentation
-                                            .MaterialDisplayFormat.PATH
-                                    + key);
+                    declared.add(MaterialDisplayFormat.PATH + key);
                 ink.ziip.championshipscore.shared.presentation.PlayerTextFormat.KEYS.forEach(
                         key ->
                                 declared.add(

@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore;
 
-import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.chat.PublicChatMuteManager;
 import ink.ziip.championshipscore.api.daily.DailyManager;
 import ink.ziip.championshipscore.api.daily.DailyStatsManager;
@@ -31,6 +30,7 @@ import ink.ziip.championshipscore.listener.ListenerManager;
 import ink.ziip.championshipscore.logging.CCLogManager;
 import ink.ziip.championshipscore.logging.LogText;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
+import ink.ziip.championshipscore.platform.bukkit.player.ScopedLocatorBar;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.presentation.sidebar.CoreSidebarManager;
 import ink.ziip.championshipscore.redis.RedisManager;
@@ -44,55 +44,21 @@ import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
-import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Set;
 import java.util.logging.Level;
 
 @Getter
-public final class ChampionshipsCore extends JavaPlugin {
+public final class ChampionshipsCore extends CorePlugin {
     @Getter private static ChampionshipsCore instance;
     private boolean loaded;
-    private MovementAuthority movementAuthority;
-    private TeamManager teamManager;
-    private PlayerManager playerManager;
-    private PublicChatMuteManager publicChatMuteManager;
-    private ListenerManager listenerManager;
-    private ConfigurationManager configurationManager;
-    private DatabaseManager databaseManager;
-    private RedisManager redisManager;
-    private CommandManager commandManager;
-    private WorldEditManager worldEditManager;
-    private GameManager gameManager;
-    private TestSessionManager testSessionManager;
-    private PlayerVisibilityManager visibilityManager;
-    private ink.ziip.championshipscore.platform.bukkit.player.ScopedLocatorBar locatorBar;
-    private SpectatorProtocolGateway playerPackets;
-    private RemoteBingoManager remoteBingoManager;
-    private RankManager rankManager;
-    private WorldManager worldManager;
-    private GlowingEntities glowingEntities;
-    private PlaceholderManager placeholderManager;
-    private VoteManager voteManager;
-    private ScheduleManager scheduleManager;
-    private PrepareSessionManager prepareSessionManager;
-    private AnvilInputMenu anvilInputMenu;
-    private CoreSidebarManager sidebarManager;
-    private DailyManager dailyManager;
-    private DailyStatsManager dailyStatsManager;
-    private WebLeaderboardManager webLeaderboardManager;
-    private CCLogManager logManager;
 
     @Getter(AccessLevel.NONE)
-    private final Set<BaseManager> startedManagers =
-            Collections.newSetFromMap(new IdentityHashMap<>());
+    private CoreServices services;
 
     private long bootstrapGeneration;
     private volatile boolean bootstrapReady;
@@ -132,7 +98,8 @@ public final class ChampionshipsCore extends JavaPlugin {
                             }
                         },
                         this);
-        logManager = CCLogManager.install(this);
+        services = new CoreServices(this);
+        services.installLogging();
 
         java.util.List<String> missingDependencies =
                 java.util.stream.Stream.of("packetevents", "PlaceholderAPI", "FastAsyncWorldEdit")
@@ -147,75 +114,50 @@ public final class ChampionshipsCore extends JavaPlugin {
                             MessageConfig.codeText(
                                     "championships-core.on-enable-2",
                                     String.join(", ", missingDependencies)));
-            if (logManager != null) logManager.important(message);
+            if (getLogManager() != null) getLogManager().important(message);
             else getLogger().severe(message);
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
 
-        movementAuthority = new MovementAuthority();
-        movementAuthority.register(this);
-        configurationManager = new ConfigurationManager(this);
-        // GUI definitions can be referenced by static menu descriptors while the remaining managers
-        // are constructed, so language resources must be ready before those classes initialize.
-        loadManager(configurationManager);
-        databaseManager = new DatabaseManager(this);
-        redisManager = new RedisManager(this);
-        anvilInputMenu = new AnvilInputMenu(this);
-        playerManager = new PlayerManager(this);
-        publicChatMuteManager = new PublicChatMuteManager(this);
-        testSessionManager = new TestSessionManager(this);
-        listenerManager = new ListenerManager(this);
-        commandManager = new CommandManager(this);
-        teamManager = new TeamManager(this);
-        worldEditManager = new WorldEditManager(this);
-        gameManager = new GameManager(this);
-        visibilityManager = new PlayerVisibilityManager(this);
-        remoteBingoManager = new RemoteBingoManager(this);
-        prepareSessionManager = new PrepareSessionManager(this);
-        rankManager = new RankManager(this);
-        worldManager = new WorldManager(this);
-        glowingEntities = new GlowingEntities(this);
-        placeholderManager = new PlaceholderManager(this);
-        voteManager = new VoteManager(this);
-        scheduleManager = new ScheduleManager(this);
-        sidebarManager = new CoreSidebarManager(this);
-        dailyStatsManager = new DailyStatsManager(this);
-        dailyManager = new DailyManager(this, dailyStatsManager);
-        webLeaderboardManager = new WebLeaderboardManager(this, dailyManager, dailyStatsManager);
-
-        // Database connection and schema migration may take seconds and must not freeze the server.
-        // The remaining managers are activated on the server thread only after this prerequisite
-        // succeeds.
-        startedManagers.add(databaseManager);
-        databaseManager
-                .loadAsync()
-                .whenComplete(
-                        (ignored, failure) -> {
-                            try {
-                                getServer()
-                                        .getScheduler()
-                                        .runTask(this, () -> finishBootstrap(generation, failure));
-                            } catch (RuntimeException schedulingFailure) {
-                                getLogger()
-                                        .log(
-                                                Level.SEVERE,
-                                                "Unable to finish ChampionshipsCore bootstrap",
-                                                schedulingFailure);
-                            }
-                        });
+        try {
+            services.begin()
+                    .whenComplete(
+                            (ignored, failure) -> {
+                                try {
+                                    getServer()
+                                            .getScheduler()
+                                            .runTask(
+                                                    this,
+                                                    () -> finishBootstrap(generation, failure));
+                                } catch (RuntimeException schedulingFailure) {
+                                    getLogger()
+                                            .log(
+                                                    Level.SEVERE,
+                                                    "Unable to finish ChampionshipsCore bootstrap",
+                                                    schedulingFailure);
+                                }
+                            });
+        } catch (RuntimeException failure) {
+            loaded = false;
+            getLogger().log(Level.SEVERE, "Service construction failed", failure);
+            Bukkit.getPluginManager().disablePlugin(this);
+        }
     }
 
     private void finishBootstrap(long generation, Throwable failure) {
         if (generation != bootstrapGeneration || !loaded || !isEnabled()) return;
         if (failure != null) {
             loaded = false;
-            if (logManager != null)
-                logManager.important(
-                        LogText.formatModuleLog(
-                                "Bootstrap",
-                                MessageConfig.codeText("championships-core.finish-bootstrap-1"),
-                                MessageConfig.codeText("championships-core.finish-bootstrap-2")));
+            if (getLogManager() != null)
+                getLogManager()
+                        .important(
+                                LogText.formatModuleLog(
+                                        "Bootstrap",
+                                        MessageConfig.codeText(
+                                                "championships-core.finish-bootstrap-1"),
+                                        MessageConfig.codeText(
+                                                "championships-core.finish-bootstrap-2")));
             getLogger().log(Level.SEVERE, "Database bootstrap failed", failure);
             Bukkit.getPluginManager().disablePlugin(this);
             return;
@@ -234,62 +176,8 @@ public final class ChampionshipsCore extends JavaPlugin {
     }
 
     private void finishManagerBootstrap() {
-        // Plugin startup logic
-        loadManager(publicChatMuteManager);
-        loadManager(testSessionManager);
-        loadManager(worldManager);
-
-        loadManager(playerManager);
-        loadManager(teamManager);
-        loadManager(rankManager);
-        loadManager(redisManager);
-
-        loadManager(worldEditManager);
-
-        playerPackets =
-                new SpectatorProtocolGateway(
-                        this,
-                        gameManager.getSpectatorManager()::isGameSpectator,
-                        inventory ->
-                                inventory.getHolder(false)
-                                                instanceof
-                                                ink.ziip.championshipscore.api.gui.MenuInventory
-                                        || ink.ziip.championshipscore.platform.bukkit.gui
-                                                .PlayerListMenu.owns(inventory)
-                                        || ink.ziip.championshipscore.platform.bukkit.gui
-                                                .BingoCardMenu.owns(inventory));
-        loadManager(gameManager);
-        loadManager(visibilityManager);
-        locatorBar =
-                new ink.ziip.championshipscore.platform.bukkit.player.ScopedLocatorBar(
-                        this, visibilityManager::locatorAudiences, gameManager::locatorWorlds);
-        loadManager(remoteBingoManager);
-        loadManager(dailyStatsManager);
-        loadManager(dailyManager);
-        loadManager(webLeaderboardManager);
-
-        loadManager(prepareSessionManager);
-
-        loadManager(commandManager);
-        loadManager(placeholderManager);
-        loadManager(voteManager);
-        loadManager(scheduleManager);
-        loadManager(sidebarManager);
-
-        if (!getServer().getOnlineMode()) {
-            getLogger()
-                    .warning(
-                            LogText.formatModuleLog(
-                                    "Security",
-                                    "OfflineMode",
-                                    MessageConfig.codeText(
-                                            "championships-core.finish-manager-bootstrap-1")));
-        }
-
-        for (org.bukkit.entity.Player player : getServer().getOnlinePlayers())
-            gameManager.initializeOnlinePlayer(player);
-        if (testSessionManager != null) testSessionManager.recoverOnlineDeveloperStates();
-        loadManager(listenerManager);
+        services.activate();
+        if (!loaded || !isEnabled()) return;
         List<PlayerNameChangeEvent> queuedNameChanges;
         synchronized (pendingNameChanges) {
             bootstrapReady = true;
@@ -304,7 +192,7 @@ public final class ChampionshipsCore extends JavaPlugin {
                         MessageConfig.codeText("championships-core.finish-manager-bootstrap-2"),
                         MessageConfig.codeText(
                                 "championships-core.finish-manager-bootstrap-3", CCConfig.MODE));
-        if (logManager != null) logManager.important(readyMessage);
+        if (getLogManager() != null) getLogManager().important(readyMessage);
         else getLogger().log(Level.INFO, readyMessage);
     }
 
@@ -319,56 +207,7 @@ public final class ChampionshipsCore extends JavaPlugin {
         }
         abandoned.forEach(event -> event.completion().complete(false));
         bootstrapGeneration++;
-        if (remoteBingoManager != null) remoteBingoManager.withdrawLobby();
-        if (anvilInputMenu != null) anvilInputMenu.close();
-        // Plugin shutdown logic
-        unloadManager(sidebarManager);
-        unloadManager(scheduleManager);
-        unloadManager(voteManager);
-        unloadManager(placeholderManager);
-        unloadManager(webLeaderboardManager);
-        unloadManager(dailyManager);
-        unloadManager(dailyStatsManager);
-        // GameManager owns the Core arena instances and their worlds. Unload it before starting
-        // the asynchronous test-session cleanup; otherwise abortAndReset() can still be restoring
-        // an arena while clearAreas() disposes the same instance and unloads its world.
-        unloadManager(gameManager);
-        // Revoke test identities before the remote manager requests departure. Unreleased
-        // reservations survive shutdown in the database and block the next Worker admission.
-        unloadManager(testSessionManager);
-        unloadManager(remoteBingoManager);
-        unloadManager(redisManager);
-        unloadManager(visibilityManager);
-        if (locatorBar != null) locatorBar.close();
-        locatorBar = null;
-        if (movementAuthority != null) movementAuthority.close();
-        if (playerPackets != null) playerPackets.close();
-        playerPackets = null;
-        unloadManager(prepareSessionManager);
-        unloadManager(rankManager);
-
-        unloadManager(listenerManager);
-        unloadManager(publicChatMuteManager);
-        unloadManager(playerManager);
-        unloadManager(teamManager);
-        unloadManager(commandManager);
-
-        unloadManager(worldEditManager);
-        unloadManager(worldManager);
-
-        unloadManager(configurationManager);
-        unloadManager(databaseManager);
-        if (glowingEntities != null) glowingEntities.disable();
-
-        if (logManager != null) {
-            logManager.important(
-                    LogText.formatModuleLog(
-                            "Bootstrap",
-                            MessageConfig.codeText("championships-core.on-disable-1"),
-                            MessageConfig.codeText("championships-core.on-disable-2")));
-            logManager.close();
-            logManager = null;
-        }
+        if (services != null) services.close();
         if (instance == this) instance = null;
     }
 
@@ -383,7 +222,7 @@ public final class ChampionshipsCore extends JavaPlugin {
                 return;
             }
         }
-        playerManager
+        getPlayerManager()
                 .migrateApprovedName(
                         event.getOldName(), event.getNewName(), event.getReplacementUuid())
                 .whenComplete(
@@ -415,14 +254,14 @@ public final class ChampionshipsCore extends JavaPlugin {
     }
 
     private void handlePlayerUnknownRemoval(PlayerUnknownRemovalEvent event) {
-        if (!bootstrapReady || playerManager == null) {
+        if (!bootstrapReady || getPlayerManager() == null) {
             event.completion()
                     .completeExceptionally(
                             new IllegalStateException(
                                     "ChampionshipsCore is not ready for player data cleanup"));
             return;
         }
-        playerManager
+        getPlayerManager()
                 .removeUnknown(event.getAllowedUuids())
                 .whenComplete(
                         (result, failure) -> {
@@ -432,14 +271,14 @@ public final class ChampionshipsCore extends JavaPlugin {
     }
 
     private void handlePlayerIdentityMigration(PlayerIdentityMigrationEvent event) {
-        if (!bootstrapReady || playerManager == null) {
+        if (!bootstrapReady || getPlayerManager() == null) {
             event.completion()
                     .completeExceptionally(
                             new IllegalStateException(
                                     "ChampionshipsCore is not ready for identity maintenance"));
             return;
         }
-        playerManager
+        getPlayerManager()
                 .migrateIdentities(event.getPlayers())
                 .whenComplete(
                         (changed, failure) -> {
@@ -448,15 +287,120 @@ public final class ChampionshipsCore extends JavaPlugin {
                         });
     }
 
-    private void loadManager(@NotNull BaseManager manager) {
-        startedManagers.add(manager);
-        manager.load();
+    public MovementAuthority getMovementAuthority() {
+        return services == null ? null : services.getMovementAuthority();
     }
 
-    private void unloadManager(BaseManager manager) {
-        if (manager != null && startedManagers.remove(manager)) {
-            manager.unload();
-        }
+    public TeamManager getTeamManager() {
+        return services == null ? null : services.getTeamManager();
+    }
+
+    public PlayerManager getPlayerManager() {
+        return services == null ? null : services.getPlayerManager();
+    }
+
+    public PublicChatMuteManager getPublicChatMuteManager() {
+        return services == null ? null : services.getPublicChatMuteManager();
+    }
+
+    public ListenerManager getListenerManager() {
+        return services == null ? null : services.getListenerManager();
+    }
+
+    public ConfigurationManager getConfigurationManager() {
+        return services == null ? null : services.getConfigurationManager();
+    }
+
+    public DatabaseManager getDatabaseManager() {
+        return services == null ? null : services.getDatabaseManager();
+    }
+
+    public RedisManager getRedisManager() {
+        return services == null ? null : services.getRedisManager();
+    }
+
+    public CommandManager getCommandManager() {
+        return services == null ? null : services.getCommandManager();
+    }
+
+    public WorldEditManager getWorldEditManager() {
+        return services == null ? null : services.getWorldEditManager();
+    }
+
+    public GameManager getGameManager() {
+        return services == null ? null : services.getGameManager();
+    }
+
+    public TestSessionManager getTestSessionManager() {
+        return services == null ? null : services.getTestSessionManager();
+    }
+
+    public PlayerVisibilityManager getVisibilityManager() {
+        return services == null ? null : services.getVisibilityManager();
+    }
+
+    public ScopedLocatorBar getLocatorBar() {
+        return services == null ? null : services.getLocatorBar();
+    }
+
+    public SpectatorProtocolGateway getPlayerPackets() {
+        return services == null ? null : services.getPlayerPackets();
+    }
+
+    public RemoteBingoManager getRemoteBingoManager() {
+        return services == null ? null : services.getRemoteBingoManager();
+    }
+
+    public RankManager getRankManager() {
+        return services == null ? null : services.getRankManager();
+    }
+
+    public WorldManager getWorldManager() {
+        return services == null ? null : services.getWorldManager();
+    }
+
+    public GlowingEntities getGlowingEntities() {
+        return services == null ? null : services.getGlowingEntities();
+    }
+
+    public PlaceholderManager getPlaceholderManager() {
+        return services == null ? null : services.getPlaceholderManager();
+    }
+
+    public VoteManager getVoteManager() {
+        return services == null ? null : services.getVoteManager();
+    }
+
+    public ScheduleManager getScheduleManager() {
+        return services == null ? null : services.getScheduleManager();
+    }
+
+    public PrepareSessionManager getPrepareSessionManager() {
+        return services == null ? null : services.getPrepareSessionManager();
+    }
+
+    public AnvilInputMenu getAnvilInputMenu() {
+        return services == null ? null : services.getAnvilInputMenu();
+    }
+
+    public CoreSidebarManager getSidebarManager() {
+        return services == null ? null : services.getSidebarManager();
+    }
+
+    public DailyManager getDailyManager() {
+        return services == null ? null : services.getDailyManager();
+    }
+
+    public DailyStatsManager getDailyStatsManager() {
+        return services == null ? null : services.getDailyStatsManager();
+    }
+
+    public WebLeaderboardManager getWebLeaderboardManager() {
+        return services == null ? null : services.getWebLeaderboardManager();
+    }
+
+    public CCLogManager getLogManager() {
+        return services == null ? null : services.getLogManager();
     }
 
     public @NotNull Path getFolder() {

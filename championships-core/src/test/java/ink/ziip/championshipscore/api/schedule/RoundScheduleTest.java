@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.*;
 import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
@@ -49,7 +50,9 @@ class RoundScheduleTest {
     @Test
     void registrationMayTakeLongerThanTheFirstCountdown() throws Exception {
         try (var f = new PreparationFixture()) {
-            var schedule = new RoundSchedule(f.plugin, GameTypeEnum.AceRace);
+            var schedule =
+                    new RoundSchedule(
+                            f.plugin, f.plugin.getScheduleManager(), GameTypeEnum.AceRace);
             var rank = allocate(Rank.class);
             rank.next = new CompletableFuture<>();
             set(f.plugin, "rankManager", rank);
@@ -65,7 +68,9 @@ class RoundScheduleTest {
     @Test
     void stoppedRegistrationCannotOpenOrCancelTheFollowingSchedule() throws Exception {
         try (var f = new PreparationFixture()) {
-            var schedule = new RoundSchedule(f.plugin, GameTypeEnum.AceRace);
+            var schedule =
+                    new RoundSchedule(
+                            f.plugin, f.plugin.getScheduleManager(), GameTypeEnum.AceRace);
             var rank = allocate(Rank.class);
             var original = new CompletableFuture<UUID>();
             rank.next = original;
@@ -87,7 +92,9 @@ class RoundScheduleTest {
     @Test
     void failedRegistrationCancelsTheClockWithoutWaitingForAStart() throws Exception {
         try (var f = new PreparationFixture()) {
-            var schedule = new RoundSchedule(f.plugin, GameTypeEnum.AceRace);
+            var schedule =
+                    new RoundSchedule(
+                            f.plugin, f.plugin.getScheduleManager(), GameTypeEnum.AceRace);
             var rank = allocate(Rank.class);
             rank.next = new CompletableFuture<>();
             set(f.plugin, "rankManager", rank);
@@ -240,7 +247,7 @@ class RoundScheduleTest {
             set(plugin, "rankManager", rank);
             var owner = new Owner(plugin);
             set(plugin, "scheduleManager", owner);
-            var schedule = new RoundSchedule(plugin, GameTypeEnum.AceRace);
+            var schedule = new RoundSchedule(plugin, owner, GameTypeEnum.AceRace);
             schedule.startGame(SINGLE);
             schedule.startRound();
             var old = game.starts.getFirst();
@@ -263,7 +270,7 @@ class RoundScheduleTest {
         List<CompletableFuture<Boolean>> starts;
 
         private AsyncGame() {
-            super(null);
+            super(null, GameModule::createAll);
         }
 
         ink.ziip.championshipscore.api.game.manager.GameAdmission recording() {
@@ -291,7 +298,7 @@ class RoundScheduleTest {
         }
 
         private final RoundPresentation view =
-                new RoundPresentation() {
+                new RoundPresentation(game -> 0) {
                     @Override
                     void countdown(GameTypeEnum g, int round, int seconds) {}
                 };
@@ -318,7 +325,7 @@ class RoundScheduleTest {
         boolean failSynchronously;
 
         Preparing(ChampionshipsCore plugin) {
-            super(plugin, GameTypeEnum.RiptideRush);
+            super(plugin, plugin.getScheduleManager(), GameTypeEnum.RiptideRush);
             enabled = true;
             subRound = 1;
         }

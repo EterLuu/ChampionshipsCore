@@ -23,7 +23,7 @@ public final class FormalRoundFixture {
         this.game = game;
         schedule = allocate(ScheduleManager.class);
         set(plugin, "scheduleManager", schedule);
-        rounds = new RoundSchedule(plugin, game);
+        rounds = new RoundSchedule(plugin, schedule, game);
         set(schedule, "schedules", Map.of(game, rounds));
         set(schedule, "registrations", active);
         reopen();

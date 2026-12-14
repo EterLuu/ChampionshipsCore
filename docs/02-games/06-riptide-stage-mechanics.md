@@ -53,7 +53,7 @@
 
 正向穿越前 20% 使用难度 1，20%–40% 使用难度 2，后续使用难度 2/3。侧向挑战从 40% 后出现，40%–60% 使用难度 1/2，后续使用难度 2/3。连续墙根据洞口元数据、来向和镜像检查换位及动作时间；未知洞口的自建建筑仅单独出现。目录来源和通行口径见 [HITW 目录指南](07-riptide-hitw-catalog.md)。
 
-躲避关停船 9 秒，前 1 秒准备，每关固定来向并逐只随机刷新。生物速度、间隔和在场上限按航程分五档；满员时跳过刷新，离开甲板或落到地板下会回收。亡灵关闭日间燃烧，水平碰撞宽度为 0.6 格。正式赛与试玩共用 [冲刺调度器](../../championships-core/src/main/java/ink/ziip/championshipscore/api/game/riptiderush/mechanics/RiptideDodgeSchedule.java)。
+躲避关停船 9 秒，前 1 秒准备，每关固定来向并逐只随机刷新。生物速度、间隔和在场上限按航程分五档；满员时跳过刷新，离开甲板或落到地板下会回收。亡灵关闭日间燃烧，水平碰撞宽度为 0.6 格。正式赛与试玩共用 [冲刺调度器](../../championships-games/src/main/java/ink/ziip/championshipscore/api/game/riptiderush/mechanics/RiptideDodgeSchedule.java)。
 
 解题上行显示算式或线索，下行显示问题和左右选项。观察题包含数颜色、找第几项、找最大最小、数奇偶和找唯一项；末段解题可转为三面侧向答题，左侧及中央铺红色，右侧铺淡蓝色，每面分别结算。
 

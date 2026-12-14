@@ -7,6 +7,15 @@ import re
 import sys
 
 
+# Unicode Script=Han, including radicals, compatibility forms and supplementary ideographs.
+HAN = re.compile(
+    r"[\u2e80-\u2e99\u2e9b-\u2ef3\u2f00-\u2fd5\u3005\u3007\u3021-\u3029"
+    r"\u3038-\u303b\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+    r"\U00016fe2\U00016fe3\U00016ff0-\U00016ff6\U00020000-\U0002fa1f\U00030000-\U0003347f]"
+)
+SINGLETON = re.compile(r"\bChampionshipsCore\s*(?:\.\s*getInstance\s*\(|::\s*getInstance\b)")
+CORE_MODULES = {"championships-core", "championships-engine", "championships-games"}
+
 TEST_ANNOTATION = re.compile(
     r"^\s*@(?:org\.junit\.jupiter\.(?:api|params)\.)?"
     r"(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b",
@@ -27,7 +36,8 @@ def java_files(module: Path):
 def check(root: Path) -> tuple[int, list[str]]:
     errors = []
     count = 0
-    core = root / "championships-core/src/main/java/ink/ziip/championshipscore"
+    package = Path("ink/ziip/championshipscore")
+    games = root / "championships-games/src/main/java" / package
     infrastructure = {
         "area",
         "arena",
@@ -42,7 +52,7 @@ def check(root: Path) -> tuple[int, list[str]]:
         "spectate",
         "model",
     }
-    runtime_types = {path.stem for path in (core / "api/game").glob("*/runtime/**/*.java")}
+    runtime_types = {path.stem for path in (games / "api/game").glob("*/runtime/**/*.java")}
     runtime_types.add("RemoteBingoInstance")
     concrete_pattern = re.compile(
         r"\b(?:instanceof|case)\s+(?:" + "|".join(sorted(runtime_types)) + r")\b"
@@ -53,6 +63,11 @@ def check(root: Path) -> tuple[int, list[str]]:
     )
     for pom in sorted(root.glob("*/pom.xml")):
         module = pom.parent
+        for kind in ("main", "test"):
+            source = module / "src" / kind / "java"
+            for directory in sorted(source.rglob("*")):
+                if directory.is_dir() and not any(directory.iterdir()):
+                    errors.append(f"{directory.relative_to(root)}: empty Java package")
         for file in java_files(module):
             count += 1
             relative = file.relative_to(module)
@@ -89,7 +104,17 @@ def check(root: Path) -> tuple[int, list[str]]:
                 )
             ):
                 errors.append(f"{relative}: Folia teams belong in WorkerTeamProjection")
-            if kind != "main" or not file.is_relative_to(core):
+            if kind == "main":
+                if HAN.search(text):
+                    errors.append(f"{relative}: production Java must not contain Han characters")
+                if SINGLETON.search(text) or re.search(
+                    r"import\s+static\s+[\w.]+\.ChampionshipsCore\.(?:getInstance|\*)\s*;", text
+                ):
+                    errors.append(
+                        f"{relative}: inject services instead of calling ChampionshipsCore.getInstance()"
+                    )
+            core = source / package
+            if kind != "main" or module.name not in CORE_MODULES or not file.is_relative_to(core):
                 continue
             owned = file.relative_to(core)
             game_owned = (

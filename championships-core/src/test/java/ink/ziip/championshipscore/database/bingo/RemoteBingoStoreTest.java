@@ -4,7 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.proxy;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoReservation;
+import ink.ziip.championshipscore.api.game.spi.bingo.RemoteBingoReservation;
 import ink.ziip.championshipscore.database.DatabaseMigrationController;
 import ink.ziip.championshipscore.protocol.*;
 

@@ -27,6 +27,11 @@ case "${1:-}" in
 esac
 
 cd "$CC_FORMAT_ROOT"
-git ls-files -z --cached --others --exclude-standard -- 'championships-*/src/main/java/*.java' 'championships-*/src/test/java/*.java' \
-    | python3 -c 'import os, sys; sys.stdout.buffer.write(b"\0".join(p for p in sys.stdin.buffer.read().split(b"\0") if p and os.path.isfile(p) and (b"/src/main/java/" in p or b"/src/test/java/" in p)) + b"\0")' \
-    | xargs -0 -r -n 100 java -jar "$CC_FORMAT_JAR" --aosp "${CC_FORMAT_ACTION[@]}"
+# Walk Maven source roots directly so new modules and unstaged package moves are covered.
+for pom in championships-*/pom.xml; do
+    for source in "${pom%/*}"/src/{main,test}/java; do
+        if [[ -d "$source" ]]; then
+            find "$source" -type f -name '*.java' -print0
+        fi
+    done
+done | sort -z | xargs -0 -r -n 300 java -jar "$CC_FORMAT_JAR" --aosp "${CC_FORMAT_ACTION[@]}"

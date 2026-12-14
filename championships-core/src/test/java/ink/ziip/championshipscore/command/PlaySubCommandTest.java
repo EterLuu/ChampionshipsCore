@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyManager;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.ServerMode;
@@ -104,7 +105,7 @@ class PlaySubCommandTest {
         private int viewerLeaves;
 
         private RecordingGames(ChampionshipsCore plugin) {
-            super(plugin);
+            super(plugin, GameModule::createAll);
         }
 
         @Override

@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.rank.RankManager;
 
@@ -69,7 +70,7 @@ class VoteManagerTest {
         EnumSet<GameTypeEnum> enabled;
 
         EnabledGames() {
-            super(null);
+            super(null, GameModule::createAll);
         }
 
         @Override

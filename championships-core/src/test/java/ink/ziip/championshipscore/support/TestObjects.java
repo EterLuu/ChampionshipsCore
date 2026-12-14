@@ -22,12 +22,24 @@ public final class TestObjects {
 
     public static void set(Object target, String name, Object value)
             throws ReflectiveOperationException {
+        if (target instanceof ink.ziip.championshipscore.ChampionshipsCore plugin) {
+            try {
+                field(plugin.getClass(), name).set(plugin, value);
+                return;
+            } catch (NoSuchFieldException serviceField) {
+                target = field(plugin.getClass(), "services").get(plugin);
+            }
+        }
         field(target.getClass(), name).set(target, value);
     }
 
     public static <T> T allocate(Class<T> type) throws ReflectiveOperationException {
         var unsafe = (sun.misc.Unsafe) field(sun.misc.Unsafe.class, "theUnsafe").get(null);
         T fixture = type.cast(unsafe.allocateInstance(type));
+        if (fixture instanceof ink.ziip.championshipscore.ChampionshipsCore core) {
+            var services = field(type, "services");
+            services.set(core, unsafe.allocateInstance(services.getType()));
+        }
         if (fixture instanceof ink.ziip.championshipscore.api.game.instance.BaseGameInstance area)
             ink.ziip.championshipscore.api.game.instance.InstanceFixture.initialize(area);
         if (fixture instanceof ink.ziip.championshipscore.api.game.manager.GameManager games) {

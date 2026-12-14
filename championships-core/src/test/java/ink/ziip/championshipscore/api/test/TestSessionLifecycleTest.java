@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.api.game.instance.RunResult;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
@@ -1104,7 +1105,7 @@ class TestSessionLifecycleTest {
         BaseGameInstance spectatorTarget;
 
         FakeGames() {
-            super(null);
+            super(null, GameModule::createAll);
         }
 
         @Override

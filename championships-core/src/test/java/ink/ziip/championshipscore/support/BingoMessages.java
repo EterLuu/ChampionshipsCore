@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.support;
 
-import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
+import ink.ziip.championshipscore.presentation.bingo.MessageService;
 
 import org.bukkit.plugin.Plugin;
 

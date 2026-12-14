@@ -601,8 +601,6 @@ class GameStartServiceTest {
     void allTeamsStartEnrollsOfflineMembersAndRejectsOutsiders(GameTypeEnum game) throws Exception {
         Field serverField = field(Bukkit.class, "server");
         Object previousServer = serverField.get(null);
-        Field instanceField = field(ChampionshipsCore.class, "instance");
-        Object previousInstance = instanceField.get(null);
         try {
             Map<UUID, Player> online =
                     Map.of(RED_ONLINE, player(RED_ONLINE), BLUE_ONLINE, player(BLUE_ONLINE));
@@ -632,7 +630,6 @@ class GameStartServiceTest {
 
             ChampionshipsCore plugin = allocate(ChampionshipsCore.class);
             set(plugin, "server", serverField.get(null));
-            instanceField.set(null, plugin);
             GameManager manager = allocate(GameManager.class);
             set(manager, "plugin", plugin);
             set(manager, "enabledGames", Set.of(game));
@@ -728,7 +725,6 @@ class GameStartServiceTest {
             assertSame(area, manager.getPlayerSpectatorStatus(ADMIN));
         } finally {
             serverField.set(null, previousServer);
-            instanceField.set(null, previousInstance);
         }
     }
 
@@ -1180,7 +1176,7 @@ class GameStartServiceTest {
         ArenaSelection selection;
 
         private RecordingManager() {
-            super(null);
+            super(null, GameModule::createAll);
         }
 
         private boolean record(String map, List<ChampionshipTeam> teams, GameRunMode mode) {

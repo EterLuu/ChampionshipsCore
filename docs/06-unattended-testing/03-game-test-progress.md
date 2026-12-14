@@ -62,13 +62,13 @@
 
 ## 代码与配置入口
 
-Core 会话、名册、身份和命令位于 `championships-core` 的 `api/test` 与 `command/game` 包；默认 Event profile 位于 `src/main/resources/test/events/`。Harness 位于 `championships-test-harness`，不打包进任何生产插件。Core 与 Worker 的 `test.enabled` 默认关闭；生产与调试共用时可显式开启，但测试写入属于当前数据域，远程 Worker 仍受单自然世界 slot 限制。
+Core 会话、名册、身份和命令位于 `championships-engine` 的 `api/test` 与 `command/game` 包；默认 Event profile 位于 `championships-core/src/main/resources/test/events/`。Harness 位于 `championships-test-harness`，不打包进任何生产插件。Core 与 Worker 的 `test.enabled` 默认关闭；生产与调试共用时可显式开启，但测试写入属于当前数据域，远程 Worker 仍受单自然世界 slot 限制。
 
 扩展测试时保持上述顺序，并在以下位置同步修改：
 
 - 游戏动作与阶段边界：`championships-test-harness/src/matrix.js`、`src/profiles/`；
 - 报告校验：`championships-test-harness/src/validation.js`；
-- Core 会话与命令：`championships-core` 的 `api/test`、`command/game`、`src/main/resources/test/events/`；
+- Core 会话与命令位于 `championships-engine` 的 `api/test`、`command/game`，预设位于 `championships-core/src/main/resources/test/events/`；
 - 文档：本页、[游戏矩阵](02-game-test-matrix.md) 和 Harness README。
 
 协议和部署升级见 [Bingo 跨服架构](../01-getting-started/02-bingo-remote-architecture.md) 与 [认证部署](../01-getting-started/01-auth-deployment.md)。

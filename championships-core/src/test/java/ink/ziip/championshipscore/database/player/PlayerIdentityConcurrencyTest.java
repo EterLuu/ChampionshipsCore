@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.database.player;
 
 import static ink.ziip.championshipscore.support.TestObjects.allocate;
-import static ink.ziip.championshipscore.support.TestObjects.field;
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -32,13 +31,10 @@ import java.util.logging.Logger;
 class PlayerIdentityConcurrencyTest {
     private final HikariDataSource pool = new HikariDataSource();
     private final Set<UUID> identities = new HashSet<>();
-    private Object previous;
     private PlayerDaoImpl dao;
 
     @BeforeEach
     void open() throws Exception {
-        var singleton = field(ChampionshipsCore.class, "instance");
-        previous = singleton.get(null);
         pool.setJdbcUrl(System.getProperty("test.mariadb.uri"));
         pool.setUsername(System.getenv("CC_TEST_DB_USER"));
         pool.setPassword(System.getenv("CC_TEST_DB_PASSWORD"));
@@ -49,8 +45,7 @@ class PlayerIdentityConcurrencyTest {
         set(database, "identityConstraints", true);
         set(plugin, "logger", Logger.getAnonymousLogger());
         set(plugin, "databaseManager", database);
-        singleton.set(null, plugin);
-        dao = new PlayerDaoImpl();
+        dao = new PlayerDaoImpl(plugin);
     }
 
     private UUID identity() {
@@ -61,7 +56,6 @@ class PlayerIdentityConcurrencyTest {
 
     @AfterEach
     void close() throws Exception {
-        field(ChampionshipsCore.class, "instance").set(null, previous);
         try (pool;
                 var c = pool.getConnection()) {
             for (String table : List.of("team_members", "players", "player_points")) {

@@ -73,7 +73,7 @@ class GameManagerHandlerTest {
 
     private static final class Manager extends GameManager {
         private Manager() {
-            super(null);
+            super(null, GameModule::createAll);
         }
 
         public boolean isWaitingForNextRound(UUID id) {

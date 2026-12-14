@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.game.bingo.task.*;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.Dimension;
-import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.FrozenBingoTaskText;
+import ink.ziip.championshipscore.presentation.bingo.MessageService;
 import ink.ziip.championshipscore.support.BingoMessages;
 
 import org.bukkit.Statistic;

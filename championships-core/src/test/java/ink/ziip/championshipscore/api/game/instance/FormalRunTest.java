@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.api.game.battlebox.BattleBoxManager;
 import ink.ziip.championshipscore.api.game.battlebox.config.BattleBoxConfig;
 import ink.ziip.championshipscore.api.game.battlebox.runtime.BattleBoxArea;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.*;
 import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
@@ -47,7 +48,7 @@ class FormalRunTest {
 
     static class GM extends GameManager {
         GM() {
-            super(null);
+            super(null, GameModule::createAll);
         }
 
         public void releaseInstanceParticipants(BaseGameInstance inst) {}
@@ -57,7 +58,7 @@ class FormalRunTest {
         List<Area> areas;
 
         Round(ChampionshipsCore plugin) {
-            super(plugin, GAME);
+            super(plugin, plugin.getScheduleManager(), GAME);
         }
 
         void open(Area... copies) throws Exception {

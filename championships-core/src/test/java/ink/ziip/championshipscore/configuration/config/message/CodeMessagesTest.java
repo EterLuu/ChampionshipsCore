@@ -59,19 +59,25 @@ class CodeMessagesTest {
         var defaults = defaults();
         var reference = Pattern.compile("MessageConfig\\.codeText\\(\\s*\"([^\"]+)\"");
         var errors = new ArrayList<String>();
-        try (var sources = Files.walk(Path.of("src/main/java"))) {
-            for (var source : sources.filter(path -> path.toString().endsWith(".java")).toList()) {
-                String text = Files.readString(source);
-                if (text.codePoints()
-                        .anyMatch(
-                                c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN))
-                    errors.add(source + " contains Han characters");
-                var matcher = reference.matcher(text);
-                while (matcher.find())
-                    if (!defaults.isString("code-text." + matcher.group(1)))
-                        errors.add(source + " has missing message: " + matcher.group(1));
+        for (String module :
+                java.util.List.of(
+                        "championships-engine", "championships-games", "championships-core"))
+            try (var sources = Files.walk(Path.of("..", module, "src/main/java"))) {
+                for (var source :
+                        sources.filter(path -> path.toString().endsWith(".java")).toList()) {
+                    String text = Files.readString(source);
+                    if (text.codePoints()
+                            .anyMatch(
+                                    c ->
+                                            Character.UnicodeScript.of(c)
+                                                    == Character.UnicodeScript.HAN))
+                        errors.add(source + " contains Han characters");
+                    var matcher = reference.matcher(text);
+                    while (matcher.find())
+                        if (!defaults.isString("code-text." + matcher.group(1)))
+                            errors.add(source + " has missing message: " + matcher.group(1));
+                }
             }
-        }
         assertEquals(java.util.List.of(), errors);
     }
 

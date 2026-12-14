@@ -46,7 +46,7 @@ class GameMainCommandTest {
             String permission, boolean noCompletions) {
         CommandSender sender =
                 permission == null ? senderWithPermissions() : senderWithPermissions(permission);
-        GameMainCommand command = new GameMainCommand();
+        GameMainCommand command = new GameMainCommand(null);
 
         assertTrue(command.onCommand(sender, null, "cc", new String[] {"test"}));
         List<String> completions = command.onTabComplete(sender, null, "cc", new String[] {""});
@@ -58,7 +58,7 @@ class GameMainCommandTest {
     @Test
     void automationPermissionCanReachTestChild() {
         CommandSender sender = senderWithPermissions("cc.test.automation");
-        GameMainCommand command = new GameMainCommand();
+        GameMainCommand command = new GameMainCommand(null);
 
         assertTrue(command.onCommand(sender, null, "cc", new String[] {"test"}));
         assertTrue(command.onTabComplete(sender, null, "cc", new String[] {""}).contains("test"));

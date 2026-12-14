@@ -4,6 +4,9 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.api.game.spi.bingo.BingoExecutionRouter;
+import ink.ziip.championshipscore.api.game.spi.bingo.LocalBingoExecutionGateway;
+import ink.ziip.championshipscore.api.player.PlayerManager;
 import ink.ziip.championshipscore.protocol.*;
 import ink.ziip.championshipscore.support.TestLeaseFixture;
 
@@ -372,7 +375,7 @@ class RemoteBingoReleaseTest {
                                 new PlayerSnapshot(
                                         developer, "developer", ParticipantRole.SPECTATOR, null))));
         var plugin = allocate(ink.ziip.championshipscore.ChampionshipsCore.class);
-        var players = new ink.ziip.championshipscore.api.player.PlayerManager(null);
+        var players = new PlayerManager(null);
         players.prepareEphemeralTestIdentity("testbot", bot);
         players.addPlayer(developer);
         set(plugin, "playerManager", players);

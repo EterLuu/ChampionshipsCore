@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.api.game.manager;
 
-import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.CorePlugin;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
@@ -26,7 +26,7 @@ public final class ParticipantFixture {
         registry.claim(area, teams, ids, false);
     }
 
-    public static GameExecutionContext registerEvent(ChampionshipsCore plugin, GameTypeEnum game)
+    public static GameExecutionContext registerEvent(CorePlugin plugin, GameTypeEnum game)
             throws ReflectiveOperationException {
         var context = GameExecutionContext.formalRun(UUID.randomUUID(), UUID.randomUUID(), 1);
         var schedule =
