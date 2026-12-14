@@ -4,11 +4,11 @@
 
 ## 来源与适配
 
-内置 [目录资源](../../championships-core/src/main/resources/riptiderush/hitw-walls.json) 为 v6，包含 354 条 Wiki 来源记录和 25 个 ChampionshipsCore 原创墙体。Wiki 记录来源于 [MCC Island Wiki 的 Hole in the Wall 页面](https://mccisland.wiki/Hole_in_the_Wall) 修订 32764，覆盖 13 个子地图。来源 E/D/X 标签标识来源分组，目录的难度值按有效通行截面积评级。
+内置 [目录资源](../../core/core-games/src/main/resources/riptiderush/hitw-walls.json) 为 v6，包含 354 条 Wiki 来源记录和 25 个 ChampionshipsCore 原创墙体。Wiki 记录来源于 [MCC Island Wiki 的 Hole in the Wall 页面](https://mccisland.wiki/Hole_in_the_Wall) 修订 32764，覆盖 13 个子地图。来源 E/D/X 标签标识来源分组，目录的难度值按有效通行截面积评级。
 
 内置建筑快照宽 15 格、高 5 格，包含完整 BlockData 与通行元数据。管理员自建建筑按编辑器尺寸校验，不受该内置尺寸描述约束。保存尺寸、木筏内的可通行区域和实体碰撞空间分别处理，不能用建筑外框宽度代替可通行面积。
 
-生产资源位于 `championships-core/src/main/resources/riptiderush/`。管理员通过地图编辑器修改建筑并重新校验、发布；修改内置墙体时只需更新 `riptiderush/hitw-walls.json`。
+生产资源位于 `core/core-games/src/main/resources/riptiderush/`。管理员通过地图编辑器修改建筑并重新校验、发布；修改内置墙体时只需更新 `riptiderush/hitw-walls.json`。
 
 ## 通行与难度
 
@@ -70,7 +70,7 @@ v6 增加了以下 15 个穿越门。
 目录与默认资源的自动回归从仓库根目录执行：
 
 ```bash
-mvn -B -ntp -pl championships-core -am test
+mvn -B -ntp -pl core/core-plugin -am test
 ```
 
 在支持的 Paper 上逐关试玩，检查半砖、楼梯、潜行洞、门槛、左右镜像及连续换位，再验证完整赛道。资源解析和尺寸评级不替代原生碰撞与实际游玩验收。

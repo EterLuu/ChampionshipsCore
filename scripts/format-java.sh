@@ -28,7 +28,8 @@ esac
 
 cd "$CC_FORMAT_ROOT"
 # Walk Maven source roots directly so new modules and unstaged package moves are covered.
-for pom in championships-*/pom.xml; do
+for pom in */*/pom.xml; do
+    case "/$pom" in */target/*|*/node_modules/*) continue ;; esac
     for source in "${pom%/*}"/src/{main,test}/java; do
         if [[ -d "$source" ]]; then
             find "$source" -type f -name '*.java' -print0

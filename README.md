@@ -34,7 +34,7 @@ ChampionshipsCore 是用于 Minecraft 团队锦标赛的 Paper 插件，统一�
 
 Core 与 Bingo Worker 的发包依赖为 PacketEvents。升级旧服时保留各自平台的 PacketEvents JAR，不需要并装 ProtocolLib。
 
-FAWE 的 Bukkit 与 Core API 使用同一版本。Core 的插件描述未声明 Folia 支持；远程 Bingo 使用单独的 [Folia Worker](championships-bingo-worker/README.md)，使用 Folia 26.3。单服 `LOCAL` 模式无需 Redis、代理或身份平台。
+FAWE 的 Bukkit 与 Core API 使用同一版本。Core 的插件描述未声明 Folia 支持；远程 Bingo 使用单独的 [Folia Worker](bingo/bingo-worker/README.md)，使用 Folia 26.3。单服 `LOCAL` 模式无需 Redis、代理或身份平台。
 
 ## 快速开始
 
@@ -51,10 +51,10 @@ FAWE 的 Bukkit 与 Core API 使用同一版本。Core 的插件描述未声明 
 2. 从仓库根目录构建 Core 及依赖：
 
    ```bash
-   mvn -B -ntp -pl championships-core -am clean package
+   mvn -B -ntp -pl core/core-plugin -am clean package
    ```
 
-3. 首次安装时，将 `target/ChampionshipsCore-1.3-SNAPSHOT.jar` 与上表列出的三个必需插件放入服务端 `plugins/`，启动一次生成配置，再停止服务端。
+3. 首次安装时，将 `core/core-plugin/target/ChampionshipsCore-1.3-SNAPSHOT.jar` 与上表列出的三个必需插件放入服务端 `plugins/`，启动一次生成配置，再停止服务端。
 4. 编辑 `plugins/ChampionshipsCore/config.yml`，填写数据库凭据、身份模式和大厅位置。下方配置是需要合并到生成文件中的示例，保留其他生成项：
 
    ```yaml
@@ -106,12 +106,12 @@ mvn -B clean package
 
 | 插件 | 产物 | 首次安装位置 |
 | --- | --- | --- |
-| Core | `target/ChampionshipsCore-1.3-SNAPSHOT.jar` | Paper 的 `plugins/` |
-| Bingo Worker（可选） | `championships-bingo-worker/target/championships-bingo-worker-1.3-SNAPSHOT.jar` | 独立 Folia 的 `plugins/` |
-| AuthBridge（可选） | `championships-auth-bridge/target/championships-auth-bridge-1.3-SNAPSHOT.jar` | 带 Core 和 AuthMe 的 Paper `plugins/` |
-| AuthProxy（可选） | `championships-auth-proxy/target/championships-auth-proxy-1.3-SNAPSHOT.jar` | BungeeCord 的 `plugins/` |
+| Core | `core/core-plugin/target/ChampionshipsCore-1.3-SNAPSHOT.jar` | Paper 的 `plugins/` |
+| Bingo Worker（可选） | `bingo/bingo-worker/target/championships-bingo-worker-1.3-SNAPSHOT.jar` | 独立 Folia 的 `plugins/` |
+| AuthBridge（可选） | `auth/auth-bridge/target/championships-auth-bridge-1.3-SNAPSHOT.jar` | 带 Core 和 AuthMe 的 Paper `plugins/` |
+| AuthProxy（可选） | `auth/auth-proxy/target/championships-auth-proxy-1.3-SNAPSHOT.jar` | BungeeCord 的 `plugins/` |
 
-内部 common、engine、platform 与 Redis 模块会打包进对应插件，无需单独安装。LoadTest 仅用于可丢弃的测试环境，见 [压测插件说明](championships-bingo-loadtest/README.md)。
+共享模块和 Core 的 SPI、运行时与游戏模块会打包进对应插件，无需单独安装。LoadTest 仅用于可丢弃的测试环境，见 [压测插件说明](bingo/bingo-loadtest/README.md)。
 
 ### 插件升级
 
@@ -146,7 +146,7 @@ Core 的配置位于 `plugins/ChampionshipsCore/`：
 
 配置变更可在空闲时执行 `/cc admin reload --confirm`；数据库连接等需要重启的变更由命令提示。JAR 更新必须重启。游戏世界、选区和地图资源配置见 [地图编辑指南](docs/02-games/03-map-editing.md)。
 
-远程 Bingo 还需 Redis、代理路由、独立 Folia 世界与外部重置管理流程。先阅读 [跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md) 和 [Worker 安装说明](championships-bingo-worker/README.md)，再切换 `bingo.execution-mode` 并重启。升级旧服前按[升级与回退](docs/01-getting-started/02-bingo-remote-architecture.md#升级与回退)排空旧局，核对数据库 v17、语言 v7 和世界监督流程。
+远程 Bingo 还需 Redis、代理路由、独立 Folia 世界与外部重置管理流程。先阅读 [跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md) 和 [Worker 安装说明](bingo/bingo-worker/README.md)，再切换 `bingo.execution-mode` 并重启。升级旧服前按[升级与回退](docs/01-getting-started/02-bingo-remote-architecture.md#升级与回退)排空旧局，核对数据库 v17、语言 v7 和世界监督流程。
 
 ## 文档
 
@@ -165,4 +165,4 @@ Core 的配置位于 `plugins/ChampionshipsCore/`：
 
 贡献前按[任务入口](docs/04-development/01-development.md#按任务选择入口)找到对应契约。提交前检查[评审清单](docs/04-development/16-data-and-delivery.md#合并前的评审清单)，说明问题、影响模块、兼容与迁移范围、验证结果和遗漏场景。共享功能需要同时检查 Core 与 Worker。
 
-项目使用 [MIT License](LICENSE)。Bingo 任务机制与图像资源参考上游 [MineBingo](https://gitee.com/chancelethay/minebingo)；任务图像的来源记录见 [SOURCES.md](championships-core/src/main/resources/bingo/taskimages/SOURCES.md)。
+项目使用 [MIT License](LICENSE)。Bingo 任务机制与图像资源参考上游 [MineBingo](https://gitee.com/chancelethay/minebingo)；任务图像的来源记录见 [SOURCES.md](core/core-games/src/main/resources/bingo/taskimages/SOURCES.md)。

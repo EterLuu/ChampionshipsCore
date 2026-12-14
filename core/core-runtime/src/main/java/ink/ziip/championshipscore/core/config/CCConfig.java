@@ -1,0 +1,428 @@
+package ink.ziip.championshipscore.core.config;
+
+import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+
+import lombok.Getter;
+
+import org.bukkit.Location;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+
+@Getter
+public class CCConfig extends BaseConfigurationFile {
+    private final String fileName = "config.yml";
+    private final String resourceName = "config.yml";
+
+    public CCConfig(RuntimePlugin plugin) {
+        super(plugin);
+    }
+
+    @Override
+    protected boolean translatesLegacyColors(String path) {
+        return switch (path) {
+            case "chat.player", "chat.refugee", "chat.spectator", "chat.daily" -> true;
+            default -> false;
+        };
+    }
+
+    @Override
+    public int getLatestVersion() {
+        return 25;
+    }
+
+    static final List<Double> DEFAULT_ROUND_MULTIPLIERS = List.of(1D, 1.2D, 1.2D, 1.5D, 1.5D, 1.8D);
+
+    /** Returns the configured registration names used by the formal event schedulers. */
+    public @NotNull List<String> formalEventMaps(@NotNull GameTypeEnum game) {
+        var revision = active.get();
+        return revision == null
+                ? formalEventMaps(configuration, game)
+                : revision.gameplay().formalMaps().getOrDefault(game, List.of());
+    }
+
+    static @NotNull List<String> formalEventMaps(
+            @org.jetbrains.annotations.Nullable YamlConfiguration source,
+            @NotNull GameTypeEnum game) {
+        String path = "formal-events." + game.configurationName() + ".maps";
+        if (source != null && source.contains(path)) {
+            List<String> configured =
+                    source.getStringList(path).stream()
+                            .map(String::trim)
+                            .filter(name -> !name.isEmpty())
+                            .toList();
+            if (!configured.isEmpty()) return configured;
+        }
+        return List.of();
+    }
+
+    static @NotNull List<Double> validateRoundMultipliers(List<Double> configured) {
+        if (configured == null || configured.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "weighted-score.round-multipliers must not be empty");
+        }
+        for (int index = 0; index < configured.size(); index++) {
+            Double multiplier = configured.get(index);
+            if (multiplier == null || !Double.isFinite(multiplier) || multiplier < 0D) {
+                throw new IllegalArgumentException(
+                        "Invalid weighted-score multiplier for round " + (index + 1));
+            }
+        }
+        return List.copyOf(configured);
+    }
+
+    // Games
+    @ConfigOption(path = "enabled-games")
+    public static List<String> ENABLED_GAMES;
+
+    // Mode
+    @ConfigOption(path = "mode")
+    public static String MODE;
+
+    /** Explicit opt-in for unattended game tests; permissions alone cannot enable them. */
+    @ConfigOption(path = "test.enabled")
+    public static volatile Boolean TEST_ENABLED = false;
+
+    @ConfigOption(path = "test.auth.server-id")
+    public static volatile String TEST_AUTH_SERVER_ID = "";
+
+    @ConfigOption(path = "test.auth.hmac-secret")
+    public static volatile String TEST_AUTH_HMAC_SECRET = "";
+
+    @ConfigOption(path = "test.identity.base-url")
+    public static volatile String TEST_IDENTITY_BASE_URL = "";
+
+    @ConfigOption(path = "test.identity.key-id")
+    public static volatile String TEST_IDENTITY_KEY_ID = "";
+
+    @ConfigOption(path = "test.identity.hmac-secret")
+    public static volatile String TEST_IDENTITY_HMAC_SECRET = "";
+
+    @ConfigOption(path = "test.identity.allow-insecure-private-http")
+    public static volatile Boolean TEST_IDENTITY_ALLOW_INSECURE_PRIVATE_HTTP = false;
+
+    @ConfigOption(path = "test.identity.connect-timeout-seconds")
+    public static volatile int TEST_IDENTITY_CONNECT_TIMEOUT_SECONDS = 5;
+
+    @ConfigOption(path = "test.identity.request-timeout-seconds")
+    public static volatile int TEST_IDENTITY_REQUEST_TIMEOUT_SECONDS = 15;
+
+    // Daily public-play mode. Only games with a registered DailyGameAdapter are admitted.
+    @ConfigOption(path = "daily.enabled-games")
+    public static List<String> DAILY_ENABLED_GAMES;
+
+    @Getter(lombok.AccessLevel.NONE)
+    private final AtomicReference<CoreConfigSnapshot> active = new AtomicReference<>();
+
+    public CoreConfigSnapshot snapshot() {
+        return java.util.Objects.requireNonNull(active.get(), "Core configuration has not loaded");
+    }
+
+    public DailyGameSettings dailyGame(GameTypeEnum game) {
+        return java.util.Objects.requireNonNull(
+                snapshot().gameplay().dailyGames().get(game), "Missing daily settings for " + game);
+    }
+
+    @Override
+    public synchronized void loadFromConfiguration(@NotNull YamlConfiguration document) {
+        if (loadingDefaults) return;
+        var values = new HashMap<String, Object>();
+        readValues(document)
+                .forEach(
+                        (field, value) ->
+                                values.put(field.getAnnotation(ConfigOption.class).path(), value));
+        var formal = new EnumMap<GameTypeEnum, List<String>>(GameTypeEnum.class);
+        for (var game : GameTypeEnum.values()) formal.put(game, formalEventMaps(document, game));
+        var defaults = bundledDefaults();
+        var lobby =
+                ConfiguredLocation.read(
+                        (document.isSet("lobby.location") || defaults == null ? document : defaults)
+                                .get("lobby.location"));
+        var next =
+                CoreConfigSnapshot.from(
+                        values, lobby, DailyGameSettings.read(document, defaults), formal);
+        // Legacy fields remain available to existing consumers. Snapshot readers see one revision.
+        DATABASE_TYPE = next.database().type();
+        DATABASE_SQLITE_FILE = next.database().sqliteFile();
+        DATABASE_SCHEMA = next.database().schema();
+        DATABASE_SSL_MODE = next.database().sslMode();
+        DATABASE_SSL_ROOT_CERT = next.database().sslRootCert();
+        DATABASE_CONNECT_TIMEOUT_SECONDS = next.database().connectTimeoutSeconds();
+        DATABASE_SOCKET_TIMEOUT_SECONDS = next.database().socketTimeoutSeconds();
+        DATABASE_ADDRESS = next.database().address();
+        DATABASE_PORT = next.database().port();
+        DATABASE_NAME = next.database().name();
+        DATABASE_USERNAME = next.database().username();
+        DATABASE_PASSWORD = next.database().password();
+        DATABASE_TLS = next.database().tls();
+        DATABASE_POOL_SIZE = next.database().poolSize();
+        REDIS_ENABLED = next.redis().enabled();
+        REDIS_INSTANCE_ID = next.redis().instanceId();
+        REDIS_URI = next.redis().uri();
+        REDIS_NAMESPACE = next.redis().namespace();
+        REDIS_CONSUMER_GROUP_PREFIX = next.redis().consumerGroupPrefix();
+        REDIS_STREAM_MAX_LENGTH = next.redis().streamMaxLength();
+        REDIS_BLOCK_TIMEOUT_MILLIS = next.redis().blockTimeoutMillis();
+        REDIS_RECLAIM_IDLE_MILLIS = next.redis().reclaimIdleMillis();
+        REDIS_MAX_DELIVERIES = next.redis().maxDeliveries();
+        REDIS_RECONCILIATION_SECONDS = next.redis().reconciliationSeconds();
+        WEB_LEADERBOARD_SYNC_ENABLED_GAMES = next.webSync().enabledGames();
+        WEB_LEADERBOARD_SYNC_ENABLED = next.webSync().enabled();
+        WEB_LEADERBOARD_SYNC_BASE_URL = next.webSync().baseUrl();
+        WEB_LEADERBOARD_SYNC_KEY_ID = next.webSync().keyId();
+        WEB_LEADERBOARD_SYNC_HMAC_SECRET = next.webSync().hmacSecret();
+        WEB_LEADERBOARD_SYNC_ALLOW_INSECURE_PRIVATE_HTTP =
+                next.webSync().allowInsecurePrivateHttp();
+        WEB_LEADERBOARD_SYNC_INTERVAL_SECONDS = next.webSync().intervalSeconds();
+        WEB_LEADERBOARD_SYNC_CONNECT_TIMEOUT_SECONDS = next.webSync().connectTimeoutSeconds();
+        WEB_LEADERBOARD_SYNC_REQUEST_TIMEOUT_SECONDS = next.webSync().requestTimeoutSeconds();
+        LAZY_ARENA_LOADING = next.worldVirtualization().lazyArenaLoading();
+        IDLE_UNLOAD_SECONDS = next.worldVirtualization().idleUnloadSeconds();
+        EPHEMERAL_COW_CLONING = next.worldVirtualization().ephemeralCowCloning();
+        IDENTITY_MODE = next.identity().mode();
+        IDENTITY_PROFILE_API_BASE_URL = next.identity().profileApiBaseUrl();
+        IDENTITY_CONNECT_TIMEOUT_SECONDS = next.identity().connectTimeoutSeconds();
+        IDENTITY_REQUEST_TIMEOUT_SECONDS = next.identity().requestTimeoutSeconds();
+        TEST_ENABLED = next.test().enabled();
+        TEST_AUTH_SERVER_ID = next.test().authServerId();
+        TEST_AUTH_HMAC_SECRET = next.test().authHmacSecret();
+        TEST_IDENTITY_BASE_URL = next.test().identityBaseUrl();
+        TEST_IDENTITY_KEY_ID = next.test().identityKeyId();
+        TEST_IDENTITY_HMAC_SECRET = next.test().identityHmacSecret();
+        TEST_IDENTITY_ALLOW_INSECURE_PRIVATE_HTTP = next.test().identityAllowInsecurePrivateHttp();
+        TEST_IDENTITY_CONNECT_TIMEOUT_SECONDS = next.test().identityConnectTimeoutSeconds();
+        TEST_IDENTITY_REQUEST_TIMEOUT_SECONDS = next.test().identityRequestTimeoutSeconds();
+        BINGO_EXECUTION_MODE = next.bingo().executionMode();
+        BINGO_WORKER_ID = next.bingo().workerId();
+        BINGO_WORKER_SERVER = next.bingo().workerServer();
+        BINGO_PROXY_CHANNEL = next.bingo().proxyChannel();
+        BINGO_READY_TIMEOUT_SECONDS = next.bingo().readyTimeoutSeconds();
+        BINGO_ARRIVAL_TIMEOUT_SECONDS = next.bingo().arrivalTimeoutSeconds();
+        BINGO_HEARTBEAT_TIMEOUT_SECONDS = next.bingo().heartbeatTimeoutSeconds();
+        ENABLED_GAMES = next.gameplay().enabledGames();
+        MODE = next.gameplay().mode();
+        DAILY_ENABLED_GAMES = next.gameplay().dailyEnabledGames();
+        MAX_PLAYERS = next.gameplay().maxPlayers();
+        WHITELIST = next.gameplay().whitelist();
+        WEIGHTED_SCORE = next.gameplay().weightedScore();
+        WEIGHTED_SCORE_ROUND_MULTIPLIERS = next.gameplay().weightedScoreRoundMultipliers();
+        STRICT_SPECTATOR_RULE = next.gameplay().strictSpectatorRule();
+        CHAT_REFUGEE = next.gameplay().chatRefugee();
+        CHAT_PLAYER = next.gameplay().chatPlayer();
+        CHAT_SPECTATOR = next.gameplay().chatSpectator();
+        CHAT_DAILY = next.gameplay().chatDaily();
+        TEAM_MAX_MEMBERS = next.gameplay().teamMaxMembers();
+        TEAM_MAX_EVENT_ROSTER_MEMBERS = next.gameplay().teamMaxEventRosterMembers();
+        LOBBY_LOCATION = (Location) values.get("lobby.location");
+        PARKOUR_TAG_MAX_CHASER_TIMES = next.gameplay().parkourTagMaxChaserTimes();
+        active.set(next);
+    }
+
+    @Override
+    public boolean saveOptions() {
+        if (!super.saveOptions()) return false;
+        loadFromConfiguration(configuration);
+        return true;
+    }
+
+    // Optional cc-web DAILY leaderboard cache publisher.
+    @ConfigOption(path = "leaderboard-sync.enabled-games")
+    public static List<String> WEB_LEADERBOARD_SYNC_ENABLED_GAMES;
+
+    @ConfigOption(path = "leaderboard-sync.enabled")
+    public static Boolean WEB_LEADERBOARD_SYNC_ENABLED;
+
+    @ConfigOption(path = "leaderboard-sync.base-url")
+    public static String WEB_LEADERBOARD_SYNC_BASE_URL;
+
+    @ConfigOption(path = "leaderboard-sync.key-id")
+    public static String WEB_LEADERBOARD_SYNC_KEY_ID;
+
+    @ConfigOption(path = "leaderboard-sync.hmac-secret")
+    public static String WEB_LEADERBOARD_SYNC_HMAC_SECRET;
+
+    @ConfigOption(path = "leaderboard-sync.allow-insecure-private-http")
+    public static Boolean WEB_LEADERBOARD_SYNC_ALLOW_INSECURE_PRIVATE_HTTP;
+
+    @ConfigOption(path = "leaderboard-sync.interval-seconds")
+    public static long WEB_LEADERBOARD_SYNC_INTERVAL_SECONDS;
+
+    @ConfigOption(path = "leaderboard-sync.connect-timeout-seconds")
+    public static long WEB_LEADERBOARD_SYNC_CONNECT_TIMEOUT_SECONDS;
+
+    @ConfigOption(path = "leaderboard-sync.request-timeout-seconds")
+    public static long WEB_LEADERBOARD_SYNC_REQUEST_TIMEOUT_SECONDS;
+
+    // Players
+    @ConfigOption(path = "max-players")
+    public static int MAX_PLAYERS;
+
+    @ConfigOption(path = "whitelist")
+    public static List<String> WHITELIST;
+
+    // OFFLINE derives OfflinePlayer UUIDs. PROFILE_UUID queries the authoritative
+    // Mojang-compatible name-profile API which must return the UUID forwarded by the proxy at
+    // login.
+    @ConfigOption(path = "identity.mode")
+    public static String IDENTITY_MODE;
+
+    @ConfigOption(path = "identity.profile-api-base-url")
+    public static String IDENTITY_PROFILE_API_BASE_URL;
+
+    @ConfigOption(path = "identity.connect-timeout-seconds")
+    public static long IDENTITY_CONNECT_TIMEOUT_SECONDS;
+
+    @ConfigOption(path = "identity.request-timeout-seconds")
+    public static long IDENTITY_REQUEST_TIMEOUT_SECONDS;
+
+    // Score
+    @ConfigOption(path = "weighted-score.enabled")
+    public static Boolean WEIGHTED_SCORE;
+
+    @ConfigOption(path = "weighted-score.round-multipliers")
+    public static List<Double> WEIGHTED_SCORE_ROUND_MULTIPLIERS;
+
+    // Spectator
+    @ConfigOption(path = "strict-spectator-rule")
+    public static Boolean STRICT_SPECTATOR_RULE;
+
+    // Chat
+    @ConfigOption(path = "chat.refugee")
+    public static String CHAT_REFUGEE;
+
+    @ConfigOption(path = "chat.player")
+    public static String CHAT_PLAYER;
+
+    @ConfigOption(path = "chat.spectator")
+    public static String CHAT_SPECTATOR;
+
+    @ConfigOption(path = "chat.daily")
+    public static String CHAT_DAILY;
+
+    // Database
+    @ConfigOption(path = "database.type")
+    public static String DATABASE_TYPE = "MARIADB";
+
+    @ConfigOption(path = "database.sqlite-file")
+    public static String DATABASE_SQLITE_FILE = "championships.db";
+
+    @ConfigOption(path = "database.schema")
+    public static String DATABASE_SCHEMA = "public";
+
+    @ConfigOption(path = "database.ssl-mode")
+    public static String DATABASE_SSL_MODE = "";
+
+    @ConfigOption(path = "database.ssl-root-cert")
+    public static String DATABASE_SSL_ROOT_CERT = "";
+
+    @ConfigOption(path = "database.connect-timeout-seconds")
+    public static int DATABASE_CONNECT_TIMEOUT_SECONDS = 20;
+
+    @ConfigOption(path = "database.socket-timeout-seconds")
+    public static int DATABASE_SOCKET_TIMEOUT_SECONDS = 30;
+
+    @ConfigOption(path = "database.address")
+    public static String DATABASE_ADDRESS;
+
+    @ConfigOption(path = "database.port")
+    public static int DATABASE_PORT;
+
+    @ConfigOption(path = "database.name")
+    public static String DATABASE_NAME;
+
+    @ConfigOption(path = "database.username")
+    public static String DATABASE_USERNAME;
+
+    @ConfigOption(path = "database.password")
+    public static String DATABASE_PASSWORD;
+
+    @ConfigOption(path = "database.tls")
+    public static boolean DATABASE_TLS;
+
+    @ConfigOption(path = "database.pool-size")
+    public static int DATABASE_POOL_SIZE = 12;
+
+    // Shared Redis infrastructure. Remote Bingo and cross-server database invalidation use one
+    // owner.
+    @ConfigOption(path = "redis.enabled")
+    public static Boolean REDIS_ENABLED;
+
+    @ConfigOption(path = "redis.instance-id")
+    public static String REDIS_INSTANCE_ID;
+
+    @ConfigOption(path = "redis.uri")
+    public static String REDIS_URI;
+
+    @ConfigOption(path = "redis.namespace")
+    public static String REDIS_NAMESPACE;
+
+    @ConfigOption(path = "redis.consumer-group-prefix")
+    public static String REDIS_CONSUMER_GROUP_PREFIX;
+
+    @ConfigOption(path = "redis.stream-max-length")
+    public static long REDIS_STREAM_MAX_LENGTH;
+
+    @ConfigOption(path = "redis.block-timeout-ms")
+    public static long REDIS_BLOCK_TIMEOUT_MILLIS;
+
+    @ConfigOption(path = "redis.reclaim-idle-ms")
+    public static long REDIS_RECLAIM_IDLE_MILLIS;
+
+    @ConfigOption(path = "redis.max-deliveries")
+    public static int REDIS_MAX_DELIVERIES;
+
+    @ConfigOption(path = "redis.reconciliation-seconds")
+    public static long REDIS_RECONCILIATION_SECONDS;
+
+    // Team
+    @ConfigOption(path = "team.max-members")
+    public static int TEAM_MAX_MEMBERS;
+
+    @ConfigOption(path = "team.max-event-roster-members")
+    public static int TEAM_MAX_EVENT_ROSTER_MEMBERS;
+
+    @ConfigOption(path = "world-virtualization.lazy-arena-loading")
+    public static boolean LAZY_ARENA_LOADING;
+
+    @ConfigOption(path = "world-virtualization.idle-unload-seconds")
+    public static int IDLE_UNLOAD_SECONDS = 300;
+
+    @ConfigOption(path = "world-virtualization.ephemeral-cow-cloning")
+    public static boolean EPHEMERAL_COW_CLONING = true;
+
+    // Lobby
+    @ConfigOption(path = "lobby.location")
+    public static Location LOBBY_LOCATION;
+
+    // ParkourTag
+    @ConfigOption(path = "parkourtag.max-chaser-times")
+    public static Integer PARKOUR_TAG_MAX_CHASER_TIMES;
+
+    // Remote Bingo execution
+    @ConfigOption(path = "bingo.execution-mode")
+    public static String BINGO_EXECUTION_MODE;
+
+    @ConfigOption(path = "bingo.worker-id")
+    public static String BINGO_WORKER_ID;
+
+    @ConfigOption(path = "bingo.worker-server")
+    public static String BINGO_WORKER_SERVER;
+
+    @ConfigOption(path = "bingo.proxy-channel")
+    public static String BINGO_PROXY_CHANNEL;
+
+    @ConfigOption(path = "bingo.ready-timeout-seconds")
+    public static int BINGO_READY_TIMEOUT_SECONDS;
+
+    @ConfigOption(path = "bingo.arrival-timeout-seconds")
+    public static int BINGO_ARRIVAL_TIMEOUT_SECONDS;
+
+    @ConfigOption(path = "bingo.heartbeat-timeout-seconds")
+    public static int BINGO_HEARTBEAT_TIMEOUT_SECONDS;
+}

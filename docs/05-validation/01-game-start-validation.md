@@ -35,7 +35,7 @@
 ## 回归命令
 
 ```bash
-mvn -B -ntp -pl championships-core,championships-bingo-worker -am clean package
+mvn -B -ntp -pl core/core-plugin,bingo/bingo-worker -am clean package
 scripts/format-java.sh --check
 python3 scripts/check-source-layout.py
 python3 scripts/check-docs.py

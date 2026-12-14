@@ -15,19 +15,20 @@
 
 ## 模式与模块
 
-`bingo.execution-mode: LOCAL` 在 Core 内执行，`REMOTE` 使用独立 Worker。执行模式、目标 Worker 和代理路由在启动时确定。空闲时修改并完整重启。Core 运行要求见 [主 README](../../README.md)，远程环境见 [Worker README](../../championships-bingo-worker/README.md)。
+`bingo.execution-mode: LOCAL` 在 Core 内执行，`REMOTE` 使用独立 Worker。执行模式、目标 Worker 和代理路由在启动时确定。空闲时修改并完整重启。Core 运行要求见 [主 README](../../README.md)，远程环境见 [Worker README](../../bingo/bingo-worker/README.md)。
 
 | 模块 | 职责 |
 | --- | --- |
-| `championships-common` | 协议、manifest、生命周期、确定性 ID 和展示策略 |
-| `championships-bingo-engine` | 不依赖 Bukkit 的完成排序、计分、排名与结果哈希 |
-| `championships-platform-bukkit` | Paper/Folia 调度、任务观察、玩家状态、世界规则、散布与共享展示 |
-| `championships-redis` | Streams、consumer group、pending 接管、DLQ 与公共聊天 |
-| `championships-bingo-worker` | 世界、玩家、UI、任务观察和事件回传 |
-| `championships-engine` | 赛程、执行接口、积分和数据库 |
-| `championships-games` | Bingo 实现、manifest 和事件重放 |
-| `championships-core` | Bukkit 入口、服务装配和默认资源 |
-| `championships-bingo-loadtest` | 隔离区块与实体压测，不参与正式比赛 |
+| `shared/common` | 协议、manifest、生命周期、确定性 ID 和展示策略 |
+| `bingo/bingo-rules` | 不依赖 Bukkit 的完成排序、计分、排名与结果哈希 |
+| `shared/platform-bukkit` | Paper/Folia 调度、任务观察、玩家状态、世界规则、散布与共享展示 |
+| `shared/redis` | Streams、consumer group、pending 接管、DLQ 与公共聊天 |
+| `bingo/bingo-worker` | 世界、玩家、UI、任务观察和事件回传 |
+| `core/core-spi` | 比赛执行接口与公共事件 |
+| `core/core-runtime` | 赛程、默认配置、积分和数据库 |
+| `core/core-games` | Bingo 实现、manifest 和事件重放 |
+| `core/core-plugin` | Bukkit 入口、服务装配和插件描述 |
+| `bingo/bingo-loadtest` | 隔离区块与实体压测，不参与正式比赛 |
 
 协议 12 在开赛前固定共用卡、差异玩法的队伍和个人卡，以及每四分钟一批的变奏替换任务。序列化和校验摘要使用同一份排序后的数据。变奏按格号从小到大取本批任务，已有人完成的格子不替换。差异卡按 UUID 分配，重连沿用原卡。结果仍以逻辑格号计分。
 
@@ -40,14 +41,14 @@
 共享模块随插件打包，不单独安装。共享契约变化时从根目录构建双方：
 
 ```bash
-mvn -B -ntp -pl championships-core,championships-bingo-worker -am clean package
+mvn -B -ntp -pl core/core-plugin,bingo/bingo-worker -am clean package
 ```
 
 ## 权威与共享规则
 
 Core 是正式积分和数据库的唯一权威，负责冻结队伍、名册、任务、规则与展示快照，独立重放 Worker 的完成观察，验证结果哈希后写入积分。Worker 不直接访问 Core 数据库。
 
-两端共用任务判定、装备、效果、世界规则、安全散落、玩家状态和队伍展示。计分由 `championships-bingo-engine` 负责。消息、语言、任务富文本与 `scoreboards.yml` 从 Core 冻结到 manifest，Worker 不维护另一份玩法配置。
+两端共用任务判定、装备、效果、世界规则、安全散落、玩家状态和队伍展示。计分由 `bingo/bingo-rules` 负责。消息、语言、任务富文本与 `scoreboards.yml` 从 Core 冻结到 manifest，Worker 不维护另一份玩法配置。
 
 事件题的触发器和参数约束由 `BingoEventTrigger` 定义。`BingoObjectiveListener` 通过两端现有监听器接收实际动作，`BingoEventObjectiveRule` 与 `BingoEventObjectiveEvaluator` 共享匹配和轮询语义。两端按布局编译规则。额外的累计事件更新只检查事件题。参见[事件题的准入与路由](../04-development/18-bingo-development.md#事件题的准入与路由)。
 
@@ -131,7 +132,7 @@ Core 在 `READY` 后报告 `arrival-timeout` 时，先用同一场次的时间�
 ### 有序与重试
 
 - Redis 至少一次投递。成功后 `XACK`，`XAUTOCLAIM` 接管失联 pending，坏消息或超过投递上限的消息进入死信流。单次命令等待上限 5 秒，重复准备复用原准入。不能把消息超时等同于游戏已取消。
-- Worker 先记录占用，再改动世界。事件先写本地 outbox，再更新占用记录的检查点，最后投递。重启先重放待发文件，再恢复相应占用。旧 PREPARE 命中已交还凭据时不能创建第二局。磁盘和队列的处理见 [Worker 恢复步骤](../../championships-bingo-worker/README.md#成对升级与恢复)。
+- Worker 先记录占用，再改动世界。事件先写本地 outbox，再更新占用记录的检查点，最后投递。重启先重放待发文件，再恢复相应占用。旧 PREPARE 命中已交还凭据时不能创建第二局。磁盘和队列的处理见 [Worker 恢复步骤](../../bingo/bingo-worker/README.md#成对升级与恢复)。
 - 活动局按连续 `eventSeq` 接收，任务另有连续 `completionSeq`。`RemoteBingoStore` 在同一事务提交 inbox、状态、进度和交还标记。`RemoteBingoInbox` 保留待确认动作，临时写库失败只重试持久化，响应丢失后核对重复内容。同 ID 不同载荷、错误归属等冲突须隔离。
 - `SETTLING` 核对 `lastCompletionSeq` 和 `resultHash`，正式积分按开局名册和获奖明细生成确定的交易 ID。赛程等同一批预写日志确认，SQL 写入可继续重试。重发消息不能重算奖励。具体规则见[数据一致性](../04-development/16-data-and-delivery.md)。
 
@@ -200,7 +201,7 @@ Core 本地 Bingo 与 Worker 均保留当前比赛世界内有效床或重生锚
 
 每个 Worker 同时承载一个比赛，主世界、下界和末地组成同一世界槽。三维度边界为以 `(0,0)` 为中心的 16000×16000 格，开局落点保留 3000 格边缘缓冲。同队共用安全点，队伍间分散；准备阶段为当前在线且符合资格的选手安排传送。找不到安全地面或准备传送失败可以中止，不把未连接的 `GAME` / `EVENT` 名册成员当成传送失败。
 
-Worker 等所有人实际离服后写入 `.championships-bingo-reset` 并关服。[`bingo-reset-loop.sh`](../../scripts/bingo-reset-loop.sh) 等 Java 退出，核对外部标记与世界内凭据是同一文件的两个硬链接，原地移走旧世界，再启动新进程。新进程核对三个维度均已换新后发布交还事件，监督脚本按保留上限清理已核验的退役世界。具体格式和目录要求见 [Worker 重置接入](../../championships-bingo-worker/README.md#世界重置接入)。
+Worker 等所有人实际离服后写入 `.championships-bingo-reset` 并关服。[`bingo-reset-loop.sh`](../../scripts/bingo-reset-loop.sh) 等 Java 退出，核对外部标记与世界内凭据是同一文件的两个硬链接，原地移走旧世界，再启动新进程。新进程核对三个维度均已换新后发布交还事件，监督脚本按保留上限清理已核验的退役世界。具体格式和目录要求见 [Worker 重置接入](../../bingo/bingo-worker/README.md#世界重置接入)。
 
 正式部署保持 `worlds.allow-reuse-without-reset: false`。新世界的 seed 筛选与预生成属于开局前的外部准备流程；不能假定已生成的旧世界会在重置后保留。
 
@@ -222,6 +223,6 @@ Worker 等所有人实际离服后写入 `.championships-bingo-reset` 并关服�
 3. 在空闲窗口切到 `REMOTE`，用测试队伍验证准备、到达、任务、重生、结算、返回和第二局。
 4. 演练 Worker/Core 重启、Redis/数据库中断、玩家重连、重复事件、代理目标不可达。
 5. 核对连续事件、幂等积分、旧 epoch 隔离、outbox 恢复及所有临时实体/任务/票据清理。
-6. 用 [LoadTest](../../championships-bingo-loadtest/README.md) 定位区块与实体压力，再按 [容量指南](../05-validation/03-bingo-performance-validation.md) 验证真实连接的完整比赛。
+6. 用 [LoadTest](../../bingo/bingo-loadtest/README.md) 定位区块与实体压力，再按 [容量指南](../05-validation/03-bingo-performance-validation.md) 验证真实连接的完整比赛。
 
 Folia 的并行收益依赖空间分布；单 region 热点不能仅靠增加 tick 线程解决。部署验收同时查看 region TPS/MSPT、区块加载延迟、实体分布、Redis 与数据库指标。

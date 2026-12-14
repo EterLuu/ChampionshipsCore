@@ -85,7 +85,7 @@ resident 使用无限等待窗口，直到外部创建 stop file。`idle` Bot �
 
 ## 受管命令协议
 
-自动驱动使用和 Core 同一版本的 [Harness](../../championships-test-harness/README.md#core-受管运行)。只有协调进程持有 RCON 与 Web 管理凭据。RCON 仅限隔离网或受控内部网络。先让管理员核对发送者具备 `cc.test.automation`，两端均允许测试。`--json` 与人工命令共用权限检查、参数解析和会话管理，不提供额外权限。操作员继续使用上面的普通命令。
+自动驱动使用和 Core 同一版本的 [Harness](../../harness/protocol-client/README.md#core-受管运行)。只有协调进程持有 RCON 与 Web 管理凭据。RCON 仅限隔离网或受控内部网络。先让管理员核对发送者具备 `cc.test.automation`，两端均允许测试。`--json` 与人工命令共用权限检查、参数解析和会话管理，不提供额外权限。操作员继续使用上面的普通命令。
 
 RCON 发送下表中的完整字符串，省略游戏内命令的斜线。`<id>` 一律取自本次创建回执的完整 `sessionId`，不能用比赛 ID 或上一会话的值。单局和赛程只选一种。
 
@@ -130,7 +130,7 @@ Core 和 Worker 的 `test.enabled` 默认关闭。显式开启仅允许测试准
 
 1. 为每个 Core 配置唯一的 `test.auth.server-id`。Core 的 `test.auth.hmac-secret` 与 Web 的 `TEST_LEASE_HMAC_SECRET` 专用于签发和验证租约。另配 `test.identity.*`，其中 `test.identity.hmac-secret` 和 Harness 的 Web 凭据使用受 `TEST_HARNESS` 角色限制的客户端。两种密钥相互独立，禁止写入仓库。
 2. Bot 经代理登录。手动常驻无需 RCON。先查 `status`，用一个 Bot 验证认证，再扩大至完整名册。正式赛期间不要抢占地图实例或 Worker。
-3. 远程 Bingo 使用内部协议 v12。认证桥和代理使用独立的身份协议。一场取得唯一一组三维度世界的占用，退场和交还见[世界重置接入](../../championships-bingo-worker/README.md#世界重置接入)。
+3. 远程 Bingo 使用内部协议 v12。认证桥和代理使用独立的身份协议。一场取得唯一一组三维度世界的占用，退场和交还见[世界重置接入](../../bingo/bingo-worker/README.md#世界重置接入)。
 
 ## 与正式功能的边界
 
@@ -143,12 +143,12 @@ Core 和 Worker 的 `test.enabled` 默认关闭。显式开启仅允许测试准
 
 | 代码 | 位置 |
 | --- | --- |
-| 测试会话与名册 | `championships-engine/src/main/java/ink/ziip/championshipscore/api/test/` |
-| 测试命令 | Core 的 `command/game/TestMainCommand` 与 `TestSessionControl`，Harness 的 `src/core-control.js` |
-| 测试 Event profile | `championships-core/src/main/resources/test/events/` |
-| 测试身份与 lease | `championships-common/src/main/java/ink/ziip/championshipscore/auth/`、Core `api/test/TestLeaseAdmission` 与 `api/test/auth/` |
-| Remote Bingo admission/release | `championships-games/src/main/java/ink/ziip/championshipscore/api/game/bingo/execution/`、`championships-bingo-worker/src/main/java/ink/ziip/championshipscore/worker/` |
-| 协议客户端 | `championships-test-harness/src/` |
+| 测试会话与名册 | `core/core-runtime/src/main/java/ink/ziip/championshipscore/core/test/` |
+| 测试命令 | Core 的 `core/command/game/TestMainCommand` 与 `TestSessionControl`，Harness 的 `src/core-control.js` |
+| 测试 Event profile | `core/core-runtime/src/main/resources/test/events/` |
+| 测试身份与 lease | `shared/common/src/main/java/ink/ziip/championshipscore/auth/`、Core `core/test/TestLeaseAdmission` 与 `core/test/auth/` |
+| Remote Bingo admission/release | `core/core-games/src/main/java/ink/ziip/championshipscore/games/bingo/execution/`、`bingo/bingo-worker/src/main/java/ink/ziip/championshipscore/worker/` |
+| 协议客户端 | `harness/protocol-client/src/` |
 
 ## 扩展游戏测试
 

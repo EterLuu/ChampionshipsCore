@@ -18,7 +18,7 @@ Core 的 `identity.mode` 只接受 `OFFLINE` 与 `PROFILE_UUID`。其他值会�
 
 ## 2. ChampionshipsCore 的身份规则
 
-Core 的身份策略负责在管理员只有玩家名、玩家当前不在线时确定应持久化的 UUID。Core 与认证组件共用 `championships-common` 的 `AuthIdentity` 校验用户名、解析 UUID 和计算离线身份。账户制度、密码、皮肤和平台内 UUID 迁移由外部身份平台管理。
+Core 的身份策略负责在管理员只有玩家名、玩家当前不在线时确定应持久化的 UUID。Core 与认证组件共用 `shared/common` 的 `AuthIdentity` 校验用户名、解析 UUID 和计算离线身份。账户制度、密码、皮肤和平台内 UUID 迁移由外部身份平台管理。
 
 | 场景 | `OFFLINE` | `PROFILE_UUID` |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 # Laser 枪械接入
 
-Core 的 LaserBox、LaserShowdown 和后续 Laser 类玩法共用 `api/game/laser/`。枪械包不依赖任何具体游戏的场地、队伍、计分、地图或旁观名单。
+Core 的 LaserBox、LaserShowdown 和后续 Laser 类玩法共用 `games/laser/`。枪械包不依赖任何具体游戏的场地、队伍、计分、地图或旁观名单。
 
 | 职责 | 入口 |
 | --- | --- |
@@ -35,7 +35,7 @@ LaserShowdown 首次准备在分配出生点、发放装备和传送完成后自
 
 玩家文案沿用现有 `message.yml` 的 `laserbox` 及 `code-text.laser-box-area` 枪械键，保留已安装的自定义名称、说明和颜色；物品标记键由玩法传入，避免与其余玩法道具冲突。新增玩法复用这些枪械文案与呈现入口，无需复制枪械配置或算法。
 
-共享算法和状态测试位于 `src/test/java/.../api/game/laser/`，具体玩法测试仍验证计分、角色和生命周期接入。Laser 类玩法仅在 Core 的 Paper 服务端运行；Folia 仅供 Bingo Worker 使用，未使用枪械包，无需为 Laser 游戏加入 Folia 兼容实现。
+共享算法和状态测试位于 `src/test/java/.../games/laser/`，具体玩法测试仍验证计分、角色和生命周期接入。Laser 类玩法仅在 Core 的 Paper 服务端运行；Folia 仅供 Bingo Worker 使用，未使用枪械包，无需为 Laser 游戏加入 Folia 兼容实现。
 
 步枪在 30 格以内不衰减，之后线性衰减至 80 格的 90% 伤害；身体三枪击倒覆盖中距离，其他枪械保持各自原有衰减。两种玩法的重生保护均持续完整 80 tick，开枪或使用道具不会提前取消；状态栏与弹药/换弹信息一起显示剩余保护时间。
 

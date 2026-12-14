@@ -10,7 +10,7 @@ updates:
     schedule:
       interval: "quarterly"
   - package-ecosystem: "npm"
-    directory: "/championships-test-harness"
+    directory: "/harness/protocol-client"
     schedule:
       interval: "monthly"
   - package-ecosystem: "github-actions"

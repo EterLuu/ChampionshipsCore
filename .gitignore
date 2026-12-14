@@ -123,7 +123,7 @@ fabric.properties
 *.nar
 *.ear
 *.zip
-!championships-core/src/main/resources/hotycodydusky/worlds/*.zip
+!core/core-games/src/main/resources/hotycodydusky/worlds/*.zip
 *.tar.gz
 *.rar
 
@@ -180,7 +180,8 @@ Temporary Items
 *.icloud
 
 ### Maven ###
-target/
+**/target/
+paper.pid
 pom.xml.tag
 pom.xml.releaseBackup
 pom.xml.versionsBackup

@@ -76,7 +76,7 @@ python3 scripts/buildmart_blueprint_audit.py <蓝图文件或目录> \
 构建回归从仓库根目录执行：
 
 ```bash
-mvn -B -ntp -pl championships-core -am test
+mvn -B -ntp -pl core/core-plugin -am test
 ```
 
 需要迁移其他图库时，应先生成和审核独立清单，保留当前建筑元数据和发布状态；一次性迁移脚本与报告放在 `/tmp`，不作为新地图的通用初始化步骤。

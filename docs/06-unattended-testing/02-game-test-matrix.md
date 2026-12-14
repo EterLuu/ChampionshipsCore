@@ -28,9 +28,9 @@ CC_TEST_EXPECT_SERVER_EVIDENCE=item,scoreboard \
 npm run connect
 ```
 
-以上是已配置好登录和测试窗口的手工示例。选择 `game` 并锁定游戏后，要求 `PROGRESS` 默认校验矩阵机制和特征动作。手工窗口另用 `CC_TEST_EXPECT_SERVER_EVIDENCE` 指定需要检查的反馈。[受管运行](../../championships-test-harness/README.md#core-受管运行)使用固定游戏时默认补入该项、阶段、动作、机制和至少一个计分板包，可逐项覆盖。
+以上是已配置好登录和测试窗口的手工示例。选择 `game` 并锁定游戏后，要求 `PROGRESS` 默认校验矩阵机制和特征动作。手工窗口另用 `CC_TEST_EXPECT_SERVER_EVIDENCE` 指定需要检查的反馈。[受管运行](../../harness/protocol-client/README.md#core-受管运行)使用固定游戏时默认补入该项、阶段、动作、机制和至少一个计分板包，可逐项覆盖。
 
-先检查各分片名册和每人最终状态，再合并逐人证据。`CC_TEST_EXPECT_*` 以全场为单位校验一次。要求 `PROGRESS` 时，在该阶段逐项检查动作、机制和指定反馈计数大于零。固定游戏的矩阵校验要求 `END` 时，至少要有一条该阶段的 `scoreboard_score`。计分板目标创建和移除都不满足这一条。逐人逐轮可见性和实际入账另外核对，详见[报告断言与复核](../../championships-test-harness/README.md#断言与复核)。
+先检查各分片名册和每人最终状态，再合并逐人证据。`CC_TEST_EXPECT_*` 以全场为单位校验一次。要求 `PROGRESS` 时，在该阶段逐项检查动作、机制和指定反馈计数大于零。固定游戏的矩阵校验要求 `END` 时，至少要有一条该阶段的 `scoreboard_score`。计分板目标创建和移除都不满足这一条。逐人逐轮可见性和实际入账另外核对，详见[报告断言与复核](../../harness/protocol-client/README.md#断言与复核)。
 
 契约中的 `phaseActions` 固定等待/投票/准备/倒计时/进行/结束各阶段的动作边界；`reconnect` 为矩阵中的每个掉线阶段声明重连后必须保留的身份、队伍、世界、模式、回合或结算状态。实际报告仍需由服务端队伍包、模式包、世界位置、回合状态和积分结果完成断言。
 

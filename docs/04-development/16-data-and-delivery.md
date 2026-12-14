@@ -61,7 +61,7 @@ SQL、连接、事务、schema 和 DAO 都放在 Core 的 `database/`。活动�
 ## 变更数据库和配置
 
 1. 说明新字段属于哪个实体、何时可以为空、如何识别重复写、现有数据怎样回填。检查登录、改名、批量 UUID 迁移、地图改名、归档、重放、撤销、玩家删除、排行榜与缓存。
-2. 空库基线位于 `championships-core/src/main/resources/database/`，MariaDB 和 MySQL 共用 `schema.sql`，其余为 `schema-postgresql.sql`、`schema-sqlite.sql`。三份基线同步维护。既有安装的升级在 `DatabaseMigrationController` 尾部增加连续且唯一的新版本。不要编辑或调换已发布迁移。迁移按 `cc_schema_migrations` 记录的版本执行，要能承受中断后重试及并发初始化。测试空库、旧库、重复执行和中途失败。
+2. 空库基线位于 `core/core-runtime/src/main/resources/database/`，MariaDB 和 MySQL 共用 `schema.sql`，其余为 `schema-postgresql.sql`、`schema-sqlite.sql`。三份基线同步维护。既有安装的升级在 `DatabaseMigrationController` 尾部增加连续且唯一的新版本。不要编辑或调换已发布迁移。迁移按 `cc_schema_migrations` 记录的版本执行，要能承受中断后重试及并发初始化。测试空库、旧库、重复执行和中途失败。
 3. 持久化新地图名字段时接入 `MapRecordRenameMigration`。以地图名命名的文件或目录接入 `MapAssetRename`，记录逆操作并验证同名目标冲突。数据库提交前可回退本次操作，提交后刷新失败应重读，不反向改写已提交数据。
 4. 配置路径归唯一 schema，字段分组和静态发布见[配置字段归属](01-development.md#配置字段归属)。区别键缺失、显式空值、格式错误与未知版本。新增文本使用资源默认值，并核对已有覆盖值。不要用 Java 里的新字符串修补缺失的资源。
 5. 删除旧格式前查实际运行配置、默认模板、外部依赖、历史快照和读取入口。确需迁移时明确源版本、目标版本、增量变换、未识别项的拒绝方式与保留项。配置结构版本与相应 JAR 同批交付。不要用降低版本号、启动时覆盖整份配置或保留旧方法转发来掩盖迁移失败。

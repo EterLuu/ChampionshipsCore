@@ -17,7 +17,7 @@ docs/
 | 编号 | 文档 | 内容 |
 | --- | --- | --- |
 | 1.1 | [Core 上手](../README.md#快速开始) | 运行要求、数据库、构建、加载检查 |
-| 1.2 | [Bingo Worker](../championships-bingo-worker/README.md) | Folia、Redis、代理和世界重置接入 |
+| 1.2 | [Bingo Worker](../bingo/bingo-worker/README.md) | Folia、Redis、代理和世界重置接入 |
 | 1.3 | [认证部署](01-getting-started/01-auth-deployment.md) | 可选 AuthBridge 与 AuthProxy 安装 |
 | 1.4 | [跨服架构](01-getting-started/02-bingo-remote-architecture.md) | 权威边界、manifest、状态机、重放与故障恢复 |
 
@@ -90,6 +90,6 @@ docs/
 ## 相关入口
 
 - [维护脚本](../scripts/README.md) — Java 格式、源码布局与 BuildMart 只读审查
-- [LoadTest](../championships-bingo-loadtest/README.md) — 隔离 Folia 的区块与实体压力
+- [LoadTest](../bingo/bingo-loadtest/README.md) — 隔离 Folia 的区块与实体压力
 
 文档以当前代码和默认资源为准，部署时请以实际配置中的自定义值为准。验证指南说明如何检查行为；运行报告和临时日志保存在 `/tmp`，不会替代使用指南与开发契约。

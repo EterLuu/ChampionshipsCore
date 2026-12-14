@@ -35,9 +35,9 @@ jobs:
     - name: Set up Node
       uses: actions/setup-node@v4
       with:
-        node-version: '22'
+        node-version: '24'
         cache: npm
-        cache-dependency-path: championships-test-harness/package-lock.json
+        cache-dependency-path: harness/protocol-client/package-lock.json
 
     - name: Install Python formatter
       run: python3 -m pip install ruff==0.11.13
@@ -52,7 +52,7 @@ jobs:
         python3 scripts/check-spectator-contract.py --strict
 
     - name: Test protocol harness
-      working-directory: championships-test-harness
+      working-directory: harness/protocol-client
       run: |
         npm ci --ignore-scripts --no-audit --no-fund
         npm test
@@ -66,7 +66,7 @@ jobs:
         name: app-jar
         if-no-files-found: error
         path: |
-          target/ChampionshipsCore-*.jar
-          championships-bingo-worker/target/championships-bingo-worker-*.jar
-          championships-auth-bridge/target/championships-auth-bridge-*.jar
-          championships-auth-proxy/target/championships-auth-proxy-*.jar
+          core/core-plugin/target/ChampionshipsCore-*.jar
+          bingo/bingo-worker/target/championships-bingo-worker-*.jar
+          auth/auth-bridge/target/championships-auth-bridge-*.jar
+          auth/auth-proxy/target/championships-auth-proxy-*.jar

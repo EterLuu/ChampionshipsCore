@@ -1,20 +1,20 @@
 # Bingo 开发准则
 
-读者包括维护玩法、编写题目、调整界面和处理跨服故障的开发者。运行配置以 Core 插件目录为基准。安装和发布看[跨服架构](../01-getting-started/02-bingo-remote-architecture.md)，验证步骤看[回归与排障](../05-validation/07-bingo-regression.md)，世界接管看[Worker 接入](../../championships-bingo-worker/README.md#世界重置接入)。
+读者包括维护玩法、编写题目、调整界面和处理跨服故障的开发者。运行配置以 Core 插件目录为基准。安装和发布看[跨服架构](../01-getting-started/02-bingo-remote-architecture.md)，验证步骤看[回归与排障](../05-validation/07-bingo-regression.md)，世界接管看[Worker 接入](../../bingo/bingo-worker/README.md#世界重置接入)。
 
 ## 从变更找到入口
 
 | 我要改什么 | 负责实现 | 同步核对 |
 | --- | --- | --- |
-| 卡池、难度、抽取 | Core 的 `api/game/bingo/task/pool`、`TaskGenerator`、`BingoRoundPlan` | 运营卡池、注册表、开局装备、投票、差异卡和换题 |
+| 卡池、难度、抽取 | Core 的 `games/bingo/task/pool`、`TaskGenerator`、`BingoRoundPlan` | 运营卡池、注册表、开局装备、投票、差异卡和换题 |
 | 模式或奇遇 | common 的 `BingoMode`、`BingoRemix`、`BingoVariantRules` 和引擎的 `BingoBoard` | 开局请求、两端执行、文案、判胜、重放、战绩 |
 | 新观察条件 | 平台模块的 `bingo` 包、Core 的 `BingoRound`、Worker 的 `WorkerObjectives` 和 `WorkerProgress` | 题目身份、资格、线程、基线、进度重置、热路径 |
 | 准备、散落、回场 | `BingoConfig.startRules`、`BingoArea`、`BingoArrivals`、`WorkerPreparation`、`WorkerArrivals` | `BingoStartRules`、重连、迟到回调、倒计时和超时 |
 | 地图、窗口、消息 | `BingoTaskSpecMapper`、`FrozenBingoTaskText`、`WorkerTaskDisplay`、`BingoCardPainter`、`BingoCardMenu` | 两种语言、三种尺寸、选手与观众、原生图标及数量 |
 | 完成、积分和排名 | 引擎的 `BingoScoringEngine` 与 `BingoResult` | `RemoteBingoScoring`、`DailyStatsManager`、正式积分日志和两端展示 |
-| 跨服命令与恢复 | Core 的 `api/game/bingo/execution`、Worker 的 `WorkerCommands` 和 `WorkerMatchRegistry` | common 协议、Redis、数据库、Worker 文件与进程重启 |
+| 跨服命令与恢复 | Core 的 `games/bingo/execution`、Worker 的 `WorkerCommands` 和 `WorkerMatchRegistry` | common 协议、Redis、数据库、Worker 文件与进程重启 |
 
-Core 的游戏根包只保留注册入口 `BingoManager`。数据库工作放在 Core 的 `database`，纯规则放在 `championships-bingo-engine`，可共享的 Bukkit 行为放在 `championships-platform-bukkit`。Worker 不读 Core 的 SQL、卡池或现场语言文件。改动接口时一并改调用方、默认文件、实际配置、测试和文档。删除旧分支前检查当前部署文件和已持久化的消息身份。
+Core 的游戏根包只保留注册入口 `BingoManager`。数据库工作放在 Core 的 `database`，纯规则放在 `bingo/bingo-rules`，可共享的 Bukkit 行为放在 `shared/platform-bukkit`。Worker 不读 Core 的 SQL、卡池或现场语言文件。改动接口时一并改调用方、默认文件、实际配置、测试和文档。删除旧分支前检查当前部署文件和已持久化的消息身份。
 
 ## 开局和配置边界
 
@@ -81,7 +81,7 @@ singletons:
 
 ### 事件题的准入与路由
 
-`championships-common` 的 `BingoEventTrigger` 是触发器键、类别、次数和参数约束的唯一入口。枚举名按 `Locale.ROOT` 转小写是 YAML 和清单中使用的稳定键。改名会同时影响 `objectiveId`、难度、标签、语言和已生成的清单，改动前先查这些引用。不要另写 Worker 字符串白名单。
+`shared/common` 的 `BingoEventTrigger` 是触发器键、类别、次数和参数约束的唯一入口。枚举名按 `Locale.ROOT` 转小写是 YAML 和清单中使用的稳定键。改名会同时影响 `objectiveId`、难度、标签、语言和已生成的清单，改动前先查这些引用。不要另写 Worker 字符串白名单。
 
 | 观察类别 | 触发器 | 参数与计数 |
 | --- | --- | --- |

@@ -1,0 +1,188 @@
+package ink.ziip.championshipscore.core.game.instance;
+
+import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.spatial.LobbyReturnLocations;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
+
+import org.bukkit.*;
+import org.bukkit.entity.Player;
+import org.bukkit.event.entity.PlayerDeathEvent;
+
+import java.util.*;
+
+/** Shared player transitions while the game itself does not own movement. */
+public class ParticipantRecovery {
+
+    private final BaseGameInstance area;
+
+    ParticipantRecovery(BaseGameInstance area) {
+        this.area = area;
+    }
+
+    private boolean current(Player player, long generation, boolean held) {
+        if (area.isDisposed()
+                || !area.plugin.isLoaded()
+                || area.captureGameGeneration() != generation
+                || Bukkit.getPlayer(player.getUniqueId()) != player) return false;
+        var games = area.plugin.getGameManager();
+        return (held
+                        ? games.getNextRoundHoldArea(player.getUniqueId())
+                        : games.getBasePlayerArea(player.getUniqueId()))
+                == area;
+    }
+
+    private boolean preGame() {
+        return area.getGameStageEnum() == GameStageEnum.LOADING
+                || area.getGameStageEnum() == GameStageEnum.PREPARATION
+                        && area.isIntroductionPhase();
+    }
+
+    private boolean results() {
+        return area.getGameStageEnum() == GameStageEnum.END && area.isPostGamePending();
+    }
+
+    /** Only the shared phases intercept joins. Active game mechanics own all other restores. */
+    public boolean rejoin(Player player) {
+        if (!current(player, area.captureGameGeneration(), false)) return false;
+        if (results()) {
+            waitAtArena(player);
+            CoreMessages.sendActionBar(
+                    player, MessageConfig.codeText("ux-p0.daily-rejoin-results"));
+            return true;
+        }
+        if (!preGame()) return false;
+        return beforeStart(player);
+    }
+
+    public boolean beforeStart(Player player) {
+        long generation = area.captureGameGeneration();
+        if (!preGame() || !current(player, generation, false)) return false;
+        if (area.restoreIntroductionParticipant(player)) return true;
+        boolean loading = area.getGameStageEnum() == GameStageEnum.LOADING;
+        Location spawn = loading ? null : area.resolveParticipantIntroductionSpawn(player);
+        if (!loading && spawn == null) return false;
+        applyMode(player);
+        if (!current(player, generation, false) || !preGame()) return true;
+        player.setFallDistance(0f);
+        player.setFireTicks(0);
+        if (spawn != null) player.teleport(spawn);
+        if (current(player, generation, false) && preGame()) {
+            area.afterPreGameRestore(player);
+            if (area.isIntroductionPhase()) area.replayIntroductionTo(player);
+        }
+        return true;
+    }
+
+    public boolean onDeath(PlayerDeathEvent event, boolean held) {
+        Player player = event.getEntity();
+        boolean preparing = !held && preGame();
+        if (!held && !preparing && !results()) return false;
+        event.setKeepInventory(true);
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+        if (preparing) {
+            event.setKeepLevel(true);
+            area.scheduleParticipantRespawn(player, () -> beforeStart(player));
+        } else {
+            long generation = area.captureGameGeneration();
+            area.scheduler.runTask(
+                    area.plugin,
+                    () -> {
+                        if (!current(player, generation, held) || !held && !results()) return;
+                        player.spigot().respawn();
+                        if (!current(player, generation, held)) return;
+                        if (held) area.prepareParticipantForNextRound(player);
+                        else if (results()) waitAtArena(player);
+                    });
+        }
+        return true;
+    }
+
+    /** Never enumerate an entire team here. A forced finale can admit only a subset. */
+    void forRoster(java.util.function.Consumer<Player> action) {
+        long generation = area.captureGameGeneration();
+        for (UUID id : area.getParticipantUniqueIds()) {
+            if (area.isDisposed() || generation != area.captureGameGeneration()) return;
+            Player player = Bukkit.getPlayer(id);
+            if (player == null) continue;
+            BaseGameInstance current = area.plugin.getGameManager().getBasePlayerArea(id);
+            if (current == null || current == area) action.accept(player);
+        }
+    }
+
+    void resetParticipants() {
+        forRoster(
+                player -> {
+                    PlayerStateService.clearEffects(player);
+                    player.getInventory().clear();
+                    PlayerStateService.resetExperience(player);
+                    PlayerStateService.resetVitals(player);
+                });
+        for (Player spectator : area.getOnlineSpectators()) spectator.setLevel(0);
+    }
+
+    void setMode(GameMode mode) {
+        if (!Bukkit.isPrimaryThread())
+            throw new IllegalStateException("Roster changes require the server thread");
+        forRoster(player -> player.setGameMode(mode));
+    }
+
+    public void clearInventories() {
+        forRoster(player -> player.getInventory().clear());
+    }
+
+    void returnParticipants() {
+        forRoster(this::returnToLobby);
+    }
+
+    void introduce() {
+        forRoster(this::applyMode);
+    }
+
+    private void applyMode(Player player) {
+        GameMode mode = area.participantIntroductionMode();
+        if (mode == GameMode.SPECTATOR) {
+            area.plugin
+                    .getGameManager()
+                    .getSpectatorManager()
+                    .enterParticipantSpectator(player, area);
+            return;
+        }
+        player.setGameMode(mode);
+        player.setFlying(false);
+        player.setAllowFlight(false);
+    }
+
+    public void teleportToLobby(Player player) {
+        Location destination = LobbyReturnLocations.resolve(player, CCConfig.LOBBY_LOCATION);
+        if (destination != null && destination.getWorld() != null) player.teleport(destination);
+    }
+
+    void waitAtArena(Player player) {
+        clear(player, false);
+        area.restoreArenaWaitingLocation(player);
+    }
+
+    public void returnToLobby(Player player) {
+        clear(player, true);
+    }
+
+    public void clearForTransfer(Player player) {
+        clear(player, false);
+    }
+
+    void clear(Player player, boolean teleport) {
+        area.plugin.getGameManager().getSpectatorManager().resumeParticipant(player, area);
+        player.getInventory().clear();
+        PlayerStateService.clearEffects(player);
+        PlayerStateService.disableFlight(player);
+        PlayerStateService.clearHazards(player);
+        player.setLevel(0);
+        if (teleport) teleportToLobby(player);
+        player.setGameMode(GameMode.ADVENTURE);
+        area.onParticipantCleared(player);
+    }
+}
