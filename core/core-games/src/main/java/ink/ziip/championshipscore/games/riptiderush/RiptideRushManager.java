@@ -32,34 +32,30 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
 
     @Override
     public void load() {
-        deferMapLoad(
-                () -> {
-                    lesson =
-                            new ink.ziip.championshipscore.games.riptiderush.config
-                                    .RiptideIntroductionConfig(plugin);
-                    lesson.initializeConfiguration(plugin.getFolder());
-                    if (lessonEnabled()) {
-                        if (CCConfig.lazyArenaLoading(plugin)) {
-                            plugin.getWorldManager()
-                                    .virtualization()
-                                    .register(
-                                            "riptide_introduction",
-                                            () ->
-                                                    plugin.getWorldManager()
-                                                            .staging("riptide_introduction", null),
-                                            this::mountIntroduction);
-                        } else mountIntroduction();
-                    }
-                    loadMapDefinitions(
-                            new File(plugin.getDataFolder(), "riptiderush"),
-                            (name, file) -> {
-                                RiptideRushConfig config = new RiptideRushConfig(plugin, name);
-                                config.initializeConfiguration(plugin.getFolder());
-                                RiptideRushArea area =
-                                        new RiptideRushArea(plugin, config, false, name);
-                                areas.put(name, area);
-                                area.preloadMap();
-                            });
+        lesson =
+                new ink.ziip.championshipscore.games.riptiderush.config.RiptideIntroductionConfig(
+                        plugin);
+        lesson.initializeConfiguration(plugin.getFolder());
+        if (lessonEnabled()) {
+            if (CCConfig.lazyArenaLoading(plugin)) {
+                plugin.getWorldManager()
+                        .virtualization()
+                        .register(
+                                "riptide_introduction",
+                                () ->
+                                        plugin.getWorldManager()
+                                                .staging("riptide_introduction", null),
+                                this::mountIntroduction);
+            } else mountIntroduction();
+        }
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), "riptiderush"),
+                (name, file) -> {
+                    RiptideRushConfig config = new RiptideRushConfig(plugin, name);
+                    config.initializeConfiguration(plugin.getFolder());
+                    RiptideRushArea area = new RiptideRushArea(plugin, config, false, name);
+                    areas.put(name, area);
+                    area.preloadMap();
                 });
     }
 

@@ -46,7 +46,9 @@
 
 `core/core-plugin` 保留 `plugin.yml`，从运行时打包默认配置、消息、Bingo 语言文件和数据库脚本，从游戏模块打包地图模板、蓝图和游戏资源。最终制品为 `core/core-plugin/target/ChampionshipsCore-1.3-SNAPSHOT.jar`。各模块生产包独占，单元测试放在生产包所属模块。跨模块装配测试放在插件的根包或 `integration` 包。
 
-`ChampionshipsCore` 为每次启用创建 `CoreServices`。`LifecycleGraph` 按依赖启动服务。配置加载后构造管理器，数据库异步就绪后在主线程激活其余服务，在线玩家恢复后开放准入。停服先撤回远程大厅并关闭输入菜单，再按实际启动的逆序释放服务。管理器构造时显式传入所需服务。静态单例入口仅供外部插件使用。所有模块的生产 Java 文件（含注释）禁止汉字，显示文本使用语言资源。移动包后删除空目录。
+`ChampionshipsCore` 为每次启用创建 `CoreServices`。`LifecycleGraph` 按依赖启动服务。配置加载后构造管理器，构造完成后 `isLoaded()` 为真。数据库异步就绪后在主线程激活其余服务。`GameManager.load()` 同步注册地图、Bingo 卡池和建材蓝图。下游服务可以直接读取定义。地图按名称统计，初始世界恢复按实例等待。
+
+在线玩家恢复后，`CoreServices.awaitStartupReadiness()` 等待全部初始地图操作。启用 Redis 时还会等待连接和远程 Bingo 首次激活。这两项共享 10 秒超时，超时后记录降级警告，后台连接重试继续，地图等待不受影响。主线程核对启用代次后开放准入，处理排队的改名请求，最后输出含总耗时的 `[Bootstrap] 启动 | 加载完成`。需要确认登录准入时读取 `isBootstrapReady()`。停服先撤回远程大厅并关闭输入菜单，再按实际启动的逆序释放服务。管理器构造时显式传入所需服务。静态单例入口仅供外部插件使用。所有模块的生产 Java 文件（含注释）禁止汉字，显示文本使用语言资源。移动包后删除空目录。
 
 Core 每个游戏以 `games/<game>/` 为功能边界。根目录的 Manager 注册地图和创建实例。`config/` 读取地图选项，`runtime/` 管理场地、回合、事件和清理，`model/` 保存模型，`geometry/` 处理空间算法，`mechanics/` 实现游戏机制。按需要创建子包，无需为空的职责建目录。Riptide 另有 `course/` 负责关卡池与生成，`editor/` 负责建筑草稿和试玩。游戏模型放在所属游戏内，共享的游戏类型、运行模式和阶段位于 `spi/game/`，对局配对模型位于 `core/schedule/model/`。模型按所属领域组织，禁止放入通用的 `api/object/` 包。
 

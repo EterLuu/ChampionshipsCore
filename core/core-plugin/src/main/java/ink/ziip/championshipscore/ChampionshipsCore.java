@@ -53,17 +53,18 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 @Getter
 public final class ChampionshipsCore extends RuntimePlugin {
-    @Getter private static ChampionshipsCore instance;
-    private boolean loaded;
+    @Getter private static volatile ChampionshipsCore instance;
+    private volatile boolean loaded;
 
     @Getter(AccessLevel.NONE)
     private CoreServices services;
 
-    private long bootstrapGeneration;
+    private volatile long bootstrapGeneration;
     private volatile boolean bootstrapReady;
 
     @Getter(AccessLevel.NONE)
@@ -74,12 +75,11 @@ public final class ChampionshipsCore extends RuntimePlugin {
 
     @Override
     public void onEnable() {
+        long startNanos = System.nanoTime();
         long generation = ++bootstrapGeneration;
+        loaded = false;
+        bootstrapReady = false;
         instance = this;
-        synchronized (pendingNameChanges) {
-            loaded = true;
-            bootstrapReady = false;
-        }
         Bukkit.getPluginManager().registerEvents(admissionGate, this);
         ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel.register(this);
         Bukkit.getPluginManager()
@@ -130,63 +130,85 @@ public final class ChampionshipsCore extends RuntimePlugin {
         }
 
         try {
-            services.begin()
-                    .whenComplete(
-                            (ignored, failure) -> {
+            var database = services.begin();
+            // Map restoration needs isLoaded() during activation. Publish only fully constructed
+            // managers to external plugins, independently of the later admission barrier.
+            if (generation != bootstrapGeneration || !isEnabled()) return;
+            loaded = true;
+            database.whenComplete(
+                    (ignored, failure) ->
+                            scheduleBootstrap(
+                                    generation,
+                                    failure,
+                                    "championships-core.finish-bootstrap-2",
+                                    () -> finishManagerBootstrap(generation, startNanos)));
+        } catch (RuntimeException failure) {
+            failBootstrap("championships-core.construction-failed", failure);
+        }
+    }
+
+    private boolean currentBootstrap(long generation) {
+        return generation == bootstrapGeneration && loaded && isEnabled();
+    }
+
+    private void scheduleBootstrap(
+            long generation, Throwable failure, String failureKey, Runnable action) {
+        if (!currentBootstrap(generation)) return;
+        try {
+            getServer()
+                    .getScheduler()
+                    .runTask(
+                            this,
+                            () -> {
+                                if (!currentBootstrap(generation)) return;
+                                if (failure != null) {
+                                    failBootstrap(failureKey, failure);
+                                    return;
+                                }
                                 try {
-                                    getServer()
-                                            .getScheduler()
-                                            .runTask(
-                                                    this,
-                                                    () -> finishBootstrap(generation, failure));
-                                } catch (RuntimeException schedulingFailure) {
-                                    getLogger()
-                                            .log(
-                                                    Level.SEVERE,
-                                                    "Unable to finish ChampionshipsCore bootstrap",
-                                                    schedulingFailure);
+                                    action.run();
+                                } catch (RuntimeException error) {
+                                    failBootstrap("championships-core.activation-failed", error);
                                 }
                             });
-        } catch (RuntimeException failure) {
-            loaded = false;
-            getLogger().log(Level.SEVERE, "Service construction failed", failure);
-            Bukkit.getPluginManager().disablePlugin(this);
+        } catch (RuntimeException rejected) {
+            if (currentBootstrap(generation))
+                getLogger()
+                        .log(
+                                Level.SEVERE,
+                                bootstrapError("championships-core.schedule-failed"),
+                                rejected);
         }
     }
 
-    private void finishBootstrap(long generation, Throwable failure) {
-        if (generation != bootstrapGeneration || !loaded || !isEnabled()) return;
-        if (failure != null) {
-            loaded = false;
-            if (getLogManager() != null)
-                getLogManager()
-                        .important(
-                                LogText.formatModuleLog(
-                                        "Bootstrap",
-                                        MessageConfig.codeText(
-                                                "championships-core.finish-bootstrap-1"),
-                                        MessageConfig.codeText(
-                                                "championships-core.finish-bootstrap-2")));
-            getLogger().log(Level.SEVERE, "Database bootstrap failed", failure);
-            Bukkit.getPluginManager().disablePlugin(this);
-            return;
-        }
-        try {
-            finishManagerBootstrap();
-        } catch (RuntimeException bootstrapFailure) {
-            loaded = false;
-            getLogger()
-                    .log(
-                            Level.SEVERE,
-                            "Manager bootstrap failed; disabling ChampionshipsCore",
-                            bootstrapFailure);
-            Bukkit.getPluginManager().disablePlugin(this);
-        }
+    private String bootstrapError(String key) {
+        return LogText.formatModuleLog(
+                "Bootstrap",
+                MessageConfig.codeText("championships-core.finish-manager-bootstrap-2"),
+                MessageConfig.codeText(key));
     }
 
-    private void finishManagerBootstrap() {
+    private void failBootstrap(String key, Throwable failure) {
+        loaded = false;
+        getLogger().log(Level.SEVERE, bootstrapError(key), failure);
+        Bukkit.getPluginManager().disablePlugin(this);
+    }
+
+    void finishManagerBootstrap(long generation, long startNanos) {
         services.activate();
-        if (!loaded || !isEnabled()) return;
+        if (!currentBootstrap(generation)) return;
+        services.awaitStartupReadiness()
+                .whenComplete(
+                        (ignored, failure) ->
+                                scheduleBootstrap(
+                                        generation,
+                                        failure,
+                                        "championships-core.activation-failed",
+                                        () -> completeBootstrap(generation, startNanos)));
+    }
+
+    private void completeBootstrap(long generation, long startNanos) {
+        if (!currentBootstrap(generation) || bootstrapReady) return;
         List<PlayerNameChangeEvent> queuedNameChanges;
         synchronized (pendingNameChanges) {
             bootstrapReady = true;
@@ -200,7 +222,9 @@ public final class ChampionshipsCore extends RuntimePlugin {
                         "Bootstrap",
                         MessageConfig.codeText("championships-core.finish-manager-bootstrap-2"),
                         MessageConfig.codeText(
-                                "championships-core.finish-manager-bootstrap-3", CCConfig.MODE));
+                                "championships-core.ready",
+                                CCConfig.MODE,
+                                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos)));
         if (getLogManager() != null) getLogManager().important(readyMessage);
         else getLogger().log(Level.INFO, readyMessage);
     }

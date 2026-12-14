@@ -33,6 +33,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 public class GameManager extends BaseManager {
@@ -145,7 +146,14 @@ public class GameManager extends BaseManager {
      * @return true when a load was started; false when the manager was already available or absent.
      */
     public boolean loadGameForEditing(@NotNull GameTypeEnum gameTypeEnum) {
-        return loadGameManager(gameTypeEnum);
+        if (!loadGameManager(gameTypeEnum)) return false;
+        plugin.getLogger()
+                .info(
+                        LogText.formatModuleLog(
+                                "GameManager",
+                                MessageConfig.codeText("game-manager.load-game-manager-1"),
+                                MessageConfig.codeText("game-manager.editing", gameTypeEnum)));
+        return true;
     }
 
     private boolean loadGameManager(@NotNull GameTypeEnum gameTypeEnum) {
@@ -164,15 +172,6 @@ public class GameManager extends BaseManager {
             }
             throw failure;
         }
-        plugin.getLogger()
-                .log(
-                        Level.INFO,
-                        LogText.formatGameLog(
-                                gameTypeEnum,
-                                "-",
-                                MessageConfig.codeText("game-manager.load-game-manager-1"),
-                                MessageConfig.codeText("game-manager.load-game-manager-2"),
-                                MessageConfig.codeText("game-manager.load-game-manager-3")));
         return true;
     }
 
@@ -227,18 +226,6 @@ public class GameManager extends BaseManager {
                 }
             }
             enabledGames = parsed;
-            plugin.getLogger()
-                    .log(
-                            Level.INFO,
-                            LogText.formatModuleLog(
-                                    "GameManager",
-                                    MessageConfig.codeText("game-manager.load-game-manager-1"),
-                                    MessageConfig.codeText(
-                                            "game-manager.get-enabled-games-4",
-                                            (parsed.isEmpty()
-                                                    ? MessageConfig.codeText(
-                                                            "game-manager.get-enabled-games-3")
-                                                    : parsed))));
         }
         return enabledGames;
     }
@@ -337,32 +324,80 @@ public class GameManager extends BaseManager {
         gameManagerHandler.initializeOnlinePlayer(player);
     }
 
+    private CompletableFuture<Void> initialMaps;
+
+    public CompletionStage<Void> whenInitialMapsLoaded() {
+        return initialMaps.minimalCompletionStage();
+    }
+
     @Override
     public void load() {
+        long started = System.nanoTime();
         hotReload.open();
-        for (GameTypeEnum gameType : areaManagers.keySet()) {
-            if (isGameEnabled(gameType)) {
-                loadGameManager(gameType);
-            } else {
-                plugin.getLogger()
-                        .log(
-                                Level.INFO,
-                                LogText.formatGameLog(
-                                        gameType,
-                                        "-",
-                                        MessageConfig.codeText("game-manager.load-game-manager-1"),
-                                        MessageConfig.codeText("game-manager.load-1"),
-                                        MessageConfig.codeText("game-manager.load-2")));
-            }
-        }
+        var enabled = getEnabledGames();
+        for (var type : enabled) loadGameManager(type);
 
+        initialMaps = awaitInitialMaps(enabled, started);
         gameManagerHandler.register();
         spectateMenu.start();
         spectatorManager.load();
     }
 
+    private CompletableFuture<Void> awaitInitialMaps(Set<GameTypeEnum> enabled, long started) {
+        // Count definitions once (including remote and pending maps), but await every replica.
+        var operations = new ArrayList<CompletableFuture<Boolean>>();
+        int ready = 0;
+        int pending = 0;
+        for (var type : enabled) {
+            var manager = areaManagers.get(type);
+            for (var name : manager.getAreaNameList()) {
+                var config = manager.getMapConfig(name);
+                if (config != null && !config.isWorldBindingPending() && config.isPrepareReady())
+                    ready++;
+                else pending++;
+            }
+            for (var instance : manager.getRuntimeInstances())
+                operations.add(instance.mapOperationSnapshot());
+        }
+        var summary =
+                new StartupSummary(
+                        enabled.size(),
+                        areaManagers.size() - enabled.size(),
+                        ready,
+                        pending,
+                        CCConfig.lazyArenaLoading(plugin) ? "LAZY" : "EAGER");
+        var worlds = plugin.getWorldManager();
+        return CompletableFuture.allOf(operations.toArray(CompletableFuture[]::new))
+                .thenRun(
+                        () ->
+                                plugin.getLogger()
+                                        .info(
+                                                summary.format(
+                                                        worlds.loadedArenaCount(),
+                                                        TimeUnit.NANOSECONDS.toMillis(
+                                                                System.nanoTime() - started))));
+    }
+
+    private record StartupSummary(int enabled, int disabled, int ready, int pending, String mode) {
+        String format(int worlds, long elapsedMillis) {
+            return LogText.formatModuleLog(
+                    "GameManager",
+                    MessageConfig.codeText("game-manager.load-game-manager-1"),
+                    MessageConfig.codeText(
+                            "game-manager.startup-summary",
+                            enabled,
+                            disabled,
+                            ready,
+                            pending,
+                            mode,
+                            worlds,
+                            elapsedMillis));
+        }
+    }
+
     @Override
     public void unload() {
+        if (initialMaps != null) initialMaps.cancel(false);
         hotReload.close();
         spectateMenu.stop();
         spectatorManager.unload();

@@ -10,7 +10,6 @@ import ink.ziip.championshipscore.games.buildmart.blueprint.BuildMartOrderPool;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.games.buildmart.model.BuildMartMaterialManifest;
 import ink.ziip.championshipscore.games.buildmart.runtime.BuildMartArea;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 
@@ -45,25 +44,21 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
 
     @Override
     public void load() {
-        deferMapLoad(
-                () -> {
-                    File blueprintsFolder =
-                            new File(plugin.getDataFolder(), "buildmart/blueprints");
-                    blueprintsFolder.mkdirs();
-                    copyExampleBlueprints(blueprintsFolder);
-                    orderPool = BuildMartOrderPool.load(plugin, blueprintsFolder);
+        File blueprintsFolder = new File(plugin.getDataFolder(), "buildmart/blueprints");
+        blueprintsFolder.mkdirs();
+        copyExampleBlueprints(blueprintsFolder);
+        orderPool = BuildMartOrderPool.load(plugin, blueprintsFolder);
 
-                    loadMapDefinitions(
-                            new File(plugin.getDataFolder(), "buildmart/areas"),
-                            (name, file) -> {
-                                var config = new BuildMartConfig(plugin, name);
-                                config.initializeConfiguration(plugin.getFolder());
-                                if (!loadConfiguredWorld(config)) return;
-                                BuildMartMaterialManifest.write(plugin, config);
-                                BuildMartArea area = new BuildMartArea(plugin, config);
-                                areas.put(name, area);
-                                area.initializeForSetup();
-                            });
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), "buildmart/areas"),
+                (name, file) -> {
+                    var config = new BuildMartConfig(plugin, name);
+                    config.initializeConfiguration(plugin.getFolder());
+                    if (!loadConfiguredWorld(config)) return;
+                    BuildMartMaterialManifest.write(plugin, config);
+                    BuildMartArea area = new BuildMartArea(plugin, config);
+                    areas.put(name, area);
+                    area.initializeForSetup();
                 });
     }
 
@@ -96,11 +91,8 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
             } catch (Exception e) {
                 plugin.getLogger()
                         .warning(
-                                LogText.formatGameLog(
-                                        GameTypeEnum.BuildMart,
-                                        "-",
-                                        MessageConfig.codeText(
-                                                "build-mart-manager.copy-example-blueprints-1"),
+                                LogText.formatModuleLog(
+                                        "BuildMart",
                                         MessageConfig.codeText(
                                                 "build-mart-manager.copy-example-blueprints-2"),
                                         MessageConfig.codeText(

@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.setup.MapSetupTarget;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
+import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.core.world.blueprint.BinaryBlueprintCodec;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -46,19 +47,6 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
         super(championshipsCore);
     }
 
-    /** Runs first-tick map initialization only while this manager still owns the request. */
-    protected final void deferMapLoad(Runnable initialize) {
-        long generation = ++mapLoadGeneration;
-        plugin.getServer()
-                .getScheduler()
-                .runTask(
-                        plugin,
-                        () -> {
-                            if (generation == mapLoadGeneration && plugin.isEnabled())
-                                initialize.run();
-                        });
-    }
-
     /** Common map-file discovery; one invalid definition does not prevent loading other maps. */
     protected final void loadMapDefinitions(File directory, BiConsumer<String, File> register) {
         List<File> files;
@@ -82,7 +70,14 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
                 register.accept(name, file);
             } catch (RuntimeException exception) {
                 plugin.getLogger()
-                        .log(Level.SEVERE, "Cannot load map definition: " + file, exception);
+                        .log(
+                                Level.SEVERE,
+                                LogText.formatModuleLog(
+                                        "GameManager",
+                                        MessageConfig.codeText("game-manager.load-game-manager-1"),
+                                        MessageConfig.codeText(
+                                                "game-manager.invalid-definition", file)),
+                                exception);
             }
         }
     }
@@ -452,8 +447,13 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
 
     private void registerLazy(String worldName, World.Environment environment, boolean bingo) {
         var worlds = plugin.getWorldManager();
+        long generation = mapLoadGeneration;
         worlds.registerArena(
-                worldName, environment, bingo, null, () -> managedWorlds.contains(worldName));
+                worldName,
+                environment,
+                bingo,
+                null,
+                () -> generation == mapLoadGeneration && managedWorlds.contains(worldName));
     }
 
     /** Updates ownership after an idle map world has been renamed by the admin world command. */

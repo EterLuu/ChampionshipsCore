@@ -5,7 +5,6 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.world.blueprint.BinaryBlueprintCodec;
 import ink.ziip.championshipscore.games.buildmart.mechanics.BuildMartCopperPolicy;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 
@@ -238,10 +237,8 @@ public class BuildMartBlueprint {
         } catch (IOException | InvalidConfigurationException | IllegalArgumentException exception) {
             plugin.getLogger()
                     .warning(
-                            LogText.formatGameLog(
-                                    GameTypeEnum.BuildMart,
-                                    "-",
-                                    MessageConfig.codeText("build-mart-blueprint.load-1"),
+                            LogText.formatModuleLog(
+                                    "BuildMart",
                                     MessageConfig.codeText("build-mart-blueprint.load-2"),
                                     MessageConfig.codeText(
                                             "build-mart-blueprint.load-3",

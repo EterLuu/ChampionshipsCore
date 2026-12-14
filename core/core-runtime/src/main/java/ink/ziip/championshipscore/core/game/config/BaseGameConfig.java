@@ -14,6 +14,7 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -56,6 +57,19 @@ public abstract class BaseGameConfig extends BaseConfigurationFile {
     public BaseGameConfig(@NotNull RuntimePlugin plugin, String configName) {
         super(plugin);
         this.configName = configName;
+    }
+
+    /** Prepare fills in blank coordinates and game-specific settings before publication. */
+    @Override
+    protected final boolean allowsMissingOption(YamlConfiguration document, Field field) {
+        return Boolean.FALSE.equals(document.get("prepare.published"))
+                && (field.getType() == Vector.class
+                        || field.getType() == ConfiguredLocation.class
+                        || draftOption(field.getAnnotation(ConfigOption.class).path()));
+    }
+
+    protected boolean draftOption(String path) {
+        return false;
     }
 
     /** Reloads this live map config atomically while leaving its world and listeners untouched. */

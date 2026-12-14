@@ -19,16 +19,13 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
 
     @Override
     public void load() {
-        deferMapLoad(
-                () -> {
-                    loadMapDefinitions(
-                            new File(plugin.getDataFolder(), "parkourtag"),
-                            (name, file) -> {
-                                var config = new ParkourTagConfig(plugin, name);
-                                config.initializeConfiguration(plugin.getFolder());
-                                if (!loadConfiguredWorld(config)) return;
-                                createInstances(name, config);
-                            });
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), "parkourtag"),
+                (name, file) -> {
+                    var config = new ParkourTagConfig(plugin, name);
+                    config.initializeConfiguration(plugin.getFolder());
+                    if (!loadConfiguredWorld(config)) return;
+                    createInstances(name, config);
                 });
     }
 

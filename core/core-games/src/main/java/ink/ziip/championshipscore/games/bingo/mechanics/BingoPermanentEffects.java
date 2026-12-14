@@ -4,7 +4,6 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.bingo.runtime.BingoArea;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.Registry;
 import org.bukkit.entity.Player;
@@ -45,10 +44,8 @@ public final class BingoPermanentEffects {
                 entries,
                 warning ->
                         logger.warning(
-                                LogText.formatGameLog(
-                                        GameTypeEnum.Bingo,
-                                        "-",
-                                        MessageConfig.codeText("bingo-permanent-effects.parse-1"),
+                                LogText.formatModuleLog(
+                                        "Bingo",
                                         MessageConfig.codeText("bingo-permanent-effects.parse-2"),
                                         warning)));
     }

@@ -36,6 +36,8 @@ class GameMapLifecycleTest {
             f.writeTemplate("published");
             f.writeWorld("old");
             var first = f.area.loadMap(World.Environment.NORMAL);
+            var startup = f.area.mapOperationSnapshot();
+            assertNotSame(first, startup);
             assertSame(first, f.area.loadMap(World.Environment.NORMAL));
             assertEquals(1, f.async.size());
             assertFalse(first.isDone());
@@ -43,7 +45,9 @@ class GameMapLifecycleTest {
             assertEquals("published", f.worldContents());
             assertFalse(first.isDone());
             assertEquals(0, f.listener.registrations);
+            assertFalse(startup.isDone());
             f.runMain();
+            assertTrue(startup.getNow(false));
             assertTrue(first.join());
             assertEquals(0, f.listener.registrations);
             assertEquals(GameStageEnum.WAITING, f.area.getGameStageEnum());

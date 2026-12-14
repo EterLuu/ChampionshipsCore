@@ -25,21 +25,18 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
 
     @Override
     public void load() {
-        deferMapLoad(
-                () -> {
-                    if (!loadArenaWorld("laserbox")) return;
-                    introductionArena = new LaserBoxIntroductionArena(plugin);
-                    introductionArena.readDefinitions();
-                    if (!CCConfig.lazyArenaLoading(plugin)) demandIntroduction();
+        if (!loadArenaWorld("laserbox")) return;
+        introductionArena = new LaserBoxIntroductionArena(plugin);
+        introductionArena.readDefinitions();
+        if (!CCConfig.lazyArenaLoading(plugin)) demandIntroduction();
 
-                    loadMapDefinitions(
-                            new File(plugin.getDataFolder(), "laserbox"),
-                            (name, file) -> {
-                                var config = new LaserBoxConfig(plugin, name);
-                                config.initializeConfiguration(plugin.getFolder());
-                                if (!loadConfiguredWorld(config)) return;
-                                createInstances(name, config);
-                            });
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), "laserbox"),
+                (name, file) -> {
+                    var config = new LaserBoxConfig(plugin, name);
+                    config.initializeConfiguration(plugin.getFolder());
+                    if (!loadConfiguredWorld(config)) return;
+                    createInstances(name, config);
                 });
     }
 

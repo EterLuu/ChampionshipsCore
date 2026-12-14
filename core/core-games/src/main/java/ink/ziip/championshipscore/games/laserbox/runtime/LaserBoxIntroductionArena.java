@@ -2,6 +2,8 @@ package ink.ziip.championshipscore.games.laserbox.runtime;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.logging.LogText;
 
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -86,14 +88,18 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
     }
 
     public void bind(World localWorld) {
+        if (boundTo(localWorld)) return;
         for (var entry : definitions.entrySet())
             if (useConfig(entry.getKey(), entry.getValue(), localWorld)) return;
         lanes = List.of();
         spectatorSpawn = null;
         plugin.getLogger()
                 .warning(
-                        "LaserBox rule-introduction disabled: Laser Showdown has fewer than four"
-                                + " configured sub-arenas");
+                        LogText.formatModuleLog(
+                                "LaserBox",
+                                MessageConfig.codeText("laser-box-manager.introduction"),
+                                MessageConfig.codeText(
+                                        "laser-box-manager.unavailable", REQUIRED_LANES)));
     }
 
     private boolean useConfig(String mapName, YamlConfiguration config, World localWorld) {
@@ -107,19 +113,17 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
         spectatorSpawn = spectator.clone();
         plugin.getLogger()
                 .info(
-                        "LaserBox rule-introduction uses the local LaserBox copy of Laser Showdown"
-                                + " map "
-                                + mapName
-                                + " sub-arenas "
-                                + lanes.size()
-                                + " at "
-                                + LOCAL_WORLD_NAME
-                                + ":"
-                                + LOCAL_MIN_X
-                                + ":"
-                                + LOCAL_MIN_Y
-                                + ":"
-                                + LOCAL_MIN_Z);
+                        LogText.formatModuleLog(
+                                "LaserBox",
+                                MessageConfig.codeText("laser-box-manager.introduction"),
+                                MessageConfig.codeText(
+                                        "laser-box-manager.bound",
+                                        mapName,
+                                        lanes.size(),
+                                        LOCAL_WORLD_NAME,
+                                        LOCAL_MIN_X,
+                                        LOCAL_MIN_Y,
+                                        LOCAL_MIN_Z)));
         return true;
     }
 

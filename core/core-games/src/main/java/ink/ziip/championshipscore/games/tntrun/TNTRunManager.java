@@ -20,19 +20,15 @@ public class TNTRunManager extends BaseGameInstanceManager<TNTRunTeamArea> {
 
     @Override
     public void load() {
-        deferMapLoad(
-                () -> {
-                    loadMapDefinitions(
-                            new File(plugin.getDataFolder(), "tntrun"),
-                            (name, file) -> {
-                                var config = new TNTRunConfig(plugin, name);
-                                config.initializeConfiguration(plugin.getFolder());
-                                if (!loadConfiguredWorld(config)) return;
-                                TNTRunTeamArea area =
-                                        new TNTRunTeamArea(plugin, config, false, name);
-                                areas.put(name, area);
-                                area.initializeInSharedWorld();
-                            });
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), "tntrun"),
+                (name, file) -> {
+                    var config = new TNTRunConfig(plugin, name);
+                    config.initializeConfiguration(plugin.getFolder());
+                    if (!loadConfiguredWorld(config)) return;
+                    TNTRunTeamArea area = new TNTRunTeamArea(plugin, config, false, name);
+                    areas.put(name, area);
+                    area.initializeInSharedWorld();
                 });
     }
 

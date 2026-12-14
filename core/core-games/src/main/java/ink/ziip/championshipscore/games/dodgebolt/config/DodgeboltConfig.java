@@ -77,6 +77,11 @@ public final class DodgeboltConfig extends BaseGameConfig {
     @ConfigOption(path = "left-spawn-points")
     private List<String> leftSpawnPoints;
 
+    @Override
+    protected boolean draftOption(String path) {
+        return path.equals("right-arrow-spawn-point") || path.equals("left-arrow-spawn-point");
+    }
+
     @ConfigOption(path = "right-arrow-spawn-point")
     private String rightArrowSpawnPoint;
 

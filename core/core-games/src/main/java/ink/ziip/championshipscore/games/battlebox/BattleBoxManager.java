@@ -17,16 +17,13 @@ public class BattleBoxManager extends BaseGameInstanceManager<BattleBoxArea> {
 
     @Override
     public void load() {
-        deferMapLoad(
-                () -> {
-                    loadMapDefinitions(
-                            new File(plugin.getDataFolder(), "battlebox"),
-                            (name, file) -> {
-                                var config = new BattleBoxConfig(plugin, name);
-                                config.initializeConfiguration(plugin.getFolder());
-                                if (!loadConfiguredWorld(config)) return;
-                                createInstances(name, config);
-                            });
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), "battlebox"),
+                (name, file) -> {
+                    var config = new BattleBoxConfig(plugin, name);
+                    config.initializeConfiguration(plugin.getFolder());
+                    if (!loadConfiguredWorld(config)) return;
+                    createInstances(name, config);
                 });
     }
 

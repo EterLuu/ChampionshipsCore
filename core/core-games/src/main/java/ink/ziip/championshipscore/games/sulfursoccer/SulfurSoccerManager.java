@@ -19,18 +19,14 @@ public final class SulfurSoccerManager extends BaseGameInstanceManager<SulfurSoc
 
     @Override
     public void load() {
-        deferMapLoad(
-                () -> {
-                    loadMapDefinitions(
-                            new File(plugin.getDataFolder(), "sulfursoccer"),
-                            (name, file) -> {
-                                var config = new SulfurSoccerConfig(plugin, name);
-                                config.initializeConfiguration(plugin.getFolder());
-                                SulfurSoccerArea area =
-                                        new SulfurSoccerArea(plugin, config, false, name);
-                                areas.put(name, area);
-                                area.preloadMap();
-                            });
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), "sulfursoccer"),
+                (name, file) -> {
+                    var config = new SulfurSoccerConfig(plugin, name);
+                    config.initializeConfiguration(plugin.getFolder());
+                    SulfurSoccerArea area = new SulfurSoccerArea(plugin, config, false, name);
+                    areas.put(name, area);
+                    area.preloadMap();
                 });
     }
 

@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.bingo.task.pool;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -152,11 +151,6 @@ public final class TierlistLoader {
     }
 
     private static String gameLog(String event, String message) {
-        return LogText.formatGameLog(
-                GameTypeEnum.Bingo,
-                "-",
-                MessageConfig.codeText("tierlist-loader.game-log-1"),
-                event,
-                message);
+        return LogText.formatModuleLog("Bingo", event, message);
     }
 }

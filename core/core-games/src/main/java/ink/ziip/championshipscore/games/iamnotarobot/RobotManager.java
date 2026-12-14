@@ -2,7 +2,9 @@ package ink.ziip.championshipscore.games.iamnotarobot;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.EntryTrack;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.JointPlaza;
@@ -39,7 +41,12 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
         try (var preset =
                 plugin.getWorldManager().virtualization().acquire(List.of(PRESET_WORLD))) {
             if (!preset.ready().isDone() || preset.ready().isCompletedExceptionally())
-                plugin.getLogger().warning("Robot preset is unavailable");
+                plugin.getLogger()
+                        .warning(
+                                LogText.formatModuleLog(
+                                        "Robot",
+                                        MessageConfig.codeText("robot-manager.preset"),
+                                        MessageConfig.codeText("robot-manager.unavailable")));
         }
     }
 
@@ -58,45 +65,38 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
 
     @Override
     public void load() {
-        deferMapLoad(
-                () -> {
-                    File folder = new File(plugin.getDataFolder(), "iamnotarobot/areas");
-                    for (String resource :
-                            List.of(
-                                    VerificationCourse.STRUCTURE,
-                                    EntryTrack.STRUCTURE,
-                                    WarehouseRoom.STRUCTURE,
-                                    SliderHall.STRUCTURE,
-                                    JointPlaza.STRUCTURE))
-                        if (!new File(plugin.getDataFolder(), resource).isFile())
-                            plugin.saveResource(resource, false);
-                    boolean install =
-                            !folder.exists()
-                                    && Bukkit.getWorld(PRESET_WORLD) == null
-                                    && !plugin.getWorldManager()
-                                            .getWorldFolder(PRESET_WORLD)
-                                            .exists();
-                    if (!install) loadMapDefinitions(folder, this::loadDefinition);
-                    if (install && CCConfig.lazyArenaLoading(plugin)) {
-                        pendingPreset = true;
-                        plugin.getWorldManager()
-                                .virtualization()
-                                .register(
-                                        PRESET_WORLD,
-                                        () -> {
-                                            if (!plugin.getWorldManager()
-                                                    .loadWorld(
-                                                            PRESET_WORLD,
-                                                            World.Environment.NORMAL,
-                                                            false)) return false;
-                                            pendingPreset = false;
-                                            installPreset();
-                                            return true;
-                                        });
-                    } else if (install) installPreset();
-                    var verification = Bukkit.getWorld(PRESET_WORLD);
-                    if (verification != null) checkMapInterval(verification);
-                });
+        File folder = new File(plugin.getDataFolder(), "iamnotarobot/areas");
+        for (String resource :
+                List.of(
+                        VerificationCourse.STRUCTURE,
+                        EntryTrack.STRUCTURE,
+                        WarehouseRoom.STRUCTURE,
+                        SliderHall.STRUCTURE,
+                        JointPlaza.STRUCTURE))
+            if (!new File(plugin.getDataFolder(), resource).isFile())
+                plugin.saveResource(resource, false);
+        boolean install =
+                !folder.exists()
+                        && Bukkit.getWorld(PRESET_WORLD) == null
+                        && !plugin.getWorldManager().getWorldFolder(PRESET_WORLD).exists();
+        if (!install) loadMapDefinitions(folder, this::loadDefinition);
+        if (install && CCConfig.lazyArenaLoading(plugin)) {
+            pendingPreset = true;
+            plugin.getWorldManager()
+                    .virtualization()
+                    .register(
+                            PRESET_WORLD,
+                            () -> {
+                                if (!plugin.getWorldManager()
+                                        .loadWorld(PRESET_WORLD, World.Environment.NORMAL, false))
+                                    return false;
+                                pendingPreset = false;
+                                installPreset();
+                                return true;
+                            });
+        } else if (install) installPreset();
+        var verification = Bukkit.getWorld(PRESET_WORLD);
+        if (verification != null) checkMapInterval(verification);
     }
 
     private void installPreset() {
@@ -112,9 +112,13 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
                     throw new IOException("Could not persist published verification map");
                 plugin.getLogger()
                         .info(
-                                "Published I am not a ROBOT map verification ("
-                                        + config.getLanes()
-                                        + " lanes)");
+                                LogText.formatModuleLog(
+                                        "Robot",
+                                        MessageConfig.codeText("robot-manager.preset"),
+                                        MessageConfig.codeText(
+                                                "robot-manager.published",
+                                                PRESET,
+                                                config.getLanes())));
             } catch (IOException failure) {
                 throw new IllegalStateException(
                         "Could not install verification course; map remains a draft", failure);
@@ -124,7 +128,7 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
 
     private void checkMapInterval(World world) {
         String setting =
-                "maps.item-frame-cursor-update-interval in "
+                "maps.item-frame-cursor-update-interval @ "
                         + world.getWorldPath().resolve("paper-world.yml");
         try {
             // Bukkit does not expose the effective, merged per-dimension Paper configuration.
@@ -136,17 +140,22 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
         } catch (ReflectiveOperationException failure) {
             plugin.getLogger()
                     .warning(
-                            "Cannot verify the effective slider map interval; check "
-                                    + setting
-                                    + " (recommended: 0)");
+                            LogText.formatModuleLog(
+                                    "Robot",
+                                    MessageConfig.codeText("robot-manager.slider"),
+                                    MessageConfig.codeText("robot-manager.check-failed", setting)));
         }
     }
 
     static void logMapInterval(java.util.logging.Logger logger, String setting, int interval) {
-        String message = "Slider map interval " + interval + " ticks (" + setting + ")";
-        if (interval > 0)
-            logger.warning(message + "; recommended: 0 (disable the item-frame map poll)");
-        else logger.info(message + "; item-frame map poll disabled");
+        String detail =
+                interval > 0
+                        ? MessageConfig.codeText("robot-manager.poll-enabled", interval, setting)
+                        : MessageConfig.codeText("robot-manager.poll-disabled", interval, setting);
+        logger.log(
+                interval > 0 ? java.util.logging.Level.WARNING : java.util.logging.Level.INFO,
+                LogText.formatModuleLog(
+                        "Robot", MessageConfig.codeText("robot-manager.slider"), detail));
     }
 
     private void loadDefinition(String name, File file) {

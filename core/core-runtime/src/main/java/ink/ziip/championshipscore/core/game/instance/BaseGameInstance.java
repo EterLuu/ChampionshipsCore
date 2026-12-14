@@ -106,6 +106,7 @@ public abstract class BaseGameInstance
     protected BaseGameConfig gameConfig;
 
     private volatile GameStageEnum gameStageEnum;
+    private volatile boolean initialized;
     private PhaseGraph<GameStageEnum> graph;
     private RoundCountdownTrait countdown;
     private SpatialTriggerTrait spatial;
@@ -145,6 +146,7 @@ public abstract class BaseGameInstance
                 graph.phase(
                         stage,
                         () -> {
+                            if (stage == GameStageEnum.WAITING) initialized = true;
                             gameStageEnum = stage;
                             if (stage == GameStageEnum.PROGRESS) run.started = true;
                             if (run != null) graph.onCleanup(run::cancelPhase);
@@ -221,6 +223,11 @@ public abstract class BaseGameInstance
         this.mapLifecycle = new GameMapLifecycle(this);
 
         gameInstanceHandler = new GameInstanceHandler(plugin, this);
+    }
+
+    /** Observe the current restore without giving the caller ownership of its completion. */
+    public final CompletableFuture<Boolean> mapOperationSnapshot() {
+        return activeMapOperation().copy();
     }
 
     private CompletableFuture<Boolean> activeMapOperation() {
@@ -441,7 +448,10 @@ public abstract class BaseGameInstance
                 gameConfig == null || gameConfig.getAreaName() == null
                         ? "-"
                         : gameConfig.getAreaName();
-        String stage = gameStageEnum == null ? "-" : gameStageEnum.name();
+        var current = getGameStageEnum();
+        String stage = current == null ? "-" : current.name();
+        if (!initialized && current == GameStageEnum.END)
+            stage = MessageConfig.codeText("base-game-instance.initializing");
         String formatted = LogText.formatGameLog(gameTypeEnum, area, stage, event, message);
         boolean importantFlow =
                 Level.INFO.equals(level)

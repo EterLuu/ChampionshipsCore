@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.chat.PublicChatMuteManager;
 import ink.ziip.championshipscore.core.command.CommandManager;
+import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.manager.ConfigurationManager;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.DailyManager;
@@ -41,6 +42,10 @@ import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGatewa
 import lombok.AccessLevel;
 import lombok.Getter;
 
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 /**
@@ -56,7 +61,7 @@ final class CoreServices implements AutoCloseable {
     private final LifecycleGraph graph;
 
     @Getter(AccessLevel.NONE)
-    private java.util.concurrent.CompletionStage<Void> databaseReady;
+    private CompletionStage<Void> databaseReady;
 
     private MovementAuthority movementAuthority;
     private TeamManager teamManager;
@@ -90,7 +95,18 @@ final class CoreServices implements AutoCloseable {
     private WebLeaderboardManager webLeaderboardManager;
     private CCLogManager logManager;
 
+    @Getter(AccessLevel.NONE)
+    private final Duration transportTimeout;
+
+    @Getter(AccessLevel.NONE)
+    private volatile boolean closed;
+
     CoreServices(ChampionshipsCore plugin) {
+        this(plugin, Duration.ofSeconds(10));
+    }
+
+    CoreServices(ChampionshipsCore plugin, Duration transportTimeout) {
+        this.transportTimeout = transportTimeout;
         this.plugin = plugin;
         graph =
                 new LifecycleGraph(
@@ -107,7 +123,7 @@ final class CoreServices implements AutoCloseable {
         graph.start(CCLogManager.class);
     }
 
-    java.util.concurrent.CompletionStage<Void> begin() {
+    CompletionStage<Void> begin() {
         movementAuthority = new MovementAuthority();
         graph.register(
                 MovementAuthority.class,
@@ -181,7 +197,7 @@ final class CoreServices implements AutoCloseable {
         graph.register(service.getClass(), service::load, service::unload, dependencies);
     }
 
-    private void registerRuntime() {
+    void registerRuntime() {
         manager(publicChatMuteManager, DatabaseManager.class);
         manager(worldManager, DatabaseManager.class);
         manager(playerManager, DatabaseManager.class);
@@ -212,7 +228,9 @@ final class CoreServices implements AutoCloseable {
                 },
                 PlayerVisibilityManager.class);
 
-        // Arena disposal precedes test lease revocation, which needs a live remote transport.
+        // Bingo's execution mode is immutable from construction, independent of map loading.
+        // Start transport first so arena disposal and test lease revocation precede its shutdown.
+        // Activation runs on the global scheduler after this synchronous graph traversal.
         manager(remoteBingoManager, RedisManager.class, PlayerVisibilityManager.class);
         manager(testSessionManager, RemoteBingoManager.class);
         manager(
@@ -224,11 +242,15 @@ final class CoreServices implements AutoCloseable {
         manager(dailyManager, GameManager.class, DailyStatsManager.class);
         manager(webLeaderboardManager, DailyManager.class);
         manager(prepareSessionManager, GameManager.class);
-        manager(studioSessionManager, GameManager.class);
+        manager(studioSessionManager, GameManager.class, PrepareSessionManager.class);
         manager(voteManager, RankManager.class, PrepareSessionManager.class);
         manager(scheduleManager, VoteManager.class, GameManager.class);
         manager(placeholderManager, ScheduleManager.class, DailyManager.class);
-        manager(commandManager, PublicChatMuteManager.class, PlaceholderManager.class);
+        manager(
+                commandManager,
+                PublicChatMuteManager.class,
+                PlaceholderManager.class,
+                StudioSessionManager.class);
         manager(sidebarManager, ScheduleManager.class, DailyManager.class);
         graph.register(
                 OnlineRecovery.class,
@@ -245,6 +267,42 @@ final class CoreServices implements AutoCloseable {
 
     void activate() {
         graph.start(ListenerManager.class);
+    }
+
+    CompletionStage<Void> awaitStartupReadiness() {
+        var maps = gameManager.whenInitialMapsLoaded();
+        if (!Boolean.TRUE.equals(CCConfig.REDIS_ENABLED)) return maps;
+
+        // Bound only this wait. Redis retries and late activation must survive a degraded boot.
+        var transport =
+                CompletableFuture.allOf(
+                                redisManager.whenReady().toCompletableFuture(),
+                                remoteBingoManager
+                                        .whenInitialActivationComplete()
+                                        .toCompletableFuture())
+                        .orTimeout(transportTimeout.toMillis(), TimeUnit.MILLISECONDS)
+                        .exceptionally(this::degradeTransport);
+        return CompletableFuture.allOf(maps.toCompletableFuture(), transport);
+    }
+
+    private Void degradeTransport(Throwable failure) {
+        if (closed) return null;
+        var cause =
+                failure instanceof java.util.concurrent.CompletionException
+                                && failure.getCause() != null
+                        ? failure.getCause()
+                        : failure;
+        plugin.getLogger()
+                .warning(
+                        LogText.formatModuleLog(
+                                "Bootstrap",
+                                MessageConfig.codeText(
+                                        "championships-core.finish-manager-bootstrap-2"),
+                                MessageConfig.codeText(
+                                        "championships-core.transport-degraded",
+                                        transportTimeout.toMillis(),
+                                        cause.getClass().getSimpleName())));
+        return null;
     }
 
     private void installPackets() {
@@ -264,13 +322,15 @@ final class CoreServices implements AutoCloseable {
 
     private void recoverOnlinePlayers() {
         if (!plugin.getServer().getOnlineMode()) {
-            plugin.getLogger()
-                    .warning(
-                            LogText.formatModuleLog(
-                                    "Security",
-                                    "OfflineMode",
-                                    MessageConfig.codeText(
-                                            "championships-core.finish-manager-bootstrap-1")));
+            // Keep the proxy trust requirement visible on the console on every backend boot.
+            String notice =
+                    LogText.formatModuleLog(
+                            "Security",
+                            "OfflineMode",
+                            MessageConfig.codeText(
+                                    "championships-core.finish-manager-bootstrap-1"));
+            if (logManager != null) logManager.important(notice);
+            else plugin.getLogger().info(notice);
         }
 
         for (org.bukkit.entity.Player player : plugin.getServer().getOnlinePlayers())
@@ -292,6 +352,7 @@ final class CoreServices implements AutoCloseable {
 
     @Override
     public void close() {
+        closed = true;
         graph.close();
     }
 }

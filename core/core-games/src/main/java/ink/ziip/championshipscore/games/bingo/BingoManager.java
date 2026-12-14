@@ -30,7 +30,6 @@ import ink.ziip.championshipscore.games.bingo.task.pool.TierlistLoader;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPortalRouter;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.TaskImageAtlas;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.game.bingo.BingoExecutionMode;
 import ink.ziip.championshipscore.spi.game.bingo.BingoStartRequest;
 
@@ -117,10 +116,8 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
             if (!worldsReady) {
                 plugin.getLogger()
                         .severe(
-                                LogText.formatGameLog(
-                                        GameTypeEnum.Bingo,
-                                        "-",
-                                        MessageConfig.codeText("bingo-manager.load-1"),
+                                LogText.formatModuleLog(
+                                        "Bingo",
                                         MessageConfig.codeText("bingo-manager.load-2"),
                                         MessageConfig.codeText("bingo-manager.load-3")));
                 return;
@@ -136,22 +133,11 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
             registerGlobal(new BingoPortalRouter("bingo"));
         }
 
-        // Register map instances before deferring the expensive card-pool/image initialization.
-        // This
-        // makes the area visible to commands and schedules as soon as the persistent worlds are
-        // ready.
         if (remote) loadRemoteAreaConfigs(new File(bingoDir, "areas"));
         else loadAreas(new File(bingoDir, "areas"));
 
-        // Defer pool/atlas initialization to the first tick, when advancements, recipes and the map
-        // palette are all available.
-        long generation = contentGeneration;
-        deferMapLoad(
-                () -> {
-                    if (generation != contentGeneration) return;
-                    installContent(readContent(config));
-                    if (!remote) TaskImageAtlas.ensureLoaded();
-                });
+        installContent(readContent(config));
+        if (!remote) TaskImageAtlas.ensureLoaded();
     }
 
     /** Reloads the Bingo language and objective sources after active matches have been reset. */
@@ -184,11 +170,8 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
                             plugin.getLogger()
                                     .log(
                                             Level.SEVERE,
-                                            LogText.formatGameLog(
-                                                    GameTypeEnum.Bingo,
-                                                    "-",
-                                                    MessageConfig.codeText(
-                                                            "bingo-manager.reload-content-configuration-1"),
+                                            LogText.formatModuleLog(
+                                                    "Bingo",
                                                     MessageConfig.codeText(
                                                             "bingo-manager.reload-content-configuration-2"),
                                                     MessageConfig.codeText(
@@ -208,10 +191,14 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
             spec = RemoteBingoContent.filter(spec);
             plugin.getLogger()
                     .info(
-                            "Remote Bingo content baseline=26.3; kept="
-                                    + spec.entries().size()
-                                    + "; excluded="
-                                    + (total - spec.entries().size()));
+                            LogText.formatModuleLog(
+                                    "Bingo",
+                                    MessageConfig.codeText("bingo-manager.remote-content"),
+                                    MessageConfig.codeText(
+                                            "bingo-manager.baseline",
+                                            "26.3",
+                                            spec.entries().size(),
+                                            total - spec.entries().size())));
         }
         return new Content(
                 spec,
@@ -314,10 +301,8 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
             } catch (Exception e) {
                 plugin.getLogger()
                         .warning(
-                                LogText.formatGameLog(
-                                        GameTypeEnum.Bingo,
-                                        "-",
-                                        MessageConfig.codeText("bingo-manager.load-1"),
+                                LogText.formatModuleLog(
+                                        "Bingo",
                                         MessageConfig.codeText(
                                                 "bingo-manager.load-global-config-1"),
                                         MessageConfig.codeText(
@@ -336,10 +321,8 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
             plugin.getLogger()
                     .log(
                             Level.SEVERE,
-                            LogText.formatGameLog(
-                                    GameTypeEnum.Bingo,
-                                    "-",
-                                    MessageConfig.codeText("bingo-manager.load-1"),
+                            LogText.formatModuleLog(
+                                    "Bingo",
                                     MessageConfig.codeText("bingo-manager.load-global-config-1"),
                                     MessageConfig.codeText("bingo-manager.load-global-config-3")),
                             failure);

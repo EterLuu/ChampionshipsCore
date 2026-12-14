@@ -20,15 +20,13 @@ public class SkyIslandManager extends BaseGameInstanceManager<SkyIslandArea> {
 
     @Override
     public void load() {
-        deferMapLoad(
-                () ->
-                        loadMapDefinitions(
-                                new File(plugin.getDataFolder(), game.commandName()),
-                                (name, file) -> {
-                                    var config = new SkyIslandConfig(plugin, game, name);
-                                    config.initializeConfiguration(plugin.getFolder());
-                                    register(config, false);
-                                }));
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), game.commandName()),
+                (name, file) -> {
+                    var config = new SkyIslandConfig(plugin, game, name);
+                    config.initializeConfiguration(plugin.getFolder());
+                    register(config, false);
+                });
     }
 
     private void register(SkyIslandConfig config, boolean draft) {

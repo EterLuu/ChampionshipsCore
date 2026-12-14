@@ -40,6 +40,11 @@ public class TGTTOSConfig extends BaseGameConfig {
     @ConfigOption(path = "area-pos2")
     private Vector areaPos2;
 
+    @Override
+    protected boolean draftOption(String path) {
+        return path.equals("area-type");
+    }
+
     @ConfigOption(path = "area-type")
     private String areaType;
 

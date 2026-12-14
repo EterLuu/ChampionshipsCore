@@ -4,7 +4,9 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.database.bingo.RemoteBingoStore;
+import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
@@ -53,6 +55,7 @@ public final class RemoteBingoManager extends BaseManager
     private final String configuredWorkerId;
     private final String workerServer;
     private ScheduledTask heartbeatWatchdog;
+    private final CompletableFuture<Void> initialActivation = new CompletableFuture<>();
     private volatile boolean ready;
     private volatile boolean shutdownStarted;
 
@@ -70,11 +73,18 @@ public final class RemoteBingoManager extends BaseManager
         return BingoExecutionMode.REMOTE;
     }
 
+    public CompletionStage<Void> whenInitialActivationComplete() {
+        return initialActivation.minimalCompletionStage();
+    }
+
     @Override
     public void load() {
         boolean remote =
                 plugin.getGameManager().manager(GameModule.BINGO).remoteExecutionConfigured();
-        if (!remote && !Boolean.TRUE.equals(CCConfig.REDIS_ENABLED)) return;
+        if (!Boolean.TRUE.equals(CCConfig.REDIS_ENABLED)) {
+            initialActivation.complete(null);
+            return;
+        }
         if (shutdownStarted || recovery != null)
             throw new IllegalStateException("Bingo transport already loaded");
         var generation = new RemoteBingoRecovery(plugin, store);
@@ -94,9 +104,13 @@ public final class RemoteBingoManager extends BaseManager
                             })
                     .whenComplete(
                             (ignored, failure) -> {
-                                if (current(generation))
+                                if (!current(generation)) return;
+                                try {
                                     scheduler.runGlobal(
                                             () -> activate(generation, remote, failure));
+                                } catch (RuntimeException rejected) {
+                                    initialActivation.completeExceptionally(rejected);
+                                }
                             });
         } catch (RuntimeException failure) {
             initializationFailed(failure);
@@ -109,11 +123,12 @@ public final class RemoteBingoManager extends BaseManager
             initializationFailed(failure);
             return;
         }
-        if (!remote && generation.outstandingWorkers().isEmpty()) {
-            closeResources();
-            return;
-        }
         try {
+            if (!remote && generation.outstandingWorkers().isEmpty()) {
+                closeResources();
+                initialActivation.complete(null);
+                return;
+            }
             lobby = new RemoteBingoLobby(plugin, generation, remote ? configuredWorkerId : null);
             heartbeatWatchdog = scheduler.runGlobalTimer(this::checkWorkerHeartbeats, 100L, 100L);
             if (remote) {
@@ -121,19 +136,36 @@ public final class RemoteBingoManager extends BaseManager
                 plugin.getGameManager().getBingoExecutionRouter().activateRemote(this);
                 ready = true;
                 plugin.getLogger()
-                        .info("Remote Bingo control plane ready; worker=" + configuredWorkerId);
+                        .info(
+                                activationLog(
+                                        MessageConfig.codeText(
+                                                "remote-bingo-manager.ready", configuredWorkerId)));
             } else {
-                plugin.getLogger().info("Draining previous Bingo reservations in LOCAL mode");
+                plugin.getLogger()
+                        .info(activationLog(MessageConfig.codeText("remote-bingo-manager.drain")));
             }
+            initialActivation.complete(null);
         } catch (RuntimeException error) {
             initializationFailed(error);
         }
     }
 
+    private String activationLog(String detail) {
+        return LogText.formatModuleLog(
+                "RemoteBingo", MessageConfig.codeText("remote-bingo-manager.activation"), detail);
+    }
+
     private void initializationFailed(Throwable failure) {
-        plugin.getLogger()
-                .log(Level.SEVERE, "Remote Bingo transport did not become ready", failure);
-        closeResources();
+        try {
+            plugin.getLogger()
+                    .log(
+                            Level.SEVERE,
+                            activationLog(MessageConfig.codeText("remote-bingo-manager.failed")),
+                            failure);
+            closeResources();
+        } finally {
+            initialActivation.completeExceptionally(failure);
+        }
     }
 
     private boolean current(RemoteBingoRecovery generation) {
@@ -806,6 +838,7 @@ public final class RemoteBingoManager extends BaseManager
     public void unload() {
         if (shutdownStarted) return;
         shutdownStarted = true;
+        initialActivation.cancel(false);
         ready = false;
         withdrawLobby();
         rounds.clear();

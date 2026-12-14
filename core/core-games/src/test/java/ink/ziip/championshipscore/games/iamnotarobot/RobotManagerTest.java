@@ -94,11 +94,10 @@ class RobotManagerTest {
             assertEquals(1, records.size());
             var record = records.getFirst();
             assertEquals(interval > 0 ? Level.WARNING : Level.INFO, record.getLevel());
+            assertTrue(record.getMessage().startsWith("[Robot] "));
             assertTrue(record.getMessage().contains(setting));
             assertTrue(record.getMessage().contains(interval + " ticks"));
-            assertTrue(
-                    record.getMessage()
-                            .contains(interval > 0 ? "recommended: 0" : "poll disabled"));
+            assertTrue(record.getMessage().contains(interval > 0 ? "建议设为 0" : "轮询已关闭"));
         }
     }
 }
