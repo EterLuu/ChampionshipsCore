@@ -6,6 +6,9 @@ import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.core.logging.LogText;
+import ink.ziip.championshipscore.core.world.template.MapTemplateStore;
+import ink.ziip.championshipscore.core.world.template.RuntimeWorldProtectionListener;
+import ink.ziip.championshipscore.core.world.template.TemplateRuntimeService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoWorldRules;
 
 import org.bukkit.*;
@@ -153,6 +156,38 @@ public class WorldManager extends BaseManager {
     }
 
     private final ArenaWorldListener arenaListener;
+    private final RuntimeWorldProtectionListener runtimeListener;
+    private MapTemplateStore templates;
+    private TemplateRuntimeService templateRuntime;
+
+    public synchronized MapTemplateStore templates() {
+        if (templates == null) templates = new MapTemplateStore(plugin.getDataFolder().toPath());
+        return templates;
+    }
+
+    public synchronized TemplateRuntimeService templateRuntime() {
+        if (templateRuntime == null)
+            templateRuntime =
+                    new TemplateRuntimeService(
+                            templates(),
+                            virtualization,
+                            clones,
+                            task -> plugin.getServer().getScheduler().runTask(plugin, task),
+                            plugin.getLogger());
+
+        return templateRuntime;
+    }
+
+    void forgetPreparation(String name) {
+        preparedWorlds.remove(name.toLowerCase(Locale.ROOT));
+    }
+
+    private boolean unloadIdleWorld(String name) {
+        if (EphemeralWorldClone.runtime(name))
+            return templateRuntime != null && templateRuntime.retireIdle(name);
+        return unloadWorld(name, true);
+    }
+
     private boolean featureSeedReferenceLoaded;
     private Set<String> currentFeatureSeedKeys;
 
@@ -162,13 +197,14 @@ public class WorldManager extends BaseManager {
                 new WorldVirtualizationService(
                         name -> plugin.getServer().getWorld(name) != null,
                         this::protectedWorld,
-                        name -> unloadWorld(name, true),
+                        this::unloadIdleWorld,
                         () -> System.nanoTime() / 1_000_000_000L,
                         task ->
                                 plugin.getServer()
                                         .getScheduler()
                                         .runTaskAsynchronously(plugin, task),
                         task -> plugin.getServer().getScheduler().runTask(plugin, task));
+        runtimeListener = new RuntimeWorldProtectionListener(plugin);
         this.arenaListener = new ArenaWorldListener(championshipsCore, this);
     }
 
@@ -216,28 +252,34 @@ public class WorldManager extends BaseManager {
                                         settings.ephemeralCowCloning())));
 
         arenaListener.register();
-        if (CCConfig.lazyArenaLoading(plugin))
-            idleTask =
-                    plugin.getServer()
-                            .getScheduler()
-                            .runTaskTimer(
-                                    plugin,
-                                    () ->
-                                            virtualization.unloadIdle(
-                                                    Math.max(
-                                                            1,
-                                                            plugin.getConfigurationManager()
-                                                                    .getCCConfig()
-                                                                    .snapshot()
-                                                                    .worldVirtualization()
-                                                                    .idleUnloadSeconds())),
-                                    20L,
-                                    20L);
+        runtimeListener.register();
+        idleTask =
+                plugin.getServer()
+                        .getScheduler()
+                        .runTaskTimer(
+                                plugin,
+                                () -> {
+                                    if (templateRuntime != null) templateRuntime.retryRetirements();
+                                    var current =
+                                            plugin.getConfigurationManager()
+                                                    .getCCConfig()
+                                                    .snapshot()
+                                                    .worldVirtualization();
+                                    virtualization.unloadIdle(
+                                            Math.max(1, current.idleUnloadSeconds()),
+                                            name ->
+                                                    current.lazyArenaLoading()
+                                                            || EphemeralWorldClone.runtime(name));
+                                },
+                                20L,
+                                20L);
     }
 
     @Override
     public void unload() {
         if (idleTask != null) idleTask.cancel();
+        runtimeListener.unRegister();
+        if (templateRuntime != null) templateRuntime.drain();
         virtualization.clear();
         clones.drain();
         arenaListener.unRegister();
@@ -304,7 +346,7 @@ public class WorldManager extends BaseManager {
         world.setStorm(false);
         world.setThundering(false);
         world.setWeatherDuration(Integer.MAX_VALUE);
-        world.setAutoSave(!readOnly);
+        world.setAutoSave(!readOnly && !EphemeralWorldClone.runtime(worldName));
 
         world.setGameRule(GameRules.PVP, true);
         world.setGameRule(GameRules.SEND_COMMAND_FEEDBACK, false);
@@ -794,6 +836,9 @@ public class WorldManager extends BaseManager {
 
     public boolean unloadWorld(String worldName, boolean save) {
         if (virtualization.leased(worldName) || virtualization.mounting(worldName)) return false;
+        if (save
+                && EphemeralWorldClone.runtime(worldName)
+                && virtualization.names().contains(worldName)) return unloadIdleWorld(worldName);
         return unloadPhysicalWorld(worldName, save);
     }
 
@@ -810,7 +855,9 @@ public class WorldManager extends BaseManager {
         for (Player player : new ArrayList<>(world.getPlayers()))
             player.teleport(
                     TeleportPositions.getScatteredLobbyLocation(CCConfig.lobbyLocation(), player));
-        boolean unloaded = plugin.getServer().unloadWorld(world, save);
+        boolean unloaded =
+                plugin.getServer()
+                        .unloadWorld(world, save && !EphemeralWorldClone.runtime(world.getName()));
         if (unloaded) arenaWorlds.remove(world.getName());
         return unloaded;
     }
@@ -820,7 +867,9 @@ public class WorldManager extends BaseManager {
      * spawns).
      */
     public boolean isArenaWorld(World world) {
-        return world != null && arenaWorlds.contains(world.getName());
+        return world != null
+                && (arenaWorlds.contains(world.getName())
+                        || EphemeralWorldClone.runtime(world.getName()));
     }
 
     public boolean deleteWorldFiles(File path) {

@@ -117,6 +117,24 @@ class MessageConfigTest {
     @Nested
     class GameplayTextCases {
         @Test
+        void runtimeProtectionHintUsesBundledDefaultForOlderFilesAndHonorsOverrides()
+                throws Exception {
+            var config = MessageConfigurations.defaults();
+            var document = BundledYaml.load("message.yml");
+            String key = "template-runtime.readonly-world-hint";
+            String path = "code-text." + key;
+            String bundled = document.getString(path);
+            assertNotNull(bundled);
+            assertEquals(config.getLatestVersion(), document.getInt("dont-edit-this.version"));
+            document.set(path, null);
+            config.loadFromConfiguration(document);
+            assertEquals(bundled, MessageConfig.codeText(key));
+            document.set(path, "custom");
+            config.loadFromConfiguration(document);
+            assertEquals("custom", MessageConfig.codeText(key));
+        }
+
+        @Test
         void partialOverridesEmptyListsAndRemovedKeysUseOneEffectiveSnapshot() throws Exception {
             var config = MessageConfigurations.defaults();
             var document = new YamlConfiguration();

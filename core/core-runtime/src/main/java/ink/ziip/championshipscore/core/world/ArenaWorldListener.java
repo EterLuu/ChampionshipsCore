@@ -12,11 +12,17 @@ import org.bukkit.entity.Animals;
 import org.bukkit.entity.EnderDragon;
 import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.WaterMob;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.BlockFadeEvent;
+import org.bukkit.event.block.BlockFormEvent;
+import org.bukkit.event.block.BlockGrowEvent;
+import org.bukkit.event.block.BlockSpreadEvent;
+import org.bukkit.event.block.LeavesDecayEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
 
 import java.util.ArrayList;
@@ -76,7 +82,47 @@ public final class ArenaWorldListener extends BaseListener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCoralFade(BlockFadeEvent event) {
         if (!worldManager.isArenaWorld(event.getBlock().getWorld())) return;
-        if (isLiveCoral(event.getBlock().getType())) event.setCancelled(true);
+        Material type = event.getBlock().getType();
+        if (isLiveCoral(type)
+                || (EphemeralWorldClone.runtime(event.getBlock().getWorld().getName())
+                        && switch (type) {
+                            case ICE, FROSTED_ICE, SNOW, SNOW_BLOCK, POWDER_SNOW -> true;
+                            default -> false;
+                        })) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onLeavesDecay(LeavesDecayEvent event) {
+        if (EphemeralWorldClone.runtime(event.getBlock().getWorld().getName()))
+            event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPowderFall(EntityChangeBlockEvent event) {
+        if (EphemeralWorldClone.runtime(event.getBlock().getWorld().getName())
+                && event.getEntity() instanceof FallingBlock
+                && event.getTo().isAir()
+                && event.getBlock().getType().name().endsWith("_CONCRETE_POWDER"))
+            event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPowderForm(BlockFormEvent event) {
+        if (EphemeralWorldClone.runtime(event.getBlock().getWorld().getName())
+                && event.getBlock().getType().name().endsWith("_CONCRETE_POWDER"))
+            event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onBlockGrow(BlockGrowEvent event) {
+        if (EphemeralWorldClone.runtime(event.getBlock().getWorld().getName()))
+            event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onBlockSpread(BlockSpreadEvent event) {
+        if (EphemeralWorldClone.runtime(event.getBlock().getWorld().getName()))
+            event.setCancelled(true);
     }
 
     static boolean isLiveCoral(Material material) {

@@ -1,5 +1,8 @@
 package ink.ziip.championshipscore.core.world;
 
+import ink.ziip.championshipscore.core.world.template.AnvilGridComposer;
+import ink.ziip.championshipscore.core.world.template.AnvilGridComposer.CellSpec;
+
 import org.bukkit.World;
 
 import java.io.*;
@@ -26,7 +29,13 @@ public final class EphemeralWorldClone {
     public static boolean reserved(String name) {
         if (name == null) return false;
         String key = name.toLowerCase(Locale.ROOT);
-        return key.startsWith("draft_") || key.startsWith("run_");
+        return key.startsWith("draft_") || key.startsWith("edit_") || runtime(key);
+    }
+
+    public static boolean runtime(String name) {
+        if (name == null) return false;
+        String key = name.toLowerCase(Locale.ROOT);
+        return key.startsWith("inst_") || key.startsWith("run_");
     }
 
     private static String segment(String value) {
@@ -47,6 +56,17 @@ public final class EphemeralWorldClone {
     }
 
     private CompletableFuture<String> create(Path source, String name) throws IOException {
+        return stage(name, List.of(new CellSpec(0, source, 0, 0, 0, 0)));
+    }
+
+    public CompletableFuture<String> stageRuntime(String name, List<CellSpec> cells)
+            throws IOException {
+        if (!runtime(name) || !WorldManager.isValidWorldName(name))
+            throw new IllegalArgumentException("Invalid runtime name");
+        return stage(name, List.copyOf(cells));
+    }
+
+    private CompletableFuture<String> stage(String name, List<CellSpec> cells) throws IOException {
         Path target = worlds.getWorldFolder(name).toPath();
         if (worlds.loaded(name) != null || owned.containsKey(name))
             throw new FileAlreadyExistsException(name);
@@ -55,9 +75,8 @@ public final class EphemeralWorldClone {
                 CompletableFuture.supplyAsync(
                         () -> {
                             try {
-                                copyTemplate(source, target, linked);
+                                AnvilGridComposer.compose(cells, target, linked);
                                 try {
-                                    if (linked) detachRegions(target);
                                     if (!worlds.prepareWorldForFirstLoad(name))
                                         throw new IOException("Clone preparation failed");
                                     owned.put(name, new Ownership(identity(target)));
@@ -98,7 +117,7 @@ public final class EphemeralWorldClone {
     public World mount(String name, World.Environment environment) throws IOException {
         verified(name);
         if (worlds.loaded(name) != null) throw new IOException("Already mounted");
-        if (!worlds.loadWorld(name, environment, false))
+        if (!worlds.loadWorld(name, environment, runtime(name)))
             throw new IOException("Clone mount failed");
         return worlds.loaded(name);
     }
@@ -118,6 +137,7 @@ public final class EphemeralWorldClone {
                         root.resolveSibling(".retired-" + UUID.randomUUID()),
                         StandardCopyOption.ATOMIC_MOVE);
         owned.remove(name);
+        worlds.forgetPreparation(name);
         deletions.removeIf(task -> task.isDone() && !task.isCompletedExceptionally());
         var deletion =
                 CompletableFuture.runAsync(
@@ -153,6 +173,19 @@ public final class EphemeralWorldClone {
     }
 
     public static void copyTemplate(Path source, Path target, boolean link) throws IOException {
+        copyTree(source, target, link, Set.of("playerdata", "advancements", "stats"));
+    }
+
+    public static void copyMetadata(Path source, Path target) throws IOException {
+        copyTree(
+                source,
+                target,
+                false,
+                Set.of("playerdata", "advancements", "stats", "region", "entities", "poi"));
+    }
+
+    private static void copyTree(Path source, Path target, boolean link, Set<String> excluded)
+            throws IOException {
         if (!Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS)
                 || target.getParent().toRealPath().startsWith(source.toRealPath()))
             throw new IOException("Invalid template");
@@ -164,6 +197,9 @@ public final class EphemeralWorldClone {
                         @Override
                         public FileVisitResult preVisitDirectory(
                                 Path path, BasicFileAttributes attrs) throws IOException {
+                            if (!path.equals(source)
+                                    && excluded.contains(path.getFileName().toString()))
+                                return FileVisitResult.SKIP_SUBTREE;
                             if (!path.equals(source))
                                 Files.createDirectory(target.resolve(source.relativize(path)));
                             return FileVisitResult.CONTINUE;
@@ -195,7 +231,7 @@ public final class EphemeralWorldClone {
         }
     }
 
-    static void detachRegions(Path root) throws IOException {
+    public static void detachRegions(Path root) throws IOException {
         try (var paths = Files.walk(root)) {
             for (Path path : paths.filter(EphemeralWorldClone::region).toList()) {
                 if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
@@ -215,7 +251,7 @@ public final class EphemeralWorldClone {
         }
     }
 
-    static void deleteTree(Path root) throws IOException {
+    public static void deleteTree(Path root) throws IOException {
         Files.walkFileTree(
                 root,
                 new SimpleFileVisitor<>() {

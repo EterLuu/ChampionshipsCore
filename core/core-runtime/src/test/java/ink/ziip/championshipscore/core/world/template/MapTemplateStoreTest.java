@@ -1,0 +1,125 @@
+package ink.ziip.championshipscore.core.world.template;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.world.*;
+
+import org.bukkit.World;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+
+class MapTemplateStoreTest {
+    @TempDir Path root;
+    final MapTemplateId id = new MapTemplateId(GameTypeEnum.SkyWars, "island");
+    MapTemplateStore store;
+    Path source, config, assets;
+
+    @BeforeEach
+    void setup() throws Exception {
+        store = new MapTemplateStore(root);
+        source = Files.createDirectory(root.resolve("source"));
+        for (String file : List.of("level.dat", "paper-world.yml", "uid.dat", "session.lock"))
+            Files.writeString(source.resolve(file), "v1");
+        for (String folder :
+                List.of("playerdata", "stats", "advancements", "region", "entities", "poi"))
+            Files.writeString(
+                    Files.createDirectory(source.resolve(folder)).resolve("file"), "original");
+        config = Files.writeString(root.resolve("config.yml"), "key: test");
+        assets = Files.createDirectory(root.resolve("assets"));
+        Files.writeString(assets.resolve("a.schem"), "test");
+    }
+
+    MapTemplateManifest publish(int offset) throws Exception {
+        return store.publishRevision(
+                id,
+                source,
+                config,
+                assets,
+                TemplateConsumptionMode.CONSUMABLE,
+                World.Environment.NORMAL,
+                offset,
+                -2,
+                new MapTemplateManifest.Bounds(-1, 0, -1, 10, 80, 10));
+    }
+
+    @Test
+    void publishDraftAndFailureIsolation() throws Exception {
+        assertFalse(store.hasPublishedRevision(id));
+        store.saveDraft(id, source, null, null, 0);
+        assertTrue(store.readManifest(id).isEmpty());
+        assertEquals(List.of(id), store.listTemplates(id.game()));
+        var one = publish(1);
+        assertTrue(store.hasPublishedRevision(id));
+        assertFalse(store.hasDraft(id));
+        assertEquals(1, one.currentRevision());
+        assertEquals(0, one.previousRevision());
+        Path original = store.currentWorldDir(id);
+        assertEquals(root.resolve("templates/skywars/island/revisions/rev_1/world"), original);
+        for (String excluded :
+                List.of("playerdata", "stats", "advancements", "uid.dat", "session.lock"))
+            assertFalse(Files.exists(original.resolve(excluded)));
+        for (String folder : List.of("region", "entities", "poi"))
+            assertTrue(Files.exists(original.resolve(folder + "/file")));
+        assertEquals("key: test", Files.readString(store.revisionConfigFile(id, 1)));
+        assertEquals("test", Files.readString(store.revisionAssetsDir(id, 1).resolve("a.schem")));
+        store.saveDraft(id, source, config, assets, 1);
+        Files.writeString(source.resolve("level.dat"), "v2");
+        store.saveDraft(id, source, config, assets, 1);
+        Path draft = new MapTemplateStore(root).draftDir(id);
+        var meta = YamlConfiguration.loadConfiguration(draft.resolve("draft-meta.yml").toFile());
+        assertEquals(1, meta.getInt("based-on-revision"));
+        assertTrue(meta.getLong("saved-at") > 0);
+        assertEquals("v2", Files.readString(draft.resolve("world/level.dat")));
+        Files.delete(config);
+        assertThrows(IOException.class, () -> store.saveDraft(id, source, config, null, 1));
+        assertThrows(IOException.class, () -> publish(2));
+        assertTrue(store.hasDraft(id));
+        assertEquals(one, store.readManifest(id).orElseThrow());
+        assertEquals("v1", Files.readString(original.resolve("level.dat")));
+        assertTrue(store.discardDraft(id));
+        assertFalse(store.discardDraft(id));
+        assertFalse(Files.exists(store.revisionWorldDir(id, 2)));
+        assertEquals(original, store.currentWorldDir(id));
+    }
+
+    @Test
+    void reversibleRollbackRenameAndPrune() throws Exception {
+        assertTrue(store.rollbackRevision(id).isEmpty());
+        var one = publish(1);
+        assertTrue(store.rollbackRevision(id).isEmpty());
+        var two = publish(2);
+        assertEquals(1, two.previousRevision());
+        assertEquals(2, two.currentRevision());
+        var rolled = store.rollbackRevision(id).orElseThrow();
+        assertEquals(1, rolled.currentRevision());
+        assertEquals(2, rolled.previousRevision());
+        assertEquals(one.baseRegionX(), rolled.baseRegionX());
+        assertEquals(two, store.rollbackRevision(id).orElseThrow());
+        store.rollbackRevision(id);
+        assertEquals(3, publish(3).currentRevision());
+        publish(4);
+        var revisions = store.currentWorldDir(id).getParent().getParent();
+        Files.createSymbolicLink(revisions.resolve("rev_99"), source);
+        store.pruneUnreferencedRevisions(id, Set.of(1));
+        assertTrue(Files.isDirectory(store.revisionWorldDir(id, 1)));
+        assertFalse(Files.exists(store.revisionWorldDir(id, 2)));
+        assertTrue(Files.exists(source.resolve("level.dat")));
+        assertTrue(Files.exists(store.revisionWorldDir(id, 3)));
+        assertTrue(Files.exists(store.revisionWorldDir(id, 4)));
+        var renamed = new MapTemplateId(id.game(), "new");
+        store.saveDraft(id, source, null, null, 4);
+        assertTrue(store.renameTemplate(id, renamed));
+        assertFalse(store.renameTemplate(id, renamed));
+        assertTrue(store.hasDraft(renamed));
+        assertEquals(List.of(renamed), store.listTemplates(id.game()));
+        assertEquals("new", store.readManifest(renamed).orElseThrow().map());
+        assertEquals("new", store.rollbackRevision(renamed).orElseThrow().map());
+        assertTrue(store.readManifest(id).isEmpty());
+    }
+}

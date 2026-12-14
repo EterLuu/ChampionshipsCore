@@ -10,7 +10,8 @@ public final class WorldVirtualizationService {
     private final LongSupplier seconds;
     private final Executor io, main;
 
-    private record Mount(Supplier<BooleanSupplier> stage, BooleanSupplier mount) {}
+    private record Mount(
+            Supplier<BooleanSupplier> stage, BooleanSupplier mount, Runnable lastRelease) {}
 
     private final Map<String, Mount> mounts = new LinkedHashMap<>();
     private final Map<String, Map<String, Integer>> leases = new HashMap<>();
@@ -56,8 +57,36 @@ public final class WorldVirtualizationService {
     public void register(String name, Supplier<BooleanSupplier> stage, BooleanSupplier mount) {
         if (!WorldManager.isValidWorldName(name))
             throw new IllegalArgumentException("Invalid arena name");
-        mounts.put(name, new Mount(stage, mount));
+        mounts.put(name, new Mount(stage, mount, null));
         idleSince.remove(name);
+    }
+
+    /** Bind an already running, ownership-checked file copy to the same lease and idle registry. */
+    public CompletableFuture<Void> registerStaged(
+            String name,
+            CompletableFuture<String> staged,
+            BooleanSupplier mount,
+            Runnable lastRelease) {
+        if (!WorldManager.isValidWorldName(name) || !EphemeralWorldClone.runtime(name))
+            throw new IllegalArgumentException("Invalid runtime name");
+        if (mounting(name) || mounts.containsKey(name) || loaded.test(name))
+            throw new IllegalStateException("World already registered: " + name);
+        var plan = new Mount(null, mount, lastRelease);
+        mounts.put(name, plan);
+        var pending = new CompletableFuture<Void>();
+        mounting.put(name, pending);
+        staged.whenCompleteAsync(
+                (result, error) -> finish(name, plan, pending, name.equals(result), error), main);
+        return pending.copy();
+    }
+
+    public void forgetRuntime(String name) {
+        if (!EphemeralWorldClone.runtime(name))
+            throw new IllegalArgumentException("Not a runtime world");
+        forget(name);
+        leases.remove(name);
+        var pending = mounting.remove(name);
+        if (pending != null) pending.cancel(false);
     }
 
     public Set<String> names() {
@@ -155,7 +184,7 @@ public final class WorldVirtualizationService {
                         || !loaded.test(name))
                     throw new IllegalStateException("Cannot mount " + name);
                 // Subsequent idle remounts preserve edits to the working copy.
-                mounts.replace(name, plan, new Mount(null, plan.mount()));
+                mounts.replace(name, plan, new Mount(null, plan.mount(), plan.lastRelease()));
             }
         } catch (Throwable failure) {
             error = failure;
@@ -213,7 +242,11 @@ public final class WorldVirtualizationService {
         keys.computeIfPresent(key, (ignored, count) -> count == 1 ? null : count - 1);
         if (keys.isEmpty()) {
             leases.remove(name);
-            if (mounts.containsKey(name)) idleSince.put(name, seconds.getAsLong());
+            var plan = mounts.get(name);
+            if (plan != null) {
+                idleSince.put(name, seconds.getAsLong());
+                if (plan.lastRelease() != null) plan.lastRelease().run();
+            }
         }
     }
 
@@ -222,8 +255,13 @@ public final class WorldVirtualizationService {
     }
 
     public void unloadIdle(long timeout) {
+        unloadIdle(timeout, name -> true);
+    }
+
+    void unloadIdle(long timeout, Predicate<String> eligible) {
         long now = seconds.getAsLong();
         for (String name : names()) {
+            if (!eligible.test(name)) continue;
             if (!loaded.test(name) || leased(name) || mounting(name) || protectedWorld.test(name)) {
                 idleSince.remove(name);
                 continue;
