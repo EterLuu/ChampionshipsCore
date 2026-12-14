@@ -1338,6 +1338,8 @@ sulfursoccer:
 
 # Text extracted from Java; %argN% preserves each dynamic argument.
 code-text:
+  template-runtime:
+    readonly-world-hint: "此比赛世界为只读，只有正在比赛的选手可以修改。请在地图编辑世界中进行编辑。"
   studio:
     description: "隔离地图编辑工作室"
     usage: "/cc admin world studio open <游戏> <地图> | publish | close | abort"
