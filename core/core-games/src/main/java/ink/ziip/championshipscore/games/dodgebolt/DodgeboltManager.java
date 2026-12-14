@@ -24,12 +24,9 @@ public final class DodgeboltManager extends BaseGameInstanceManager<DodgeboltAre
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "dodgebolt"),
                             (name, file) -> {
-                                DodgeboltArea area =
-                                        new DodgeboltArea(
-                                                plugin,
-                                                new DodgeboltConfig(plugin, name),
-                                                false,
-                                                name);
+                                var config = new DodgeboltConfig(plugin, name);
+                                config.initializeConfiguration(plugin.getFolder());
+                                DodgeboltArea area = new DodgeboltArea(plugin, config, false, name);
                                 areas.put(name, area);
                                 area.preloadMap();
                             });

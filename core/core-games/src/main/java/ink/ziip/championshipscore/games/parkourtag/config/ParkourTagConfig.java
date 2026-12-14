@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.parkourtag.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
@@ -80,21 +81,61 @@ public class ParkourTagConfig extends BaseGameConfig {
     private Vector areaPos2;
 
     @ConfigOption(path = "right-prepare-spot")
-    private Location rightPrepareSpot;
+    private ConfiguredLocation rightPrepareSpot;
+
+    public Location getRightPrepareSpot() {
+        return resolveLocation(rightPrepareSpot);
+    }
+
+    public void setRightPrepareSpot(Location value) {
+        this.rightPrepareSpot = captureLocation(value);
+    }
 
     @ConfigOption(path = "left-prepare-spot")
-    private Location leftPrepareSpot;
+    private ConfiguredLocation leftPrepareSpot;
+
+    public Location getLeftPrepareSpot() {
+        return resolveLocation(leftPrepareSpot);
+    }
+
+    public void setLeftPrepareSpot(Location value) {
+        this.leftPrepareSpot = captureLocation(value);
+    }
 
     /** Wall-mounted button used by slot A players to volunteer as their team's chaser. */
     @ConfigOption(path = "right-chaser-button")
-    private Location rightChaserButton;
+    private ConfiguredLocation rightChaserButton;
+
+    public Location getRightChaserButton() {
+        return resolveLocation(rightChaserButton);
+    }
+
+    public void setRightChaserButton(Location value) {
+        this.rightChaserButton = captureLocation(value);
+    }
 
     /** Wall-mounted button used by slot B players to volunteer as their team's chaser. */
     @ConfigOption(path = "left-chaser-button")
-    private Location leftChaserButton;
+    private ConfiguredLocation leftChaserButton;
+
+    public Location getLeftChaserButton() {
+        return resolveLocation(leftChaserButton);
+    }
+
+    public void setLeftChaserButton(Location value) {
+        this.leftChaserButton = captureLocation(value);
+    }
 
     @ConfigOption(path = "spectator-spawn-point")
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "left-area.area-pos1")
     private Vector leftAreaAreaPos1;
@@ -103,7 +144,15 @@ public class ParkourTagConfig extends BaseGameConfig {
     private Vector leftAreaAreaPos2;
 
     @ConfigOption(path = "left-area.chaser-spawn-point")
-    private Location leftAreaChaserSpawnPoint;
+    private ConfiguredLocation leftAreaChaserSpawnPoint;
+
+    public Location getLeftAreaChaserSpawnPoint() {
+        return resolveLocation(leftAreaChaserSpawnPoint);
+    }
+
+    public void setLeftAreaChaserSpawnPoint(Location value) {
+        this.leftAreaChaserSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "left-area.escapee-spawn-points")
     private List<String> leftAreaEscapeeSpawnPoints;
@@ -115,7 +164,15 @@ public class ParkourTagConfig extends BaseGameConfig {
     private Vector rightAreaAreaPos2;
 
     @ConfigOption(path = "right-area.chaser-spawn-point")
-    private Location rightAreaChaserSpawnPoint;
+    private ConfiguredLocation rightAreaChaserSpawnPoint;
+
+    public Location getRightAreaChaserSpawnPoint() {
+        return resolveLocation(rightAreaChaserSpawnPoint);
+    }
+
+    public void setRightAreaChaserSpawnPoint(Location value) {
+        this.rightAreaChaserSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "right-area.escapee-spawn-points")
     private List<String> rightAreaEscapeeSpawnPoints;

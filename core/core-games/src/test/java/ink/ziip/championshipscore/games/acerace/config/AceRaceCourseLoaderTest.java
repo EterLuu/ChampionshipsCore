@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.acerace.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ink.ziip.championshipscore.games.acerace.geometry.AceRaceRespawnBindings;
@@ -41,7 +40,7 @@ class AceRaceCourseLoaderTest {
         assertEquals(
                 List.of(2, 2, 4, 8), course.progressPoints().stream().map(p -> p.order()).toList());
         assertEquals(
-                List.of(-10, -32, -32, -32),
+                List.of(-10, -64, -64, -64),
                 course.progressPoints().stream().map(p -> p.fallY()).toList());
         assertEquals(
                 List.of(
@@ -76,8 +75,8 @@ class AceRaceCourseLoaderTest {
         assertEquals(1, course.loadedIndexForConfig(4));
         assertEquals(-1, course.loadedIndexForConfig(2));
         assertEquals(1, course.bindingForConfig(4));
-        // Five rejected rows and one gate without a recovery marker.
-        assertEquals(6, f.warnings.size());
+        // Only the five rejected rows produce warnings.
+        assertEquals(5, f.warnings.size());
     }
 
     @Test
@@ -92,7 +91,7 @@ class AceRaceCourseLoaderTest {
                 AceRaceRespawnBindings.bindRespawnPoints(
                         course.progressPoints(),
                         course.respawns().stream().map(m -> m.point()).toList(),
-                        f.config.getStartSpawnPoint(),
+                        new Location(f.world, 0, 70, 0),
                         new AceRaceLine(f.config.getFinishLinePos1(), f.config.getFinishLinePos2())
                                 .center(f.world));
         assertEquals(expected, course.respawns().stream().map(m -> m.binding()).toList());
@@ -131,15 +130,23 @@ class AceRaceCourseLoaderTest {
     }
 
     @Test
-    void unloadedWorldKeepsFallbackFallHeightAndReportsUnresolvedMarkers() throws Exception {
+    void unloadedWorldBindsFullCourseWithoutWarningsOrLookups() throws Exception {
         Fixture f = new Fixture();
         f.worldLoaded = false;
         f.gate("first", 1, 20, "none");
-        f.config.setRespawnPoints(List.of(f.position(0)));
-        AceRaceCourse course = f.load();
+        f.config.setRespawnPoints(java.util.Collections.nCopies(294, "acerace:0:70:22:0:0"));
+        var course =
+                AceRaceCourseLoader.load(
+                        f.config, "acerace", f.server, (action, detail) -> f.warnings.add(detail));
         assertEquals(-64, course.progressPoints().getFirst().fallY());
-        assertTrue(course.respawns().isEmpty());
-        assertEquals(1, f.warnings.size());
+        assertEquals(294, course.respawns().size());
+        assertTrue(course.respawns().stream().allMatch(marker -> marker.binding() == 0));
+        assertTrue(f.warnings.isEmpty());
+        assertEquals(0, f.lookups);
+        f.config.setRespawnPoints(List.of("broken", "otherworld:0:70:22:0:0"));
+        AceRaceCourseLoader.load(
+                f.config, "acerace", f.server, (action, detail) -> f.warnings.add(detail));
+        assertEquals(2, f.warnings.size());
     }
 
     @Test
@@ -162,12 +169,12 @@ class AceRaceCourseLoaderTest {
     }
 
     @Test
-    void runtimeLookupFailureIsNotSilentlyAcceptedAsABadConfigurationRow() throws Exception {
+    void malformedRowDoesNotRequireServerLookup() throws Exception {
         Fixture f = new Fixture();
         f.gate("first", 1, 20, "none");
         f.config.setRespawnPoints(List.of(f.position(22), "broken", f.position(25)));
-        f.failLookupAfter = 2;
-        assertThrows(IllegalStateException.class, f::load);
+        f.failLookupAfter = 0;
+        assertEquals(2, f.load().respawns().size());
         assertEquals(1, f.warnings.size());
         assertEquals(3, f.config.getRespawnPoints().size());
     }

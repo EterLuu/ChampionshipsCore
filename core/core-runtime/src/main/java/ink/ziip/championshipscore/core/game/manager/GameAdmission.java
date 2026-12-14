@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.core.game.manager;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.finale.FinaleArena;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
@@ -329,13 +328,9 @@ public class GameAdmission {
             if (area.isDisposed()
                     || area.getGameStageEnum() != GameStageEnum.WAITING
                     || !allowedCopy(area, context.runMode())
-                    || !area.ensureArenaWorlds()
-                    || (CCConfig.LAZY_ARENA_LOADING
-                            && !games.core()
-                                    .getPrepareSessionManager()
-                                    .canStart(
-                                            area.getGameTypeEnum(),
-                                            area.getGameConfig().getConfigName()))
+                    || (!games.core()
+                            .getPrepareSessionManager()
+                            .canStart(area.getGameTypeEnum(), area.getGameConfig().getConfigName()))
                     || !area.mayStart(context)
                     || !games.isRegisteredRuntimeInstance(area)
                     || games.participants.current(area) != null) return false;

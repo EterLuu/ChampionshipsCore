@@ -67,8 +67,8 @@ public final class ConfigurationValueReader {
                 return result;
             }
         }
-        // Bukkit sections still need the caller's explicit Location conversion boundary.
-        if (target == org.bukkit.Location.class) return value;
+        if (target == ink.ziip.championshipscore.core.config.location.ConfiguredLocation.class)
+            return ink.ziip.championshipscore.core.config.location.ConfiguredLocation.read(value);
         if (!accepts(target, value))
             throw new IllegalArgumentException("Expected " + target.getSimpleName());
         return value;

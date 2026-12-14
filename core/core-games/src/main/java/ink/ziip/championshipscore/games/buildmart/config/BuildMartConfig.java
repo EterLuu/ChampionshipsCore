@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.buildmart.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
@@ -143,7 +144,7 @@ public class BuildMartConfig extends BaseGameConfig {
                         spectatorSpawnPoint,
                         hubPortalPoint,
                         goldenDisplayPoint,
-                        getIntroductionSpawnPoint());
+                        introductionSpawnPoint);
         for (JumpPadZone zone : jumpPads) max = maxX(max, zone.pos1(), zone.pos2());
         for (BuildMartMaterialZone zone : getMaterialZones()) max = Math.max(max, zone.maxX());
         for (Vector center : materialIslandCenters.values()) max = Math.max(max, center.getX());
@@ -156,10 +157,10 @@ public class BuildMartConfig extends BaseGameConfig {
         return max;
     }
 
-    private static double maxX(double current, Location... locations) {
+    private static double maxX(double current, ConfiguredLocation... locations) {
         double max = current;
-        for (Location location : locations)
-            if (location != null) max = Math.max(max, location.getX());
+        for (ConfiguredLocation location : locations)
+            if (location != null) max = Math.max(max, location.x());
         return max;
     }
 
@@ -173,7 +174,15 @@ public class BuildMartConfig extends BaseGameConfig {
     }
 
     @ConfigOption(path = "spectator-spawn-point", nullable = true)
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     /** Hub bounding box: inside it flight is disabled and block placement is blocked. */
     @ConfigOption(path = "hub-pos1", nullable = true)
@@ -184,7 +193,15 @@ public class BuildMartConfig extends BaseGameConfig {
 
     /** Landing point reached after entering a team-base portal. */
     @ConfigOption(path = "hub-portal-point", nullable = true)
-    private Location hubPortalPoint;
+    private ConfiguredLocation hubPortalPoint;
+
+    public Location getHubPortalPoint() {
+        return resolveLocation(hubPortalPoint);
+    }
+
+    public void setHubPortalPoint(Location value) {
+        this.hubPortalPoint = captureLocation(value);
+    }
 
     /** WorldEdit selections of the surfaces that act as jump pads. */
     private List<JumpPadZone> jumpPads = List.of();
@@ -227,7 +244,15 @@ public class BuildMartConfig extends BaseGameConfig {
 
     /** Anchor where the current golden blueprint is pasted in the hub for players to observe. */
     @ConfigOption(path = "golden-display-point", nullable = true)
-    private Location goldenDisplayPoint;
+    private ConfiguredLocation goldenDisplayPoint;
+
+    public Location getGoldenDisplayPoint() {
+        return resolveLocation(goldenDisplayPoint);
+    }
+
+    public void setGoldenDisplayPoint(Location value) {
+        this.goldenDisplayPoint = captureLocation(value);
+    }
 
     /** How often (seconds) the golden blueprint is swapped; it stays live for this whole window. */
     @ConfigOption(path = "golden-refresh-seconds")

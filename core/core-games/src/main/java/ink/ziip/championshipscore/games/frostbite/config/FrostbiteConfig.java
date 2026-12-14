@@ -51,7 +51,15 @@ public final class FrostbiteConfig extends FourArenaConfig {
     private List<String> itemPoints = List.of();
 
     @ConfigOption(path = "spectator-spawn", nullable = true)
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     public FrostbiteConfig(RuntimePlugin plugin, String name) {
         super(plugin, name);
@@ -149,12 +157,8 @@ public final class FrostbiteConfig extends FourArenaConfig {
         for (String p :
                 java.util.stream.Stream.concat(spawnPoints.stream(), itemPoints.stream())
                         .toList()) {
-            Location l = point(p, 0);
-            if (!Double.isFinite(l.getX())
-                    || !Double.isFinite(l.getY())
-                    || !Double.isFinite(l.getZ())
-                    || !Float.isFinite(l.getYaw())
-                    || !l.toVector().isInAABB(arenaMin, arenaMax))
+            var point = ConfiguredLocation.read(p).requireWorld(worldName);
+            if (!point.toVector().isInAABB(arenaMin, arenaMax))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText("frostbite-config.validate-5", p));
         }

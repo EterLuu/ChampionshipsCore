@@ -14,6 +14,30 @@ public final class FeastVanillaRecipes {
     public static void validate(CraftingFeastConfig config) {
         Set<Material> available = EnumSet.noneOf(Material.class);
         config.supplyBarrels().forEach(s -> available.addAll(s.items().keySet()));
+        for (Material material : config.resourcePoints().keySet()) {
+            switch (material) {
+                case GRAVEL -> {
+                    available.add(Material.GRAVEL);
+                    available.add(Material.FLINT);
+                }
+                case STONE -> available.add(Material.COBBLESTONE);
+                case COAL_ORE, DEEPSLATE_COAL_ORE -> available.add(Material.COAL);
+                case IRON_ORE, DEEPSLATE_IRON_ORE -> available.add(Material.RAW_IRON);
+                case GOLD_ORE, DEEPSLATE_GOLD_ORE -> available.add(Material.RAW_GOLD);
+                case COPPER_ORE, DEEPSLATE_COPPER_ORE -> available.add(Material.RAW_COPPER);
+                case DIAMOND_ORE, DEEPSLATE_DIAMOND_ORE -> available.add(Material.DIAMOND);
+                case REDSTONE_ORE, DEEPSLATE_REDSTONE_ORE -> available.add(Material.REDSTONE);
+                case LAPIS_ORE, DEEPSLATE_LAPIS_ORE -> available.add(Material.LAPIS_LAZULI);
+                default -> available.add(material);
+            }
+        }
+        validateRecipes(config, available, config.workstationPoints().keySet());
+    }
+
+    public static void validateMounted(CraftingFeastConfig config) {
+        config.validateHeight(config.getSpawn().getWorld());
+        Set<Material> available = EnumSet.noneOf(Material.class);
+        config.supplyBarrels().forEach(s -> available.addAll(s.items().keySet()));
         config.resourceLocations()
                 .forEach(
                         (material, locations) -> {
@@ -47,10 +71,14 @@ public final class FeastVanillaRecipes {
                                             "Missing Crafting Feast workstation: " + location);
                         });
         for (var supply : config.supplyBarrels())
-            if (supply.location().getBlock().getType() != Material.BARREL)
+            if (config.supplyLocation(supply).getBlock().getType() != Material.BARREL)
                 throw new IllegalArgumentException(
                         "Missing Crafting Feast supply barrel: " + supply.location());
-        Set<Material> stations = config.workstationLocations().keySet();
+        validateRecipes(config, available, config.workstationPoints().keySet());
+    }
+
+    private static void validateRecipes(
+            CraftingFeastConfig config, Set<Material> available, Set<Material> stations) {
         List<Recipe> recipes = new ArrayList<>();
         Bukkit.recipeIterator()
                 .forEachRemaining(

@@ -189,7 +189,7 @@ class TNTRunRainLifecycleTest {
             set(config, "copySize", new Vector(100, 100, 100));
             set(config, "copyLayoutOrigin", new Vector(-50, 0, -50));
             set(config, "copyLayoutStep", new Vector(192, 0, 0));
-            set(config, "copySpawn", new Location(world, 0, 50, 0));
+            config.setCopySpawn(new Location(world, 0, 50, 0));
             set(area, "plugin", plugin);
             set(area, "scheduler", scheduler);
             set(area, "gameConfig", config);

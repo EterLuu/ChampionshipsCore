@@ -28,7 +28,6 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -68,7 +67,33 @@ public class WorldManager extends BaseManager {
     private static final int MAX_REPAIR_BACKUPS = 8;
     private static final Pattern REPAIR_BACKUP = Pattern.compile("paper-world-([0-9]{13})\\.yml");
 
-    private final Set<String> preparedWorlds = new HashSet<>();
+    private final Set<String> preparedWorlds = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private volatile File dimensions;
+    private volatile File mainFolder;
+
+    /** Snapshot Bukkit-only paths before dispatching the first file operation. */
+    public java.util.function.BooleanSupplier staging(String name, Path template) {
+        Path target = getWorldFolder(name).toPath();
+        var live =
+                plugin.getServer().getWorlds().stream()
+                        .map(w -> w.getWorldFolder().toPath())
+                        .toList();
+        return () ->
+                prepareWorldForFirstLoad(name)
+                        && (template == null || stageInitialTemplate(name, template, target, live));
+    }
+
+    public void registerArena(
+            String name,
+            World.Environment environment,
+            boolean bingo,
+            Path template,
+            java.util.function.BooleanSupplier current) {
+        virtualization.register(
+                name,
+                () -> staging(name, template),
+                () -> current.getAsBoolean() && mountArena(name, environment, bingo));
+    }
 
     /** Names of worlds loaded through {@link #loadWorld}; feeding {@link ArenaWorldListener}. */
     private final Set<String> arenaWorlds = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -78,6 +103,14 @@ public class WorldManager extends BaseManager {
 
     void reportCleanupFailure(String name, IOException failure) {
         plugin.getLogger().log(Level.SEVERE, "Failed to remove clone " + name, failure);
+    }
+
+    public boolean cloneWithLinks() {
+        return plugin.getConfigurationManager()
+                .getCCConfig()
+                .snapshot()
+                .worldVirtualization()
+                .ephemeralCowCloning();
     }
 
     public EphemeralWorldClone clones() {
@@ -112,7 +145,7 @@ public class WorldManager extends BaseManager {
             refreshed = plugin.getGameManager().refreshWorld(name);
             return refreshed;
         } finally {
-            if (!refreshed) unloadWorld(name, false);
+            if (!refreshed) unloadForRestore(name, false);
         }
     }
 
@@ -127,13 +160,18 @@ public class WorldManager extends BaseManager {
                         name -> plugin.getServer().getWorld(name) != null,
                         this::protectedWorld,
                         name -> unloadWorld(name, true),
-                        () -> System.nanoTime() / 1_000_000_000L);
+                        () -> System.nanoTime() / 1_000_000_000L,
+                        task ->
+                                plugin.getServer()
+                                        .getScheduler()
+                                        .runTaskAsynchronously(plugin, task),
+                        task -> plugin.getServer().getScheduler().runTask(plugin, task));
         this.arenaListener = new ArenaWorldListener(championshipsCore, this);
     }
 
     @Override
     public void load() {
-        World lobby = CCConfig.LOBBY_LOCATION == null ? null : CCConfig.LOBBY_LOCATION.getWorld();
+        World lobby = CCConfig.lobbyLocation() == null ? null : CCConfig.lobbyLocation().getWorld();
         if (lobby == null && !Bukkit.getWorlds().isEmpty()) lobby = Bukkit.getWorlds().get(0);
         if (lobby == null) {
             plugin.getLogger()
@@ -146,6 +184,8 @@ public class WorldManager extends BaseManager {
             return;
         }
 
+        dimensions = getDimensionsContainer();
+        mainFolder = lobby.getWorldFolder();
         // The lobby is Paper's normal level-name world. CC configures it but never creates/unloads
         // it.
         // WorldGuard remains responsible for its protected regions and the dedicated PvP region.
@@ -172,7 +212,7 @@ public class WorldManager extends BaseManager {
                                         lobby.getGameRuleValue(GameRules.SPAWN_MOBS))));
 
         arenaListener.register();
-        if (CCConfig.LAZY_ARENA_LOADING)
+        if (CCConfig.lazyArenaLoading(plugin))
             idleTask =
                     plugin.getServer()
                             .getScheduler()
@@ -180,7 +220,13 @@ public class WorldManager extends BaseManager {
                                     plugin,
                                     () ->
                                             virtualization.unloadIdle(
-                                                    Math.max(1, CCConfig.IDLE_UNLOAD_SECONDS)),
+                                                    Math.max(
+                                                            1,
+                                                            plugin.getConfigurationManager()
+                                                                    .getCCConfig()
+                                                                    .snapshot()
+                                                                    .worldVirtualization()
+                                                                    .idleUnloadSeconds())),
                                     20L,
                                     20L);
     }
@@ -203,7 +249,9 @@ public class WorldManager extends BaseManager {
      * the common parent of every world dimension. Must be called on the main thread.
      */
     public File getDimensionsContainer() {
-        return Bukkit.getWorlds().get(0).getWorldFolder().getParentFile();
+        return dimensions != null
+                ? dimensions
+                : Bukkit.getWorlds().get(0).getWorldFolder().getParentFile();
     }
 
     /**
@@ -225,7 +273,8 @@ public class WorldManager extends BaseManager {
      * @return true when the world was loaded successfully
      */
     public boolean loadWorld(String worldName, World.Environment environment, boolean readOnly) {
-        if (!prepareWorldForFirstLoad(worldName)) return false;
+        if (!preparedWorlds.contains(worldName.toLowerCase(Locale.ENGLISH))
+                && !prepareWorldForFirstLoad(worldName)) return false;
 
         WorldCreator worldCreator = new WorldCreator(worldName);
         worldCreator.environment(environment);
@@ -294,7 +343,8 @@ public class WorldManager extends BaseManager {
      * profile.
      */
     public boolean loadBingoWorld(String worldName, World.Environment environment) {
-        if (!prepareWorldForFirstLoad(worldName)) return false;
+        if (!preparedWorlds.contains(worldName.toLowerCase(Locale.ENGLISH))
+                && !prepareWorldForFirstLoad(worldName)) return false;
 
         World world = Bukkit.getWorld(worldName);
         if (world == null) {
@@ -368,7 +418,7 @@ public class WorldManager extends BaseManager {
 
     /** Resolves the server-owned main world without relying on a hard-coded world name. */
     public World getMainWorld() {
-        World lobby = CCConfig.LOBBY_LOCATION == null ? null : CCConfig.LOBBY_LOCATION.getWorld();
+        World lobby = CCConfig.lobbyLocation() == null ? null : CCConfig.lobbyLocation().getWorld();
         if (lobby != null) return lobby;
         return Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
     }
@@ -534,9 +584,8 @@ public class WorldManager extends BaseManager {
         if (featureSeedReferenceLoaded) return currentFeatureSeedKeys;
         featureSeedReferenceLoaded = true;
 
-        World mainWorld = getMainWorld();
-        if (mainWorld != null) {
-            File referenceFile = new File(mainWorld.getWorldFolder(), "paper-world.yml");
+        if (mainFolder != null) {
+            File referenceFile = new File(mainFolder, "paper-world.yml");
             YamlConfiguration reference = new YamlConfiguration();
             try {
                 reference.load(referenceFile);
@@ -622,19 +671,16 @@ public class WorldManager extends BaseManager {
         }
     }
 
-    public boolean stageInitialTemplate(String name, Path source) {
-        if (!isValidWorldName(name) || loaded(name) != null || EphemeralWorldClone.reserved(name))
-            return false;
-        Path target = getWorldFolder(name).toPath();
+    private boolean stageInitialTemplate(String name, Path source, Path target, List<Path> live) {
+        if (!isValidWorldName(name) || EphemeralWorldClone.reserved(name)) return false;
         Path staged = target.resolveSibling(".stage-" + UUID.randomUUID());
         Path previous = target.resolveSibling(".previous-" + UUID.randomUUID());
         try {
             if (Files.isSymbolicLink(target)
                     || Set.of("overworld", "the_nether", "the_end")
                             .contains(target.getFileName().toString())) return false;
-            for (World loaded : plugin.getServer().getWorlds())
-                if (Files.exists(target)
-                        && Files.isSameFile(loaded.getWorldFolder().toPath(), target)) return false;
+            for (Path loaded : live)
+                if (Files.exists(target) && Files.isSameFile(loaded, target)) return false;
             EphemeralWorldClone.copyTemplate(source, staged, false);
             boolean existing = Files.exists(target);
             if (existing) Files.move(target, previous);
@@ -747,13 +793,23 @@ public class WorldManager extends BaseManager {
     }
 
     public boolean unloadWorld(String worldName, boolean save) {
+        if (virtualization.leased(worldName) || virtualization.mounting(worldName)) return false;
+        return unloadPhysicalWorld(worldName, save);
+    }
+
+    /** A map reset replaces its own physical world without releasing the logical reservation. */
+    public boolean unloadForRestore(String worldName, boolean save) {
+        return unloadPhysicalWorld(worldName, save);
+    }
+
+    private boolean unloadPhysicalWorld(String worldName, boolean save) {
         World world = plugin.getServer().getWorld(worldName);
 
-        if (world == null || isMainWorld(world) || virtualization.leased(worldName)) return false;
+        if (world == null || isMainWorld(world)) return false;
 
         for (Player player : new ArrayList<>(world.getPlayers()))
             player.teleport(
-                    TeleportPositions.getScatteredLobbyLocation(CCConfig.LOBBY_LOCATION, player));
+                    TeleportPositions.getScatteredLobbyLocation(CCConfig.lobbyLocation(), player));
         boolean unloaded = plugin.getServer().unloadWorld(world, save);
         if (unloaded) arenaWorlds.remove(world.getName());
         return unloaded;

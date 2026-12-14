@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.decarnival.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 
@@ -34,7 +35,15 @@ public class DragonEggCarnivalConfig extends BaseGameConfig {
     private Vector areaPos2;
 
     @ConfigOption(path = "spectator-spawn-point")
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {

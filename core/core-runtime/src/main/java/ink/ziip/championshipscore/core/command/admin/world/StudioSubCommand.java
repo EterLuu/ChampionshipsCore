@@ -39,28 +39,43 @@ final class StudioSubCommand extends BaseSubCommand {
         var studio = plugin.getStudioSessionManager();
         var id = player.getUniqueId();
         try {
-            String result;
+            java.util.concurrent.CompletableFuture<String> result;
             if (args.length == 3
                     && args[0].equalsIgnoreCase("open")
                     && GameTypeEnum.fromCommand(args[1]) != null) {
                 result =
                         studio.open(player, GameTypeEnum.fromCommand(args[1]), args[2])
-                                .sandbox()
-                                .worldName();
+                                .thenApply(session -> session.sandbox().worldName());
             } else if (args.length == 1
                     && studio.activeEditors().contains(id)
                     && args[0].equalsIgnoreCase("publish")) {
-                result = studio.publish(id).directory().getFileName().toString();
+                result =
+                        studio.publish(id)
+                                .thenApply(bundle -> bundle.directory().getFileName().toString());
             } else if (args.length == 1
                     && studio.activeEditors().contains(id)
                     && (args[0].equalsIgnoreCase("abort") || args[0].equalsIgnoreCase("close"))) {
                 studio.abort(id);
-                result = MessageConfig.codeText("studio.closed");
+                result =
+                        java.util.concurrent.CompletableFuture.completedFuture(
+                                MessageConfig.codeText("studio.closed"));
             } else {
                 sendUsage(sender);
                 return true;
             }
-            CoreMessages.sendAdminSuccess(sender, MessageConfig.codeText("studio.success", result));
+            result.whenComplete(
+                    (value, error) -> {
+                        if (!player.isOnline() || plugin.getServer().getPlayer(id) != player)
+                            return;
+                        if (error == null)
+                            CoreMessages.sendAdminSuccess(
+                                    sender, MessageConfig.codeText("studio.success", value));
+                        else {
+                            plugin.getLogger().log(Level.WARNING, "Studio operation failed", error);
+                            CoreMessages.sendAdminError(
+                                    sender, MessageConfig.codeText("studio.failure"));
+                        }
+                    });
         } catch (IOException | RuntimeException failure) {
             plugin.getLogger().log(Level.WARNING, "Studio operation failed", failure);
             CoreMessages.sendAdminError(sender, MessageConfig.codeText("studio.failure"));

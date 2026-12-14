@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.core.game.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 
@@ -13,7 +14,6 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -191,41 +191,8 @@ public abstract class BaseGameConfig extends BaseConfigurationFile {
     }
 
     @Override
-    protected Object coerceLocationSection(Object value, Field field) {
-        return coerceLocationSection(value, field, false);
-    }
-
-    @Override
-    public void loadFromConfiguration(@NotNull YamlConfiguration document) {
-        super.loadFromConfiguration(document);
-        rebindUnresolvedLocationWorlds();
-    }
-
-    /**
-     * Map locations may be read while their physical world is not loaded yet. Once a map is
-     * reloaded after its world has been loaded, attach that world to every raw location section so
-     * shared lifecycle teleports (including the rule-introduction spawn) cannot pass a null world
-     * to Bukkit. Locations that already resolve to a world are left untouched.
-     */
-    private void rebindUnresolvedLocationWorlds() {
-        String configuredWorld = getConfiguredWorld();
-        if (configuredWorld == null || configuredWorld.isBlank()) return;
-        World world = plugin.getServer().getWorld(configuredWorld);
-        if (world == null) return;
-        for (Field field : getConfigFields()) {
-            if (field.getType() != Location.class) continue;
-            try {
-                field.setAccessible(true);
-                Location location = (Location) field.get(this);
-                if (location != null && location.getWorld() == null) location.setWorld(world);
-            } catch (IllegalAccessException exception) {
-                throw new IllegalStateException(
-                        MessageConfig.codeText(
-                                "base-game-config.rebind-unresolved-location-worlds-1",
-                                field.getName()),
-                        exception);
-            }
-        }
+    protected String defaultWorldName() {
+        return getConfiguredWorld();
     }
 
     /**
@@ -234,7 +201,11 @@ public abstract class BaseGameConfig extends BaseConfigurationFile {
      * is used.
      */
     @ConfigOption(path = "introduction-spawn-point", nullable = true)
-    protected Location introductionSpawnPoint;
+    protected ConfiguredLocation introductionSpawnPoint;
+
+    public Location getIntroductionSpawnPoint() {
+        return resolveLocation(introductionSpawnPoint);
+    }
 
     /** Per-map movement mode used only during the optional rule-introduction phase. */
     @ConfigOption(path = "introduction-game-mode", nullable = true)
@@ -256,7 +227,7 @@ public abstract class BaseGameConfig extends BaseConfigurationFile {
     protected String countdownBlockDisappearanceMode = "RANDOM";
 
     public void setIntroductionSpawnPoint(Location introductionSpawnPoint) {
-        this.introductionSpawnPoint = introductionSpawnPoint;
+        this.introductionSpawnPoint = captureLocation(introductionSpawnPoint);
     }
 
     public GameMode getIntroductionGameMode() {

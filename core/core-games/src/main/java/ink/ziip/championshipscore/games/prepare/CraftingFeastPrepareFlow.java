@@ -151,6 +151,8 @@ public final class CraftingFeastPrepareFlow extends PrepareFlowDefinition {
         List<String> errors = new ArrayList<>(super.validate(session));
         try {
             config(session.getTarget()).validate();
+            ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes
+                    .validateMounted(config(session.getTarget()));
         } catch (RuntimeException failure) {
             errors.add(failure.getMessage());
         }

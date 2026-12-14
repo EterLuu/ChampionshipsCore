@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.skyisland.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.games.skyisland.geometry.SkyIslandMapGeometry;
@@ -57,10 +58,26 @@ public class SkyIslandConfig extends BaseGameConfig {
     private Vector areaPos2;
 
     @ConfigOption(path = "spectator-spawn-point")
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "boundary-center-point")
-    private Location boundaryCenterPoint;
+    private ConfiguredLocation boundaryCenterPoint;
+
+    public Location getBoundaryCenterPoint() {
+        return resolveLocation(boundaryCenterPoint);
+    }
+
+    public void setBoundaryCenterPoint(Location value) {
+        this.boundaryCenterPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "team-spawn-points")
     private List<String> teamSpawnPoints;

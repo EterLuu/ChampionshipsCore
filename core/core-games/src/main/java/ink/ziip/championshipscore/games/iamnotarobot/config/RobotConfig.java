@@ -67,7 +67,8 @@ public final class RobotConfig extends BaseGameConfig {
         return super.isPrepareReady()
                 && isLaneLayoutReady()
                 && validSettings()
-                && getSpectatorSpawnPoint() != null;
+                && worldName != null
+                && !worldName.isBlank();
     }
 
     @ConfigOption(path = "prepare.master-initializing", nullable = true)

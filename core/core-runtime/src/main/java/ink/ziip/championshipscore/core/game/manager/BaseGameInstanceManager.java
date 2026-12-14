@@ -426,9 +426,16 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
     }
 
     /** Loads and takes ownership of a void arena world for this enabled game. */
+    protected final boolean loadConfiguredWorld(
+            ink.ziip.championshipscore.core.game.config.BaseGameConfig config) {
+        String world = config.getConfiguredWorld();
+        return world.isBlank() || managedWorlds.contains(world) || loadArenaWorld(world);
+    }
+
     protected boolean loadArenaWorld(String worldName) {
         if (EphemeralWorldClone.reserved(worldName)) return false;
-        if (CCConfig.LAZY_ARENA_LOADING) registerLazy(worldName, World.Environment.NORMAL, false);
+        if (CCConfig.lazyArenaLoading(plugin))
+            registerLazy(worldName, World.Environment.NORMAL, false);
         else if (!plugin.getWorldManager().loadWorld(worldName, World.Environment.NORMAL, false))
             return false;
         managedWorlds.add(worldName);
@@ -437,7 +444,7 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
 
     /** Loads and takes ownership of one vanilla-survival Bingo dimension. */
     protected boolean loadBingoWorld(String worldName, World.Environment environment) {
-        if (CCConfig.LAZY_ARENA_LOADING) registerLazy(worldName, environment, true);
+        if (CCConfig.lazyArenaLoading(plugin)) registerLazy(worldName, environment, true);
         else if (!plugin.getWorldManager().loadBingoWorld(worldName, environment)) return false;
         managedWorlds.add(worldName);
         return true;
@@ -445,15 +452,15 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
 
     private void registerLazy(String worldName, World.Environment environment, boolean bingo) {
         var worlds = plugin.getWorldManager();
-        worlds.virtualization()
-                .register(worldName, () -> worlds.mountArena(worldName, environment, bingo));
+        worlds.registerArena(
+                worldName, environment, bingo, null, () -> managedWorlds.contains(worldName));
     }
 
     /** Updates ownership after an idle map world has been renamed by the admin world command. */
     public void renameManagedWorld(String oldWorldName, String newWorldName) {
         if (managedWorlds.remove(oldWorldName)) {
             managedWorlds.add(newWorldName);
-            if (CCConfig.LAZY_ARENA_LOADING) {
+            if (CCConfig.lazyArenaLoading(plugin)) {
                 plugin.getWorldManager().virtualization().forget(oldWorldName);
                 registerLazy(newWorldName, World.Environment.NORMAL, false);
             }
@@ -468,7 +475,7 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
         instancesByMap.clear();
         areas.clear();
         for (String worldName : managedWorlds) {
-            if (CCConfig.LAZY_ARENA_LOADING)
+            if (CCConfig.lazyArenaLoading(plugin))
                 plugin.getWorldManager().virtualization().forget(worldName);
             plugin.getWorldManager().unloadWorld(worldName, true);
         }

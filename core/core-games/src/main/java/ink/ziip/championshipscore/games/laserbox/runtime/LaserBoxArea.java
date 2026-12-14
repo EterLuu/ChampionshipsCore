@@ -36,7 +36,6 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 import java.util.*;
-import java.util.logging.Level;
 
 /**
  * One paired run. All combat, particles and cleanup are owned by this instance on the server
@@ -80,22 +79,6 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         super(plugin, GameTypeEnum.LaserBox, new LaserBoxHandler(plugin), config);
         if (initializeConfig) config.initializeConfiguration(plugin.getFolder());
         this.copyIndex = copyIndex;
-        if (config.getAreaPos1() != null
-                && config.getAreaPos2() != null
-                && config.getRightSpawnPoint() != null
-                && config.getLeftSpawnPoint() != null
-                && config.getSpectatorSpawnPoint() != null) {
-            try {
-                this.geometry =
-                        new ReplicatedSpatialLayout<>(
-                                        LaserBoxGeometry.from(config),
-                                        config.getCopyGrid(),
-                                        Math.max(1, config.getCopyCount()))
-                                .geometry(copyIndex);
-            } catch (RuntimeException ignored) {
-                // Validation during start reports incomplete map geometry to the administrator.
-            }
-        }
         itemKey = new NamespacedKey(plugin, "laserbox-item");
         loadout = new LaserBoxLoadout(this, plugin, itemKey);
         getGameHandler().setArea(this);
@@ -149,6 +132,13 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     @Override
     public void onWorldMounted() {
         geometry = null;
+    }
+
+    @Override
+    public java.util.Set<String> eventWorlds() {
+        return "laserbox".equals(getWorldName())
+                ? super.eventWorlds()
+                : java.util.Set.of(getWorldName(), "laserbox");
     }
 
     @Override
@@ -255,23 +245,14 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     }
 
     @Override
-    public boolean tryStartGame(ChampionshipTeam right, ChampionshipTeam left) {
-        try {
-            getGameConfig().validate();
-            geometry =
-                    new ReplicatedSpatialLayout<>(
-                                    LaserBoxGeometry.from(getGameConfig()),
-                                    getGameConfig().getCopyGrid(),
-                                    getGameConfig().getCopyCount())
-                            .geometry(copyIndex);
-        } catch (RuntimeException failure) {
-            logGame(
-                    Level.WARNING,
-                    MessageConfig.codeText("laser-box-area.try-start-game-1"),
-                    failure.getMessage());
-            return false;
-        }
-        return super.tryStartGame(right, left);
+    protected void prepareMountedRun() {
+        getGameConfig().validate();
+        geometry =
+                new ReplicatedSpatialLayout<>(
+                                LaserBoxGeometry.from(getGameConfig()),
+                                getGameConfig().getCopyGrid(),
+                                getGameConfig().getCopyCount())
+                        .geometry(copyIndex);
     }
 
     @Override

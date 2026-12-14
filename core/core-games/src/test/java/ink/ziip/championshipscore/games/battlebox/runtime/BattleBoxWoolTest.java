@@ -65,6 +65,7 @@ class BattleBoxWoolTest {
                     proxy(
                             World.class,
                             (p, m, a) -> {
+                                if (m.getName().equals("getName")) return "arena";
                                 if (!m.getName().equals("getBlockAt"))
                                     throw new AssertionError(m.getName());
                                 int index = (int) a[0] * 3 + (int) a[2];
@@ -90,8 +91,10 @@ class BattleBoxWoolTest {
                                                                     method.getName());
                                                 });
                             });
-            var config = allocate(BattleBoxConfig.class);
-            set(config, "rightSpawnPoint", new Location(world, 0, 70, 0));
+            var plugin = allocate(ink.ziip.championshipscore.support.TestPlugin.class);
+            set(plugin, "server", proxy(Server.class, (p, m, a) -> world));
+            var config = new BattleBoxConfig(plugin, "arena");
+            config.setRightSpawnPoint(new Location(world, 0, 70, 0));
             set(config, "woolPos1", new Vector(0, 70, 0));
             set(config, "woolPos2", new Vector(2, 70, 2));
             set(config, "areaPos1", new Vector(-10, 60, -10));

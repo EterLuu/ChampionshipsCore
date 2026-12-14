@@ -14,13 +14,9 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 
-import org.bukkit.configuration.file.YamlConfiguration;
-
 import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Files;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Owns the Build Mart maps. Per-map configs live in {@code plugin/buildmart/areas/*.yml}; shared
@@ -56,30 +52,13 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
                     blueprintsFolder.mkdirs();
                     copyExampleBlueprints(blueprintsFolder);
                     orderPool = BuildMartOrderPool.load(plugin, blueprintsFolder);
-                    Set<String> loadedWorlds = new HashSet<>();
+
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "buildmart/areas"),
                             (name, file) -> {
-                                YamlConfiguration raw = YamlConfiguration.loadConfiguration(file);
-                                String worldName = raw.getString("world-name", "");
-                                if (worldName == null || worldName.isBlank()) {
-                                    BuildMartConfig config = new BuildMartConfig(plugin, name);
-                                    config.initializeConfiguration(plugin.getFolder());
-                                    config.bindConfiguredWorld("");
-                                    config.saveOptions();
-                                    BuildMartMaterialManifest.write(plugin, config);
-                                    BuildMartArea area = new BuildMartArea(plugin, config);
-                                    areas.put(name, area);
-                                    area.initializeForSetup();
-                                    return;
-                                }
-                                if (loadedWorlds.add(worldName) && !loadArenaWorld(worldName)) {
-                                    loadedWorlds.remove(worldName);
-                                    return;
-                                }
-
-                                BuildMartConfig config = new BuildMartConfig(plugin, name);
+                                var config = new BuildMartConfig(plugin, name);
                                 config.initializeConfiguration(plugin.getFolder());
+                                if (!loadConfiguredWorld(config)) return;
                                 BuildMartMaterialManifest.write(plugin, config);
                                 BuildMartArea area = new BuildMartArea(plugin, config);
                                 areas.put(name, area);

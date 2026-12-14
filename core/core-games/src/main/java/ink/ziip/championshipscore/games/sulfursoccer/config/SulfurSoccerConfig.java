@@ -70,10 +70,26 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
     private List<String> leftTeamColorBlocks = new ArrayList<>();
 
     @ConfigOption(path = "ball-spawn-point", nullable = true)
-    private Location ballSpawnPoint;
+    private ConfiguredLocation ballSpawnPoint;
+
+    public Location getBallSpawnPoint() {
+        return resolveLocation(ballSpawnPoint);
+    }
+
+    public void setBallSpawnPoint(Location value) {
+        this.ballSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "spectator-spawn-point", nullable = true)
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "goals-to-win")
     private int goalsToWin = 5;

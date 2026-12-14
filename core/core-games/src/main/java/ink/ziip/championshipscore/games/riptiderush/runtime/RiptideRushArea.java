@@ -264,8 +264,13 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
     }
 
     @Override
-    public void onWorldDemand() {
-        plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH).demandIntroduction();
+    public java.util.Set<String> eventWorlds() {
+        var manager = plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH);
+        return manager != null
+                        && manager.lessonEnabled()
+                        && !"riptide_introduction".equals(getWorldName())
+                ? java.util.Set.of(getWorldName(), "riptide_introduction")
+                : super.eventWorlds();
     }
 
     public void preloadMap() {
@@ -860,7 +865,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
         if (location != null) return location;
         World world = Bukkit.getWorld(getWorldName());
         if (world != null) return world.getSpawnLocation();
-        return CCConfig.LOBBY_LOCATION;
+        return CCConfig.lobbyLocation();
     }
 
     @Override

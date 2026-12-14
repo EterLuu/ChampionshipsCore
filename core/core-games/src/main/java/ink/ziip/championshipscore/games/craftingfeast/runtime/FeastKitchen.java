@@ -69,7 +69,8 @@ final class FeastKitchen {
                 .forEach(
                         supply ->
                                 supplies.put(
-                                        block(supply.location()), new SupplyInventory(supply)));
+                                        block(config.supplyLocation(supply)),
+                                        new SupplyInventory(supply)));
         resources.forEach(FeastKitchen::requireBlock);
         workstations.forEach(FeastKitchen::requireBlock);
         supplies.keySet().forEach(block -> requireBlock(block, Material.BARREL));

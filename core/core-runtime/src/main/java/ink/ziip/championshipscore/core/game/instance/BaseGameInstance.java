@@ -20,6 +20,7 @@ import ink.ziip.championshipscore.core.player.ChampionshipPlayer;
 import ink.ziip.championshipscore.core.player.PlayerManager;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.test.TestTelemetryPublisher;
+import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -236,7 +237,8 @@ public abstract class BaseGameInstance
         cancelFinalCountdown();
         if (countdownBlockDisappearance != null) countdownBlockDisappearance.restore();
         try {
-            resetArea();
+            // No terrain or world-bound match state exists before the staging barrier.
+            if (!awaitingWorlds) resetArea();
         } finally {
             clearRoster();
             timerBar.clear();
@@ -301,6 +303,7 @@ public abstract class BaseGameInstance
         invalidateParticipantCallbacks();
         arenaSelection = ArenaSelection.all();
         disposed = true;
+        releaseWorlds();
         if (graph != null) graph.dispose();
         unbindEvents();
         GameRun closing = run;
@@ -551,15 +554,53 @@ public abstract class BaseGameInstance
 
     public void onWorldDemand() {}
 
-    public final boolean ensureArenaWorlds() {
-        if (EphemeralWorldClone.reserved(getWorldName())) return false;
-        if (!CCConfig.LAZY_ARENA_LOADING || mapLifecycle == null) return true;
-        var service = plugin.getWorldManager().virtualization();
-        for (String name : eventWorlds()) {
-            if (!service.ensureWorldLoaded(name)) return false;
+    private ArenaLease runLease;
+    private boolean awaitingWorlds;
+
+    /** External owners (editors and schedules) close their own reservation. */
+    public final ArenaLease acquireArenaWorlds() {
+        if (mapLifecycle == null) return ArenaLease.empty();
+        if (disposed || eventWorlds().stream().anyMatch(EphemeralWorldClone::reserved))
+            throw new IllegalStateException("Unavailable arena");
+        return plugin.getWorldManager().virtualization().acquire(eventWorlds());
+    }
+
+    protected final boolean beginLoading() {
+        if (runLease != null || disposed) return false;
+        var lease = acquireArenaWorlds();
+        if (lease.ready().isCompletedExceptionally()) {
+            lease.close();
+            return false;
         }
+        runLease = lease;
+        awaitingWorlds = true;
+        try {
+            transitionTo(GameStageEnum.LOADING);
+            return true;
+        } catch (RuntimeException failure) {
+            releaseWorlds();
+            throw failure;
+        }
+    }
+
+    final CompletableFuture<Void> worldReadiness() {
+        return runLease == null ? CompletableFuture.completedFuture(null) : runLease.ready();
+    }
+
+    final void worldsReady() {
+        awaitingWorlds = false;
         onWorldDemand();
-        return true;
+        prepareMountedRun();
+    }
+
+    /** Build world-bound match geometry only after all dimensions have mounted. */
+    protected void prepareMountedRun() {}
+
+    private void releaseWorlds() {
+        var previous = runLease;
+        runLease = null;
+        awaitingWorlds = false;
+        if (previous != null) previous.close();
     }
 
     public Set<String> eventWorlds() {
@@ -574,8 +615,10 @@ public abstract class BaseGameInstance
                 throw new IllegalStateException(
                         "Invalid stage transition " + previous.name() + " -> " + next.name());
             phases().transitionTo(next);
-            if (next == GameStageEnum.WAITING) unbindEvents();
-            else if ((next == GameStageEnum.LOADING || next == GameStageEnum.PREPARATION)
+            if (next == GameStageEnum.WAITING) {
+                releaseWorlds();
+                unbindEvents();
+            } else if ((next == GameStageEnum.LOADING || next == GameStageEnum.PREPARATION)
                     && !disposed
                     && gameHandler != null
                     && plugin.getGameManager() != null) {
@@ -620,7 +663,7 @@ public abstract class BaseGameInstance
     }
 
     public Location getLobbyLocation() {
-        return CCConfig.LOBBY_LOCATION;
+        return CCConfig.lobbyLocation();
     }
 
     /** True while the visible result phase still owns the participant roster. */
@@ -689,6 +732,11 @@ public abstract class BaseGameInstance
             idle = new GameRun(this, GameRunMode.GAME);
             run = idle;
         }
+        var lease = runLease;
+        restore.whenComplete(
+                (ok, error) -> {
+                    if (lease != null && lease == runLease) releaseWorlds();
+                });
         releasing.released(restore, idle);
     }
 

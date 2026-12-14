@@ -34,8 +34,13 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
 
     @Override
     public void demandMap(String name) {
-        if (pendingPreset && PRESET.equals(name))
-            plugin.getWorldManager().virtualization().ensureWorldLoaded(PRESET_WORLD);
+        if (!pendingPreset || !PRESET.equals(name)) return;
+        // The first-install preset generates an empty world and has no template to stage.
+        try (var preset =
+                plugin.getWorldManager().virtualization().acquire(List.of(PRESET_WORLD))) {
+            if (!preset.ready().isDone() || preset.ready().isCompletedExceptionally())
+                plugin.getLogger().warning("Robot preset is unavailable");
+        }
     }
 
     public RobotManager(RuntimePlugin plugin) {
@@ -72,7 +77,7 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
                                             .getWorldFolder(PRESET_WORLD)
                                             .exists();
                     if (!install) loadMapDefinitions(folder, this::loadDefinition);
-                    if (install && CCConfig.LAZY_ARENA_LOADING) {
+                    if (install && CCConfig.lazyArenaLoading(plugin)) {
                         pendingPreset = true;
                         plugin.getWorldManager()
                                 .virtualization()

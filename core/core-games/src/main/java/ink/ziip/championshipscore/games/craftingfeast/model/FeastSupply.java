@@ -1,11 +1,13 @@
 package ink.ziip.championshipscore.games.craftingfeast.model;
 
-import org.bukkit.Location;
 import org.bukkit.Material;
 
 import java.util.Map;
 
-public record FeastSupply(String name, Location location, Map<Material, Integer> items) {
+public record FeastSupply(
+        String name,
+        ink.ziip.championshipscore.core.config.location.ConfiguredLocation location,
+        Map<Material, Integer> items) {
     public FeastSupply {
         items = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(items));
         if (name == null

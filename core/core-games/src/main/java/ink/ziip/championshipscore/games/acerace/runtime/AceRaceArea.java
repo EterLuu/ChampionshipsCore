@@ -104,7 +104,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
         plugin.getServer()
                 .getWorld(getWorldName())
                 .setGameRule(org.bukkit.GameRules.FALL_DAMAGE, false);
-        loadCoursePoints();
+        editor().preview(this).ifPresent(AceRaceEditorPreview::refresh);
     }
 
     public void loadCoursePoints() {
@@ -113,10 +113,14 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     }
 
     private AceRaceCourse readCourse() {
+        return readCourse(-64);
+    }
+
+    private AceRaceCourse readCourse(int defaultFallY) {
         return AceRaceCourseLoader.load(
                 getGameConfig(),
                 getWorldName(),
-                plugin.getServer(),
+                defaultFallY,
                 (action, detail) -> logGame(java.util.logging.Level.WARNING, action, detail));
     }
 
@@ -185,30 +189,31 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     }
 
     private AceRaceEditorPreview.Course previewCourse() {
+        var world = plugin.getServer().getWorld(getWorldName());
         var markers = new ArrayList<AceRaceEditorPreview.Marker>();
         for (AceRaceCourse.RespawnMarker marker : course.respawns()) {
             markers.add(
                     new AceRaceEditorPreview.Marker(
-                            marker.point().destination(), marker.configIndex(), marker.binding()));
+                            marker.point().destination(world),
+                            marker.configIndex(),
+                            marker.binding()));
         }
         return new AceRaceEditorPreview.Course(
-                Bukkit.getWorld(getWorldName()),
-                getGameConfig().getAreaName(),
-                markers,
-                course.progressPoints());
+                world, getGameConfig().getAreaName(), markers, course.progressPoints());
     }
 
     @Override
     protected Collection<Location> getStartPreloadLocations() {
         // The editor refreshes the primary preview only. Freeze the current course for this run.
-        course = readCourse();
+        var world = plugin.getServer().getWorld(getWorldName());
+        course = readCourse(world.getMinHeight());
         List<Location> locations = new ArrayList<>();
         if (getGameConfig().getStartSpawnPoint() != null)
             locations.add(getGameConfig().getStartSpawnPoint());
         if (getGameConfig().getSpectatorSpawnPoint() != null)
             locations.add(getGameConfig().getSpectatorSpawnPoint());
         for (AceRaceCourse.RespawnMarker marker : course.respawns())
-            locations.add(marker.point().destination());
+            locations.add(marker.point().destination(world));
         return locations;
     }
 
@@ -376,7 +381,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
             if (boundProgressPoint != expected - 1) continue;
 
             captured.add(index);
-            track.respawn = marker.point().destination();
+            track.respawn = marker.point().destination(plugin.getServer().getWorld(getWorldName()));
             CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p3.acerace-checkpoint"));
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.5F, 1.4F);
         }

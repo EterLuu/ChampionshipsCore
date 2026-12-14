@@ -157,7 +157,7 @@ public class ParticipantRecovery {
     }
 
     public void teleportToLobby(Player player) {
-        Location destination = LobbyReturnLocations.resolve(player, CCConfig.LOBBY_LOCATION);
+        Location destination = LobbyReturnLocations.resolve(player, CCConfig.lobbyLocation());
         if (destination != null && destination.getWorld() != null) player.teleport(destination);
     }
 

@@ -355,6 +355,7 @@ class ParkourWarriorMovementTest {
                 World.class,
                 (p, m, a) ->
                         switch (m.getName()) {
+                            case "getName" -> "rawarrior";
                             case "equals" -> p == a[0];
                             case "hashCode" -> System.identityHashCode(p);
                             default -> throw new AssertionError(m.getName());
@@ -442,6 +443,7 @@ class ParkourWarriorMovementTest {
                             Server.class,
                             (p, m, a) ->
                                     switch (m.getName()) {
+                                        case "getWorld" -> world;
                                         case "getScheduler" -> scheduler;
                                         case "getPluginManager" -> plugins;
                                         case "isPrimaryThread" -> true;

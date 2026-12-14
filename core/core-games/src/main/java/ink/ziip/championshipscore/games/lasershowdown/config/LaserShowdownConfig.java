@@ -44,7 +44,15 @@ public class LaserShowdownConfig extends FourArenaConfig {
     private Vector areaPos2;
 
     @ConfigOption(path = "spectator-spawn-point")
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "player-spawn-points")
     private ConfigurationSection playerSpawnPoints;

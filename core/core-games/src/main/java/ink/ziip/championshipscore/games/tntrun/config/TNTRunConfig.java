@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.games.tntrun.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
 import ink.ziip.championshipscore.core.game.arena.ArenaLayoutPlanner;
 import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
@@ -53,7 +53,15 @@ public class TNTRunConfig extends BaseGameConfig {
     private Double eliminationY;
 
     @ConfigOption(path = "spectator-spawn-point")
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     /** Optional explicit per-copy spawns; when empty, stamped copies derive them from copy 0. */
     @ConfigOption(path = "spawn-points")
@@ -63,7 +71,15 @@ public class TNTRunConfig extends BaseGameConfig {
      * Copy-0 spawn point; every copy's spawn is this shifted by {@link TNTRunLayout#delta(int)}.
      */
     @ConfigOption(path = "copy-spawn", nullable = true)
-    private Location copySpawn;
+    private ConfiguredLocation copySpawn;
+
+    public Location getCopySpawn() {
+        return resolveLocation(copySpawn);
+    }
+
+    public void setCopySpawn(Location value) {
+        this.copySpawn = captureLocation(value);
+    }
 
     /** Number of arena copies stamped by {@code prepare}; drives how many spawns are derived. */
     @ConfigOption(path = "copies", nullable = true)
@@ -167,7 +183,7 @@ public class TNTRunConfig extends BaseGameConfig {
         if (copySpawn != null && copies > 0) {
             List<String> derived = new ArrayList<>();
             for (int i = 0; i < copies; i++) {
-                derived.add(LocationConfig.asString(copySpawn.clone().add(getCopyGrid().delta(i))));
+                derived.add(copySpawn.offset(getCopyGrid().delta(i)).asString());
             }
             return derived;
         }

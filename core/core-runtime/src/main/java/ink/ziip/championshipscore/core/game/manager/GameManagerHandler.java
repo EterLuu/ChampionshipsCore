@@ -34,7 +34,7 @@ public class GameManagerHandler extends BaseListener {
     private boolean lobbyBrokenWarned = false;
 
     private boolean lobbyAvailable() {
-        return CCConfig.LOBBY_LOCATION != null && CCConfig.LOBBY_LOCATION.getWorld() != null;
+        return CCConfig.lobbyLocation() != null && CCConfig.lobbyLocation().getWorld() != null;
     }
 
     private void warnLobbyUnavailable() {
@@ -84,7 +84,7 @@ public class GameManagerHandler extends BaseListener {
                             }
                             player.teleport(
                                     TeleportPositions.getScatteredLobbyLocation(
-                                            CCConfig.LOBBY_LOCATION, player));
+                                            CCConfig.lobbyLocation(), player));
                             plugin.getServer()
                                     .getScheduler()
                                     .runTask(
@@ -146,7 +146,7 @@ public class GameManagerHandler extends BaseListener {
         World world = player.getWorld();
         if (!lobbyAvailable()) {
             warnLobbyUnavailable();
-        } else if (!world.equals(CCConfig.LOBBY_LOCATION.getWorld())) {
+        } else if (!world.equals(CCConfig.lobbyLocation().getWorld())) {
             plugin.getServer()
                     .getScheduler()
                     .runTask(
@@ -155,7 +155,7 @@ public class GameManagerHandler extends BaseListener {
                                 if (!inLobby(player) || !lobbyAvailable()) return;
                                 player.teleport(
                                         LobbyReturnLocations.resolve(
-                                                player, CCConfig.LOBBY_LOCATION));
+                                                player, CCConfig.lobbyLocation()));
                             });
         }
         // The lobby is always adventure, including reconnects that already spawned in its world.
@@ -194,7 +194,7 @@ public class GameManagerHandler extends BaseListener {
                 || event.getTo().getY() > 0D
                 || !lobbyAvailable()) return;
         Player player = event.getPlayer();
-        if (!event.getTo().getWorld().equals(CCConfig.LOBBY_LOCATION.getWorld())) return;
+        if (!event.getTo().getWorld().equals(CCConfig.lobbyLocation().getWorld())) return;
         UUID uuid = player.getUniqueId();
         if (plugin.getGameManager().getBasePlayerArea(uuid) != null
                 || plugin.getGameManager().getPlayerSpectatorStatus(uuid) != null
@@ -203,7 +203,7 @@ public class GameManagerHandler extends BaseListener {
         player.setFallDistance(0F);
         plugin.getMovementAuthority().setVelocity(player, new org.bukkit.util.Vector(), 5);
         player.teleport(
-                TeleportPositions.getScatteredLobbyLocation(CCConfig.LOBBY_LOCATION, player));
+                TeleportPositions.getScatteredLobbyLocation(CCConfig.lobbyLocation(), player));
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -246,7 +246,7 @@ public class GameManagerHandler extends BaseListener {
         Player player = event.getPlayer();
         // A proxy transfer has no world teleport event on Core. Capture before spectator cleanup
         // can move the departing player, and let the server persist the record with player data.
-        LobbyReturnLocations.remember(player, player.getLocation(), CCConfig.LOBBY_LOCATION);
+        LobbyReturnLocations.remember(player, player.getLocation(), CCConfig.lobbyLocation());
         UUID uuid = player.getUniqueId();
         var games = plugin.getGameManager();
         var actor = games.presence().presenceOf(uuid);
@@ -257,6 +257,6 @@ public class GameManagerHandler extends BaseListener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onLobbyDeparture(PlayerTeleportEvent event) {
         if (event.getTo() == null || event.getFrom().getWorld() == event.getTo().getWorld()) return;
-        LobbyReturnLocations.remember(event.getPlayer(), event.getFrom(), CCConfig.LOBBY_LOCATION);
+        LobbyReturnLocations.remember(event.getPlayer(), event.getFrom(), CCConfig.lobbyLocation());
     }
 }

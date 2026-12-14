@@ -193,7 +193,12 @@ public class GameManager extends BaseManager {
     public Set<GameTypeEnum> getEnabledGames() {
         if (enabledGames == null) {
             Set<GameTypeEnum> parsed = EnumSet.noneOf(GameTypeEnum.class);
-            List<String> configured = CCConfig.ENABLED_GAMES;
+            List<String> configured =
+                    plugin.getConfigurationManager()
+                            .getCCConfig()
+                            .snapshot()
+                            .gameplay()
+                            .enabledGames();
             if (configured != null) {
                 for (String name : configured) {
                     if (name == null) continue;
@@ -636,7 +641,13 @@ public class GameManager extends BaseManager {
         boolean dailyLobby =
                 plugin.getDailyManager() != null && plugin.getDailyManager().isDailyLobby();
         if (!shouldEnforceStrictSpectatorRule(
-                Boolean.TRUE.equals(CCConfig.STRICT_SPECTATOR_RULE), dailyLobby)) return true;
+                Boolean.TRUE.equals(
+                        plugin.getConfigurationManager()
+                                .getCCConfig()
+                                .snapshot()
+                                .gameplay()
+                                .strictSpectatorRule()),
+                dailyLobby)) return true;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (plugin.getRankManager().getRound() != 7
                 && team != null
@@ -784,14 +795,10 @@ public class GameManager extends BaseManager {
     }
 
     public boolean refreshWorld(String name) {
-        var refreshed = new java.util.HashSet<>();
         for (var manager : areaManagers.values()) {
             if (manager.remoteExecutionConfigured()) continue;
             for (var area : manager.getRuntimeInstances()) {
                 if (!name.equals(area.getWorldName())) continue;
-                var config = area.getGameConfig();
-                if (refreshed.add(config) && !config.reloadConfigurationChecked(plugin.getFolder()))
-                    return false;
                 area.onWorldMounted();
             }
         }

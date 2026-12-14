@@ -86,6 +86,13 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         }
     }
 
+    @Override
+    public void onWorldMounted() {
+        spawns = List.of();
+        objectives = List.of();
+        supplyPads = List.of();
+    }
+
     public void preloadMap() {
         loadPublishedMapOrDraft(World.Environment.NORMAL);
     }

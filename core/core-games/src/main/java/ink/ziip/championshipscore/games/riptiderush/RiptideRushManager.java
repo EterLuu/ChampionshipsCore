@@ -20,6 +20,11 @@ import java.io.File;
 
 public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRushArea> {
     @Getter private RiptideIntroductionArena introductionArena;
+    private ink.ziip.championshipscore.games.riptiderush.config.RiptideIntroductionConfig lesson;
+
+    public boolean lessonEnabled() {
+        return lesson != null && lesson.isEnabled();
+    }
 
     public RiptideRushManager(RuntimePlugin plugin) {
         super(plugin);
@@ -29,11 +34,22 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
     public void load() {
         deferMapLoad(
                 () -> {
-                    if (CCConfig.LAZY_ARENA_LOADING) {
-                        plugin.getWorldManager()
-                                .virtualization()
-                                .register("riptide_introduction", this::mountIntroduction);
-                    } else mountIntroduction();
+                    lesson =
+                            new ink.ziip.championshipscore.games.riptiderush.config
+                                    .RiptideIntroductionConfig(plugin);
+                    lesson.initializeConfiguration(plugin.getFolder());
+                    if (lessonEnabled()) {
+                        if (CCConfig.lazyArenaLoading(plugin)) {
+                            plugin.getWorldManager()
+                                    .virtualization()
+                                    .register(
+                                            "riptide_introduction",
+                                            () ->
+                                                    plugin.getWorldManager()
+                                                            .staging("riptide_introduction", null),
+                                            this::mountIntroduction);
+                        } else mountIntroduction();
+                    }
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "riptiderush"),
                             (name, file) -> {
@@ -49,14 +65,9 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
 
     private boolean mountIntroduction() {
         if (introductionArena != null) introductionArena.close();
-        introductionArena = new RiptideIntroductionArena(plugin);
+        introductionArena = new RiptideIntroductionArena(plugin, lesson);
         introductionArena.load();
         return plugin.getServer().getWorld("riptide_introduction") != null;
-    }
-
-    public void demandIntroduction() {
-        if (CCConfig.LAZY_ARENA_LOADING)
-            plugin.getWorldManager().virtualization().ensureWorldLoaded("riptide_introduction");
     }
 
     @Override
@@ -69,7 +80,7 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
     @Override
     public void unload() {
         if (introductionArena != null) introductionArena.close();
-        if (CCConfig.LAZY_ARENA_LOADING)
+        if (CCConfig.lazyArenaLoading(plugin))
             plugin.getWorldManager().virtualization().forget("riptide_introduction");
         introductionArena = null;
         RiptideWorkshop.cancelAll();
@@ -111,7 +122,6 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
     }
 
     public org.bukkit.Location introductionEditorSpawn() {
-        demandIntroduction();
         return introductionArena == null ? null : introductionArena.editorSpawn();
     }
 }

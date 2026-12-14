@@ -1,7 +1,5 @@
 package ink.ziip.championshipscore.core.world;
 
-import ink.ziip.championshipscore.core.config.CCConfig;
-
 import org.bukkit.World;
 
 import java.io.*;
@@ -14,9 +12,11 @@ import java.util.concurrent.CompletableFuture;
 public final class EphemeralWorldClone {
     private final WorldManager worlds;
 
-    private record Ownership(Object identity, boolean linked) {}
+    private record Ownership(Object identity) {}
 
-    private final Map<String, Ownership> owned = new HashMap<>();
+    private final Set<CompletableFuture<String>> creations = new HashSet<>();
+
+    private final Map<String, Ownership> owned = new java.util.concurrent.ConcurrentHashMap<>();
     private final Set<CompletableFuture<Void>> deletions = new HashSet<>();
 
     public EphemeralWorldClone(WorldManager worlds) {
@@ -35,29 +35,44 @@ public final class EphemeralWorldClone {
         return safe;
     }
 
-    public String draft(Path source, String game, String map) throws IOException {
+    public CompletableFuture<String> draft(Path source, String game, String map)
+            throws IOException {
         return create(source, "draft_" + segment(game) + "_" + segment(map));
     }
 
-    public String run(Path source, String game) throws IOException {
+    public CompletableFuture<String> run(Path source, String game) throws IOException {
         return create(
                 source,
                 "run_" + segment(game) + "_" + UUID.randomUUID().toString().substring(0, 8));
     }
 
-    private String create(Path source, String name) throws IOException {
+    private CompletableFuture<String> create(Path source, String name) throws IOException {
         Path target = worlds.getWorldFolder(name).toPath();
         if (worlds.loaded(name) != null || owned.containsKey(name))
             throw new FileAlreadyExistsException(name);
-        boolean linked = CCConfig.EPHEMERAL_COW_CLONING;
-        copyTemplate(source, target, linked);
-        try {
-            owned.put(name, new Ownership(identity(target), linked));
-            return name;
-        } catch (IOException failure) {
-            deleteTree(target);
-            throw failure;
-        }
+        boolean linked = worlds.cloneWithLinks();
+        var creation =
+                CompletableFuture.supplyAsync(
+                        () -> {
+                            try {
+                                copyTemplate(source, target, linked);
+                                try {
+                                    if (linked) detachRegions(target);
+                                    if (!worlds.prepareWorldForFirstLoad(name))
+                                        throw new IOException("Clone preparation failed");
+                                    owned.put(name, new Ownership(identity(target)));
+                                    return name;
+                                } catch (IOException | RuntimeException failure) {
+                                    deleteTree(target);
+                                    throw failure;
+                                }
+                            } catch (IOException failure) {
+                                throw new UncheckedIOException(failure);
+                            }
+                        });
+        creations.removeIf(CompletableFuture::isDone);
+        creations.add(creation);
+        return creation.copy();
     }
 
     private static Object identity(Path path) throws IOException {
@@ -81,9 +96,8 @@ public final class EphemeralWorldClone {
      * Hardlinks are immutable staging only. Paper can write region files even with autosave off.
      */
     public World mount(String name, World.Environment environment) throws IOException {
-        Path root = verified(name);
+        verified(name);
         if (worlds.loaded(name) != null) throw new IOException("Already mounted");
-        if (owned.get(name).linked()) detachRegions(root);
         if (!worlds.loadWorld(name, environment, false))
             throw new IOException("Clone mount failed");
         return worlds.loaded(name);
@@ -119,6 +133,8 @@ public final class EphemeralWorldClone {
     }
 
     void drain() {
+        for (var creation : creations) creation.handle((name, error) -> null).join();
+        creations.clear();
         for (String name : List.copyOf(owned.keySet())) {
             try {
                 disposeEphemeralWorld(name);

@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.games.craftingfeast.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
@@ -94,25 +94,73 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     private Vector copySize;
 
     @ConfigOption(path = "spawn", nullable = true)
-    private Location spawn;
+    private ConfiguredLocation spawn;
+
+    public Location getSpawn() {
+        return resolveLocation(spawn);
+    }
+
+    public void setSpawn(Location value) {
+        this.spawn = captureLocation(value);
+    }
 
     @ConfigOption(path = "entrance", nullable = true)
-    private Location entrance;
+    private ConfiguredLocation entrance;
+
+    public Location getEntrance() {
+        return resolveLocation(entrance);
+    }
+
+    public void setEntrance(Location value) {
+        this.entrance = captureLocation(value);
+    }
 
     @ConfigOption(path = "aisle", nullable = true)
-    private Location aisle;
+    private ConfiguredLocation aisle;
+
+    public Location getAisle() {
+        return resolveLocation(aisle);
+    }
+
+    public void setAisle(Location value) {
+        this.aisle = captureLocation(value);
+    }
 
     @ConfigOption(path = "order-counter", nullable = true)
-    private Location orderCounter;
+    private ConfiguredLocation orderCounter;
+
+    public Location getOrderCounter() {
+        return resolveLocation(orderCounter);
+    }
+
+    public void setOrderCounter(Location value) {
+        this.orderCounter = captureLocation(value);
+    }
 
     @ConfigOption(path = "order-board", nullable = true)
-    private Location orderBoard;
+    private ConfiguredLocation orderBoard;
+
+    public Location getOrderBoard() {
+        return resolveLocation(orderBoard);
+    }
+
+    public void setOrderBoard(Location value) {
+        this.orderBoard = captureLocation(value);
+    }
 
     @ConfigOption(path = "queue", nullable = true)
     private List<String> queue = new ArrayList<>();
 
     @ConfigOption(path = "delivery-board", nullable = true)
-    private Location deliveryBoard;
+    private ConfiguredLocation deliveryBoard;
+
+    public Location getDeliveryBoard() {
+        return resolveLocation(deliveryBoard);
+    }
+
+    public void setDeliveryBoard(Location value) {
+        this.deliveryBoard = captureLocation(value);
+    }
 
     /** Numbered delivery shelf barrels, in slot order; an empty list disables delivery. */
     @ConfigOption(path = "delivery-slots", nullable = true)
@@ -144,7 +192,15 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     private int deliveryBonusPercent;
 
     @ConfigOption(path = "spectator-spawn-point", nullable = true)
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "seats", nullable = true)
     private List<String> seats = new ArrayList<>();
@@ -198,9 +254,8 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     /** Main-hall seats followed by private-room seats; see {@link #privateSeatCount()}. */
     public List<Location> seatLocations() {
         List<Location> result = new ArrayList<>();
-        if (seats != null) seats.stream().map(LocationConfig::readLocation).forEach(result::add);
-        if (privateSeats != null)
-            privateSeats.stream().map(LocationConfig::readLocation).forEach(result::add);
+        if (seats != null) seats.stream().map(this::livePoint).forEach(result::add);
+        if (privateSeats != null) privateSeats.stream().map(this::livePoint).forEach(result::add);
         return List.copyOf(result);
     }
 
@@ -210,7 +265,7 @@ public final class CraftingFeastConfig extends BaseGameConfig {
 
     public List<Location> queueLocations() {
         if (queue == null) return List.of();
-        return queue.stream().map(LocationConfig::readLocation).toList();
+        return queue.stream().map(this::livePoint).toList();
     }
 
     public boolean isDeliveryEnabled() {
@@ -219,12 +274,12 @@ public final class CraftingFeastConfig extends BaseGameConfig {
 
     public List<Location> deliverySlotLocations() {
         if (deliverySlots == null) return List.of();
-        return deliverySlots.stream().map(LocationConfig::readLocation).toList();
+        return deliverySlots.stream().map(this::livePoint).toList();
     }
 
     public List<Location> deliveryRouteLocations() {
         if (deliveryRoute == null) return List.of();
-        return deliveryRoute.stream().map(LocationConfig::readLocation).toList();
+        return deliveryRoute.stream().map(this::livePoint).toList();
     }
 
     public FeastDelivery.Timing deliveryTiming() {
@@ -237,23 +292,50 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                 deliveryCooldownSeconds);
     }
 
+    private Location livePoint(String text) {
+        return resolveLocation(ConfiguredLocation.read(text));
+    }
+
+    public Location supplyLocation(FeastSupply supply) {
+        return resolveLocation(supply.location());
+    }
+
+    public Map<Material, List<ConfiguredLocation>> resourcePoints() {
+        return blockPoints(resources);
+    }
+
+    public Map<Material, List<ConfiguredLocation>> workstationPoints() {
+        return blockPoints(workstations);
+    }
+
     public Map<Material, List<Location>> resourceLocations() {
-        return blockLocations(resources);
+        return liveBlocks(resourcePoints());
     }
 
     public Map<Material, List<Location>> workstationLocations() {
-        return blockLocations(workstations);
+        return liveBlocks(workstationPoints());
     }
 
-    private static Map<Material, List<Location>> blockLocations(ConfigurationSection section) {
-        if (section == null) return Map.of();
+    private Map<Material, List<Location>> liveBlocks(
+            Map<Material, List<ConfiguredLocation>> points) {
         Map<Material, List<Location>> result = new LinkedHashMap<>();
+        points.forEach(
+                (material, locations) ->
+                        result.put(
+                                material, locations.stream().map(this::resolveLocation).toList()));
+        return result;
+    }
+
+    private static Map<Material, List<ConfiguredLocation>> blockPoints(
+            ConfigurationSection section) {
+        if (section == null) return Map.of();
+        Map<Material, List<ConfiguredLocation>> result = new LinkedHashMap<>();
         for (String key : section.getKeys(false)) {
             Material material = Material.matchMaterial(key);
             if (material == null || !material.isBlock() || material.isAir())
                 throw new IllegalArgumentException("Invalid workspace block: " + key);
-            List<Location> points =
-                    section.getStringList(key).stream().map(LocationConfig::readLocation).toList();
+            List<ConfiguredLocation> points =
+                    section.getStringList(key).stream().map(ConfiguredLocation::read).toList();
             if (points.isEmpty())
                 throw new IllegalArgumentException("Missing workspace points: " + key);
             result.put(material, points);
@@ -278,7 +360,7 @@ public final class CraftingFeastConfig extends BaseGameConfig {
             result.add(
                     new FeastSupply(
                             supply.getString("name", key),
-                            LocationConfig.readLocation(supply.get("location")),
+                            ConfiguredLocation.read(supply.get("location")),
                             materials));
         }
         return List.copyOf(result);
@@ -366,6 +448,24 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                 arrivalSeconds, arrivalStartPercent, arrivalPeakPercent, arrivalPeakSeconds, timer);
     }
 
+    public void validateHeight(org.bukkit.World world) {
+        for (int i = 0; i < restaurants; i++) {
+            int floor = grid().origin(i).getBlockY();
+            if (floor < world.getMinHeight()
+                    || floor + copySize.getBlockY() >= world.getMaxHeight())
+                throw new IllegalArgumentException("Crafting Feast enclosure outside world height");
+        }
+    }
+
+    private static List<ConfiguredLocation> points(List<String> rows) {
+        return rows == null ? List.of() : rows.stream().map(ConfiguredLocation::read).toList();
+    }
+
+    private static Vector blockPosition(ConfiguredLocation point) {
+        Vector vector = point.toVector();
+        return new Vector(vector.getBlockX(), vector.getBlockY(), vector.getBlockZ());
+    }
+
     public void validate() {
         if (worldName == null
                 || worldName.isBlank()
@@ -373,7 +473,6 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                 || copyStep == null
                 || copySize == null
                 || spawn == null
-                || spawn.getWorld() == null
                 || entrance == null
                 || aisle == null
                 || orderCounter == null
@@ -407,18 +506,12 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                 || queueCount > MAX_QUEUE
                 || specialChancePercent < 0
                 || specialChancePercent > 50
-                || workstationLocations().isEmpty())
+                || workstationPoints().isEmpty())
             throw new IllegalArgumentException("Invalid Crafting Feast timing/capacity");
         // Adjacent restaurants may share a barrier plane, but it must not enter either interior.
         ink.ziip.championshipscore.core.game.arena.ArenaPreparer.validateNonOverlappingCopies(
                 grid(), restaurants, copySize.clone().add(new Vector(1, 1, 1)));
-        for (int i = 0; i < restaurants; i++) {
-            int floor = grid().origin(i).getBlockY();
-            if (floor < spawn.getWorld().getMinHeight()
-                    || floor + copySize.getBlockY() >= spawn.getWorld().getMaxHeight())
-                throw new IllegalArgumentException("Crafting Feast enclosure outside world height");
-        }
-        List<Location> locations =
+        List<ConfiguredLocation> locations =
                 new ArrayList<>(
                         List.of(
                                 spawn,
@@ -427,24 +520,25 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                                 orderCounter,
                                 orderBoard,
                                 spectatorSpawnPoint));
-        locations.addAll(seatLocations());
+        var allSeats = new ArrayList<>(points(seats));
+        allSeats.addAll(points(privateSeats));
+        locations.addAll(allSeats);
         Set<Vector> chairs = new HashSet<>();
-        for (Location seat : seatLocations())
-            if (!chairs.add(new Vector(seat.getBlockX(), seat.getBlockY(), seat.getBlockZ())))
+        for (ConfiguredLocation seat : allSeats)
+            if (!chairs.add(blockPosition(seat)))
                 throw new IllegalArgumentException("Duplicate Crafting Feast seat: " + seat);
-        locations.addAll(queueLocations());
-        List<Location> waiting = new ArrayList<>(queueLocations());
+        locations.addAll(points(queue));
+        List<ConfiguredLocation> waiting = new ArrayList<>(points(queue));
         waiting.add(orderCounter);
         for (int i = 0; i < waiting.size(); i++)
             for (int j = i + 1; j < waiting.size(); j++)
-                if (waiting.get(i).getWorld() == waiting.get(j).getWorld()
-                        && waiting.get(i).distanceSquared(waiting.get(j)) < 2.25)
+                if (waiting.get(i).toVector().distanceSquared(waiting.get(j).toVector()) < 2.25)
                     throw new IllegalArgumentException(
                             "Customer queue points must be 1.5 blocks apart");
         Set<org.bukkit.util.Vector> occupied = new HashSet<>();
-        List<Location> blocks = new ArrayList<>();
-        resourceLocations().values().forEach(blocks::addAll);
-        workstationLocations().values().forEach(blocks::addAll);
+        List<ConfiguredLocation> blocks = new ArrayList<>();
+        resourcePoints().values().forEach(blocks::addAll);
+        workstationPoints().values().forEach(blocks::addAll);
         supplyBarrels().forEach(s -> blocks.add(s.location()));
         if (isDeliveryEnabled()) {
             if (deliveryBoard == null
@@ -455,15 +549,15 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                     || deliveryBonusPercent > 300)
                 throw new IllegalArgumentException("Invalid Crafting Feast delivery counter");
             deliveryTiming(); // throws on an invalid timeline
-            blocks.addAll(deliverySlotLocations());
+            blocks.addAll(points(deliverySlots));
             locations.add(deliveryBoard);
-            locations.addAll(deliveryRouteLocations());
+            locations.addAll(points(deliveryRoute));
         }
-        for (Location block : blocks)
-            if (!occupied.add(new Vector(block.getBlockX(), block.getBlockY(), block.getBlockZ())))
+        for (ConfiguredLocation block : blocks)
+            if (!occupied.add(blockPosition(block)))
                 throw new IllegalArgumentException("Overlapping workspace points: " + block);
         locations.addAll(blocks);
-        for (Material material : workstationLocations().keySet())
+        for (Material material : workstationPoints().keySet())
             if (!Set.of(
                             Material.CRAFTING_TABLE,
                             Material.FURNACE,
@@ -474,9 +568,9 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                             Material.BARREL)
                     .contains(material))
                 throw new IllegalArgumentException("Unsupported workstation: " + material);
-        for (Location location : locations) {
-            if (location.getWorld() == null
-                    || !worldName.equals(location.getWorld().getName())
+        for (ConfiguredLocation location : locations) {
+            if (location == null
+                    || !worldName.equals(location.world())
                     || !org.bukkit.util.BoundingBox.of(copyOrigin, copyOrigin.clone().add(copySize))
                             .contains(location.toVector()))
                 throw new IllegalArgumentException(

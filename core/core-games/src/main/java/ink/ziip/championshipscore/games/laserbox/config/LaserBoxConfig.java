@@ -68,13 +68,37 @@ public final class LaserBoxConfig extends BaseGameConfig {
     private Vector areaPos2;
 
     @ConfigOption(path = "right-spawn-point", nullable = true)
-    private Location rightSpawnPoint;
+    private ConfiguredLocation rightSpawnPoint;
+
+    public Location getRightSpawnPoint() {
+        return resolveLocation(rightSpawnPoint);
+    }
+
+    public void setRightSpawnPoint(Location value) {
+        this.rightSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "left-spawn-point", nullable = true)
-    private Location leftSpawnPoint;
+    private ConfiguredLocation leftSpawnPoint;
+
+    public Location getLeftSpawnPoint() {
+        return resolveLocation(leftSpawnPoint);
+    }
+
+    public void setLeftSpawnPoint(Location value) {
+        this.leftSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "spectator-spawn-point", nullable = true)
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "supply-points")
     private List<String> supplyPoints = List.of();
@@ -161,6 +185,17 @@ public final class LaserBoxConfig extends BaseGameConfig {
                         Vector.getMaximum(areaPos1, areaPos2).add(new Vector(1, 1, 1)));
     }
 
+    private boolean inside(ConfiguredLocation point) {
+        return point != null
+                && (point.world() == null || getConfiguredWorld().equals(point.world()))
+                && areaPos1 != null
+                && areaPos2 != null
+                && point.toVector()
+                        .isInAABB(
+                                Vector.getMinimum(areaPos1, areaPos2),
+                                Vector.getMaximum(areaPos1, areaPos2).add(new Vector(1, 1, 1)));
+    }
+
     public void validate() {
         if (timer < 1
                 || copyCount < 1
@@ -171,12 +206,11 @@ public final class LaserBoxConfig extends BaseGameConfig {
                 || drawPoints < 0)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("laser-box-config.validate-1"));
-        if (!contains(bind(rightSpawnPoint))
-                || !contains(bind(leftSpawnPoint))
-                || !contains(bind(spectatorSpawnPoint)))
+        if (!inside(rightSpawnPoint) || !inside(leftSpawnPoint) || !inside(spectatorSpawnPoint))
             throw new IllegalArgumentException(
                     MessageConfig.codeText("laser-box-config.validate-2"));
-        if (supplyPoints.isEmpty() || supplies().stream().anyMatch(p -> !contains(p)))
+        if (supplyPoints.isEmpty()
+                || supplyPoints.stream().map(ConfiguredLocation::read).anyMatch(p -> !inside(p)))
             throw new IllegalArgumentException(
                     MessageConfig.codeText("laser-box-config.validate-3"));
     }

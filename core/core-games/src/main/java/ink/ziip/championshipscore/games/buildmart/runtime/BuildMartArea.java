@@ -127,21 +127,16 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public boolean tryStartGame(List<ChampionshipTeam> teams) {
-        return canStartConfiguredMap(teams.size()) && super.tryStartGame(teams);
-    }
-
-    @Override
-    public boolean tryStartGame(List<ChampionshipTeam> teams, List<UUID> players) {
-        return canStartConfiguredMap(teams.size()) && super.tryStartGame(teams, players);
+    protected void prepareMountedRun() {
+        if (!canStartConfiguredMap(gameTeams.size()))
+            throw new IllegalArgumentException("Invalid Build Mart arena");
     }
 
     private boolean canStartConfiguredMap(int teamCount) {
         BuildMartMapGeometry geometry = getGameConfig().resolveMapGeometry();
         BuildMartBase base = getGameConfig().getBaseTemplate();
         boolean configured =
-                getGameStageEnum() == GameStageEnum.WAITING
-                        && teamCount > 0
+                teamCount > 0
                         && teamCount <= getGameConfig().getBaseCount()
                         && getGameConfig().getTimer() > 0
                         && geometry.getHub() != null
@@ -884,7 +879,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         Location hub = getGameConfig().getHubPortalPoint();
         if (hub != null) return hub;
         World world = Bukkit.getWorld(getWorldName());
-        return world != null ? world.getSpawnLocation() : CCConfig.LOBBY_LOCATION;
+        return world != null ? world.getSpawnLocation() : CCConfig.lobbyLocation();
     }
 
     @Override

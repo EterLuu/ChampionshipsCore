@@ -130,7 +130,7 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
             }
             prepared =
                     first
-                            ? scheduleManager.registerSchedule(gameTypeEnum)
+                            ? scheduleManager.registerSchedule(selection)
                             : Objects.requireNonNull(prepareNextRound());
         } catch (RuntimeException error) {
             reject(generation, error);

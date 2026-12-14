@@ -5,12 +5,9 @@ import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.games.battlebox.config.BattleBoxConfig;
 import ink.ziip.championshipscore.games.battlebox.runtime.BattleBoxArea;
 
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
-import java.util.HashSet;
-import java.util.Set;
 
 public class BattleBoxManager extends BaseGameInstanceManager<BattleBoxArea> {
 
@@ -22,24 +19,12 @@ public class BattleBoxManager extends BaseGameInstanceManager<BattleBoxArea> {
     public void load() {
         deferMapLoad(
                 () -> {
-                    Set<String> loadedWorlds = new HashSet<>();
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "battlebox"),
                             (name, file) -> {
-                                YamlConfiguration raw = YamlConfiguration.loadConfiguration(file);
-                                String worldName = raw.getString("world-name", "");
-                                if (worldName == null || worldName.isBlank()) {
-                                    BattleBoxConfig config = new BattleBoxConfig(plugin, name);
-                                    config.initializeConfiguration(plugin.getFolder());
-                                    createInstances(name, config);
-                                    return;
-                                }
-                                if (loadedWorlds.add(worldName) && !loadArenaWorld(worldName)) {
-                                    loadedWorlds.remove(worldName);
-                                    return;
-                                }
-                                BattleBoxConfig config = new BattleBoxConfig(plugin, name);
+                                var config = new BattleBoxConfig(plugin, name);
                                 config.initializeConfiguration(plugin.getFolder());
+                                if (!loadConfiguredWorld(config)) return;
                                 createInstances(name, config);
                             });
                 });

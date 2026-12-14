@@ -8,7 +8,6 @@ import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import lombok.Getter;
 import lombok.Setter;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.util.Vector;
 
@@ -21,7 +20,15 @@ public final class ConquestConfig extends BaseGameConfig {
 
     @Setter
     @ConfigOption(path = "spectator-spawn", nullable = true)
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     @Setter
     @ConfigOption(path = "spawn-points")
@@ -49,9 +56,10 @@ public final class ConquestConfig extends BaseGameConfig {
     public boolean isPrepareReady() {
         if (!super.isPrepareReady() || spectatorSpawnPoint == null) return false;
         try {
-            locations(spawnPoints, 16);
-            locations(objectives, 13);
-            supplyLocations();
+            points(spawnPoints, 16);
+            points(objectives, 13);
+            if (supplyPoints == null || supplyPoints.isEmpty()) return false;
+            points(supplyPoints, supplyPoints.size());
             return true;
         } catch (IllegalArgumentException e) {
             return false;
@@ -70,6 +78,10 @@ public final class ConquestConfig extends BaseGameConfig {
     }
 
     public List<Location> locations(List<String> values, int expected) {
+        return points(values, expected).stream().map(this::resolveLocation).toList();
+    }
+
+    private List<ConfiguredLocation> points(List<String> values, int expected) {
         if (values == null
                 || values.size() != expected
                 || values.stream().anyMatch(java.util.Objects::isNull)
@@ -77,11 +89,7 @@ public final class ConquestConfig extends BaseGameConfig {
             throw new IllegalArgumentException(
                     "Expected " + expected + " map anchors in " + areaName);
         return values.stream()
-                .map(
-                        s ->
-                                ConfiguredLocation.read(s)
-                                        .requireWorld(getConfiguredWorld())
-                                        .resolve(Bukkit::getWorld))
+                .map(s -> ConfiguredLocation.read(s).requireWorld(getConfiguredWorld()))
                 .toList();
     }
 }

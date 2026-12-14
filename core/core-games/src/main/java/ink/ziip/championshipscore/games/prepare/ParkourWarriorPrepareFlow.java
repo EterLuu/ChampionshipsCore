@@ -32,7 +32,7 @@ public final class ParkourWarriorPrepareFlow extends PrepareFlowDefinition {
         ParkourWarriorConfig config = cfg(target);
         if (config.getSpectatorSpawnPoint() != null) return config.getSpectatorSpawnPoint();
         World world = Bukkit.getWorld(target.worldName());
-        return world == null ? CCConfig.LOBBY_LOCATION : world.getSpawnLocation();
+        return world == null ? CCConfig.lobbyLocation() : world.getSpawnLocation();
     }
 
     @Override

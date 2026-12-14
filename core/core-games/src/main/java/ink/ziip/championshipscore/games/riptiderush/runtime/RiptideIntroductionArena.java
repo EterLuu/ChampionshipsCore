@@ -39,14 +39,13 @@ public final class RiptideIntroductionArena implements AutoCloseable {
     private boolean closed;
     private boolean ready;
 
-    public RiptideIntroductionArena(RuntimePlugin plugin) {
+    public RiptideIntroductionArena(RuntimePlugin plugin, RiptideIntroductionConfig lesson) {
         this.plugin = plugin;
-        config = new RiptideIntroductionConfig(plugin);
+        config = lesson;
     }
 
     public void load() {
         try {
-            config.initializeConfiguration(plugin.getFolder());
             if (!config.isEnabled()) return;
             ConfiguredLocation spawn =
                     ConfiguredLocation.read(config.getConfiguration().get("spawn"));

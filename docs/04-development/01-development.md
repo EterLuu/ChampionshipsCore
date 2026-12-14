@@ -89,6 +89,8 @@ Location target = point.resolve(id -> LocationConfig.resolveWorld(server, id));
 LocationConfig.write(configuration, "spawn", player.getLocation());
 ```
 
+地图配置的单点字段使用 `@ConfigOption ConfiguredLocation`。公开的 `Location` getter 调用 `resolveLocation`，每次返回绑定到当前世界的新对象。编辑时通过 setter 调用 `captureLocation` 写回。列表校验使用 `ConfiguredLocation.read` 和向量运算，避免在加载配置时查找世界。依赖方块、真实掉落或世界高度的校验留到场地挂载后执行。
+
 简单运行时读取使用 `LocationConfig.readLocation(value, server)`。列表写入使用 `LocationConfig.asString(location)`。这些入口统一校验数值和朝向为有限数。保存未加载世界的点时，`LocationConfig.write` 会保留原配置的世界标识。新增配置字段通过 `ConfigOption` 和 `ConfigurationValueReader` 加载，不在每个游戏中复制字符串解析器。全局与地图配置使用同一字段加载器，完成整份文档的转换后再发布字段。缺少覆盖值时读取内置默认或字段初值，删除可选点不会继续保留旧传送目标。非法列表项、非有限数字、整数位置的小数和溢出必须报错，不悄悄过滤或截断。
 
 当前 Frostbite 配置为 v2，出生点和补给点都使用完整坐标字符串。导入地图时先把 `x y z [yaw]` 转成上述格式，再校验和发布。运行代码不自动猜测旧格式。
@@ -162,6 +164,10 @@ Java 格式脚本只处理 Maven 模块的生产和测试源码。首次缺少�
 ## 世界按需加载与隔离编辑
 
 Core 的 `config.yml` 在 `world-virtualization` 下提供三个选项。启动时 `lazy-arena-loading` 默认为 `false`，保持预加载。启用后只配置大厅，登记场地加载方式，在开赛、赛程占用、世界传送或编辑时挂载。Paper 自行持有的维度不受接管。`idle-unload-seconds` 默认为 300。没有玩家、进行中的比赛、准备、编辑、赛程占用或租约后才累计空闲时间。大厅始终保留。切换启动方式需重启 Core。
+
+比赛、赛程和编辑会话通过 `ArenaLease` 占用所需的全部世界。登记占用后等待 `ready()`，完成后才可预热区块或访问方块。退出、中止和卸载时关闭自己的租约。比赛重置期间保留占用，回到 `WAITING` 时释放。同一世界的并发请求共用一次挂载。
+
+首次挂载先在主线程捕获路径，再异步修复配置并暂存模板，最后在主线程创建世界。游戏在 `onWorldMounted()` 中清理依赖旧世界的几何数据、恢复世界规则和刷新预览。挂载时沿用已解析的地图配置。空闲卸载后再次挂载使用现有工作目录，保留未发布的编辑。
 
 `ephemeral-cow-cloning` 默认为 `true`。只读暂存阶段可硬链接 region、poi、entities 的 MCA 文件，跨设备退回复制。挂载前解除共享，避免 Paper 原地写入源文件。关闭此项后全量复制。会话锁、世界 UUID 和符号链接不参与复制。`run_` 和 `draft_` 为临时名称前缀，仅允许创建方释放经核实的目录。
 

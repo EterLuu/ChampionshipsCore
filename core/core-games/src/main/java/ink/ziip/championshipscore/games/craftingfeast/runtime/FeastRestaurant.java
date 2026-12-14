@@ -127,7 +127,7 @@ final class FeastRestaurant implements AutoCloseable {
                 .forEach(
                         supply ->
                                 labelAt(
-                                        supply.location(),
+                                        config.supplyLocation(supply),
                                         FeastKitchen.text("supply-label", supply.name())));
         if (coach != null) coach.open(at(config.getOrderCounter()));
     }

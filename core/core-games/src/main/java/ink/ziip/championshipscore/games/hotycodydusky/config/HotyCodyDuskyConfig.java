@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.hotycodydusky.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.*;
@@ -47,10 +48,26 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
     private Vector areaPos2;
 
     @ConfigOption(path = "spectator-spawn-point", nullable = true)
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "copy-spawn", nullable = true)
-    private Location copySpawn;
+    private ConfiguredLocation copySpawn;
+
+    public Location getCopySpawn() {
+        return resolveLocation(copySpawn);
+    }
+
+    public void setCopySpawn(Location value) {
+        this.copySpawn = captureLocation(value);
+    }
 
     @ConfigOption(path = "copies")
     private int copies;
@@ -166,7 +183,7 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
                         MessageConfig.codeText("hoty-cody-dusky-config.spawn-2"));
             return LocationConfig.readLocation(spawnPoints.get(arena));
         }
-        return copySpawn == null ? null : copySpawn.clone().add(getCopyGrid().delta(arena));
+        return copySpawn == null ? null : getCopySpawn().add(getCopyGrid().delta(arena));
     }
 
     public void validateLayout() {
@@ -210,7 +227,7 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
                     throw new IllegalArgumentException(
                             MessageConfig.codeText(
                                     "hoty-cody-dusky-config.validate-layout-7", (i + 1)));
-            } else if (!box.contains(copySpawn.clone().add(getCopyGrid().delta(i)).toVector()))
+            } else if (!box.contains(copySpawn.offset(getCopyGrid().delta(i)).toVector()))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-6"));
         }

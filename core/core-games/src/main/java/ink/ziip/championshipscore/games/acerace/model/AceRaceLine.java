@@ -47,6 +47,10 @@ public record AceRaceLine(@NotNull Vector pos1, @NotNull Vector pos2) {
         return (minZ() + maxZ() + 1) / 2.0D;
     }
 
+    public Vector center() {
+        return new Vector(centerX(), (minY() + maxY() + 1) / 2.0D, centerZ());
+    }
+
     public @NotNull Location center(@NotNull org.bukkit.World world) {
         return new Location(world, centerX(), (minY() + maxY() + 1) / 2.0D, centerZ());
     }
@@ -58,6 +62,10 @@ public record AceRaceLine(@NotNull Vector pos1, @NotNull Vector pos2) {
 
     /** Squared distance from a location to the selected vertical gate volume. */
     public double distanceSquared(@NotNull Location location) {
+        return distanceSquared(location.toVector());
+    }
+
+    public double distanceSquared(Vector location) {
         double x = distanceToRange(location.getX(), minX(), maxX() + 1.0D);
         double z = distanceToRange(location.getZ(), minZ(), maxZ() + 1.0D);
         double y = location.getY() < minY() - 3.0D ? minY() - 3.0D - location.getY() : 0.0D;
@@ -72,8 +80,12 @@ public record AceRaceLine(@NotNull Vector pos1, @NotNull Vector pos2) {
 
     /** Returns the side of the line, or zero while inside the selected line thickness. */
     public int side(@NotNull Location location) {
+        return side(location.toVector());
+    }
+
+    public int side(Vector location) {
         double halfThickness = (runsAlongX() ? maxZ() - minZ() + 1 : maxX() - minX() + 1) / 2.0D;
-        double distance = signedNormalDistance(location);
+        double distance = runsAlongX() ? location.getZ() - centerZ() : location.getX() - centerX();
         if (Math.abs(distance) <= halfThickness + EPSILON) return 0;
         return distance < 0D ? -1 : 1;
     }

@@ -40,6 +40,11 @@ public final class LocationConfig {
                 location == null
                         ? null
                         : capture(location, previous == null ? null : previous.world());
+        writeCoordinates(parent, path, coordinates);
+    }
+
+    public static void writeCoordinates(
+            ConfigurationSection parent, String path, ConfiguredLocation coordinates) {
         parent.set(path, null);
         if (coordinates == null) return;
         ConfigurationSection section = parent.createSection(path);
@@ -54,7 +59,8 @@ public final class LocationConfig {
         section.set("pitch", coordinates.pitch());
     }
 
-    private static ConfiguredLocation capture(Location location, String unresolvedWorld) {
+    public static ConfiguredLocation capture(Location location, String unresolvedWorld) {
+        if (location == null) return null;
         String world =
                 location.getWorld() == null ? unresolvedWorld : location.getWorld().getName();
         return new ConfiguredLocation(

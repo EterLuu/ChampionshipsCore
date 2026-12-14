@@ -60,7 +60,7 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
 
     public boolean tryStartGame(List<ChampionshipTeam> championshipTeams) {
         if (!canAdmit(championshipTeams)) return false;
-        transitionTo(GameStageEnum.LOADING);
+        if (!beginLoading()) return false;
 
         gameTeams.addAll(championshipTeams);
 
@@ -87,7 +87,7 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
                                                                 team.getMembers()
                                                                         .contains(player))))
             return false;
-        transitionTo(GameStageEnum.LOADING);
+        if (!beginLoading()) return false;
 
         gameTeams.addAll(championshipTeams);
 

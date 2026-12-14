@@ -34,7 +34,7 @@ public abstract class SnapshotMapPrepareFlow extends PrepareFlowDefinition {
         Location spawn = GameSpawnResolver.resolve(target.config());
         if (spawn != null) return spawn;
         World world = Bukkit.getWorld(target.worldName());
-        return world == null ? CCConfig.LOBBY_LOCATION : world.getSpawnLocation();
+        return world == null ? CCConfig.lobbyLocation() : world.getSpawnLocation();
     }
 
     @Override
