@@ -195,4 +195,39 @@ class BridgeApiClientTest {
                                                 + bodyHash)
                                         .getBytes(StandardCharsets.UTF_8)));
     }
+
+    @Test
+    void clampsWaitAndSignsOnlyTheChangesPath() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        String path = "/api/internal/bridge/changes";
+        var captured = new AtomicReference<com.sun.net.httpserver.HttpExchange>();
+        server.createContext(
+                path,
+                exchange -> {
+                    captured.set(exchange);
+                    byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+                    exchange.sendResponseHeaders(200, body.length);
+                    exchange.getResponseBody().write(body);
+                    exchange.close();
+                });
+        server.start();
+        try (var client = client("http://127.0.0.1:" + server.getAddress().getPort(), false)) {
+            client.changesAfter("4");
+            assertEquals("after=4&limit=100", captured.get().getRequestURI().getQuery());
+            client.changesAfter("4", Duration.ofSeconds(45));
+            assertEquals(
+                    "after=4&limit=100&waitMs=25000", captured.get().getRequestURI().getQuery());
+            var headers = captured.get().getRequestHeaders();
+            assertEquals(
+                    signature(
+                            "GET",
+                            path,
+                            headers.getFirst("X-CC-Timestamp"),
+                            headers.getFirst("X-CC-Request-Id"),
+                            ""),
+                    headers.getFirst("X-CC-Signature"));
+        } finally {
+            server.stop(0);
+        }
+    }
 }

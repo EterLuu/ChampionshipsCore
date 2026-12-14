@@ -6,9 +6,14 @@ import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.security.crypts.HashedPassword;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -21,7 +26,11 @@ public final class AuthMeHashStore {
     private final DataSource dataSource;
 
     public AuthMeHashStore() {
-        this.dataSource = resolveDataSource(AuthMeApi.getInstance());
+        this(resolveDataSource(AuthMeApi.getInstance()));
+    }
+
+    public AuthMeHashStore(DataSource dataSource) {
+        this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
     }
 
     public void provision(String username, String passwordHash, UUID uuid) {
@@ -297,16 +306,48 @@ public final class AuthMeHashStore {
     }
 
     private static DataSource resolveDataSource(AuthMeApi api) {
-        try {
-            Field field = AuthMeApi.class.getDeclaredField("dataSource");
-            field.setAccessible(true);
-            Object value = field.get(api);
-            if (value instanceof DataSource source) return source;
-        } catch (ReflectiveOperationException | RuntimeException exception) {
-            throw new IllegalStateException(
-                    "AuthMe no longer exposes the expected data source boundary", exception);
+        return resolveDataSource(api, api.getPlugin());
+    }
+
+    static DataSource resolveDataSource(Object api, Object plugin) {
+        Object[] owners = {api, plugin};
+        IllegalStateException unavailable =
+                new IllegalStateException("AuthMe data source is unavailable");
+        for (Object owner : owners) {
+            if (owner == null) continue;
+            for (Method method : owner.getClass().getMethods()) {
+                if (method.getParameterCount() != 0
+                        || Modifier.isStatic(method.getModifiers())
+                        || !DataSource.class.isAssignableFrom(method.getReturnType())) continue;
+                try {
+                    if (method.trySetAccessible()
+                            && method.invoke(owner) instanceof DataSource source) return source;
+                } catch (ReflectiveOperationException | RuntimeException failure) {
+                    unavailable.addSuppressed(failure);
+                }
+            }
         }
-        throw new IllegalStateException("AuthMe data source is unavailable");
+        for (Object owner : owners) {
+            if (owner == null) continue;
+            List<Field> fields = new ArrayList<>();
+            for (Class<?> type = owner.getClass(); type != null; type = type.getSuperclass()) {
+                for (Field field : type.getDeclaredFields()) {
+                    if (!Modifier.isStatic(field.getModifiers())
+                            && DataSource.class.isAssignableFrom(field.getType()))
+                        fields.add(field);
+                }
+            }
+            fields.sort(Comparator.comparing(field -> !"dataSource".equals(field.getName())));
+            for (Field field : fields) {
+                try {
+                    if (field.trySetAccessible() && field.get(owner) instanceof DataSource source)
+                        return source;
+                } catch (ReflectiveOperationException | RuntimeException failure) {
+                    unavailable.addSuppressed(failure);
+                }
+            }
+        }
+        throw unavailable;
     }
 
     public record ProvisionAccount(String username, String passwordHash, UUID uuid) {}

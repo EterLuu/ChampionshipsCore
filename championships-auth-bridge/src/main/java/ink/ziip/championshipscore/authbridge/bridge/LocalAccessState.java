@@ -6,6 +6,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -236,10 +239,20 @@ public final class LocalAccessState {
     }
 
     public synchronized void advance(String cursor) throws IOException {
+        String previous = this.cursor;
+        String previousAck = pendingAckCursor;
+        boolean wasSynchronized = synchronizedOnce;
         this.cursor = cursor;
-        this.synchronizedOnce = true;
-        this.pendingAckCursor = cursor;
-        save();
+        synchronizedOnce = true;
+        pendingAckCursor = cursor;
+        try {
+            save();
+        } catch (IOException failure) {
+            this.cursor = previous;
+            pendingAckCursor = previousAck;
+            synchronizedOnce = wasSynchronized;
+            throw failure;
+        }
     }
 
     public synchronized void confirmAcknowledged(String cursor) throws IOException {
@@ -366,7 +379,18 @@ public final class LocalAccessState {
                     yaml.set("bans." + name + ".reason", ban.reason());
                     yaml.set("bans." + name + ".expires-at", ban.expiresAt());
                 });
-        yaml.save(file);
+        var target = file.toPath();
+        var temporary = target.resolveSibling(target.getFileName() + ".tmp");
+        yaml.save(temporary.toFile());
+        try {
+            Files.move(
+                    temporary,
+                    target,
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException unsupported) {
+            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     private static String normalize(String username) {

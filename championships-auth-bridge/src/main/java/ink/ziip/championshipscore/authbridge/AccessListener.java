@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.api.test.TestSessionManager;
 import ink.ziip.championshipscore.auth.AuthAdmissionOwner;
 import ink.ziip.championshipscore.auth.BanPresentation;
 import ink.ziip.championshipscore.auth.BotLoginPolicy;
+import ink.ziip.championshipscore.auth.ProxyForwardingTicket.Verifier;
 import ink.ziip.championshipscore.authbridge.bridge.LocalAccessState;
 
 import org.bukkit.event.EventHandler;
@@ -15,6 +16,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 
 public final class AccessListener implements Listener {
+    private final Verifier verifier;
+    private final String ticketRejectedMessage;
     private final ChampionshipsCore core;
     private final LocalAccessState state;
     private final boolean failClosed;
@@ -82,6 +85,36 @@ public final class AccessListener implements Listener {
             AuthAdmissionOwner admissionOwner,
             BotLoginPolicy botLoginPolicy,
             ChampionshipsCore core) {
+        this(
+                state,
+                failClosed,
+                maintenanceMessage,
+                unavailableMessage,
+                uuidMismatchMessage,
+                unboundMessage,
+                banPresentation,
+                admissionOwner,
+                botLoginPolicy,
+                core,
+                Verifier.disabled(),
+                "");
+    }
+
+    AccessListener(
+            LocalAccessState state,
+            boolean failClosed,
+            String maintenanceMessage,
+            String unavailableMessage,
+            String uuidMismatchMessage,
+            String unboundMessage,
+            BanPresentation banPresentation,
+            AuthAdmissionOwner admissionOwner,
+            BotLoginPolicy botLoginPolicy,
+            ChampionshipsCore core,
+            Verifier verifier,
+            String ticketRejectedMessage) {
+        this.verifier = verifier;
+        this.ticketRejectedMessage = ticketRejectedMessage;
         this.core = core;
         this.state = state;
         this.failClosed = failClosed;
@@ -97,6 +130,13 @@ public final class AccessListener implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
         if (event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
+        if (!verifier.verify(
+                event.getHostname(), event.getName(), event.getUniqueId(), event.getAddress())) {
+            event.disallow(
+                    AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
+                    BridgeText.component(ticketRejectedMessage));
+            return;
+        }
         if (!allowsBotLogin(event.getName(), event.getAddress())) {
             event.disallow(
                     AsyncPlayerPreLoginEvent.Result.KICK_OTHER,

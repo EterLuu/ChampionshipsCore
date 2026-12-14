@@ -132,4 +132,26 @@ class LocalAccessStateTest {
             Files.deleteIfExists(file.toPath());
         }
     }
+
+    @Test
+    void interruptedTemporaryWriteLeavesDurableCursorUntouched(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        File file = dir.resolve("state.yml").toFile();
+        var state = new LocalAccessState(file);
+        state.advance("5");
+        state.confirmAcknowledged("5");
+        String original = Files.readString(file.toPath());
+        var temporary = Files.createDirectory(dir.resolve("state.yml.tmp"));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                java.io.IOException.class, () -> state.advance("6"));
+        assertEquals(original, Files.readString(file.toPath()));
+        assertEquals("5", state.cursor());
+        assertNull(state.pendingAcknowledgement());
+        Files.delete(temporary);
+        Files.writeString(temporary, "partial");
+        assertEquals("5", new LocalAccessState(file).cursor());
+        state.advance("6");
+        assertFalse(Files.exists(temporary));
+        assertEquals("6", new LocalAccessState(file).pendingAcknowledgement().cursor());
+    }
 }

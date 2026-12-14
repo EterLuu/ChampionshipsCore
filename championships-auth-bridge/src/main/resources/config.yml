@@ -6,6 +6,8 @@ api:
   hmac-secret: change-me
   allow-insecure-private-http: false
   poll-seconds: 10
+  # 0 uses poll-seconds. Maximum long-poll wait is 25 seconds.
+  long-poll-seconds: 20
   connect-timeout-seconds: 5
   request-timeout-seconds: 10
 bot:
@@ -63,3 +65,15 @@ ban-presentation:
   unknown-expiry: "请查看账号页面"
   expiry-format: "raw"
   expiry-zone: system
+forwarding-ticket:
+  # DISABLED | OPTIONAL | REQUIRED
+  mode: DISABLED
+  hmac-secret: ""
+  ttl-seconds: 60
+  rejected-message: |-
+    &#696969&m--------------------------------
+    &#ff6b26&l身份验证失败
+    &#ededed
+    &#ededed代理转发凭据无效或已过期
+    &#bababa请通过指定代理重新连接，不要使用直连地址。
+    &#696969&m--------------------------------

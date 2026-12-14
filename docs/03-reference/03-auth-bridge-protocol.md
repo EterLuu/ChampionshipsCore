@@ -28,6 +28,8 @@ SHA256_BODY
 
 密钥至少 32 字节。角色注册与服务端密钥存储由外部平台管理，不是 Core 的环境变量。
 
+两个连接器的增量请求均支持查询参数 `waitMs`。追平后按 `api.long-poll-seconds` 等待新事件，默认 20 秒，上限 25 秒，设置为 0 则按 `api.poll-seconds` 定时请求。平台应在新事件到达时立即响应，并在超时时返回空页。Bridge 收到满页或有待确认操作时立即读取，Proxy 在初次导入或收到变更后立即继续读取。控制任务从单独的接口读取，若平台没有唤醒增量请求，任务可能要等本轮长轮询结束才被发现。
+
 ## 2. 普通账户事件
 
 `GET /api/internal/bridge/changes`、`/snapshot` 和非迁移控制任务中的每名玩家都必须携带：
@@ -49,7 +51,7 @@ SHA256_BODY
 
 ## 3. 事件应用和确认
 
-每个 writer 按同一 outbox 顺序应用事件。`PROVISION`、`PASSWORD_UPDATED`、`USERNAME_UPDATED` 和 `WHITELISTED` 先完成 UUID 解析；其中 `PASSWORD_UPDATED` 只按已有 AuthMe 玩家名更新 BCrypt 密码，不会创建缺失的 AuthMe 账号。`REVOKED`、封禁和解封事件不需要重新解析 UUID。任何字段缺失或解析失败都不推进本地游标。
+每个 writer 按同一 outbox 顺序应用事件。`PROVISION`、`PASSWORD_UPDATED`、`USERNAME_UPDATED` 和 `WHITELISTED` 先完成 UUID 解析；其中 `PASSWORD_UPDATED` 只按已有 AuthMe 玩家名更新 BCrypt 密码，不会创建缺失的 AuthMe 账号。`REVOKED`、封禁和解封事件不需要重新解析 UUID。若中途失败，Bridge 仅将游标推进到最后一条成功事件的有效数字 ID，并将身份、密码版本、封禁与待确认游标一起原子写入 `state.yml`。完整处理一页后先保存 `nextCursor`，再向平台确认。
 
 `POST /api/internal/bridge/ack` 只接受 `{ "through": "<cursor>" }`，只确认当前 keyId 已应用的事件游标。Bridge 在本地持久化待确认游标，网络恢复后重试，保证确认幂等。身份平台为每个 writer 保存独立服务端游标；`sync_outbox` 的全局 `ACKNOWLEDGED` 只推进到所有启用 writer 游标的最小值。
 
@@ -85,7 +87,7 @@ AuthProxy 服务统一 UUID 登录部署。它从 `/api/internal/bridge/login-pr
 
 启动时使用 `/api/internal/bridge/proxy-ban-snapshot` 获取全部当前获准玩家的 `username/status/uuid`、有效封禁、显式 `maintenance` 状态和当前 outbox 游标；之后轮询 `/api/internal/bridge/proxy-changes?after=<cursor>`，接收 `PROVISION`、`WHITELISTED`、`USERNAME_UPDATED`、`REVOKED`、`BANNED`、`UNBANNED` 对应账户的当前最终准入状态。改名事件同时携带 `previousUsername`，Proxy 必须删除旧名称缓存。该流不包含密码哈希，proxy key 也不能调用 writer ACK。
 
-Proxy 将身份档案、UUID、封禁、维护状态和游标原子写入本地 `state.properties`。实时 `/api/internal/bridge/login-profile` 成功时同步刷新单人档案；连接、DNS、超时、HTTP 429 或 5xx 时可以按 `offline-cache` 配置回退，其他 HTTP 错误和响应校验错误不得回退。`max-stale-hours: 0` 表示不按时间自动失效；管理员可设置正数限制允许档案的最长陈旧时间。维护锁和未到期封禁不因普通档案超时而放行。每个 proxy key 的服务端只读游标独立推进。
+Proxy 将身份档案、UUID、封禁、维护状态和游标原子写入本地 `state.properties`。实时 `/api/internal/bridge/login-profile` 成功时立即刷新内存中的单人档案，在 250 毫秒内合并落盘。快照、游标切换和插件关闭时同步保存；连接、DNS、超时、HTTP 429 或 5xx 时可以按 `offline-cache` 配置回退，其他 HTTP 错误和响应校验错误不得回退。`max-stale-hours: 0` 表示不按时间自动失效；管理员可设置正数限制允许档案的最长陈旧时间。维护锁和未到期封禁不因普通档案超时而放行。每个 proxy key 的服务端只读游标独立推进。
 
 `proxy-changes` 的 `after` 超过身份平台已发出的最大 outbox id 时返回 `409 CURSOR_AHEAD_OF_OUTBOX`，格式错误返回 `400 INVALID_CURSOR`，且不推进服务端只读游标。平台数据库从较早备份恢复后会出现该情况：恢复点之后的 id 会被新事件重新使用，继续等待会跳过这些事件。Proxy 收到这两个错误码时记录警告，丢弃本地游标并立即重新获取 `proxy-ban-snapshot`，以快照替换缓存的档案和封禁并踢出快照中仍在线的被封禁玩家；快照请求失败时状态保持未初始化，下一轮继续获取快照，期间旧缓存仍可作为离线回退。其他 HTTP 错误不会重置游标。
 

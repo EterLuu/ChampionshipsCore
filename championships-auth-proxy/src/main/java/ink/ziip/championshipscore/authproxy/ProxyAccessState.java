@@ -17,9 +17,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /** Durable admission snapshot used when cc-web is temporarily unreachable. */
-final class ProxyAccessState {
+final class ProxyAccessState implements AutoCloseable {
     private static final String CURSOR_KEY = "ban-event-cursor";
     private static final String MAINTENANCE_KEY = "maintenance";
     private static final String SNAPSHOT_INITIALIZED_KEY = "access-snapshot-initialized";
@@ -28,136 +35,226 @@ final class ProxyAccessState {
     private static final Set<String> CACHEABLE_PROFILE_STATUSES =
             Set.of("ALLOWED", "UNBOUND", "REVOKED");
 
+    // One map entry publishes a profile and its ban together. Only live logins update
+    // individual entries. Snapshot and outbox transitions swap the entire state.
+    private record Entry(CachedProfile profile, CachedBan ban) {
+        static final Entry EMPTY = new Entry(null, null);
+    }
+
+    private record State(
+            String cursor, boolean initialized, boolean maintenance, Map<String, Entry> entries) {}
+
     private final File file;
-    private final Map<String, CachedProfile> profiles = new HashMap<>();
-    private final Map<String, CachedBan> bans = new HashMap<>();
-    private String cursor;
-    private boolean maintenance;
-    private boolean snapshotInitialized;
+    private final Object mutations = new Object();
+    private final Object disk = new Object();
+    private final ScheduledExecutorService writer =
+            Executors.newSingleThreadScheduledExecutor(
+                    Thread.ofPlatform().daemon().name("cc-auth-proxy-state-writer").factory());
+    private final long delayMillis;
+    private volatile State state;
+    private ScheduledFuture<?> pending;
+    private boolean dirty;
+    private boolean closed;
 
     ProxyAccessState(File file) {
+        this(file, 250);
+    }
+
+    ProxyAccessState(File file, long delayMillis) {
         this.file = file;
-        load();
+        this.delayMillis = delayMillis;
+        state = load();
     }
 
-    synchronized boolean initialized() {
-        return snapshotInitialized && cursor != null;
+    boolean initialized() {
+        State current = state;
+        return current.initialized && current.cursor != null;
     }
 
-    synchronized String cursor() {
+    String cursor() {
+        String cursor = state.cursor;
         if (cursor == null)
             throw new IllegalStateException("Proxy access state has not been initialized");
         return cursor;
     }
 
-    synchronized ProxyIdentityClient.LoginProfile cachedProfile(
+    ProxyIdentityClient.LoginProfile cachedProfile(
             String username, Duration maxStale, Instant now) {
         String key = AuthIdentity.normalizeUsername(username);
-        if (maintenance) return profile("MAINTENANCE", null, null, null);
-        CachedBan ban = bans.get(key);
+        State current = state;
+        if (current.maintenance) return profile("MAINTENANCE", null, null, null);
+        Entry entry = current.entries.getOrDefault(key, Entry.EMPTY);
+        CachedBan ban = entry.ban;
         if (ban != null && isActive(ban.expiresAt(), now)) {
             return profile("BANNED", null, ban.reason(), ban.expiresAt());
         }
-        CachedProfile cached = profiles.get(key);
+        CachedProfile cached = entry.profile;
         if (cached == null || isStale(cached.updatedAt(), maxStale, now)) return null;
         return profile(
                 cached.status(), cached.uuid(), null, null, cached.bot(), cached.allowedCidrs());
     }
 
-    synchronized void recordLiveProfile(
-            String username, ProxyIdentityClient.LoginProfile live, Instant now)
-            throws IOException {
+    void recordLiveProfile(String username, ProxyIdentityClient.LoginProfile live, Instant now) {
         String key = AuthIdentity.normalizeUsername(username);
         String status = requireStatus(live.status);
-        if ("MAINTENANCE".equals(status)) {
-            maintenance = true;
-        } else {
-            maintenance = false;
-            applyProfile(
-                    profiles,
-                    bans,
-                    key,
-                    status,
-                    live.uuid,
-                    live.bot,
-                    live.allowedCidrs,
-                    live.reason,
-                    live.expiresAt,
-                    now.toEpochMilli());
-        }
-        save();
-    }
-
-    synchronized void replaceSnapshot(ProxyIdentityClient.ProxyBanSnapshot snapshot, Instant now)
-            throws IOException {
-        if (snapshot == null || snapshot.maintenance == null || snapshot.bans == null) {
-            throw new IllegalStateException("Bridge proxy access snapshot is incomplete");
-        }
-        String nextCursor = requireCursor(snapshot.nextCursor);
-        Map<String, CachedProfile> nextProfiles =
-                snapshot.profiles == null
-                        ? new HashMap<>(profiles)
-                        : parseProfiles(snapshot.profiles, now.toEpochMilli());
-        Map<String, CachedBan> nextBans = parseBans(snapshot.bans);
-        profiles.clear();
-        profiles.putAll(nextProfiles);
-        bans.clear();
-        bans.putAll(nextBans);
-        maintenance = snapshot.maintenance;
-        cursor = nextCursor;
-        snapshotInitialized = true;
-        save();
-    }
-
-    /**
-     * Drops an event cursor cc-web rejected so the next synchronization loads a full snapshot.
-     * Cached admissions stay usable as the offline fallback until that snapshot replaces them.
-     */
-    synchronized void requireSnapshot() throws IOException {
-        cursor = null;
-        snapshotInitialized = false;
-        save();
-    }
-
-    synchronized void applyChanges(ProxyIdentityClient.ProxyChangeBatch batch, Instant now)
-            throws IOException {
-        if (batch == null || batch.maintenance == null || batch.changes == null) {
-            throw new IllegalStateException("Bridge proxy change batch is incomplete");
-        }
-        String nextCursor = requireCursor(batch.nextCursor);
-        Map<String, CachedProfile> nextProfiles = new HashMap<>(profiles);
-        Map<String, CachedBan> nextBans = new HashMap<>(bans);
-        for (ProxyIdentityClient.ProxyChange change : batch.changes) {
-            if (change == null) continue;
-            String key = AuthIdentity.normalizeUsername(change.authmeUsername);
-            if (change.previousUsername != null && !change.previousUsername.isBlank()) {
-                String previous = AuthIdentity.normalizeUsername(change.previousUsername);
-                nextProfiles.remove(previous);
-                nextBans.remove(previous);
-            }
-            if (change.status == null) {
-                applyLegacyBanChange(nextBans, key, change);
-            } else {
+        synchronized (mutations) {
+            ensureOpen();
+            boolean maintenance = "MAINTENANCE".equals(status);
+            if (!maintenance) {
                 applyProfile(
-                        nextProfiles,
-                        nextBans,
+                        state.entries,
                         key,
-                        requireStatus(change.status),
-                        change.uuid,
-                        change.bot,
-                        change.allowedCidrs,
-                        change.reason,
-                        change.expiresAt,
+                        status,
+                        live.uuid,
+                        live.bot,
+                        live.allowedCidrs,
+                        live.reason,
+                        live.expiresAt,
                         now.toEpochMilli());
             }
+            if (maintenance != state.maintenance)
+                state = new State(state.cursor, state.initialized, maintenance, state.entries);
+            dirty = true;
+            scheduleWrite();
         }
-        profiles.clear();
-        profiles.putAll(nextProfiles);
-        bans.clear();
-        bans.putAll(nextBans);
-        maintenance = batch.maintenance;
-        cursor = nextCursor;
-        save();
+    }
+
+    private void scheduleWrite() {
+        if (pending == null)
+            pending = writer.schedule(this::writePending, delayMillis, TimeUnit.MILLISECONDS);
+    }
+
+    private void writePending() {
+        synchronized (disk) {
+            State snapshot;
+            synchronized (mutations) {
+                pending = null;
+                if (closed || !dirty) return;
+                snapshot =
+                        new State(
+                                state.cursor,
+                                state.initialized,
+                                state.maintenance,
+                                Map.copyOf(state.entries));
+                dirty = false;
+            }
+            try {
+                save(snapshot);
+            } catch (IOException failure) {
+                synchronized (mutations) {
+                    dirty = true;
+                }
+                Logger.getLogger(ProxyAccessState.class.getName())
+                        .log(Level.WARNING, "Could not flush proxy login cache", failure);
+            }
+        }
+    }
+
+    void replaceSnapshot(ProxyIdentityClient.ProxyBanSnapshot snapshot, Instant now)
+            throws IOException {
+        if (snapshot == null || snapshot.maintenance == null || snapshot.bans == null)
+            throw new IllegalStateException("Bridge proxy access snapshot is incomplete");
+        String nextCursor = requireCursor(snapshot.nextCursor);
+        update(
+                current -> {
+                    Map<String, Entry> entries = new ConcurrentHashMap<>();
+                    if (snapshot.profiles == null) {
+                        current.entries.forEach(
+                                (key, entry) -> {
+                                    if (entry.profile != null)
+                                        entries.put(key, new Entry(entry.profile, null));
+                                });
+                    } else {
+                        parseProfiles(snapshot.profiles, now.toEpochMilli())
+                                .forEach(
+                                        (key, profile) ->
+                                                entries.put(key, new Entry(profile, null)));
+                    }
+                    parseBans(snapshot.bans).forEach((key, ban) -> setBan(entries, key, ban));
+                    return new State(nextCursor, true, snapshot.maintenance, entries);
+                });
+    }
+
+    /** Keep the offline fallback while fetching a replacement snapshot. */
+    void requireSnapshot() throws IOException {
+        update(current -> new State(null, false, current.maintenance, current.entries));
+    }
+
+    void applyChanges(ProxyIdentityClient.ProxyChangeBatch batch, Instant now) throws IOException {
+        if (batch == null || batch.maintenance == null || batch.changes == null)
+            throw new IllegalStateException("Bridge proxy change batch is incomplete");
+        String nextCursor = requireCursor(batch.nextCursor);
+        update(
+                current -> {
+                    if (batch.changes.isEmpty()
+                            && nextCursor.equals(current.cursor)
+                            && current.maintenance == batch.maintenance) return current;
+                    Map<String, Entry> entries = new ConcurrentHashMap<>(current.entries);
+                    for (ProxyIdentityClient.ProxyChange change : batch.changes) {
+                        if (change == null) continue;
+                        String key = AuthIdentity.normalizeUsername(change.authmeUsername);
+                        if (change.previousUsername != null && !change.previousUsername.isBlank())
+                            entries.remove(AuthIdentity.normalizeUsername(change.previousUsername));
+                        if (change.status != null) {
+                            applyProfile(
+                                    entries,
+                                    key,
+                                    requireStatus(change.status),
+                                    change.uuid,
+                                    change.bot,
+                                    change.allowedCidrs,
+                                    change.reason,
+                                    change.expiresAt,
+                                    now.toEpochMilli());
+                        } else if ("BANNED".equals(change.operation)) {
+                            applyProfile(
+                                    entries,
+                                    key,
+                                    "BANNED",
+                                    null,
+                                    null,
+                                    null,
+                                    change.reason,
+                                    change.expiresAt,
+                                    now.toEpochMilli());
+                        } else if ("UNBANNED".equals(change.operation)) {
+                            setBan(entries, key, null);
+                        }
+                    }
+                    return new State(nextCursor, current.initialized, batch.maintenance, entries);
+                });
+    }
+
+    private void update(java.util.function.UnaryOperator<State> transition) throws IOException {
+        synchronized (disk) {
+            synchronized (mutations) {
+                ensureOpen();
+                State next = transition.apply(state);
+                if (next == state && !dirty) return;
+                save(next);
+                state = next;
+                dirty = false;
+            }
+        }
+    }
+
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("Proxy access state is closed");
+    }
+
+    @Override
+    public void close() throws IOException {
+        synchronized (disk) {
+            synchronized (mutations) {
+                closed = true;
+                if (pending != null) pending.cancel(false);
+                writer.shutdown();
+                if (dirty) {
+                    save(state);
+                    dirty = false;
+                }
+            }
+        }
     }
 
     private static Map<String, CachedProfile> parseProfiles(
@@ -202,8 +299,7 @@ final class ProxyAccessState {
     }
 
     private static void applyProfile(
-            Map<String, CachedProfile> profiles,
-            Map<String, CachedBan> bans,
+            Map<String, Entry> entries,
             String key,
             String status,
             String uuid,
@@ -214,19 +310,20 @@ final class ProxyAccessState {
             long updatedAt) {
         switch (status) {
             case "ALLOWED", "UNBOUND", "REVOKED" -> {
-                profiles.put(
+                entries.put(
                         key,
-                        new CachedProfile(
-                                status,
-                                validateUuid(status, uuid),
-                                bot,
-                                copyCidrs(allowedCidrs),
-                                updatedAt));
-                bans.remove(key);
+                        new Entry(
+                                new CachedProfile(
+                                        status,
+                                        validateUuid(status, uuid),
+                                        bot,
+                                        copyCidrs(allowedCidrs),
+                                        updatedAt),
+                                null));
             }
             case "BANNED" -> {
                 validateExpiry(expiresAt);
-                bans.put(key, new CachedBan(valueOrEmpty(reason), blankToNull(expiresAt)));
+                setBan(entries, key, new CachedBan(valueOrEmpty(reason), blankToNull(expiresAt)));
             }
             case "MAINTENANCE" ->
                     throw new IllegalArgumentException("Maintenance is a global proxy state");
@@ -234,42 +331,39 @@ final class ProxyAccessState {
         }
     }
 
-    private static void applyLegacyBanChange(
-            Map<String, CachedBan> bans, String key, ProxyIdentityClient.ProxyChange change) {
-        if ("BANNED".equals(change.operation)) {
-            validateExpiry(change.expiresAt);
-            bans.put(
-                    key, new CachedBan(valueOrEmpty(change.reason), blankToNull(change.expiresAt)));
-        } else if ("UNBANNED".equals(change.operation)) {
-            bans.remove(key);
-        }
+    private static void setBan(Map<String, Entry> entries, String key, CachedBan ban) {
+        CachedProfile profile = entries.getOrDefault(key, Entry.EMPTY).profile;
+        if (ban == null && profile == null) entries.remove(key);
+        else entries.put(key, new Entry(profile, ban));
     }
 
-    private void load() {
-        if (!file.isFile()) return;
+    private State load() {
+        State empty = new State(null, false, false, new ConcurrentHashMap<>());
+        if (!file.isFile()) return empty;
+        Map<String, Entry> entries = new ConcurrentHashMap<>();
+        String cursor = null;
         Properties properties = new Properties();
         try (InputStream input = Files.newInputStream(file.toPath())) {
             properties.load(input);
             String storedCursor = properties.getProperty(CURSOR_KEY);
             if (storedCursor != null && storedCursor.matches("^\\d{1,19}$")) cursor = storedCursor;
-            maintenance = Boolean.parseBoolean(properties.getProperty(MAINTENANCE_KEY, "false"));
-            snapshotInitialized =
+            boolean maintenance =
+                    Boolean.parseBoolean(properties.getProperty(MAINTENANCE_KEY, "false"));
+            boolean snapshotInitialized =
                     Boolean.parseBoolean(properties.getProperty(SNAPSHOT_INITIALIZED_KEY, "false"));
             for (String key : properties.stringPropertyNames()) {
                 if (key.startsWith(PROFILE_PREFIX) && key.endsWith(".status"))
-                    loadProfile(properties, key);
-                if (key.startsWith(BAN_PREFIX) && key.endsWith(".reason")) loadBan(properties, key);
+                    loadProfile(properties, key, entries);
+                if (key.startsWith(BAN_PREFIX) && key.endsWith(".reason"))
+                    loadBan(properties, key, entries);
             }
+            return new State(cursor, snapshotInitialized, maintenance, entries);
         } catch (Exception ignored) {
-            cursor = null;
-            maintenance = false;
-            snapshotInitialized = false;
-            profiles.clear();
-            bans.clear();
+            return empty;
         }
     }
 
-    private void loadProfile(Properties properties, String statusKey) {
+    private void loadProfile(Properties properties, String statusKey, Map<String, Entry> entries) {
         String username =
                 statusKey.substring(
                         PROFILE_PREFIX.length(), statusKey.length() - ".status".length());
@@ -289,44 +383,55 @@ final class ProxyAccessState {
         List<String> allowedCidrs =
                 parseStoredCidrs(
                         properties.getProperty(PROFILE_PREFIX + normalized + ".allowed-cidrs"));
-        profiles.put(normalized, new CachedProfile(status, uuid, bot, allowedCidrs, updatedAt));
+        entries.put(
+                normalized,
+                new Entry(
+                        new CachedProfile(status, uuid, bot, allowedCidrs, updatedAt),
+                        entries.getOrDefault(normalized, Entry.EMPTY).ban));
     }
 
-    private void loadBan(Properties properties, String reasonKey) {
+    private void loadBan(Properties properties, String reasonKey, Map<String, Entry> entries) {
         String username =
                 reasonKey.substring(BAN_PREFIX.length(), reasonKey.length() - ".reason".length());
         String normalized = AuthIdentity.normalizeUsername(username);
         String expiresAt =
                 blankToNull(properties.getProperty(BAN_PREFIX + normalized + ".expires-at"));
         validateExpiry(expiresAt);
-        bans.put(normalized, new CachedBan(properties.getProperty(reasonKey, ""), expiresAt));
+        setBan(
+                entries,
+                normalized,
+                new CachedBan(properties.getProperty(reasonKey, ""), expiresAt));
     }
 
-    private void save() throws IOException {
+    private void save(State snapshot) throws IOException {
         Properties properties = new Properties();
-        if (cursor != null) properties.setProperty(CURSOR_KEY, cursor);
-        properties.setProperty(MAINTENANCE_KEY, Boolean.toString(maintenance));
-        properties.setProperty(SNAPSHOT_INITIALIZED_KEY, Boolean.toString(snapshotInitialized));
-        profiles.forEach(
-                (username, profile) -> {
-                    String prefix = PROFILE_PREFIX + username + ".";
-                    properties.setProperty(prefix + "status", profile.status());
-                    if (profile.uuid() != null)
-                        properties.setProperty(prefix + "uuid", profile.uuid());
-                    if (profile.bot() != null) {
-                        properties.setProperty(prefix + "bot", Boolean.toString(profile.bot()));
+        if (snapshot.cursor != null) properties.setProperty(CURSOR_KEY, snapshot.cursor);
+        properties.setProperty(MAINTENANCE_KEY, Boolean.toString(snapshot.maintenance));
+        properties.setProperty(SNAPSHOT_INITIALIZED_KEY, Boolean.toString(snapshot.initialized));
+        snapshot.entries.forEach(
+                (username, entry) -> {
+                    CachedProfile profile = entry.profile;
+                    if (profile != null) {
+                        String prefix = PROFILE_PREFIX + username + ".";
+                        properties.setProperty(prefix + "status", profile.status());
+                        if (profile.uuid() != null)
+                            properties.setProperty(prefix + "uuid", profile.uuid());
+                        if (profile.bot() != null) {
+                            properties.setProperty(prefix + "bot", Boolean.toString(profile.bot()));
+                            properties.setProperty(
+                                    prefix + "allowed-cidrs",
+                                    String.join(",", profile.allowedCidrs()));
+                        }
                         properties.setProperty(
-                                prefix + "allowed-cidrs", String.join(",", profile.allowedCidrs()));
+                                prefix + "updated-at", Long.toString(profile.updatedAt()));
                     }
-                    properties.setProperty(
-                            prefix + "updated-at", Long.toString(profile.updatedAt()));
-                });
-        bans.forEach(
-                (username, ban) -> {
-                    String prefix = BAN_PREFIX + username + ".";
-                    properties.setProperty(prefix + "reason", ban.reason());
-                    if (ban.expiresAt() != null)
-                        properties.setProperty(prefix + "expires-at", ban.expiresAt());
+                    CachedBan ban = entry.ban;
+                    if (ban != null) {
+                        String prefix = BAN_PREFIX + username + ".";
+                        properties.setProperty(prefix + "reason", ban.reason());
+                        if (ban.expiresAt() != null)
+                            properties.setProperty(prefix + "expires-at", ban.expiresAt());
+                    }
                 });
 
         File parent = file.getParentFile();

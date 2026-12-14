@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.worker;
 
+import ink.ziip.championshipscore.auth.ProxyForwardingTicket.Verifier;
 import ink.ziip.championshipscore.redis.RedisConsumerConfig;
 import ink.ziip.championshipscore.redis.RedisTransportConfig;
 
@@ -19,7 +20,9 @@ record WorkerConfig(
         String end,
         boolean allowWorldReuseWithoutReset,
         SeedFilterConfig seedFilter,
-        boolean testEnabled) {
+        boolean testEnabled,
+        Verifier forwardingVerifier,
+        String ticketRejectedMessage) {
     static WorkerConfig load(FileConfiguration config) {
         String workerId = text(config, "worker-id");
         RedisTransportConfig redis =
@@ -50,7 +53,14 @@ record WorkerConfig(
                 text(config, "worlds.the-end"),
                 config.getBoolean("worlds.allow-reuse-without-reset", false),
                 seedFilter,
-                config.getBoolean("test.enabled", false));
+                config.getBoolean("test.enabled", false),
+                Verifier.configured(
+                        config.getString("forwarding-ticket.mode", "DISABLED"),
+                        config.getString("forwarding-ticket.hmac-secret", ""),
+                        config.getLong("forwarding-ticket.ttl-seconds", 60)),
+                config.getString(
+                        "forwarding-ticket.rejected-message",
+                        "Invalid or expired proxy forwarding ticket."));
     }
 
     private static int positive(FileConfiguration config, String path, int fallback) {

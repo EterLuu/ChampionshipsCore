@@ -5,6 +5,8 @@ api:
   hmac-secret: change-me
   allow-insecure-private-http: true
   poll-seconds: 10
+  # 0 uses poll-seconds. Maximum long-poll wait is 25 seconds.
+  long-poll-seconds: 20
   connect-timeout-seconds: 3
   request-timeout-seconds: 5
 backend-routing:
@@ -65,3 +67,7 @@ ban-presentation:
   unknown-expiry: "请查看账号页面"
   expiry-format: "yyyy年MM月dd日 HH:mm"
   expiry-zone: system
+forwarding-ticket:
+  # Shared HMAC secret (>= 32 bytes) with cc-core (AuthBridge) and cc-bingo (BingoWorker).
+  # Empty or "change-me" disables ticket minting.
+  hmac-secret: ""

@@ -8,7 +8,6 @@ import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.event.PreLoginEvent;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.api.plugin.Plugin;
-import net.md_5.bungee.api.scheduler.ScheduledTask;
 import net.md_5.bungee.config.Configuration;
 import net.md_5.bungee.config.ConfigurationProvider;
 import net.md_5.bungee.config.YamlConfiguration;
@@ -23,7 +22,6 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Makes Bungee's offline login path publish the cc-web identity UUID before IP forwarding. AuthMe
@@ -40,8 +38,9 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
     private String revokedMessage;
     private String unavailableMessage;
     private String maintenanceMessage;
-    private ProxyBanSynchronizer banSynchronizer;
-    private ScheduledTask banSynchronizerTask;
+    private ProxyAccessState accessState;
+    private ProxySyncLoop loop;
+    private ProxyForwardingListener forwarding;
     private BotLoginPolicy botLoginPolicy;
 
     @Override
@@ -76,7 +75,7 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
                                         + STATE_FILE_NAME
                                         + ".");
             }
-            var accessState = new ProxyAccessState(new File(getDataFolder(), STATE_FILE_NAME));
+            accessState = new ProxyAccessState(new File(getDataFolder(), STATE_FILE_NAME));
             long maxStaleHours = config.getLong("offline-cache.max-stale-hours", 0);
             if (maxStaleHours < 0)
                 throw new IllegalArgumentException(
@@ -88,25 +87,24 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
                             config.getBoolean("offline-cache.enabled", true),
                             maxStaleHours == 0 ? Duration.ZERO : Duration.ofHours(maxStaleHours),
                             getLogger());
-            banSynchronizer =
+            var banSynchronizer =
                     new ProxyBanSynchronizer(
                             identities,
                             accessState,
                             this::disconnectBannedPlayer,
                             this::disconnectRevokedPlayer,
                             getLogger());
+            forwarding =
+                    new ProxyForwardingListener(
+                            config.getString("forwarding-ticket.hmac-secret", ""));
+            getProxy().getPluginManager().registerListener(this, forwarding);
             getProxy().getPluginManager().registerListener(this, this);
-            long pollSeconds = Math.max(5L, config.getLong("api.poll-seconds", 10));
-            getProxy().getScheduler().runAsync(this, banSynchronizer);
-            banSynchronizerTask =
-                    getProxy()
-                            .getScheduler()
-                            .schedule(
-                                    this,
-                                    banSynchronizer,
-                                    pollSeconds,
-                                    pollSeconds,
-                                    TimeUnit.SECONDS);
+            loop =
+                    new ProxySyncLoop(
+                            banSynchronizer,
+                            Math.max(5L, config.getLong("api.poll-seconds", 10)),
+                            config.getLong("api.long-poll-seconds", 20));
+            loop.start();
             getLogger().info("Enabled cc-web identity UUID forwarding for offline-mode logins.");
         } catch (Exception exception) {
             getLogger()
@@ -119,8 +117,17 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
 
     @Override
     public void onDisable() {
-        if (banSynchronizerTask != null) getProxy().getScheduler().cancel(banSynchronizerTask);
+        if (loop != null) loop.close();
         if (identities != null) identities.close();
+        try {
+            if (accessState != null) accessState.close();
+        } catch (IOException failure) {
+            getLogger()
+                    .log(
+                            java.util.logging.Level.SEVERE,
+                            "Could not flush proxy state on shutdown",
+                            failure);
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -150,7 +157,15 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
             switch (profile.status) {
                 case "ALLOWED" -> {
                     event.getConnection().setOnlineMode(false);
-                    event.getConnection().setUniqueId(UUID.fromString(profile.uuid));
+                    UUID uuid = UUID.fromString(profile.uuid);
+                    event.getConnection().setUniqueId(uuid);
+                    if (!event.isCancelled())
+                        forwarding.allowed(
+                                event.getConnection(),
+                                uuid,
+                                profile.bot != null
+                                        ? profile.bot
+                                        : botLoginPolicy.isBot(event.getConnection().getName()));
                 }
                 case "UNBOUND" ->
                         reject(event, "UNBOUND", "Minecraft account is not bound", notBoundMessage);
@@ -182,6 +197,7 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
                             : exception.getMessage();
             reject(event, "UNAVAILABLE", reason, unavailableMessage);
         } finally {
+            forwarding.discardCancelled(event);
             event.completeIntent(this);
         }
     }

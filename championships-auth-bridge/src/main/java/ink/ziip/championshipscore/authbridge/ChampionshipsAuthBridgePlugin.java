@@ -3,8 +3,10 @@ package ink.ziip.championshipscore.authbridge;
 import ink.ziip.championshipscore.auth.AuthAdmissionOwner;
 import ink.ziip.championshipscore.auth.BanPresentation;
 import ink.ziip.championshipscore.auth.BotLoginPolicy;
+import ink.ziip.championshipscore.auth.ProxyForwardingTicket.Verifier;
 import ink.ziip.championshipscore.authbridge.authme.AuthMeHashStore;
 import ink.ziip.championshipscore.authbridge.bridge.BridgeApiClient;
+import ink.ziip.championshipscore.authbridge.bridge.BridgeSyncLoop;
 import ink.ziip.championshipscore.authbridge.bridge.BridgeSynchronizer;
 import ink.ziip.championshipscore.authbridge.bridge.BridgeUuidResolver;
 import ink.ziip.championshipscore.authbridge.bridge.LocalAccessState;
@@ -17,11 +19,13 @@ import java.time.Duration;
 import java.util.HexFormat;
 
 public final class ChampionshipsAuthBridgePlugin extends JavaPlugin {
+    private BridgeSyncLoop loop;
     private BridgeApiClient client;
     private BridgeUuidResolver uuidResolver;
 
     @Override
     public void onDisable() {
+        if (loop != null) loop.close();
         getServer().getScheduler().cancelTasks(this);
         if (client != null) client.close();
         if (uuidResolver != null) uuidResolver.close();
@@ -100,10 +104,19 @@ public final class ChampionshipsAuthBridgePlugin extends JavaPlugin {
                                 (ink.ziip.championshipscore.ChampionshipsCore)
                                         getServer()
                                                 .getPluginManager()
-                                                .getPlugin("ChampionshipsCore")),
+                                                .getPlugin("ChampionshipsCore"),
+                                Verifier.configured(
+                                        getConfig().getString("forwarding-ticket.mode", "DISABLED"),
+                                        getConfig().getString("forwarding-ticket.hmac-secret", ""),
+                                        getConfig().getLong("forwarding-ticket.ttl-seconds", 60)),
+                                configuredText("forwarding-ticket.rejected-message")),
                         this);
-        long period = Math.max(5L, getConfig().getLong("api.poll-seconds", 10)) * 20L;
-        getServer().getScheduler().runTaskTimerAsynchronously(this, synchronizer, 1L, period);
+        loop =
+                new BridgeSyncLoop(
+                        synchronizer,
+                        Math.max(5L, getConfig().getLong("api.poll-seconds", 10)),
+                        getConfig().getLong("api.long-poll-seconds", 20));
+        loop.start();
         getLogger()
                 .info(
                         "Auth bridge enabled; AuthMe "

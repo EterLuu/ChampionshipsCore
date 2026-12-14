@@ -89,3 +89,11 @@ Core 与 AuthBridge 使用同一版本的确认入口。更新时从同一份源
 Proxy 持久状态位于其数据目录的 `state.properties`，Bridge 位于 `state.yml`。保留这些文件以支持重启后的游标、准入和封禁恢复。
 
 Proxy 在 `state.properties` 不存在且 `ban-state.properties` 存在时，原子迁移该兼容状态文件；已有 `state.properties` 时不覆盖。此行为只处理本地状态，不替代 UUID 数据迁移。
+
+## 代理转发凭据
+
+三个插件的 `forwarding-ticket.hmac-secret` 使用同一份独立随机密钥，至少 32 个 UTF-8 字节，勿复用身份平台的 API 密钥。默认后端模式为 `DISABLED`，代理密钥为空或 `change-me` 时不签发。无论是否签发，代理都会移除客户端传入的 `;cct=` 标记。
+
+滚动升级时先在 cc-core 的 AuthBridge 和 cc-bingo 的 Worker 上配置密钥，将 `forwarding-ticket.mode` 设为 `OPTIONAL`。此时无凭据仍可登录，携带凭据则必须通过校验。随后在 cc-bungeecord 的 AuthProxy 上启用签发，验证首次进入、切换到 Bingo 和返回大厅，最后将两个后端改为 `REQUIRED`。保留后端网络访问限制。Worker 的凭据校验与比赛运行开关独立。
+
+代理每次连接后端都重新签发凭据，签名绑定 UUID、用户名、客户端 IP 和 Bot 标志。两端需保持时钟同步，默认 `forwarding-ticket.ttl-seconds` 为 60，最多允许签发时间超前 30 秒。各后端独立在内存中记录已用随机数，重启会清空记录。`REQUIRED` 模式下密钥不合规会拒绝登录。
