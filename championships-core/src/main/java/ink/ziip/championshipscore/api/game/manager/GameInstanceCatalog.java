@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.api.game.manager;
 
-import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 
@@ -54,7 +53,7 @@ final class GameInstanceCatalog {
     }
 
     static @NotNull String stableInstanceKey(@NotNull BaseGameInstance instance) {
-        return instance instanceof RemoteBingoInstance remote ? remote.matchId().toString() : "";
+        return instance.stableExecutionKey();
     }
 
     static @NotNull String canonicalMapName(@NotNull BaseGameInstance instance) {

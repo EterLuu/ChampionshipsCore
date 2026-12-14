@@ -7,9 +7,9 @@ import ink.ziip.championshipscore.api.game.area.prepare.gui.AreaListGui;
 import ink.ziip.championshipscore.api.game.area.prepare.gui.ListStepGui;
 import ink.ziip.championshipscore.api.game.area.prepare.gui.StepMenuGui;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
-import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.presence.ActorPresence;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
@@ -42,7 +42,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class PrepareSessionManager extends BaseManager {
     private final Map<GameTypeEnum, PrepareFlowDefinition> flows = new ConcurrentHashMap<>();
-    private final Map<UUID, PrepareSession> sessions = new ConcurrentHashMap<>();
 
     /** One editor per game/map. The value is the owning player's UUID. */
     private final Map<String, UUID> mapLocks = new ConcurrentHashMap<>();
@@ -71,20 +70,19 @@ public class PrepareSessionManager extends BaseManager {
     }
 
     public @Nullable PrepareSession getSession(Player player) {
-        return sessions.get(player.getUniqueId());
+        return sessionOf(player.getUniqueId());
     }
 
     public boolean isEditing(UUID id) {
-        return sessions.containsKey(id);
+        return sessionOf(id) != null;
     }
 
     private boolean mayEnter(Player player) {
         UUID id = player.getUniqueId();
-        var daily = plugin.getDailyManager();
-        var tests = plugin.getTestSessionManager();
-        if (!plugin.getGameManager().hasGameAssignment(id)
-                && (daily == null || !daily.ownsPlayer(id))
-                && (tests == null || !tests.ownsRosterMember(id))) return true;
+        var games = plugin.getGameManager();
+        var actor = games.presence().presenceOf(id);
+        if ((actor.role() == ActorPresence.Role.LOBBY_IDLE || actor.editor() != null)
+                && !games.reservedOutsideMatch(id)) return true;
         CoreMessages.sendAdminError(
                 player, MessageConfig.codeText("prepare-session-manager.player-busy"));
         return false;
@@ -99,17 +97,14 @@ public class PrepareSessionManager extends BaseManager {
     }
 
     public boolean hasActiveSessions() {
-        return !sessions.isEmpty() || writes.active();
+        return !mapLocks.isEmpty() || writes.active();
     }
 
-    java.util.List<
-                    ink.ziip.championshipscore.api.game.area.prepare.buildmart
-                            .BuildMartBlueprintWorkshop>
-            blueprintWorkshops() {
-        return sessions.values().stream()
-                .map(PrepareSession::getBlueprintWorkshop)
+    boolean blocksFluid(org.bukkit.Location from, org.bukkit.Location to) {
+        return mapLocks.values().stream()
+                .map(this::sessionOf)
                 .filter(java.util.Objects::nonNull)
-                .toList();
+                .anyMatch(session -> session.getFlow().blocksFluid(session, from, to));
     }
 
     @Override
@@ -165,11 +160,13 @@ public class PrepareSessionManager extends BaseManager {
 
     @Override
     public void unload() {
-        ink.ziip.championshipscore.api.game.riptiderush.editor.RiptideCourseTrial.stopAll();
-        ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseGenerator.cancelAll();
-        for (UUID id : new ArrayList<>(sessions.keySet())) {
-            PrepareSession session = sessions.get(id);
-            if (session != null) session.getFlow().onSessionExit(session);
+        flows.values().forEach(PrepareFlowDefinition::onUnload);
+        for (UUID id : new ArrayList<>(mapLocks.values())) {
+            PrepareSession session = sessionOf(id);
+            if (session != null) {
+                session.getFlow().onSessionExit(session);
+                plugin.getGameManager().presence().exitEditor(id, session);
+            }
             Player p = Bukkit.getPlayer(id);
             if (p != null && !plugin.getGameManager().hasGameAssignment(id)) {
                 AnvilInputGui.close(this, p);
@@ -180,7 +177,7 @@ public class PrepareSessionManager extends BaseManager {
             // next join
         }
         writes.cancelAll();
-        sessions.clear();
+
         mapLocks.clear();
         snapshots.clear();
         AnvilInputGui.closeAll(this);
@@ -282,7 +279,13 @@ public class PrepareSessionManager extends BaseManager {
         try {
             session = new PrepareSession(plugin, gameType, areaName, target, flow);
             saveSnapshot(player);
-            sessions.put(player.getUniqueId(), session);
+            if (!plugin.getGameManager().presence().enterEditor(player.getUniqueId(), session)) {
+                mapLocks.remove(lockKey, player.getUniqueId());
+                snapshots.remove(player.getUniqueId());
+                deleteSnapshotFile(player.getUniqueId());
+                return;
+            }
+
         } catch (RuntimeException failure) {
             mapLocks.remove(lockKey, player.getUniqueId());
             throw failure;
@@ -302,19 +305,20 @@ public class PrepareSessionManager extends BaseManager {
     }
 
     public void exitSession(@NotNull Player player) {
-        ink.ziip.championshipscore.api.game.riptiderush.editor.RiptideCourseTrial.stop(player);
+
         UUID id = player.getUniqueId();
-        PrepareSession session = sessions.get(id);
+        PrepareSession session = sessionOf(id);
         if (session == null) return;
         // Keep the edit reservation until the last inventory/mode change has completed.
         try {
+            session.getFlow().beforeExit(player);
             session.getFlow().onSessionExit(session);
             AnvilInputGui.close(this, player);
             if (plugin.getGameManager().hasGameAssignment(id)) return;
             restoreSnapshot(player);
             deleteSnapshotFile(id);
         } finally {
-            sessions.remove(id, session);
+            plugin.getGameManager().presence().exitEditor(id, session);
             mapLocks.remove(lockKey(session.getGameType(), session.getAreaName()), id);
             snapshots.remove(id);
         }
@@ -327,20 +331,7 @@ public class PrepareSessionManager extends BaseManager {
     public void handleStepClick(
             @NotNull Player player, @NotNull PrepareSession session, @NotNull String stepKey) {
         if (!currentConnection(player, session)) return;
-        if (session.getBlueprintWorkshop() != null) {
-            session.getBlueprintWorkshop().handleAction(player, "steps");
-            return;
-        }
-        if (ink.ziip.championshipscore.api.game.riptiderush.editor.RiptideWorkshop.get(session)
-                != null) {
-            handleActionClick(player, session, "steps");
-            return;
-        }
-        if (session.getTarget().config()
-                        instanceof
-                        ink.ziip.championshipscore.api.game.riptiderush.config.RiptideRushConfig
-                && !ink.ziip.championshipscore.api.game.area.prepare.gui.RiptideCourseEditorGui
-                        .available(this, player, session)) return;
+        if (session.getFlow().interceptAction(this, player, session, "steps")) return;
         PrepareStep step = session.step(stepKey);
         if (step == null) return;
         if (step.captureType() != StepCaptureType.CONFIRM_WORLD
@@ -368,13 +359,7 @@ public class PrepareSessionManager extends BaseManager {
                             count -> {
                                 if (!currentConnection(player, session)
                                         || !player.hasPermission("cc.admin")) return;
-                                if (session.getTarget().config()
-                                                instanceof
-                                                ink.ziip.championshipscore.api.game.riptiderush
-                                                        .config.RiptideRushConfig
-                                        && !ink.ziip.championshipscore.api.game.area.prepare.gui
-                                                .RiptideCourseEditorGui.available(
-                                                this, player, session)) return;
+                                if (!session.getFlow().canEdit(this, player, session)) return;
                                 String msg = step.stamp(session, player, count);
                                 if (msg != null) player.sendMessage(msg);
                                 PrepareModeInventory.refresh(player, session);
@@ -387,31 +372,7 @@ public class PrepareSessionManager extends BaseManager {
     public void handleActionClick(
             @NotNull Player player, @NotNull PrepareSession session, @NotNull String action) {
         if (!currentConnection(player, session)) return;
-        if (session.getBlueprintWorkshop() != null) {
-            session.getBlueprintWorkshop().handleAction(player, action);
-            return;
-        }
-        var building =
-                ink.ziip.championshipscore.api.game.riptiderush.editor.RiptideWorkshop.get(session);
-        if (building != null) {
-            ink.ziip.championshipscore.api.game.area.prepare.gui.RiptideCourseEditorGui.open(
-                    this,
-                    player,
-                    session,
-                    building.origin()
-                            .child(
-                                    ink.ziip.championshipscore.api.game.area.prepare.gui
-                                            .RiptideEditorPage.Screen.WORKSHOP,
-                                    building.origin().id(),
-                                    null));
-            return;
-        }
-        if (session.getTarget().config()
-                        instanceof
-                        ink.ziip.championshipscore.api.game.riptiderush.config.RiptideRushConfig
-                && !action.equals("exit")
-                && !ink.ziip.championshipscore.api.game.area.prepare.gui.RiptideCourseEditorGui
-                        .available(this, player, session)) return;
+        if (session.getFlow().interceptAction(this, player, session, action)) return;
         switch (action) {
             case "teleport" -> teleportToEditorLocation(player, session);
             case "steps" -> StepMenuGui.open(player, session);
@@ -519,12 +480,10 @@ public class PrepareSessionManager extends BaseManager {
      * the existing published-preparation requirement for every production start surface.
      */
     public boolean canStart(GameTypeEnum game, String map, GameRunMode mode) {
+        var manager = plugin.getGameManager().getAreaManager(game);
         if ((mode == GameRunMode.TEST || mode == GameRunMode.TEST_EVENT)
-                && game == GameTypeEnum.Bingo
-                && plugin.getGameManager().manager(GameModule.BINGO) != null
-                && plugin.getGameManager().manager(GameModule.BINGO).remoteExecutionConfigured()) {
-            return true;
-        }
+                && manager != null
+                && manager.remoteExecutionConfigured()) return true;
         return canStart(game, map);
     }
 
@@ -786,5 +745,9 @@ public class PrepareSessionManager extends BaseManager {
         if (snap.allowFlight != null) player.setAllowFlight(snap.allowFlight);
         if (snap.flying != null)
             player.setFlying(snap.flying && Boolean.TRUE.equals(snap.allowFlight));
+    }
+
+    private PrepareSession sessionOf(UUID id) {
+        return plugin.getGameManager().presence().presenceOf(id).editor();
     }
 }

@@ -114,4 +114,8 @@ final class DailyQueue {
             return new LinkedHashSet<>(players);
         }
     }
+
+    synchronized boolean contains(UUID player) {
+        return groupByPlayer.containsKey(player);
+    }
 }

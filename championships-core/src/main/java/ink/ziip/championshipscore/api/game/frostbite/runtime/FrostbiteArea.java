@@ -15,6 +15,7 @@ import ink.ziip.championshipscore.configuration.config.message.FrostbiteMessages
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import org.bukkit.*;
@@ -1394,6 +1395,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                 .enterParticipantSpectator(e.getPlayer(), this, getSpectatorSpawnLocation());
     }
 
+    @Override
     public Map<Integer, Location> spectatorArenaLocations() {
         Map<Integer, Location> locations = new LinkedHashMap<>();
         if (roundSpawns != null && !roundSpawns.isEmpty()) {
@@ -1443,5 +1445,19 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     @Override
     public String getWorldName() {
         return gameConfig.getConfiguredWorld();
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        var viewer = sidebar.viewer();
+        boolean spectator = sidebar.spectator();
+        sidebar.put("frostbite.kills", spectator ? "-" : Integer.toString(getPlayerKills(viewer)));
+        String key = spectator ? "spectator" : getPlayerStateKey(viewer);
+        sidebar.put("frostbite.state", sidebar.value("frostbite.state." + key, "-"));
+    }
+
+    @Override
+    public int subArenaCount() {
+        return 4;
     }
 }

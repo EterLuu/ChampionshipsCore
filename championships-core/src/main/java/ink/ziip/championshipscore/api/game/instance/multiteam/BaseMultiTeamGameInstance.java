@@ -35,6 +35,11 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
         super(plugin, gameTypeEnum, gameHandler, gameConfig);
     }
 
+    protected BaseMultiTeamGameInstance(
+            ChampionshipsCore plugin, GameTypeEnum gameTypeEnum, BaseGameConfig config) {
+        super(plugin, gameTypeEnum, config);
+    }
+
     protected final void finishGameSettlement(Runnable publishResult) {
         settleLocalGame(new SingleGameEndEvent(this), publishResult);
     }
@@ -46,7 +51,8 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
     }
 
     private boolean canAdmit(List<ChampionshipTeam> teams) {
-        return getGameStageEnum() == GameStageEnum.WAITING
+        return !isRemoteExecution()
+                && getGameStageEnum() == GameStageEnum.WAITING
                 && !isDisposed()
                 && mayStart(getExecutionContext())
                 && validTeams(teams);

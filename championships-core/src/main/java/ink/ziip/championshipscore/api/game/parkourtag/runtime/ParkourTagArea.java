@@ -12,9 +12,11 @@ import ink.ziip.championshipscore.api.game.spatial.ReplicatedSpatialLayout;
 import ink.ziip.championshipscore.api.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
+import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.ParkourTagMessages;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import lombok.Getter;
@@ -1087,5 +1089,19 @@ public class ParkourTagArea extends BasePairedGameInstance {
     @Override
     public String getWorldName() {
         return getGameConfig().getConfiguredWorld();
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        var match = currentMatch();
+        sidebar.matchup(
+                match == null ? null : match.getRight(), match == null ? null : match.getLeft());
+    }
+
+    @Override
+    public String spectatorDisplayName(String area, String token) {
+        return GameMessages.SPECTATOR_DISPLAY_COPY
+                .replace("%area%", area)
+                .replace("%token%", token);
     }
 }

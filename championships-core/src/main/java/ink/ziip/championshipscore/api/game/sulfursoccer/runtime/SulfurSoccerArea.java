@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.spi.FinaleGameAdapter;
 import ink.ziip.championshipscore.api.game.sulfursoccer.config.SulfurSoccerConfig;
 import ink.ziip.championshipscore.api.game.sulfursoccer.geometry.SulfurSoccerGeometry;
 import ink.ziip.championshipscore.api.game.sulfursoccer.geometry.SulfurSoccerPenaltyLayout;
@@ -14,10 +15,14 @@ import ink.ziip.championshipscore.api.game.sulfursoccer.model.SulfurSoccerSide;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.SulfurSoccerMessages;
+import ink.ziip.championshipscore.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 
 import org.bukkit.*;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.EnderPearl;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -34,7 +39,7 @@ import java.util.*;
 import java.util.logging.Level;
 
 /** A timed first-to-N finale, using native cube physics and alternating penalties on a tie. */
-public final class SulfurSoccerArea extends BasePairedGameInstance {
+public final class SulfurSoccerArea extends BasePairedGameInstance implements FinaleGameAdapter {
     static final int WARMUP_SECONDS = 180;
     static final int PEARL_COOLDOWN_TICKS = 160;
     private final NamespacedKey ballKey;
@@ -1243,5 +1248,57 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         openingKickoff = false;
         spawns.clear();
         preloadMap();
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        sidebar.matchup(getRightChampionshipTeam(), getLeftChampionshipTeam());
+        sidebar.put("sulfursoccer.right-goals", Integer.toString(getRightGoals()));
+        sidebar.put("sulfursoccer.left-goals", Integer.toString(getLeftGoals()));
+        sidebar.put("sulfursoccer.target", Integer.toString(getGameConfig().getGoalsToWin()));
+        sidebar.put("sulfursoccer.state", getStateText());
+    }
+
+    @Override
+    public void announceFinalists(
+            CommandSender requester,
+            String area,
+            ChampionshipTeam right,
+            ChampionshipTeam left,
+            ChampionshipTeam higherSeed,
+            boolean tied,
+            boolean forcePartialRoster) {
+        CoreMessages.sendAdminSuccess(
+                requester,
+                MessageTemplate.render(
+                        SulfurSoccerMessages.SULFUR_SOCCER_SCHEDULED,
+                        Map.of(
+                                "%right%",
+                                right.getColoredName(),
+                                "%left%",
+                                left.getColoredName(),
+                                "%map%",
+                                area)));
+        CoreMessages.sendMessageToAllPlayers(
+                MessageTemplate.render(
+                        SulfurSoccerMessages.SULFUR_SOCCER_FINALISTS,
+                        Map.of(
+                                "%right%",
+                                right.getColoredName(), "%left%", left.getColoredName())));
+    }
+
+    @Override
+    public List<String> finaleIntroduction() {
+        return ScheduleMessageConfig.SULFUR_SOCCER;
+    }
+
+    @Override
+    public List<String> finaleRules() {
+        return ScheduleMessageConfig.SULFUR_SOCCER_POINTS;
+    }
+
+    @Override
+    public String finaleStartFailure(boolean forced) {
+        return SulfurSoccerMessages.SULFUR_SOCCER_START_FAILED;
     }
 }

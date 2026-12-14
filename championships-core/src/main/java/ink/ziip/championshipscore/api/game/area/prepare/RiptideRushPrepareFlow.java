@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.api.game.area.prepare;
 
+import ink.ziip.championshipscore.api.game.area.prepare.gui.RiptideCourseEditorGui;
+import ink.ziip.championshipscore.api.game.area.prepare.gui.RiptideEditorPage;
 import ink.ziip.championshipscore.api.game.area.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.api.game.area.prepare.step.RiptideCourseEditorStep;
 import ink.ziip.championshipscore.api.game.area.prepare.step.RiptideIntroductionArenaStep;
@@ -8,12 +10,15 @@ import ink.ziip.championshipscore.api.game.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseGenerator;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCoursePlanner;
+import ink.ziip.championshipscore.api.game.riptiderush.editor.RiptideCourseTrial;
+import ink.ziip.championshipscore.api.game.riptiderush.editor.RiptideWorkshop;
 import ink.ziip.championshipscore.api.game.setup.SetupTarget;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -189,5 +194,35 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
                 .getGameManager()
                 .manager(GameModule.RIPTIDE_RUSH)
                 .saveIntroductionArena();
+    }
+
+    @Override
+    public void beforeExit(Player player) {
+        RiptideCourseTrial.stop(player);
+    }
+
+    @Override
+    public void onUnload() {
+        RiptideCourseTrial.stopAll();
+        RiptideCourseGenerator.cancelAll();
+    }
+
+    @Override
+    public boolean canEdit(PrepareSessionManager manager, Player player, PrepareSession session) {
+        return RiptideCourseEditorGui.available(manager, player, session);
+    }
+
+    @Override
+    public boolean interceptAction(
+            PrepareSessionManager manager, Player player, PrepareSession session, String action) {
+        var building = RiptideWorkshop.get(session);
+        if (building == null) return !"exit".equals(action) && !canEdit(manager, player, session);
+        RiptideCourseEditorGui.open(
+                manager,
+                player,
+                session,
+                building.origin()
+                        .child(RiptideEditorPage.Screen.WORKSHOP, building.origin().id(), null));
+        return true;
     }
 }

@@ -52,6 +52,10 @@ public final class ParticipantFixture {
         return context;
     }
 
+    public void spectating(UUID id, BaseGameInstance area, boolean spectator) {
+        registry.presence.participantSpectating(id, area, spectator);
+    }
+
     public void clear() {
         registry.clear();
     }

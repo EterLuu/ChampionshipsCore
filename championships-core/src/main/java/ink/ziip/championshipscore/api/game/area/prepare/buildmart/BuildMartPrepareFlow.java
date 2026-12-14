@@ -1,6 +1,8 @@
 package ink.ziip.championshipscore.api.game.area.prepare.buildmart;
 
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareFlowDefinition;
+import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
+import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareStep;
 import ink.ziip.championshipscore.api.game.area.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.api.game.area.prepare.step.SelectedBlockStep;
@@ -20,6 +22,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
@@ -215,5 +218,22 @@ public class BuildMartPrepareFlow extends PrepareFlowDefinition {
 
     private static BuildMartConfig cfg(SetupTarget target) {
         return (BuildMartConfig) target.config();
+    }
+
+    @Override
+    public boolean blocksFluid(PrepareSession session, Location from, Location to) {
+        var workshop = session.getBlueprintWorkshop();
+        if (workshop == null) return false;
+        boolean inside = workshop.contains(from);
+        return inside != workshop.contains(to) || inside && workshop.isBusy();
+    }
+
+    @Override
+    public boolean interceptAction(
+            PrepareSessionManager manager, Player player, PrepareSession session, String action) {
+        var workshop = session.getBlueprintWorkshop();
+        if (workshop == null) return false;
+        workshop.handleAction(player, action);
+        return true;
     }
 }

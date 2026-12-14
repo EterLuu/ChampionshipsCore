@@ -11,8 +11,8 @@ import ink.ziip.championshipscore.api.game.buildmart.blueprint.BuildMartBlueprin
 import ink.ziip.championshipscore.api.game.buildmart.blueprint.BuildMartBlueprintReview;
 import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartCopperPolicy;
+import ink.ziip.championshipscore.api.game.buildmart.model.BuildMartMaterialManifest;
 import ink.ziip.championshipscore.api.game.buildmart.reference.ReferenceBuilder;
-import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartMaterialManifest;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.configuration.config.message.BuildMartMessages;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;

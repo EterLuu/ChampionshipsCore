@@ -28,7 +28,7 @@ Tab 必须对所有查看者保留全部在线玩家。禁止删除或取消列�
 
 定位栏仅在 HotyCodyDusky 的已登记地图世界启用，大厅、其他游戏和 Bingo Worker 保持关闭。定位标记只发送给同一烫手鳕鱼运行实例、同一物理分区和同一会话中的查看者；非本游戏的玩家没有定位受众。普通选手看不到旁观者标记，旁观者仍受定位场地范围约束。过滤不改动实体显隐或 Tab 名单，并保留原版潜行、隐身、头饰和发送/接收范围。
 
-`HotyCodyDuskyTeamArea.locatorArenaOf` 复用现有分配；外部旁观者按当前物理场地查询。`PlayerVisibilityManager` 从既有比赛归属、旁观和显隐策略计算受众。`ScopedLocatorBar` 只拥有连接、世界规则和定位包缓存，世界白名单来自烫手鳕鱼 Manager 的已登记运行实例；禁止把世界规则扩展到其他游戏或大厅。
+`HotyCodyDuskyTeamArea.locatorArenaOf` 复用现有分配；外部旁观者按当前物理场地查询。`PlayerVisibilityManager` 从既有比赛归属、旁观和显隐策略计算受众。`ScopedLocatorBar` 只拥有连接、世界规则和定位包缓存，`GameManager` 通过 `LocatorBarProvider` 收集已登记的烫手鳕鱼实例及其世界；禁止把世界规则扩展到其他游戏或大厅。
 
 Paper 过滤原生定位包并补发重新可见的静止目标。Folia 平台实现使用目标实体线程的不可变快照，在查看者实体线程检查当前连接、世界白名单和最新受众后发送；Bingo Worker 不注册此服务。退出、重连、复活、跨世界、重载、卸载和中途加载须移除旧标记，旧回调不得影响新连接或新服务。
 
@@ -47,7 +47,7 @@ Paper 过滤原生定位包并补发重新可见的静止目标。Folia 平台�
 | 组件 | 职责 |
 | --- | --- |
 | Core `SpectatorManager` | 旁观身份查询、原始状态、控制物品、状态恢复、传送请求与生命周期 |
-| Core `SpectatorManager` 持有的 `SpectatorRouting` | 外部观众唯一归属、切场和轮间保留。场地从当前归属查询观众，不缓存第二份名单 |
+| Core `SpectatorManager` 持有的 `SpectatorRouting` | 通过 `ActorPresenceRegistry` 更新外部观众唯一归属、切场和轮间保留。场地从当前归属查询观众，不缓存第二份名单 |
 | Core `PlayerVisibilityManager` | 接受游戏显隐策略，计算并应用玩家实体显隐，释放自身隐藏关系 |
 | Worker 比赛 roster / `WorkerMatchRegistry` | 比赛归属与角色，以及真实模式对应的旁观判断 |
 | Worker `WorkerVisibilityManager` | Worker 玩家实体显隐与释放 |

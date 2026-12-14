@@ -108,12 +108,11 @@ class TestSessionLifecycleTest {
             f.flush();
             var developer = f.player(UUID.randomUUID(), "queuedDev");
             var daily = allocate(ink.ziip.championshipscore.api.daily.DailyManager.class);
-            set(
-                    daily,
-                    "queueByPlayer",
-                    Map.of(
-                            developer.getUniqueId(),
-                            ink.ziip.championshipscore.api.game.model.GameTypeEnum.TNTRun));
+            f.games
+                    .presence()
+                    .queue(
+                            java.util.Set.of(developer.getUniqueId()),
+                            ink.ziip.championshipscore.api.game.model.GameTypeEnum.TNTRun);
             set(f.plugin, "dailyManager", daily);
             assertThrows(IllegalStateException.class, () -> f.manager.joinDeveloper(1, developer));
             assertEquals(TestSessionState.READY, session.state());

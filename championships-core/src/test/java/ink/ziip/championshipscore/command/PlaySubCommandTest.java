@@ -26,7 +26,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 @ExtendWith(ConfigurationStateExtension.class)
@@ -43,7 +42,7 @@ class PlaySubCommandTest {
         var plugin = allocate(ChampionshipsCore.class);
         games = allocate(RecordingGames.class);
         daily = new DailyManager(plugin, null);
-        set(daily, "queueByPlayer", Map.of());
+
         set(plugin, "dailyManager", daily);
         set(plugin, "gameManager", games);
         command = allocate(PlaySubCommand.class);

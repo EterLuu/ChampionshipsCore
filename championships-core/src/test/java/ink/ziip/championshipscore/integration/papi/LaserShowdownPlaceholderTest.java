@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.integration.papi;
 
-import static ink.ziip.championshipscore.integration.papi.LaserShowdownPlaceholder.rankRow;
+import static ink.ziip.championshipscore.api.game.lasershowdown.presentation.LaserShowdownExpansion.rankRow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

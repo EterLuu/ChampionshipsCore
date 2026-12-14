@@ -9,7 +9,7 @@ public final class PrepareFixture {
 
     public static void initialize(PrepareSessionManager manager)
             throws ReflectiveOperationException {
-        set(manager, "sessions", new ConcurrentHashMap<>());
+
         set(manager, "mapLocks", new ConcurrentHashMap<>());
         set(manager, "writes", new PrepareWrites());
     }

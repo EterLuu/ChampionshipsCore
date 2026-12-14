@@ -154,7 +154,7 @@ class PairedStartAdmissionTest {
                 f -> {
                     var editor = f.manager.core().getPrepareSessionManager();
                     UUID player = f.pairs.getLast().getTeamOne().getMembers().iterator().next();
-                    set(editor, "sessions", Map.of(player, allocate(PrepareSession.class)));
+                    f.manager.presence().enterEditor(player, allocate(PrepareSession.class));
                     assertNull(start(f, f.pairs, ArenaSelection.all()));
                     assertTrue(f.slots.stream().noneMatch(slot -> slot.attempts > 0));
                     assertReleased(f);
@@ -167,10 +167,10 @@ class PairedStartAdmissionTest {
                 f -> {
                     var editor = f.manager.core().getPrepareSessionManager();
                     UUID player = f.pairs.get(1).getTeamOne().getMembers().iterator().next();
-                    var sessions = new HashMap<UUID, PrepareSession>();
-                    set(editor, "sessions", sessions);
+
                     var session = allocate(PrepareSession.class);
-                    f.slots.get(1).duringStart = () -> sessions.put(player, session);
+                    f.slots.get(1).duringStart =
+                            () -> f.manager.presence().enterEditor(player, session);
                     assertThrows(
                             IllegalStateException.class,
                             () -> start(f, f.pairs, ArenaSelection.all()));

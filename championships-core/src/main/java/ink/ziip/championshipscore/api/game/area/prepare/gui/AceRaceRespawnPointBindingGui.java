@@ -1,9 +1,9 @@
 package ink.ziip.championshipscore.api.game.area.prepare.gui;
 
-import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.area.prepare.step.AceRaceRespawnPointListStep;
+import ink.ziip.championshipscore.api.game.spi.CourseEditor;
 import ink.ziip.championshipscore.api.gui.MenuId;
 import ink.ziip.championshipscore.api.gui.MenuInventory;
 import ink.ziip.championshipscore.api.gui.MenuLayout;
@@ -74,7 +74,7 @@ public final class AceRaceRespawnPointBindingGui {
             return;
         }
         AceRaceRespawnPointListStep step = new AceRaceRespawnPointListStep();
-        AceRaceArea area = step.area(session);
+        CourseEditor area = step.area(session);
         if (area == null || area.getRespawnPointIndexForConfig(holder.respawnIndex) < 0) {
             player.closeInventory();
             return;
@@ -121,7 +121,7 @@ public final class AceRaceRespawnPointBindingGui {
 
     private static void refresh(@NotNull Holder holder) {
         AceRaceRespawnPointListStep step = new AceRaceRespawnPointListStep();
-        AceRaceArea area = step.area(holder.session);
+        CourseEditor area = step.area(holder.session);
         Inventory inventory = holder.inventory;
         inventory.clear();
         for (int slot : holder.layout.border()) inventory.setItem(slot, filler());

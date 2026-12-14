@@ -1,7 +1,8 @@
 package ink.ziip.championshipscore.command.finale;
 
-import ink.ziip.championshipscore.api.game.dodgebolt.runtime.DodgeboltArea;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
+import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.spi.FinaleGameAdapter;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.command.BaseSubCommand;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
@@ -34,9 +35,11 @@ final class DodgeboltForceWinSubCommand extends BaseSubCommand {
             sendUsage(sender);
             return true;
         }
-        DodgeboltArea area = plugin.getGameManager().manager(GameModule.DODGEBOLT).getArea(args[0]);
+        var area = plugin.getGameManager().getAreaManager(GameTypeEnum.Dodgebolt).getArea(args[0]);
         ChampionshipTeam team = plugin.getTeamManager().getTeam(args[1]);
-        if (area == null || team == null || !area.forceChampion(team))
+        if (!(area instanceof FinaleGameAdapter finale)
+                || team == null
+                || !finale.forceChampion(team))
             CoreMessages.sendAdminError(sender, EventMessages.FINALE_DODGEBOLT_FORCE_WIN_INVALID);
         else
             CoreMessages.sendAdminSuccess(

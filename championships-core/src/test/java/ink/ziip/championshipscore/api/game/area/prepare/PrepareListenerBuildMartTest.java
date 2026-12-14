@@ -43,7 +43,11 @@ class PrepareListenerBuildMartTest {
         set(workshop, "manager", manager);
         set(workshop, "session", session);
         manager.session = session;
-        manager.workshop = workshop;
+        set(
+                session,
+                "flow",
+                new ink.ziip.championshipscore.api.game.area.prepare.buildmart
+                        .BuildMartPrepareFlow());
         listener = new PrepareListener(null, manager);
     }
 
@@ -126,7 +130,6 @@ class PrepareListenerBuildMartTest {
 
     private static class TestManager extends PrepareSessionManager {
         PrepareSession session;
-        BuildMartBlueprintWorkshop workshop;
 
         private TestManager() {
             super(null);
@@ -138,8 +141,8 @@ class PrepareListenerBuildMartTest {
         }
 
         @Override
-        List<BuildMartBlueprintWorkshop> blueprintWorkshops() {
-            return List.of(workshop);
+        boolean blocksFluid(Location from, Location to) {
+            return session.getFlow().blocksFluid(session, from, to);
         }
     }
 

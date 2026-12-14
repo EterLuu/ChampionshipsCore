@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartMaterialManifest;
+import ink.ziip.championshipscore.api.game.buildmart.model.BuildMartMaterialManifest;
 
 import org.bukkit.Material;
 import org.bukkit.block.data.BlockData;

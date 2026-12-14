@@ -1,7 +1,8 @@
 package ink.ziip.championshipscore.command.finale;
 
-import ink.ziip.championshipscore.api.game.dodgebolt.runtime.DodgeboltArea;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
+import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.spi.FinaleGameAdapter;
 import ink.ziip.championshipscore.command.BaseSubCommand;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
@@ -36,9 +37,11 @@ final class DodgeboltEliminateSubCommand extends BaseSubCommand {
             sendUsage(sender);
             return true;
         }
-        DodgeboltArea area = plugin.getGameManager().manager(GameModule.DODGEBOLT).getArea(args[0]);
+        var area = plugin.getGameManager().getAreaManager(GameTypeEnum.Dodgebolt).getArea(args[0]);
         Player player = Bukkit.getPlayerExact(args[1]);
-        if (area == null || player == null || !area.eliminate(player, false))
+        if (!(area instanceof FinaleGameAdapter finale)
+                || player == null
+                || !finale.eliminate(player, false))
             CoreMessages.sendAdminError(sender, EventMessages.FINALE_DODGEBOLT_ELIMINATION_INVALID);
         else
             CoreMessages.sendAdminSuccess(

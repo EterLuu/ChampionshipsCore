@@ -5,12 +5,11 @@ import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.spi.FinaleGameAdapter;
 import ink.ziip.championshipscore.api.game.start.EventRoster;
 import ink.ziip.championshipscore.api.game.start.StartTargets;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
-import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
-import ink.ziip.championshipscore.configuration.config.message.SulfurSoccerMessages;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 
@@ -153,64 +152,16 @@ final class FinaleStart {
         if (!checkFinalists(right, left)) return;
         double r = pointsOf(board, right), l = pointsOf(board, left);
         var higherSeed = r >= l ? right : left;
-        switch (game) {
-            case Dodgebolt -> {
-                if (Double.compare(r, l) == 0)
-                    CoreMessages.sendAdminInfo(
-                            requester, EventMessages.SCHEDULE_FINALE_DODGEBOLT_TIE_SEED);
-                CoreMessages.sendAdminSuccess(
-                        requester,
-                        (forcePartialRoster
-                                        ? EventMessages.SCHEDULE_FINALE_DODGEBOLT_SCHEDULED_FORCED
-                                        : EventMessages.SCHEDULE_FINALE_DODGEBOLT_SCHEDULED)
-                                .replace("%right%", right.getColoredName())
-                                .replace("%left%", left.getColoredName())
-                                .replace("%map%", area));
-                CoreMessages.sendMessageToAllPlayers(
-                        MessageTemplate.render(
-                                EventMessages.SCHEDULE_FINALE_DODGEBOLT_ANNOUNCEMENT,
-                                Map.of(
-                                        "%right%",
-                                        right.getColoredName(),
-                                        "%left%",
-                                        left.getColoredName(),
-                                        "%first%",
-                                        higherSeed.getColoredName())));
-            }
-            case DragonEggCarnival -> {
-                CoreMessages.sendAdminSuccess(
-                        requester,
-                        MessageTemplate.render(
-                                EventMessages.SCHEDULE_FINALE_DRAGON_EGG_SCHEDULED,
-                                Map.of(
-                                        "%right%",
-                                        right.getColoredName(),
-                                        "%left%",
-                                        left.getColoredName(),
-                                        "%map%",
-                                        area)));
-            }
-            case SulfurSoccer -> {
-                CoreMessages.sendAdminSuccess(
-                        requester,
-                        MessageTemplate.render(
-                                SulfurSoccerMessages.SULFUR_SOCCER_SCHEDULED,
-                                Map.of(
-                                        "%right%",
-                                        right.getColoredName(),
-                                        "%left%",
-                                        left.getColoredName(),
-                                        "%map%",
-                                        area)));
-                CoreMessages.sendMessageToAllPlayers(
-                        MessageTemplate.render(
-                                SulfurSoccerMessages.SULFUR_SOCCER_FINALISTS,
-                                Map.of(
-                                        "%right%",
-                                        right.getColoredName(), "%left%", left.getColoredName())));
-            }
-            default -> throw new IllegalArgumentException(game.name());
-        }
+        if (!(instance instanceof FinaleGameAdapter finale))
+            throw new IllegalArgumentException(game.name());
+        finale.announceFinalists(
+                requester,
+                area,
+                right,
+                left,
+                higherSeed,
+                Double.compare(r, l) == 0,
+                forcePartialRoster);
         if (!owner.owns(this)) return;
         clock =
                 plugin.getServer()
@@ -222,17 +173,7 @@ final class FinaleStart {
                                     try {
                                         owner.presentation().showClock(game, 1, seconds);
                                         if (seconds == RoundPresentation.COUNTDOWN_SECONDS) {
-                                            List<String> intro =
-                                                    switch (game) {
-                                                        case DragonEggCarnival ->
-                                                                ScheduleMessageConfig
-                                                                        .DRAGON_EGG_CARNIVAL;
-                                                        case Dodgebolt ->
-                                                                ScheduleMessageConfig.DODGEBOLT;
-                                                        case SulfurSoccer ->
-                                                                ScheduleMessageConfig.SULFUR_SOCCER;
-                                                        default -> null;
-                                                    };
+                                            List<String> intro = finale.finaleIntroduction();
                                             if (intro != null && !intro.isEmpty())
                                                 CoreMessages.sendMessageToAllPlayers(
                                                         CoreMessages.getMessage(intro)
@@ -244,19 +185,7 @@ final class FinaleStart {
                                                                         left.getColoredName()));
                                         }
                                         if (seconds == 5) {
-                                            List<String> rules =
-                                                    switch (game) {
-                                                        case DragonEggCarnival ->
-                                                                ScheduleMessageConfig
-                                                                        .DRAGON_EGG_CARNIVAL_POINTS;
-                                                        case Dodgebolt ->
-                                                                ScheduleMessageConfig
-                                                                        .DODGEBOLT_POINTS;
-                                                        case SulfurSoccer ->
-                                                                ScheduleMessageConfig
-                                                                        .SULFUR_SOCCER_POINTS;
-                                                        default -> null;
-                                                    };
+                                            List<String> rules = finale.finaleRules();
                                             if (rules != null && !rules.isEmpty())
                                                 CoreMessages.sendMessageToAllPlayers(
                                                         CoreMessages.getMessage(rules));
@@ -279,23 +208,7 @@ final class FinaleStart {
                                         if (!started)
                                             CoreMessages.sendAdminError(
                                                     requester,
-                                                    switch (game) {
-                                                        case Dodgebolt ->
-                                                                forcePartialRoster
-                                                                        ? EventMessages
-                                                                                .SCHEDULE_FINALE_DODGEBOLT_FORCED_START_FAILED
-                                                                        : EventMessages
-                                                                                .SCHEDULE_FINALE_DODGEBOLT_START_FAILED;
-                                                        case DragonEggCarnival ->
-                                                                EventMessages
-                                                                        .SCHEDULE_FINALE_DRAGON_EGG_START_FAILED;
-                                                        case SulfurSoccer ->
-                                                                SulfurSoccerMessages
-                                                                        .SULFUR_SOCCER_START_FAILED;
-                                                        default ->
-                                                                EventMessages
-                                                                        .SCHEDULE_FINALE_START_NOT_IMPLEMENTED;
-                                                    });
+                                                    finale.finaleStartFailure(forcePartialRoster));
                                     } catch (RuntimeException failure) {
                                         fail(failure);
                                     } finally {

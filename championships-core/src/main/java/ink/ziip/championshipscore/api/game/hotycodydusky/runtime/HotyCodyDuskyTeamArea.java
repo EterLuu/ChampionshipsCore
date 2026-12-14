@@ -12,6 +12,7 @@ import ink.ziip.championshipscore.configuration.config.message.HotyCodyDuskyMess
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import lombok.Getter;
@@ -764,6 +765,7 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
         return broken;
     }
 
+    @Override
     public Map<Integer, Location> spectatorArenaLocations() {
         Map<Integer, Location> locations = new LinkedHashMap<>();
         for (int arena : getSelectedArenaIndices(getGameConfig().getCopies())) {
@@ -1281,5 +1283,41 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
         plugin.getGameManager()
                 .getSpectatorManager()
                 .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        var viewer = sidebar.viewer();
+        boolean spectator = sidebar.spectator();
+        String phaseKey = getSidebarPhaseKey();
+        sidebar.put(
+                "hoty.phase",
+                sidebar.value("hoty.phase." + phaseKey, "-")
+                        .replace("{wave}", Integer.toString(getWaveNumber())));
+        String stateKey = getSidebarStateKey(viewer, spectator);
+        sidebar.put("hoty.state", sidebar.value("hoty.state." + stateKey, "-"));
+        sidebar.put("hoty.skill", getSidebarSkillDisplay(viewer, spectator));
+        sidebar.put("hoty.holder-count", Integer.toString(getCodyHolders(viewer).size()));
+        sidebar.put("hoty.alive-players", Integer.toString(getSurvivedPlayerNums()));
+        sidebar.put("hoty.alive-teams", Integer.toString(getSurvivedTeamNums()));
+        if (!sidebar.hasSlot("{hoty.holders}")) return;
+        sidebar.holders(
+                getCodyHolders(viewer),
+                id -> {
+                    var team = plugin.getTeamManager().getTeamByPlayer(id);
+                    return "  "
+                            + (team == null ? "&#ededed" : team.getColorCode())
+                            + plugin.getPlayerManager().getPlayerName(id);
+                });
+    }
+
+    @Override
+    public int subArenaCount() {
+        return getGameConfig().getCopies();
+    }
+
+    @Override
+    public boolean providesLocatorBar() {
+        return true;
     }
 }

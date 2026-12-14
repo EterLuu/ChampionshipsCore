@@ -84,4 +84,8 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
             return java.util.concurrent.CompletableFuture.completedFuture(false);
         return area.saveMap(World.Environment.NORMAL);
     }
+
+    public org.bukkit.Location introductionEditorSpawn() {
+        return introductionArena == null ? null : introductionArena.editorSpawn();
+    }
 }

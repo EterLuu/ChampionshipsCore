@@ -24,6 +24,7 @@ import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.RiptideRushMessages;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import org.bukkit.Bukkit;
@@ -102,7 +103,8 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     }
 
     /** The schedule holds this exact reservation until admission or cancellation. */
-    public final class CourseReservation implements AutoCloseable {
+    public final class CourseReservation
+            implements AutoCloseable, ink.ziip.championshipscore.api.game.spi.RoundReservation {
         private final GameExecutionContext owner;
         private final CompletableFuture<Boolean> ready = new CompletableFuture<>();
 
@@ -1170,5 +1172,16 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
     @Override
     public String getWorldName() {
         return gameConfig.getConfiguredWorld();
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        sidebar.put("riptide.progress", getCourseProgressPercent() + "%");
+        sidebar.put("riptide.alive", Integer.toString(getSurvivedPlayerNums()));
+        String key = getCurrentChallengeKey();
+        sidebar.put(
+                "riptide.challenge",
+                sidebar.value("riptide.challenge." + key, "-")
+                        .replace("{round}", getColorFloorRoundProgress()));
     }
 }

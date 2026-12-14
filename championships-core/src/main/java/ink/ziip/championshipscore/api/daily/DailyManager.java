@@ -2,13 +2,14 @@ package ink.ziip.championshipscore.api.daily;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
-import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.model.ServerMode;
+import ink.ziip.championshipscore.api.game.presence.ActorPresence;
+import ink.ziip.championshipscore.api.game.presence.ActorPresenceRegistry;
 import ink.ziip.championshipscore.api.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
@@ -29,13 +30,11 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** Public-play orchestration. Existing game instances remain the authority for game rules. */
 public final class DailyManager extends BaseManager {
@@ -44,7 +43,11 @@ public final class DailyManager extends BaseManager {
 
     private final Map<GameTypeEnum, DailyGameAdapter> adapters;
     private final Map<GameTypeEnum, DailyQueue> queues = new EnumMap<>(GameTypeEnum.class);
-    private final Map<UUID, GameTypeEnum> queueByPlayer = new ConcurrentHashMap<>();
+
+    private ActorPresenceRegistry presence() {
+        return plugin.getGameManager().presence();
+    }
+
     private final DailySessionRegistry sessions = new DailySessionRegistry();
     private final DailyStarts starts;
     private final DailyLobbyDisplay display;
@@ -91,7 +94,7 @@ public final class DailyManager extends BaseManager {
         listener.unRegister();
         for (DailySession session : sessions.active()) cleanup(session);
         queues.clear();
-        queueByPlayer.clear();
+        for (UUID id : presence().queuedPlayers()) presence().leaveQueue(id, queuedGame(id));
         display.clear();
         partyManager.clear();
         isolationService.clear();
@@ -225,16 +228,14 @@ public final class DailyManager extends BaseManager {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null
                     || inEditorOrTest(uuid)
-                    || sessions.get(uuid) != null
                     || plugin.getGameManager().hasParticipantAssignment(uuid)) {
                 message(requester, DailyMessages.DAILY_PARTY_MEMBER_UNAVAILABLE);
                 return false;
             }
         }
 
-        GameTypeEnum previousGame = queueByPlayer.get(requester.getUniqueId());
-        if (previousGame == game
-                && joining.stream().allMatch(uuid -> queueByPlayer.get(uuid) == game)) {
+        GameTypeEnum previousGame = queuedGame(requester.getUniqueId());
+        if (previousGame == game && joining.stream().allMatch(uuid -> queuedGame(uuid) == game)) {
             message(
                     requester,
                     replace(DailyMessages.DAILY_ALREADY_QUEUED, "%game%", game.toString()));
@@ -250,20 +251,21 @@ public final class DailyManager extends BaseManager {
             starts.cancelPendingGroup(previousGame, requester.getUniqueId());
             previous.removePlayer(requester.getUniqueId());
         }
-        for (UUID uuid : joining) queueByPlayer.remove(uuid);
 
-        if (!target.add(groupId, joining, targetRules)) {
+        boolean added = target.add(groupId, joining, targetRules);
+        if (added) for (UUID id : joining) plugin.getGameManager().removeSpectator(id);
+        if (!added || !presence().queue(joining, game)) {
+            if (added) target.removeGroup(groupId);
             if (previous != null) {
                 DailyRules previousRules = rules(previousGame);
                 if (previousRules != null) previous.add(groupId, joining, previousRules);
-                for (UUID uuid : joining) queueByPlayer.put(uuid, previousGame);
             }
             message(requester, DailyMessages.DAILY_QUEUE_MIGRATION_FAILED);
             return false;
         }
         if (party != null) party.select(game);
         for (UUID uuid : joining) {
-            queueByPlayer.put(uuid, game);
+
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
                 prepareWaitingPlayer(player);
@@ -284,14 +286,20 @@ public final class DailyManager extends BaseManager {
     }
 
     public synchronized boolean leaveQueue(UUID player, boolean notify) {
-        GameTypeEnum game = queueByPlayer.get(player);
-        if (game == null) return false;
+        GameTypeEnum game = queuedGame(player);
+        if (game == null) {
+            var actor = presence().presenceOf(player);
+            if (!actor.competitor()
+                    || actor.mode() != GameRunMode.DAILY
+                    || !awaitingQueueCommit(actor.area(), player)) return false;
+            game = actor.area().getGameTypeEnum();
+        }
         starts.cancelPendingGroup(game, player);
         DailyQueue queue = queues.get(game);
         Set<UUID> removed = queue == null ? Set.of(player) : queue.removePlayer(player);
         if (removed.isEmpty()) removed = Set.of(player);
         for (UUID uuid : removed) {
-            queueByPlayer.remove(uuid);
+            presence().leaveQueue(uuid, game);
             if (notify) {
                 Player online = Bukkit.getPlayer(uuid);
                 if (online != null) message(online, DailyMessages.DAILY_QUEUE_LEFT);
@@ -306,7 +314,7 @@ public final class DailyManager extends BaseManager {
 
     /** Leaves either matchmaking or the live free-play session; Parties are always indivisible. */
     public synchronized boolean leavePlay(@NotNull UUID requester) {
-        if (isQueued(requester)) return leaveQueue(requester, true);
+        if (leaveQueue(requester, true)) return true;
         DailySession session = sessions.get(requester);
         if (session == null) return false;
         Set<UUID> leaving = leaveGroup(session, requester);
@@ -315,7 +323,7 @@ public final class DailyManager extends BaseManager {
 
     /** Applies a leave request originating on the remote Bingo worker. */
     public synchronized @NotNull Set<UUID> leaveActiveFromRemote(
-            @NotNull RemoteBingoInstance instance, @NotNull UUID requester) {
+            @NotNull BaseGameInstance instance, @NotNull UUID requester) {
         DailySession session = sessions.get(instance);
         if (session == null || sessions.get(requester) != session) return Set.of();
         Set<UUID> leaving = leaveGroup(session, requester);
@@ -353,8 +361,8 @@ public final class DailyManager extends BaseManager {
                         Integer.toString(leaving.size())));
         rebuildSnapshots();
 
-        if (session.instance() instanceof RemoteBingoInstance remote) {
-            if (notifyRemote) plugin.getRemoteBingoManager().removeDailyPlayers(remote, leaving);
+        if (session.instance().isRemoteExecution()) {
+            if (notifyRemote) session.instance().remoteDriver().removeDailyPlayers(leaving);
         } else if (session.isEmpty()) {
             // No player remains to receive a result, including during a partial start.
             session.instance()
@@ -383,10 +391,15 @@ public final class DailyManager extends BaseManager {
         broadcast(party.members(), reason);
     }
 
+    private boolean isRemoteParticipant(UUID player) {
+        var actor = presence().presenceOf(player);
+        return actor.competitor() && actor.area().isRemoteExecution();
+    }
+
     public void handleQuit(UUID player) {
         DailySession session = sessions.get(player);
         if (session != null) {
-            if (session.instance() instanceof RemoteBingoInstance) return;
+            if (session.instance().isRemoteExecution()) return;
             session.disconnect(player, System.currentTimeMillis());
             String name = plugin.getPlayerManager().getPlayerName(player);
             if (name != null) {
@@ -395,8 +408,7 @@ public final class DailyManager extends BaseManager {
                 broadcast(
                         others, MessageConfig.codeText("ux-p0.daily-teammate-disconnected", name));
             }
-        } else if (plugin.getGameManager().getBasePlayerArea(player)
-                instanceof RemoteBingoInstance) {
+        } else if (isRemoteParticipant(player)) {
             // The worker owns presence from reservation through the return transfer.
             return;
         }
@@ -413,8 +425,7 @@ public final class DailyManager extends BaseManager {
 
     public void handleJoin(UUID player) {
         DailySession session = sessions.get(player);
-        boolean reconnectedToSession =
-                session != null && !(session.instance() instanceof RemoteBingoInstance);
+        boolean reconnectedToSession = session != null && !session.instance().isRemoteExecution();
         if (reconnectedToSession) {
             session.reconnect(player);
             String name = plugin.getPlayerManager().getPlayerName(player);
@@ -446,15 +457,17 @@ public final class DailyManager extends BaseManager {
 
     /** Covers a pending queue start too, until the group is committed to its session. */
     public boolean ownsPlayer(UUID player) {
-        return isQueued(player) || sessions.get(player) != null;
+        var actor = presence().presenceOf(player);
+        return actor.queuedGame() != null
+                || actor.competitor() && actor.mode() == GameRunMode.DAILY;
     }
 
     public boolean isQueued(UUID player) {
-        return queueByPlayer.containsKey(player);
+        return queuedGame(player) != null;
     }
 
     public boolean isSelected(UUID player, GameTypeEnum game) {
-        return queueByPlayer.get(player) == game;
+        return queuedGame(player) == game;
     }
 
     public int queueSize(GameTypeEnum game) {
@@ -518,10 +531,10 @@ public final class DailyManager extends BaseManager {
     }
 
     private boolean availableInLobby(UUID player) {
+        var actor = presence().presenceOf(player);
         return isDailyLobby()
-                && !inEditorOrTest(player)
-                && sessions.get(player) == null
-                && !plugin.getGameManager().hasGameAssignment(player);
+                && (actor.role() == ActorPresence.Role.LOBBY_IDLE || actor.queuedGame() != null)
+                && !plugin.getGameManager().reservedOutsideMatch(player);
     }
 
     /** Stable Party-menu state; {@code null} means the player can currently be invited. */
@@ -531,11 +544,9 @@ public final class DailyManager extends BaseManager {
         if (inEditorOrTest(player)) return PartyUnavailableReason.IN_GAME;
         if (partyManager.getParty(player) != null) return PartyUnavailableReason.IN_PARTY;
         if (isQueued(player)) return PartyUnavailableReason.QUEUED;
-        if (sessions.get(player) != null
-                || plugin.getGameManager().getBasePlayerArea(player) != null)
-            return PartyUnavailableReason.IN_GAME;
-        if (plugin.getGameManager().getPlayerSpectatorStatus(player) != null)
-            return PartyUnavailableReason.SPECTATING;
+        var actor = presence().presenceOf(player);
+        if (actor.competitor()) return PartyUnavailableReason.IN_GAME;
+        if (actor.external()) return PartyUnavailableReason.SPECTATING;
         if (plugin.getGameManager().hasParticipantAssignment(player))
             return PartyUnavailableReason.SETTLING;
         return isDailyLobby() ? null : PartyUnavailableReason.MODE_CLOSED;
@@ -600,10 +611,9 @@ public final class DailyManager extends BaseManager {
                 || session.settling()
                 || instance.getGameStageEnum() == GameStageEnum.END) return;
         long now = System.currentTimeMillis();
-        if (instance instanceof RemoteBingoInstance remote) {
-            if (session.abandoned(
-                    plugin.getRemoteBingoManager().allRemoteParticipantsOffline(remote), now))
-                plugin.getRemoteBingoManager().abortDailyDisconnected(remote);
+        if (instance.isRemoteExecution()) {
+            if (session.abandoned(instance.remoteDriver().allParticipantsOffline(), now))
+                instance.remoteDriver().abortDailyDisconnected();
             return;
         }
         Set<UUID> players = session.players();
@@ -720,7 +730,7 @@ public final class DailyManager extends BaseManager {
             Set<UUID> players) {
         isolationService.register(session);
         for (UUID player : players) {
-            queueByPlayer.remove(player, queue.game());
+            presence().leaveQueue(player, queue.game());
             Player online = Bukkit.getPlayer(player);
             if (online != null) syncLobbyItem(online);
         }
@@ -778,18 +788,16 @@ public final class DailyManager extends BaseManager {
 
     private void clearQueues(String reason) {
         starts.cancelPendingStarts();
-        Set<UUID> players = new HashSet<>(queueByPlayer.keySet());
+        Set<UUID> players = presence().queuedPlayers();
+        queues.values().forEach(queue -> players.addAll(queue.players()));
         for (UUID player : List.copyOf(players)) leaveQueue(player, false);
         broadcast(players, reason);
         queues.values().forEach(queue -> queue.countdown(-1));
     }
 
     private void prepareWaitingPlayer(Player player) {
-        plugin.getGameManager().leaveSpectating(player);
-        // Returning spectators are already routed back to the lobby by leaveSpectating; players who
-        // are
-        // already in the lobby keep their position, so queueing never yanks anyone across the
-        // lobby.
+
+        // Preserve the position of players already in the lobby.
         Location lobby = CCConfig.LOBBY_LOCATION;
         if (lobby != null
                 && lobby.getWorld() != null
@@ -811,18 +819,17 @@ public final class DailyManager extends BaseManager {
     }
 
     private boolean inEditorOrTest(UUID uuid) {
-        var editor = plugin.getPrepareSessionManager();
-        if (editor != null && editor.isEditing(uuid)) return true;
+        if (presence().presenceOf(uuid).editor() != null) return true;
         var tests = plugin.getTestSessionManager();
         return tests != null && tests.ownsRosterMember(uuid);
     }
 
     public GameTypeEnum queuedGame(UUID id) {
-        return queueByPlayer.get(id);
+        return presence().presenceOf(id).queuedGame();
     }
 
     private void rebuildSnapshots() {
-        Set<UUID> known = new HashSet<>(queueByPlayer.keySet());
+        Set<UUID> known = presence().queuedPlayers();
         known.addAll(sessions.players());
         for (Player player : Bukkit.getOnlinePlayers()) known.add(player.getUniqueId());
         display.rebuild(known);
@@ -863,5 +870,16 @@ public final class DailyManager extends BaseManager {
         for (int index = 0; index + 1 < pairs.length; index += 2)
             result = result.replace(pairs[index], pairs[index + 1]);
         return result;
+    }
+
+    /** Only the uncommitted FIFO groups may resume queueing after a failed reservation. */
+    public Set<UUID> pendingQueuePlayers(BaseGameInstance instance) {
+        var queue = queues.get(instance.getGameTypeEnum());
+        return queue == null || sessions.get(instance) != null ? Set.of() : queue.players();
+    }
+
+    private boolean awaitingQueueCommit(BaseGameInstance instance, UUID player) {
+        var queue = queues.get(instance.getGameTypeEnum());
+        return queue != null && sessions.get(instance) == null && queue.contains(player);
     }
 }

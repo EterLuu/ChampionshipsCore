@@ -1,18 +1,17 @@
 package ink.ziip.championshipscore.api.game.spectate;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.presence.ActorPresence;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * External viewers have one assignment, including while they wait for the next round. Match
@@ -23,10 +22,8 @@ public final class SpectatorRouting {
     private final ChampionshipsCore plugin;
     private final GameManager games;
     private final SpectatorManager spectators;
-    private final Map<UUID, Assignment> assignments = new ConcurrentHashMap<>();
-    private BaseGameInstance focus;
 
-    record Assignment(BaseGameInstance area, GameRunMode mode, boolean held) {}
+    private BaseGameInstance focus;
 
     SpectatorRouting(ChampionshipsCore plugin, GameManager games, SpectatorManager spectators) {
         this.plugin = plugin;
@@ -35,58 +32,64 @@ public final class SpectatorRouting {
     }
 
     void reset() {
-        assignments.clear();
+        games.presence().viewers().forEach(games.presence()::leaveViewer);
         focus = null;
     }
 
-    Assignment admission(UUID id) {
-        return assignments.get(id);
+    ActorPresence admission(UUID id) {
+        var p = games.presence().presenceOf(id);
+        return p.external() ? p : null;
     }
 
     public BaseGameInstance area(UUID id) {
-        var seat = assignments.get(id);
+        var seat = admission(id);
         return seat == null ? null : seat.area();
     }
 
     /** Waiting viewers belong to the event. A reused arena cannot present to or evict them. */
     public Set<UUID> viewers(BaseGameInstance area) {
         var ids = new LinkedHashSet<UUID>();
-        assignments.forEach(
-                (id, seat) -> {
-                    if (seat.area() == area && !seat.held()) ids.add(id);
-                });
+        games.presence()
+                .viewers()
+                .forEach(
+                        (id, seat) -> {
+                            if (seat.area() == area && !seat.held()) ids.add(id);
+                        });
         return Collections.unmodifiableSet(ids);
     }
 
     public boolean held(UUID id, BaseGameInstance area) {
-        var seat = assignments.get(id);
+        var seat = admission(id);
         return seat != null && seat.area() == area && seat.held();
     }
 
     public void hold(BaseGameInstance area) {
-        assignments.forEach(
-                (id, seat) -> {
-                    if (seat.area() != area || seat.held() || seat.mode() != GameRunMode.EVENT)
-                        return;
-                    assignments.put(id, new Assignment(area, seat.mode(), true));
-                    spectators.beginRoundHold(id);
-                });
+        games.presence()
+                .viewers()
+                .forEach(
+                        (id, seat) -> {
+                            if (seat.area() != area
+                                    || seat.held()
+                                    || seat.mode() != GameRunMode.EVENT) return;
+                            if (!games.presence().holdViewer(id, seat)) return;
+                            spectators.beginRoundHold(id);
+                        });
     }
 
     public void releaseEvent(GameTypeEnum game) {
-        for (var entry : List.copyOf(assignments.entrySet())) {
+        for (var entry : games.presence().viewers().entrySet()) {
             var seat = entry.getValue();
             if (seat.area().getGameTypeEnum() != game
                     || seat.mode() != GameRunMode.EVENT
-                    || assignments.get(entry.getKey()) != seat) continue;
+                    || admission(entry.getKey()) != seat) continue;
             seat.area().removeSpectator(entry.getKey());
         }
         if (focus != null && focus.getGameTypeEnum() == game) focus = null;
     }
 
     boolean unassign(UUID id, BaseGameInstance expected) {
-        var seat = assignments.get(id);
-        return seat != null && seat.area() == expected && assignments.remove(id, seat);
+        var seat = admission(id);
+        return seat != null && seat.area() == expected && games.presence().leaveViewer(id, seat);
     }
 
     public void clear(UUID id, BaseGameInstance expected) {
@@ -102,26 +105,30 @@ public final class SpectatorRouting {
 
     public void forgetArea(BaseGameInstance area) {
         if (focus == area) focus = null;
-        assignments.forEach(
-                (id, seat) -> {
-                    if (seat.area() == area) clear(id, area);
-                });
+        games.presence()
+                .viewers()
+                .forEach(
+                        (id, seat) -> {
+                            if (seat.area() == area) clear(id, area);
+                        });
     }
 
-    public Set<UUID> adoptRemote(RemoteBingoInstance target) {
+    public Set<UUID> adoptRemote(BaseGameInstance target) {
         if (!target.isFormalEventRun()) return Set.of();
         focus = target;
         var moved = new LinkedHashSet<UUID>();
-        assignments.forEach(
-                (id, seat) -> {
-                    if (seat.area() instanceof RemoteBingoInstance
-                            && seat.area() != target
-                            && seat.mode() == GameRunMode.EVENT
-                            && seat.held()) {
-                        assign(id, target);
-                        moved.add(id);
-                    }
-                });
+        games.presence()
+                .viewers()
+                .forEach(
+                        (id, seat) -> {
+                            if (seat.area().isRemoteExecution()
+                                    && seat.area() != target
+                                    && seat.mode() == GameRunMode.EVENT
+                                    && seat.held()) {
+                                assign(id, target);
+                                moved.add(id);
+                            }
+                        });
         return Set.copyOf(moved);
     }
 
@@ -139,13 +146,13 @@ public final class SpectatorRouting {
                         ? focus
                         : started;
         focus = target;
-        for (var entry : List.copyOf(assignments.entrySet())) {
+        for (var entry : games.presence().viewers().entrySet()) {
             UUID id = entry.getKey();
             var seat = entry.getValue();
             if (!seat.held()
                     || seat.mode() != target.getRunMode()
                     || seat.area().getGameTypeEnum() != target.getGameTypeEnum()
-                    || assignments.get(id) != seat) continue;
+                    || admission(id) != seat) continue;
             Player player = Bukkit.getPlayer(id);
             if (player == null || !player.isOnline()) {
                 assign(id, target);
@@ -163,7 +170,8 @@ public final class SpectatorRouting {
     }
 
     void assign(UUID id, BaseGameInstance area) {
-        assignments.put(id, new Assignment(area, area.getRunMode(), false));
+        if (!games.presence().watch(id, area))
+            throw new IllegalStateException("Viewer already occupied: " + id);
     }
 
     public boolean select(Player player, BaseGameInstance target, Location destination) {

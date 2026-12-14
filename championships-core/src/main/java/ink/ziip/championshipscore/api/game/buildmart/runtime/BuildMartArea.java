@@ -55,6 +55,7 @@ import org.bukkit.map.MapView;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
+import java.util.*;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -1351,5 +1352,26 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
     @Override
     public String getWorldName() {
         return getGameConfig().getConfiguredWorld();
+    }
+
+    @Override
+    public boolean hasTeamBaseMenu() {
+        return true;
+    }
+
+    @Override
+    public Map<ChampionshipTeam, Location> spectatorTeamBases() {
+        Map<ChampionshipTeam, Location> result = new LinkedHashMap<>();
+        List<ChampionshipTeam> teams = getGameTeams();
+        for (int index = 0; index < teams.size(); index++) {
+            ChampionshipTeam team = teams.get(index);
+            Integer assignedSeat = seatOf(team);
+            int seat = assignedSeat == null ? index : assignedSeat;
+            BuildMartBase base = cachedBaseForSeat(seat);
+            if (base == null) base = getGameConfig().getSeatBase(seat);
+            if (base == null || base.getPortalPoint() == null) continue;
+            result.put(team, base.getPortalPoint());
+        }
+        return result;
     }
 }

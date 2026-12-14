@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.api.daily.adapter;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyGameAdapter;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
-import ink.ziip.championshipscore.api.game.lasershowdown.runtime.LaserShowdownTeamArea;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 
@@ -58,9 +57,6 @@ public record MultiTeamDailyGameAdapter(ChampionshipsCore plugin, GameTypeEnum g
         return manager.getRuntimeInstances().stream()
                 .map(BaseMultiTeamGameInstance.class::cast)
                 .filter(plugin.getGameManager().admission()::isDailyCandidate)
-                .filter(
-                        area ->
-                                !(area instanceof LaserShowdownTeamArea laser)
-                                        || !laser.getPlayableArenaIndices().isEmpty());
+                .filter(BaseMultiTeamGameInstance::hasDailyCapacity);
     }
 }

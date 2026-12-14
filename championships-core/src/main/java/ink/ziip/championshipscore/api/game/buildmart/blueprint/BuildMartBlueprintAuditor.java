@@ -1,8 +1,8 @@
 package ink.ziip.championshipscore.api.game.buildmart.blueprint;
 
 import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartCopperPolicy;
-import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartMaterialIsland;
-import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartMaterialManifest;
+import ink.ziip.championshipscore.api.game.buildmart.model.BuildMartMaterialIsland;
+import ink.ziip.championshipscore.api.game.buildmart.model.BuildMartMaterialManifest;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import org.bukkit.Material;

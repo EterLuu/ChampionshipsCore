@@ -4,6 +4,9 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.api.game.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagArea;
+import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagRotation;
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
@@ -73,5 +76,9 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
         config.initializeConfiguration(plugin.getFolder());
         createInstances(name, config);
         return true;
+    }
+
+    public static boolean coversRounds(ChampionshipTeam team, int rounds) {
+        return ParkourTagRotation.covers(team, rounds, CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES);
     }
 }

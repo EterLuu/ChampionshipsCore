@@ -1,9 +1,8 @@
-package ink.ziip.championshipscore.api.game.buildmart.runtime;
+package ink.ziip.championshipscore.api.game.buildmart.model;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartCopperPolicy;
-import ink.ziip.championshipscore.api.game.buildmart.model.BuildMartMaterialZone;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.integration.worldedit.WorldEditManager;

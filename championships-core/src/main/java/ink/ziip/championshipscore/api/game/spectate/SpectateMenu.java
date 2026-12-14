@@ -1,17 +1,11 @@
 package ink.ziip.championshipscore.api.game.spectate;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartArea;
-import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartBase;
-import ink.ziip.championshipscore.api.game.craftingfeast.runtime.CraftingFeastArea;
-import ink.ziip.championshipscore.api.game.iamnotarobot.runtime.RobotArea;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
-import ink.ziip.championshipscore.api.game.lasershowdown.runtime.LaserShowdownTeamArea;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.game.tntrun.runtime.TNTRunTeamArea;
 import ink.ziip.championshipscore.api.gui.GuiItemLore;
 import ink.ziip.championshipscore.api.gui.MenuId;
 import ink.ziip.championshipscore.api.gui.MenuInventory;
@@ -20,7 +14,6 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
-import ink.ziip.championshipscore.configuration.location.LocationConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
@@ -33,7 +26,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
@@ -174,8 +166,8 @@ public final class SpectateMenu implements Listener {
             return;
         }
         if (!manager.canManuallySpectate(player)) return;
-        if (target instanceof BuildMartArea buildMart) {
-            openBuildMart(player, buildMart);
+        if (target.hasTeamBaseMenu()) {
+            openBuildMart(player, target);
             player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
             return;
         }
@@ -318,53 +310,15 @@ public final class SpectateMenu implements Listener {
     private static @NotNull List<SubArenaDestination> subArenaDestinations(
             @NotNull BaseGameInstance instance) {
         List<SubArenaDestination> destinations = new ArrayList<>();
-        if (instance instanceof TNTRunTeamArea tntRun) {
-            List<String> spawns = tntRun.getGameConfig().getPlayerSpawnPoints();
-            if (spawns == null) return List.of();
-            for (int index = 0; index < spawns.size(); index++) {
-                Location location = safeLocation(spawns.get(index));
-                if (location != null)
-                    destinations.add(
-                            new SubArenaDestination(
-                                    GuiConfig.text(
-                                            "spectator.menus.sub-arena-selector.items.destination.states.arena.title",
-                                            Map.of("number", index + 1)),
-                                    gameStyle(GameTypeEnum.TNTRun).material(),
-                                    location));
-            }
-        } else if (instance instanceof LaserShowdownTeamArea lasershowdown) {
-            ConfigurationSection section = lasershowdown.getGameConfig().getPlayerSpawnPoints();
-            if (section == null) return List.of();
-            List<String> names = new ArrayList<>(section.getKeys(false));
-            names.sort(String.CASE_INSENSITIVE_ORDER);
-            for (String name : names) {
-                Location location =
-                        section.getStringList(name).stream()
-                                .map(SpectateMenu::safeLocation)
-                                .filter(java.util.Objects::nonNull)
-                                .findFirst()
-                                .orElse(null);
-                if (location != null)
-                    destinations.add(
-                            new SubArenaDestination(
-                                    name,
-                                    gameStyle(GameTypeEnum.LaserShowdown).material(),
-                                    location));
-            }
-        }
-        var assigned =
-                switch (instance) {
-                    case CraftingFeastArea feast -> feast.spectatorRestaurantLocations();
-                    case RobotArea robot -> robot.spectatorLaneLocations();
-                    case ink.ziip.championshipscore.api.game.frostbite.runtime.FrostbiteArea
-                                    frostbite ->
-                            frostbite.spectatorArenaLocations();
-                    case ink.ziip.championshipscore.api.game.hotycodydusky.runtime
-                                            .HotyCodyDuskyTeamArea
-                                    basin ->
-                            basin.spectatorArenaLocations();
-                    default -> Map.<Integer, Location>of();
-                };
+        instance.namedSpectatorLocations()
+                .forEach(
+                        (name, location) ->
+                                destinations.add(
+                                        new SubArenaDestination(
+                                                name,
+                                                gameStyle(instance.getGameTypeEnum()).material(),
+                                                location)));
+        var assigned = instance.spectatorArenaLocations();
         assigned.forEach(
                 (index, location) ->
                         destinations.add(
@@ -377,16 +331,7 @@ public final class SpectateMenu implements Listener {
         return List.copyOf(destinations);
     }
 
-    private static Location safeLocation(String configured) {
-        try {
-            Location location = LocationConfig.readLocation(configured);
-            return location != null && location.getWorld() != null ? location : null;
-        } catch (RuntimeException ignored) {
-            return null;
-        }
-    }
-
-    private void openBuildMart(@NotNull Player player, @NotNull BuildMartArea area) {
+    private void openBuildMart(@NotNull Player player, @NotNull BaseGameInstance area) {
         BuildMartHolder holder = new BuildMartHolder(player, area);
         refreshBuildMart(holder);
         player.openInventory(holder.inventory);
@@ -483,7 +428,8 @@ public final class SpectateMenu implements Listener {
         renderFooter(holder, destinations.size());
     }
 
-    private static List<BuildMartDestination> buildMartDestinations(@NotNull BuildMartArea area) {
+    private static List<BuildMartDestination> buildMartDestinations(
+            @NotNull BaseGameInstance area) {
         List<BuildMartDestination> destinations = new ArrayList<>();
         GuiConfig.ItemSpec resource =
                 GuiConfig.item("spectator.menus.build-mart-selector.items.resource-hub", Map.of());
@@ -498,14 +444,8 @@ public final class SpectateMenu implements Listener {
                                 resource.glint()),
                         area.getSpectatorSpawnLocation()));
 
-        List<ChampionshipTeam> teams = area.getGameTeams();
-        for (int index = 0; index < teams.size(); index++) {
-            ChampionshipTeam team = teams.get(index);
-            Integer assignedSeat = area.seatOf(team);
-            int seat = assignedSeat == null ? index : assignedSeat;
-            BuildMartBase base = area.cachedBaseForSeat(seat);
-            if (base == null) base = area.getGameConfig().getSeatBase(seat);
-            if (base == null || base.getPortalPoint() == null) continue;
+        for (var entry : area.spectatorTeamBases().entrySet()) {
+            var team = entry.getKey();
             Material material =
                     Material.getMaterial(team.getColorName().toUpperCase(Locale.ROOT) + "_WOOL");
             if (material == null) material = Material.WHITE_WOOL;
@@ -528,7 +468,7 @@ public final class SpectateMenu implements Listener {
                                     configured.title(),
                                     configured.lore(),
                                     configured.glint()),
-                            base.getPortalPoint()));
+                            entry.getValue()));
         }
         return destinations;
     }
@@ -853,10 +793,10 @@ public final class SpectateMenu implements Listener {
     private record BuildMartDestination(String label, ItemStack item, Location location) {}
 
     private final class BuildMartHolder extends SelectorHolder {
-        final BuildMartArea area;
+        final BaseGameInstance area;
         final Map<Integer, BuildMartDestination> destinationsBySlot = new HashMap<>();
 
-        BuildMartHolder(Player player, BuildMartArea area) {
+        BuildMartHolder(Player player, BaseGameInstance area) {
             super(SpectateMenu.this, player, MenuId.SPECTATOR_BUILD_MART_SELECTOR);
             this.area = area;
         }

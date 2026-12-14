@@ -5,7 +5,6 @@ import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareStep;
 import ink.ziip.championshipscore.api.game.area.prepare.StepCaptureType;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
-import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideIntroductionArena;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -51,14 +50,14 @@ public final class RiptideIntroductionArenaStep extends PrepareStep {
             @NotNull PrepareSessionManager manager,
             @NotNull Player player,
             @NotNull PrepareSession session) {
-        RiptideIntroductionArena arena =
+        Location destination =
                 session.getPlugin().isLoaded() && session.getPlugin().getGameManager() != null
                         ? session.getPlugin()
                                 .getGameManager()
                                 .manager(GameModule.RIPTIDE_RUSH)
-                                .getIntroductionArena()
+                                .introductionEditorSpawn()
                         : null;
-        Location destination = arena == null ? null : arena.editorSpawn();
+
         if (destination == null || destination.getWorld() == null) {
             CoreMessages.sendAdminError(
                     player, MapEditorMessages.MAP_EDITOR_RIPTIDE_INTRODUCTION_ARENA_UNAVAILABLE);

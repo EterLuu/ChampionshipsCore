@@ -34,12 +34,23 @@ def check(root: Path) -> tuple[int, list[str]]:
         "config",
         "instance",
         "manager",
+        "presence",
+        "spi",
         "setup",
         "spatial",
         "start",
         "spectate",
         "model",
     }
+    runtime_types = {path.stem for path in (core / "api/game").glob("*/runtime/**/*.java")}
+    runtime_types.add("RemoteBingoInstance")
+    concrete_pattern = re.compile(
+        r"\b(?:instanceof|case)\s+(?:" + "|".join(sorted(runtime_types)) + r")\b"
+    )
+    runtime_package = re.compile(
+        r"\bink\.ziip\.championshipscore\.api\.game\.\w+\.runtime\."
+        r"|\bRemoteBingoInstance\b"
+    )
     for pom in sorted(root.glob("*/pom.xml")):
         module = pom.parent
         for file in java_files(module):
@@ -81,6 +92,20 @@ def check(root: Path) -> tuple[int, list[str]]:
             if kind != "main" or not file.is_relative_to(core):
                 continue
             owned = file.relative_to(core)
+            game_owned = (
+                owned.parts[:2] == ("api", "game")
+                and len(owned.parts) >= 4
+                and owned.parts[2] not in infrastructure
+            )
+            if not game_owned and owned != Path("api/game/manager/GameModule.java"):
+                # Include static and wildcard imports, qualified names split by the formatter,
+                # and pattern switches in addition to ordinary instanceof expressions.
+                normalized = re.sub(r"\s*\.\s*", ".", text)
+                if runtime_package.search(normalized) or concrete_pattern.search(normalized):
+                    errors.append(
+                        f"{relative}: Core infrastructure must use game capabilities, "
+                        "not concrete game runtimes"
+                    )
             if (
                 owned.parts[:2] == ("api", "game")
                 and file.name.endswith("Area.java")

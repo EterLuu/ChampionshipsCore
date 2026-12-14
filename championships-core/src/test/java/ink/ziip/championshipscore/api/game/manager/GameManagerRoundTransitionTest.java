@@ -70,6 +70,8 @@ class GameManagerRoundTransitionTest {
         sessions.put(
                 otherParticipant, sessionConstructor.newInstance(otherParticipant, other, false));
         set(SpectatorManager.class, spectators, "sessions", sessions);
+        manager.presence().participantSpectating(participant, riptide, true);
+        manager.presence().participantSpectating(otherParticipant, other, true);
         Map<UUID, Boolean> originalPhysics = new HashMap<>(Map.of(participant, false));
         set(SpectatorManager.class, spectators, "participantNoPhysics", originalPhysics);
         var serverField = Bukkit.class.getDeclaredField("server");

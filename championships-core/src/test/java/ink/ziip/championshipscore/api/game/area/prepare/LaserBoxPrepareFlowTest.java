@@ -147,7 +147,7 @@ class LaserBoxPrepareFlowTest {
         set(plugin, "gameManager", games);
         set(games, "plugin", plugin);
         var editor = new PrepareSessionManager(plugin);
-        set(editor, "sessions", java.util.Map.of(id, session));
+        games.presence().enterEditor(id, session);
         set(plugin, "prepareSessionManager", editor);
     }
 

@@ -3,15 +3,13 @@ package ink.ziip.championshipscore.api.game.manager;
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.finale.FinaleRoster;
 import ink.ziip.championshipscore.api.game.bingo.execution.BingoStartRequest;
-import ink.ziip.championshipscore.api.game.bingo.runtime.BingoArea;
-import ink.ziip.championshipscore.api.game.dodgebolt.runtime.DodgeboltArea;
-import ink.ziip.championshipscore.api.game.iamnotarobot.geometry.EntryTrack;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.spi.FinaleGameAdapter;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.game.start.GameStartRules;
@@ -40,26 +38,19 @@ public class GameAdmission {
     }
 
     synchronized boolean startLocalBingo(@NotNull BingoStartRequest request) {
-        BingoArea area = games.manager(GameModule.BINGO).getArea(request.area());
-        if (area == null || area.isDisposed() || area.getGameStageEnum() != GameStageEnum.WAITING)
-            return false;
-        boolean started = false;
-        try {
-            area.prepareVariantForNextStart(request.variant());
-            started =
-                    startMulti(
-                            GameTypeEnum.Bingo,
-                            area,
-                            request.showIntroduction(),
-                            request.runMode(),
-                            request.teams().isEmpty()
-                                    ? startTeams(GameTypeEnum.Bingo, request.runMode())
-                                    : request.teams(),
-                            ArenaSelection.all());
-            return started;
-        } finally {
-            if (!started) area.clearPreparedVariant();
-        }
+        return games.manager(GameModule.BINGO)
+                .startLocal(
+                        request,
+                        area ->
+                                startMulti(
+                                        GameTypeEnum.Bingo,
+                                        area,
+                                        request.showIntroduction(),
+                                        request.runMode(),
+                                        request.teams().isEmpty()
+                                                ? startTeams(GameTypeEnum.Bingo, request.runMode())
+                                                : request.teams(),
+                                        ArenaSelection.all()));
     }
 
     public synchronized boolean startFinale(
@@ -69,14 +60,13 @@ public class GameAdmission {
             @NotNull ChampionshipTeam leftChampionshipTeam,
             @Nullable ChampionshipTeam higherSeed,
             boolean showIntroduction,
-            boolean forcePartialDodgeboltRoster,
+            boolean forcePartialRoster,
             @NotNull GameRunMode runMode) {
         if (!FinaleGameRegistry.isRegistered(gameTypeEnum) || !games.isGameEnabled(gameTypeEnum))
             return false;
-        if (gameTypeEnum == GameTypeEnum.Dodgebolt) {
-            if (!rightChampionshipTeam.equals(higherSeed)
-                    && !leftChampionshipTeam.equals(higherSeed)) return false;
-        } else if (forcePartialDodgeboltRoster) return false;
+        if (forcePartialRoster
+                && !FinaleGameRegistry.definition(gameTypeEnum).supportsPartialRoster())
+            return false;
         if (!games.core().getPrepareSessionManager().canStart(gameTypeEnum, area)) return false;
         FinaleRoster readiness =
                 runMode != GameRunMode.DAILY
@@ -84,20 +74,24 @@ public class GameAdmission {
                                 gameTypeEnum,
                                 rightChampionshipTeam,
                                 leftChampionshipTeam,
-                                forcePartialDodgeboltRoster)
+                                forcePartialRoster)
                         : null;
         var finalists = List.of(rightChampionshipTeam, leftChampionshipTeam);
         if (validateFinalists(gameTypeEnum, finalists, showIntroduction, runMode, readiness)
                 != null) return false;
-        boolean usePartialRoster = forcePartialDodgeboltRoster && readiness != null;
+        boolean usePartialRoster = forcePartialRoster && readiness != null;
 
         BaseGameInstanceManager<? extends BaseGameInstance> manager =
                 games.getAreaManager(gameTypeEnum);
         if (manager == null) return false;
-        if (!(manager.getArea(area) instanceof BasePairedGameInstance teamArea)
+        var teamArea = manager.getArea(area);
+        if (!(teamArea instanceof FinaleGameAdapter finale)
                 || teamArea.getGameStageEnum() != GameStageEnum.WAITING) return false;
+        if (finale.requiresSeed()
+                && !rightChampionshipTeam.equals(higherSeed)
+                && !leftChampionshipTeam.equals(higherSeed)) return false;
         boolean started = false;
-        if (teamArea instanceof DodgeboltArea dodge) dodge.setFirstRoundArrowTeam(higherSeed);
+        finale.prepareSeed(higherSeed);
         try {
             started =
                     startLocal(
@@ -107,19 +101,15 @@ public class GameAdmission {
                             finalists,
                             ArenaSelection.all(),
                             () ->
-                                    teamArea instanceof DodgeboltArea dodgeboltArea
-                                            ? dodgeboltArea.tryStartGame(
-                                                    rightChampionshipTeam,
-                                                    leftChampionshipTeam,
-                                                    usePartialRoster
-                                                            ? readiness.participants()
-                                                            : Set.of())
-                                            : teamArea.tryStartGame(
-                                                    rightChampionshipTeam, leftChampionshipTeam));
+                                    finale.startFinalists(
+                                            rightChampionshipTeam,
+                                            leftChampionshipTeam,
+                                            usePartialRoster
+                                                    ? readiness.participants()
+                                                    : Set.of()));
             return started;
         } finally {
-            if (!started && teamArea instanceof DodgeboltArea dodge)
-                dodge.setFirstRoundArrowTeam(null);
+            if (!started) finale.prepareSeed(null);
         }
     }
 
@@ -383,12 +373,11 @@ public class GameAdmission {
             throw new IllegalStateException("Formal schedule changed during admission");
         instance.applyExecutionContext(context);
         var roster = List.copyOf(instance.getParticipantUniqueIds());
-        if (roster.stream().anyMatch(games.core().getPrepareSessionManager()::isEditing))
-            throw new IllegalStateException("Map editor entered during game admission");
+        for (UUID id : roster) games.removeSpectator(id);
         var admission = games.participants.claim(instance, teams, roster, introduction);
         try {
             if (context.test()) games.core().getTestSessionManager().track(instance, teams);
-            for (UUID id : roster) games.removeSpectator(id);
+
             for (UUID id : roster) {
                 var previous = admission.previous(id);
                 if (previous != null)
@@ -477,14 +466,8 @@ public class GameAdmission {
             if (selected.isEmpty())
                 return MessageConfig.codeText(
                         "game-manager.validate-start-teams-2", team.getName());
-            if (game == GameTypeEnum.FrostbiteConquest && selected.size() > 4)
-                return MessageConfig.codeText("conquest.team-size", team.getName());
-            if (game == GameTypeEnum.FrostbiteFrenzy && selected.size() > 4)
-                return MessageConfig.codeText("frostbite.team-size", team.getName());
-            if (game == GameTypeEnum.SulfurSoccer && selected.size() > 4)
-                return MessageConfig.codeText("sulfur-soccer.team-size", team.getName());
-            if (game == GameTypeEnum.IAmNotARobot && selected.size() > EntryTrack.COUNT)
-                return MessageConfig.codeText("robot.team-size", team.getName(), selected.size());
+            String sizeFailure = game.teamSizeFailure(team.getName(), selected.size());
+            if (sizeFailure != null) return sizeFailure;
             if (games.participants.teamBusy(team)
                     || schedules != null && schedules.reservesTeam(team, admittingEvent))
                 return MessageConfig.codeText(
@@ -504,8 +487,7 @@ public class GameAdmission {
 
     private boolean isPlayerUnavailableForStart(
             UUID uuid, GameTypeEnum gameType, boolean showIntroduction, GameRunMode requestedMode) {
-        if (games.core().getPrepareSessionManager().isEditing(uuid)
-                || games.participants.unavailable(uuid, gameType, requestedMode, showIntroduction))
+        if (games.participants.unavailable(uuid, gameType, requestedMode, showIntroduction))
             return true;
         ChampionshipTeam formalTeam = games.core().getTeamManager().getFormalTeamByPlayer(uuid);
         return formalTeam != null && games.core().getTeamManager().isMutationPending(formalTeam);

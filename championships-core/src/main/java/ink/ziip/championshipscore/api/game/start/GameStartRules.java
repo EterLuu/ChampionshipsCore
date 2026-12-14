@@ -16,23 +16,11 @@ public final class GameStartRules {
 
     public static Topology topology(GameTypeEnum game) {
         if (FinaleGameRegistry.isRegistered(game)) return Topology.PAIRED_FINAL;
-        return switch (game) {
-            case BattleBox, ParkourTag, LaserBox -> Topology.PAIRED_COPIES;
-            default -> Topology.MULTI_TEAM;
-        };
+        return game.pairedCopies() ? Topology.PAIRED_COPIES : Topology.MULTI_TEAM;
     }
 
     public static boolean internalArenas(GameTypeEnum game) {
-        return switch (game) {
-            case TNTRun,
-                    HotyCodyDusky,
-                    FrostbiteFrenzy,
-                    LaserShowdown,
-                    CraftingFeast,
-                    IAmNotARobot ->
-                    true;
-            default -> false;
-        };
+        return game.internalArenas();
     }
 
     public static void validateTeamCount(GameTypeEnum game, int count) {
@@ -52,13 +40,8 @@ public final class GameStartRules {
                 }
             }
             case MULTI_TEAM -> {
-                if (game == GameTypeEnum.FrostbiteConquest && (count < 2 || count > 16))
-                    throw new IllegalArgumentException(
-                            MessageConfig.codeText("conquest.team-count"));
-                if (game == GameTypeEnum.FrostbiteFrenzy && (count < 2 || count > 16)) {
-                    throw new IllegalArgumentException(
-                            MessageConfig.codeText("game-start-rules.validate-team-count-4"));
-                }
+                String error = game.teamCountFailure(count);
+                if (error != null) throw new IllegalArgumentException(error);
             }
         }
     }

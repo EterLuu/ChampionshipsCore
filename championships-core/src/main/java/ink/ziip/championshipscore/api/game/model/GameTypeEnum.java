@@ -1,6 +1,8 @@
 package ink.ziip.championshipscore.api.game.model;
 
+import ink.ziip.championshipscore.api.game.iamnotarobot.geometry.EntryTrack;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -9,26 +11,76 @@ import java.util.Locale;
 
 public enum GameTypeEnum {
     Bingo,
-    ParkourTag,
-    BattleBox,
-    TNTRun,
-    LaserShowdown,
+    ParkourTag(Layout.PAIRED_COPIES),
+    BattleBox(Layout.PAIRED_COPIES),
+    TNTRun(Layout.SUB_ARENAS),
+    LaserShowdown(Layout.SUB_ARENAS),
     SkyWars,
     SkyBlockle,
     TGTTOS,
     DragonEggCarnival,
     ParkourWarrior,
-    HotyCodyDusky,
+    HotyCodyDusky(Layout.SUB_ARENAS),
     BuildMart,
     Dodgebolt,
     AceRace,
     RiptideRush,
-    FrostbiteFrenzy,
+    FrostbiteFrenzy(Layout.SUB_ARENAS),
     FrostbiteConquest,
-    LaserBox,
+    LaserBox(Layout.PAIRED_COPIES),
     SulfurSoccer,
-    CraftingFeast,
-    IAmNotARobot;
+    CraftingFeast(Layout.SUB_ARENAS),
+    IAmNotARobot(Layout.SUB_ARENAS);
+
+    private enum Layout {
+        SINGLE,
+        PAIRED_COPIES,
+        SUB_ARENAS
+    }
+
+    private final Layout layout;
+
+    GameTypeEnum() {
+        this(Layout.SINGLE);
+    }
+
+    GameTypeEnum(Layout layout) {
+        this.layout = layout;
+    }
+
+    public boolean pairedCopies() {
+        return layout == Layout.PAIRED_COPIES;
+    }
+
+    public boolean internalArenas() {
+        return layout == Layout.SUB_ARENAS;
+    }
+
+    public String teamCountFailure(int count) {
+        if (count >= 2 && count <= 16) return null;
+        return switch (this) {
+            case FrostbiteConquest -> MessageConfig.codeText("conquest.team-count");
+            case FrostbiteFrenzy ->
+                    MessageConfig.codeText("game-start-rules.validate-team-count-4");
+            default -> null;
+        };
+    }
+
+    public String teamSizeFailure(String name, int size) {
+        return switch (this) {
+            case FrostbiteConquest ->
+                    size > 4 ? MessageConfig.codeText("conquest.team-size", name) : null;
+            case FrostbiteFrenzy ->
+                    size > 4 ? MessageConfig.codeText("frostbite.team-size", name) : null;
+            case SulfurSoccer ->
+                    size > 4 ? MessageConfig.codeText("sulfur-soccer.team-size", name) : null;
+            case IAmNotARobot ->
+                    size > EntryTrack.COUNT
+                            ? MessageConfig.codeText("robot.team-size", name, size)
+                            : null;
+            default -> null;
+        };
+    }
 
     /** Canonical command token shared by command parsing and tab completion. */
     public @NotNull String commandName() {

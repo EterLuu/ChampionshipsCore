@@ -8,8 +8,10 @@ import ink.ziip.championshipscore.api.game.craftingfeast.model.FeastTutorial;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.model.*;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import org.bukkit.*;
+import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -17,6 +19,8 @@ import org.bukkit.event.player.*;
 import org.bukkit.util.BoundingBox;
 
 import java.util.*;
+import java.util.List;
+import java.util.Map;
 
 public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     private final List<FeastRestaurant> restaurants = new ArrayList<>();
@@ -242,6 +246,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
         return lessonRunning() && canPlay(player);
     }
 
+    @Override
     public boolean managesRecipeBook(Player player) {
         return isCurrentParticipantConnection(captureGameGeneration(), player)
                 && isGameplayParticipant(player);
@@ -634,5 +639,22 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
             return;
         }
         scheduleParticipantRecovery(player, () -> restoreKitchenSpawn(player), 1L);
+    }
+
+    @Override
+    public int subArenaCount() {
+        return getGameConfig().getRestaurants();
+    }
+
+    @Override
+    public void validateSubArenas(List<Integer> selected, int teams) {
+        if (selected.size() < teams)
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("crafting-feast.capacity", teams, selected.size()));
+    }
+
+    @Override
+    public Map<Integer, Location> spectatorArenaLocations() {
+        return spectatorRestaurantLocations();
     }
 }

@@ -250,19 +250,10 @@ public class GameManagerHandler extends BaseListener {
         // can move the departing player, and let the server persist the record with player data.
         LobbyReturnLocations.remember(player, player.getLocation(), CCConfig.LOBBY_LOCATION);
         UUID uuid = player.getUniqueId();
-        BaseGameInstance baseArea = plugin.getGameManager().getBasePlayerArea(uuid);
-        if (baseArea != null) baseArea.handlePlayerQuit(event);
-        baseArea = plugin.getGameManager().getPlayerSpectatorStatus(uuid);
-        if (baseArea != null) {
-            if (!baseArea.keepSpectatorAcrossReconnect()
-                    && !baseArea.isPostGamePending()
-                    && !plugin.getGameManager()
-                            .getSpectatorManager()
-                            .routes()
-                            .held(uuid, baseArea)) {
-                plugin.getGameManager().leaveSpectating(player);
-            }
-        }
+        var games = plugin.getGameManager();
+        var actor = games.presence().presenceOf(uuid);
+        if (actor.competitor()) actor.area().handlePlayerQuit(event);
+        else if (actor.leaveOnDisconnect()) games.leaveSpectating(player);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

@@ -59,7 +59,10 @@ class DailyTestOwnershipTest {
             DailyMessages.DAILY_PREFIX = "";
             DailyMessages.DAILY_PREFIXED = "%message%";
             var editor = allocate(PrepareSessionManager.class);
-            set(editor, "sessions", Map.of(f.ordinaryId, allocate(PrepareSession.class)));
+            f.plugin
+                    .getGameManager()
+                    .presence()
+                    .enterEditor(f.ordinaryId, allocate(PrepareSession.class));
             set(f.plugin, "prepareSessionManager", editor);
             assertFalse(f.daily.canJoinParty(f.ordinaryId));
             assertEquals(
@@ -136,7 +139,7 @@ class DailyTestOwnershipTest {
             set(daily, "plugin", plugin);
             set(daily, "serverMode", ServerMode.DAILY);
             set(daily, "sessions", new DailySessionRegistry());
-            set(daily, "queueByPlayer", new HashMap<>());
+
             set(daily, "partyManager", new DailyPartyManager(daily));
             var server =
                     proxy(
