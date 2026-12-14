@@ -14,6 +14,8 @@ import ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom;
 import ink.ziip.championshipscore.games.iamnotarobot.runtime.RobotArea;
 import ink.ziip.championshipscore.games.iamnotarobot.runtime.SliderMaps;
 import ink.ziip.championshipscore.games.prepare.RobotPrepareFlow;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -126,7 +128,7 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
         }
     }
 
-    private void checkMapInterval(World world) {
+    public void checkMapInterval(World world) {
         String setting =
                 "maps.item-frame-cursor-update-interval @ "
                         + world.getWorldPath().resolve("paper-world.yml");
@@ -163,12 +165,16 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
         RobotConfig config = new RobotConfig(plugin, name);
         if (!config.initializeConfigurationChecked(plugin.getFolder())) return;
         String world = config.getConfiguredWorld();
-        if (config.isPreparePublished()
+        boolean published =
+                plugin.getWorldManager()
+                        .published(new MapTemplateId(GameTypeEnum.IAmNotARobot, name));
+        if (!published
+                && config.isPreparePublished()
                 && !world.isBlank()
                 && Bukkit.getWorld(world) == null
                 && !plugin.getWorldManager().getWorldFolder(world).isDirectory())
             throw new IllegalStateException("Published verification world is missing: " + world);
-        if (!world.isBlank() && !loadArenaWorld(world)) return;
+        if (!published && !world.isBlank() && !loadArenaWorld(world)) return;
         registerMapInstances(name, List.of(new RobotArea(plugin, config, sliderMaps)));
     }
 

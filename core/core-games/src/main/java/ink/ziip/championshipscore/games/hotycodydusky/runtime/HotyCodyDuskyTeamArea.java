@@ -301,11 +301,6 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public String getWorldName() {
-        return gameConfig.getConfiguredWorld();
-    }
-
-    @Override
     public boolean freezeMovementDuringCountdown() {
         return false;
     }

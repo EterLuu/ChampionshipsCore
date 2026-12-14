@@ -39,6 +39,10 @@ final class GamePreparation {
         return introduction != null;
     }
 
+    boolean introductionRequested() {
+        return instance.isEventRun() && introductionEnabled;
+    }
+
     void setIntroductionEnabled(boolean enabled) {
         introductionEnabled = enabled;
     }
@@ -86,7 +90,7 @@ final class GamePreparation {
     }
 
     void startIntroduction(Runnable onComplete) {
-        boolean enabled = instance.isEventRun() && introductionEnabled;
+        boolean enabled = introductionRequested();
         long cancellation = cancelIntroduction();
         if (revision != cancellation) return;
         cancelCountdown();

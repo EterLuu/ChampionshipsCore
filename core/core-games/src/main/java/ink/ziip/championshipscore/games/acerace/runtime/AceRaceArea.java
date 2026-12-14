@@ -100,6 +100,13 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     }
 
     @Override
+    protected boolean sharesOverlappingTrackCoordinates() {
+        var manager = plugin.getGameManager().getAreaManager(GameTypeEnum.AceRace);
+        return manager != null
+                && manager.getMapInstances(getGameConfig().getConfigName()).size() > 1;
+    }
+
+    @Override
     public void onWorldMounted() {
         plugin.getServer()
                 .getWorld(getWorldName())
@@ -119,7 +126,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     private AceRaceCourse readCourse(int defaultFallY) {
         return AceRaceCourseLoader.load(
                 getGameConfig(),
-                getWorldName(),
+                getGameConfig().getConfiguredWorld(),
                 defaultFallY,
                 (action, detail) -> logGame(java.util.logging.Level.WARNING, action, detail));
     }
@@ -743,11 +750,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     @Override
     public AceRaceHandler getGameHandler() {
         return (AceRaceHandler) gameHandler;
-    }
-
-    @Override
-    public String getWorldName() {
-        return gameConfig.getConfiguredWorld();
     }
 
     @Override

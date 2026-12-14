@@ -22,6 +22,7 @@ import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.test.TestTelemetryPublisher;
 import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
+import ink.ziip.championshipscore.core.world.template.MatchWorld;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.CustomAdmissionRules;
@@ -36,6 +37,8 @@ import ink.ziip.championshipscore.spi.game.MatchDriver;
 import ink.ziip.championshipscore.spi.game.SidebarContributor;
 import ink.ziip.championshipscore.spi.game.SpectateMenuDescriptor;
 import ink.ziip.championshipscore.spi.game.SubArenaCapable;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
+import ink.ziip.championshipscore.spi.world.TemplateConsumptionMode;
 
 import org.bukkit.*;
 import org.bukkit.entity.Item;
@@ -104,6 +107,44 @@ public abstract class BaseGameInstance
     final CountdownBlockDisappearance countdownBlockDisappearance;
     protected BaseListener gameHandler;
     protected BaseGameConfig gameConfig;
+    private BaseGameConfig definition;
+    private boolean consumableWorld;
+
+    public final BaseGameConfig mapDefinition() {
+        return definition == null ? getGameConfig() : definition;
+    }
+
+    public final MapTemplateId templateId() {
+        return new MapTemplateId(gameTypeEnum, mapDefinition().getConfigName());
+    }
+
+    public final boolean hasPublishedTemplate() {
+        return mapLifecycle != null
+                && TemplateConsumptionMode.isTemplateManaged(gameTypeEnum)
+                && gameConfig != null
+                && gameConfig.getConfigName() != null
+                && plugin.getWorldManager().published(templateId());
+    }
+
+    public final boolean usesTemplateWorld() {
+        return definition != null;
+    }
+
+    public final boolean usesConsumableWorld() {
+        return usesTemplateWorld() && consumableWorld;
+    }
+
+    public final int getGridDeltaX() {
+        return gameConfig.getGridDeltaX();
+    }
+
+    public final int getGridDeltaZ() {
+        return gameConfig.getGridDeltaZ();
+    }
+
+    public final String getActiveRuntimeWorldName() {
+        return gameConfig.getActiveRuntimeWorldName();
+    }
 
     private volatile GameStageEnum gameStageEnum;
     private volatile boolean initialized;
@@ -310,7 +351,6 @@ public abstract class BaseGameInstance
         invalidateParticipantCallbacks();
         arenaSelection = ArenaSelection.all();
         disposed = true;
-        releaseWorlds();
         if (graph != null) graph.dispose();
         unbindEvents();
         GameRun closing = run;
@@ -336,6 +376,8 @@ public abstract class BaseGameInstance
         } catch (RuntimeException failure) {
             closing.restored(false, failure);
             throw failure;
+        } finally {
+            releaseWorlds();
         }
         // A single-use remote instance can retire from onArenaReady while releaseRun is active.
         if (retry || !closing.settlement.releasing()) closing.restored(true, null);
@@ -565,6 +607,18 @@ public abstract class BaseGameInstance
     public void onWorldDemand() {}
 
     private ArenaLease runLease;
+    private ArenaLease auxiliaryLease;
+
+    protected final boolean introductionRequested() {
+        return run.preparation.introductionRequested();
+    }
+
+    protected ArenaLease acquireAuxiliaryWorlds() {
+        return ArenaLease.empty();
+    }
+
+    protected void onWorldReleased() {}
+
     private boolean awaitingWorlds;
 
     /** External owners (editors and schedules) close their own reservation. */
@@ -575,16 +629,38 @@ public abstract class BaseGameInstance
         return plugin.getWorldManager().virtualization().acquire(eventWorlds());
     }
 
+    private ArenaLease acquireMatchWorld() {
+        var owner = getExecutionContext();
+        MatchWorld scheduled =
+                owner.formalEvent() && plugin.getScheduleManager() != null
+                        ? plugin.getScheduleManager().matchWorld(this, owner)
+                        : null;
+        if (scheduled == null && !hasPublishedTemplate()) return acquireArenaWorlds();
+        var id = templateId();
+        var match = scheduled != null ? scheduled : MatchWorld.acquire(plugin, List.of(id));
+        try {
+            var projected = match.project(mapDefinition(), id, owner.roundNumber());
+            var reservation = match.retain();
+            definition = gameConfig;
+            gameConfig = projected;
+            consumableWorld = match.isConsumable();
+            return reservation;
+        } finally {
+            if (scheduled == null) match.close();
+        }
+    }
+
     protected final boolean beginLoading() {
         if (runLease != null || disposed) return false;
-        var lease = acquireArenaWorlds();
-        if (lease.ready().isCompletedExceptionally()) {
-            lease.close();
-            return false;
-        }
+        var lease = acquireMatchWorld();
         runLease = lease;
-        awaitingWorlds = true;
         try {
+            auxiliaryLease = acquireAuxiliaryWorlds();
+            if (worldReadiness().isCompletedExceptionally()) {
+                releaseWorlds();
+                return false;
+            }
+            awaitingWorlds = true;
             transitionTo(GameStageEnum.LOADING);
             return true;
         } catch (RuntimeException failure) {
@@ -594,11 +670,14 @@ public abstract class BaseGameInstance
     }
 
     final CompletableFuture<Void> worldReadiness() {
-        return runLease == null ? CompletableFuture.completedFuture(null) : runLease.ready();
+        return runLease == null
+                ? CompletableFuture.completedFuture(null)
+                : CompletableFuture.allOf(runLease.ready(), auxiliaryLease.ready());
     }
 
     final void worldsReady() {
         awaitingWorlds = false;
+        if (usesTemplateWorld()) onWorldMounted();
         onWorldDemand();
         prepareMountedRun();
     }
@@ -610,7 +689,24 @@ public abstract class BaseGameInstance
         var previous = runLease;
         runLease = null;
         awaitingWorlds = false;
-        if (previous != null) previous.close();
+        if (definition != null) {
+            gameConfig = definition;
+            definition = null;
+        }
+        consumableWorld = false;
+        var auxiliary = auxiliaryLease;
+        auxiliaryLease = null;
+        if (previous != null) {
+            try {
+                onWorldReleased();
+            } finally {
+                try {
+                    if (auxiliary != null) auxiliary.close();
+                } finally {
+                    previous.close();
+                }
+            }
+        }
     }
 
     public Set<String> eventWorlds() {
@@ -681,8 +777,17 @@ public abstract class BaseGameInstance
         return run.settlement.pending();
     }
 
+    /** A reconnect during a formal countdown still belongs to the previous mounted cell. */
+    protected final Location roundWaitingSpawn() {
+        if (getGameStageEnum() == GameStageEnum.WAITING && plugin.getScheduleManager() != null) {
+            var previous = plugin.getScheduleManager().waitingSpawn(this);
+            if (previous != null) return previous;
+        }
+        return getSpectatorSpawnLocation();
+    }
+
     protected void restoreArenaWaitingLocation(Player player) {
-        Location destination = getSpectatorSpawnLocation();
+        Location destination = roundWaitingSpawn();
         if (destination != null
                 && destination.getWorld() != null
                 && !destination.getWorld().equals(player.getWorld())) player.teleport(destination);
@@ -937,6 +1042,14 @@ public abstract class BaseGameInstance
             gameConfig.getCountdownBlockDisappearancePos1().clone(),
             gameConfig.getCountdownBlockDisappearancePos2().clone()
         };
+    }
+
+    /**
+     * True when multiple concurrent instances of the same map overlap on identical physical
+     * coordinates (e.g., AceRace/ParkourWarrior daily slots) and must never mutate shared blocks.
+     */
+    protected boolean sharesOverlappingTrackCoordinates() {
+        return false;
     }
 
     /**
@@ -1473,7 +1586,13 @@ public abstract class BaseGameInstance
 
     public abstract BaseListener getGameHandler();
 
-    public abstract String getWorldName();
+    public String getWorldName() {
+        return gameConfig.runtimeWorldName();
+    }
+
+    public World getWorld() {
+        return Bukkit.getWorld(getWorldName());
+    }
 
     /** Stable snapshot of every participant assigned to the current run. */
     public abstract Collection<UUID> getParticipantUniqueIds();

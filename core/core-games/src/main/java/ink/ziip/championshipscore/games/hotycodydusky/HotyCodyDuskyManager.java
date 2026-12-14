@@ -4,9 +4,9 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.games.hotycodydusky.config.HotyCodyDuskyConfig;
 import ink.ziip.championshipscore.games.hotycodydusky.runtime.HotyCodyDuskyTeamArea;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import java.io.File;
-import java.util.HashSet;
 
 /** A map registers one round owner, independently of its physical copy count. */
 public class HotyCodyDuskyManager extends BaseGameInstanceManager<HotyCodyDuskyTeamArea> {
@@ -16,16 +16,14 @@ public class HotyCodyDuskyManager extends BaseGameInstanceManager<HotyCodyDuskyT
 
     @Override
     public void load() {
-        var loadedWorlds = new HashSet<String>();
+
         File directory = new File(plugin.getDataFolder(), "hotycodydusky");
         loadMapDefinitions(
                 directory,
                 (name, file) -> {
                     var config = new HotyCodyDuskyConfig(plugin, name);
                     config.initializeConfiguration(plugin.getFolder());
-                    String world = config.getConfiguredWorld();
-                    if (!world.isBlank() && loadedWorlds.add(world) && !loadArenaWorld(world))
-                        return;
+                    if (!loadConfiguredWorld(GameTypeEnum.HotyCodyDusky, config)) return;
                     config.loadFileOptions();
                     areas.put(name, new HotyCodyDuskyTeamArea(plugin, config));
                 });
@@ -46,11 +44,6 @@ public class HotyCodyDuskyManager extends BaseGameInstanceManager<HotyCodyDuskyT
         var config = new HotyCodyDuskyConfig(plugin, name);
         config.initializeConfiguration(plugin.getFolder());
         areas.put(name, new HotyCodyDuskyTeamArea(plugin, config));
-        return true;
-    }
-
-    @Override
-    protected boolean allowsSharedMapWorlds() {
         return true;
     }
 }

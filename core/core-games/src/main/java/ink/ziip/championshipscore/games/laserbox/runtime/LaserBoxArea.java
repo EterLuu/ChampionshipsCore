@@ -101,11 +101,6 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     }
 
     @Override
-    public String getWorldName() {
-        return getGameConfig().getConfiguredWorld();
-    }
-
-    @Override
     public int getTimer() {
         return timer;
     }
@@ -134,21 +129,32 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         geometry = null;
     }
 
-    @Override
-    public java.util.Set<String> eventWorlds() {
-        return "laserbox".equals(getWorldName())
-                ? super.eventWorlds()
-                : java.util.Set.of(getWorldName(), "laserbox");
-    }
+    private LaserBoxIntroductionArena lesson;
 
     @Override
     public void onWorldDemand() {
-        plugin.getGameManager().manager(GameModule.LASER_BOX).demandIntroduction();
+        if (!introductionRequested()) return;
+        lesson =
+                plugin.getGameManager()
+                        .manager(GameModule.LASER_BOX)
+                        .demandIntroduction(getWorld());
+    }
+
+    public boolean usesLesson(LaserBoxIntroductionArena arena) {
+        return lesson == arena;
+    }
+
+    @Override
+    protected void onWorldReleased() {
+        geometry = null;
+        var previous = lesson;
+        lesson = null;
+        if (previous != null)
+            plugin.getGameManager().manager(GameModule.LASER_BOX).releaseIntroduction(previous);
     }
 
     private LaserBoxIntroductionArena introductionArena() {
-        var manager = plugin.getGameManager().manager(GameModule.LASER_BOX);
-        return manager == null ? null : manager.getIntroductionArena();
+        return lesson;
     }
 
     boolean isIntroductionCombat() {

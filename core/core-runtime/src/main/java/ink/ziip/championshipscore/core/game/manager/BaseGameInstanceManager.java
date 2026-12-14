@@ -14,6 +14,7 @@ import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.core.world.blueprint.BinaryBlueprintCodec;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -262,7 +263,7 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
 
     protected @Nullable BaseGameConfig registeredConfig(@NotNull String name) {
         T representative = areas.get(name);
-        return representative == null ? null : representative.getGameConfig();
+        return representative == null ? null : representative.mapDefinition();
     }
 
     /**
@@ -392,8 +393,11 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
                                 entry ->
                                         !entry.getKey().equals(name)
                                                 && world.getName()
-                                                        .equals(entry.getValue().getWorldName()));
-        if (usedByOtherMap && !allowsSharedMapWorlds()) return false;
+                                                        .equals(
+                                                                entry.getValue()
+                                                                        .getGameConfig()
+                                                                        .getConfiguredWorld()));
+        if (usedByOtherMap) return false;
         var config = representative.getGameConfig();
         if (world.getName().equals(config.getConfiguredWorld()))
             return world.getName().equals(representative.getWorldName());
@@ -410,19 +414,10 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
         }
     }
 
-    /** Shared-world games can keep several independent map regions in one physical world. */
-    protected boolean allowsSharedMapWorlds() {
-        return false;
-    }
-
-    /** Public capability query used by admin tooling and architecture tests. */
-    public final boolean supportsSharedMapWorlds() {
-        return allowsSharedMapWorlds();
-    }
-
     /** Loads and takes ownership of a void arena world for this enabled game. */
-    protected final boolean loadConfiguredWorld(
-            ink.ziip.championshipscore.core.game.config.BaseGameConfig config) {
+    protected final boolean loadConfiguredWorld(GameTypeEnum game, BaseGameConfig config) {
+        if (plugin.getWorldManager().published(new MapTemplateId(game, config.getConfigName())))
+            return true;
         String world = config.getConfiguredWorld();
         return world.isBlank() || managedWorlds.contains(world) || loadArenaWorld(world);
     }

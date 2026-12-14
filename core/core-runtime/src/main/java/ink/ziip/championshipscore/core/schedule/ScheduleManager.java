@@ -13,7 +13,7 @@ import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.GameStartArguments;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.core.world.ArenaLease;
+import ink.ziip.championshipscore.core.world.template.MatchWorld;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -78,14 +78,17 @@ public class ScheduleManager extends BaseManager {
     /** Releases every schedule-owned hold after its listeners and clocks have stopped. */
     public void releaseSchedule(GameTypeEnum game) {
         var lease = scheduleLeases.remove(game);
-        if (lease != null) lease.close();
-        cancelRoundSettlement(game);
-        registrations.remove(game);
-        if (game == GameTypeEnum.Bingo && plugin.getRemoteBingoManager() != null)
-            plugin.getRemoteBingoManager().releaseFinishedEventMatches();
-        presentation().clear(game);
-        plugin.getGameManager().getSpectatorManager().routes().releaseEvent(game);
-        plugin.getGameManager().releaseRoundTransitionHolds(game);
+        try {
+            cancelRoundSettlement(game);
+            registrations.remove(game);
+            if (game == GameTypeEnum.Bingo && plugin.getRemoteBingoManager() != null)
+                plugin.getRemoteBingoManager().releaseFinishedEventMatches();
+            presentation().clear(game);
+            plugin.getGameManager().getSpectatorManager().routes().releaseEvent(game);
+            plugin.getGameManager().releaseRoundTransitionHolds(game);
+        } finally {
+            if (lease != null) lease.close();
+        }
     }
 
     private void cancelRoundSettlement(GameTypeEnum game) {
@@ -104,7 +107,16 @@ public class ScheduleManager extends BaseManager {
         return startSchedule(FormalEventMapResolver.plan(plugin, arguments));
     }
 
-    private final Map<GameTypeEnum, ArenaLease> scheduleLeases = new EnumMap<>(GameTypeEnum.class);
+    private final Map<GameTypeEnum, ScheduleWorlds> scheduleLeases =
+            new EnumMap<>(GameTypeEnum.class);
+
+    public @Nullable MatchWorld matchWorld(BaseGameInstance area, GameExecutionContext context) {
+        var game = area.getGameTypeEnum();
+        if (context.ownerSessionId() == null) return finale == null ? null : finale.world(area);
+        if (!context.equals(formalRound(game))) throw new IllegalStateException("Expired round");
+        var worlds = scheduleLeases.get(game);
+        return worlds == null ? null : worlds.world(area, context.roundNumber());
+    }
 
     EventAction startSchedule(EventStartSelection plan) {
         if (pendingChange != null || pendingUndo != null) return EventAction.UNAVAILABLE;
@@ -182,11 +194,18 @@ public class ScheduleManager extends BaseManager {
         return registration == null ? null : registration.sessionId;
     }
 
+    public @Nullable org.bukkit.Location waitingSpawn(BaseGameInstance area) {
+        var worlds = scheduleLeases.get(area.getGameTypeEnum());
+        return worlds == null ? null : worlds.waitingSpawn(area);
+    }
+
     public void track(BaseGameInstance instance) {
         FormalSchedule schedule = schedules.get(instance.getGameTypeEnum());
         if (schedule == null || !schedule.isEnabled())
             throw new IllegalStateException("Formal admission without a schedule");
         schedule.track(instance);
+        var worlds = scheduleLeases.get(instance.getGameTypeEnum());
+        if (worlds != null) worlds.admitted(instance, schedule.getSubRound());
     }
 
     @Override
@@ -212,7 +231,7 @@ public class ScheduleManager extends BaseManager {
         schedules.values().forEach(FormalSchedule::unload);
         var leases = List.copyOf(scheduleLeases.values());
         scheduleLeases.clear();
-        leases.forEach(ArenaLease::close);
+        leases.forEach(ScheduleWorlds::close);
         registrations.clear();
         schedules = Map.of();
     }
@@ -220,23 +239,12 @@ public class ScheduleManager extends BaseManager {
     /** The first countdown and the asynchronous rank registration can run in parallel. */
     CompletionStage<Boolean> registerSchedule(EventStartSelection plan) {
         var game = plan.game();
-        var manager = plugin.getGameManager().getAreaManager(game);
-        var names = new java.util.LinkedHashSet<String>();
-        if (manager != null && !manager.remoteExecutionConfigured()) {
-            for (var round : plan.rounds()) {
-                var area = manager.getArea(round.name());
-                if (area == null) throw new IllegalStateException("Missing arena " + round.name());
-                names.addAll(area.eventWorlds());
-            }
-        }
-        var lease =
-                names.isEmpty()
-                        ? ArenaLease.empty()
-                        : plugin.getWorldManager().virtualization().acquire(names);
+        var lease = new ScheduleWorlds(plugin);
         scheduleLeases.put(game, lease);
+        var ready = lease.stage(plan);
         var registration = new Registration(plugin.getRankManager().openScoringRun(game));
         registrations.put(game, registration);
-        return registration.scoringRun.thenCombine(lease.ready(), (id, ignored) -> id != null);
+        return registration.scoringRun.thenCombine(ready, (id, ignored) -> id != null);
     }
 
     /**

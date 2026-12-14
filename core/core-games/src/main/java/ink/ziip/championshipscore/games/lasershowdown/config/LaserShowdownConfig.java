@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.games.lasershowdown.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.config.FourArenaConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
@@ -78,7 +77,7 @@ public class LaserShowdownConfig extends FourArenaConfig {
                     .map(
                             key ->
                                     section.getStringList(key).stream()
-                                            .map(LocationConfig::readLocation)
+                                            .map(this::runtimePoint)
                                             .toList())
                     .toList();
         }
@@ -94,7 +93,7 @@ public class LaserShowdownConfig extends FourArenaConfig {
                                                     .resolve(
                                                             identifier ->
                                                                     Bukkit.getWorld(
-                                                                            getConfiguredWorld()))
+                                                                            runtimeWorldName()))
                                                     .add(offset))
                             .toList());
         }
@@ -131,7 +130,7 @@ public class LaserShowdownConfig extends FourArenaConfig {
         if (!hasCopyLayout()
                 || location == null
                 || location.getWorld() == null
-                || !location.getWorld().getName().equals(getConfiguredWorld())) return false;
+                || !location.getWorld().getName().equals(runtimeWorldName())) return false;
         Vector point = location.toVector().subtract(getCopyGrid().delta(arena));
         return point.isInAABB(getArenaMin(), getArenaMax().clone().add(new Vector(1, 1, 1)));
     }

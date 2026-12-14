@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.games.buildmart.blueprint.BuildMartOrderPool;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.games.buildmart.model.BuildMartMaterialManifest;
 import ink.ziip.championshipscore.games.buildmart.runtime.BuildMartArea;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 
@@ -54,7 +55,7 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
                 (name, file) -> {
                     var config = new BuildMartConfig(plugin, name);
                     config.initializeConfiguration(plugin.getFolder());
-                    if (!loadConfiguredWorld(config)) return;
+                    if (!loadConfiguredWorld(GameTypeEnum.BuildMart, config)) return;
                     BuildMartMaterialManifest.write(plugin, config);
                     BuildMartArea area = new BuildMartArea(plugin, config);
                     areas.put(name, area);
@@ -144,11 +145,6 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
         BuildMartArea area = new BuildMartArea(plugin, config);
         areas.put(name, area);
         area.initializeForSetup();
-        return true;
-    }
-
-    @Override
-    protected boolean allowsSharedMapWorlds() {
         return true;
     }
 }

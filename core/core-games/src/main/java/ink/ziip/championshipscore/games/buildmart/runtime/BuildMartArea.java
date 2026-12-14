@@ -177,7 +177,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         clearEquipmentMapRenderer();
         roundClock().cancel();
         resources = null;
-        restoreMapRegion();
+        if (!usesConsumableWorld()) restoreMapRegion();
         teamStates.clear();
         normalBlueprintSequence = List.of();
         normalSequenceCursors.clear();
@@ -189,9 +189,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         goldenBlueprintScheduler = null;
     }
 
-    /**
-     * Restores only this Build Mart map, preserving other map regions in the shared physical world.
-     */
+    /** Legacy in-place reset for maps without a published revision. */
     private void restoreMapRegion() {
         World world = Bukkit.getWorld(getWorldName());
         File schematic =
@@ -1006,11 +1004,6 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
     @Override
     public BuildMartHandler getGameHandler() {
         return (BuildMartHandler) gameHandler;
-    }
-
-    @Override
-    public String getWorldName() {
-        return getGameConfig().getConfiguredWorld();
     }
 
     @Override

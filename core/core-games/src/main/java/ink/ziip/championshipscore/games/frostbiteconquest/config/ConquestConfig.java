@@ -92,4 +92,12 @@ public final class ConquestConfig extends BaseGameConfig {
                 .map(s -> ConfiguredLocation.read(s).requireWorld(getConfiguredWorld()))
                 .toList();
     }
+
+    public Vector getAreaPos1() {
+        return resolveRuntimeVector(areaPos1);
+    }
+
+    public Vector getAreaPos2() {
+        return resolveRuntimeVector(areaPos2);
+    }
 }

@@ -924,11 +924,6 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public String getWorldName() {
-        return gameConfig.getConfiguredWorld();
-    }
-
-    @Override
     public void contributeSidebar(SidebarContribution sidebar) {
         var viewer = sidebar.viewer();
         boolean spectator = sidebar.spectator();

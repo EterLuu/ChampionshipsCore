@@ -1,13 +1,11 @@
 package ink.ziip.championshipscore.games.laserbox;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.games.laserbox.runtime.LaserBoxArea;
 import ink.ziip.championshipscore.games.laserbox.runtime.LaserBoxIntroductionArena;
-
-import lombok.Getter;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -17,7 +15,9 @@ import java.util.List;
 /** Loads configured LaserBox maps and exposes their arena copies as paired-game instances. */
 public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea> {
 
-    @Getter private LaserBoxIntroductionArena introductionArena;
+    private final java.util.Map<String, LaserBoxIntroductionArena> lessons =
+            new java.util.HashMap<>();
+    private LaserBoxIntroductionArena definitions;
 
     public LaserBoxManager(RuntimePlugin plugin) {
         super(plugin);
@@ -25,37 +25,43 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
 
     @Override
     public void load() {
-        if (!loadArenaWorld("laserbox")) return;
-        introductionArena = new LaserBoxIntroductionArena(plugin);
-        introductionArena.readDefinitions();
-        if (!CCConfig.lazyArenaLoading(plugin)) demandIntroduction();
-
+        definitions = new LaserBoxIntroductionArena(plugin);
+        definitions.readDefinitions();
         loadMapDefinitions(
                 new File(plugin.getDataFolder(), "laserbox"),
                 (name, file) -> {
                     var config = new LaserBoxConfig(plugin, name);
                     config.initializeConfiguration(plugin.getFolder());
-                    if (!loadConfiguredWorld(config)) return;
+                    if (!loadConfiguredWorld(GameTypeEnum.LaserBox, config)) return;
                     createInstances(name, config);
                 });
     }
 
-    public void demandIntroduction() {
-        var world = plugin.getServer().getWorld("laserbox");
-        if (world != null && introductionArena != null && !introductionArena.boundTo(world))
-            introductionArena.bind(world);
+    public LaserBoxIntroductionArena demandIntroduction(org.bukkit.World world) {
+        if (definitions == null || world == null) return null;
+        var arena = lessons.computeIfAbsent(world.getName(), name -> definitions.newArena());
+        arena.bind(world);
+        return arena;
+    }
+
+    public void releaseIntroduction(LaserBoxIntroductionArena arena) {
+        if (arena == null
+                || getRuntimeInstances().stream().anyMatch(slot -> slot.usesLesson(arena))) return;
+        if (lessons.values().remove(arena)) arena.close();
     }
 
     @Override
     public boolean protectsWorld(String name) {
-        return name.equals("laserbox") && introductionArena != null && introductionArena.busy();
+        var arena = lessons.get(name);
+        return arena != null && arena.busy();
     }
 
     @Override
     public void unload() {
-        if (introductionArena != null) introductionArena.close();
-        introductionArena = null;
         super.unload();
+        lessons.values().forEach(LaserBoxIntroductionArena::close);
+        lessons.clear();
+        definitions = null;
     }
 
     @Override
@@ -81,7 +87,7 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
     public synchronized List<LaserBoxArea> getMapInstances(@NotNull String mapName) {
         LaserBoxArea first = getArea(mapName);
         if (first == null) return List.of();
-        LaserBoxConfig config = first.getGameConfig();
+        LaserBoxConfig config = (LaserBoxConfig) first.mapDefinition();
         return resizeMapInstances(
                 mapName,
                 config.getCopyCount(),
@@ -93,10 +99,5 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
                 mapName,
                 config.getCopyCount(),
                 index -> new LaserBoxArea(plugin, config, index, false));
-    }
-
-    @Override
-    protected boolean allowsSharedMapWorlds() {
-        return true;
     }
 }

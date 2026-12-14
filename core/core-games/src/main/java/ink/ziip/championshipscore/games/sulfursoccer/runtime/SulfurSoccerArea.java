@@ -109,11 +109,6 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
     }
 
     @Override
-    public String getWorldName() {
-        return getGameConfig().getConfiguredWorld();
-    }
-
-    @Override
     public Location getSpectatorSpawnLocation() {
         return getGameConfig().bind(getGameConfig().getSpectatorSpawnPoint());
     }

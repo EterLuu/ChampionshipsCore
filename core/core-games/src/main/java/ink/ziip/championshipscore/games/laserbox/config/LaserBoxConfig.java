@@ -149,12 +149,12 @@ public final class LaserBoxConfig extends BaseGameConfig {
     public Location bind(Location point) {
         if (point == null) return null;
         Location result = point.clone();
-        result.setWorld(Bukkit.getWorld(getConfiguredWorld()));
+        result.setWorld(Bukkit.getWorld(runtimeWorldName()));
         return result;
     }
 
     public List<Location> supplies() {
-        World world = Bukkit.getWorld(getConfiguredWorld());
+        World world = Bukkit.getWorld(runtimeWorldName());
         return supplyPoints.stream()
                 .map(
                         raw -> {
@@ -176,7 +176,7 @@ public final class LaserBoxConfig extends BaseGameConfig {
     public boolean contains(Location point) {
         if (point == null
                 || point.getWorld() == null
-                || !point.getWorld().getName().equals(getConfiguredWorld())
+                || !point.getWorld().getName().equals(runtimeWorldName())
                 || areaPos1 == null
                 || areaPos2 == null) return false;
         return point.toVector()

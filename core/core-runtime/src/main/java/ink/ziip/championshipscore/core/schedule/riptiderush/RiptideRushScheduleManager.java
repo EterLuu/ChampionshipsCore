@@ -37,9 +37,9 @@ public final class RiptideRushScheduleManager extends RoundSchedule {
         var pending = reservation;
         reservation = null;
         try {
-            super.endSchedule();
-        } finally {
             if (pending != null) pending.close();
+        } finally {
+            super.endSchedule();
         }
     }
 

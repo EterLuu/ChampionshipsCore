@@ -931,11 +931,6 @@ public class ParkourTagArea extends BasePairedGameInstance {
     }
 
     @Override
-    public String getWorldName() {
-        return getGameConfig().getConfiguredWorld();
-    }
-
-    @Override
     public void contributeSidebar(SidebarContribution sidebar) {
         var match = currentMatch();
         sidebar.matchup(

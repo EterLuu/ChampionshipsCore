@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.games.hotycodydusky.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.*;
 import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
@@ -181,7 +180,7 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
             if (spawnPoints.size() != copies)
                 throw new IllegalArgumentException(
                         MessageConfig.codeText("hoty-cody-dusky-config.spawn-2"));
-            return LocationConfig.readLocation(spawnPoints.get(arena));
+            return runtimePoint(spawnPoints.get(arena));
         }
         return copySpawn == null ? null : getCopySpawn().add(getCopyGrid().delta(arena));
     }

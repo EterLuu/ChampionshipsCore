@@ -16,7 +16,6 @@ public class ParkourWarriorManager extends BaseGameInstanceManager<ParkourWarrio
 
     @Override
     public void load() {
-        if (!loadArenaWorld("rawarrior")) return;
         loadMapDefinitions(
                 new File(plugin.getDataFolder(), "parkourwarrior"),
                 (name, file) -> registerExisting(name));
@@ -39,7 +38,8 @@ public class ParkourWarriorManager extends BaseGameInstanceManager<ParkourWarrio
     private synchronized boolean registerExisting(String name) {
         if (areas.containsKey(name)) return false;
         var config = new ParkourWarriorConfig(plugin, name);
-        if (!config.initializeConfigurationChecked(plugin.getFolder())) return false;
+        if (!config.initializeConfigurationChecked(plugin.getFolder())
+                || !loadConfiguredWorld(GameTypeEnum.ParkourWarrior, config)) return false;
         createInstances(name, config);
         return true;
     }
@@ -52,10 +52,5 @@ public class ParkourWarriorManager extends BaseGameInstanceManager<ParkourWarrio
                         .dailyGame(GameTypeEnum.ParkourWarrior)
                         .concurrentInstances(),
                 index -> new ParkourWarriorTeamArea(plugin, config, index, false));
-    }
-
-    @Override
-    protected boolean allowsSharedMapWorlds() {
-        return true;
     }
 }

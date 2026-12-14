@@ -38,6 +38,12 @@ public final class RiptideIntroductionArena implements AutoCloseable {
     private BukkitTask buildTask;
     private boolean closed;
     private boolean ready;
+    private final java.util.concurrent.CompletableFuture<Void> initialized =
+            new java.util.concurrent.CompletableFuture<>();
+
+    public java.util.concurrent.CompletableFuture<Void> readiness() {
+        return initialized.copy();
+    }
 
     public RiptideIntroductionArena(RuntimePlugin plugin, RiptideIntroductionConfig lesson) {
         this.plugin = plugin;
@@ -45,6 +51,10 @@ public final class RiptideIntroductionArena implements AutoCloseable {
     }
 
     public void load() {
+        bind(null);
+    }
+
+    public void bind(World mounted) {
         try {
             if (!config.isEnabled()) return;
             ConfiguredLocation spawn =
@@ -54,10 +64,16 @@ public final class RiptideIntroductionArena implements AutoCloseable {
             // A lesson must never write into a lobby, saved race map or unrelated existing world.
             if (!spawn.world().equals("riptide_introduction"))
                 throw new IllegalArgumentException("Teaching world must be riptide_introduction");
-            if (!plugin.getWorldManager().loadWorld(spawn.world(), World.Environment.NORMAL, false))
+            if (mounted == null
+                    && !plugin.getWorldManager()
+                            .loadWorld(spawn.world(), World.Environment.NORMAL, false))
                 throw new IllegalStateException("Cannot load the Riptide teaching world");
             Location start =
-                    spawn.resolve(id -> LocationConfig.resolveWorld(plugin.getServer(), id));
+                    spawn.resolve(
+                            id ->
+                                    mounted != null
+                                            ? mounted
+                                            : LocationConfig.resolveWorld(plugin.getServer(), id));
             geometry =
                     RiptideCourseGeometry.resolve(
                             start,
@@ -108,7 +124,8 @@ public final class RiptideIntroductionArena implements AutoCloseable {
                                         buildTask = null;
                                         try {
                                             preload.join();
-                                            build();
+                                            if (mounted == null) build();
+                                            else finishBuild();
                                         } catch (RuntimeException failure) {
                                             fail(failure);
                                         }
@@ -257,9 +274,11 @@ public final class RiptideIntroductionArena implements AutoCloseable {
                 Material.OAK_PLANKS,
                 Material.STRIPPED_SPRUCE_LOG);
         ready = true;
+        initialized.complete(null);
     }
 
     private void fail(Throwable error) {
+        initialized.completeExceptionally(error);
         plugin.getLogger()
                 .log(
                         Level.SEVERE,
@@ -337,6 +356,7 @@ public final class RiptideIntroductionArena implements AutoCloseable {
         if (owner != null) owner.cancelIntroduction();
         owner = null;
         closed = true;
+        initialized.cancel(false);
         ready = false;
         if (buildTask != null) buildTask.cancel();
         buildTask = null;

@@ -53,7 +53,7 @@ public final class RobotConfig extends BaseGameConfig {
 
     @Override
     public Location getSpectatorSpawnPoint() {
-        var world = worldName == null || worldName.isBlank() ? null : Bukkit.getWorld(worldName);
+        var world = runtimeWorldName().isBlank() ? null : Bukkit.getWorld(runtimeWorldName());
         return world == null
                 ? null
                 : VerificationCourse.GRID

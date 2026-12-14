@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.lasershowdown.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.LaserShowdownMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.DailyCombatStats;
@@ -991,11 +990,6 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     @Override
-    public String getWorldName() {
-        return gameConfig.getConfiguredWorld();
-    }
-
-    @Override
     public void contributeSidebar(SidebarContribution sidebar) {
         if (sidebar.hasSlot("{ranking}")) sidebar.ranking(getRankedTeams(), this::getTeamScore);
     }
@@ -1024,7 +1018,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         Map<String, Location> result = new LinkedHashMap<>();
         for (String name : names)
             section.getStringList(name).stream()
-                    .map(LocationConfig::safeLocation)
+                    .map(getGameConfig()::runtimePoint)
                     .filter(Objects::nonNull)
                     .findFirst()
                     .ifPresent(location -> result.put(name, location));

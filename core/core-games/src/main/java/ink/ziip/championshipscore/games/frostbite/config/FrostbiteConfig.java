@@ -72,26 +72,28 @@ public final class FrostbiteConfig extends FourArenaConfig {
 
     @Override
     public Vector getAreaPos1() {
-        return hasCopyLayout() ? getCopyGrid().origin(0) : getArenaMin();
+        return resolveRuntimeVector(hasCopyLayout() ? getCopyGrid().origin(0) : getArenaMin());
     }
 
     @Override
     public Vector getAreaPos2() {
         if (hasCopyLayout())
-            return getCopyGrid().origin(3).add(getCopySize()).subtract(new Vector(1, 1, 1));
+            return resolveRuntimeVector(
+                    getCopyGrid().origin(3).add(getCopySize()).subtract(new Vector(1, 1, 1)));
         return getArenaMax() == null
                 ? null
-                : getArenaMax().clone().add(new Vector(copySpacing, 0, copySpacing));
+                : resolveRuntimeVector(getArenaMax()).add(new Vector(copySpacing, 0, copySpacing));
     }
 
     public Vector offset(int arena) {
-        if (hasCopyLayout()) return getCopyGrid().delta(arena);
-        return new Vector((arena % 2) * copySpacing, 0, (arena / 2) * copySpacing);
+        if (hasCopyLayout()) return resolveRuntimeVector(getCopyGrid().delta(arena));
+        return resolveRuntimeVector(
+                new Vector((arena % 2) * copySpacing, 0, (arena / 2) * copySpacing));
     }
 
     public Location point(String text, int arena) {
         Location location = parsePoint(text, worldName);
-        location.setWorld(Bukkit.getWorld(worldName));
+        location.setWorld(Bukkit.getWorld(runtimeWorldName()));
         return location.add(offset(arena));
     }
 
@@ -108,8 +110,8 @@ public final class FrostbiteConfig extends FourArenaConfig {
     }
 
     public boolean contains(Location location, int arena) {
-        if (location.getWorld() == null || !location.getWorld().getName().equals(worldName))
-            return false;
+        if (location.getWorld() == null
+                || !location.getWorld().getName().equals(runtimeWorldName())) return false;
         Vector p = location.toVector().subtract(offset(arena));
         return p.isInAABB(getArenaMin(), getArenaMax());
     }

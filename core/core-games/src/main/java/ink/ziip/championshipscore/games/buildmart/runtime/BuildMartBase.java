@@ -42,20 +42,27 @@ public class BuildMartBase implements SpatialTemplate<BuildMartBase> {
     @Nullable private final Location goldenSubmitAnchor;
 
     public BuildMartBase(int teamId, ConfigurationSection section) {
+        this(teamId, section, LocationConfig::readLocation);
+    }
+
+    public BuildMartBase(
+            int teamId,
+            ConfigurationSection section,
+            java.util.function.Function<String, Location> resolve) {
         this.teamId = teamId;
-        this.portalPoint = loc(section, "portal");
+        this.portalPoint = loc(resolve, section, "portal");
 
         for (int i = 1; i <= 3; i++) {
-            Location build = loc(section, "normal-plot-" + i);
-            Location ref = loc(section, "normal-ref-" + i);
+            Location build = loc(resolve, section, "normal-plot-" + i);
+            Location ref = loc(resolve, section, "normal-ref-" + i);
             if (build != null) normalBuildAnchors.add(build);
             if (ref != null) normalReferenceAnchors.add(ref);
             // Always add (null-padded) so the list index lines up with the plot number.
-            normalSubmitAnchors.add(loc(section, "normal-submit-" + i));
+            normalSubmitAnchors.add(loc(resolve, section, "normal-submit-" + i));
         }
 
-        this.goldenBuildAnchor = loc(section, "golden-plot");
-        this.goldenSubmitAnchor = loc(section, "golden-submit");
+        this.goldenBuildAnchor = loc(resolve, section, "golden-plot");
+        this.goldenSubmitAnchor = loc(resolve, section, "golden-submit");
     }
 
     /**
@@ -110,9 +117,12 @@ public class BuildMartBase implements SpatialTemplate<BuildMartBase> {
     }
 
     @Nullable
-    private static Location loc(ConfigurationSection section, String key) {
+    private static Location loc(
+            java.util.function.Function<String, Location> resolve,
+            ConfigurationSection section,
+            String key) {
         String raw = section.getString(key);
         if (raw == null || raw.isBlank()) return null;
-        return LocationConfig.readLocation(raw);
+        return resolve.apply(raw);
     }
 }

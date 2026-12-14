@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.games.tgttos.config.TGTTOSConfig;
 import ink.ziip.championshipscore.games.tgttos.runtime.TGTTOSTeamArea;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import java.io.File;
 
@@ -14,7 +15,6 @@ public class TGTTOSManager extends BaseGameInstanceManager<TGTTOSTeamArea> {
 
     @Override
     public void load() {
-        if (!loadArenaWorld("tgttos")) return;
         loadMapDefinitions(
                 new File(plugin.getDataFolder(), "tgttos"), (name, file) -> registerExisting(name));
     }
@@ -36,13 +36,9 @@ public class TGTTOSManager extends BaseGameInstanceManager<TGTTOSTeamArea> {
     private synchronized boolean registerExisting(String name) {
         if (areas.containsKey(name)) return false;
         var config = new TGTTOSConfig(plugin, name);
-        if (!config.initializeConfigurationChecked(plugin.getFolder())) return false;
+        if (!config.initializeConfigurationChecked(plugin.getFolder())
+                || !loadConfiguredWorld(GameTypeEnum.TGTTOS, config)) return false;
         areas.put(name, new TGTTOSTeamArea(plugin, config));
-        return true;
-    }
-
-    @Override
-    protected boolean allowsSharedMapWorlds() {
         return true;
     }
 }

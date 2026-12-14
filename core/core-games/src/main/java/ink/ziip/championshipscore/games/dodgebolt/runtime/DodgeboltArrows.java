@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.games.dodgebolt.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.DodgeboltMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
@@ -69,7 +68,7 @@ final class DodgeboltArrows {
         if (area.getGameStageEnum() != GameStageEnum.PROGRESS) return;
         String configured = arrowSpawn(side);
         if (configured == null || configured.isBlank()) return;
-        Location location = LocationConfig.readLocation(configured);
+        Location location = area.getGameConfig().runtimePoint(configured);
         if (location.getWorld() == null) return;
         ItemStack stack = new ItemStack(Material.ARROW);
         ItemMeta meta = stack.getItemMeta();

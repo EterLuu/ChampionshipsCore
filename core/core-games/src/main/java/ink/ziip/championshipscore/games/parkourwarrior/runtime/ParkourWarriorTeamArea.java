@@ -104,6 +104,13 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
+    protected boolean sharesOverlappingTrackCoordinates() {
+        var manager = plugin.getGameManager().getAreaManager(GameTypeEnum.ParkourWarrior);
+        return manager != null
+                && manager.getMapInstances(getGameConfig().getConfigName()).size() > 1;
+    }
+
+    @Override
     protected Collection<Location> getStartPreloadLocations() {
         checkpoints = ParkourCourseLoader.load(getGameConfig());
         List<Location> destinations = new ArrayList<>();
@@ -568,11 +575,6 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
     @Override
     public ParkourWarriorHandler getGameHandler() {
         return (ParkourWarriorHandler) gameHandler;
-    }
-
-    @Override
-    public String getWorldName() {
-        return gameConfig.getConfiguredWorld();
     }
 
     @Override
