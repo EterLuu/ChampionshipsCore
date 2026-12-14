@@ -39,12 +39,21 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.UnaryOperator;
 
 public class WorldEditManager extends BaseManager {
+    // One cache per plugin class loader so the public static rewrite API invalidates it too.
+    private static final int MAX_SCHEMATICS = 8;
+    private static final LinkedHashMap<Path, CachedSchematic> SCHEMATICS =
+            new LinkedHashMap<>(MAX_SCHEMATICS, 0.75f, true);
+
+    private record CachedSchematic(long modifiedMillis, long size, Clipboard clipboard) {}
+
     private final WorldEdit worldEdit;
 
     public WorldEditManager(ChampionshipsCore championshipsCore) {
@@ -56,7 +65,56 @@ public class WorldEditManager extends BaseManager {
     public void load() {}
 
     @Override
-    public void unload() {}
+    public void unload() {
+        clearSchematicCache();
+    }
+
+    public static void clearSchematicCache() {
+        synchronized (SCHEMATICS) {
+            while (!SCHEMATICS.isEmpty())
+                SCHEMATICS.pollFirstEntry().getValue().clipboard().close();
+        }
+    }
+
+    public static void invalidateSchematicCache(File file) throws IOException {
+        synchronized (SCHEMATICS) {
+            var previous = SCHEMATICS.remove(file.getCanonicalFile().toPath());
+            if (previous != null) previous.clipboard().close();
+        }
+    }
+
+    /** Caller holds the cache lock through the last read, including completion of a paste. */
+    private Clipboard cachedClipboard(File file) throws IOException {
+        Path path = file.getCanonicalFile().toPath();
+        if (!Files.isRegularFile(path)) {
+            invalidateSchematicCache(file);
+            throw new IOException("schematic not found: " + file.getName());
+        }
+        var attributes = Files.readAttributes(path, BasicFileAttributes.class);
+        long modified = attributes.lastModifiedTime().toMillis();
+        long size = attributes.size();
+        var cached = SCHEMATICS.get(path);
+        if (cached != null) {
+            if (cached.modifiedMillis() == modified && cached.size() == size)
+                return cached.clipboard();
+            SCHEMATICS.remove(path);
+            cached.clipboard().close();
+        }
+        Clipboard clipboard = readClipboard(path.toFile());
+        SCHEMATICS.put(path, new CachedSchematic(modified, size, clipboard));
+        if (SCHEMATICS.size() > MAX_SCHEMATICS)
+            SCHEMATICS.pollFirstEntry().getValue().clipboard().close();
+        return clipboard;
+    }
+
+    Clipboard readClipboard(File file) throws IOException {
+        ClipboardFormat format = ClipboardFormats.findByFile(file);
+        if (format == null) throw new IOException("unknown schematic format: " + file.getName());
+        try (var input = new FileInputStream(file);
+                ClipboardReader reader = format.getReader(input)) {
+            return reader.read();
+        }
+    }
 
     public Vector[] getPlayerSelection(@NotNull Player player, boolean blockVector) {
         Vector[] vectors = new Vector[2];
@@ -113,20 +171,17 @@ public class WorldEditManager extends BaseManager {
                     MessageConfig.codeText("world-edit-manager.save-selection-as-schematic-1"));
         Region region = selector.getRegion();
 
-        BlockArrayClipboard clipboard = new BlockArrayClipboard(region);
-        clipboard.setOrigin(region.getMinimumPoint());
-        try (EditSession editSession = worldEdit.newEditSession(weWorld)) {
-            ForwardExtentCopy copy =
-                    new ForwardExtentCopy(editSession, region, clipboard, region.getMinimumPoint());
-            copy.setCopyingEntities(copyEntities);
-            Operations.complete(copy);
-        }
+        try (BlockArrayClipboard clipboard = new BlockArrayClipboard(region)) {
+            clipboard.setOrigin(region.getMinimumPoint());
+            try (EditSession editSession = worldEdit.newEditSession(weWorld)) {
+                ForwardExtentCopy copy =
+                        new ForwardExtentCopy(
+                                editSession, region, clipboard, region.getMinimumPoint());
+                copy.setCopyingEntities(copyEntities);
+                Operations.complete(copy);
+            }
 
-        File parent = file.getParentFile();
-        if (parent != null) parent.mkdirs();
-        try (ClipboardWriter writer =
-                BuiltInClipboardFormat.SPONGE_V3_SCHEMATIC.getWriter(new FileOutputStream(file))) {
-            writer.write(clipboard);
+            writeSchematic(file, clipboard, BuiltInClipboardFormat.SPONGE_V3_SCHEMATIC);
         }
     }
 
@@ -138,13 +193,40 @@ public class WorldEditManager extends BaseManager {
      * @throws IOException if the file is missing/unreadable or the format cannot be detected
      */
     public Vector getSchematicDimensions(@NotNull File file) throws IOException {
-        if (!file.isFile()) throw new IOException("schematic not found: " + file.getName());
-        ClipboardFormat format = ClipboardFormats.findByFile(file);
-        if (format == null) throw new IOException("unknown schematic format: " + file.getName());
-        try (ClipboardReader reader = format.getReader(new FileInputStream(file))) {
-            Clipboard clipboard = reader.read();
-            BlockVector3 dimensions = clipboard.getRegion().getDimensions();
+        synchronized (SCHEMATICS) {
+            BlockVector3 dimensions = cachedClipboard(file).getDimensions();
             return new Vector(dimensions.x(), dimensions.y(), dimensions.z());
+        }
+    }
+
+    private static void writeSchematic(File file, Clipboard clipboard, ClipboardFormat format)
+            throws IOException {
+        Path parent = file.toPath().toAbsolutePath().getParent();
+        Files.createDirectories(parent);
+        Path temporary = Files.createTempFile(parent, file.getName() + ".", ".tmp");
+        try {
+            try (var output = new FileOutputStream(temporary.toFile());
+                    ClipboardWriter writer = format.getWriter(output)) {
+                writer.write(clipboard);
+            }
+            replaceSchematic(temporary, file);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    static void replaceSchematic(Path temporary, File file) throws IOException {
+        synchronized (SCHEMATICS) {
+            invalidateSchematicCache(file);
+            try {
+                Files.move(
+                        temporary,
+                        file.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(temporary, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
         }
     }
 
@@ -210,25 +292,7 @@ public class WorldEditManager extends BaseManager {
             }
             if (changed == 0) return 0;
 
-            File parent = file.getParentFile();
-            Path temporary = Files.createTempFile(parent.toPath(), file.getName() + ".", ".tmp");
-            try {
-                try (ClipboardWriter writer =
-                        format.getWriter(new FileOutputStream(temporary.toFile()))) {
-                    writer.write(clipboard);
-                }
-                try {
-                    Files.move(
-                            temporary,
-                            file.toPath(),
-                            StandardCopyOption.REPLACE_EXISTING,
-                            StandardCopyOption.ATOMIC_MOVE);
-                } catch (AtomicMoveNotSupportedException ignored) {
-                    Files.move(temporary, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                }
-            } finally {
-                Files.deleteIfExists(temporary);
-            }
+            writeSchematic(file, clipboard, format);
             return changed;
         } catch (Exception exception) {
             throw exception instanceof IOException io
@@ -248,26 +312,26 @@ public class WorldEditManager extends BaseManager {
      */
     public void pasteSchematic(@NotNull World world, @NotNull File file, int x, int y, int z)
             throws IOException {
-        if (!file.isFile()) throw new IOException("schematic not found: " + file.getName());
-        ClipboardFormat format = ClipboardFormats.findByFile(file);
-        if (format == null) throw new IOException("unknown schematic format: " + file.getName());
+        synchronized (SCHEMATICS) {
+            pasteClipboard(world, cachedClipboard(file), x, y, z);
+        }
+    }
 
-        try (ClipboardReader reader = format.getReader(new FileInputStream(file))) {
-            Clipboard clipboard = reader.read();
-            BlockVector3 min = clipboard.getRegion().getMinimumPoint();
-            BlockVector3 origin = clipboard.getOrigin();
-            // Paste places the clipboard origin at to; offset so the minimum corner ends up at
-            // (x,y,z).
-            BlockVector3 to = BlockVector3.at(x, y, z).subtract(min).add(origin);
-            try (EditSession editSession = worldEdit.newEditSession(BukkitAdapter.adapt(world))) {
-                Operation operation =
-                        new ClipboardHolder(clipboard)
-                                .createPaste(editSession)
-                                .to(to)
-                                .ignoreAirBlocks(false)
-                                .build();
-                Operations.complete(operation);
-            }
+    void pasteClipboard(World world, Clipboard clipboard, int x, int y, int z) {
+        // A holder owns its transform. Closing it would also close the shared clipboard.
+        BlockVector3 min = clipboard.getRegion().getMinimumPoint();
+        BlockVector3 origin = clipboard.getOrigin();
+        // Paste places the clipboard origin at to; offset so the minimum corner ends up at
+        // (x,y,z).
+        BlockVector3 to = BlockVector3.at(x, y, z).subtract(min).add(origin);
+        try (EditSession editSession = worldEdit.newEditSession(BukkitAdapter.adapt(world))) {
+            Operation operation =
+                    new ClipboardHolder(clipboard)
+                            .createPaste(editSession)
+                            .to(to)
+                            .ignoreAirBlocks(false)
+                            .build();
+            Operations.complete(operation);
         }
     }
 
@@ -289,20 +353,16 @@ public class WorldEditManager extends BaseManager {
                         dimensions.getBlockY() - 1,
                         dimensions.getBlockZ() - 1);
         Region region = new CuboidRegion(lo, hi);
-        BlockArrayClipboard clipboard = new BlockArrayClipboard(region);
-        clipboard.setOrigin(lo);
-        try (EditSession editSession = worldEdit.newEditSession(BukkitAdapter.adapt(world))) {
-            ForwardExtentCopy copy = new ForwardExtentCopy(editSession, region, clipboard, lo);
-            copy.setCopyingEntities(false);
-            Operations.complete(copy);
-        } catch (Exception exception) {
-            throw new IOException("failed to capture cuboid into " + file.getName(), exception);
-        }
-        File parent = file.getParentFile();
-        if (parent != null) parent.mkdirs();
-        try (ClipboardWriter writer =
-                BuiltInClipboardFormat.SPONGE_V3_SCHEMATIC.getWriter(new FileOutputStream(file))) {
-            writer.write(clipboard);
+        try (BlockArrayClipboard clipboard = new BlockArrayClipboard(region)) {
+            clipboard.setOrigin(lo);
+            try (EditSession editSession = worldEdit.newEditSession(BukkitAdapter.adapt(world))) {
+                ForwardExtentCopy copy = new ForwardExtentCopy(editSession, region, clipboard, lo);
+                copy.setCopyingEntities(false);
+                Operations.complete(copy);
+            } catch (Exception exception) {
+                throw new IOException("failed to capture cuboid into " + file.getName(), exception);
+            }
+            writeSchematic(file, clipboard, BuiltInClipboardFormat.SPONGE_V3_SCHEMATIC);
         }
     }
 

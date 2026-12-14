@@ -10,8 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Component-native, packet-backed sidebar that never touches Bukkit's scoreboard API.
@@ -24,16 +25,24 @@ public final class SharedSidebar {
     private static final int MAX_LINES = 15;
     private final Map<UUID, Viewer> viewers = new ConcurrentHashMap<>();
     private final Consumer<String> warning;
-    private final AtomicBoolean warned = new AtomicBoolean();
+    private final Function<Player, Board> createBoard;
     private volatile Component title;
     private volatile List<Component> lines = List.of();
-    private volatile boolean disabled;
 
     public SharedSidebar(String objectiveName, Component title) {
         this(objectiveName, title, ignored -> {});
     }
 
     public SharedSidebar(String objectiveName, Component title, Consumer<String> warning) {
+        this(objectiveName, title, warning, player -> new PacketBoard(new FastBoard(player)));
+    }
+
+    SharedSidebar(
+            String objectiveName,
+            Component title,
+            Consumer<String> warning,
+            Function<Player, Board> createBoard) {
+        this.createBoard = createBoard;
         // objectiveName remains in the API so callers can keep a stable logical identifier. The
         // packet library allocates a collision-safe per-viewer objective internally.
         if (objectiveName == null || objectiveName.isBlank()) {
@@ -53,79 +62,43 @@ public final class SharedSidebar {
      * The caller must invoke this from that player's entity scheduler.
      */
     public void render(Player player, Component title, List<Component> requestedLines) {
-        if (disabled) return;
         Viewer viewer = viewers.get(player.getUniqueId());
-        if (viewer == null || viewer.player() != player) return;
-        try {
-            update(
-                    viewer.board(),
-                    java.util.Objects.requireNonNull(title, "title"),
-                    normalize(requestedLines));
-        } catch (RuntimeException | LinkageError failure) {
-            viewers.remove(player.getUniqueId(), viewer);
-            disable(failure);
-        }
+        if (viewer != null && viewer.player == player) viewer.update(title, requestedLines);
     }
 
     public void show(Player player) {
-        if (disabled) return;
-        Viewer existing = viewers.get(player.getUniqueId());
-        if (existing != null && existing.player() == player) {
-            update(existing.board());
-            return;
+        UUID id = player.getUniqueId();
+        Viewer viewer = viewers.get(id);
+        if (viewer == null || viewer.player != player) {
+            viewer = new Viewer(player);
+            Viewer previous = viewers.put(id, viewer);
+            if (previous != null) previous.delete();
         }
-        if (existing != null) delete(existing.board());
-        try {
-            FastBoard board = new FastBoard(player);
-            viewers.put(player.getUniqueId(), new Viewer(player, board));
-            update(board);
-        } catch (RuntimeException | LinkageError failure) {
-            viewers.remove(player.getUniqueId());
-            disable(failure);
-        }
+        viewer.update(title, lines);
     }
 
     public void refresh(Player player) {
-        if (disabled) return;
-        Viewer viewer = viewers.get(player.getUniqueId());
-        if (viewer == null || viewer.player() != player) return;
-        try {
-            update(viewer.board());
-        } catch (RuntimeException | LinkageError failure) {
-            viewers.remove(player.getUniqueId(), viewer);
-            disable(failure);
-        }
+        render(player, title, lines);
     }
 
     public void hide(Player player) {
         UUID id = player.getUniqueId();
         Viewer viewer = viewers.get(id);
-        if (viewer != null && viewer.player() == player && viewers.remove(id, viewer))
-            delete(viewer.board());
+        if (viewer != null && viewer.player == player && viewers.remove(id, viewer))
+            viewer.delete();
     }
 
-    /**
-     * Deletes every client-side objective owned by this sidebar. Safe to call during plugin
-     * shutdown.
-     */
+    /** Deletes every client-side objective owned by this sidebar during shutdown. */
     public void hideAll() {
-        List<Viewer> snapshot = List.copyOf(viewers.values());
-        viewers.clear();
-        for (Viewer viewer : snapshot) delete(viewer.board());
+        viewers.forEach(
+                (id, viewer) -> {
+                    if (viewers.remove(id, viewer)) viewer.delete();
+                });
     }
 
     public boolean isShown(Player player) {
         Viewer viewer = viewers.get(player.getUniqueId());
-        return viewer != null && viewer.player() == player;
-    }
-
-    private void update(FastBoard board) {
-        update(board, title, lines);
-    }
-
-    private static void update(FastBoard board, Component title, List<Component> lines) {
-        board.updateTitle(title);
-        board.updateLines(lines);
+        return viewer != null && viewer.player == player && viewer.board != null;
     }
 
     private static List<Component> normalize(List<Component> requestedLines) {
@@ -135,29 +108,61 @@ public final class SharedSidebar {
                 : List.copyOf(snapshot.subList(0, MAX_LINES));
     }
 
-    private void delete(FastBoard board) {
-        try {
+    interface Board {
+        void update(Component title, List<Component> lines);
+
+        void delete();
+    }
+
+    private record PacketBoard(FastBoard board) implements Board {
+        @Override
+        public void update(Component title, List<Component> lines) {
+            board.updateTitle(title);
+            board.updateLines(lines);
+        }
+
+        @Override
+        public void delete() {
             if (!board.isDeleted()) board.delete();
-        } catch (RuntimeException | LinkageError failure) {
-            warn(failure);
         }
     }
 
-    private void disable(Throwable failure) {
-        disabled = true;
-        hideAll();
-        warn(failure);
-    }
+    /** Keep the connection after a failure so the next Worker frame can recreate its board. */
+    private final class Viewer {
+        private final Player player;
+        private volatile Board board;
+        private long lastWarning;
 
-    private void warn(Throwable failure) {
-        if (warned.compareAndSet(false, true)) {
-            warning.accept(
-                    "Packet sidebar disabled without affecting the match: "
-                            + failure.getClass().getSimpleName()
-                            + ": "
-                            + failure.getMessage());
+        Viewer(Player player) {
+            this.player = player;
+        }
+
+        void update(Component title, List<Component> lines) {
+            try {
+                if (board == null) board = createBoard.apply(player);
+                board.update(java.util.Objects.requireNonNull(title, "title"), normalize(lines));
+            } catch (RuntimeException | LinkageError failure) {
+                warn(failure);
+                delete();
+            }
+        }
+
+        void delete() {
+            Board previous = board;
+            board = null;
+            if (previous == null) return;
+            try {
+                previous.delete();
+            } catch (RuntimeException | LinkageError failure) {
+                warn(failure);
+            }
+        }
+
+        private void warn(Throwable failure) {
+            long now = System.nanoTime();
+            if (lastWarning != 0 && now - lastWarning < TimeUnit.MINUTES.toNanos(1)) return;
+            lastWarning = now;
+            warning.accept("Sidebar failure for " + player.getUniqueId() + ": " + failure);
         }
     }
-
-    private record Viewer(Player player, FastBoard board) {}
 }

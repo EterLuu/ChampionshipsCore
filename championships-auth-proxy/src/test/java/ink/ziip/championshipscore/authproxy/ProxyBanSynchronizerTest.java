@@ -28,7 +28,7 @@ class ProxyBanSynchronizerTest {
     @TempDir Path tempDirectory;
 
     @Test
-    void bootstrapsCurrentBansThenAppliesOnlyNewBanEvents() throws Exception {
+    void disconnectsActiveBansAndRevokedOrUnboundHumansAndBots() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext(
                 "/api/internal/bridge/proxy-ban-snapshot",
@@ -44,6 +44,8 @@ class ProxyBanSynchronizerTest {
                                 exchange,
                                 "{\"maintenance\":false,\"nextCursor\":\"11\",\"changes\":[{\"operation\":\"BANNED\",\"authmeUsername\":\"NewPlayer\",\"status\":\"BANNED\",\"reason\":\"event\"},"
                                     + "{\"operation\":\"UNBANNED\",\"authmeUsername\":\"FormerPlayer\",\"status\":\"UNBOUND\"},"
+                                    + "{\"operation\":\"REVOKED\",\"authmeUsername\":\"FormerMember\",\"status\":\"REVOKED\",\"bot\":false},"
+                                    + "{\"operation\":\"REVOKED\",\"authmeUsername\":\"autobot01\",\"status\":\"REVOKED\",\"bot\":true},"
                                     + "{\"operation\":\"REVOKED\",\"authmeUsername\":\"autobot00\",\"status\":\"UNBOUND\",\"bot\":true}]}"));
         server.start();
         try {
@@ -56,6 +58,7 @@ class ProxyBanSynchronizerTest {
                             state,
                             (username, reason, expiresAt) ->
                                     kicked.add(username + ":" + reason + ":" + expiresAt),
+                            (username, bot) -> kicked.add(username + ":revoked:bot=" + bot),
                             java.util.logging.Logger.getLogger("test"));
 
             synchronizer.run();
@@ -71,7 +74,10 @@ class ProxyBanSynchronizerTest {
                     List.of(
                             "ActivePlayer:snapshot:null",
                             "NewPlayer:event:null",
-                            "autobot00:Bot account is no longer enabled:null"),
+                            "FormerPlayer:revoked:bot=false",
+                            "FormerMember:revoked:bot=false",
+                            "autobot01:revoked:bot=true",
+                            "autobot00:revoked:bot=true"),
                     kicked);
             assertEquals("11", state.cursor());
         } finally {
@@ -130,6 +136,7 @@ class ProxyBanSynchronizerTest {
                             client(server),
                             state,
                             (username, reason, expiresAt) -> kicked.add(username + ":" + reason),
+                            (username, bot) -> org.junit.jupiter.api.Assertions.fail(username),
                             logger);
 
             synchronizer.run();
@@ -194,6 +201,7 @@ class ProxyBanSynchronizerTest {
                             client(server),
                             state,
                             (username, reason, expiresAt) -> {},
+                            (username, bot) -> org.junit.jupiter.api.Assertions.fail(username),
                             capturingLogger(new ArrayList<>()));
 
             synchronizer.run();
@@ -241,6 +249,7 @@ class ProxyBanSynchronizerTest {
                             client("http://127.0.0.1:" + port),
                             state,
                             (username, reason, expiresAt) -> {},
+                            (username, bot) -> org.junit.jupiter.api.Assertions.fail(username),
                             logger);
 
             synchronizer.run();

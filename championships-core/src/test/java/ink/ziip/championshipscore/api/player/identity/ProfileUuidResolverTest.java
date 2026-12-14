@@ -25,6 +25,9 @@ class ProfileUuidResolverTest {
                 ProfileUuidResolver.parseUuid("069a79f4-44e9-4726-a5be-fca90e38aaf5"));
         assertThrows(
                 IllegalArgumentException.class, () -> ProfileUuidResolver.parseUuid("not-a-uuid"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> ProfileUuidResolver.parseUuid("069a79f444e94726a5befca90e38aaf5-"));
     }
 
     @Test
@@ -35,6 +38,45 @@ class ProfileUuidResolverTest {
             assertEquals(
                     UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5"),
                     resolver().resolve(server.baseUrl(), "Notch"));
+        }
+    }
+
+    @Test
+    void ignoresNestedNamesAndIdsBeforeTheProfile() throws Exception {
+        try (var server =
+                        new TestProfileServer(
+                                200,
+                                """
+                                {"properties":[{"name":"textures","id":"11111111111111111111111111111111"}],
+                                 "name":"Notch","id":"069a79f444e94726a5befca90e38aaf5"}
+                                """);
+                var resolver = resolver()) {
+            assertEquals(
+                    UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5"),
+                    resolver.resolve(server.baseUrl(), "Notch"));
+        }
+    }
+
+    @Test
+    void rejectsNestedOnlyNonStringAndMalformedProfiles() throws Exception {
+        String valid = "{\"name\":\"123\",\"id\":\"069a79f444e94726a5befca90e38aaf5\"}";
+        try (var resolver = resolver()) {
+            for (String json :
+                    java.util.List.of(
+                            "{\"properties\":" + valid + "}",
+                            "[" + valid + "]",
+                            valid.replace("\"123\"", "123"),
+                            valid + "{}",
+                            valid.replace("\"name\"", "name"))) {
+                try (var server = new TestProfileServer(200, json)) {
+                    var failure =
+                            assertThrows(
+                                    PlayerUuidLookupException.class,
+                                    () -> resolver.resolve(server.baseUrl(), "123"));
+                    assertEquals(
+                            PlayerUuidLookupException.Reason.INVALID_RESPONSE, failure.reason());
+                }
+            }
         }
     }
 

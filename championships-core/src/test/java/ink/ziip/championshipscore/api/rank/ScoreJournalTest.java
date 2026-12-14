@@ -87,10 +87,52 @@ class ScoreJournalTest {
     }
 
     @Test
-    void retainedBatchIsAcknowledgedOnlyAfterTheSameFrozenRowsBecomeDurable() throws Exception {
+    void oneImmediateRetryCanRecoverBeforeReleasingTheArena() throws Exception {
+        Path parent = Files.createFile(directory.resolve("transient"));
+        var store = new PendingPointTransactionStore(parent.resolve("scores.yml"), logger);
+        var failures = new AtomicInteger();
+        logger.setFilter(
+                record -> {
+                    if (record.getThrown() instanceof java.io.IOException) {
+                        failures.incrementAndGet();
+                        try {
+                            Files.delete(parent);
+                        } catch (java.io.IOException failure) {
+                            throw new AssertionError(failure);
+                        }
+                    }
+                    return false;
+                });
+        var row = entry(UUID.randomUUID(), 17);
+        var dao = proxy(RankDao.class, (p, m, a) -> false);
+        try (var tasks = new LifecycleTasks("retry-test", 8)) {
+            tasks.start();
+            var journal =
+                    new ScoreJournal(store, dao, tasks, () -> fail("SQL not committed"), logger);
+            assertTrue(journal.append(List.of(row)).toCompletableFuture().get(3, TimeUnit.SECONDS));
+            assertEquals(1, failures.get());
+            assertEquals(
+                    row.getTransactionId(),
+                    new PendingPointTransactionStore(parent.resolve("scores.yml"), logger)
+                            .load()
+                            .getFirst()
+                            .getTransactionId());
+        }
+    }
+
+    @Test
+    void persistentDiskFailureRejectsPromptlyButRetriesTheFrozenTransactionOnceRecovered()
+            throws Exception {
         Path parent = Files.createFile(directory.resolve("blocked"));
         var store = new PendingPointTransactionStore(parent.resolve("scores.yml"), logger);
         var row = entry(UUID.randomUUID(), 17);
+        var failures = new AtomicInteger();
+        logger.setFilter(
+                record -> {
+                    if (record.getThrown() instanceof java.io.IOException)
+                        failures.incrementAndGet();
+                    return false;
+                });
         var writes = new CopyOnWriteArrayList<UUID>();
         var dao =
                 proxy(
@@ -105,13 +147,14 @@ class ScoreJournalTest {
             tasks.start();
             var journal = new ScoreJournal(store, dao, tasks, () -> {}, logger);
             var ack = journal.append(List.of(row)).toCompletableFuture();
+            assertFalse(ack.get(3, TimeUnit.SECONDS));
+            assertEquals(2, failures.get());
             tasks.submit(journal::retry).join();
-            assertFalse(ack.isDone(), "the store retained this batch and can still pay it");
             assertTrue(writes.isEmpty());
             assertThrows(CompletionException.class, () -> tasks.submit(journal::flush).join());
             Files.delete(parent);
             tasks.submit(journal::retry).join();
-            assertTrue(ack.get(3, TimeUnit.SECONDS));
+            assertFalse(ack.join(), "recovery must not turn a failed settlement into a success");
             tasks.submit(journal::retry).join();
             assertEquals(List.of(row.getTransactionId()), writes);
         }
@@ -135,10 +178,21 @@ class ScoreJournalTest {
                     CompletionException.class,
                     () -> journal.append(List.of(entry(null, 1))).toCompletableFuture().join());
             var ack = journal.append(List.of(entry(UUID.randomUUID(), 1))).toCompletableFuture();
-            tasks.submit(journal::retry).join();
-            assertFalse(ack.isDone());
+            assertFalse(ack.get(3, TimeUnit.SECONDS));
+            var blocked = new CountDownLatch(1);
+            tasks.submit(
+                    () -> {
+                        try {
+                            blocked.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException stopped) {
+                            Thread.currentThread().interrupt();
+                        }
+                    });
+            var outstanding =
+                    journal.append(List.of(entry(UUID.randomUUID(), 2))).toCompletableFuture();
             tasks.close();
-            assertTrue(ack.isCancelled());
+            assertTrue(outstanding.isCancelled());
+            assertFalse(ack.join());
         } finally {
             tasks.close();
         }

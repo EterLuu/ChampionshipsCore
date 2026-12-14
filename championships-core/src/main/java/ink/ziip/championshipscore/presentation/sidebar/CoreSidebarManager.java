@@ -22,7 +22,6 @@ import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagArea;
 import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagMatch;
-import ink.ziip.championshipscore.api.game.parkourwarrior.runtime.ParkourWarriorTeamArea;
 import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideRushArea;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
@@ -65,6 +64,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
     private volatile SidebarConfiguration configuration;
     private SharedSidebar sidebar;
     private BukkitTask refreshTask;
+    private BukkitTask invalidationTask;
     private Map<String, List<MapDescriptor>> batchWorldIndex;
     private boolean refreshingBatch;
 
@@ -99,6 +99,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
 
     @Override
     public void unload() {
+        cancelInvalidation();
         if (refreshTask != null) refreshTask.cancel();
         refreshTask = null;
         HandlerList.unregisterAll(this);
@@ -177,8 +178,29 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
     }
 
     public void invalidateAll() {
-        rendered.clear();
-        if (sidebar != null && plugin.isEnabled()) refreshAll();
+        if (invalidationTask != null
+                || sidebar == null
+                || !plugin.isEnabled()
+                || plugin.getServer() == null) return;
+        SharedSidebar owner = sidebar;
+        invalidationTask =
+                plugin.getServer()
+                        .getScheduler()
+                        .runTask(
+                                plugin,
+                                () -> {
+                                    if (sidebar != owner) return;
+                                    invalidationTask = null;
+                                    if (plugin.isEnabled()) {
+                                        rendered.clear();
+                                        refreshAll();
+                                    }
+                                });
+    }
+
+    private void cancelInvalidation() {
+        if (invalidationTask != null) invalidationTask.cancel();
+        invalidationTask = null;
     }
 
     private void scheduleRefresh() {
@@ -191,10 +213,15 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
     }
 
     private void refreshAll() {
+        // A periodic refresh can satisfy an invalidation queued for the same tick.
+        if (invalidationTask != null) {
+            cancelInvalidation();
+            rendered.clear();
+        }
         refreshingBatch = true;
         batchWorldIndex = null;
         try {
-            Bukkit.getOnlinePlayers().forEach(this::refresh);
+            plugin.getServer().getOnlinePlayers().forEach(this::refresh);
         } finally {
             refreshingBatch = false;
             batchWorldIndex = null;
@@ -211,23 +238,28 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         RenderedSidebar next = render(player, config);
         RenderedSidebar previous = rendered.get(player.getUniqueId());
         if (next.equals(previous) && target.isShown(player)) return;
-        if (!target.isShown(player)) target.show(player);
+        if (!target.isShown(player)) {
+            target.show(player);
+            if (!target.isShown(player)) return;
+        }
         target.render(player, next.title(), next.lines());
         rendered.put(player.getUniqueId(), next);
     }
 
+    record GameView(BaseGameInstance instance, boolean spectator) {}
+
+    GameView gameView(UUID id) {
+        var games = plugin.getGameManager();
+        var spectators = games.getSpectatorManager();
+        boolean spectator = spectators.isGameSpectator(id);
+        var instance = spectator ? spectators.areaOf(id) : games.getBasePlayerArea(id);
+        return new GameView(instance, spectator);
+    }
+
     private RenderedSidebar render(Player player, SidebarConfiguration config) {
-        BaseGameInstance instance = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
-        boolean spectator = false;
-        if (instance == null) {
-            instance = plugin.getGameManager().getSpectatorManager().areaOf(player.getUniqueId());
-            spectator = instance != null;
-        }
-        if (instance instanceof ParkourWarriorTeamArea parkourWarrior
-                && parkourWarrior.isFinishedPlayer(player.getUniqueId())) {
-            spectator = true;
-        }
-        if (instance != null) return renderGame(player, instance, spectator, config);
+        var view = gameView(player.getUniqueId());
+        if (view.instance() != null)
+            return renderGame(player, view.instance(), view.spectator(), config);
 
         PrepareSession session = plugin.getPrepareSessionManager().getSession(player);
         if (session != null) return renderEdit(player, session, config);

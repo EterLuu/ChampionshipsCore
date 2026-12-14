@@ -21,17 +21,13 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.BasicFileAttributes;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -41,6 +37,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
+import java.util.regex.Pattern;
 
 /**
  * Modified under <a href="https://github.com/lukasvdgaag/SkyWarsReloaded/">SkyWarsReloaded</a>
@@ -68,8 +65,8 @@ public class WorldManager extends BaseManager {
     public static final String BINGO_END = "bingo_the_end";
     private static final Set<String> BINGO_WORLD_NAMES =
             Set.of(BINGO_OVERWORLD, BINGO_NETHER, BINGO_END);
-    private static final DateTimeFormatter REPAIR_SESSION_FORMAT =
-            DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS").withZone(ZoneId.systemDefault());
+    private static final int MAX_REPAIR_BACKUPS = 8;
+    private static final Pattern REPAIR_BACKUP = Pattern.compile("paper-world-([0-9]{13})\\.yml");
 
     private final Set<String> preparedWorlds = new HashSet<>();
 
@@ -77,10 +74,6 @@ public class WorldManager extends BaseManager {
     private final Set<String> arenaWorlds = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private final ArenaWorldListener arenaListener;
-    private final String repairSession =
-            REPAIR_SESSION_FORMAT.format(Instant.now())
-                    + "-"
-                    + UUID.randomUUID().toString().substring(0, 8);
     private boolean featureSeedReferenceLoaded;
     private Set<String> currentFeatureSeedKeys;
 
@@ -353,8 +346,8 @@ public class WorldManager extends BaseManager {
 
     /**
      * Repairs stale Paper feature-seed entries in both a published map template and its existing
-     * world before that world's first ChampionshipsCore load in this server process. A complete
-     * directory backup is written before either configuration is changed.
+     * world before that world's first ChampionshipsCore load in this server process. Only the
+     * affected paper-world.yml is backed up before each repair.
      */
     public synchronized boolean prepareWorldForFirstLoad(String worldName) {
         String key = worldName.toLowerCase(Locale.ENGLISH);
@@ -380,8 +373,7 @@ public class WorldManager extends BaseManager {
         return true;
     }
 
-    private boolean repairPaperWorldConfiguration(
-            String worldName, String category, File worldDirectory) {
+    boolean repairPaperWorldConfiguration(String worldName, String category, File worldDirectory) {
         File configFile = new File(worldDirectory, "paper-world.yml");
         if (!configFile.isFile()) return true;
 
@@ -412,13 +404,20 @@ public class WorldManager extends BaseManager {
         if (referenceKeys != null) staleKeys.removeAll(referenceKeys);
         if (staleKeys.isEmpty()) return true;
 
-        File backup =
-                new File(
-                        new File(
-                                new File(plugin.getDataFolder(), "world-repair-backups"),
-                                repairSession),
-                        category + File.separator + worldName);
-        if (!backupWorldDirectory(worldDirectory, backup)) return false;
+        Path backup;
+        try {
+            Path directory =
+                    plugin.getDataFolder()
+                            .toPath()
+                            .resolve("world-repair-backups")
+                            .resolve(category)
+                            .resolve(worldName);
+            backup = backupPaperConfiguration(configFile.toPath(), directory);
+        } catch (IOException failure) {
+            plugin.getLogger()
+                    .log(Level.SEVERE, "Cannot back up Paper configuration " + configFile, failure);
+            return false;
+        }
 
         Map<String, Object> repairedFeatures = new LinkedHashMap<>(features.getValues(false));
         staleKeys.forEach(repairedFeatures::remove);
@@ -460,7 +459,7 @@ public class WorldManager extends BaseManager {
                                         worldName,
                                         category,
                                         staleKeys.size(),
-                                        backup.getPath(),
+                                        backup,
                                         String.join(",", staleKeys))));
         return true;
     }
@@ -512,64 +511,32 @@ public class WorldManager extends BaseManager {
         return null;
     }
 
-    private boolean backupWorldDirectory(File source, File target) {
-        if (!source.isDirectory()) return true;
-        if (target.exists()) {
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            LogText.formatModuleLog(
-                                    "WorldManager",
-                                    MessageConfig.codeText(
-                                            "world-manager.backup-world-directory-1"),
-                                    MessageConfig.codeText(
-                                            "world-manager.backup-world-directory-2",
-                                            target.getPath())));
-            return false;
+    private static Path backupPaperConfiguration(Path source, Path directory) throws IOException {
+        Files.createDirectories(directory);
+        List<Path> previous;
+        try (var files = Files.list(directory)) {
+            previous =
+                    files.filter(
+                                    path ->
+                                            REPAIR_BACKUP
+                                                    .matcher(path.getFileName().toString())
+                                                    .matches())
+                            .filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                            .sorted(Comparator.reverseOrder())
+                            .toList();
         }
-
-        Path sourcePath = source.toPath();
-        Path targetPath = target.toPath();
-        try {
-            Files.createDirectories(targetPath.getParent());
-            Files.walkFileTree(
-                    sourcePath,
-                    new SimpleFileVisitor<>() {
-                        @Override
-                        public FileVisitResult preVisitDirectory(
-                                Path directory, BasicFileAttributes attributes) throws IOException {
-                            Files.createDirectory(
-                                    targetPath.resolve(sourcePath.relativize(directory)));
-                            return FileVisitResult.CONTINUE;
-                        }
-
-                        @Override
-                        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes)
-                                throws IOException {
-                            Files.copy(
-                                    file,
-                                    targetPath.resolve(sourcePath.relativize(file)),
-                                    StandardCopyOption.COPY_ATTRIBUTES);
-                            return FileVisitResult.CONTINUE;
-                        }
-                    });
-            return true;
-        } catch (IOException exception) {
-            deleteTree(targetPath);
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            LogText.formatModuleLog(
-                                    "WorldManager",
-                                    MessageConfig.codeText(
-                                            "world-manager.backup-world-directory-1"),
-                                    MessageConfig.codeText(
-                                            "world-manager.backup-world-directory-3",
-                                            source.getPath(),
-                                            target.getPath())),
-                            exception);
-            return false;
+        // Keep chronological names even with several repairs in the same millisecond.
+        long timestamp = System.currentTimeMillis();
+        if (!previous.isEmpty()) {
+            var newest = REPAIR_BACKUP.matcher(previous.getFirst().getFileName().toString());
+            if (newest.matches())
+                timestamp = Math.max(timestamp, Long.parseLong(newest.group(1)) + 1);
         }
+        Path backup = directory.resolve("paper-world-" + timestamp + ".yml");
+        Files.copy(source, backup);
+        for (int i = MAX_REPAIR_BACKUPS - 1; i < previous.size(); i++)
+            Files.delete(previous.get(i));
+        return backup;
     }
 
     private void saveYamlAtomically(YamlConfiguration config, File target) throws IOException {
@@ -589,40 +556,6 @@ public class WorldManager extends BaseManager {
             }
         } finally {
             Files.deleteIfExists(temporary);
-        }
-    }
-
-    private void deleteTree(Path root) {
-        if (!Files.exists(root)) return;
-        try {
-            Files.walkFileTree(
-                    root,
-                    new SimpleFileVisitor<>() {
-                        @Override
-                        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes)
-                                throws IOException {
-                            Files.deleteIfExists(file);
-                            return FileVisitResult.CONTINUE;
-                        }
-
-                        @Override
-                        public FileVisitResult postVisitDirectory(
-                                Path directory, IOException exception) throws IOException {
-                            if (exception != null) throw exception;
-                            Files.deleteIfExists(directory);
-                            return FileVisitResult.CONTINUE;
-                        }
-                    });
-        } catch (IOException exception) {
-            plugin.getLogger()
-                    .log(
-                            Level.WARNING,
-                            LogText.formatModuleLog(
-                                    "WorldManager",
-                                    MessageConfig.codeText(
-                                            "world-manager.backup-world-directory-1"),
-                                    MessageConfig.codeText("world-manager.delete-tree-1", root)),
-                            exception);
         }
     }
 

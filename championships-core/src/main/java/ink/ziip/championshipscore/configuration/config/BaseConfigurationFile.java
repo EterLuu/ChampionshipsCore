@@ -269,6 +269,13 @@ public abstract class BaseConfigurationFile {
     /** Load custom config options */
     protected void loadCustomFileOptions() {}
 
+    /**
+     * Operational settings and map identifiers are literal unless explicitly marked for display.
+     */
+    protected boolean translatesLegacyColors(String path) {
+        return false;
+    }
+
     public void loadFromConfiguration(@NotNull YamlConfiguration document) {
         var values = new LinkedHashMap<Field, Object>();
         for (Field field : getConfigFields()) {
@@ -286,7 +293,8 @@ public abstract class BaseConfigurationFile {
                                 ? ConfigurationValueReader.read(source, option.path(), field)
                                 : initialFieldValues.get(field);
                 if (persisted) value = coerceLocationSection(value, field);
-                if (value instanceof String text) value = LegacyText.translateColorCodes(text);
+                if (value instanceof String text && translatesLegacyColors(option.path()))
+                    value = LegacyText.translateColorCodes(text);
                 if (value != null && !ConfigurationValueReader.accepts(field.getType(), value)) {
                     throw new IllegalArgumentException(
                             "Expected " + field.getType().getSimpleName());

@@ -18,8 +18,6 @@ final class ScoreJournal {
     private final RankDao dao;
     private final LifecycleTasks tasks;
     private final Runnable changed;
-    private final Set<CompletableFuture<Boolean>> awaitingDisk =
-            java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final java.util.logging.Logger logger;
 
     ScoreJournal(
@@ -57,7 +55,9 @@ final class ScoreJournal {
         CompletableFuture<Boolean> durable = token.future();
         token.submit(
                         () -> {
-                            if (!store.stageAll(entries)) {
+                            // stageAll keeps the original rows by transaction ID even on a failed
+                            // save.
+                            if (!store.stageAll(entries) && !store.stageAll(entries)) {
                                 logger.severe(
                                         LogText.formatModuleLog(
                                                 "Rank",
@@ -65,11 +65,7 @@ final class ScoreJournal {
                                                 MessageConfig.codeText(
                                                         "rank-manager.add-player-points-batch-2",
                                                         entries.size())));
-                                // stageAll retained the frozen rows. Reporting failure here would
-                                // abort a round whose scores can still be paid on the next retry.
-                                awaitingDisk.add(durable);
-                                durable.whenComplete(
-                                        (ignored, failure) -> awaitingDisk.remove(durable));
+                                durable.complete(false);
                                 return;
                             }
                             token.check();
@@ -93,15 +89,7 @@ final class ScoreJournal {
     }
 
     void retry() {
-        var rows = store.snapshotForRetry();
-        if (!rows.isEmpty()) confirmStaged();
-        commit(rows);
-    }
-
-    /** Each successful save atomically covers every batch waiting on the ranking executor. */
-    private void confirmStaged() {
-        tasks.token().check();
-        for (var receipt : awaitingDisk) receipt.complete(true);
+        commit(store.snapshotForRetry());
     }
 
     private void commit(List<PlayerPointEntry> entries) {
@@ -118,9 +106,7 @@ final class ScoreJournal {
     }
 
     void flush() {
-        var rows = store.verifiedSnapshot();
-        confirmStaged();
-        commit(rows);
+        commit(store.verifiedSnapshot());
         if (!store.verifiedSnapshot().isEmpty())
             throw new IllegalStateException(
                     "Pending score transactions have not been acknowledged");
@@ -128,7 +114,7 @@ final class ScoreJournal {
 
     void undo(GameStatusEntry target) {
         var pending = store.pendingForUndo(target);
-        confirmStaged();
+        tasks.token().check();
         dao.undoGame(target, pending);
         acknowledge(pending);
     }

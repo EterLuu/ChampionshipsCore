@@ -376,6 +376,7 @@ class FormalRunTest {
             assertEquals(1, rank.submitted);
             assertEquals(0, second.announcements);
             assertEquals(0, sm.count);
+            var settlingRun = second.currentRun();
             switch (scenario) {
                 case DELAYED -> {
                     assertTrue(events.isEmpty());
@@ -405,6 +406,8 @@ class FormalRunTest {
                         rank.result.completeExceptionally(new IllegalStateException("disk full"));
                 default -> rank.result.complete(false);
             }
+            assertEquals(RunResult.FAILED, settlingRun.result().getNow(null));
+            assertTrue(settlingRun.restoration().getNow(false));
             if (scenario == Scenario.PARTIAL_FAILURE)
                 assertEquals(GameStageEnum.WAITING, first.getGameStageEnum());
             assertTrue(events.isEmpty());

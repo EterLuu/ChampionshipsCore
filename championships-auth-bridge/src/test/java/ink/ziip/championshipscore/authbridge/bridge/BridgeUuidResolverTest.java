@@ -17,6 +17,18 @@ import java.util.UUID;
 class BridgeUuidResolverTest {
     private HttpServer server;
 
+    @Test
+    void defaultEndpointIsAssembledAtRuntime() throws IOException {
+        String expected = "https://api.mojang.com/users/profiles/minecraft/";
+        assertEquals(expected, BridgeUuidResolver.profileBaseUrl(null));
+        assertEquals(expected, BridgeUuidResolver.profileBaseUrl(" "));
+        try (var bytes = BridgeUuidResolver.class.getResourceAsStream("BridgeUuidResolver.class")) {
+            org.junit.jupiter.api.Assertions.assertFalse(
+                    new String(bytes.readAllBytes(), StandardCharsets.ISO_8859_1)
+                            .contains("https://api.mojang.com"));
+        }
+    }
+
     @AfterEach
     void stopServer() {
         if (server != null) server.stop(0);
@@ -53,7 +65,7 @@ class BridgeUuidResolverTest {
                         Duration.ofSeconds(1),
                         "http://127.0.0.1:"
                                 + server.getAddress().getPort()
-                                + "/users/profiles/minecraft/");
+                                + "/users/profiles/minecraft");
 
         assertEquals(
                 UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5"),

@@ -90,7 +90,11 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
                             getLogger());
             banSynchronizer =
                     new ProxyBanSynchronizer(
-                            identities, accessState, this::disconnectBannedPlayer, getLogger());
+                            identities,
+                            accessState,
+                            this::disconnectBannedPlayer,
+                            this::disconnectRevokedPlayer,
+                            getLogger());
             getProxy().getPluginManager().registerListener(this, this);
             long pollSeconds = Math.max(5L, config.getLong("api.poll-seconds", 10));
             getProxy().getScheduler().runAsync(this, banSynchronizer);
@@ -259,15 +263,28 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
     }
 
     private void disconnectBannedPlayer(String username, String reason, String expiresAt) {
-        String message = banPresentation.render(reason, expiresAt);
+        disconnect(
+                username,
+                banPresentation.render(reason, expiresAt),
+                banLogReason(reason, expiresAt));
+    }
+
+    private void disconnectRevokedPlayer(String username, boolean bot) {
+        disconnect(
+                username,
+                bot ? "Bot account is no longer enabled" : revokedMessage,
+                "access revoked");
+    }
+
+    private void disconnect(String username, String message, String reason) {
         for (ProxiedPlayer player : getProxy().getPlayers()) {
             if (player.isConnected() && player.getName().equalsIgnoreCase(username)) {
                 getLogger()
                         .warning(
-                                "Disconnected banned player: player="
+                                "Disconnected player: player="
                                         + sanitizeLogValue(player.getName(), "unknown")
                                         + ", reason="
-                                        + banLogReason(reason, expiresAt));
+                                        + reason);
                 player.disconnect(TextComponent.fromLegacyText(ProxyText.format(message)));
             }
         }

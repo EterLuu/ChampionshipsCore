@@ -16,8 +16,25 @@ import java.util.UUID;
 
 /** Resolves the UUID source explicitly declared by cc-web for a Bridge payload. */
 public final class BridgeUuidResolver implements AutoCloseable {
-    private static final String MOJANG_PROFILE_URL =
-            "https://api.mojang.com/users/profiles/minecraft/";
+    // Keep the complete endpoint out of the constant pool scanned by authlib-injector.
+    static String profileBaseUrl(String configured) {
+        if (configured == null || configured.isBlank()) {
+            return "https://"
+                    + String.join(".", "api", "mojang", "com")
+                    + "/users/profiles/minecraft/";
+        }
+        URI uri = URI.create(configured.trim());
+        if (!("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))
+                || uri.getHost() == null
+                || uri.getRawUserInfo() != null
+                || uri.getRawQuery() != null
+                || uri.getRawFragment() != null) {
+            throw new IllegalArgumentException("Invalid mojang-profile-base-url");
+        }
+        String base = uri.toString();
+        return base.endsWith("/") ? base : base + "/";
+    }
+
     private static final int MAX_RESPONSE_BYTES = 16 * 1024;
 
     private final HttpClient client;
@@ -26,17 +43,14 @@ public final class BridgeUuidResolver implements AutoCloseable {
     private final ObjectMapper mapper;
 
     public BridgeUuidResolver(Duration connectTimeout, Duration requestTimeout) {
-        this(connectTimeout, requestTimeout, MOJANG_PROFILE_URL);
+        this(connectTimeout, requestTimeout, null);
     }
 
-    BridgeUuidResolver(
+    public BridgeUuidResolver(
             Duration connectTimeout, Duration requestTimeout, String mojangProfileBaseUrl) {
+        this.mojangProfileBaseUrl = profileBaseUrl(mojangProfileBaseUrl);
         this.client = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
         this.requestTimeout = requestTimeout;
-        this.mojangProfileBaseUrl =
-                mojangProfileBaseUrl.endsWith("/")
-                        ? mojangProfileBaseUrl
-                        : mojangProfileBaseUrl + "/";
         this.mapper = new ObjectMapper();
     }
 
