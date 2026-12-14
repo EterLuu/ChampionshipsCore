@@ -11,7 +11,7 @@ public final class ChatMessageText {
 
     public static Component format(Permissible sender, Component message) {
         if (!sender.hasPermission("cc.admin") && !sender.hasPermission("cc.refuge")) return message;
-        return LegacyText.component(
+        return LegacyText.legacyComponent(
                 "&f" + PlainTextComponentSerializer.plainText().serialize(message));
     }
 }

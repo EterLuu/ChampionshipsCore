@@ -121,6 +121,7 @@ public class GameManagerHandler extends BaseListener {
         BaseGameInstance baseArea = plugin.getGameManager().getBasePlayerArea(uuid);
         if (baseArea != null) {
             plugin.getGameManager().getSpectatorManager().beforeParticipantJoin(player, baseArea);
+            baseArea.publishTestState(player);
             if (baseArea.recovery().rejoin(player)) return;
             baseArea.handlePlayerJoin(player);
             return;

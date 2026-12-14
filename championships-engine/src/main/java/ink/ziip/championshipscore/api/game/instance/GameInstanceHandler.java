@@ -30,7 +30,10 @@ public class GameInstanceHandler extends BaseListener {
     }
 
     private boolean isCountdownMovementFrozen(Player player) {
-        return baseArea.freezeMovementDuringCountdown() && isCountdownParticipant(player);
+        if (baseArea.getGameStageEnum()
+                != ink.ziip.championshipscore.api.game.model.GameStageEnum.COUNTDOWN) return false;
+        return baseArea.countdown()
+                .frozen(baseArea.freezeMovementDuringCountdown(), !baseArea.notAreaPlayer(player));
     }
 
     private boolean isIntroductionParticipant(Player player) {

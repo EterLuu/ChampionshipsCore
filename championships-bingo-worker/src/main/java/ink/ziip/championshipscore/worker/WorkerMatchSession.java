@@ -47,6 +47,7 @@ import java.util.logging.Level;
 /** One isolated match coordinator. It never reads Bukkit state while holding its state lock. */
 final class WorkerMatchSession {
     private final Plugin plugin;
+    private final java.util.function.Supplier<WorkerMatchSession> activeSession;
     private final MovementAuthority movement;
     private final WorkerConfig config;
     private final MatchManifest manifest;
@@ -110,6 +111,7 @@ final class WorkerMatchSession {
             WorkerMatchJournal journal,
             java.util.function.Supplier<WorkerMatchSession> active) {
         this.plugin = plugin;
+        activeSession = active;
         this.movement = movement;
         this.config = config;
         this.manifest = manifest;
@@ -258,7 +260,60 @@ final class WorkerMatchSession {
                 || state == MatchState.COUNTDOWN && preparation.readyForPlacement();
     }
 
+    private String testMap;
+    private int testRound = 1;
+
+    void configureTelemetry(Map<String, String> attributes) {
+        testMap = attributes.getOrDefault("testMap", config.overworld());
+        testRound = Integer.parseInt(attributes.getOrDefault("testRound", "1"));
+        if (testRound < 1) throw new IllegalArgumentException("Invalid telemetry round");
+    }
+
+    private void transitionTo(MatchState next) {
+        lifecycle.transitionTo(next);
+        if (config == null || !config.testEnabled() || !testRun()) return;
+        // No Bukkit player queries under the state lock. Entity work rechecks admission.
+        try {
+            scheduler.runGlobal(
+                    () -> {
+                        if (activeSession.get() != this || released || state() != next) return;
+                        forEachOnlineParticipant(
+                                (player, role) -> sendTelemetry(player, role, next));
+                    });
+        } catch (org.bukkit.plugin.IllegalPluginAccessException stopped) {
+            if (plugin.isEnabled()) throw stopped;
+        }
+    }
+
+    private void sendTelemetry(Player player, PlayerSnapshot role, MatchState phase) {
+        if (config == null
+                || !config.testEnabled()
+                || !testRun()
+                || activeSession.get() != this
+                || phase != state()) return;
+        String stage =
+                switch (phase) {
+                    case CREATED, READY, ROUTING -> "WAITING";
+                    case PREPARING -> "PREPARATION";
+                    case COUNTDOWN -> "COUNTDOWN";
+                    case RUNNING -> "PROGRESS";
+                    case SETTLING, SUSPENDED, FINISHED, ABORTED -> "END";
+                };
+        ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel.send(
+                plugin,
+                config.testEnabled(),
+                player,
+                target -> testRun() && connected(target, role),
+                "bingo",
+                "bingo",
+                testMap == null ? config.overworld() : testMap,
+                stage,
+                testRound,
+                role.role() != ParticipantRole.PLAYER);
+    }
+
     void showSidebar(Player player, PlayerSnapshot snapshot) {
+        sendTelemetry(player, snapshot, state());
         sidebar.show(player);
         refreshSidebar(player, snapshot);
     }
@@ -443,7 +498,7 @@ final class WorkerMatchSession {
             }
             if (lifecycle.state() != MatchState.CREATED)
                 return CompletableFuture.completedFuture(true);
-            lifecycle.transitionTo(MatchState.PREPARING);
+            transitionTo(MatchState.PREPARING);
         }
         if (!manifest.configHash().equals(BingoManifestHasher.hash(manifest))) {
             return failPreparation("manifest-config-hash-mismatch");
@@ -458,7 +513,7 @@ final class WorkerMatchSession {
 
                 return CompletableFuture.completedFuture(false);
             }
-            lifecycle.transitionTo(MatchState.READY);
+            transitionTo(MatchState.READY);
             published =
                     events.emit(
                             MatchEventType.READY,
@@ -483,7 +538,7 @@ final class WorkerMatchSession {
 
     synchronized boolean beginArrival(PlayerSnapshot snapshot) {
         if (!current(snapshot)) return false;
-        if (state() == MatchState.READY) lifecycle.transitionTo(MatchState.ROUTING);
+        if (state() == MatchState.READY) transitionTo(MatchState.ROUTING);
         return switch (state()) {
             case ROUTING, COUNTDOWN, RUNNING -> true;
             default -> false;
@@ -501,8 +556,8 @@ final class WorkerMatchSession {
                 return CompletableFuture.completedFuture(false);
             }
             // Formal and manual matches may have no players connected when Core commits.
-            if (lifecycle.state() == MatchState.READY) lifecycle.transitionTo(MatchState.ROUTING);
-            lifecycle.transitionTo(MatchState.COUNTDOWN);
+            if (lifecycle.state() == MatchState.READY) transitionTo(MatchState.ROUTING);
+            transitionTo(MatchState.COUNTDOWN);
         }
         clock.countdown();
         preparation.start(
@@ -544,7 +599,7 @@ final class WorkerMatchSession {
             transitioned = lifecycle.state() == MatchState.COUNTDOWN;
             if (transitioned) {
                 clock.markStarted();
-                lifecycle.transitionTo(MatchState.RUNNING);
+                transitionTo(MatchState.RUNNING);
                 events.emit(MatchEventType.STARTED, Map.of());
             }
         }
@@ -585,7 +640,7 @@ final class WorkerMatchSession {
             }
             if (lifecycle.state() != MatchState.RUNNING)
                 return CompletableFuture.completedFuture(false);
-            lifecycle.transitionTo(MatchState.SETTLING);
+            transitionTo(MatchState.SETTLING);
             outcome = board.finish(reason);
         }
         stopRound();
@@ -595,7 +650,7 @@ final class WorkerMatchSession {
             // An abort may have taken ownership while cleanup ran outside the session lock.
             if (lifecycle.state() != MatchState.SETTLING || released)
                 return CompletableFuture.completedFuture(false);
-            lifecycle.transitionTo(MatchState.FINISHED);
+            transitionTo(MatchState.FINISHED);
             published = events.emit(MatchEventType.FINISHED, outcome.attributes());
         }
         try {
@@ -620,7 +675,7 @@ final class WorkerMatchSession {
                 return CompletableFuture.failedFuture(
                         new IllegalArgumentException("invalid test disconnect roster"));
             terminal = lifecycle.state().terminal();
-            if (!terminal) lifecycle.transitionTo(MatchState.ABORTED);
+            if (!terminal) transitionTo(MatchState.ABORTED);
         }
         if (terminal) {
             departure.release();
@@ -821,7 +876,7 @@ final class WorkerMatchSession {
         synchronized (this) {
             if (released || state() != MatchState.PREPARING)
                 return CompletableFuture.completedFuture(false);
-            lifecycle.transitionTo(MatchState.ABORTED);
+            transitionTo(MatchState.ABORTED);
         }
         stopRound();
         CompletionStage<MatchEvent> published =

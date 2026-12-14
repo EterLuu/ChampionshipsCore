@@ -223,12 +223,17 @@ final class GamePreparation {
                 if (start != null && run.duration > 5 && run.remaining == 5) {
                     instance.timerBar.clear();
                 }
-                instance.audience()
-                        .title(
+                instance.countdown()
+                        .tick(
+                                instance.audience(),
                                 instance.getFinalCountdownTitle(run.remaining),
-                                instance.getFinalCountdownSubtitle(gameTitle, run.remaining));
+                                instance.getFinalCountdownSubtitle(gameTitle, run.remaining),
+                                null,
+                                start == null
+                                        ? null
+                                        : () -> instance.audience().countdownNote(LOW_NOTE),
+                                () -> currentCountdown(run));
                 if (!currentCountdown(run)) return;
-                if (start != null) instance.audience().countdownNote(LOW_NOTE);
                 run.remaining--;
                 return;
             }
@@ -299,8 +304,27 @@ final class GamePreparation {
         return instance.ownsRun(owner) && instance.plugin.isLoaded() && instance.plugin.isEnabled();
     }
 
+    void tick(GameStageEnum stage) {
+        Run active =
+                switch (stage) {
+                    case PREPARATION -> introduction;
+                    case COUNTDOWN -> countdown;
+                    default -> null;
+                };
+        if (active != null && !active.stopped && active.tick != null) active.tick.run();
+    }
+
     private void schedule(Run run, Runnable tick) {
-        BukkitTask task = instance.scheduler.runTaskTimer(instance.plugin, tick, 0L, 20L);
+        var graph = instance.phases();
+        run.tick = tick;
+        graph.onCleanup(run::stop);
+        // A new request in the same phase must also retire the old scheduler handle.
+        var guarded =
+                graph.guard(
+                        () -> {
+                            if (!run.stopped && run.revision == revision) graph.tick();
+                        });
+        BukkitTask task = instance.scheduler.runTaskTimer(instance.plugin, guarded, 0L, 20L);
         run.task = task;
         if (run.stopped) task.cancel();
     }
@@ -328,6 +352,7 @@ final class GamePreparation {
         List<List<String>> rules = List.of();
         int lastSection = -1;
         BukkitTask task;
+        Runnable tick;
         boolean stopped;
 
         Run(long generation, long revision, int remaining) {
@@ -338,7 +363,9 @@ final class GamePreparation {
         }
 
         void stop() {
+            if (stopped) return;
             stopped = true;
+            tick = null;
             if (task != null) task.cancel();
         }
     }

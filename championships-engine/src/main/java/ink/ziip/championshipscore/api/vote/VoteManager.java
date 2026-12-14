@@ -51,6 +51,7 @@ public class VoteManager extends BaseManager {
         playerVotes.clear();
 
         vote = true;
+        ink.ziip.championshipscore.api.test.TestTelemetryPublisher.lobby(plugin, "VOTING");
 
         timer = VOTE_DURATION_SECONDS;
 
@@ -131,6 +132,7 @@ public class VoteManager extends BaseManager {
     public void endVote() {
         if (!vote) return;
         vote = false;
+        ink.ziip.championshipscore.api.test.TestTelemetryPublisher.lobby(plugin, "WAITING");
         if (voteTask != null) {
             voteTask.cancel();
             voteTask = null;

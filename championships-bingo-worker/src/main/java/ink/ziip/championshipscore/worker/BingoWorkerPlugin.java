@@ -61,6 +61,9 @@ public final class BingoWorkerPlugin extends JavaPlugin {
             return;
         }
 
+        if (workerConfig.testEnabled())
+            ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel.register(
+                    this);
         movementAuthority = new MovementAuthority();
         movementAuthority.register(this);
         scheduler = new PlatformScheduler(this);

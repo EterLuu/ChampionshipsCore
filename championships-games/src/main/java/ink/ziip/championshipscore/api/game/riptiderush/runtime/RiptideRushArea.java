@@ -12,10 +12,8 @@ import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseGeome
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCoursePlan;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCoursePlanner;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseReveal;
-import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideDifficulty;
 import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideMathRun;
 import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptidePassRun;
-import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideRaftBlocks;
 import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideRhythmRun;
 import ink.ziip.championshipscore.api.game.spi.RoundPreparer;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
@@ -24,22 +22,16 @@ import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.RiptideRushMessages;
-import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
-import org.bukkit.Material;
-import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -49,7 +41,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -59,24 +50,26 @@ import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 
 public final class RiptideRushArea extends BaseMultiTeamGameInstance implements RoundPreparer {
-    private final RiptideNotices notices = new RiptideNotices();
+    private final RiptideCourseTick courseTick = new RiptideCourseTick(this, playerManager, plugin);
+
+    final RiptideNotices notices = new RiptideNotices();
     private final Map<UUID, Location> playerSpawnLocations = new ConcurrentHashMap<>();
-    private final Set<UUID> raftShields = ConcurrentHashMap.newKeySet();
-    private final RiptideRoundLedger roundLedger = new RiptideRoundLedger();
-    private final Random random = new Random();
-    private final String visibilityOwner = "riptiderush:" + UUID.randomUUID();
-    private final Map<UUID, RiptideFallCheck> fallChecks = new ConcurrentHashMap<>();
-    private final RiptideDeparture departure = new RiptideDeparture();
-    private final RiptideCourseStops stops = new RiptideCourseStops(this, notices, departure);
-    private final RiptideMathSession math = new RiptideMathSession(this, notices);
-    private RiptideCourseGeometry geometry;
-    private double movementBudget;
-    private int completedSteps;
+    final Set<UUID> raftShields = ConcurrentHashMap.newKeySet();
+    final RiptideRoundLedger roundLedger = new RiptideRoundLedger();
+
+    final String visibilityOwner = "riptiderush:" + UUID.randomUUID();
+    final Map<UUID, RiptideFallCheck> fallChecks = new ConcurrentHashMap<>();
+    final RiptideDeparture departure = new RiptideDeparture();
+    final RiptideCourseStops stops = new RiptideCourseStops(this, notices, departure);
+    final RiptideMathSession math = new RiptideMathSession(this, notices);
+    RiptideCourseGeometry geometry;
+    double movementBudget;
+    int completedSteps;
     private RiptideCoursePlan coursePlan;
     private long generationEpoch;
-    private boolean boostAnnounced;
-    private int announcedSpeedStage;
-    private boolean finalSprintAnnounced;
+    boolean boostAnnounced;
+    int announcedSpeedStage;
+    boolean finalSprintAnnounced;
     private boolean ending;
     private RiptideIntroductionRun introductionRun;
     private CourseReservation upcomingCourse;
@@ -480,200 +473,19 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
         }
     }
 
-    private void checkFallenPlayers() {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || geometry == null) return;
-        for (UUID uuid : List.copyOf(gamePlayers)) {
-            if (roundLedger.out(uuid)
-                    || plugin.getGameManager().getSpectatorManager().isExcludedFromGameplay(uuid))
-                continue;
-            Player player = Bukkit.getPlayer(uuid);
-            if (player == null) {
-                eliminateBatch(
-                        List.of(uuid), RiptideRushMessages.RIPTIDE_RUSH_REASON_DISCONNECTED, false);
-                continue;
-            }
-            Location current = player.getLocation();
-            if (fallenFromRaft(player, current))
-                eliminateBatch(
-                        List.of(uuid), RiptideRushMessages.RIPTIDE_RUSH_REASON_LEFT_BEHIND, true);
-        }
-    }
-
-    private boolean fallenFromRaft(Player player, Location location) {
-        return fallChecks
-                .computeIfAbsent(player.getUniqueId(), key -> new RiptideFallCheck())
-                .sample(
-                        geometry,
-                        location,
-                        completedSteps,
-                        getGameConfig().getHorizontalPadding(),
-                        getGameConfig().getFallDistance(),
-                        player.isInWater() || player.isInLava(),
-                        RiptideFallCheck.deckPresent(geometry, location, completedSteps),
-                        Bukkit.getCurrentTick());
-    }
-
     private void tickCourse() {
         if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
         try {
-            checkFallenPlayers();
-            tickCourseStep();
+            courseTick.checkFallenPlayers();
+            courseTick.tickCourseStep();
         } finally {
             if (getGameStageEnum() == GameStageEnum.PROGRESS && roundLedger.exhausted()) {
                 // endGame performs a final position/math sample before flushing this same batch.
                 endGame();
             } else {
-                flushEliminations();
+                courseTick.flushEliminations();
             }
         }
-    }
-
-    private void flushEliminations() {
-        roundLedger.flush().forEach(this::addPlayerPoints);
-    }
-
-    private void tickCourseStep() {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || geometry == null) return;
-        if (courseReveal != null) courseReveal.tick(completedSteps);
-        // Drain accepted movement segments, with server-position sampling as a fallback.
-        // Evaluate everyone before any elimination can end the round.
-        math.resolve();
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
-        boolean waitingToDepart = departure.tick();
-        if (waitingToDepart) {
-            // Continue player checks and presentation while the raft remains stationary.
-        } else if (passRun != null && passRun.active()) {
-            var answers = passRun.tick(coursePlayers());
-            var wrong = new ArrayList<UUID>();
-            for (var answer : answers) {
-                if (!answer.correct()) wrong.add(answer.player());
-                else {
-                    var player = Bukkit.getPlayer(answer.player());
-                    if (player != null) {
-                        CoreMessages.sendActionBar(
-                                player, RiptideRushMessages.RIPTIDE_RUSH_MATH_CORRECT);
-                        player.playSound(
-                                player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.7F, 1.3F);
-                    }
-                }
-            }
-            eliminateBatch(wrong, RiptideRushMessages.RIPTIDE_RUSH_REASON_WRONG_ANSWER, true);
-            if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
-            if (!passRun.active()) departure.begin();
-        } else if (stops.active()) {
-            stops.tick();
-        } else {
-            double speed = currentSpeed();
-            movementBudget += speed / 20D;
-            while (movementBudget >= 1D
-                    && completedSteps < geometry.totalSteps()
-                    && getGameStageEnum() == GameStageEnum.PROGRESS) {
-                shiftRaftOneBlock();
-                completedSteps++;
-                if (courseReveal != null) courseReveal.tick(completedSteps);
-                movementBudget -= 1D;
-                announceMilestones();
-                if (stops.beginReached(completedSteps)) break;
-                if (passRun != null && passRun.beginReached(completedSteps)) break;
-            }
-        }
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
-        if (!stops.dodging() && rhythmRun != null)
-            rhythmRun.tick(completedSteps, currentSpeed(), coursePlayers());
-        for (UUID uuid : List.copyOf(gamePlayers)) {
-            if (roundLedger.out(uuid)
-                    || plugin.getGameManager().getSpectatorManager().isExcludedFromGameplay(uuid))
-                continue;
-            Player player = Bukkit.getPlayer(uuid);
-            if (player == null) {
-                eliminateBatch(
-                        List.of(uuid), RiptideRushMessages.RIPTIDE_RUSH_REASON_DISCONNECTED, false);
-            } else {
-                if (completedSteps / (double) geometry.totalSteps() >= 0.80D)
-                    player.addPotionEffect(
-                            new PotionEffect(PotionEffectType.SPEED, 40, 0, false, false, true));
-            }
-            if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
-        }
-        notices.advance();
-        boolean stopped =
-                stops.active()
-                        || (passRun != null && passRun.active())
-                        || departure.active()
-                        || waitingToDepart;
-        if (stopped) math.suspend();
-        else {
-            double speed = currentSpeed();
-            math.preview(
-                    completedSteps,
-                    speed,
-                    passRun != null && passRun.startsWithin(completedSteps, speed));
-        }
-        if (!stops.floor() && !stops.dodging()) notices.showShields(audience()::actionBar);
-        stops.showDodge();
-        if (departure.active() || waitingToDepart)
-            audience()
-                    .actionBar(
-                            departure.active()
-                                    ? RiptideRushMessages.RIPTIDE_RUSH_DEPARTURE_ACTIONBAR
-                                    : "");
-        if (!stopped && completedSteps >= geometry.totalSteps()) endGame();
-    }
-
-    private double currentSpeed() {
-        double progress =
-                geometry == null || geometry.totalSteps() == 0
-                        ? 0D
-                        : completedSteps / (double) geometry.totalSteps();
-        return getGameConfig().speedAtProgress(progress);
-    }
-
-    private void announceMilestones() {
-        double progress = completedSteps / (double) geometry.totalSteps();
-        int speedStage = RiptideDifficulty.speedStage(progress);
-        if (speedStage > announcedSpeedStage) {
-            announcedSpeedStage = speedStage;
-            audience().actionBar(RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
-        }
-        if (completedSteps == RiptideDifficulty.shieldBreakStep(geometry.totalSteps())) {
-            raftShields.clear();
-            notices.expireTeamShields();
-            for (UUID uuid : gamePlayers) {
-                Player player = Bukkit.getPlayer(uuid);
-                if (player != null && !roundLedger.out(uuid) && isGameplayParticipant(player)) {
-                    player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1F, 1F);
-                }
-            }
-            audience().actionBar(RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK);
-        }
-        boolean showingQuestion = notices.hasQuestion() || stops.floor();
-        if (!boostAnnounced && speedStage >= 1) {
-            boostAnnounced = true;
-            if (!showingQuestion)
-                audience()
-                        .title(
-                                RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_TITLE,
-                                RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
-            audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 1F, 1.4F);
-        }
-        if (!finalSprintAnnounced && speedStage == RiptideDifficulty.SPRINT_STAGE) {
-            finalSprintAnnounced = true;
-            if (!showingQuestion)
-                audience()
-                        .title(
-                                RiptideRushMessages.RIPTIDE_RUSH_FINAL_SPRINT_TITLE,
-                                RiptideRushMessages.RIPTIDE_RUSH_FINAL_SPRINT_SUBTITLE);
-            audience().participantSound(Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.2F);
-        }
-    }
-
-    private void shiftRaftOneBlock() {
-        RiptideRaftBlocks.move(geometry, completedSteps, completedSteps + 1, trailMaterial());
-    }
-
-    private Material trailMaterial() {
-        Material material = Material.matchMaterial(getGameConfig().getTrailMaterial());
-        return material != null && material.isBlock() ? material : Material.AIR;
     }
 
     List<Player> coursePlayers() {
@@ -706,7 +518,8 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
                         .replace("%time%", CoreMessages.bossBarTime(getTimer()))
                         .replace(
                                 "%speed%",
-                                String.format(java.util.Locale.ROOT, "%.1f", currentSpeed()));
+                                String.format(
+                                        java.util.Locale.ROOT, "%.1f", courseTick.currentSpeed()));
         timerBar.show(title, getTimer(), getGameConfig().getTimer());
     }
 
@@ -720,112 +533,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
 
     synchronized void eliminateBatch(
             @NotNull Collection<UUID> candidates, @NotNull String reason, boolean announce) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
-        List<UUID> eligible =
-                candidates.stream()
-                        .filter(gamePlayers::contains)
-                        .filter(uuid -> !roundLedger.out(uuid))
-                        .filter(
-                                uuid ->
-                                        !Objects.equals(
-                                                        reason,
-                                                        RiptideRushMessages
-                                                                .RIPTIDE_RUSH_REASON_WRONG_FLOOR)
-                                                || !stops.protectedOnFloor(uuid))
-                        .distinct()
-                        .toList();
-        if (geometry != null
-                && completedSteps < RiptideDifficulty.shieldBreakStep(geometry.totalSteps())
-                && !Objects.equals(reason, RiptideRushMessages.RIPTIDE_RUSH_REASON_DISCONNECTED)
-                && !Objects.equals(reason, RiptideRushMessages.RIPTIDE_RUSH_REASON_FELL)) {
-            List<UUID> rescued = new ArrayList<>();
-            for (UUID uuid : eligible) {
-                Player player = Bukkit.getPlayer(uuid);
-                if (player != null && player.isOnline() && raftShields.remove(uuid)) {
-                    boolean fallen =
-                            Objects.equals(
-                                    reason, RiptideRushMessages.RIPTIDE_RUSH_REASON_LEFT_BEHIND);
-                    if (fallen
-                            && !player.teleport(
-                                    geometry.centerAt(completedSteps).add(0D, 1D, 0D))) {
-                        raftShields.add(uuid);
-                        continue;
-                    }
-                    rescued.add(uuid);
-                    if (Objects.equals(reason, RiptideRushMessages.RIPTIDE_RUSH_REASON_WRONG_FLOOR))
-                        stops.protectOnFloor(uuid);
-                    if (fallen) {
-                        player.setFallDistance(0F);
-                        plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
-                    }
-                    math.recover(uuid, player.getLocation());
-                    fallChecks.remove(uuid);
-                    notices.announceShieldBroken(player);
-                }
-            }
-            eligible = eligible.stream().filter(uuid -> !rescued.contains(uuid)).toList();
-        }
-        List<UUID> newlyEliminated = eligible;
-        if (newlyEliminated.isEmpty()) return;
-        raftShields.removeAll(newlyEliminated);
-        roundLedger.eliminate(newlyEliminated);
-        for (UUID uuid : newlyEliminated) {
-            math.forget(uuid);
-            fallChecks.remove(uuid);
-            plugin.getVisibilityManager().release(uuid, visibilityOwner);
-            Player player = Bukkit.getPlayer(uuid);
-            if (announce) {
-                String playerName =
-                        player == null
-                                ? Objects.toString(
-                                        playerManager.getPlayerName(uuid),
-                                        uuid.toString().substring(0, 8))
-                                : CoreMessages.formatPlayerName(plugin, player);
-                audience()
-                        .message(
-                                RiptideEliminationMessages.choose(reason, random)
-                                        .replace("%player%", playerName)
-                                        .replace("%reason%", reason));
-            }
-            if (player != null && !player.isDead()) {
-                player.playHurtAnimation(0F);
-                Location deathLoc = player.getLocation();
-                if (deathLoc != null && deathLoc.getWorld() != null) {
-                    deathLoc.getWorld()
-                            .spawnParticle(
-                                    Particle.SPLASH,
-                                    deathLoc.clone().add(0, 1, 0),
-                                    30,
-                                    0.4,
-                                    0.6,
-                                    0.4,
-                                    0.05);
-                    deathLoc.getWorld()
-                            .spawnParticle(
-                                    Particle.CLOUD,
-                                    deathLoc.clone().add(0, 1, 0),
-                                    16,
-                                    0.35,
-                                    0.45,
-                                    0.35,
-                                    0.03);
-                    deathLoc.getWorld().playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.85F, 1.0F);
-                }
-                player.sendTitle(
-                        LegacyText.translateColorCodes(
-                                MessageConfig.codeText("elimination.out-title")),
-                        LegacyText.translateColorCodes(
-                                MessageConfig.codeText("elimination.out-sub")),
-                        0,
-                        35,
-                        10);
-                stops.restoreInventory(player);
-                plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
-                plugin.getGameManager()
-                        .getSpectatorManager()
-                        .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
-            }
-        }
+        courseTick.eliminateBatch(candidates, reason, announce);
     }
 
     @Override
@@ -836,10 +544,10 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
         ending = true;
         // Finish accepted movement and offline/fall checks before awarding a timed-out round.
         if (getGameStageEnum() == GameStageEnum.PROGRESS) {
-            checkFallenPlayers();
+            courseTick.checkFallenPlayers();
             math.resolve();
         }
-        flushEliminations();
+        courseTick.flushEliminations();
         cancelTasks();
         if (isSettlementAllowed()) calculatePoints();
         beginPostGameSettlement();
@@ -902,9 +610,9 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
         return super.abortAndReset();
     }
 
-    private RiptidePassRun passRun;
-    private RiptideRhythmRun rhythmRun;
-    private RiptideCourseReveal courseReveal;
+    RiptidePassRun passRun;
+    RiptideRhythmRun rhythmRun;
+    RiptideCourseReveal courseReveal;
 
     private void cancelCourse() {
         var pending = upcomingCourse;
@@ -1043,10 +751,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
                         teleportPlayerToSpawnPoint(player);
                         player.setGameMode(GameMode.ADVENTURE);
                     } else if (current == GameStageEnum.PROGRESS) {
-                        plugin.getGameManager()
-                                .getSpectatorManager()
-                                .enterParticipantSpectator(
-                                        player, this, getSpectatorSpawnLocation());
+                        recoveryMechanic().eliminate(player, getSpectatorSpawnLocation());
                     } else {
                         recovery().returnToLobby(player);
                     }
@@ -1077,9 +782,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance implements 
                         List.of(player.getUniqueId()),
                         RiptideRushMessages.RIPTIDE_RUSH_REASON_DISCONNECTED,
                         false);
-            plugin.getGameManager()
-                    .getSpectatorManager()
-                    .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
+            recoveryMechanic().eliminate(player, getSpectatorSpawnLocation());
         } else if (stage == GameStageEnum.PREPARATION || stage == GameStageEnum.COUNTDOWN) {
             teleportPlayerToSpawnPoint(player);
             player.setGameMode(GameMode.ADVENTURE);

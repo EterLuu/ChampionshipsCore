@@ -14,6 +14,8 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
+import ink.ziip.championshipscore.platform.bukkit.gui.GuiMenu;
+import ink.ziip.championshipscore.platform.bukkit.gui.MenuLayoutView;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
@@ -27,11 +29,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.HandlerList;
-import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -46,7 +44,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /** Live selector for every currently running game instance, including replicated paired arenas. */
-public final class SpectateMenu implements Listener {
+public final class SpectateMenu {
     private final CorePlugin plugin;
     private final GameManager manager;
     private BukkitTask refreshTask;
@@ -60,7 +58,7 @@ public final class SpectateMenu implements Listener {
     public void start() {
         if (refreshTask != null) return;
         running = true;
-        Bukkit.getPluginManager().registerEvents(this, plugin);
+
         refreshTask = Bukkit.getScheduler().runTaskTimer(plugin, this::refreshOpenMenus, 20L, 20L);
     }
 
@@ -71,7 +69,6 @@ public final class SpectateMenu implements Listener {
             refreshTask = null;
         }
         closeAll();
-        HandlerList.unregisterAll(this);
     }
 
     public void open(@NotNull Player player) {
@@ -102,8 +99,7 @@ public final class SpectateMenu implements Listener {
         }
     }
 
-    @EventHandler
-    public void onInventoryClick(@NotNull InventoryClickEvent event) {
+    private void onInventoryClick(@NotNull InventoryClickEvent event) {
         Inventory top = event.getView().getTopInventory();
         if (top.getHolder() instanceof BuildMartHolder holder) {
             handleBuildMartClick(event, holder);
@@ -115,9 +111,7 @@ public final class SpectateMenu implements Listener {
         }
         if (!(top.getHolder() instanceof Holder holder)) return;
 
-        event.setCancelled(true);
-        if (!(event.getWhoClicked() instanceof Player player) || event.getClickedInventory() != top)
-            return;
+        Player player = (Player) event.getWhoClicked();
         if (!holder.accepts(this, player)) return;
 
         int slot = event.getRawSlot();
@@ -195,14 +189,6 @@ public final class SpectateMenu implements Listener {
         holder.close(player);
     }
 
-    @EventHandler
-    public void onInventoryDrag(@NotNull InventoryDragEvent event) {
-        InventoryHolder holder = event.getView().getTopInventory().getHolder();
-        if (holder instanceof Holder
-                || holder instanceof BuildMartHolder
-                || holder instanceof SubArenaHolder) event.setCancelled(true);
-    }
-
     private void openSubArenas(@NotNull Player player, @NotNull BaseGameInstance area) {
         SubArenaHolder holder = new SubArenaHolder(player, area);
         refreshSubArenas(holder);
@@ -211,9 +197,7 @@ public final class SpectateMenu implements Listener {
 
     private void handleSubArenaClick(
             @NotNull InventoryClickEvent event, @NotNull SubArenaHolder holder) {
-        event.setCancelled(true);
-        if (!(event.getWhoClicked() instanceof Player player)
-                || event.getClickedInventory() != event.getView().getTopInventory()) return;
+        Player player = (Player) event.getWhoClicked();
         if (!holder.accepts(this, player)) return;
         int slot = event.getRawSlot();
 
@@ -339,9 +323,7 @@ public final class SpectateMenu implements Listener {
 
     private void handleBuildMartClick(
             @NotNull InventoryClickEvent event, @NotNull BuildMartHolder holder) {
-        event.setCancelled(true);
-        if (!(event.getWhoClicked() instanceof Player player)
-                || event.getClickedInventory() != event.getView().getTopInventory()) return;
+        Player player = (Player) event.getWhoClicked();
         if (!holder.accepts(this, player)) return;
         int slot = event.getRawSlot();
 
@@ -729,7 +711,13 @@ public final class SpectateMenu implements Listener {
 
     private record GameStyle(Material material, String color) {}
 
-    private abstract static class SelectorHolder implements MenuInventory {
+    private abstract static class SelectorHolder implements MenuInventory, MenuLayoutView {
+        final GuiMenu buttons;
+
+        public GuiMenu guiMenu() {
+            return buttons;
+        }
+
         final SpectateMenu owner;
         final Player connection;
         final UUID viewer;
@@ -752,9 +740,22 @@ public final class SpectateMenu implements Listener {
                                     menu.path() + ".layout.overlay.empty",
                                     GuiConfig.item(menu.item("empty"), Map.of()).slot())
                             : -1;
-            inventory =
-                    Bukkit.createInventory(
-                            this, layout.size(), GuiConfig.component(menu.path() + ".title"));
+            var builder =
+                    GuiMenu.builder(GuiConfig.component(menu.path() + ".title"), layout.size() / 9);
+            layout.controls()
+                    .values()
+                    .forEach(slot -> builder.onClick(slot, owner::onInventoryClick));
+            layout.content().forEach(slot -> builder.onClick(slot, owner::onInventoryClick));
+            layout.arrangements()
+                    .values()
+                    .forEach(
+                            slots ->
+                                    slots.forEach(
+                                            slot ->
+                                                    builder.onClick(
+                                                            slot, owner::onInventoryClick)));
+            buttons = builder.build();
+            inventory = buttons.create(player, this);
         }
 
         String screen() {

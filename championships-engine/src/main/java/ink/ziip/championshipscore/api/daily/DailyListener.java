@@ -39,6 +39,7 @@ final class DailyListener extends BaseListener {
                 event.setCancelled(true);
             return;
         }
+        if (holder instanceof DailyGameMenu.MenuHolder) return;
         Player player = MenuInventory.clickedPlayer(event);
         if (player == null) return;
         int slot = event.getRawSlot();
@@ -48,15 +49,6 @@ final class DailyListener extends BaseListener {
         }
         if (holder instanceof DailyLobbyMenu.LobbyHolder lobby) {
             daily.display().lobbyMenu().click(player, slot, lobby);
-            return;
-        }
-        if (holder instanceof DailyGameMenu.MenuHolder match) {
-            if (event.isRightClick()
-                    && daily.display().matchMenu().isBingoSlot(match, slot)
-                    && daily.reopenBingoVote(player)) {
-                return;
-            }
-            daily.display().matchMenu().click(player, slot, match);
             return;
         }
         if (holder instanceof DailyStatsMenu.StatsHolder stats) {

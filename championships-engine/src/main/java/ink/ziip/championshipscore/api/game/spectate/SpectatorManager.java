@@ -612,6 +612,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (session == null || session.external() || session.area() != area) return;
         if (!sessions.remove(uuid, session)) return;
         gameManager.presence().participantSpectating(uuid, area, false);
+        area.publishTestState(player);
         inventoryRefresh.forget(uuid);
         teleportRequests.remove(uuid);
         player.closeInventory();
@@ -751,6 +752,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         SpectatorSession session = sessions.get(player.getUniqueId());
         if (!currentSession(player.getUniqueId(), session)) return;
         enforcePassiveState(player, session);
+        if (session.area() != null) session.area().publishTestState(player);
         // External spectators have no game-owned inventory. Internal eliminated participants
         // such as Bingo players retain their read-only cards and receive the control compass.
         if (session.external()) player.getInventory().clear();

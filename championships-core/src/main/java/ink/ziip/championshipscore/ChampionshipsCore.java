@@ -80,6 +80,12 @@ public final class ChampionshipsCore extends CorePlugin {
             bootstrapReady = false;
         }
         Bukkit.getPluginManager().registerEvents(admissionGate, this);
+        ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel.register(this);
+        Bukkit.getPluginManager()
+                .registerEvents(
+                        new ink.ziip.championshipscore.platform.bukkit.gui.GuiMenuListener(
+                                getLogger()),
+                        this);
         Bukkit.getPluginManager()
                 .registerEvents(
                         new Listener() {
