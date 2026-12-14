@@ -59,6 +59,8 @@ public class TeamManager extends BaseManager {
     }
 
     private static final String DAILY_LOBBY_TEAM_ID = "ccd_lobby";
+    private final ConcurrentHashMap<UUID, ChampionshipTeam> formalTeamByPlayer =
+            new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ChampionshipTeam> cachedTeams =
             new ConcurrentHashMap<>();
 
@@ -230,7 +232,7 @@ public class TeamManager extends BaseManager {
                             pendingTeamNames,
                             pendingTeamColors);
             for (var old : update.remove()) {
-                cachedTeams.remove(old.getName(), old);
+                removeFormalTeam(old);
                 changedMembers.addAll(old.getMembers());
                 unregister(old.getTeam());
             }
@@ -247,6 +249,11 @@ public class TeamManager extends BaseManager {
         }
         for (UUID playerId : changedMembers)
             plugin.getVisibilityManager().reconcilePlayer(playerId);
+    }
+
+    private void removeFormalTeam(ChampionshipTeam team) {
+        cachedTeams.remove(team.getName(), team);
+        team.getMembers().forEach(id -> formalTeamByPlayer.remove(id, team));
     }
 
     private ChampionshipTeam createFormalTeam(FormalTeamSnapshot snapshot) {
@@ -267,15 +274,18 @@ public class TeamManager extends BaseManager {
                 .forEach(
                         (uuid, username) ->
                                 plugin.getPlayerManager().cacheKnownIdentity(username, uuid));
-        return new ChampionshipTeam(
-                plugin.getPlayerManager(),
-                snapshot.id(),
-                snapshot.name(),
-                snapshot.colorName(),
-                snapshot.colorCode(),
-                snapshot.members(),
-                snapshot.substitutes(),
-                scoreboardTeam);
+        var created =
+                new ChampionshipTeam(
+                        plugin.getPlayerManager(),
+                        snapshot.id(),
+                        snapshot.name(),
+                        snapshot.colorName(),
+                        snapshot.colorCode(),
+                        snapshot.members(),
+                        snapshot.substitutes(),
+                        scoreboardTeam);
+        snapshot.members().keySet().forEach(id -> formalTeamByPlayer.put(id, created));
+        return created;
     }
 
     private void reconcileFormalMembers(
@@ -287,11 +297,13 @@ public class TeamManager extends BaseManager {
         for (UUID member : cachedMembers) {
             if (!authoritative.containsKey(member)) {
                 team.deleteMember(member);
+                formalTeamByPlayer.remove(member, team);
                 changedMembers.add(member);
             }
         }
         for (UUID member : authoritative.keySet()) {
             plugin.getPlayerManager().cacheKnownIdentity(authoritative.get(member), member);
+            formalTeamByPlayer.put(member, team);
             if (team.addMember(member, authoritative.get(member), substitutes.contains(member)))
                 changedMembers.add(member);
         }
@@ -319,6 +331,7 @@ public class TeamManager extends BaseManager {
         restoreDailyLobbyIdentities();
         for (ChampionshipTeam team : cachedTeams.values()) unregister(team.getTeam());
         cachedTeams.clear();
+        formalTeamByPlayer.clear();
         pendingTeamNames.clear();
         pendingTeamColors.clear();
         pendingMemberNames.clear();
@@ -371,7 +384,7 @@ public class TeamManager extends BaseManager {
                                 () -> teamDaoImpl.deleteTeamCascade(team.getId()),
                                 deleted -> {
                                     if (!deleted) return TeamDeletionResult.FAILED;
-                                    cachedTeams.remove(team.getName(), team);
+                                    removeFormalTeam(team);
                                     unregister(team.getTeam());
                                     for (var member : team.getMembers())
                                         plugin.getVisibilityManager().reconcilePlayer(member);
@@ -561,10 +574,7 @@ public class TeamManager extends BaseManager {
     /** Formal lookup that deliberately ignores DAILY's runtime overlay. */
     @Nullable
     public ChampionshipTeam getFormalTeamByPlayer(@NotNull UUID uuid) {
-        for (ChampionshipTeam championshipTeam : cachedTeams.values()) {
-            if (championshipTeam.isTeamMember(uuid)) return championshipTeam;
-        }
-        return null;
+        return formalTeamByPlayer.get(uuid);
     }
 
     @Nullable
@@ -621,12 +631,14 @@ public class TeamManager extends BaseManager {
                             && member.getUuid().equals(migration.currentUuid())
                             && member.getUsername().equals(migration.username())) continue;
                     team.deleteMember(member.getUuid());
+                    formalTeamByPlayer.remove(member.getUuid(), team);
                     team.getTeam().removeEntry(member.getUsername());
                 }
             }
             if (resolved == null) return;
             resolved.addMember(
                     migration.currentUuid(), migration.username(), membership.substitute());
+            formalTeamByPlayer.put(migration.currentUuid(), resolved);
             if (!transientTeamByPlayer.containsKey(migration.currentUuid()))
                 resolved.getTeam().addEntry(migration.username());
         }
@@ -717,6 +729,7 @@ public class TeamManager extends BaseManager {
     private void addRegisteredMember(
             ChampionshipTeam team, UUID id, String username, boolean substitute) {
         team.addMember(id, username, substitute);
+        formalTeamByPlayer.put(id, team);
         if (!transientTeamByPlayer.containsKey(id)) team.getTeam().addEntry(username);
         reconcileMemberAfterTeamChange(id);
     }
@@ -841,6 +854,7 @@ public class TeamManager extends BaseManager {
                                 deleted -> {
                                     if (deleted) {
                                         championshipTeam.deleteMember(uuid);
+                                        formalTeamByPlayer.remove(uuid, championshipTeam);
                                         championshipTeam
                                                 .getTeam()
                                                 .removeEntry(member.getUsername());

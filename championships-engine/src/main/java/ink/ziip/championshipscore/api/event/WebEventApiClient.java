@@ -20,11 +20,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.UUID;
+import java.util.regex.Pattern;
 
-/** cc-web tournament transport for one-time bearer team-import links. */
+/** Tournament requests always target the configured cc-web host. */
 public final class WebEventApiClient implements AutoCloseable {
     private static final String IMPORT_PREFIX = "/api/internal/championships/team-import/";
     private static final String RESULTS_PATH = "/api/internal/championships/results";
+    private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{40,80}");
     private final URI baseUri;
     private final Duration requestTimeout;
     private final HttpClient client;
@@ -67,6 +70,10 @@ public final class WebEventApiClient implements AutoCloseable {
                         .build();
     }
 
+    public boolean hasCredentials() {
+        return requests != null;
+    }
+
     /** Uploads an exported result file using the shared HMAC bridge contract. */
     public void submitResults(@NotNull Path exported) throws Exception {
         if (requests == null)
@@ -78,21 +85,53 @@ public final class WebEventApiClient implements AutoCloseable {
         requireSuccess(response, "Event results upload");
     }
 
-    public @NotNull EventTeamImport fetchTeamImport(@NotNull String rawLink) throws Exception {
-        URI link = URI.create(rawLink);
-        validateImportLink(link);
+    public @NotNull EventTeamImport fetchTeamImport(@NotNull String rawLinkOrToken)
+            throws Exception {
+        String token = importToken(rawLinkOrToken);
+        URI target = baseUri.resolve(IMPORT_PREFIX + token);
         HttpRequest request =
-                HttpRequest.newBuilder(link)
-                        .timeout(requestTimeout)
-                        .header("Accept", "application/json")
-                        .GET()
-                        .build();
+                requests == null
+                        ? HttpRequest.newBuilder(target)
+                                .timeout(requestTimeout)
+                                .header("Accept", "application/json")
+                                .GET()
+                                .build()
+                        : requests.get(target, requestTimeout);
+        return fetch(request);
+    }
+
+    public @NotNull EventTeamImport fetchEventRoster(@NotNull String eventId) throws Exception {
+        if (eventId.length() != 36
+                || !UUID.fromString(eventId).toString().equalsIgnoreCase(eventId))
+            throw new IllegalArgumentException("Invalid event UUID");
+        if (requests == null)
+            throw new IllegalStateException("Event roster credentials are not configured");
+        URI target = baseUri.resolve("/api/internal/championships/events/" + eventId + "/roster");
+        EventTeamImport roster = fetch(requests.get(target, requestTimeout));
+        if (!eventId.equalsIgnoreCase(roster.event().id()))
+            throw new IllegalStateException("Event roster response belongs to a different event");
+        return roster;
+    }
+
+    private EventTeamImport fetch(HttpRequest request) throws Exception {
         HttpResponse<String> response =
                 client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         requireSuccess(response, "Team import");
         try {
             EventTeamImport imported = gson.fromJson(response.body(), EventTeamImport.class);
-            if (imported == null || imported.event() == null || imported.teams() == null)
+            if (imported == null
+                    || imported.event() == null
+                    || imported.teams() == null
+                    || imported.teams().isEmpty()
+                    || imported.event().id() == null
+                    || imported.event().id().isBlank()
+                    || imported.event().id().length() > 64
+                    || imported.event().slug() == null
+                    || imported.event().title() == null
+                    || imported.event().title().length() > 255
+                    || imported.event().games() == null
+                    || imported.event().games().isEmpty()
+                    || imported.event().roundMultipliers() == null)
                 throw new IllegalStateException("Team import response is incomplete");
             return imported;
         } catch (JsonParseException failure) {
@@ -100,17 +139,28 @@ public final class WebEventApiClient implements AutoCloseable {
         }
     }
 
-    private void validateImportLink(URI link) {
-        if (!sameOrigin(baseUri, link)
+    private static String importToken(String input) {
+        if (TOKEN.matcher(input).matches()) return input;
+        URI link;
+        try {
+            link = URI.create(input);
+        } catch (IllegalArgumentException invalid) {
+            // URI exceptions include the original input, which may contain a bearer token.
+            throw new IllegalArgumentException("Invalid team import link");
+        }
+        if (!("http".equalsIgnoreCase(link.getScheme())
+                        || "https".equalsIgnoreCase(link.getScheme()))
+                || link.getHost() == null
+                || link.getRawUserInfo() != null
+                || link.getPort() > 65535
                 || link.getRawQuery() != null
                 || link.getRawFragment() != null
-                || link.getPath() == null
-                || !link.getPath().startsWith(IMPORT_PREFIX))
-            throw new IllegalArgumentException(
-                    "Import link must be generated by the configured cc-web origin");
-        String token = link.getPath().substring(IMPORT_PREFIX.length());
-        if (!token.matches("[A-Za-z0-9_-]{40,80}"))
+                || !link.getRawPath().startsWith(IMPORT_PREFIX))
+            throw new IllegalArgumentException("Invalid team import link");
+        String token = link.getRawPath().substring(IMPORT_PREFIX.length());
+        if (!TOKEN.matcher(token).matches())
             throw new IllegalArgumentException("Import link token is invalid");
+        return token;
     }
 
     private static void requireSuccess(HttpResponse<String> response, String operation) {
@@ -141,19 +191,6 @@ public final class WebEventApiClient implements AutoCloseable {
             }
         }
         return new Gson().toJson(root);
-    }
-
-    private static boolean sameOrigin(URI left, URI right) {
-        return left.getScheme() != null
-                && left.getScheme().equalsIgnoreCase(right.getScheme())
-                && left.getHost() != null
-                && left.getHost().equalsIgnoreCase(right.getHost())
-                && effectivePort(left) == effectivePort(right);
-    }
-
-    private static int effectivePort(URI uri) {
-        if (uri.getPort() >= 0) return uri.getPort();
-        return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
     }
 
     @Override

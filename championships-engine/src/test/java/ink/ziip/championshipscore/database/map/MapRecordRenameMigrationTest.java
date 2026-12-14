@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -33,8 +34,10 @@ class MapRecordRenameMigrationTest {
                         List.of("clouds", "AceRace", "acerace"),
                         List.of("AceRace", "acerace"),
                         List.of("clouds", "AceRace", "acerace"),
-                        List.of("AceRace", "acerace")),
+                        List.of("AceRace", "acerace"),
+                        List.of("AceRace", "clouds", "clouds")),
                 calls.stream().map(SqlCall::parameters).toList());
+        assertTrue(calls.getLast().sql().contains("INSERT INTO cc_maps"));
         assertTrue(calls.get(2).sql().contains("ON DUPLICATE KEY UPDATE"));
         assertTrue(calls.get(2).sql().contains("FROM `daily_player_records` AS source"));
         assertTrue(calls.get(2).sql().contains("`daily_player_records`.`durationMs`"));
@@ -64,6 +67,14 @@ class MapRecordRenameMigrationTest {
                                                         (Integer) statementArgs[0],
                                                         (String) statementArgs[1]);
                                                 return null;
+                                            }
+                                            if (statementMethod.getName().equals("executeQuery")) {
+                                                return Proxy.newProxyInstance(
+                                                        ResultSet.class.getClassLoader(),
+                                                        new Class<?>[] {ResultSet.class},
+                                                        (rows, operation, arguments) ->
+                                                                defaultValue(
+                                                                        operation.getReturnType()));
                                             }
                                             if (statementMethod.getName().equals("executeUpdate")) {
                                                 List<String> ordered =

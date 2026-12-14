@@ -17,16 +17,15 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/** Keeps profile lookups and mute-file writes off the server and asynchronous chat threads. */
+/** Keeps profile lookups and mute storage off the server and asynchronous chat threads. */
 public final class PublicChatMuteManager extends BaseManager {
     private final PublicChatMuteStore store;
+    private volatile boolean prepared;
     private final ExecutorService writes;
 
     public PublicChatMuteManager(CorePlugin plugin) {
         super(plugin);
-        store =
-                new PublicChatMuteStore(
-                        plugin.getDataFolder().toPath().resolve("mutes.yml"), Clock.systemUTC());
+        store = new PublicChatMuteStore(plugin, Clock.systemUTC());
         writes =
                 Executors.newSingleThreadExecutor(
                         task -> {
@@ -38,8 +37,18 @@ public final class PublicChatMuteManager extends BaseManager {
 
     @Override
     public void load() {
+        if (!prepared) prepare();
+    }
+
+    public CompletionStage<Void> reloadFromDatabase() {
+        return CompletableFuture.runAsync(this::prepare, writes);
+    }
+
+    /** Called on the database bootstrap worker before listeners can see this manager. */
+    public void prepare() {
         try {
             store.load();
+            prepared = true;
         } catch (IOException error) {
             throw new IllegalStateException("Cannot load public chat mutes", error);
         }

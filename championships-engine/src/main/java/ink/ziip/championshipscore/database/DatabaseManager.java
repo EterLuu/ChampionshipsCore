@@ -9,6 +9,10 @@ import ink.ziip.championshipscore.util.concurrent.LifecycleTasks;
 
 import org.jetbrains.annotations.NotNull;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.*;
 import java.util.*;
 import java.util.concurrent.CompletionStage;
@@ -23,7 +27,7 @@ import java.util.logging.Level;
  */
 public class DatabaseManager extends BaseManager {
     private static final String DATA_POOL_NAME = "ChampionshipsCoreHikariPool";
-    private String driverClass;
+    private volatile SqlDialect dialect = SqlDialect.MARIADB;
     private volatile HikariDataSource dataSource;
     private volatile boolean shuttingDown;
     private volatile boolean identityConstraints;
@@ -56,19 +60,16 @@ public class DatabaseManager extends BaseManager {
     }
 
     private void configureAndInitialize() {
-        if (CCConfig.DATABASE_TYPE.equals("MARIADB")) {
-            this.driverClass = "org.mariadb.jdbc.Driver";
-            // The pool holds connections open for their whole lifetime, so the driver's
-            // connection-close packet class is never loaded during normal operation.
-            // HikariCP closes pooled connections asynchronously on its "connection-closer"
-            // thread; at server shutdown that thread outlives the plugin classloader and
-            // would throw NoClassDefFoundError the first time it loads QuitPacket. Preload
-            // it now while the classloader is alive so the cached class is used at shutdown.
-            preloadClass("org.mariadb.jdbc.message.client.QuitPacket");
-        } else {
-            this.driverClass = "com.mysql.cj.jdbc.Driver";
-        }
-        initialize();
+        initialize(SqlDialect.configured(CCConfig.DATABASE_TYPE));
+    }
+
+    public SqlDialect dialect() {
+        return dialect;
+    }
+
+    public boolean isInitialized() {
+        var pool = dataSource;
+        return !shuttingDown && pool != null && !pool.isClosed();
     }
 
     /** Establishes the pool and applies schema migrations without blocking the server thread. */
@@ -109,32 +110,28 @@ public class DatabaseManager extends BaseManager {
         if (current != null) current.close();
     }
 
-    private void initialize() throws IllegalStateException {
+    private void initialize(SqlDialect type) throws IllegalStateException {
         var token = bootstrapTasks.token();
         if (shuttingDown) throw new IllegalStateException("Database is shutting down");
         HikariDataSource candidate = new HikariDataSource();
         try {
             candidate.setPoolName(DATA_POOL_NAME);
-            candidate.setDriverClassName(driverClass);
-
-            boolean maria = CCConfig.DATABASE_TYPE.equals("MARIADB");
-            candidate.setJdbcUrl(
-                    "jdbc:"
-                            + (maria ? "mariadb" : "mysql")
-                            + "://"
-                            + CCConfig.DATABASE_ADDRESS
-                            + ":"
-                            + CCConfig.DATABASE_PORT
-                            + "/"
-                            + CCConfig.DATABASE_NAME);
-            candidate.setUsername(CCConfig.DATABASE_USERNAME);
-            candidate.setPassword(CCConfig.DATABASE_PASSWORD);
-
-            candidate.setMaximumPoolSize(CCConfig.DATABASE_POOL_SIZE);
-            candidate.setMaxLifetime(1800000);
-            candidate.setKeepaliveTime(30000);
-            candidate.setConnectionTimeout(20000);
-            candidate.setDataSourceProperties(getProperties(maria));
+            String driver =
+                    switch (type) {
+                        case MARIADB -> {
+                            // Hikari may load the close packet after plugin classloader shutdown.
+                            preloadClass("org.mariadb.jdbc.message.client.QuitPacket");
+                            yield "org.mariadb.jdbc.Driver";
+                        }
+                        case MYSQL -> "com.mysql.cj.jdbc.Driver";
+                        case POSTGRESQL -> "org.postgresql.Driver";
+                        case SQLITE -> "org.sqlite.JDBC";
+                    };
+            preloadClass(driver);
+            candidate.setDriverClassName(driver);
+            int connect = Math.max(1, CCConfig.DATABASE_CONNECT_TIMEOUT_SECONDS);
+            if (type == SqlDialect.SQLITE) configureSQLite(candidate, connect);
+            else configureServer(candidate, type, connect);
 
             boolean indexedIdentities;
             try (Connection connection = candidate.getConnection()) {
@@ -145,6 +142,7 @@ public class DatabaseManager extends BaseManager {
             token.publish(
                     () -> {
                         HikariDataSource previous = dataSource;
+                        dialect = type;
                         identityConstraints = indexedIdentities;
                         dataSource = candidate;
                         if (previous != null) previous.close();
@@ -156,20 +154,97 @@ public class DatabaseManager extends BaseManager {
                 failure.addSuppressed(closeFailure);
             }
             if (failure instanceof IllegalStateException state) throw state;
-            throw new IllegalStateException(
-                    "Failed to establish a connection to the MySQL database.", failure);
+            throw new IllegalStateException("Failed to initialize " + type + " database.", failure);
         }
     }
 
-    @NotNull
-    private static Properties getProperties(boolean maria) {
-        Properties properties = new Properties();
+    private void configureSQLite(HikariDataSource pool, int connect) {
+        Path file = Path.of(CCConfig.DATABASE_SQLITE_FILE);
+        if (!file.isAbsolute()) file = plugin.getDataFolder().toPath().resolve(file);
+        file = file.toAbsolutePath().normalize();
+        try {
+            Files.createDirectories(file.getParent());
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Cannot create SQLite database directory", failure);
+        }
+        pool.setJdbcUrl("jdbc:sqlite:" + file);
+        pool.setMaximumPoolSize(1);
+        pool.setMinimumIdle(1);
+        pool.setMaxLifetime(0);
+        pool.setKeepaliveTime(0);
+        pool.setConnectionTimeout(Math.max(30_000L, connect * 1000L));
+        pool.addDataSourceProperty("journal_mode", "WAL");
+        pool.addDataSourceProperty("synchronous", "NORMAL");
+        pool.addDataSourceProperty("foreign_keys", "ON");
+        pool.addDataSourceProperty("busy_timeout", "30000");
+        pool.addDataSourceProperty("temp_store", "MEMORY");
+        pool.addDataSourceProperty("transaction_mode", "IMMEDIATE");
+    }
 
+    private static void configureServer(HikariDataSource pool, SqlDialect type, int connect) {
+        pool.setJdbcUrl(
+                "jdbc:"
+                        + type.name().toLowerCase(Locale.ROOT)
+                        + "://"
+                        + CCConfig.DATABASE_ADDRESS
+                        + ":"
+                        + CCConfig.DATABASE_PORT
+                        + "/"
+                        + CCConfig.DATABASE_NAME);
+        pool.setUsername(CCConfig.DATABASE_USERNAME);
+        pool.setPassword(CCConfig.DATABASE_PASSWORD);
+        pool.setMaximumPoolSize(CCConfig.DATABASE_POOL_SIZE);
+        pool.setMaxLifetime(1800000);
+        pool.setKeepaliveTime(30000);
+        pool.setConnectionTimeout(connect * 1000L);
+        pool.setDataSourceProperties(
+                getProperties(
+                        type, connect, Math.max(1, CCConfig.DATABASE_SOCKET_TIMEOUT_SECONDS)));
+    }
+
+    static Properties getProperties(SqlDialect type, int connect, int socket) {
+        Properties properties = new Properties();
+        String mode = CCConfig.DATABASE_SSL_MODE.strip().toLowerCase(Locale.ROOT);
+        if (mode.isEmpty()) mode = CCConfig.DATABASE_TLS ? "verify-full" : "disable";
+        if (!Set.of("disable", "prefer", "require", "verify-ca", "verify-full").contains(mode))
+            throw new IllegalArgumentException("Invalid database.ssl-mode");
+        String cert = CCConfig.DATABASE_SSL_ROOT_CERT;
+        if (type == SqlDialect.POSTGRESQL) {
+            if (!CCConfig.DATABASE_SCHEMA.matches("[A-Za-z_][A-Za-z0-9_]{0,62}"))
+                throw new IllegalArgumentException("Invalid database.schema");
+            properties.setProperty("currentSchema", CCConfig.DATABASE_SCHEMA);
+            properties.setProperty("sslmode", mode);
+            if (!mode.equals("disable")) properties.setProperty("ssl", "true");
+            if (!cert.isBlank()) properties.setProperty("sslrootcert", cert);
+            properties.setProperty("connectTimeout", Integer.toString(connect));
+            properties.setProperty("socketTimeout", Integer.toString(socket));
+            properties.setProperty("tcpKeepAlive", "true");
+            properties.setProperty("reWriteBatchedInserts", "true");
+            properties.setProperty("ApplicationName", "ChampionshipsCore");
+            return properties;
+        }
+        boolean maria = type == SqlDialect.MARIADB;
+        properties.setProperty(
+                "connectTimeout", Long.toString(Math.min(Integer.MAX_VALUE, connect * 1000L)));
+        properties.setProperty(
+                "socketTimeout", Long.toString(Math.min(Integer.MAX_VALUE, socket * 1000L)));
         properties.setProperty(
                 "sslMode",
-                maria
-                        ? (CCConfig.DATABASE_TLS ? "verify-full" : "disable")
-                        : (CCConfig.DATABASE_TLS ? "VERIFY_IDENTITY" : "DISABLED"));
+                switch (mode) {
+                    case "disable" -> maria ? "disable" : "DISABLED";
+                    case "prefer" -> maria ? "allow" : "PREFERRED";
+                    case "require" -> maria ? "trust" : "REQUIRED";
+                    case "verify-ca" -> maria ? "verify-ca" : "VERIFY_CA";
+                    default -> maria ? "verify-full" : "VERIFY_IDENTITY";
+                });
+        if (!cert.isBlank()) {
+            if (maria) properties.setProperty("serverSslCert", cert);
+            else {
+                properties.setProperty(
+                        "trustCertificateKeyStoreUrl", Path.of(cert).toUri().toString());
+                properties.setProperty("trustCertificateKeyStoreType", "PKCS12");
+            }
+        }
         properties.setProperty("useServerPrepStmts", "true");
         if (maria) return properties;
         properties.put("cachePrepStmts", "true");
@@ -187,6 +262,7 @@ public class DatabaseManager extends BaseManager {
     }
 
     public int identityTransactionIsolation() {
+        if (dialect == SqlDialect.SQLITE) return Connection.TRANSACTION_SERIALIZABLE;
         // Unique keys arbitrate concurrent first inserts. Older schemas still need gap locks.
         return identityConstraints
                 ? Connection.TRANSACTION_READ_COMMITTED

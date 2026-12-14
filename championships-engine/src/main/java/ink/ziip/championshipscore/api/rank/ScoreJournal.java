@@ -88,6 +88,10 @@ final class ScoreJournal {
                     error);
     }
 
+    boolean hasPending() {
+        return store.hasPending();
+    }
+
     void retry() {
         commit(store.snapshotForRetry());
     }

@@ -57,9 +57,14 @@ final class EventCommandSupport {
 
     static @NotNull List<TeamImportEntry> validateImport(@NotNull EventTeamImport imported) {
         if (imported.event() == null
+                || imported.event().id() == null
+                || imported.event().id().isBlank()
+                || imported.event().id().length() > 64
+                || imported.teams() == null
                 || imported.event().slug() == null
                 || imported.event().title() == null
                 || !imported.event().slug().matches("[a-z0-9][a-z0-9-]{1,31}")
+                || imported.event().title().length() > 255
                 || imported.event().title().isBlank())
             throw new IllegalArgumentException(EventMessages.EVENT_IMPORT_INCOMPLETE);
         if (imported.event().games() == null
@@ -106,6 +111,11 @@ final class EventCommandSupport {
         Set<String> usernames = new HashSet<>();
         List<TeamImportEntry> teams = new ArrayList<>();
         for (EventTeamImport.Team team : imported.teams()) {
+            if (team == null
+                    || team.name() == null
+                    || team.colorName() == null
+                    || team.members() == null)
+                throw new IllegalArgumentException(EventMessages.EVENT_IMPORT_INCOMPLETE);
             String name = team.name().trim();
             String color = team.colorName().toLowerCase(Locale.ROOT);
             if (name.isBlank()
@@ -134,6 +144,8 @@ final class EventCommandSupport {
                                         String.valueOf(CCConfig.TEAM_MAX_EVENT_ROSTER_MEMBERS)));
             List<TeamImportEntry.Member> members = new ArrayList<>();
             for (EventTeamImport.Member member : team.members()) {
+                if (member == null || member.username() == null || member.uuid() == null)
+                    throw new IllegalArgumentException(EventMessages.EVENT_IMPORT_INCOMPLETE);
                 if (!member.username().matches("[A-Za-z0-9_]{3,16}"))
                     throw new IllegalArgumentException(
                             EventMessages.EVENT_IMPORT_USERNAME_INVALID.replace(

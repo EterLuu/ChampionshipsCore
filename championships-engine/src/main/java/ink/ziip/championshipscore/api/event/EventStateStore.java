@@ -3,6 +3,10 @@ package ink.ziip.championshipscore.api.event;
 import ink.ziip.championshipscore.CorePlugin;
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.database.DatabaseManager;
+import ink.ziip.championshipscore.database.event.ActiveEventDao;
+import ink.ziip.championshipscore.database.event.ActiveEventDaoImpl;
+import ink.ziip.championshipscore.database.sync.DatabaseSyncDomain;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
@@ -10,6 +14,8 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,13 +40,52 @@ public final class EventStateStore {
 
     private final CorePlugin plugin;
     private final File file;
+    private final DatabaseManager database;
+    private final ActiveEventDao dao;
+    private volatile boolean loaded;
+    private volatile ActiveEvent cached;
+
+    public static EventStateStore forPlugin(CorePlugin plugin) {
+        var shared = plugin.getEventStateStore();
+        return shared == null ? new EventStateStore(plugin) : shared;
+    }
 
     public EventStateStore(@NotNull CorePlugin plugin) {
         this.plugin = plugin;
+        this.database = plugin.getDatabaseManager();
+        this.dao = database == null ? null : new ActiveEventDaoImpl(database::getConnection);
         this.file = new File(plugin.getDataFolder(), "active-event.yml");
     }
 
     public synchronized void save(@NotNull EventTeamImport.Event event) throws IOException {
+        if (database != null && (loaded || database.isInitialized())) {
+            if (!loaded && file.isFile()) reloadFromDatabase();
+            var games =
+                    event.games().stream()
+                            .map(
+                                    game ->
+                                            new EventGame(
+                                                    java.util.Objects.requireNonNull(
+                                                            GameTypeEnum.fromCommand(game.key())),
+                                                    game.variantKey() == null
+                                                            ? ""
+                                                            : game.variantKey(),
+                                                    game.label()))
+                            .toList();
+            var current =
+                    new ActiveEvent(
+                            event.id(),
+                            event.slug(),
+                            event.title(),
+                            false,
+                            games,
+                            List.copyOf(event.roundMultipliers()));
+            dao.save(current);
+            cached = current;
+            loaded = true;
+            publishChange();
+            return;
+        }
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("event.id", event.id());
         yaml.set("event.slug", event.slug());
@@ -60,7 +105,42 @@ public final class EventStateStore {
         yaml.save(file);
     }
 
-    public synchronized @Nullable ActiveEvent load() {
+    /** The shared store is primed at the database barrier, before command admission. */
+    public @Nullable ActiveEvent load() {
+        if (loaded) return cached;
+        if (database == null || !database.isInitialized()) return readLegacy();
+        reloadFromDatabase();
+        return cached;
+    }
+
+    public synchronized void reloadFromDatabase() {
+        var event = dao.load();
+        if (!loaded && event == null && file.isFile()) {
+            var legacy = readLegacy();
+            if (legacy == null) throw new IllegalStateException("Invalid legacy active event");
+            if (dao.insertIfAbsent(legacy)) {
+                try {
+                    Files.move(
+                            file.toPath(),
+                            file.toPath().resolveSibling(file.getName() + ".migrated"));
+                } catch (IOException failure) {
+                    throw new UncheckedIOException("Unable to retire legacy active event", failure);
+                }
+                publishChange();
+            }
+            event = dao.load();
+        }
+        cached = event;
+        loaded = true;
+    }
+
+    private void publishChange() {
+        var redis = plugin.getRedisManager();
+        if (redis != null)
+            redis.publishDatabaseChange("active-event-changed", DatabaseSyncDomain.EVENT);
+    }
+
+    private @Nullable ActiveEvent readLegacy() {
         if (!file.isFile()) return null;
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
         String id = yaml.getString("event.id");
@@ -108,13 +188,32 @@ public final class EventStateStore {
 
     public synchronized boolean markArchived() {
         ActiveEvent active = load();
-        if (active == null) return false;
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
-        yaml.set("event.archived", true);
+        return active != null && markArchived(active.id());
+    }
+
+    /** A delayed response must never archive a newer tournament. */
+    public synchronized boolean markArchived(String expectedId) {
+        ActiveEvent active = load();
+        if (active == null || !active.id().equals(expectedId)) return false;
         try {
+            if (loaded) {
+                if (!dao.markArchived(expectedId)) return false;
+                cached =
+                        new ActiveEvent(
+                                active.id(),
+                                active.slug(),
+                                active.title(),
+                                true,
+                                active.games(),
+                                active.roundMultipliers());
+                publishChange();
+                return true;
+            }
+            YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+            yaml.set("event.archived", true);
             yaml.save(file);
             return true;
-        } catch (IOException failure) {
+        } catch (IOException | RuntimeException failure) {
             plugin.getLogger()
                     .log(Level.WARNING, "Unable to persist archived event state", failure);
             return false;

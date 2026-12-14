@@ -30,6 +30,17 @@ public final class TestObjects {
                 target = field(plugin.getClass(), "services").get(plugin);
             }
         }
+        if (target instanceof ink.ziip.championshipscore.api.team.TeamManager
+                && name.equals("cachedTeams")) {
+            var index =
+                    new java.util.concurrent.ConcurrentHashMap<
+                            java.util.UUID, ink.ziip.championshipscore.api.team.ChampionshipTeam>();
+            for (var row : ((java.util.Map<?, ?>) value).values()) {
+                var team = (ink.ziip.championshipscore.api.team.ChampionshipTeam) row;
+                team.getMembers().forEach(id -> index.put(id, team));
+            }
+            field(target.getClass(), "formalTeamByPlayer").set(target, index);
+        }
         field(target.getClass(), name).set(target, value);
     }
 

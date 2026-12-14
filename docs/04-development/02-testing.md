@@ -52,13 +52,17 @@ JUnit 报告中的数量是执行次数，参数化方法按每种游戏或输�
 
 ## 隔离数据库与消息服务
 
-以下集成测试会创建、更新和删除数据。使用独立临时服务，不能指向线上数据库、Redis 或共享开发数据。测试数据库的两个 JDBC 地址都从系统属性读取，用户名和密码只通过环境变量 `CC_TEST_DB_USER`、`CC_TEST_DB_PASSWORD` 注入。不要把密码写入命令、日志或仓库。
+以下集成测试会创建、更新和删除数据。使用独立临时服务，不能指向线上数据库、Redis 或共享开发数据。MariaDB 和 MySQL 的测试地址从系统属性读取，用户名和密码只通过环境变量 `CC_TEST_DB_USER`、`CC_TEST_DB_PASSWORD` 注入。不要把密码写入命令、日志或仓库。
 
 | Maven 参数 | 前置条件 | 主要验证点 |
 | --- | --- | --- |
+| `-Dtest.postgres.port` | 隔离的本机 PostgreSQL 18，当前系统用户名可通过回环连接到 `postgres` 并创建数据库 | `DatabaseFoundationTest` 分别验证 `public` 和 `cc_core_test` |
+| `-Dtest.mariadb.port`、`-Dtest.mysql.port` | 分别指向可建库和删库的本机隔离实例 | 同一套四方言测试，使用随机 `cc_` 临时库并在测试后删除 |
 | `-Dtest.mariadb.uri` | 已按 Core 当前 schema 初始化的隔离库，含身份唯一键 | `PlayerIdentityConcurrencyTest` 并发建档、同名冲突、替补与迁移 |
 | `-Dtest.mariadb.scoring.uri` | 测试账号可在独立实例创建和删除 `ccrun_` 前缀的临时数据库 | `ScoreRunIntegrationTest` 计分迁移及重放，`DailyMatchWriterTest` 多表原子性、回滚及重试，`RemoteBingoStoreTest` 的 v17 迁移、归属、顺序与释放 |
 | `-Dtest.redis.uri` | 独立 Redis 测试实例 | 消费组、重投、确认和死信 |
+
+SQLite 文件库测试默认运行。四方言用例覆盖空库、重复启动、v17 后的增量升级和业务读写。缺少对应端口时跳过该网络数据库的用例。
 
 下例假设已经设置凭据，`CC_IDENTITY_JDBC`、`CC_SCORING_JDBC` 和 `CC_REDIS_URI` 为本地示例变量。两个 JDBC 地址可以指向同一台隔离实例，地址使用 `jdbc:mariadb://` 格式。需要交付时将 `clean test` 换成 `clean package`。
 

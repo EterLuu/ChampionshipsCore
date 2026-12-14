@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.api.chat.PublicChatMuteManager;
 import ink.ziip.championshipscore.api.daily.DailyManager;
 import ink.ziip.championshipscore.api.daily.DailyStatsManager;
 import ink.ziip.championshipscore.api.daily.WebLeaderboardManager;
+import ink.ziip.championshipscore.api.event.EventStateStore;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoManager;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
@@ -299,6 +300,11 @@ public final class ChampionshipsCore extends CorePlugin {
         return services == null ? null : services.getPlayerManager();
     }
 
+    public EventStateStore getEventStateStore() {
+        return services == null ? null : services.getEventStateStore();
+    }
+
+    @Override
     public PublicChatMuteManager getPublicChatMuteManager() {
         return services == null ? null : services.getPublicChatMuteManager();
     }

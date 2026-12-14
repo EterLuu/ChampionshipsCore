@@ -114,8 +114,9 @@ daily:
       countdown-seconds: 60
       # Runtime copies share the same physical course and are isolated by player visibility.
       concurrent-instances: 2
-# Optional cc-web transport. It publishes DAILY leaderboards and, when an event
-# is exported, uploads the event result JSON using the same AUTHBRIDGE_WRITER key.
+# enabled controls DAILY publication only. Event sync and champion uploads use
+# these HMAC credentials independently. Use an HTTPS base-url for split hosts.
+# Copied roster links supply a token only, never the network destination.
 leaderboard-sync:
   # Match the deployed web catalog; unsupported games would reject the entire snapshot.
   enabled-games: [Bingo, AceRace, DragonEggCarnival, ParkourWarrior]
@@ -176,8 +177,19 @@ chat:
   player: "%s &#696969» &#ededed%s"
   spectator: "%s &#696969» &#ededed%s"
 database:
+  # MARIADB, MYSQL, POSTGRESQL (POSTGRES) or SQLITE. Set port to 5432 for PostgreSQL.
   type: "MARIADB"
-  # Verify the database certificate and hostname when TLS is enabled.
+  # Relative to this plugin's data directory, or use an absolute path.
+  sqlite-file: "championships.db"
+  # PostgreSQL only. Create this schema before connecting.
+  schema: "public"
+  # disable, prefer, require, verify-ca, verify-full. Blank uses tls below.
+  ssl-mode: ""
+  # PostgreSQL / MariaDB CA file, or MySQL PKCS12 trust store.
+  ssl-root-cert: ""
+  connect-timeout-seconds: 20
+  socket-timeout-seconds: 30
+  # true selects verify-full, false selects disable.
   tls: false
   pool-size: 12
   address: "127.0.0.1"

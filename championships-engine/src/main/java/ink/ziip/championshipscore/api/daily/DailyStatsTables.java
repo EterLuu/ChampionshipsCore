@@ -106,7 +106,8 @@ final class DailyStatsTables {
                         entry.firstGateway(),
                         entry.maxStars(),
                         entry.finishes(),
-                        entry.laser());
+                        entry.laser(),
+                        entry.metrics());
         mapStats.merge(
                 new MapStatKey(entry.uuid(), entry.game(), entry.map()),
                 value,
@@ -132,6 +133,7 @@ final class DailyStatsTables {
                         base.firstGateway(),
                         base.maxStars(),
                         base.finishes(),
-                        base.laser()));
+                        base.laser(),
+                        base.metrics()));
     }
 }

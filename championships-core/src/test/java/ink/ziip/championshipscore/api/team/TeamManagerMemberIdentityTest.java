@@ -134,6 +134,7 @@ class TeamManagerMemberIdentityTest {
         final Games games = allocate(Games.class);
         final Dao dao = new Dao();
         final Map<String, ChampionshipTeam> teams = new ConcurrentHashMap<>();
+        final ConcurrentHashMap<UUID, ChampionshipTeam> formal = new ConcurrentHashMap<>();
         final Map<UUID, Player> online = new ConcurrentHashMap<>();
         final Map<Integer, Set<String>> entries = new HashMap<>();
         final LifecycleTasks tasks = new LifecycleTasks("team-identity-test", 16);
@@ -171,6 +172,7 @@ class TeamManagerMemberIdentityTest {
             set(core, "redisManager", redis);
             set(manager, "plugin", core);
             set(manager, "cachedTeams", teams);
+            set(manager, "formalTeamByPlayer", formal);
             set(manager, "transientTeamByPlayer", new ConcurrentHashMap<>());
             set(manager, "pendingTeamNames", ConcurrentHashMap.newKeySet());
             set(manager, "pendingTeamColors", ConcurrentHashMap.newKeySet());
@@ -196,7 +198,9 @@ class TeamManagerMemberIdentityTest {
                                         default -> throw new AssertionError(m.getName());
                                     });
             var team = new ChampionshipTeam(id, name, "red", "&c", members, nativeTeam);
-            teams.put(name, team);
+            var old = teams.put(name, team);
+            if (old != null) old.getMembers().forEach(member -> formal.remove(member, old));
+            members.keySet().forEach(member -> formal.put(member, team));
             return team;
         }
 
@@ -294,6 +298,30 @@ class TeamManagerMemberIdentityTest {
                             null));
             assertEquals(Set.of(id), team.getMembers());
             assertTrue(team.isSubstitute(id));
+        }
+    }
+
+    @Test
+    void migrationMovesTheFormalIndexAndRemovesAliases() throws Exception {
+        try (var f = new Fixture()) {
+            UUID old = UUID.randomUUID(), current = UUID.randomUUID();
+            var team = f.team(7, "registered", Map.of(old, "Runner"));
+            f.manager.applyIdentityMigration(
+                    new PlayerIdentityMigrationResult(
+                            "Runner",
+                            current,
+                            Set.of(old),
+                            new PlayerIdentityMigrationResult.Membership(7, false),
+                            0,
+                            true,
+                            true,
+                            null));
+            assertNull(f.manager.getFormalTeamByPlayer(old));
+            assertSame(team, f.manager.getFormalTeamByPlayer(current));
+            f.manager.applyIdentityMigration(
+                    new PlayerIdentityMigrationResult(
+                            "Runner", current, Set.of(), null, 0, true, true, null));
+            assertNull(f.manager.getFormalTeamByPlayer(current));
         }
     }
 
@@ -481,6 +509,7 @@ class TeamManagerMemberIdentityTest {
                     TeamManager.MemberMoveResult.FAILED,
                     await(f.manager.moveTeamMember(id, "NewName", target)));
             assertEquals(Set.of(id), source.getMembers());
+            assertSame(source, f.manager.getFormalTeamByPlayer(id));
             assertEquals(Set.of("OldName"), f.entries.get(1));
             assertTrue(target.getMembers().isEmpty());
             f.dao.succeeds = true;
@@ -491,6 +520,7 @@ class TeamManagerMemberIdentityTest {
             assertTrue(f.entries.get(1).isEmpty());
             assertEquals(Set.of(id), target.getMembers());
             assertEquals(Set.of("NewName"), f.entries.get(2));
+            assertSame(target, f.manager.getFormalTeamByPlayer(id));
             assertTrue(target.isSubstitute(id));
             assertEquals(id, f.dao.written);
             assertEquals(2, f.dao.teamId);

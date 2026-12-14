@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.database.player;
 import ink.ziip.championshipscore.api.player.entry.PlayerIdentityMigrationResult;
 import ink.ziip.championshipscore.api.player.entry.PlayerIdentityMigrationResult.Membership;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.database.SqlDialect;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -43,7 +44,8 @@ final class PlayerIdentityRows {
                     db.prepareStatement(
                             "SELECT uuid FROM "
                                     + table
-                                    + " WHERE LOWER(username)=LOWER(?) FOR UPDATE")) {
+                                    + " WHERE LOWER(username)=LOWER(?)"
+                                    + SqlDialect.detect(db).forUpdate())) {
                 read.setString(1, oldName);
                 try (var rows = read.executeQuery()) {
                     while (rows.next()) sources.add(UUID.fromString(rows.getString(1)));
@@ -72,8 +74,8 @@ final class PlayerIdentityRows {
                                     + columns
                                     + " FROM "
                                     + table
-                                    + " WHERE uuid IN (?,?) OR LOWER(username)=LOWER(?) FOR"
-                                    + " UPDATE")) {
+                                    + " WHERE uuid IN (?,?) OR LOWER(username)=LOWER(?)"
+                                    + SqlDialect.detect(db).forUpdate())) {
                 read.setString(1, source.toString());
                 read.setString(2, target.toString());
                 read.setString(3, name);
@@ -131,8 +133,9 @@ final class PlayerIdentityRows {
                 db.prepareStatement(
                         "UPDATE "
                                 + table
-                                + " SET uuid=?, username=? WHERE uuid=? AND (uuid<>? OR BINARY"
-                                + " username<>BINARY ?)")) {
+                                + " SET uuid=?, username=? WHERE uuid=? AND (uuid<>? OR "
+                                + SqlDialect.detect(db).binaryNotEquals("username")
+                                + ")")) {
             statement.setString(1, target.toString());
             statement.setString(2, name);
             statement.setString(3, source.toString());

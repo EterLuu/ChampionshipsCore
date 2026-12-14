@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS `team_members`
     `isSubstitute` BOOLEAN NOT NULL DEFAULT FALSE,
 
     PRIMARY KEY (`id`),
+    INDEX `idx_team_members_team_id` (`teamId`),
     UNIQUE KEY `uq_team_members_uuid` (`uuid`),
     UNIQUE KEY `uq_team_members_username` (`username`)
 ) ENGINE = InnoDB
@@ -214,6 +215,7 @@ CREATE TABLE IF NOT EXISTS `daily_map_player_stats`
     `firstGateway`    BIGINT       NOT NULL DEFAULT 0,
     `maxStars`        BIGINT       NOT NULL DEFAULT 0,
     `finishes`        BIGINT       NOT NULL DEFAULT 0,
+    `metricsJson` LONGTEXT NULL,
     `laserGames` BIGINT NOT NULL DEFAULT 0,
     `laserKills` BIGINT NOT NULL DEFAULT 0,
     `laserEnemyHits` BIGINT NOT NULL DEFAULT 0,
@@ -247,3 +249,38 @@ CREATE TABLE IF NOT EXISTS `daily_pkw_records`
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `cc_maps`
+(
+    `mapId` BIGINT NOT NULL AUTO_INCREMENT,
+    `game` VARCHAR(64) NOT NULL,
+    `mapKey` VARCHAR(128) NOT NULL,
+    `displayName` VARCHAR(128) NOT NULL,
+    `updatedAt` BIGINT NOT NULL,
+    PRIMARY KEY (`mapId`),
+    UNIQUE KEY `uq_cc_maps_game_key` (`game`, `mapKey`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `cc_active_event`
+(
+    `id` INTEGER NOT NULL CHECK (`id` = 1),
+    `eventId` VARCHAR(64) NOT NULL,
+    `slug` VARCHAR(64) NOT NULL,
+    `title` VARCHAR(255) NOT NULL,
+    `archived` BOOLEAN NOT NULL DEFAULT FALSE,
+    `gamesJson` TEXT NOT NULL,
+    `roundMultipliersJson` TEXT NOT NULL,
+    `updatedAt` BIGINT NOT NULL,
+    PRIMARY KEY (`id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `cc_public_chat_mutes`
+(
+    `uuid` VARCHAR(36) NOT NULL,
+    `username` VARCHAR(16) NOT NULL,
+    `reason` TEXT NOT NULL,
+    `actor` VARCHAR(64) NOT NULL,
+    `createdAt` BIGINT NOT NULL,
+    `expiresAt` BIGINT NOT NULL,
+    PRIMARY KEY (`uuid`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

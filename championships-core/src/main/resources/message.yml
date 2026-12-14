@@ -99,7 +99,7 @@ event:
     running: 正式比赛正在运行，不能替换队伍。
     validating: 正在从cc-web校验阵容；同一赛事只更新阵容并保留积分，不同赛事会结束上一届有效积分并整体替换队伍。
     database-failed: 队伍数据库事务失败或比赛状态已变化。
-    state-save-failed: 队伍已导入，但赛事状态文件写入失败；请勿开始比赛并检查日志。
+    state-save-failed: 队伍已导入，但赛事状态写入失败；请勿开始比赛并检查日志。
     completed: "已导入赛事“%event%”：%teams%支队伍，%players%名玩家。%scores%"
     scores-kept: 同一赛事，已保留当前积分与游戏顺序。
     scores-reset: 新赛事，已重置积分与游戏顺序。
@@ -2784,9 +2784,9 @@ code-text:
     admin-commands-9: "精确结束一个运行实例；已开赛则正常结算"
     admin-commands-10: "/cc event start <游戏> [地图|auto] [all|队伍...] [--arena all|编号]"
     admin-commands-11: "开始常规正式比赛并管理规则、观战者和赛程；再次执行会紧急停止"
-    admin-commands-12: "/cc event teams import <cc-web链接> --confirm"
-    admin-commands-13: "清空旧赛事积分与队伍并导入比赛就绪的赛事"
-    admin-commands-14: "把当前赛事完整团队与个人逐游戏积分导出为 JSON"
+    admin-commands-12: "/cc event teams import <cc-web链接或令牌> --confirm"
+    admin-commands-13: "导入赛事阵容，同届保留积分，跨届重置积分与轮次"
+    admin-commands-14: "导出成绩预览，指定冠军并配置凭据时上传至 cc-web"
     admin-commands-15: "/cc event stop <游戏>"
     admin-commands-16: "显式停止正式比赛的赛程任务"
     admin-commands-17: "重置赛程或撤销最近正式比赛"
@@ -2875,7 +2875,12 @@ code-text:
     constructor-1: "保存并卸载世界（不删除文件）"
     constructor-2: "/cc admin world unload <世界>"
   event-export-sub-command:
-    constructor-1: "导出当前正式比赛的完整积分 JSON"
+    constructor-1: "导出本地积分预览，指定冠军时可上传 cc-web"
+    preview: "。已保存本地预览，未上传或归档。"
+    no-credentials: "。未配置 HMAC 凭据，仅保存本地文件。"
+    upload-failed: "已保存本地成绩至 %file%，但上传 cc-web 失败（%detail%）。请重新执行 /cc event export %champion% 安全重试。"
+    archive-failed: "。已成功上传 cc-web，但未能标记当前赛事为已归档，请检查赛事状态。"
+    uploaded: "。已成功上传 cc-web 并归档当前赛事。"
     constructor-2: "/cc event export [冠军队伍]"
   event-main-command:
     constructor-1: "正式比赛的规则、观战者与赛程管理"
@@ -2889,8 +2894,11 @@ code-text:
     constructor-1: "停止正式比赛的赛程任务"
     constructor-2: "/cc event stop <游戏>"
   event-team-import-sub-command:
-    constructor-1: "清空旧赛事状态并从 cc-web 导入完整阵容"
-    constructor-2: "/cc event teams import <cc-web链接> --confirm"
+    constructor-1: "从 cc-web 导入完整阵容，同一赛事保留积分"
+    constructor-2: "/cc event teams import <cc-web链接或令牌> --confirm"
+    sync: "从 cc-web 同步当前赛事阵容和替补，保留积分"
+    syncing: "正在同步当前赛事的阵容和替补，保留积分与游戏顺序。"
+    credentials: "同步当前赛事需要配置 cc-web 的 HMAC 凭据。"
   event-teams-main-command:
     constructor-1: "从 cc-web 管理正式比赛阵容"
   event-undo-sub-command:

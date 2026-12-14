@@ -331,7 +331,9 @@ public final class RedisManager extends BaseManager {
                         domains,
                         reason);
         if (!ready.get() || publisher == null) {
-            if (configuredEnabled) enqueuePendingPublication(event);
+            if (configuredEnabled
+                    || (instanceId == null && Boolean.TRUE.equals(CCConfig.REDIS_ENABLED)))
+                enqueuePendingPublication(event);
             return;
         }
         publish(event);
@@ -408,7 +410,14 @@ public final class RedisManager extends BaseManager {
                 || event.domains().contains(DatabaseSyncDomain.PLAYER)) {
             refresh = plugin.getTeamManager().refreshFormalTeamsFromDatabase();
         }
-        if (event.domains().contains(DatabaseSyncDomain.RANK)
+        if (event.domains().contains(DatabaseSyncDomain.CHAT_MUTE)) {
+            refresh = refresh.thenCompose(ignored -> reloadMutes(generation));
+        }
+        if (event.domains().contains(DatabaseSyncDomain.EVENT)) {
+            refresh = refresh.thenCompose(ignored -> reloadEvent(generation, false));
+        }
+        if (event.domains().contains(DatabaseSyncDomain.EVENT)
+                || event.domains().contains(DatabaseSyncDomain.RANK)
                 || event.domains().contains(DatabaseSyncDomain.TEAM)
                 || event.domains().contains(DatabaseSyncDomain.PLAYER)) {
             refresh =
@@ -440,17 +449,45 @@ public final class RedisManager extends BaseManager {
                         });
     }
 
+    private CompletionStage<Void> reloadMutes(long generation) {
+        if (!isCurrent(generation))
+            return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException());
+        return plugin.getPublicChatMuteManager().reloadFromDatabase();
+    }
+
+    private CompletionStage<Void> reloadEvent(long generation, boolean reconcile) {
+        if (!isCurrent(generation))
+            return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException());
+        var store = plugin.getEventStateStore();
+        var ranks = plugin.getRankManager();
+        return plugin.getDatabaseManager()
+                .query(
+                        () -> {
+                            if (!isCurrent(generation))
+                                throw new java.util.concurrent.CancellationException();
+                            var before = store.load();
+                            store.reloadFromDatabase();
+                            if (!isCurrent(generation))
+                                throw new java.util.concurrent.CancellationException();
+                            ranks.reloadActiveEventScoring();
+                            return !java.util.Objects.equals(before, store.load());
+                        })
+                .thenCompose(
+                        changed ->
+                                reconcile && changed && isCurrent(generation)
+                                        ? ranks.refreshFromDatabase()
+                                        : CompletableFuture.completedFuture(null));
+    }
+
     private void reconcileDatabaseCaches(long generation) {
         if (!isCurrent(generation) || !reconciling.compareAndSet(false, true)) return;
         flushPendingPublications();
         plugin.getTeamManager()
                 .refreshFormalTeamsFromDatabase()
-                .thenCompose(
-                        ignored ->
-                                isCurrent(generation)
-                                        ? plugin.getRankManager().refreshFromDatabase()
-                                        : CompletableFuture.failedFuture(
-                                                new java.util.concurrent.CancellationException()))
+                .thenCompose(ignored -> reloadMutes(generation))
+                // RankManager independently reconciles scores every minute. A changed event
+                // needs immediate recalculation even if its Redis notification was missed.
+                .thenCompose(ignored -> reloadEvent(generation, true))
                 .whenComplete(
                         (ignored, failure) -> {
                             if (!isCurrent(generation)) return;

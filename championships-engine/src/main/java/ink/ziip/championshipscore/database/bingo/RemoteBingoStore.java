@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.database.bingo;
 import ink.ziip.championshipscore.CorePlugin;
 import ink.ziip.championshipscore.api.game.spi.bingo.RemoteBingoReservation;
 import ink.ziip.championshipscore.database.ConnectionSource;
+import ink.ziip.championshipscore.database.SqlDialect;
 import ink.ziip.championshipscore.protocol.BinaryProtocolCodec;
 import ink.ziip.championshipscore.protocol.MatchEvent;
 import ink.ziip.championshipscore.protocol.MatchEventType;
@@ -33,7 +34,7 @@ public final class RemoteBingoStore {
                 () -> plugin.getRedisManager().instanceId());
     }
 
-    RemoteBingoStore(ConnectionSource connections, Supplier<String> instanceId) {
+    public RemoteBingoStore(ConnectionSource connections, Supplier<String> instanceId) {
         this.connections = connections;
         this.instanceId = instanceId;
     }
@@ -55,8 +56,10 @@ public final class RemoteBingoStore {
     }
 
     // Redis instance IDs are case sensitive even on a case-insensitive database.
-    private static final String OWNED =
-            " WHERE matchId=? AND epoch=? AND ownerInstance=CAST(? AS BINARY)";
+    private static String owned(Connection connection) throws SQLException {
+        return " WHERE matchId=? AND epoch=? AND "
+                + SqlDialect.detect(connection).binaryEquals("ownerInstance");
+    }
 
     private record Key(UUID id, long epoch, String owner) {
         void bind(PreparedStatement statement, int index) throws SQLException {
@@ -85,11 +88,12 @@ public final class RemoteBingoStore {
             try {
                 insert.executeUpdate();
             } catch (SQLException failure) {
-                if (failure.getErrorCode() != 1062 || !"23000".equals(failure.getSQLState()))
-                    throw failure;
+                if (!SqlDialect.detect(connection).isUniqueViolation(failure)) throw failure;
                 try (var check =
                         connection.prepareStatement(
-                                "SELECT 1 FROM remote_bingo_matches" + OWNED + " AND manifest=?")) {
+                                "SELECT 1 FROM remote_bingo_matches"
+                                        + owned(connection)
+                                        + " AND manifest=?")) {
                     key.bind(check, 1);
                     check.setBytes(4, encoded);
                     try (var rows = check.executeQuery()) {
@@ -105,12 +109,16 @@ public final class RemoteBingoStore {
         String sql =
                 """
                 SELECT matchId, epoch, workerId, manifest FROM remote_bingo_matches
-                WHERE ownerInstance=CAST(? AS BINARY) AND workerReleased=FALSE
+                WHERE %s AND workerReleased=FALSE
                 ORDER BY updatedAt, matchId, epoch
                 """;
         List<RemoteBingoReservation> result = new ArrayList<>();
         try (var connection = connections.open();
-                var select = connection.prepareStatement(sql)) {
+                var select =
+                        connection.prepareStatement(
+                                sql.formatted(
+                                        SqlDialect.detect(connection)
+                                                .binaryEquals("ownerInstance")))) {
             select.setString(1, ownerInstance());
             try (var rows = select.executeQuery()) {
                 while (rows.next()) {
@@ -270,7 +278,7 @@ public final class RemoteBingoStore {
             String sql =
                     "UPDATE remote_bingo_matches SET state=?, lastEventSeq=?, workerReleased=?,"
                             + " updatedAt=?"
-                            + OWNED;
+                            + owned(connection);
             try (var update = connection.prepareStatement(sql)) {
                 // A late abort or release must preserve a previously committed result.
                 update.setString(1, (state.terminal() ? state : next).name());
@@ -316,8 +324,8 @@ public final class RemoteBingoStore {
     private static LockedMatch lock(Connection connection, Key key) throws SQLException {
         String sql =
                 "SELECT state, lastEventSeq, workerReleased FROM remote_bingo_matches"
-                        + OWNED
-                        + " FOR UPDATE";
+                        + owned(connection)
+                        + SqlDialect.detect(connection).forUpdate();
         try (var select = connection.prepareStatement(sql)) {
             key.bind(select, 1);
             try (var rows = select.executeQuery()) {

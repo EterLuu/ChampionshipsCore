@@ -41,12 +41,12 @@ Laser Showdown 的五种枪与 LaserBox 共用枪械物品控制、射击节奏�
 
 ## 数据与 PAPI
 
-数据表结构维护在 `championships-core/src/main/resources/database/schema.sql`，业务由 `DailyStatsManager` 管理。日常成绩使用以下五张表。
+数据表结构维护在 `championships-core/src/main/resources/database/`，业务由 `DailyStatsManager` 管理。日常成绩使用以下五张表。
 
 - `daily_player_stats`：按玩家和游戏聚合场次、胜场；Bingo 额外保存连线数、完成任务总数和单场最多完成数。
 - `daily_match_results`：每场每位玩家的独立战绩，包含该场积分及 Bingo 进度，`matchId + uuid` 保证幂等。
 - `daily_player_records`：按游戏、地图、地图版本、规则版本和纪录类型存储最佳耗时。
-- `daily_map_player_stats`：按玩家、游戏和地图汇总对应玩法的成绩。
+- `daily_map_player_stats`：按玩家、游戏和地图汇总对应玩法的成绩。`metricsJson` 保存按名称累加的整数指标，地图改名合并及赛果重放沿用明细去重规则。
 - `daily_pkw_records`：保存跑路战士的星数与路线纪录。
 
 每场日常赛果在同一事务中写入明细、总榜、单图统计及相应的跑酷纪录。只有首次插入的玩家明细增加聚合值。赛中独立计时纪录另行写入。事务提交且统计快照构造完成后才更新榜单，慢写期间仍显示上一份完整数据。

@@ -6,7 +6,7 @@ import ink.ziip.championshipscore.database.DatabaseManager;
 import java.sql.Connection;
 import java.sql.SQLException;
 
-/** Holds the database side of a map rename until its file and runtime changes succeed. */
+/** Commits the database changes together once runtime staging has succeeded. */
 public final class MapRecordRenameTransaction implements AutoCloseable {
     private final Connection connection;
     private boolean finished;

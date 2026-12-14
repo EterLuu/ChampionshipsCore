@@ -43,7 +43,7 @@ public final class EventStartSubCommand extends BaseSubCommand {
             CoreMessages.sendAdminError(sender, EventMessages.EVENT_START_GAME_INVALID);
             return true;
         }
-        EventStateStore.ActiveEvent active = new EventStateStore(plugin).load();
+        EventStateStore.ActiveEvent active = EventStateStore.forPlugin(plugin).load();
         // The cc-web import is auxiliary: its game pool never gates a start. Only an event that was
         // explicitly closed (archived) stops further formal rounds.
         if (active != null && active.archived()) {

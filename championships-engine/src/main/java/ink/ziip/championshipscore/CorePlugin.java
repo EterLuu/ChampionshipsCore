@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.api.chat.PublicChatMuteManager;
 import ink.ziip.championshipscore.api.daily.DailyManager;
 import ink.ziip.championshipscore.api.daily.DailyStatsManager;
 import ink.ziip.championshipscore.api.daily.WebLeaderboardManager;
+import ink.ziip.championshipscore.api.event.EventStateStore;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.spi.MapPreparation;
 import ink.ziip.championshipscore.api.game.spi.bingo.RemoteBingoControl;
@@ -48,6 +49,8 @@ public abstract class CorePlugin extends JavaPlugin {
     public abstract TeamManager getTeamManager();
 
     public abstract PlayerManager getPlayerManager();
+
+    public abstract EventStateStore getEventStateStore();
 
     public abstract PublicChatMuteManager getPublicChatMuteManager();
 

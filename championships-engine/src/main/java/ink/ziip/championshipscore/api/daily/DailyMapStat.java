@@ -2,6 +2,9 @@ package ink.ziip.championshipscore.api.daily;
 
 import org.jetbrains.annotations.NotNull;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /**
  * Cached per-player per-map aggregate used by the unified stats and leaderboard menus. {@code
  * gamesPlayed}/{@code wins} cover the full match-result history (backfilled at load), while {@code
@@ -21,7 +24,44 @@ public record DailyMapStat(
         long firstGateway,
         long maxStars,
         long finishes,
-        LaserShowdownStats laser) {
+        LaserShowdownStats laser,
+        Map<String, Long> metrics) {
+
+    public DailyMapStat {
+        metrics = Map.copyOf(metrics);
+    }
+
+    public DailyMapStat(
+            long gamesPlayed,
+            long wins,
+            long trackedGames,
+            long maxTasks,
+            long maxLines,
+            long maxFirstTasks,
+            double maxDragonDamage,
+            long firstLiberate,
+            long firstNextGen,
+            long firstGateway,
+            long maxStars,
+            long finishes,
+            LaserShowdownStats laser) {
+        this(
+                gamesPlayed,
+                wins,
+                trackedGames,
+                maxTasks,
+                maxLines,
+                maxFirstTasks,
+                maxDragonDamage,
+                firstLiberate,
+                firstNextGen,
+                firstGateway,
+                maxStars,
+                finishes,
+                laser,
+                Map.of());
+    }
+
     public DailyMapStat(
             long gamesPlayed,
             long wins,
@@ -69,6 +109,14 @@ public record DailyMapStat(
                 firstGateway + other.firstGateway,
                 Math.max(maxStars, other.maxStars),
                 finishes + other.finishes,
-                laser.merge(other.laser));
+                laser.merge(other.laser),
+                mergeMetrics(metrics, other.metrics));
+    }
+
+    public static Map<String, Long> mergeMetrics(Map<String, Long> base, Map<String, Long> delta) {
+        if (delta.isEmpty()) return Map.copyOf(base);
+        var merged = new HashMap<>(base);
+        delta.forEach((name, value) -> merged.merge(name, value, Math::addExact));
+        return Map.copyOf(merged);
     }
 }

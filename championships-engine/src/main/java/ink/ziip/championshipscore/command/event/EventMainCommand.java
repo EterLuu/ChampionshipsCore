@@ -17,6 +17,7 @@ public final class EventMainCommand extends BaseMainCommand {
         addSubCommand(new EventResetSubCommand(plugin));
         addSubCommand(new EventUndoSubCommand(plugin));
         addSubCommand(new EventTeamsMainCommand(plugin));
+        addSubCommand(new EventTeamImportSubCommand(plugin, true));
         addSubCommand(new EventExportSubCommand(plugin));
     }
 }
