@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.platform.bukkit.bingo.BingoBlockActions;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventSignals;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveListener;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.protocol.BingoEventTrigger;
 
 import lombok.Getter;
@@ -69,6 +70,11 @@ public class BingoHandler extends BaseListener implements BingoObjectiveListener
         if (!running() || bingoArea.notAreaPlayer(event.getEntity())) return;
         String cause = BingoEventSignals.resolveDeathCause(event.getEntity());
         if (cause != null) signal(event.getEntity(), BingoEventTrigger.DIE, cause);
+    }
+
+    @Override
+    public MovementAuthority movementAuthority() {
+        return plugin.getMovementAuthority();
     }
 
     @Override

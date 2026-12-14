@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.worker;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.protocol.BingoPresentation;
 import ink.ziip.championshipscore.protocol.TeamSnapshot;
 
@@ -14,20 +15,23 @@ final class WorkerStarterKit {
     private WorkerStarterKit() {}
 
     static void give(
+            MovementAuthority movement,
             Player player,
             TeamSnapshot team,
             BingoPresentation presentation,
             ink.ziip.championshipscore.protocol.BingoRemix remix) {
-        give(player, team, presentation, remix, false);
+        give(movement, player, team, presentation, remix, false);
     }
 
     static void give(
+            MovementAuthority movement,
             Player player,
             TeamSnapshot team,
             BingoPresentation presentation,
             ink.ziip.championshipscore.protocol.BingoRemix remix,
             boolean daily) {
         BingoStarterKitService.give(
+                movement,
                 player,
                 color(team.colorCode()),
                 WorkerPresentationService.message(

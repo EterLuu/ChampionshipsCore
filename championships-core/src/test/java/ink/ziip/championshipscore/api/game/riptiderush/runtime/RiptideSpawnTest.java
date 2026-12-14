@@ -5,8 +5,10 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.riptiderush.support.RiptideTestFixtures;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -26,6 +28,9 @@ class RiptideSpawnTest {
             throws Exception {
 
         var area = allocate(RiptideRushArea.class);
+        var plugin = allocate(ChampionshipsCore.class);
+        set(plugin, "movementAuthority", new MovementAuthority());
+        set(area, "plugin", plugin);
         var config = RiptideTestFixtures.config();
         var g = config.resolveGeometry();
         var players = new LinkedHashMap<UUID, Player>();

@@ -294,7 +294,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         }
         elytraAirbornePlayers.remove(player.getUniqueId());
         player.setGliding(false);
-        player.setVelocity(new Vector());
+        plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
         player.setFallDistance(0F);
         player.setGameMode(GameMode.ADVENTURE);
         giveElytraToPlayer(player);
@@ -542,6 +542,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
             meta.setUnbreakable(true);
             elytra.setItemMeta(meta);
         }
+        plugin.getMovementAuthority().grantTemporaryFlightExemption(player, 20);
         inventory.setChestplate(elytra);
         giveTeamArmorToPlayer(player);
         player.updateInventory();

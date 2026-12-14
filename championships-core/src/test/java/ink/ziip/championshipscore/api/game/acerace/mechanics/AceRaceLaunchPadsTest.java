@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
+
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -525,7 +527,7 @@ class AceRaceLaunchPadsTest {
         final Map<UUID, Racer> connected = new HashMap<>();
         final List<Task> tasks = new ArrayList<>();
         final List<UUID> released = new ArrayList<>();
-        final AceRaceLaunchPads pads = new AceRaceLaunchPads(this);
+        final AceRaceLaunchPads pads = new AceRaceLaunchPads(new MovementAuthority(), this);
         boolean rejectLater;
         boolean rejectRepeat;
         int feedback;

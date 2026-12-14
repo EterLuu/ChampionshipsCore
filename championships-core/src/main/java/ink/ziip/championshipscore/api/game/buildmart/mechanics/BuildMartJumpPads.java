@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.api.game.buildmart.mechanics;
 
 import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -23,11 +24,14 @@ public final class BuildMartJumpPads {
     private static final double GRAVITY = .08;
     private static final double AIR_DRAG = .98;
 
+    private final MovementAuthority movement;
     private final World world;
     private final List<Pad> pads;
     private final Map<UUID, Contact> contacts = new HashMap<>();
 
-    public BuildMartJumpPads(World world, List<BuildMartConfig.JumpPadZone> zones) {
+    public BuildMartJumpPads(
+            MovementAuthority movement, World world, List<BuildMartConfig.JumpPadZone> zones) {
+        this.movement = movement;
         this.world = world;
         pads = zones.stream().map(Pad::new).toList();
     }
@@ -62,7 +66,7 @@ public final class BuildMartJumpPads {
             return false;
         }
         contact.launched = true;
-        player.setVelocity(launchVelocity(location.getYaw(), pad.vertical));
+        movement.launch(player, launchVelocity(location.getYaw(), pad.vertical), 40);
         player.setFallDistance(0);
         return true;
     }

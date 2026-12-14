@@ -316,7 +316,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         removeDecoys(d -> d.owner().equals(to.getUniqueId()));
         clearSpeed(to);
         FrostbiteFrozenEquipment.apply(to.getInventory());
-        to.setVelocity(new org.bukkit.util.Vector());
+        plugin.getMovementAuthority().setVelocity(to, new org.bukkit.util.Vector(), 5);
         updateColdVisual(to, round.seat(to.getUniqueId()));
         to.addPotionEffect(
                 new PotionEffect(
@@ -729,7 +729,9 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
                                 .spawnParticle(
                                         Particle.SNOWFLAKE, loc.add(0, 1.4, 0), 2, .25, .2, .25, 0);
                     }
-                    if (state == State.FROZEN) p.setVelocity(new org.bukkit.util.Vector());
+                    if (state == State.FROZEN)
+                        plugin.getMovementAuthority()
+                                .setVelocity(p, new org.bukkit.util.Vector(), 5);
                 } else if (round.seat(id).heated(tick) && tick % 2 == 0)
                     p.getWorld().spawnParticle(Particle.FLAME, loc.add(0, 1, 0), 1, .3, .5, .3, 0);
             }

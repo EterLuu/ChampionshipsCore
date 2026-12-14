@@ -31,6 +31,7 @@ import ink.ziip.championshipscore.listener.BootstrapAdmissionGate;
 import ink.ziip.championshipscore.listener.ListenerManager;
 import ink.ziip.championshipscore.logging.CCLogManager;
 import ink.ziip.championshipscore.logging.LogText;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.presentation.sidebar.CoreSidebarManager;
 import ink.ziip.championshipscore.redis.RedisManager;
 import ink.ziip.championshipscore.util.glow.GlowingEntities;
@@ -59,6 +60,7 @@ import java.util.logging.Level;
 public final class ChampionshipsCore extends JavaPlugin {
     @Getter private static ChampionshipsCore instance;
     private boolean loaded;
+    private MovementAuthority movementAuthority;
     private TeamManager teamManager;
     private PlayerManager playerManager;
     private PublicChatMuteManager publicChatMuteManager;
@@ -152,6 +154,8 @@ public final class ChampionshipsCore extends JavaPlugin {
             return;
         }
 
+        movementAuthority = new MovementAuthority();
+        movementAuthority.register(this);
         configurationManager = new ConfigurationManager(this);
         // GUI definitions can be referenced by static menu descriptors while the remaining managers
         // are constructed, so language resources must be ready before those classes initialize.
@@ -340,6 +344,7 @@ public final class ChampionshipsCore extends JavaPlugin {
         unloadManager(visibilityManager);
         if (locatorBar != null) locatorBar.close();
         locatorBar = null;
+        if (movementAuthority != null) movementAuthority.close();
         if (playerPackets != null) playerPackets.close();
         playerPackets = null;
         unloadManager(prepareSessionManager);

@@ -445,7 +445,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
 
     private void teleport(Player player, Location location) {
         if (!admitted(player)) return;
-        player.setVelocity(new Vector());
+        plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
         player.setFallDistance(0F);
         player.teleport(location);
     }

@@ -506,6 +506,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
 
         switch (material) {
             case YELLOW_GLAZED_TERRACOTTA -> {
+                plugin.getMovementAuthority().notifySpeedBoost(player, SPEED_BOOST_DURATION_TICKS);
                 player.addPotionEffect(
                         new PotionEffect(
                                 PotionEffectType.SPEED,
@@ -518,6 +519,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
                 CoreMessages.sendActionBar(player, AceRaceMessages.ACE_RACE_SPEED_BOOST);
             }
             case LIME_GLAZED_TERRACOTTA -> {
+                plugin.getMovementAuthority().notifyJumpBoost(player, JUMP_BOOST_DURATION_TICKS);
                 player.addPotionEffect(
                         new PotionEffect(
                                 PotionEffectType.JUMP_BOOST,
@@ -586,6 +588,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
         // A pad launch can enter a pool before isInWater reflects the new feet block.
         boolean inWater = player.isInWater() || isWaterAt(previous) || isWaterAt(current);
         if (AceRaceSpeedStations.crossed(previous, current, inWater)) {
+            plugin.getMovementAuthority().notifySpeedBoost(player, RED_SPEED_DURATION_TICKS);
             player.addPotionEffect(
                     new PotionEffect(
                             PotionEffectType.SPEED,
@@ -735,14 +738,15 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     public void applyIntermediateRiptideBoost(@NotNull PlayerRiptideEvent event) {
         Player player = event.getPlayer();
         if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || notAreaPlayer(player)
+                || !isGameplayParticipant(player)
                 || raceProgress.isFinished(player.getUniqueId())) return;
         if (event.getItem().getEnchantmentLevel(Enchants.get(EnchantmentKeys.RIPTIDE)) != 1) return;
 
         // Paper fires this event immediately before adding the vanilla riptide vector. Keep only a
         // small course-specific lift above vanilla Riptide I so the boost does not overshoot rings.
         Vector extraVelocity = event.getVelocity().multiply(RIPTIDE_EXTRA_MULTIPLIER);
-        player.setVelocity(player.getVelocity().add(extraVelocity));
+        plugin.getMovementAuthority()
+                .applyRiptideVelocity(player, player.getVelocity().add(extraVelocity), 20);
     }
 
     private static @NotNull ItemStack createCourseElytra() {
@@ -777,6 +781,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
 
         if (equipment == AceRaceEquipment.ELYTRA) {
             if (chestplate == null || chestplate.getType() != Material.ELYTRA) {
+                plugin.getMovementAuthority().grantTemporaryFlightExemption(player, 20);
                 inventory.setChestplate(createCourseElytra());
                 player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_ELYTRA, 1F, 1F);
             }

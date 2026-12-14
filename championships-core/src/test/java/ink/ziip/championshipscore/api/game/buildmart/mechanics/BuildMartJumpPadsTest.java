@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.game.buildmart.mechanics;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -210,6 +211,7 @@ class BuildMartJumpPadsTest {
                                         });
         final BuildMartJumpPads pads =
                 new BuildMartJumpPads(
+                        new MovementAuthority(),
                         world,
                         List.of(
                                 new BuildMartConfig.JumpPadZone(

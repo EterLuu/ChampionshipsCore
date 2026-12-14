@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.HotyCodyDuskyMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
@@ -1031,11 +1032,20 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
                         Particle.CRIT, targetLoc.clone().add(0, 1.1, 0), 6, 0.3, 0.35, 0.3, 0.15);
     }
 
+    MovementAuthority movement() {
+        return plugin.getMovementAuthority();
+    }
+
     private void applyKnockback(Player target, Location origin, double strength) {
         if (items != null && items.tools.isJailed(target)) return;
         Location targetLoc = target.getLocation();
-        target.knockback(
-                strength, origin.getX() - targetLoc.getX(), origin.getZ() - targetLoc.getZ());
+        movement()
+                .knockback(
+                        target,
+                        strength,
+                        origin.getX() - targetLoc.getX(),
+                        origin.getZ() - targetLoc.getZ(),
+                        10);
     }
 
     private void equipTeam(Player player) {

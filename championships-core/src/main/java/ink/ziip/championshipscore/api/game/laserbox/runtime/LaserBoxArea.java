@@ -438,7 +438,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         player.setFoodLevel(20);
         player.setFireTicks(0);
         player.setFallDistance(0);
-        player.setVelocity(new Vector());
+        plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
         Location destination =
                 isIntroductionCombat() ? introductionRun.respawn(id) : spawn(right(id));
         if (destination != null) player.teleport(destination);

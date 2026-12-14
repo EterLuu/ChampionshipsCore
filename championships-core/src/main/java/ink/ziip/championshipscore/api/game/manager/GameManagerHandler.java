@@ -200,7 +200,7 @@ public class GameManagerHandler extends BaseListener {
                 || plugin.getGameManager().isWaitingForNextRound(uuid)) return;
 
         player.setFallDistance(0F);
-        player.setVelocity(new org.bukkit.util.Vector());
+        plugin.getMovementAuthority().setVelocity(player, new org.bukkit.util.Vector(), 5);
         player.teleport(
                 TeleportPositions.getScatteredLobbyLocation(CCConfig.LOBBY_LOCATION, player));
     }
