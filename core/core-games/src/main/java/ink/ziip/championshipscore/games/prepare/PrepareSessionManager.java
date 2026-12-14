@@ -165,17 +165,6 @@ public class PrepareSessionManager extends BaseManager
         flows.put(GameTypeEnum.FrostbiteConquest, new ConquestPrepareFlow());
         flows.put(GameTypeEnum.FrostbiteFrenzy, new FrostbitePrepareFlow());
         flows.put(GameTypeEnum.LaserBox, new LaserBoxPrepareFlow());
-        try {
-            Files.createDirectories(sessionsDir);
-        } catch (IOException e) {
-            plugin.getLogger()
-                    .warning(
-                            LogText.formatModuleLog(
-                                    "Prepare",
-                                    MessageConfig.codeText("prepare-session-manager.load-1"),
-                                    MessageConfig.codeText(
-                                            "prepare-session-manager.load-2", e.getMessage())));
-        }
         listener = new PrepareListener(plugin, this);
         listener.register();
     }

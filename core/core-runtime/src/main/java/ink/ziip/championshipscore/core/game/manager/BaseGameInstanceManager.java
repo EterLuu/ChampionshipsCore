@@ -50,17 +50,15 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
 
     /** Common map-file discovery; one invalid definition does not prevent loading other maps. */
     protected final void loadMapDefinitions(File directory, BiConsumer<String, File> register) {
+        if (!Files.isDirectory(directory.toPath())) return;
         List<File> files;
-        try {
-            Files.createDirectories(directory.toPath());
-            try (var entries = Files.list(directory.toPath())) {
-                files =
-                        entries.filter(Files::isRegularFile)
-                                .filter(path -> path.getFileName().toString().endsWith(".yml"))
-                                .sorted()
-                                .map(java.nio.file.Path::toFile)
-                                .toList();
-            }
+        try (var entries = Files.list(directory.toPath())) {
+            files =
+                    entries.filter(Files::isRegularFile)
+                            .filter(path -> path.getFileName().toString().endsWith(".yml"))
+                            .sorted()
+                            .map(java.nio.file.Path::toFile)
+                            .toList();
         } catch (IOException exception) {
             throw new IllegalStateException("Cannot read map definitions: " + directory, exception);
         }
