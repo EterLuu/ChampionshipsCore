@@ -186,7 +186,24 @@ final class SliderStation {
 
     private void equip(Player player) {
         var item = new ItemStack(Material.TRIPWIRE_HOOK);
-        item.editMeta(m -> m.displayName(LegacyText.component(RobotArea.text("slider-handle"))));
+        item.editMeta(
+                m -> {
+                    m.displayName(
+                            LegacyText.component(RobotArea.text("slider-handle"))
+                                    .decoration(
+                                            net.kyori.adventure.text.format.TextDecoration.ITALIC,
+                                            false));
+                    m.lore(
+                            List.of(
+                                    LegacyText.component(
+                                                    ink.ziip.championshipscore.configuration.config
+                                                            .message.MessageConfig.codeText(
+                                                            "ux-p2.robot-slider-handle-lore"))
+                                            .decoration(
+                                                    net.kyori.adventure.text.format.TextDecoration
+                                                            .ITALIC,
+                                                    false)));
+                });
         props.give(player, RobotProps.Kind.SLIDER_HANDLE, item, RobotProps.SlotPolicy.HELD);
     }
 
@@ -248,6 +265,12 @@ final class SliderStation {
             if (col != 0) resetPosition(p);
             equip(p);
             drawHeld(p);
+            if (!solo) {
+                p.sendActionBar(
+                        LegacyText.component(
+                                ink.ziip.championshipscore.configuration.config.message
+                                        .MessageConfig.codeText("ux-p2.robot-slider-grip-hint")));
+            }
         } else if (state.move(id, col, tick)) {
             screen.move(col, 2);
             p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, .28f, 1.8f);

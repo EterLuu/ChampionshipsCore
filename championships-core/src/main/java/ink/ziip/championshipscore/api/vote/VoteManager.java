@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.api.rank.RankManager;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.command.MainCommand;
 import ink.ziip.championshipscore.configuration.config.message.DailyMessages;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
@@ -54,6 +55,11 @@ public class VoteManager extends BaseManager {
         timer = VOTE_DURATION_SECONDS;
 
         CoreMessages.sendMessageToAllPlayers(DailyMessages.VOTE_START_VOTE);
+        var clickableVote =
+                LegacyText.component(MessageConfig.codeText("ux-p0.vote-click-hint"))
+                        .clickEvent(
+                                net.kyori.adventure.text.event.ClickEvent.runCommand("/cc vote"));
+        for (Player online : Bukkit.getOnlinePlayers()) online.sendMessage(clickableVote);
         CoreMessages.sendTitleToAllPlayers(
                 DailyMessages.VOTE_START_VOTE_TITLE, DailyMessages.VOTE_START_VOTE_SUBTITLE);
         CoreMessages.playSoundToAllPlayers(Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.2F);
@@ -96,7 +102,7 @@ public class VoteManager extends BaseManager {
             String selectedGame =
                     Optional.ofNullable(getPlayerVote(uuid))
                             .map(GameTypeEnum::toString)
-                            .orElse(DailyMessages.VOTE_NOT_VOTED);
+                            .orElse(MessageConfig.codeText("ux-p0.vote-not-voted-bar"));
             voteBar.setTitle(
                     LegacyText.translateColorCodes(
                             DailyMessages.VOTE_BOSS_BAR
@@ -220,44 +226,45 @@ public class VoteManager extends BaseManager {
         return i;
     }
 
-    public void vote(Player player, GameTypeEnum gameTypeEnum) {
+    public boolean vote(Player player, GameTypeEnum gameTypeEnum) {
         if (player.hasPermission(MainCommand.ADMIN_PERMISSION)) {
             playerVotes.remove(player.getUniqueId());
             player.sendMessage(DailyMessages.VOTE_VOTE_FAILED_ADMIN);
-            return;
+            return false;
         }
         if (!vote) {
             player.sendMessage(DailyMessages.VOTE_VOTE_FAILED_NOT_TIME);
-            return;
+            return false;
         }
 
         ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(player);
         if (championshipTeam == null) {
             player.sendMessage(DailyMessages.VOTE_VOTE_FAILED_NOT_PLAYER);
-            return;
+            return false;
         }
 
         if (gameTypeEnum == null
                 || FinaleGameRegistry.isRegistered(gameTypeEnum)
                 || !plugin.getGameManager().isGameEnabled(gameTypeEnum)) {
             player.sendMessage(DailyMessages.VOTE_VOTE_FAILED_NOT_GAME);
-            return;
+            return false;
         }
 
         if (rankManager.getGameOrder(gameTypeEnum) != -1) {
             player.sendMessage(DailyMessages.VOTE_VOTE_FAILED_ALREADY_PLAYED);
-            return;
+            return false;
         }
 
         if (!hasPublishedArea(gameTypeEnum)) {
             player.sendMessage(DailyMessages.VOTE_VOTE_FAILED_UNPUBLISHED);
-            return;
+            return false;
         }
 
         playerVotes.put(player.getUniqueId(), gameTypeEnum);
         CoreMessages.sendActionBar(
                 player, DailyMessages.VOTE_PLAYER_VOTE.replace("%game%", gameTypeEnum.toString()));
         updateVoteBars();
+        return true;
     }
 
     public void openVoteMenu(Player player) {

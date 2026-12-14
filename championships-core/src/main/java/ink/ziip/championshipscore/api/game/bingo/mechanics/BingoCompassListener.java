@@ -48,7 +48,11 @@ public final class BingoCompassListener extends BaseListener {
         Action action = event.getAction();
         if (action != Action.LEFT_CLICK_AIR
                 && action != Action.LEFT_CLICK_BLOCK
-                && action != Action.RIGHT_CLICK_AIR) return;
+                && action != Action.RIGHT_CLICK_AIR
+                && action != Action.RIGHT_CLICK_BLOCK) return;
+        if (action == Action.RIGHT_CLICK_BLOCK
+                && event.getClickedBlock() != null
+                && event.getClickedBlock().getType().isInteractable()) return;
         Player player = event.getPlayer();
         BingoArea area = bingoAreaOf(player);
         if (area == null
@@ -98,9 +102,28 @@ public final class BingoCompassListener extends BaseListener {
                                         target ->
                                                 new PlayerListMenu.Target(
                                                         target.getUniqueId(),
-                                                        Map.of("%player%", target.getName())))
+                                                        Map.of(
+                                                                "%player%",
+                                                                formatTeammateLabel(
+                                                                        player, target))))
                                 .toList(),
                 target -> area.teleportToTeammate(player, target, team, round, generation));
+    }
+
+    private static String formatTeammateLabel(Player viewer, Player target) {
+        if (target.getWorld() == null) return target.getName();
+        String dimKey =
+                switch (target.getWorld().getEnvironment()) {
+                    case NETHER -> "ux-p2.bingo-dim-nether";
+                    case THE_END -> "ux-p2.bingo-dim-end";
+                    default -> "ux-p2.bingo-dim-overworld";
+                };
+        String dim = MessageConfig.codeText(dimKey);
+        if (viewer.getWorld() != null && viewer.getWorld().equals(target.getWorld())) {
+            long dist = Math.round(viewer.getLocation().distance(target.getLocation()));
+            return target.getName() + " &#696969(" + dim + " · " + dist + "m)";
+        }
+        return target.getName() + " &#696969(" + dim + ")";
     }
 
     static Component noTeammatesMessage() {

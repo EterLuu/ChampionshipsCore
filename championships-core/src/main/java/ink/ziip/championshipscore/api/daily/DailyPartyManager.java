@@ -106,6 +106,16 @@ public final class DailyPartyManager {
             removeParty(party);
         } else if (party.isLeader(player)) {
             party.transferLeadership(nextOnline);
+            org.bukkit.entity.Player newLeader = Bukkit.getPlayer(nextOnline);
+            String leaderName =
+                    newLeader != null
+                            ? newLeader.getName()
+                            : DailyPartyPresentation.playerName(nextOnline);
+            String notice =
+                    MessageConfig.codeText("ux-p1.daily-party-leader-transferred", leaderName);
+            for (UUID member : party.members()) {
+                if (Bukkit.getPlayer(member) != null) daily.message(member, notice);
+            }
         }
     }
 

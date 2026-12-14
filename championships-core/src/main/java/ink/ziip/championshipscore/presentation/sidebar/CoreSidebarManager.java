@@ -238,7 +238,11 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
             Map<String, String> values = new LinkedHashMap<>();
             values.put("daily.party-leader", daily.partyLeader());
             values.put("daily.party-size", Integer.toString(daily.partySize()));
-            values.put("daily.selected-game", daily.selectedGame());
+            values.put(
+                    "daily.selected-game",
+                    "-".equals(daily.selectedGame())
+                            ? MessageConfig.codeText("ux-p1.daily-lobby-idle-hint")
+                            : daily.selectedGame());
             values.put("daily.queue-state", daily.queueState());
             values.put("daily.queue-players", Integer.toString(daily.queuePlayers()));
             values.put(
@@ -270,18 +274,25 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         values.put("game.map", Objects.toString(instance.getGameConfig().getConfigName(), "-"));
         values.put("game.world", Objects.toString(instance.getWorldName(), "-"));
         values.put("game.status", formatGameStatus(config, instance));
-        values.put("game.round-line", formatRoundLine(config, instance));
-        values.put("game.run-mode", instance.getRunMode().name());
-        values.put("game.instance", Integer.toString(instance.getCopyIndex() + 1));
-        values.put(
-                "viewer.role",
+        String viewerRole =
                 spectator
                         ? config.value(
                                 "game.role-spectator",
                                 MessageConfig.codeText("core-sidebar-manager.render-game-2"))
                         : config.value(
                                 "game.role-participant",
-                                MessageConfig.codeText("core-sidebar-manager.render-game-1")));
+                                MessageConfig.codeText("core-sidebar-manager.render-game-1"));
+        String roundLine = formatRoundLine(config, instance);
+        if (spectator && !viewerRole.isBlank()) {
+            roundLine =
+                    roundLine
+                            + " "
+                            + MessageConfig.codeText("ux-p1.spectator-status-tag", viewerRole);
+        }
+        values.put("game.round-line", roundLine);
+        values.put("game.run-mode", instance.getRunMode().name());
+        values.put("game.instance", Integer.toString(instance.getCopyIndex() + 1));
+        values.put("viewer.role", viewerRole);
         // A spectator may still have a persistent team assignment from the lobby or a previous
         // round.  Treat the view as neutral so the sidebar does not highlight that stale team.
         ChampionshipTeam viewerTeam =
@@ -466,6 +477,15 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
     }
 
     private static String formatGameStatus(SidebarConfiguration config, BaseGameInstance instance) {
+        if (instance.isIntroductionPhase()) {
+            return instance.isInteractiveIntroductionPhase()
+                    ? config.value(
+                            "game.status.interactive-intro",
+                            MessageConfig.codeText("ux-p1.intro-phase-interactive"))
+                    : config.value(
+                            "game.status.introduction",
+                            MessageConfig.codeText("ux-p1.intro-phase-rules"));
+        }
         var stage = instance.getGameStageEnum();
         return config.value(
                 "game.status." + stage.name().toLowerCase(java.util.Locale.ROOT), stage.toString());

@@ -274,10 +274,22 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     void hit(Player from, Player to) {
         if (!acting(from) || !eligible(to) || from == to) return;
         if (team(from) == team(to)) {
-            thaw(to);
+            if (thaw(to)) {
+                from.playSound(from.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7F, 1.35F);
+                from.sendActionBar(
+                        LegacyText.component(
+                                MessageConfig.codeText(
+                                        "ux-p2.conquest-thawed-ally", to.getName())));
+            }
             return;
         }
-        if (!acting(to) || round.seat(to.getUniqueId()).heated(tick)) return;
+        if (!acting(to)) return;
+        if (round.seat(to.getUniqueId()).heated(tick)) {
+            from.playSound(from.getLocation(), Sound.ITEM_SHIELD_BLOCK, 0.55F, 1.2F);
+            from.sendActionBar(
+                    LegacyText.component(MessageConfig.codeText("ux-p2.conquest-heated-immune")));
+            return;
+        }
         round.freeze(to.getUniqueId(), tick);
         if (supplies.kind(to.getInventory().getItem(0)) == ConquestSupply.EMBER) {
             round.rescue(to.getUniqueId(), tick);
@@ -336,6 +348,37 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
                 0,
                 20,
                 5);
+        notifyTeamAllyFrozen(to);
+    }
+
+    private void notifyTeamAllyFrozen(Player victim) {
+        int victimTeam = team(victim);
+        String nearestSite = nearestSiteLabel(victim.getLocation());
+        String alert =
+                MessageConfig.codeText("ux-p2.conquest-ally-frozen", victim.getName(), nearestSite);
+        var component = LegacyText.component(alert);
+        if (victimTeam < 0 || victimTeam >= members.size()) return;
+        for (UUID allyId : members.get(victimTeam)) {
+            if (allyId.equals(victim.getUniqueId())) continue;
+            Player ally = Bukkit.getPlayer(allyId);
+            if (ally != null && ally.isOnline()) {
+                ally.sendMessage(component);
+                ally.playSound(ally.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.6F, 1.35F);
+            }
+        }
+    }
+
+    private String nearestSiteLabel(Location pos) {
+        int nearest = -1;
+        double best = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < objectives.size(); i++) {
+            double d = horizontal(pos, objectives.get(i));
+            if (d < best) {
+                best = d;
+                nearest = i;
+            }
+        }
+        return nearest >= 0 && pointLabels[nearest] != null ? pointLabels[nearest] : "-";
     }
 
     private int team(Player p) {
@@ -394,10 +437,13 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     void use(Player p) {
         if (!acting(p)) return;
         var supply = supplies.held(p);
-        if (supply == null
-                || supply == ConquestSupply.ICE_BOW
-                || supply == ConquestSupply.HOT_SHOT
-                || supply == ConquestSupply.EMBER) return;
+        if (supply == ConquestSupply.EMBER) {
+            p.sendActionBar(
+                    LegacyText.component(MessageConfig.codeText("ux-p2.conquest-passive-item")));
+            return;
+        }
+        if (supply == null || supply == ConquestSupply.ICE_BOW || supply == ConquestSupply.HOT_SHOT)
+            return;
         if (p.hasCooldown(supply.material)) return;
         boolean used =
                 switch (supply) {

@@ -540,9 +540,12 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                 if (!answer.correct()) wrong.add(answer.player());
                 else {
                     var player = Bukkit.getPlayer(answer.player());
-                    if (player != null)
+                    if (player != null) {
                         CoreMessages.sendActionBar(
                                 player, RiptideRushMessages.RIPTIDE_RUSH_MATH_CORRECT);
+                        player.playSound(
+                                player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.7F, 1.3F);
+                    }
                 }
             }
             eliminateBatch(wrong, RiptideRushMessages.RIPTIDE_RUSH_REASON_WRONG_ANSWER, true);
@@ -597,7 +600,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                     speed,
                     passRun != null && passRun.startsWithin(completedSteps, speed));
         }
-        if (!stops.floor()) notices.showShields(audience()::actionBar);
+        if (!stops.floor() && !stops.dodging()) notices.showShields(audience()::actionBar);
         stops.showDodge();
         if (departure.active() || waitingToDepart)
             audience()

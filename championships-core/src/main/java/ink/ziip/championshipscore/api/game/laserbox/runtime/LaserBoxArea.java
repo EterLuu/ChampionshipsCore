@@ -457,7 +457,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
             player.getInventory().setBoots(null);
         }
         player.setLevel(100);
-        player.setExp(0);
+        player.setExp(1.0F);
         loadout.syncMovementSpeed(player);
         if (protect && round != null) {
             round.protect(id);
@@ -478,11 +478,16 @@ public final class LaserBoxArea extends BasePairedGameInstance {
             loadout.openGunMenu(player);
             return;
         }
-        if (type.equals("strike") && strikeCooldown > round.tick()) return;
+        if (type.equals("strike") && strikeCooldown > round.tick()) {
+            CoreMessages.sendActionBar(
+                    player, MessageConfig.codeText("ux-p2.laser-strike-cooldown"));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5F, 0.8F);
+            return;
+        }
         if (!Set.of("grenade", "strike", "reveal").contains(type)) return;
-        held.setAmount(held.getAmount() - 1);
         switch (type) {
             case "grenade" -> {
+                held.setAmount(held.getAmount() - 1);
                 Snowball projectile =
                         player.launchProjectile(
                                 Snowball.class,
@@ -505,6 +510,13 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                                                                 .distanceSquared(origin)))
                                 .limit(2)
                                 .toList();
+                if (targets.isEmpty()) {
+                    CoreMessages.sendActionBar(
+                            player, MessageConfig.codeText("ux-p2.laser-strike-no-target"));
+                    player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5F, 0.8F);
+                    return;
+                }
+                held.setAmount(held.getAmount() - 1);
                 for (Player enemy : targets) {
                     strikes.add(
                             new Strike(
@@ -512,8 +524,14 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                     enemy.playSound(enemy.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1, 2);
                 }
                 strikeCooldown = round.tick() + 15;
+                player.setCooldown(held.getType(), 15);
+                player.playSound(player.getLocation(), Sound.ENTITY_BLAZE_SHOOT, 0.65F, 1.35F);
+                CoreMessages.sendActionBar(
+                        player,
+                        MessageConfig.codeText("ux-p2.laser-strike-launched", targets.size()));
             }
             case "reveal" -> {
+                held.setAmount(held.getAmount() - 1);
                 for (Player enemy : players())
                     if (active(enemy) && right(enemy.getUniqueId()) != right(id))
                         enemy.addPotionEffect(
@@ -523,6 +541,10 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                                         0,
                                         false,
                                         false));
+                player.playSound(
+                        player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.8F, 1.25F);
+                CoreMessages.sendActionBar(
+                        player, MessageConfig.codeText("ux-p2.laser-reveal-launched"));
             }
         }
     }
@@ -579,6 +601,8 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                 || reloadingGun == loadout.gun(player.getInventory().getItemInMainHand())) return;
         round.cancelReload(id);
         player.setCooldown(reloadingGun.material(), 0);
+        CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p2.laser-reload-cancelled"));
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.45F, 0.75F);
     }
 
     /** Called from the hotbar event before Bukkit applies the new selected slot. */
@@ -736,7 +760,9 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         }
         if (result == LaserBoxRound.DamageResult.DAMAGED) {
             syncChestplate(victim);
-            victim.setLevel((int) Math.ceil(round.health(id)));
+            double hp = round.health(id);
+            victim.setLevel((int) Math.ceil(hp));
+            victim.setExp((float) Math.clamp(hp / 100.0, 0.0, 1.0));
             victim.playHurtAnimation(0F);
             victim.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, 0.7F, 1.0F);
             return true;
@@ -772,6 +798,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                 String kind = loadout.type(stack);
                 if (kind != null
                         && !kind.equals("ammo")
+                        && !loadout.selector(kind)
                         && stack.getType() != Material.SPECTRAL_ARROW
                         && loadout.gun(stack) == null)
                     supplies.drop(victim.getLocation(), stack.clone());
@@ -781,6 +808,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         victim.getInventory().clear();
         loadout.endAiming(victim);
         victim.setLevel(0);
+        victim.setExp(0F);
         victim.removePotionEffect(PotionEffectType.GLOWING);
         plugin.getGameManager().getSpectatorManager().enterParticipantSpectator(victim, this);
         loadout.clearMovementSpeed(victim);

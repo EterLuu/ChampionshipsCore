@@ -763,6 +763,15 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
         return broken;
     }
 
+    public Map<Integer, Location> spectatorArenaLocations() {
+        Map<Integer, Location> locations = new LinkedHashMap<>();
+        for (int arena : getSelectedArenaIndices(getGameConfig().getCopies())) {
+            Location spawn = getGameConfig().spawn(arena);
+            if (spawn != null) locations.put(arena, spawn.clone());
+        }
+        return locations;
+    }
+
     public int getWaveNumber() {
         return wave.number();
     }
@@ -981,6 +990,10 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
         Location origin = impactOrigin != null ? impactOrigin : from.getLocation();
         if (breakVest(to)) {
             applyKnockback(to, origin, 0.25);
+            CoreMessages.sendActionBar(
+                    from, MessageConfig.codeText("ux-p3.hoty-vest-broken-passer"));
+            CoreMessages.sendActionBar(
+                    to, MessageConfig.codeText("ux-p3.hoty-vest-broken-defender"));
             return;
         }
         if (!wave.pass(source, target, duel)) return;

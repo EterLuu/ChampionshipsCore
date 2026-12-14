@@ -675,7 +675,11 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         switch (room) {
             case WAREHOUSE -> {
                 lane.warehouse.open();
-                for (Player p : present) equipMiner(lane, p, lane.slotOf(p.getUniqueId()));
+                for (Player p : present) {
+                    int slot = lane.slotOf(p.getUniqueId());
+                    equipMiner(lane, p, slot);
+                    announceWarehouseRole(p, slot);
+                }
                 sendUnoccupiedConsoleClues(lane, present);
             }
             case SLIDER -> {
@@ -692,6 +696,22 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             }
             case JOINT -> lane.joint.open();
         }
+    }
+
+    private void announceWarehouseRole(Player p, int slot) {
+        String key =
+                slot == 0
+                        ? "ux-p2.robot-warehouse-material"
+                        : slot == 3 ? "ux-p2.robot-warehouse-count" : "ux-p2.robot-warehouse-miner";
+        p.sendActionBar(LegacyText.component(MessageConfig.codeText(key)));
+    }
+
+    boolean isWarehouseBlock(Player p, Block block) {
+        if (block == null) return false;
+        Lane lane = lane(p.getUniqueId());
+        if (lane == null || lane.run.room() != Room.WAREHOUSE) return false;
+        Material type = block.getType();
+        return type == Material.CHEST || type == Material.TRAPPED_CHEST || type == Material.BARREL;
     }
 
     private void sendUnoccupiedConsoleClues(Lane lane, Collection<Player> recipients) {

@@ -117,7 +117,7 @@ public class ParkourWarriorHandler extends BaseListener {
                         <= parkourWarriorTeamArea.getGameConfig().getTimer()) {
                     if (event.getItem() != null) {
                         if (event.getItem().getType() == Material.BARRIER) {
-                            parkourWarriorTeamArea.backToMainSpawnPoint(player);
+                            parkourWarriorTeamArea.requestBackToMainSpawnPoint(player);
                         }
                     }
                 }

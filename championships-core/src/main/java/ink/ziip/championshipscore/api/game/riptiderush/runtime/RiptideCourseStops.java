@@ -12,6 +12,7 @@ import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideDodgeEnt
 import ink.ziip.championshipscore.api.game.riptiderush.mechanics.RiptideDodgeRun;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.RiptideRushMessages;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -232,7 +233,11 @@ final class RiptideCourseStops implements AutoCloseable {
                         + dodgeRun.spawns().size()
                         + " speed="
                         + dodgeRun.spawns().getFirst().speed());
-        area.audience().title(RiptidePresentation.dodgeTitle(dodgeRun), "");
+        area.audience()
+                .title(
+                        RiptidePresentation.dodgeTitle(dodgeRun),
+                        MessageConfig.codeText("ux-p0.riptide-dodge-subtitle"));
+        area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.75F, 1.25F);
     }
 
     private void tickDodge() {
@@ -249,17 +254,29 @@ final class RiptideCourseStops implements AutoCloseable {
         }
         if (area.getGameStageEnum() != GameStageEnum.PROGRESS) return;
         if (dodgeRun.complete()) {
+            area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.75F, 1.45F);
             clearDodgeRun();
             departure.begin();
         }
     }
 
     void showDodge() {
-        if (dodging())
-            area.audience()
-                    .actionBar(
-                            RiptidePresentation.dodgeActionbar(
-                                    RiptideDodgeRun.DURATION_TICKS - dodgeRun.tickNumber()));
+        if (!dodging()) return;
+        Component base =
+                LegacyText.component(
+                        RiptidePresentation.dodgeActionbar(
+                                RiptideDodgeRun.DURATION_TICKS - dodgeRun.tickNumber()));
+        for (Player player : area.coursePlayers()) {
+            player.sendActionBar(
+                    RiptidePresentation.floorActionbar(
+                            base,
+                            notices.teamShieldNotice(),
+                            notices.personalShieldNotice(player.getUniqueId())));
+        }
+        for (var spectator : area.getOnlineCCSpectators()) {
+            Player player = spectator.getPlayer();
+            if (player != null) player.sendActionBar(base);
+        }
     }
 
     private void clearDodgeRun() {

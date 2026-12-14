@@ -530,7 +530,16 @@ public final class DodgeboltArea extends BasePairedGameInstance {
         item.setUnlimitedLifetime(true);
         item.setVelocity(new Vector());
         item.setPersistent(false);
+        item.setGlowing(true);
         droppedTokens.put(item.getUniqueId(), side);
+        ChampionshipTeam receiving =
+                side == DodgeboltSide.RIGHT ? rightChampionshipTeam : leftChampionshipTeam;
+        if (receiving != null) {
+            for (Player receiver : receiving.getOnlinePlayers()) {
+                receiver.playSound(
+                        receiver.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.55F, 1.35F);
+            }
+        }
     }
 
     private void preserveHeldTokens(Player player, @Nullable DodgeboltSide side) {
@@ -593,6 +602,10 @@ public final class DodgeboltArea extends BasePairedGameInstance {
             stored.add(stack.clone());
             player.getInventory().setItem(slot, null);
         }
+        if (stored != null && !stored.isEmpty()) {
+            CoreMessages.sendActionBar(
+                    player, MessageConfig.codeText("ux-p3.dodgebolt-arrow-stashed"));
+        }
     }
 
     private void restoreStowedTokens(@NotNull Player player) {
@@ -603,6 +616,21 @@ public final class DodgeboltArea extends BasePairedGameInstance {
             remaining.addAll(player.getInventory().addItem(stack.clone()).values());
         }
         if (!remaining.isEmpty()) stowedTokens.put(player.getUniqueId(), remaining);
+        CoreMessages.sendActionBar(
+                player, MessageConfig.codeText("ux-p3.dodgebolt-arrow-restored"));
+    }
+
+    public String cantShootReason(@NotNull Player player) {
+        if (paused) return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-paused");
+        List<ItemStack> stowed = stowedTokens.get(player.getUniqueId());
+        if (stowed != null && !stowed.isEmpty())
+            return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-stowed");
+        DodgeboltSide side = sideOf(player);
+        if (side != null && !contains(shootArea(side), player.getLocation()))
+            return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-stowed");
+        if (!hasTokenArrow(player, side))
+            return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-no-arrow");
+        return DodgeboltMessages.DODGEBOLT_CANT_SHOOT;
     }
 
     private int countTokenArrows(@NotNull Player player) {

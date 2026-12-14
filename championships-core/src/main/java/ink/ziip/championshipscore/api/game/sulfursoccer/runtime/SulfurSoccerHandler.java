@@ -45,7 +45,15 @@ public final class SulfurSoccerHandler extends BaseListener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onAttack(PrePlayerAttackEntityEvent event) {
         if (area.isBall(event.getAttacked())) {
-            if (!area.canKick(event.getPlayer())) event.setCancelled(true);
+            if (!area.canKick(event.getPlayer())) {
+                event.setCancelled(true);
+                if (area.isShootoutPreparingShooter(event.getPlayer())) {
+                    ink.ziip.championshipscore.presentation.text.CoreMessages.sendActionBar(
+                            event.getPlayer(),
+                            ink.ziip.championshipscore.configuration.config.message.MessageConfig
+                                    .codeText("ux-p2.soccer-early-swing"));
+                }
+            }
         } else if (!area.notAreaPlayer(event.getPlayer())
                 || event.getAttacked() instanceof Player player && !area.notAreaPlayer(player)) {
             event.setCancelled(true);

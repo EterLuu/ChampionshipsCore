@@ -233,6 +233,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
 
         if (match != null) {
             giveItemToMatch(match);
+            announceCageRoles(match);
         }
 
         startFinalCountdown(
@@ -240,6 +241,19 @@ public class ParkourTagArea extends BasePairedGameInstance {
                 ParkourTagMessages.PARKOUR_TAG_GAME_START_TITLE,
                 ParkourTagMessages.PARKOUR_TAG_GAME_START_SUBTITLE,
                 this::beginGameProgress);
+    }
+
+    private void announceCageRoles(ParkourTagMatch match) {
+        String chaserHint = MessageConfig.codeText("ux-p3.pkt-role-chaser-sub");
+        String escapeeHint = MessageConfig.codeText("ux-p3.pkt-role-escapee-sub");
+        Player rightChaser = match.getRightAreaChaserPlayer();
+        if (rightChaser != null) CoreMessages.sendActionBar(rightChaser, chaserHint);
+        Player leftChaser = match.getLeftAreaChaserPlayer();
+        if (leftChaser != null) CoreMessages.sendActionBar(leftChaser, chaserHint);
+        for (Player escapee : match.getRightAreaEscapees())
+            CoreMessages.sendActionBar(escapee, escapeeHint);
+        for (Player escapee : match.getLeftAreaEscapees())
+            CoreMessages.sendActionBar(escapee, escapeeHint);
     }
 
     private void beginGameProgress() {
@@ -683,6 +697,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
         if (match == null) return;
         int remaining = match.getRotation().remaining(uuid);
         if (remaining == 0) {
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.55F, 0.75F);
             player.sendMessage(
                     LegacyText.translateColorCodes(
                             ParkourTagMessages.PARKOUR_TAG_BECOME_CHASER_FAILED));
@@ -690,13 +705,21 @@ public class ParkourTagArea extends BasePairedGameInstance {
         }
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(uuid);
         if (team == null) return;
+        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7F, 1.3F);
         String message = chaserAnnouncement(CoreMessages.formatPlayerName(player), remaining - 1);
+        String bar =
+                MessageConfig.codeText(
+                        "ux-p3.pkt-chaser-selected-bar", CoreMessages.formatPlayerName(player));
         if (team.equals(match.getRight())) {
             match.setRightAreaChaser(uuid);
             match.getRight().sendMessageToAll(message);
+            for (Player mate : match.getRight().getOnlinePlayers())
+                CoreMessages.sendActionBar(mate, bar);
         } else if (team.equals(match.getLeft())) {
             match.setLeftAreaChaser(uuid);
             match.getLeft().sendMessageToAll(message);
+            for (Player mate : match.getLeft().getOnlinePlayers())
+                CoreMessages.sendActionBar(mate, bar);
         }
     }
 
@@ -730,8 +753,13 @@ public class ParkourTagArea extends BasePairedGameInstance {
         if (match == null) return;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team == null) return;
-        if (!match.getRotation().reveal(team, System.nanoTime())) {
-            player.sendMessage(ParkourTagMessages.PARKOUR_TAG_KITS_USE_ENDER_EYE_FAILED);
+        long nowNanos = System.nanoTime();
+        if (!match.getRotation().reveal(team, nowNanos)) {
+            long cdSeconds = match.getRotation().revealCooldownSeconds(team, nowNanos);
+            CoreMessages.sendActionBar(
+                    player,
+                    MessageConfig.codeText("ux-p3.pkt-ender-eye-cd", Math.max(1L, cdSeconds)));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5F, 0.8F);
             return;
         }
 

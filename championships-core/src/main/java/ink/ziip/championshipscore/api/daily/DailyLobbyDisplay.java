@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.daily;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.configuration.config.message.DailyMessages;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
@@ -190,11 +191,18 @@ public final class DailyLobbyDisplay {
                 party == null
                         || party.members().stream()
                                 .allMatch(member -> Bukkit.getPlayer(member) != null);
+        boolean waitingForArena =
+                queued != null
+                        && daily.availableSlotCount(queued) <= 0
+                        && daily.rules(queued) != null
+                        && daily.queueSize(queued) >= daily.rules(queued).minPlayers();
         String state =
                 session != null
                         ? DailyMessages.DAILY_STATE_PLAYING
                         : queued != null
-                                ? DailyMessages.DAILY_STATE_QUEUED
+                                ? (waitingForArena
+                                        ? MessageConfig.codeText("ux-p1.daily-waiting-slot-state")
+                                        : DailyMessages.DAILY_STATE_QUEUED)
                                 : partyWaiting
                                         ? allOnline
                                                 ? DailyMessages.DAILY_STATE_SELECTED
@@ -230,6 +238,11 @@ public final class DailyLobbyDisplay {
                             "%time%",
                             CoreMessages.bossBarTime(countdown));
             progress = countdown / (double) Math.max(1, rules.countdownSeconds());
+        } else if (queue.size() >= rules.minPlayers()
+                && DailyGameRegistry.hasEnoughQueueGroups(queue.game(), queue.groupCount())
+                && daily.availableSlotCount(queue.game()) <= 0) {
+            title = MessageConfig.codeText("ux-p1.daily-waiting-slot-bar", queue.game().toString());
+            progress = 1.0D;
         } else {
             title =
                     DailyManager.replace(

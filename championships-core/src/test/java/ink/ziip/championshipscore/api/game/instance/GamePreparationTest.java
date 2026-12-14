@@ -623,6 +623,9 @@ class GamePreparationTest {
                         }
 
                         @Override
+                        public void message(String message) {}
+
+                        @Override
                         void resetLevels() {}
                     });
             set(

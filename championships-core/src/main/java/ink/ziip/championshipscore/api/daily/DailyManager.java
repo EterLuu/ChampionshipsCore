@@ -343,8 +343,10 @@ public final class DailyManager extends BaseManager {
             Player online = Bukkit.getPlayer(uuid);
             if (online != null) syncLobbyItem(online);
         }
+        Set<UUID> notifyTargets = new LinkedHashSet<>(leaving);
+        notifyTargets.addAll(session.players());
         broadcast(
-                leaving,
+                notifyTargets,
                 replace(
                         DailyMessages.DAILY_PLAY_LEFT,
                         "%players%",
@@ -386,6 +388,13 @@ public final class DailyManager extends BaseManager {
         if (session != null) {
             if (session.instance() instanceof RemoteBingoInstance) return;
             session.disconnect(player, System.currentTimeMillis());
+            String name = plugin.getPlayerManager().getPlayerName(player);
+            if (name != null) {
+                Set<UUID> others = new LinkedHashSet<>(session.players());
+                others.remove(player);
+                broadcast(
+                        others, MessageConfig.codeText("ux-p0.daily-teammate-disconnected", name));
+            }
         } else if (plugin.getGameManager().getBasePlayerArea(player)
                 instanceof RemoteBingoInstance) {
             // The worker owns presence from reservation through the return transfer.
@@ -404,8 +413,17 @@ public final class DailyManager extends BaseManager {
 
     public void handleJoin(UUID player) {
         DailySession session = sessions.get(player);
-        if (session != null && !(session.instance() instanceof RemoteBingoInstance))
+        boolean reconnectedToSession =
+                session != null && !(session.instance() instanceof RemoteBingoInstance);
+        if (reconnectedToSession) {
             session.reconnect(player);
+            String name = plugin.getPlayerManager().getPlayerName(player);
+            if (name != null) {
+                Set<UUID> others = new LinkedHashSet<>(session.players());
+                others.remove(player);
+                broadcast(others, MessageConfig.codeText("ux-p0.daily-teammate-reconnected", name));
+            }
+        }
         Bukkit.getScheduler()
                 .runTask(
                         plugin,
@@ -415,6 +433,11 @@ public final class DailyManager extends BaseManager {
                             if (online != null) {
                                 syncLobbyIdentity(online);
                                 syncLobbyItem(online);
+                                if (reconnectedToSession) {
+                                    CoreMessages.sendActionBar(
+                                            online,
+                                            MessageConfig.codeText("ux-p0.daily-rejoin-active"));
+                                }
                                 if (plugin.getSidebarManager() != null)
                                     plugin.getSidebarManager().invalidate(online);
                             }
@@ -641,7 +664,7 @@ public final class DailyManager extends BaseManager {
         }
         int next = queue.countdown() - 1;
         queue.countdown(next);
-        if (next <= 5 || next == 10 || next == 15)
+        if (next == 10)
             broadcast(
                     queue.players(),
                     replace(
@@ -650,6 +673,32 @@ public final class DailyManager extends BaseManager {
                             queue.game().toString(),
                             "%time%",
                             Integer.toString(next)));
+        else if (next >= 1 && next <= 5) {
+            String bar =
+                    replace(
+                            DailyMessages.DAILY_QUEUE_COUNTDOWN,
+                            "%game%",
+                            queue.game().toString(),
+                            "%time%",
+                            Integer.toString(next));
+            for (UUID viewer : queue.players()) {
+                Player online = Bukkit.getPlayer(viewer);
+                if (online != null) {
+                    CoreMessages.sendActionBar(online, bar);
+                    if (next <= 3) {
+                        try {
+                            online.playSound(
+                                    online.getLocation(),
+                                    org.bukkit.Sound.BLOCK_NOTE_BLOCK_HAT,
+                                    0.45F,
+                                    1.2F);
+                        } catch (LinkageError | RuntimeException ignored) {
+                            // Headless unit test harnesses without Bukkit's sound registry.
+                        }
+                    }
+                }
+            }
+        }
         display.refreshWaitingBar(queue, rules);
         if (next <= 0) starts.start(queue, rules, adapters.get(queue.game()));
     }
@@ -768,7 +817,7 @@ public final class DailyManager extends BaseManager {
         return tests != null && tests.ownsRosterMember(uuid);
     }
 
-    GameTypeEnum queuedGame(UUID id) {
+    public GameTypeEnum queuedGame(UUID id) {
         return queueByPlayer.get(id);
     }
 

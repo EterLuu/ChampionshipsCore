@@ -3,6 +3,8 @@ package ink.ziip.championshipscore.api.game.instance;
 import ink.ziip.championshipscore.api.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.rank.PointSubmission;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import org.bukkit.*;
 import org.bukkit.event.Event;
@@ -28,6 +30,7 @@ final class GameSettlement {
     private volatile Phase phase = Phase.ACTIVE;
     private long generation;
     private BukkitTask display;
+    private BukkitTask displayBar;
 
     GameSettlement(BaseGameInstance area, GameRun run) {
         this.area = area;
@@ -142,10 +145,13 @@ final class GameSettlement {
         if (run.context.formalEvent()) {
             var game = area.getGameTypeEnum();
             var schedules = area.plugin.getScheduleManager();
-            if (FinaleGameRegistry.isRegistered(game))
+            if (FinaleGameRegistry.isRegistered(game)) {
+                startDisplayBar(false);
                 schedules.settleEventRound(game, List.of(area), false, () -> {}, DISPLAY_TICKS);
+            }
             // A late Worker or journal acknowledgement may outlive its round's shared display.
             else if (!run.context.equals(schedules.formalRound(game))) release(false);
+            else startDisplayBar(schedules != null && schedules.hasNextRound(game));
             return;
         }
         try {
@@ -156,6 +162,7 @@ final class GameSettlement {
                                 if (current(Phase.DISPLAYING)) release(false);
                             },
                             DISPLAY_TICKS);
+            startDisplayBar(false);
         } catch (RuntimeException schedulingFailure) {
             area.plugin
                     .getLogger()
@@ -190,8 +197,44 @@ final class GameSettlement {
         }
     }
 
+    private void startDisplayBar(boolean hasNextRound) {
+        if (area.scheduler == null
+                || area.timerBar == null
+                || !area.plugin.isEnabled()
+                || Bukkit.getServer() == null) return;
+        int totalSeconds = (int) (DISPLAY_TICKS / 20L);
+        final int[] remaining = {totalSeconds};
+        String key = hasNextRound ? "ux-p1.settlement-next-round" : "ux-p1.settlement-to-lobby";
+        try {
+            displayBar =
+                    area.scheduler.runTaskTimer(
+                            area.plugin,
+                            () -> {
+                                if (!current(Phase.DISPLAYING)
+                                        || !area.plugin.isEnabled()
+                                        || remaining[0] <= 0) {
+                                    if (displayBar != null) displayBar.cancel();
+                                    displayBar = null;
+                                    return;
+                                }
+                                area.timerBar.show(
+                                        MessageConfig.codeText(
+                                                key, CoreMessages.bossBarTime(remaining[0])),
+                                        remaining[0],
+                                        totalSeconds);
+                                remaining[0]--;
+                            },
+                            0L,
+                            20L);
+        } catch (RuntimeException ignored) {
+            // Optional visual countdown; never interrupt settlement in minimal test harnesses.
+        }
+    }
+
     void close() {
         if (display != null) display.cancel();
         display = null;
+        if (displayBar != null) displayBar.cancel();
+        displayBar = null;
     }
 }

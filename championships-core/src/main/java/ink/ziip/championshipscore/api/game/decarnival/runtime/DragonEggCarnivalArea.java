@@ -195,14 +195,22 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
             return;
         }
         waitingForDragon = true;
+        timerBar.show(MessageConfig.codeText("ux-p3.decarnival-waiting-dragon"), 1, 1);
         roundTasks()
                 .repeat(
                         GameStageEnum.PREPARATION,
                         0L,
                         20L,
                         () -> {
-                            if (!isVanillaDragonReady()) return;
+                            if (!isVanillaDragonReady()) {
+                                timerBar.show(
+                                        MessageConfig.codeText("ux-p3.decarnival-waiting-dragon"),
+                                        1,
+                                        1);
+                                return;
+                            }
                             waitingForDragon = false;
+                            timerBar.clear();
                             startGameProgress();
                         });
     }
@@ -430,14 +438,23 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
                     .recordDragonDamage(this, player.getUniqueId(), playerTotal);
         }
         int crossed = crossedDragonDamageThresholds(before, after, dragonMaxHealth);
-        if (crossed <= 0) return;
+        if (crossed <= 0) {
+            double threshold = dragonMaxHealth * 0.2D;
+            double progress = after % threshold;
+            int pct = Math.min(19, (int) Math.floor((progress / dragonMaxHealth) * 100.0D));
+            CoreMessages.sendActionBar(
+                    player, MessageConfig.codeText("ux-p3.decarnival-pressure-charge", pct));
+            return;
+        }
 
         applyDragonPressure(opponent);
         for (Player member : team.getOnlinePlayers()) {
             member.playSound(member.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.35F);
         }
+        String pressureHit = MessageConfig.codeText("ux-p3.decarnival-pressure-hit");
         for (Player rival : opponent.getOnlinePlayers()) {
             rival.playSound(rival.getLocation(), Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.5F, 1.1F);
+            CoreMessages.sendActionBar(rival, pressureHit);
         }
         audience()
                 .message(
@@ -770,7 +787,20 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
         inventory.setItem(1, bow);
         inventory.setItem(2, unbreakable(Material.DIAMOND_PICKAXE));
         inventory.setItem(3, unbreakable(Material.DIAMOND_AXE));
-        inventory.setItem(4, team.getConcrete());
+        ItemStack concrete = team.getConcrete().clone();
+        ItemMeta concreteMeta = concrete.getItemMeta();
+        if (concreteMeta != null) {
+            concreteMeta.lore(
+                    List.of(
+                            ink.ziip.championshipscore.platform.bukkit.text.LegacyText.component(
+                                            MessageConfig.codeText(
+                                                    "ux-p3.decarnival-concrete-lore"))
+                                    .decoration(
+                                            net.kyori.adventure.text.format.TextDecoration.ITALIC,
+                                            false)));
+            concrete.setItemMeta(concreteMeta);
+        }
+        inventory.setItem(4, concrete);
         inventory.setItem(5, stack(Material.ENDER_PEARL, 6));
         inventory.setItem(6, new ItemStack(Material.WATER_BUCKET));
         inventory.setItem(7, new ItemStack(Material.OAK_BOAT));

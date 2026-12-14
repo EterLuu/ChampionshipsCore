@@ -264,10 +264,17 @@ final class BasinTools {
                         || kind == BasinLoot.DECOY
                         || kind == BasinLoot.HORN
                         || kind == BasinLoot.TRIDENT
-                        || kind == BasinLoot.BAIT)) return true;
-        if (isJailed(player)
-                && (kind == BasinLoot.CHORUS || kind == BasinLoot.PEARL || kind == BasinLoot.WIND))
+                        || kind == BasinLoot.BAIT)) {
+            CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p3.hoty-tool-wait-wave"));
             return true;
+        }
+        if (isJailed(player)
+                && (kind == BasinLoot.CHORUS
+                        || kind == BasinLoot.PEARL
+                        || kind == BasinLoot.WIND)) {
+            CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p3.hoty-tool-jailed"));
+            return true;
+        }
         if (player.hasCooldown(stack)) return true;
         if (kind == BasinLoot.HORN && stack.getType() == Material.GOAT_HORN) {
             ItemStack hornStack = kind.stack();
@@ -290,11 +297,19 @@ final class BasinTools {
                 return armTotem(player);
             }
             case KEY -> {
-                useKey(player, player.getTargetEntity(4));
+                Entity target = player.getTargetEntity(4);
+                if (!useKey(player, target)) {
+                    CoreMessages.sendActionBar(
+                            player, MessageConfig.codeText("ux-p3.hoty-tool-no-target"));
+                }
                 return true;
             }
             case CLOCK -> {
-                if (!area.freezeClock(player)) return true;
+                if (!area.freezeClock(player)) {
+                    CoreMessages.sendActionBar(
+                            player, MessageConfig.codeText("ux-p3.hoty-tool-clock-frozen"));
+                    return true;
+                }
             }
             case COMPASS -> {
                 Player target =
@@ -313,7 +328,11 @@ final class BasinTools {
                     consume(player, stack);
                     return true;
                 }
-                if (target == null) return true;
+                if (target == null) {
+                    CoreMessages.sendActionBar(
+                            player, MessageConfig.codeText("ux-p3.hoty-tool-no-target"));
+                    return true;
+                }
                 meta.setLodestone(target.getLocation());
                 meta.setLodestoneTracked(false);
                 meta.getPersistentDataContainer().set(SCANS, PersistentDataType.INTEGER, scans);

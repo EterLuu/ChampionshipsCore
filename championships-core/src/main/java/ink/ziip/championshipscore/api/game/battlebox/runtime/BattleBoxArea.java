@@ -18,6 +18,8 @@ import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import lombok.Getter;
 
+import net.kyori.adventure.text.format.TextDecoration;
+
 import org.bukkit.*;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
@@ -496,15 +498,31 @@ public class BattleBoxArea extends BasePairedGameInstance {
         inventory.addItem(new ItemStack(Material.BOW));
         inventory.addItem(arrows);
 
+        BBWeaponKitEnum chosen = playerWeaponKit.get(player.getUniqueId());
         BBWeaponKitEnum type = getPlayerWeaponKit(player);
+        if (chosen == null && type != null) {
+            CoreMessages.sendActionBar(
+                    player,
+                    MessageConfig.codeText("ux-p3.battlebox-kit-auto-assigned", type.toString()));
+        }
         if (type == BBWeaponKitEnum.ARMOR) {
-            inventory.addItem(new ItemStack(Material.GOLDEN_LEGGINGS));
+            inventory.setLeggings(new ItemStack(Material.GOLDEN_LEGGINGS));
         }
         if (type == BBWeaponKitEnum.SPEED) {
             ItemStack potion = new ItemStack(Material.POTION);
             PotionMeta potionMeta = (PotionMeta) potion.getItemMeta();
             if (potionMeta != null) {
+                potionMeta.setColor(Color.fromRGB(0x33EBFF));
                 potionMeta.addCustomEffect(new PotionEffect(PotionEffectType.SPEED, 600, 1), true);
+                potionMeta.displayName(
+                        LegacyText.component(MessageConfig.codeText("ux-p0.battlebox-speed-potion"))
+                                .decoration(TextDecoration.ITALIC, false));
+                potionMeta.lore(
+                        java.util.List.of(
+                                LegacyText.component(
+                                                MessageConfig.codeText(
+                                                        "ux-p0.battlebox-speed-potion-lore"))
+                                        .decoration(TextDecoration.ITALIC, false)));
                 potion.setItemMeta(potionMeta);
             }
             inventory.addItem(potion);
@@ -513,8 +531,18 @@ public class BattleBoxArea extends BasePairedGameInstance {
             ItemStack potion = new ItemStack(Material.SPLASH_POTION);
             PotionMeta potionMeta = (PotionMeta) potion.getItemMeta();
             if (potionMeta != null) {
+                potionMeta.setColor(Color.fromRGB(0xF82423));
                 potionMeta.addCustomEffect(
                         new PotionEffect(PotionEffectType.INSTANT_HEALTH, 600, 2), true);
+                potionMeta.displayName(
+                        LegacyText.component(MessageConfig.codeText("ux-p0.battlebox-heal-potion"))
+                                .decoration(TextDecoration.ITALIC, false));
+                potionMeta.lore(
+                        java.util.List.of(
+                                LegacyText.component(
+                                                MessageConfig.codeText(
+                                                        "ux-p0.battlebox-heal-potion-lore"))
+                                        .decoration(TextDecoration.ITALIC, false)));
                 potion.setItemMeta(potionMeta);
             }
             potion.setAmount(2);

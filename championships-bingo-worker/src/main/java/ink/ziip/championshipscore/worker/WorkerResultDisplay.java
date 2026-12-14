@@ -44,6 +44,41 @@ final class WorkerResultDisplay {
                 });
     }
 
+    static void lineCompleted(WorkerMatchSession session, PlayerSnapshot player, int linePoints) {
+        if (!session.manifest()
+                .runtimeRules()
+                .presentation()
+                .messages()
+                .containsKey("bingo.line-completed")) return;
+        TeamSnapshot team = session.manifest().teamsById().get(player.teamId());
+        Component teamName =
+                team == null
+                        ? Component.text(player.username())
+                        : LegacyText.component(team.name(), teamColor(team));
+        Component banner =
+                session.message("bingo.line-completed", "%points%", Integer.toString(linePoints))
+                        .replaceText(
+                                builder -> builder.matchLiteral("%team%").replacement(teamName));
+        session.forEachOnlineParticipant(
+                (audience, participant) -> {
+                    MatchState phase = session.state();
+                    if (phase != MatchState.RUNNING
+                            && phase != MatchState.SETTLING
+                            && phase != MatchState.FINISHED) return;
+                    audience.sendMessage(banner);
+                    if (phase == MatchState.RUNNING
+                            && participant.role() == ParticipantRole.PLAYER
+                            && player.teamId().equals(participant.teamId())) {
+                        audience.sendActionBar(banner);
+                        audience.playSound(
+                                audience.getLocation(),
+                                Sound.UI_TOAST_CHALLENGE_COMPLETE,
+                                0.85F,
+                                1.1F);
+                    }
+                });
+    }
+
     static void show(WorkerMatchSession session, WorkerOutcome outcome) {
         var result = outcome.result();
         var winner = outcome.winner();

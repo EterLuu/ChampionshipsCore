@@ -6,6 +6,8 @@ import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartCopperPolicy;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -13,6 +15,7 @@ import lombok.Setter;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -47,6 +50,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @Getter
 @Setter
 public class BuildMartHandler extends BaseListener {
+    private final Map<UUID, Long> lastInventoryFullNoticeAt = new ConcurrentHashMap<>();
+
     private BuildMartArea buildMartArea;
 
     /** Last portal trigger time per player, to debounce the base↔hub teleports. */
@@ -397,8 +402,19 @@ public class BuildMartHandler extends BaseListener {
         event.setDropItems(false);
         Collection<ItemStack> drops =
                 block.getDrops(player.getInventory().getItemInMainHand(), player);
+        boolean overflowed = false;
         for (ItemStack drop : drops) {
-            player.getInventory().addItem(drop);
+            if (!player.getInventory().addItem(drop).isEmpty()) overflowed = true;
+        }
+        if (overflowed) {
+            long now = System.currentTimeMillis();
+            Long last = lastInventoryFullNoticeAt.get(player.getUniqueId());
+            if (last == null || now - last >= 2000L) {
+                lastInventoryFullNoticeAt.put(player.getUniqueId(), now);
+                CoreMessages.sendActionBar(
+                        player, MessageConfig.codeText("ux-p0.buildmart-inventory-full"));
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.55F, 0.75F);
+            }
         }
     }
 

@@ -3,12 +3,14 @@ package ink.ziip.championshipscore.api.game.instance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 import ink.ziip.championshipscore.shared.presentation.RuleIntroductionTimeline;
 
 import org.bukkit.Location;
 import org.bukkit.Note;
+import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.List;
@@ -43,15 +45,44 @@ final class GamePreparation {
 
     void showCountdown(int seconds) {
         int remaining = Math.max(0, seconds);
-        instance.timerBar.preparation(
-                MessageTemplate.render(
-                        GameMessages.GAME_PREPARATION_COUNT_DOWN,
-                        Map.of(
-                                "%game%",
-                                instance.getGameTypeEnum().toString(),
-                                "%time%",
-                                CoreMessages.bossBarTime(remaining))),
-                remaining);
+        String label;
+        if (isIntroductionActive()) {
+            String phase =
+                    MessageConfig.codeText(
+                            instance.isInteractiveIntroduction()
+                                    ? "ux-p1.intro-phase-interactive"
+                                    : "ux-p1.intro-phase-rules");
+            label =
+                    MessageConfig.codeText(
+                            "ux-p1.intro-bossbar",
+                            instance.getGameTypeEnum().toString(),
+                            phase,
+                            CoreMessages.bossBarTime(remaining));
+        } else {
+            label =
+                    MessageTemplate.render(
+                            GameMessages.GAME_PREPARATION_COUNT_DOWN,
+                            Map.of(
+                                    "%game%",
+                                    instance.getGameTypeEnum().toString(),
+                                    "%time%",
+                                    CoreMessages.bossBarTime(remaining)));
+        }
+        instance.timerBar.preparation(label, remaining);
+    }
+
+    void replayIntroductionTo(Player player) {
+        Run run = introduction;
+        if (run == null || run.interactive || run.rules.isEmpty() || run.lastSection < 0) return;
+        for (int i = 0; i <= Math.min(run.lastSection, run.rules.size() - 1); i++) {
+            for (String line : run.rules.get(i)) {
+                player.sendMessage(LegacyText.component(line));
+            }
+        }
+        player.sendMessage(
+                LegacyText.component(MessageConfig.codeText("ux-p1.rules-footer"))
+                        .clickEvent(
+                                net.kyori.adventure.text.event.ClickEvent.runCommand("/cc rules")));
     }
 
     void startIntroduction(Runnable onComplete) {
@@ -76,6 +107,8 @@ final class GamePreparation {
         }
         List<List<String>> rules =
                 interactive ? List.of() : configured.stream().map(List::copyOf).toList();
+        run.interactive = interactive;
+        run.rules = rules;
         introduction = run;
         try {
             instance.onIntroductionStarted();
@@ -127,7 +160,13 @@ final class GamePreparation {
                             ? -1
                             : RuleIntroductionTimeline.sectionAt(
                                     run.duration - run.remaining, run.duration, rules.size());
-            if (section >= 0) instance.broadcastRuleSection(rules.get(section));
+            if (section >= 0) {
+                run.lastSection = section;
+                instance.broadcastRuleSection(rules.get(section));
+                if (section == rules.size() - 1) {
+                    instance.audience().message(MessageConfig.codeText("ux-p1.rules-footer"));
+                }
+            }
             if (!currentIntroduction(run)) return;
             instance.showPreparationCountdown(run.remaining);
             if (!currentIntroduction(run)) return;
@@ -285,6 +324,9 @@ final class GamePreparation {
         final long revision;
         final int duration;
         int remaining;
+        boolean interactive;
+        List<List<String>> rules = List.of();
+        int lastSection = -1;
         BukkitTask task;
         boolean stopped;
 

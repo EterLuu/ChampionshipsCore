@@ -51,4 +51,11 @@ public final class ParkourTagRotation {
         lastReveal.put(team.getId(), nowNanos);
         return true;
     }
+
+    long revealCooldownSeconds(ChampionshipTeam team, long nowNanos) {
+        var previous = lastReveal.get(team.getId());
+        if (previous == null) return 0L;
+        long remainingNanos = TimeUnit.SECONDS.toNanos(10) - (nowNanos - previous);
+        return remainingNanos <= 0L ? 0L : (remainingNanos + 999_999_999L) / 1_000_000_000L;
+    }
 }

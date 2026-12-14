@@ -38,7 +38,10 @@ public final class CommandCatalog {
                             MessageConfig.codeText("command-catalog.player-commands-9")),
                     new Entry(
                             "/cc rank [teamboard|playerboard|info|recap]",
-                            MessageConfig.codeText("command-catalog.player-commands-10")));
+                            MessageConfig.codeText("command-catalog.player-commands-10")),
+                    new Entry(
+                            MessageConfig.codeText("ux-p1.rules-usage"),
+                            MessageConfig.codeText("ux-p1.rules-desc")));
 
     private static final List<Entry> ADMIN_COMMANDS =
             List.of(

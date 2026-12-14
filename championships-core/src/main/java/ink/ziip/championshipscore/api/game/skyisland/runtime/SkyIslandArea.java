@@ -315,7 +315,14 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                 if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
                 if (!isGameplayParticipant(player)) continue;
                 participant.setRedScreen();
-                participant.sendActionBar(message(SkyIslandMessages.OUT_OF_BORDER));
+                String borderHint =
+                        location.getY() > bounds.top()
+                                ? MessageConfig.codeText("ux-p3.skyisland-border-high")
+                                : location.getY() < bounds.bottom()
+                                        ? MessageConfig.codeText("ux-p3.skyisland-border-low")
+                                        : MessageConfig.codeText(
+                                                "ux-p3.skyisland-border-horizontal");
+                participant.sendActionBar(borderHint);
             } else participant.removeRedScreen();
         }
     }

@@ -90,10 +90,14 @@ final class VoteMenu implements Listener {
             player.sendMessage(DailyMessages.VOTE_VOTE_FAILED_ADMIN);
             return;
         }
-        manager.vote(player, gameType);
+        boolean accepted = manager.vote(player, gameType);
         if (player.getOpenInventory().getTopInventory().getHolder() == holder) {
             refresh(holder);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, 1.15F);
+            if (accepted) {
+                player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, 1.15F);
+            } else {
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.45F, 0.75F);
+            }
         }
     }
 
@@ -242,7 +246,8 @@ final class VoteMenu implements Listener {
                         leaders.isEmpty() ? "" : leaders.getFirst().toString(),
                         "count",
                         leaders.size());
-        return configured("overview", null, placeholders, Material.NETHER_STAR);
+        String state = leaders.isEmpty() ? "empty" : leaders.size() == 1 ? "leading" : "tied";
+        return configured("overview", state, placeholders, Material.NETHER_STAR);
     }
 
     private void put(Holder holder, String item, Map<String, ?> parameters) {

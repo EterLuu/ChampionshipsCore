@@ -64,7 +64,13 @@ final class BasinHotbar {
                 || !toolSlot(inv.getHeldItemSlot())
                 || BasinLoot.of(vest) != BasinLoot.VEST) return;
         var chest = inv.getChestplate();
-        if (chest != null && !chest.isEmpty()) return;
+        if (chest != null && !chest.isEmpty()) {
+            ink.ziip.championshipscore.presentation.text.CoreMessages.sendActionBar(
+                    player,
+                    ink.ziip.championshipscore.configuration.config.message.MessageConfig.codeText(
+                            "ux-p3.hoty-vest-already-worn"));
+            return;
+        }
         inv.setChestplate(vest);
         inv.setItemInMainHand(wornVest);
         player.getWorld().playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_LEATHER, 1, 1);

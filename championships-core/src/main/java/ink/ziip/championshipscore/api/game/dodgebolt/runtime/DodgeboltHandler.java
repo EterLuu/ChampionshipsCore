@@ -52,7 +52,7 @@ public final class DodgeboltHandler extends BaseListener {
         if (!(event.getEntity() instanceof Player player) || area.notAreaPlayer(player)) return;
         if (!area.canShoot(player, event.getConsumable())) {
             event.setCancelled(true);
-            CoreMessages.sendActionBar(player, DodgeboltMessages.DODGEBOLT_CANT_SHOOT);
+            CoreMessages.sendActionBar(player, area.cantShootReason(player));
             return;
         }
         area.registerShot(player, event.getProjectile());
@@ -69,7 +69,7 @@ public final class DodgeboltHandler extends BaseListener {
                         && event.getAction() != Action.RIGHT_CLICK_BLOCK)) return;
         if (!area.canShoot(player)) {
             event.setCancelled(true);
-            CoreMessages.sendActionBar(player, DodgeboltMessages.DODGEBOLT_CANT_SHOOT);
+            CoreMessages.sendActionBar(player, area.cantShootReason(player));
         }
     }
 

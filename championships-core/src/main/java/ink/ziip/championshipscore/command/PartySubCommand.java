@@ -63,6 +63,17 @@ public final class PartySubCommand extends BaseSubCommand {
                         target,
                         DailyMessages.DAILY_PARTY_INVITE_RECEIVED.replace(
                                 "%player%", player.getName()));
+                target.sendMessage(
+                        ink.ziip.championshipscore.platform.bukkit.text.LegacyText.component(
+                                        MessageConfig.codeText("ux-p1.daily-party-click-accept"))
+                                .clickEvent(
+                                        net.kyori.adventure.text.event.ClickEvent.runCommand(
+                                                "/cc party accept")));
+                target.playSound(
+                        target.getLocation(),
+                        org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
+                        0.7F,
+                        1.25F);
             }
             case "accept" -> {
                 DailyParty party = parties.accept(uuid);
@@ -120,7 +131,7 @@ public final class PartySubCommand extends BaseSubCommand {
                                         "%game%",
                                         party.selectedGame() == null
                                                 ? "-"
-                                                : party.selectedGame().name()));
+                                                : party.selectedGame().toString()));
             }
             default -> sendUsage(sender);
         }

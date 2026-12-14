@@ -514,7 +514,9 @@ final class WorkerListener implements BingoObjectiveListener {
                         : null;
         if (type == org.bukkit.Material.FILLED_MAP && selectedTeam == null) return;
         if (type == org.bukkit.Material.FILLED_MAP && !rightClick) return;
-        if (action == Action.RIGHT_CLICK_BLOCK) return;
+        if (action == Action.RIGHT_CLICK_BLOCK
+                && event.getClickedBlock() != null
+                && event.getClickedBlock().getType().isInteractable()) return;
         if (type == org.bukkit.Material.FILLED_MAP
                 && event.getHand() == EquipmentSlot.HAND
                 && isOffhandWeapon(event.getPlayer().getInventory().getItemInOffHand().getType()))

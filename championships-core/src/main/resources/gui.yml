@@ -3024,10 +3024,9 @@ spectator:
               glint: true
               lore:
                 - "&#55ff55&l✓ 正在观战"
+                - "&#a0a0a0阶段：%stage_color%%stage% &#696969• &#a0a0a0观战者：&#55ffff%audience%"
                 - ""
                 - "%teams%"
-                - ""
-                - "&#55ff55&l✓ 正在观战"
             paired:
               title: "&#ffaa00本场对战："
             paired-line:
@@ -4766,7 +4765,7 @@ daily:
             lore:
               - '&#a0a0a0队内合作经营中式餐厅，完成顾客订单'
               - '&#a0a0a0地图：&#55ffff%maps%'
-              - '&#a0a0a0排队：%queued%/%min%人 • 倒计时：%countdown%秒'
+              - '&#a0a0a0排队：%queued%/%min%人 • 倒计时：%countdown%'
               - '&#a0a0a0空闲场地：%slots% • 进行中：%active_sessions%'
               - '&#a0a0a0满足匹配人数后开局；资源墙采集、木桶取材、原版制作与交付'
             states:
@@ -4790,7 +4789,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -4810,7 +4809,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -4830,7 +4829,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -4850,7 +4849,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -4874,7 +4873,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -4894,7 +4893,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -4914,7 +4913,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -4934,7 +4933,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -4958,7 +4957,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -4978,7 +4977,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -4998,7 +4997,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -5018,7 +5017,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -5042,7 +5041,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -5062,7 +5061,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -5082,7 +5081,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -5102,7 +5101,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -5126,7 +5125,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -5146,7 +5145,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -5166,7 +5165,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -5186,7 +5185,7 @@ daily:
                   - "&#a0a0a0进行中场次：&#ededed%active_sessions%场"
                   - "&#a0a0a0空闲场地：&#ededed%slots%个"
                   - "&#a0a0a0排队：&#ededed%queued%/%min%人"
-                  - "&#a0a0a0倒计时：&#ffaa00%countdown%秒"
+                  - "&#a0a0a0倒计时：&#ffaa00%countdown%"
                   - ""
                   - "&#a0a0a0地图：&#55ffff%maps%"
                   - "&#a0a0a0我的成绩：&#ededed%games_played%场"
@@ -6360,9 +6359,19 @@ voting:
           title: "&#ffaa00&l下一场，由你决定"
           lore:
             - "&#ededed%candidates%个候选游戏 &#696969• %votes%张有效选票"
-            - "%leader%"
-            - "%count%个游戏并列领先"
-            - "&#696969等待第一张选票"
+          states:
+            empty:
+              lore:
+                - "&#ededed%candidates%个候选游戏 &#696969• %votes%张有效选票"
+                - "&#696969等待第一张选票"
+            leading:
+              lore:
+                - "&#ededed%candidates%个候选游戏 &#696969• %votes%张有效选票"
+                - "&#fff566当前领先：&#55ff55%leader%"
+            tied:
+              lore:
+                - "&#ededed%candidates%个候选游戏 &#696969• %votes%张有效选票"
+                - "&#ffaa00%count%个游戏并列领先"
         turnout:
           slot: 7
           material: NAME_TAG

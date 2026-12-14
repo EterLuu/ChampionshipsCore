@@ -430,6 +430,15 @@ final class FeastRestaurant implements AutoCloseable {
             }
             return;
         }
+        if (customer.order.phase() == FeastOrder.Phase.ENTERING
+                || customer.order.phase() == FeastOrder.Phase.SEATING) {
+            noticeHold = 1;
+            player.sendActionBar(
+                    LegacyText.component(
+                            ink.ziip.championshipscore.configuration.config.message.MessageConfig
+                                    .codeText("ux-p2.feast-guest-moving")));
+            return;
+        }
         if (customer.order.phase() != FeastOrder.Phase.WAITING) return;
         FeastRequest request = customer.request;
         ItemStack held = player.getInventory().getItemInMainHand();

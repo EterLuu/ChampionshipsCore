@@ -283,6 +283,7 @@ class SulfurSoccerHandlerTest {
                                         case "equals" -> proxy == args[0];
                                         case "hashCode" -> id.hashCode();
                                         case "sendMessage" -> null;
+                                        case "sendActionBar" -> null;
                                         default -> throw new AssertionError(method.getName());
                                     });
         }

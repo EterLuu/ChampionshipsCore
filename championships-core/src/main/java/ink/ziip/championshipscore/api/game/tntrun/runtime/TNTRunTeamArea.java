@@ -266,22 +266,34 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                             timerBar.show(tntRunBossBarTitle(), seconds, duration);
 
                             int tntRainWarning = tntRainWarningSeconds();
+                            String tntBar = null;
                             if (tntRainWarning > 0) {
-                                audience()
-                                        .actionBar(
-                                                TNTRunMessages.TNT_RUN_TNT_RAIN_COUNT_DOWN.replace(
-                                                        "%time%", String.valueOf(tntRainWarning)));
+                                tntBar =
+                                        TNTRunMessages.TNT_RUN_TNT_RAIN_COUNT_DOWN.replace(
+                                                "%time%", String.valueOf(tntRainWarning));
+                                if (tntRainWarning <= 3) {
+                                    playCue(() -> Sound.BLOCK_NOTE_BLOCK_HAT, 0.45F, 1.2F);
+                                }
                             }
 
                             if (isTntRainStart(seconds)) {
-                                audience().actionBar(TNTRunMessages.TNT_RUN_TNT_RAIN);
+                                tntBar = TNTRunMessages.TNT_RUN_TNT_RAIN;
                                 playCue(() -> Sound.ENTITY_TNT_PRIMED, 0.9F, 1.0F);
 
                                 startTntRain();
                             }
 
-                            if (duration >= ELYTRA_REMOVAL_SECONDS)
-                                updateElytraRemoval(duration - seconds);
+                            String elytraBar =
+                                    duration >= ELYTRA_REMOVAL_SECONDS
+                                            ? updateElytraRemoval(duration - seconds)
+                                            : null;
+                            if (tntBar != null && elytraBar != null) {
+                                audience().actionBar(tntBar + " &#bababa| " + elytraBar);
+                            } else if (tntBar != null) {
+                                audience().actionBar(tntBar);
+                            } else if (elytraBar != null) {
+                                audience().actionBar(elytraBar);
+                            }
                         },
                         this::endGame)) return;
 
@@ -315,18 +327,21 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                 && getGameStageEnum() == GameStageEnum.PROGRESS;
     }
 
-    private void updateElytraRemoval(int elapsedSeconds) {
+    private String updateElytraRemoval(int elapsedSeconds) {
         int remaining = ELYTRA_REMOVAL_SECONDS - elapsedSeconds;
         if (remaining == ELYTRA_WARNING_SECONDS) {
             String warning =
                     TNTRunMessages.TNT_RUN_ELYTRA_REMOVAL_WARNING.replace(
                             "%time%", String.valueOf(remaining));
             audience().message(warning);
+            playCue(() -> Sound.BLOCK_NOTE_BLOCK_PLING, 0.65F, 1.1F);
+            return null;
         } else if (remaining > 0 && remaining <= EVENT_WARNING_SECONDS) {
-            audience()
-                    .actionBar(
-                            TNTRunMessages.TNT_RUN_ELYTRA_REMOVAL_COUNT_DOWN.replace(
-                                    "%time%", String.valueOf(remaining)));
+            if (remaining <= 5) {
+                playCue(() -> Sound.BLOCK_NOTE_BLOCK_HAT, 0.5F, remaining <= 3 ? 1.35F : 1.05F);
+            }
+            return TNTRunMessages.TNT_RUN_ELYTRA_REMOVAL_COUNT_DOWN.replace(
+                    "%time%", String.valueOf(remaining));
         } else if (remaining == 0) {
             for (UUID uuid : gamePlayers) {
                 Player player = Bukkit.getPlayer(uuid);
@@ -341,9 +356,10 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                 if (player.isGliding()) player.setGliding(false);
             }
             audience().message(TNTRunMessages.TNT_RUN_ELYTRA_REMOVED);
-            audience().actionBar(TNTRunMessages.TNT_RUN_ELYTRA_REMOVED);
             playCue(() -> Sound.ENTITY_ITEM_BREAK, 0.9F, 0.9F);
+            return TNTRunMessages.TNT_RUN_ELYTRA_REMOVED;
         }
+        return null;
     }
 
     private void playCue(
@@ -463,6 +479,24 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
             if (player != null && !deathPlayer.contains(uuid) && isGameplayParticipant(player)) {
                 ItemStack elytra = new ItemStack(Material.ELYTRA);
                 elytra.addEnchantment(Enchants.get(EnchantmentKeys.UNBREAKING), 1);
+                var meta = elytra.getItemMeta();
+                if (meta != null) {
+                    meta.displayName(
+                            LegacyText.component(MessageConfig.codeText("ux-p3.tntrun-elytra-name"))
+                                    .decoration(
+                                            net.kyori.adventure.text.format.TextDecoration.ITALIC,
+                                            false));
+                    meta.lore(
+                            List.of(
+                                    LegacyText.component(
+                                                    MessageConfig.codeText(
+                                                            "ux-p3.tntrun-elytra-lore"))
+                                            .decoration(
+                                                    net.kyori.adventure.text.format.TextDecoration
+                                                            .ITALIC,
+                                                    false)));
+                    elytra.setItemMeta(meta);
+                }
 
                 ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(player);
                 if (championshipTeam != null) {

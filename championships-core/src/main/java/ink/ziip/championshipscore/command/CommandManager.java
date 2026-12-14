@@ -42,6 +42,7 @@ public class CommandManager extends BaseManager {
         mainCommand.addSubCommand(new RankMainCommand());
         mainCommand.addSubCommand(new AdminMainCommand());
         mainCommand.addSubCommand(new VoteSubCommand());
+        mainCommand.addSubCommand(new RulesSubCommand());
         mainCommand.addSubCommand(new SpawnSubCommand());
         mainCommand.addSubCommand(new PlaySubCommand());
         mainCommand.addSubCommand(new PartySubCommand());

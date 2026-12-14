@@ -126,6 +126,15 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
             giveTeamArmorToAllPlayers();
         }
 
+        String modeHint =
+                switch (getGameConfig().getAreaType()) {
+                    case "ELYTRA" -> MessageConfig.codeText("ux-p3.tgttos-mode-elytra");
+                    case "ROAD" -> MessageConfig.codeText("ux-p3.tgttos-mode-road");
+                    case "BOAT" -> MessageConfig.codeText("ux-p3.tgttos-mode-boat");
+                    default -> MessageConfig.codeText("ux-p3.tgttos-mode-none");
+                };
+        audience().actionBar(modeHint);
+
         startFinalCountdown(
                 TGTTOSMessages.TGTTOS_GAME_START_SOON_TITLE,
                 TGTTOSMessages.TGTTOS_GAME_START_TITLE,

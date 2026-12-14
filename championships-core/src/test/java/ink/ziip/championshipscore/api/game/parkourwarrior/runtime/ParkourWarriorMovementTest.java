@@ -332,6 +332,20 @@ class ParkourWarriorMovementTest {
         }
     }
 
+    @Test
+    void barrierBackToolRequiresDoubleClickConfirmationWithinWindow() throws Exception {
+        try (var f = new Fixture(directory)) {
+            f.move(10);
+            f.area.requestBackToMainSpawnPoint(f.runner.player);
+            assertTrue(f.runner.teleports.isEmpty());
+            assertNotNull(f.progress.current());
+
+            f.area.requestBackToMainSpawnPoint(f.runner.player);
+            assertEquals(1, f.runner.teleports.size());
+            assertNull(f.progress.current());
+        }
+    }
+
     private static World world() {
         return proxy(
                 World.class,
@@ -375,6 +389,7 @@ class ParkourWarriorMovementTest {
                                         messages.add((String) a[0]);
                                         yield null;
                                     }
+                                    case "sendActionBar" -> null;
                                     case "playSound" -> null;
                                     case "teleport" -> {
                                         teleports.add(((Location) a[0]).clone());
