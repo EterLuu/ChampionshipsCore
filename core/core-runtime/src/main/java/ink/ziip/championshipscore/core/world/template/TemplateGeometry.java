@@ -116,12 +116,22 @@ public final class TemplateGeometry {
         return regions(world, null, List.of());
     }
 
+    /** Resolves Bukkit/Paper overworld (root), End (DIM1), or Nether (DIM-1) region container. */
+    public static Path dimensionRoot(Path world) {
+        if (Files.isDirectory(world.resolve("region"), LinkOption.NOFOLLOW_LINKS)) return world;
+        Path end = world.resolve("DIM1");
+        if (Files.isDirectory(end.resolve("region"), LinkOption.NOFOLLOW_LINKS)) return end;
+        Path nether = world.resolve("DIM-1");
+        if (Files.isDirectory(nether.resolve("region"), LinkOption.NOFOLLOW_LINKS)) return nether;
+        return world;
+    }
+
     // Dry runs project the same retained chunk slots as extraction, without a staging directory.
     static Regions regions(Path world, ChunkExclusionBox box, List<ChunkExclusionBox> exclusions)
             throws IOException {
         int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, count = 0;
         boolean nonempty = false;
-        Path dir = world.resolve("region");
+        Path dir = dimensionRoot(world).resolve("region");
         if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Missing region directory: " + dir);
         try (var files = Files.newDirectoryStream(dir, "*.mca")) {

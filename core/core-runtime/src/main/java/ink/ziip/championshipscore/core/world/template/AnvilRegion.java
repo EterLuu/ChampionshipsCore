@@ -75,11 +75,14 @@ final class AnvilRegion {
     private static Chunk checkSlot(RandomAccessFile input, int location, int slot)
             throws IOException {
         int offset = location >>> 8, count = location & 255;
-        if (offset < 2 || count == 0 || (long) (offset + count) * SECTOR > input.length())
+        long start = (long) offset * SECTOR;
+        long fileLength = input.length();
+        // Minecraft's RegionFile does not always zero-pad the final chunk sector to 4 KiB.
+        if (offset < 2 || count == 0 || start + 5L > fileLength)
             throw new IOException("Invalid region slot " + slot);
-        input.seek((long) offset * SECTOR);
+        input.seek(start);
         int length = input.readInt();
-        if (length <= 1 || length > count * SECTOR - 4)
+        if (length <= 1 || length > count * SECTOR - 4 || start + 4L + length > fileLength)
             throw new IOException("Invalid chunk length");
         int scheme = input.readUnsignedByte();
         if (scheme < 1 || scheme > 3) throw new IOException("Unsupported compression " + scheme);

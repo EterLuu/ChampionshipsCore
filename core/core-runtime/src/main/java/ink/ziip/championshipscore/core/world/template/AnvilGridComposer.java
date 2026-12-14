@@ -74,7 +74,8 @@ public final class AnvilGridComposer {
         }
     }
 
-    private record RegionFile(Path file, String kind, RegionCoord destination, CellSpec cell) {}
+    private record RegionFile(
+            Path file, String prefix, String kind, RegionCoord destination, CellSpec cell) {}
 
     private static List<RegionFile> scan(List<CellSpec> cells) throws IOException {
         Map<RegionCoord, Integer> owners = new HashMap<>();
@@ -85,8 +86,10 @@ public final class AnvilGridComposer {
             Path root = cell.templateWorldDir();
             if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
                 throw new IOException("Missing cell " + root);
+            Path dim = TemplateGeometry.dimensionRoot(root);
+            String prefix = dim.equals(root) ? "" : root.relativize(dim).toString();
             for (String kind : List.of("region", "entities", "poi")) {
-                Path dir = root.resolve(kind);
+                Path dir = dim.resolve(kind);
                 if (Files.notExists(dir, LinkOption.NOFOLLOW_LINKS)) continue;
                 if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS))
                     throw new IOException("Invalid Anvil directory");
@@ -107,7 +110,7 @@ public final class AnvilGridComposer {
                         Integer previous = owners.putIfAbsent(dest, cell.cellIndex());
                         if (previous != null && previous != cell.cellIndex())
                             throw new IOException("Overlapping region " + dest);
-                        files.add(new RegionFile(path, kind, dest, cell));
+                        files.add(new RegionFile(path, prefix, kind, dest, cell));
                     }
                 }
             }
@@ -172,7 +175,8 @@ public final class AnvilGridComposer {
         try {
             for (var file : files) {
                 int x = file.destination().x(), z = file.destination().z();
-                Path dest = target.resolve(file.kind()).resolve("r." + x + "." + z + ".mca");
+                Path dimDest = file.prefix().isEmpty() ? target : target.resolve(file.prefix());
+                Path dest = dimDest.resolve(file.kind()).resolve("r." + x + "." + z + ".mca");
                 if (bounds == null) {
                     AnvilRegion.rewrite(
                             file.file(),
