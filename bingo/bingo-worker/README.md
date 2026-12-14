@@ -41,7 +41,7 @@ redis:
   consumer-group: bingo-workers
 proxy:
   channel: BungeeCord
-  return-server: cc
+  return-server: "cc"
 worlds:
   overworld: bingo
   nether: bingo_nether
@@ -64,9 +64,11 @@ worlds:
 
 任务、计分、倒计时、PvP、效果、语言和 `config/scoreboards.yml` 模板由 Core 冻结到 manifest。修改 Core 配置影响新比赛，当前比赛继续使用已有快照。手动和正式赛由 Core 在 Worker 就绪后提交，离线名册成员不阻塞开局；只有日常或测试局的必需玩家触发到达屏障。完整规则见 [生命周期与路由](../../docs/01-getting-started/02-bingo-remote-architecture.md#生命周期与路由)。
 
+`proxy.return-server` 使用 BungeeCord 中的服务名。启用 `ProxyForwardingTicket` 时，在 Worker 与 AuthBridge 设置相同的 `forwarding-ticket.hmac-secret`，按[代理转发凭据](../../docs/01-getting-started/01-auth-deployment.md#代理转发凭据)逐步启用校验。比赛准入、重放和交还见[Worker 开发准则](../../docs/04-development/10-bingo-development.md#远端提交与资源交还)。
+
 ## 出生点搜索
 
-每队在分配区和备用区共用 `scatter-max-tries` 次区块加载额度。默认 32 次，日常 40 次。并发不超过四次。区块内最多检查 256 列，先找本队分区，再尝试与现有队伍保持间隔的候选区块。同队复用同一安全点。地形全部不合格或世界加载失败会中止比赛并进入退场，不能用公共出生点补齐。准备阶段掉线重连先回等待区，搜索完成后再统一安置。详细边界见 [Bingo 开发准则](../../docs/04-development/18-bingo-development.md)。
+每队在分配区和备用区共用 `scatter-max-tries` 次区块加载额度。默认 32 次，日常 40 次。并发不超过四次。区块内最多检查 256 列，先找本队分区，再尝试与现有队伍保持间隔的候选区块。同队复用同一安全点。地形全部不合格或世界加载失败会中止比赛并进入退场，不能用公共出生点补齐。准备阶段掉线重连先回等待区，搜索完成后再统一安置。详细边界见 [Bingo 开发准则](../../docs/04-development/10-bingo-development.md)。
 
 ## 成对升级与恢复
 

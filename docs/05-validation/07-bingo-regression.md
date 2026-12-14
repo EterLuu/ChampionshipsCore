@@ -1,6 +1,6 @@
 # Bingo 回归与排障
 
-适用于 Core 本地执行与跨服 Worker。规则和职责见[Bingo 开发准则](../04-development/18-bingo-development.md)。每项注明自动化测试、原生客户端验证、生产只读检查或未执行。临时探针、数据和单次记录放在系统临时目录。涉及连接时对齐客户端、代理和后端的时区。
+适用于 Core 本地执行与跨服 Worker。规则和职责见[Bingo 开发准则](../04-development/10-bingo-development.md)。每项注明自动化测试、原生客户端验证、生产只读检查或未执行。临时探针、数据和单次记录放在系统临时目录。涉及连接时对齐客户端、代理和后端的时区。
 
 ## 建立隔离环境
 
@@ -76,7 +76,7 @@ singletons:
     - { trigger: shoot_firework_crossbow }
 ```
 
-1. 对照 `BingoEventTrigger` 和[事件题的准入与路由](../04-development/18-bingo-development.md#事件题的准入与路由)。在实际 Bukkit 注册表中核实两端现有监听器能发现 `BingoObjectiveListener` 的全部事件方法。本地取实际启用的 `BingoHandler`，远端取 `WorkerListener`。逐个核对事件类型、优先级、取消过滤和卸载结果。仅反射查看声明不能证明已注册。
+1. 对照 `BingoEventTrigger` 和[事件题的准入与路由](../04-development/10-bingo-development.md#事件题的准入与路由)。在实际 Bukkit 注册表中核实两端现有监听器能发现 `BingoObjectiveListener` 的全部事件方法。本地取实际启用的 `BingoHandler`，远端取 `WorkerListener`。逐个核对事件类型、优先级、取消过滤和卸载结果。仅反射查看声明不能证明已注册。
 2. 在隔离服让一名选手触发被取消的饼干消耗事件，另让真实旁观者触发同类事件。两者都不改变格子或已吃种类。选手实际吃饼干只完成单项，再吃苹果才完成组合。调换顺序、重复吃同一项和加入无关食物都要验证。换题保留吃过的物品集合，按新成员集合重新判断。
 3. 分别使用山羊角和题目要求的烟花动作，对照乐器和发射事件以及各自唯一的完成消息。普通烟花、未成功使用和被取消的动作不能替代目标。记录客户端输入与真实服务端事件，区分测试注入的事件。
 4. 以赛前非零统计起步。普通铁矿新增一次不达标，深层铁矿再增加一次才达标。可在隔离服通过实体线程改变测试账号的原版统计，记录注入量。该检查能验证基线和合并逻辑，不能代替实际开采流程的验证。下局两项统计不得跨局计入。
@@ -191,7 +191,7 @@ export CC_TEST_RECONNECT_DELAY_MS=2400
 
 ## 只读核查
 
-以下 SQL 针对 v17 隔离库。升级前的 v16 不含 `workerReleased` 和 `lastEventSeq`，先按 `state NOT IN ('FINISHED','ABORTED')` 统计在途数，并与 Worker 的真实占用、退场和队列状态交叉确认。先核对迁移，再按目标场次和代次缩小范围。多场共用时比较测试前后增量，正式积分另按 `runId` 核对。不要导出玩家、清单正文或系统凭据。
+以下 SQL 用于已完成 v21 迁移的隔离库。升级前的 v16 不含 `workerReleased` 和 `lastEventSeq`，先按 `state NOT IN ('FINISHED','ABORTED')` 统计在途数，并与 Worker 的真实占用、退场和队列状态交叉确认。先核对迁移，再按目标场次和代次缩小范围。多场共用时比较测试前后增量，正式积分另按 `runId` 核对。不要导出玩家、清单正文或系统凭据。
 
 ```sql
 SELECT version, name FROM cc_schema_migrations ORDER BY version DESC LIMIT 1;

@@ -1,6 +1,18 @@
-# 数据一致性与交付准则
+# 四方言数据库、积分 WAL 与交付准则
 
-修改前列出会同时变化的数据、谁负责提交、何时对玩家可见，以及提交结果未知时如何恢复。涉及同一场次时先读[比赛生命周期](15-match-lifecycle.md)。本文用于设计与代码审查，安装方式和制品路径以[插件升级](../../README.md#插件升级)为准。
+修改前列出会同时变化的数据、谁负责提交、何时对玩家可见，以及提交结果未知时如何恢复。涉及同一场次时先读[比赛生命周期](07-match-lifecycle.md)。本文用于设计与代码审查，安装方式和制品路径以[插件升级](../../README.md#插件升级)为准。
+
+## 四方言数据库
+
+`database.type` 选择方言。网络数据库使用隔离的 Core 库和账号，切换方言前迁移并核对数据。修改连接配置后重启。
+
+| 方言 | 基线 | 连接与验证 |
+| --- | --- | --- |
+| `MARIADB`、`MYSQL` | `schema.sql` | 分别用真实实例验证建库、升级、事务和幂等写入 |
+| `POSTGRESQL` | `schema-postgresql.sql` | PostgreSQL 18，预建 `database.schema`，默认 `public`。用 `database.ssl-mode`、`database.ssl-root-cert` 配置 SSL |
+| `SQLITE` | `schema-sqlite.sql` | `database.sqlite-file` 默认 `state/championships.db`，单连接、WAL 模式，使用本地磁盘 |
+
+`DatabaseMigrationController` 按 `cc_schema_migrations` 执行至 v21。`cc_maps` 用代理键 `mapId` 保持地图身份，登记、日常写入和改名沿用该键。`cc_active_event` 和 `cc_public_chat_mutes` 分别持久化活动赛事和公共聊天禁言。三份基线、增量迁移和[四方言测试](02-testing.md#隔离数据库与消息服务)同步维护。
 
 ## 先确定写入边界
 
@@ -27,17 +39,25 @@ SQL、连接、事务、schema 和 DAO 都放在 Core 的 `database/`。活动�
 4. 撤销以最近的状态行、游戏和计分 UUID 为目标，处理同一登记下的全部轮次、副本及仍在日志里的事务。数据库确认后才移除相应待写项，旧分数重放不能复活已撤销的场次。
 5. 重置赛程删除登记，保留原始分数记录。跨届导入按同一事务使旧分数失效并清理赛程，同届换人保留登记。正式排名与归档按当前登记读取。测试成绩保留测试标记和会话身份，不能进入正式榜。
 
-积分日志以 `CCWAL001` 开头。暂存、确认和场地改名均校验 CRC32C 并强制落盘。启动时截断不完整的尾帧，保留此前完整批次。文件头错误或完整帧校验失败时停止恢复并保留文件。待写清空或累计 64 次确认后，以强制落盘的临时日志原子替换旧文件。升级时导入旧 `state/pending-point-transactions.yml`，持久化成功后重命名为 `.yml.migrated`。
+积分 WAL 与 SQLite 自身的 WAL 独立。`PendingPointTransactionStore` 的文件以 `CCWAL001` 开头。每帧用 CRC32C 检错，`FileChannel.force(true)` 完成 fsync 后才确认。改名失败只按捕获的事务 ID 补偿，见[地图重命名契约](05-world-templates-and-virtualization.md#地图重命名契约)。启动时截断不完整的尾帧，保留此前完整批次。文件头错误或完整帧校验失败时停止恢复并保留文件。待写清空或累计 64 次确认后，以强制落盘的临时日志原子替换旧文件。升级时导入旧 `state/pending-point-transactions.yml`，持久化成功后重命名为 `.yml.migrated`。
 
 排名在启动、积分提交、撤销、游戏顺序变化、名单导入和 Redis 通知后刷新。每 1200 tick 重试待写项，存在待写或脏数据、或距上次成功刷新已满一分钟时重读排行榜。活动赛事和公共聊天禁言分别存放于 `cc_active_event`、`cc_public_chat_mutes`，使用 `EVENT` 和 `CHAT_MUTE` 通知其他 Core 实例刷新缓存。数据库就绪后，空表可从 `state/active-event.yml`、`state/mutes.yml` 一次性导入，成功后原文件加 `.migrated` 后缀。已有数据库记录优先。
 
-`GAME` 的局内分数、DAILY 的独立记录以及三个决赛的裁判结果不走普通正式积分提交流程。远端结果须核对原场次、代次、顺序、名册及结果摘要，再按协议提交。详见[正式赛登记迁移说明](06-refactoring.md)及[跨服架构](../01-getting-started/02-bingo-remote-architecture.md)。
+`GAME` 的局内分数、DAILY 的独立记录以及三个决赛的裁判结果不走普通正式积分提交流程。远端结果须核对原场次、代次、顺序、名册及结果摘要，再按协议提交。详见[停赛与撤销](07-match-lifecycle.md#停赛与撤销)及[跨服架构](../01-getting-started/02-bingo-remote-architecture.md)。
 
 ### 远程 Bingo 交还
 
 `remote_bingo_matches` 的 `state` 与 `workerReleased` 分别表示比赛状态和世界占用是否结束。v17 增加 `lastEventSeq` 和交还列。`RemoteBingoStore` 将活动局连续序号、inbox 和状态变更放进同一事务。丢失提交响应后通过已提交事件身份继续确认，不能重放奖励。孤局只允许有效的末次交还凭据跨序号缺口对账，不补旧游戏。升级先排空旧版本终局，详见[迁移和回退](../01-getting-started/02-bingo-remote-architecture.md#升级与回退)。
 
 远端完成序号与事件序号各自连续。`RemoteBingoScoring` 使用冻结名册与原交易身份提交已封存的奖励，`SETTLING` 等待本次预写确认。生产验收同时核对未交还数、待写交易、消息积压和实际登录就绪。对账查询见[只读核查](../05-validation/07-bingo-regression.md#只读核查)。
+
+## 跨主机赛事同步
+
+`WebEventApiClient` 只请求配置的 cc-web 主机。跨主机使用 HTTPS，配置 `leaderboard-sync.base-url`、`leaderboard-sync.key-id` 和 `leaderboard-sync.hmac-secret`。这组连接参数也供赛事命令使用，定时 DAILY 推送单独启用。两端各自管理数据库，不共享连接和文件系统。
+
+1. `/cc event teams import <赛事配置链接或令牌> --confirm` 从链接提取令牌或直接使用令牌。校验赛事和名单后提交。同届保留积分与轮次，跨届在同一事务使旧分失效并清理赛程。
+2. `/cc event sync` 在赛程空闲时用 HMAC 请求当前未归档赛事的最新阵容，核对返回的赛事 UUID，再更新成员与替补。
+3. `/cc event export [冠军队伍]` 先写 `state/exports/<slug>-results.json`。省略冠军只预览。指定冠军且凭据有效时签名上传，成功后归档。失败保留文件，按同届结果幂等重试。没有凭据时仅保存本地文件。验收参照[正式赛事流程](../03-reference/01-commands.md#正式赛事建议流程)。
 
 ## 日常战绩
 

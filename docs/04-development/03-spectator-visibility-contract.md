@@ -12,7 +12,6 @@
 
 人机验证第二关仅对持有者隐藏本站的非玩家拼图展示实体。这项按人隐藏独立于玩家显隐，队友和旁观者均可查看拼图。
 
-
 | 查看者 | 游戏玩家实体 | 旁观玩家实体 | Tab 列表 |
 | --- | --- | --- | --- |
 | 旁观玩家，包括已转入旁观的参赛者 | 允许查看全部玩家，覆盖游戏的队友、距离、冲刺、会话隔离和隐身限制 | 允许查看其他旁观者 | 保留全部在线玩家及正常展示字段 |
@@ -34,7 +33,7 @@ Paper 过滤原生定位包并补发重新可见的静止目标。Folia 平台�
 
 ## 真实模式与客户端呈现
 
-任何比赛旁观玩家的服务器模式必须是 `GameMode.SPECTATOR`。禁止把 Adventure + 飞行/无碰撞/无敌/隐身药水当作替代旁观实现。服务器模式是行为依据，客户端收到的 Adventure 值只是呈现。
+任何比赛旁观玩家的服务器模式必须是 `GameMode.SPECTATOR`。禁止把 Adventure + 飞行/无碰撞/无敌/隐身药水当作替代旁观实现。Core 与 Worker 共用 `SpectatorStateService` 捕获和恢复真实状态，`SpectatorProtocolGateway` 仅在比赛旁观范围内向自己和其他接收者投影 `GameMode.ADVENTURE`。
 
 共享发包层仅对明确归属比赛观赛的玩家把 Spectator 呈现为 Adventure，覆盖自己的模式变化、所有接收者的玩家信息，以及登录、重连、复活和跨维度的登录/重生包。当前相关包包括 `PLAYER_INFO_UPDATE`、`CHANGE_GAME_STATE`、`JOIN_GAME` 和 `RESPAWN`；协议升级时必须复核是否存在其他承载模式的路径，不能仅修改 Tab 的模式字段。
 
@@ -49,7 +48,7 @@ Paper 过滤原生定位包并补发重新可见的静止目标。Folia 平台�
 | Core `SpectatorManager` | 旁观身份查询、原始状态、控制物品、状态恢复、传送请求与生命周期 |
 | Core `SpectatorManager` 持有的 `SpectatorRouting` | 通过 `ActorPresenceRegistry` 更新外部观众唯一归属、切场和轮间保留。场地从当前归属查询观众，不缓存第二份名单 |
 | Core `PlayerVisibilityManager` | 接受游戏显隐策略，计算并应用玩家实体显隐，释放自身隐藏关系 |
-| Worker 比赛 roster / `WorkerMatchRegistry` | 比赛归属与角色，以及真实模式对应的旁观判断 |
+| Worker `WorkerRoster` / `WorkerMatchRegistry` | 比赛归属与角色，以及真实模式对应的旁观判断 |
 | Worker `WorkerVisibilityManager` | Worker 玩家实体显隐与释放 |
 | 平台 `SpectatorStateService` 和 `SpectatorSnapshot` | 两端共用的旁观标志操作和原始状态快照 |
 | 平台 `SpectatorProtocolGateway` | 两端共用的模式与元数据投影、实体追踪包过滤和旁观控件输入。Tab 资料由服务器原生同步 |
@@ -64,7 +63,7 @@ Worker 只记录实际应用过旁观状态的连接。轮间交接成功时，�
 
 所有身份判断都必须使用统一入口，不能以无队伍、某件控制物品、客户端 Adventure、缓存的 Player 对象或某个游戏名单单独判定旁观。命令、GUI、占位符、移动路由和定时任务同样遵守这一限制。
 
-Core 的 `GameManager` 持有 `ScopedEventRouter`。进入加载或准备阶段时绑定当前 `GameRun` 的通用和游戏监听器，重置、回到 WAITING 或释放实例时解绑。玩家事件按 `ActorPresenceRegistry` 的 UUID 归属定位当前场次，无玩家的事件只分发给该世界的活动场次。移动路由也只进入活动场次。新增事件必须检查事件玩家、实体、攻击者、目标及投射物来源。加入、退出、复活等恢复事件必须能到达其所有者，不能通过一律取消事件破坏生命周期。
+Core 的 `GameManager` 持有 `ScopedEventRouter`。进入加载或准备阶段时绑定当前 `GameRun` 的通用和游戏监听器，重置、回到 WAITING 或释放实例时解绑。玩家事件按 `ActorPresenceRegistry` 的 UUID 归属以 O(1) 查找当前场次，无玩家的事件只分发给该世界的活动场次。移动路由也只进入活动场次。新增事件必须检查事件玩家、实体、攻击者、目标及投射物来源。加入、退出、复活等恢复事件必须能到达其所有者，不能通过一律取消事件破坏生命周期。
 
 发包线程只读取连接、模式、菜单和显隐快照。个人背包操作在收包时拦截，控件操作通过 `SpectatorControlAction` 在玩家线程复核绑定并执行，已打开的只读菜单保留点击处理。隐藏玩家时只销毁查看者客户端的对应实体，重新显示时在目标线程核对原生追踪并捕获位置、装备和元数据，再由查看者线程发包。角色切换合并补发模式和真实标志，药水变化沿用原生元数据更新，不轮询 Tab 或追踪列表。
 
@@ -91,6 +90,8 @@ Core 的 `GameManager` 持有 `ScopedEventRouter`。进入加载或准备阶段�
 多人同时切换模式时合并并针对查看者补发元数据，避免每个模式事件都再次全服互相广播形成立方级工作量。关闭管理器必须取消循环任务、注销监听器并阻止已排队工作继续生效。
 
 ## 修改与验证门槛
+
+先从仓库根目录运行 `python3 scripts/check-spectator-contract.py --strict`。静态检查覆盖调用边界，实际网络包、实体追踪和线程安全按[原生矩阵](../05-validation/02-spectator-visibility-validation.md)验证。
 
 1. 根据 `GameTypeEnum` 当前清单逐一检查全部游戏，不能只检查命名示例或 Git Diff。覆盖 Handler、直接入口、循环/延迟任务、GUI、命令、占位符、加入/退出、结束/中止及恢复调用方。
 2. 共享变更同时检查 Core 与 Worker 的实现、默认资源、运行配置和测试。运行配置只做对应键的增量修改，保留颜色、占位符、坐标及其他自定义值；已兼容的另一侧必须说明依据。

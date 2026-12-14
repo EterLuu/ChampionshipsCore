@@ -1,4 +1,4 @@
-# 玩家 UUID 契约
+# 玩家身份、登录链路与 UUID 契约
 
 本文定义 ChampionshipsCore 的玩家身份模型，以及它在接入可选身份平台时的 UUID 边界。Core 使用 `OFFLINE` 支持独立离线服务端，使用 `PROFILE_UUID` 支持正版档案或自建统一 UUID 服务；任何组件都按明确来源解析身份，不按名称在不同 UUID 策略间猜测或静默回退。
 
@@ -54,7 +54,7 @@ identity:
 5. 队员、积分和比赛记录按 UUID 关联身份，行主键和业务去重键由各表独立定义。普通大小写调整和获准改名只更新已确认 UUID 的记录。显式迁移限定原 UUID 与目标 UUID，保留成员关系和替补标记，不能按旧名字批量认领其他人的历史。
 6. 菜单已选中的在线或历史玩家保留 UUID，后续按名解析必须匹配该 UUID，且在写身份缓存或同步数据库前完成检查。手动录入名字仍按当前身份模式解析。成员删除限定原队伍 ID 与选中 UUID；转队只移动该 UUID，其他 UUID 的同名成员使事务失败，不能自动合并或删除。改名不改变选中身份，已失效的在线选择和同名重建的目标队伍须重新选择。
 
-转队同时核对原队伍 ID、选中 UUID 和目标队伍。更新原成员行，保留 `isSubstitute`，拒绝已离队、已转队或目标被替换的旧请求。数据库确认后在服务器线程发布。赛程受理到名册释放期间的保护和队伍同步见[队伍与身份](16-data-and-delivery.md#队伍与身份)。
+转队同时核对原队伍 ID、选中 UUID 和目标队伍。更新原成员行，保留 `isSubstitute`，拒绝已离队、已转队或目标被替换的旧请求。数据库确认后在服务器线程发布。赛程受理到名册释放期间的保护和队伍同步见[队伍与身份](08-data-and-delivery.md#队伍与身份)。
 
 ### 2.3 预登录到进服的交接
 
@@ -73,12 +73,20 @@ profile directory --(按名查询)--> AuthProxy / authlib-injector --(登录档�
        +--(仅玩家离线时)-----------------------------------------------------> Core 管理命令
 ```
 
+### 认证与转服
+
+启用认证组件时，玩家通过 BungeeCord 准入后仍在游戏内完成 AuthMe 登录。`auth/auth-proxy` 查询登录资料并设置代理 UUID，`auth/auth-bridge` 在 Core 同步账号、核对 Bukkit UUID 和维护锁。Worker 沿用转发身份并检查本局名册。代理准入、AuthMe 登录成功与比赛到场分别确认。
+
+每个连接器运行一个 `AuthSyncLoop`。先读积压页，追平后长轮询，`api.long-poll-seconds` 默认 20、上限 25，设为 0 则按 `api.poll-seconds` 轮询。应用事件后原子保存游标检查点，Bridge 保留待确认位置，Proxy 同步准入快照与游标。`ProxyAccessState` 通过 volatile 状态提供无锁读取。登录查询更新单人档案不能推进增量游标。
+
+启用转发签名时，代理为每次后端连接签发 `ProxyForwardingTicket`。AuthBridge 和 `bingo/bingo-worker` 用共享 HMAC 密钥校验身份、时间和随机数，切服与回程均须新票据。部署次序见[代理转发凭据](../01-getting-started/01-auth-deployment.md#代理转发凭据)。
+
 ### 3.1 ChampionshipsAuthProxy
 
 AuthProxy 是统一 UUID 部署中的可选代理组件：
 
 1. 启动同步获取全部当前获准玩家及 current effective UUID；正常预登录实时查询最新准入结果，并把权威 UUID 写入代理连接。
-2. 每次成功快照、增量或登录查询都会原子更新持久缓存。连接失败、DNS 故障、超时、HTTP 429 或 5xx 可回退到已同步的同名档案；401/403、其他 4xx、非法 JSON、未知状态与缺失/非法 UUID 均失败关闭。
+2. 快照与增量原子更新持久缓存，单人查询先更新内存并合并写盘。连接失败、DNS 故障、超时、HTTP 429 或 5xx 可回退到已同步的同名档案；401/403、其他 4xx、非法 JSON、未知状态与缺失/非法 UUID 均失败关闭。
 3. 离线回退使用缓存中的同一身份。未知玩家、从未完成全量快照且未单独成功查询的玩家拒绝登录；已缓存的撤销、有效封禁和维护锁继续拒绝。
 4. AuthProxy 服务启用统一 UUID 的 Bungee 登录链路；`OFFLINE` 部署无需安装它。
 5. authlib-injector 负责 Yggdrasil/profile/皮肤兼容，AuthProxy 负责预登录注入。两者必须配置为返回同一 UUID，后续环节不得独立改写登录身份。
@@ -123,7 +131,7 @@ AuthBridge 是可选的密码与认证资料同步组件。它只按协议事件
 | 协议类型 | 必需字段 | UUID 规则 |
 | --- | --- | --- |
 | 全量快照/账户下发 | `username`、密码哈希、修订号、`uuidSource`，以及该来源所需字段 | 根据 `uuidSource` 得到 UUID 后写入 AuthMe/本地访问状态；字段缺失、解析失败或非法即拒绝。 |
-| 密码更新 | `username`、密码哈希、修订号 | 只更新密码，不重新计算 UUID。 |
+| `PASSWORD_UPDATED` | `authmeUsername`、密码哈希、修订号、`uuidSource` 及来源字段 | 解析 UUID 并记录本地身份，只按已有玩家名更新 AuthMe 密码，不能创建缺失账户。 |
 | 改名事件 `USERNAME_UPDATED` | `oldAuthmeUsername`、`authmeUsername`、`uuidSource`，以及该来源所需字段 | 按来源解析当前 UUID，再更新 AuthMe、本地状态与 Core 名称。 |
 | UUID 迁移 | `fromUuid`、`toUuid`、迁移 ID/修订号 | 使用冻结值执行，不从名字重算任一端 UUID。 |
 
@@ -143,7 +151,7 @@ Bridge 根据事件来源执行离线计算或 Mojang 查询，并把 UUID 策�
 
 ## 5. UUID 迁移规范
 
-当离线 UUID、旧平台 UUID 或其他旧身份需要切换到 `PROFILE_UUID` 时，迁移流程生成完整的审计记录。
+平台在 `SERVER_UUID` 与 `CUSTOM_UUID` 间双向迁移时，两个方向均提交冻结的 `fromUuid`、`toUuid` 和任务身份。Core 仅接受本节约定的身份模式，Bridge 仅接受协议定义的 `uuidSource`。迁移离线身份同样需要完整审计记录。
 
 1. **准备**：停止新比赛、禁止相关玩家登录；备份 Core、AuthMe 和平台数据库；生成并人工审核 `old name -> fromUuid -> toUuid` 映射清单。
 2. **冻结**：身份平台创建带唯一 ID 的 `IDENTITY_MODE_MIGRATION` 控制任务，逐项携带固定的 `fromUuid` 与 `toUuid`。任务创建后按冻结映射执行。
@@ -180,7 +188,7 @@ Bridge 根据事件来源执行离线计算或 Mojang 查询，并把 UUID 策�
 | AuthBridge `UUID` 账户下发 | 只使用合法的显式 `minecraftUuid`，不回写 UUID。 |
 | AuthBridge `OFFLINE` 账户下发 | 使用事件用户名计算离线 UUID，结果与离线登录 UUID 一致。 |
 | AuthBridge `ONLINE` 账户下发 | 只查询 Mojang 官方档案；查询失败时拒绝事件，不回退离线 UUID。 |
-| AuthBridge 密码同步与迁移 | 密码更新不计算 UUID；迁移仅使用冻结映射。 |
+| AuthBridge 密码同步与迁移 | 密码更新核对身份来源，迁移仅使用冻结映射。 |
 
 ## 文档入口
 

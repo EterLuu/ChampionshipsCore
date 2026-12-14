@@ -1,6 +1,6 @@
 # 激流勇进关卡与编排
 
-这份指南帮助管理员调整关卡池并验收地图。玩法与命令入口见 [游戏指南](01-games.md#激流勇进)，开发职责见 [开发指南](../04-development/01-development.md)。地图配置格式为 v28（`RiptideRushConfig.getLatestVersion`），赛道规划器版本为 v31（`RiptideCoursePlanner.VERSION`）；两者分别标识配置结构与编排算法。关卡池为 `course.pool`，数量、权重和启停以所选地图配置为准。
+这份指南帮助管理员调整关卡池并验收地图。玩法与命令入口见 [游戏指南](01-games.md#激流勇进)，赛道计划与跨轮挂载见[游戏接入](../04-development/06-game-integration.md#采集制作与教学)和[多轮空间网格](../04-development/05-world-templates-and-virtualization.md#多轮空间网格)。地图配置格式为 v28（`RiptideRushConfig.getLatestVersion`），赛道规划器版本为 v31（`RiptideCoursePlanner.VERSION`）；两者分别标识配置结构与编排算法。关卡池为 `course.pool`，数量、权重和启停以所选地图配置为准。
 
 ## 调整地图
 

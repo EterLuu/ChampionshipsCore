@@ -1,6 +1,6 @@
 # Laser 枪械接入
 
-Core 的 LaserBox、LaserShowdown 和后续 Laser 类玩法共用 `games/laser/`。枪械包不依赖任何具体游戏的场地、队伍、计分、地图或旁观名单。
+Core 的 LaserBox、LaserShowdown 和后续 Laser 类玩法共用 `games/laser/`。枪械包不依赖具体游戏的场地、队伍、计分、地图或旁观名单。阶段任务和迟到回调遵循[比赛生命周期](../04-development/07-match-lifecycle.md#时钟和延迟动作)。
 
 | 职责 | 入口 |
 | --- | --- |

@@ -28,7 +28,7 @@ SHA256_BODY
 
 密钥至少 32 字节。角色注册与服务端密钥存储由外部平台管理，不是 Core 的环境变量。
 
-两个连接器的增量请求均支持查询参数 `waitMs`。追平后按 `api.long-poll-seconds` 等待新事件，默认 20 秒，上限 25 秒，设置为 0 则按 `api.poll-seconds` 定时请求。平台应在新事件到达时立即响应，并在超时时返回空页。Bridge 收到满页或有待确认操作时立即读取，Proxy 在初次导入或收到变更后立即继续读取。控制任务从单独的接口读取，若平台没有唤醒增量请求，任务可能要等本轮长轮询结束才被发现。
+`AuthSyncLoop` 控制两端的增量请求。HTTP 查询参数使用毫秒，默认长轮询携带 `waitMs=20000`，最大 `waitMs=25000`。`SignedRequests.changesGet` 在基础超时上加等待时长和 2 秒余量。无等待时省略该参数。追平后按 `api.long-poll-seconds` 等待新事件，默认 20 秒，上限 25 秒，设置为 0 则按 `api.poll-seconds` 定时请求。平台应在新事件到达时立即响应，并在超时时返回空页。Bridge 收到满页或有待确认操作时立即读取，Proxy 在初次导入或收到变更后立即继续读取。控制任务从单独的接口读取，若平台没有唤醒增量请求，任务可能要等本轮长轮询结束才被发现。
 
 ## 2. 普通账户事件
 
@@ -110,6 +110,12 @@ access:
 `PROXY` 适用于前面已有 AuthProxy 的 Bungee 链路；`BRIDGE` 适用于没有可靠代理准入或要求 Core 自行判定的部署。两种模式都必须继续执行维护锁和 UUID mismatch 检查，且都不生成离线 UUID。两种模式均把 `BANNED`/`UNBANNED` 写入本地状态，保证重启后切换模式不会丢失封禁；只有 `BRIDGE` 使用该状态拒绝登录或主动踢人。
 
 存在 pending 或 failed 的 `IDENTITY_MODE_MIGRATION` 时，预登录返回 `MAINTENANCE`，snapshot 与 proxy stream 也必须显式返回 `maintenance:true`。响应缺少该字段时，插件按响应不完整处理。
+
+## 6.2 代理转发票据
+
+`ProxyForwardingTicket` 用于 BungeeCord 到 Paper 和 Folia 的后端握手。AuthProxy 清除传入的 `;cct=` 标记，每次连接按需重新签发。v1 头部包含版本、签发时间、12 字节随机数与 Bot 标志。HMAC-SHA256 覆盖头部、UUID、规范化用户名和客户端 IP。票据用无填充 Base64URL 编码。
+
+AuthBridge 和 Bingo Worker 分别验证时间、签名和随机数重放。`forwarding-ticket.hmac-secret` 独立于 API 密钥。`forwarding-ticket.mode` 默认 `DISABLED`，`OPTIONAL` 允许缺票但拒绝无效票，`REQUIRED` 必须持有效票。切换顺序见[代理转发凭据](../01-getting-started/01-auth-deployment.md#代理转发凭据)。票据不能替代游戏内 AuthMe 登录。
 
 ## 7. 测试和验收
 

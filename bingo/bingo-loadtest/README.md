@@ -2,9 +2,9 @@
 
 Bingo LoadTest 用逻辑移动者重现远程 Bingo 的区块加载窗口和实体压力。它把玩家附近的 view-distance 窗口展开到可复现的场景中，并在停留者周围按自然刷怪距离带生成怪物与动物，帮助定位区块生成、region 热点和实体 tick 的容量边界。代理、Redis、任务完成和正式积分链路需要另外进行真实连接验收。
 
-> 警告：测试会生成并保存大量新区块，最多主动创建数万实体。请在备份完毕、允许丢弃的世界运行；生产赛事服保持干净，安装此插件后测试结束即移除。停止测试会清理插件管理的实体和 chunk ticket，测试生成的新区块与地形修改保留在世界中。
+> 警告：测试会生成并保存大量新区块，最多主动创建数万实体。请在备份完毕、允许丢弃的世界运行；仅在隔离 Folia 实例安装，测试结束后移除。停止测试会清理插件管理的实体和 chunk ticket，测试生成的新区块与地形修改保留在世界中。
 
-源码组织和通用验证命令见 [开发指南](../../docs/04-development/01-development.md)。容量测试方法和验收边界见 [性能指南](../../docs/05-validation/03-bingo-performance-validation.md)。
+模块 `bingo/bingo-loadtest` 的验证范围见[测试层次](../../docs/04-development/02-testing.md#验证层次)。容量测试方法和验收边界见 [性能指南](../../docs/05-validation/03-bingo-performance-validation.md)。
 
 ## 要求
 

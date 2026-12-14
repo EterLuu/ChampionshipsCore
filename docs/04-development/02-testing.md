@@ -1,6 +1,6 @@
-# 测试组织与运行
+# 测试体系与验证层次
 
-测试按模块职责维护，以行为覆盖和故障边界为主。源码布局与格式要求见 [开发指南](01-development.md)。
+根聚合项目和 12 个子模块组成 13 项 Maven reactor。JUnit 按生产包归属，Node 24 客户端单独验证。源码布局与格式要求见 [开发指南](01-development.md)。
 
 ## 验证层次
 
@@ -11,7 +11,7 @@
 | Harness 回归 | `harness/protocol-client` 内 `npm test` | 客户端处理模拟输入、构造动作和判定报告；不连接 Minecraft 服 |
 | 原生验收 | Harness 连接隔离测试服 | 真实协议、线程、地图机制、身份和跨服生命周期，按对应验证矩阵执行 |
 
-`bingo/bingo-loadtest` 是可运行的压测插件，Core `core/test/` 和 Worker 的跨模式资源交还也是运行功能。不能因为名称含 test 就把它们当作废弃 JUnit 工程删除。压测、协议客户端和单元测试各有职责，不相互代替。
+`bingo/bingo-loadtest` 是可运行的压测插件，Core 的测试会话 和 Worker 的跨模式资源交还也是运行功能。不能因为名称含 test 就把它们当作废弃 JUnit 工程删除。压测、协议客户端和单元测试各有职责，不相互代替。
 
 ## 归属
 
@@ -32,7 +32,7 @@
 | auth/auth-bridge / auth/auth-proxy | 签名、账号事件、准入、身份解析、维护与故障回退 |
 | bingo/bingo-loadtest | 压力配置、逻辑加载者、指标与资源清理 |
 
-JUnit 与夹具仅放各模块 `src/test/java`，与被测类同包。测试类使用 `*Test.java`，由父 POM 固定版本的 Surefire 发现；目录检查会拒绝无法被默认规则发现的测试文件。共享夹具使用测试 support 包。运行时与游戏模块在 test-compile 阶段生成夹具 JAR，下游仅通过 test 作用域引用。跨模块集成测试放在插件的 integration 包，夹具不进入生产 JAR。
+JUnit 与夹具仅放各模块 `src/test/java`，与被测类同包。测试类使用 `*Test.java`，由父 POM 固定版本的 Surefire 发现；目录检查会拒绝无法被默认规则发现的测试文件。共享夹具使用测试 support 包。运行时与游戏模块在 test-compile 阶段生成夹具 JAR，下游仅通过 test 作用域引用。跨模块集成测试放在 `core/core-plugin` 的根包或 `integration` 包，夹具不进入生产 JAR。
 
 Core 和 Worker 的对象分配、继承字段查找、字段设置和接口代理分别复用各自测试 support 包的 `TestObjects`。只有绕过 Bukkit 启动构造器确有必要时才使用 `allocate`，所需状态由用例显式建立；可以正常构造的模型直接调用构造器。游戏专属夹具继续留在该游戏的测试 support 包，不新建跨模块测试框架或生产依赖来共享几行工具。
 
@@ -65,12 +65,14 @@ JUnit 报告中的数量是执行次数，参数化方法按每种游戏或输�
 | `-Dtest.mariadb.scoring.uri` | 测试账号可在独立实例创建和删除 `ccrun_` 前缀的临时数据库 | `ScoreRunIntegrationTest` 计分迁移及重放，`DailyMatchWriterTest` 多表原子性、回滚及重试，`RemoteBingoStoreTest` 的 v17 迁移、归属、顺序与释放 |
 | `-Dtest.redis.uri` | 独立 Redis 测试实例 | 消费组、重投、确认和死信 |
 
-SQLite 文件库测试默认运行。四方言用例覆盖空库、重复启动、v17 后的增量升级和业务读写。缺少对应端口时跳过该网络数据库的用例。
+`DatabaseFoundationTest` 默认执行 SQLite 文件库与 WAL 校验。`RedisStreamConsumerTest` 和 `RedisMatchTransportTest` 用真实 Redis Streams 验证消费、重投与传输。四方言用例覆盖空库、重复启动、v17 后的增量升级和业务读写。缺少对应端口时跳过该网络数据库的用例。
 
-下例假设已经设置凭据，`CC_IDENTITY_JDBC`、`CC_SCORING_JDBC` 和 `CC_REDIS_URI` 为本地示例变量。两个 JDBC 地址可以指向同一台隔离实例，地址使用 `jdbc:mariadb://` 格式。需要交付时将 `clean test` 换成 `clean package`。
+下例假设已设置凭据和三个隔离实例端口 `PG_PORT`、`MYSQL_PORT`、`MARIADB_PORT`。`CC_IDENTITY_JDBC`、`CC_SCORING_JDBC` 和 `CC_REDIS_URI` 为本地示例变量。两个 JDBC 地址可以指向同一台隔离实例，地址使用 `jdbc:mariadb://` 格式。需要交付时将 `clean test` 换成 `clean package`。
 
 ```bash
 mvn -B -ntp clean test \
+  -Dtest.postgres.port="$PG_PORT" -Dtest.mysql.port="$MYSQL_PORT" \
+  -Dtest.mariadb.port="$MARIADB_PORT" \
   -Dtest.mariadb.uri="$CC_IDENTITY_JDBC" \
   -Dtest.mariadb.scoring.uri="$CC_SCORING_JDBC" \
   -Dtest.redis.uri="$CC_REDIS_URI"
@@ -80,6 +82,8 @@ mvn -B -ntp clean test \
 
 ## 原生服与协议客户端
 
+在隔离 Paper 26.3 和 Folia 26.3 上分别核对原生发包、反射、线程及实体生命周期。核对代理转服还须经过实际 BungeeCord 路由。
+
 需要验证 Paper/Folia、BungeeCord、AuthMe、UUID、传送、重生、旁观或游戏结算时，使用 `harness/protocol-client` 连接测试服或已明确开启调试入口的生产服。Harness 的 `resident + idle` 适合先建立 64 Bot 长驻基线，游戏动作再按 [无人测试游戏矩阵](../06-unattended-testing/02-game-test-matrix.md) 添加 profile。
 
 ```bash
@@ -88,6 +92,8 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm test
 npm run test:scenarios
 ```
+
+客户端注册 `cc:test_telemetry`。`TestTelemetryChannel` 在发送前核对当前连接和租约。收到有效帧后以结构化阶段、轮次和角色为准，详见[遥测协议](../06-unattended-testing/01-game-test-research.md#结构化遥测)。
 
 运行前确认数据库、Redis namespace、世界、身份域和正式赛程的使用边界。按[受管命令协议](../06-unattended-testing/01-game-test-research.md#受管命令协议)确认本次会话 ID 和全部租约已登记，再连接客户端。收齐分片报告后，按原会话 ID 停止，确认清理完成。核对客户端状态、Core 名册、各阶段动作及服务端反馈、实际交易、Redis 消费组与世界状态。全场断言之外要另看逐人逐轮证据，详见[受管测试会话](../05-validation/07-bingo-regression.md#受管测试会话)。
 

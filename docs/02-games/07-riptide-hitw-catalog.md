@@ -1,6 +1,6 @@
 # HITW 建筑目录
 
-激流勇进从插件内的 `riptiderush/hitw-walls.json` 读取内置墙体目录；默认地图模板 `riptiderush/area.yml` 不再重复嵌入建筑快照，新建地图时由 `RiptideRushConfig` 动态载入目录并写入各自独立的 `course.pool` 快照。运行时不访问 Wiki，不自动迁移旧快照，也不覆盖管理员保存的建筑。关卡编排和地图调整见 [Riptide 指南](06-riptide-stage-mechanics.md)。
+激流勇进从插件内的 `riptiderush/hitw-walls.json` 读取内置墙体目录；新建地图时 `RiptideRushConfig` 从内置 `riptiderush/area.yml` 初始化参数，加载目录并为该图生成独立的 `course.pool` 快照。发布时快照随[地图版本](../04-development/05-world-templates-and-virtualization.md#编辑沙盒与发布)保存。运行时不访问 Wiki，不自动迁移旧快照，也不覆盖管理员保存的建筑。关卡编排和地图调整见 [Riptide 指南](06-riptide-stage-mechanics.md)。
 
 ## 来源与适配
 

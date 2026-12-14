@@ -2,6 +2,19 @@
 
 无人测试让开发者用真实 Minecraft 客户端连接参加比赛。Core 负责会话、队伍、比赛和结算，Bot Harness 负责连接代理、完成认证并保持在线。这样测试经过与真人相同的 Paper、BungeeCord、AuthMe、UUID、传送、重生和发包流程，游戏代码也继续使用现有的 `Player`、队伍和实例接口。生产服务器可以在显式打开调试入口后同时承载正式比赛和测试会话；测试写入仍属于当前生产数据域，资源冲突需要由运行安排避免。
 
+## 结构化遥测
+
+Node 24 客户端位于 `harness/protocol-client`。客户端通过 `minecraft:register` 注册 `cc:test_telemetry`。Core 和 Worker 通过 `TestTelemetryChannel` 向已授权的在线测试连接发送 UTF-8 JSON。实体线程发送前再核对插件、连接对象和租约。
+
+| 字段 | 约束 |
+| --- | --- |
+| `v`、`source` | 版本 1，来源为 `core` 或 `bingo` |
+| `game`、`map` | 非空游戏名和地图字符串 |
+| `phase` | `WAITING`、`VOTING`、`PREPARATION`、`COUNTDOWN`、`PROGRESS`、`END` |
+| `round`、`role`、`ts` | 从 1 开始的轮次，`PLAYER` 或 `SPECTATOR`，毫秒时间戳 |
+
+`src/packets.js` 拒绝超过 32,766 字节、非法 UTF-8 或字段不合规的帧。首个有效帧接管阶段判断，同阶段换轮或角色变化也要记录。标题、ActionBar 和系统消息仅用于未取得遥测时的推断。阶段证据不能代替服务端计分、实际转服和资源交还记录。
+
 ## 组成部分
 
 一次测试由四个部分协作完成：
@@ -63,7 +76,7 @@ cc-web 的 `CUSTOM_UUID` 是网站账号 UUID；它与服务端的 `online-mode=
 
 离线 UUID 只用于隔离夹具。即使在本机使用签名租约，仍需 AuthMe 登录成功，并由 AuthBridge 向 Core 确认。只有预登录绑定时，`已绑定=64` 也可能停在 `AUTHENTICATING`。`npm run lease` 按 `OfflinePlayer:<name>` 计算签名 lease，适合没有 cc-web 的一次性 Paper/Bungee 环境；它不代表生产身份方案。测试 Bot 命中有效 lease 后走测试身份路径，以代理和 Bukkit 提供的 UUID 为准；普通玩家仍按 Core 的 `identity.mode` 校验在线 UUID，并按同一模式解析未在线玩家。
 
-每个进入 Core 的连接都需要自己的确认。`PlayerListener` 只接受本次预登录记录，AuthBridge 监听 AuthMe 成功事件后在下一 tick 启动准入。超时为 2400 tick。临时身份缓存成功、认证记录生效后才恢复比赛。冻结的席位保留 UUID 和租约，转出 Core 就结束这次登录。离开 Worker 后再次进入 Core 时走完整流程。详见 [登录和比赛恢复](../04-development/15-match-lifecycle.md#登录和比赛恢复) 和 [三阶段重连](../05-validation/07-bingo-regression.md#三阶段重连)。
+每个进入 Core 的连接都需要自己的确认。`PlayerListener` 只接受本次预登录记录，AuthBridge 监听 AuthMe 成功事件后在下一 tick 启动准入。超时为 2400 tick。临时身份缓存成功、认证记录生效后才恢复比赛。冻结的席位保留 UUID 和租约，转出 Core 就结束这次登录。离开 Worker 后再次进入 Core 时走完整流程。详见 [登录和比赛恢复](../04-development/07-match-lifecycle.md#登录和比赛恢复) 和 [三阶段重连](../05-validation/07-bingo-regression.md#三阶段重连)。
 
 AuthProxy 与 AuthBridge 共同检查 Bot 的允许 CIDR、账号状态、封禁/维护状态和 UUID。lease 过期、nonce 重放、session/generation 不匹配、UUID 不一致或 AuthMe 未确认时，登录会话直接结束；普通玩家继续走原有身份路径。
 
@@ -136,7 +149,7 @@ Core 和 Worker 的 `test.enabled` 默认关闭。显式开启仅允许测试准
 
 - `GameExecutionContext` 与 `SettlementPolicy` 区分测试和正式写入。`TEST` 与 `TEST_EVENT` 使用真实比赛流程，以测试会话 ID 标记测试积分。临时队伍不写正式成员关系。正式赛的全局编排只由正式 `ScheduleManager` 接管。普通玩家、正式赛和日常模式保留各自的身份和计分路径。
 - `TestSessionManager` 持有会话 ID、代次、席位、替补和临时队伍。租约绑定服务器、会话、代次、用户名、期望 UUID、过期时间和单次 nonce。异步签发还要匹配当前席位版本。停止、重载、卸载或更换会话使旧回调失效。
-- 正常完成后保留名册和成绩供查阅。`stop --confirm` 或失败清理先撤销租约、取消编排，再停止所持比赛。在线清理要等场地恢复和 Worker 的 `RELEASED`，最后移除临时队伍与临时身份。清理失败保留原所有权。进程丢失时按持久预留和场次核对撤销身份，详见[Bingo 开发准则](../04-development/18-bingo-development.md)。
+- 正常完成后保留名册和成绩供查阅。`stop --confirm` 或失败清理先撤销租约、取消编排，再停止所持比赛。在线清理要等场地恢复和 Worker 的 `RELEASED`，最后移除临时队伍与临时身份。清理失败保留原所有权。进程丢失时按持久预留和场次核对撤销身份，详见[Bingo 开发准则](../04-development/10-bingo-development.md)。
 - 协议、共享展示和身份组件变化时按[插件升级](../../README.md#插件升级)构建和重启受影响端。只修改文档、测试夹具或 Harness 时无需向生产投放插件。
 
 ## 代码位置

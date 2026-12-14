@@ -15,8 +15,8 @@ ChampionshipsCore 是用于 Minecraft 团队锦标赛的 Paper 插件，统一�
 ## 主要功能
 
 - 21 个游戏项目，包含 Bingo、BuildMart、Crafting Feast、跑酷、团队对抗和最终决赛；完整列表见 [游戏指南](docs/02-games/01-games.md)。
-- 统一的地图编辑、校验和发布流程，按玩法支持场地副本或单实例分区。
-- 队伍管理、投票、多轮赛程、数据库积分和排行榜。
+- CC 2.0 为 20 个本地游戏提供[版本化地图模板](docs/04-development/05-world-templates-and-virtualization.md)，编辑、发布与比赛世界隔离，多轮地图可在同一世界切换。
+- 队伍管理、投票、多轮赛程与排行榜。四种数据库共用积分预写日志和幂等重放机制。
 - 统一观战保护、玩家实体显隐、完整 Tab 列表和可配置侧栏。
 - `DAILY` 自由游玩：匹配队列、同行小队和独立战绩。
 - 可选的 Redis 跨服同步、远程 Bingo 与身份认证连接器。
@@ -82,14 +82,14 @@ FAWE 的 Bukkit 与 Core API 使用同一版本。Core 的插件描述未声明 
    `database.type` 可填 `MARIADB`、`MYSQL`、`POSTGRESQL`（别名 `POSTGRES`）或 `SQLITE`。切换数据库前另行迁移历史数据，修改数据库配置后重启 Core。
 
    - PostgreSQL 通常使用 `port: 5432`。预先创建 `schema`（默认 `public`），名称仅含 ASCII 字母、数字和下划线，以字母或下划线开头，最多 63 个字符。
-   - SQLite 使用 `sqlite-file: championships.db`，相对路径从插件数据目录开始，也支持绝对路径。父目录自动创建。SQLite 使用单连接和 WAL，适合单个 Core 实例的本地磁盘。多节点共享数据请使用数据库服务器。
+   - SQLite 使用 `sqlite-file: state/championships.db`，相对路径从插件数据目录开始，也支持绝对路径。父目录自动创建。SQLite 使用单连接和 WAL，适合单个 Core 实例的本地磁盘。多节点共享数据请使用数据库服务器。
    - 网络数据库的 `connect-timeout-seconds` 和 `socket-timeout-seconds` 默认分别为 20 和 30，最小为 1。可选 `ssl-mode` 为 `disable`、`prefer`、`require`、`verify-ca`、`verify-full`。留空时按旧 `tls` 选择，开启对应 `verify-full`，关闭对应 `disable`。远程连接建议使用 `verify-full`。可用 `ssl-root-cert` 指定 PostgreSQL 或 MariaDB 的 CA 文件路径，MySQL 使用 PKCS12 信任库路径。
 
    Core 的数据库独立于 cc-web。跨主机部署只配置 [赛事同步](docs/03-reference/01-commands.md#正式赛事建议流程)的 HTTPS 地址和 HMAC 凭据，不需要访问网页端数据库。
 
    大厅世界必须已加载，坐标应是实际安全落点。`OFFLINE` 仅用于离线登录链路；正版服应使用 `PROFILE_UUID` 并设置 `identity.profile-api-base-url: https://api.mojang.com`。代理或自建档案服务须遵守 [UUID 契约](docs/04-development/04-player-uuid-contract.md)。
 
-5. 再次启动，确认没有依赖或数据库连接错误。数据库连接成功后插件自动创建表。拥有 `cc.admin` 权限的玩家执行 `/cc team`，能打开队伍管理菜单即可检查基础加载；普通玩家需授予 `cc.player`。
+5. 再次启动，核对 `[Bootstrap] 启动 | 加载完成` 及依赖、数据库和跨服服务状态。数据库连接成功后插件自动创建表。拥有 `cc.admin` 权限的玩家执行 `/cc team`，能打开队伍管理菜单即可检查基础加载；普通玩家需授予 `cc.player`。
 6. 创建队伍并添加已上线的玩家，执行 `/cc map edit <游戏>`，按 [地图编辑指南](docs/02-games/03-map-editing.md) 绑定世界、设置必需步骤、校验并发布。
 7. 退出编辑后，用 `/cc game start <游戏> <地图> <队伍...>` 测试一局。核对局内结果、退场和场地恢复，正式榜应保持不变。
 8. 需要验证正式积分时，在隔离环境选用普通计分项目，执行 `/cc event start <游戏> <地图> <队伍...>`。等待赛程结束与写入完成，用 `/cc rank playerboard` 和 `/cc rank teamboard` 核对增量。选择语义见[比赛启动指南](docs/02-games/02-game-start.md)。
@@ -135,12 +135,12 @@ Core 的配置位于 `plugins/ChampionshipsCore/`：
 | --- | --- |
 | `config.yml` | 数据库、身份、游戏开关、队伍、大厅、赛事和跨服选项 |
 | `enabled-games` | 使用 [游戏指南](docs/02-games/01-games.md)中的配置名称；空列表关闭所有游戏 |
-| `formal-events.<游戏>.maps` | 正式赛地图注册名与顺序。烫手鳕鱼须配置地图池，其他项目见[轮次规则](docs/04-development/14-game-integration.md#游戏接入表) |
+| `formal-events.<游戏>.maps` | 正式赛地图注册名与顺序。烫手鳕鱼须配置地图池，其他项目见[轮次规则](docs/04-development/06-game-integration.md#游戏接入表) |
 | `mode` / `daily.*` | `CHAMPIONSHIP` 或 `DAILY` 大厅及自由匹配设置 |
 | `games/bingo/config.yml`、`games/bingo/areas/`、`games/bingo/lang/` | 卡池和过滤、地图参数、双语文案。切换跨服执行使用主配置的 `bingo.execution-mode` |
 | `weighted-score.*` | 游戏归一化权重和按轮次配置的倍率 |
 | `config/message.yml` / `config/schedule-message.yml` / `config/gui.yml` | 消息、赛程文案和菜单 |
-| `config/rules.yml` | 每个注册游戏独立的目标、玩法、计分和提示，详见[介绍格式](docs/04-development/14-game-integration.md#游戏介绍的统一格式) |
+| `config/rules.yml` | 每个注册游戏独立的目标、玩法、计分和提示，详见[介绍格式](docs/04-development/06-game-integration.md#游戏介绍的统一格式) |
 | `config/scoreboards.yml` | 大厅、游戏、地图编辑与状态侧栏 |
 | `games/` | 共享蓝图、题库、房间结构与教学配置 |
 | `templates/` | 20 个本地游戏的地图定义、资产、草稿和发布版 |
@@ -148,7 +148,7 @@ Core 的配置位于 `plugins/ChampionshipsCore/`：
 
 配置变更可在空闲时执行 `/cc admin reload --confirm`；数据库连接等需要重启的变更由命令提示。JAR 更新必须重启。游戏世界、选区和地图资源配置见 [地图编辑指南](docs/02-games/03-map-editing.md)。
 
-远程 Bingo 还需 Redis、代理路由、独立 Folia 世界与外部重置管理流程。先阅读 [跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md) 和 [Worker 安装说明](bingo/bingo-worker/README.md)，再切换 `bingo.execution-mode` 并重启。升级旧服前按[升级与回退](docs/01-getting-started/02-bingo-remote-architecture.md#升级与回退)排空旧局，核对数据库 v17、语言 v7 和世界监督流程。
+远程 Bingo 还需 Redis、代理路由、独立 Folia 世界与外部重置管理流程。先阅读 [跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md) 和 [Worker 安装说明](bingo/bingo-worker/README.md)，再切换 `bingo.execution-mode` 并重启。升级旧服前按[升级与回退](docs/01-getting-started/02-bingo-remote-architecture.md#升级与回退)排空旧局，核对数据库迁移至 v21、语言 v7 和世界监督流程。
 
 ## 文档
 
@@ -158,13 +158,13 @@ Core 的配置位于 `plugins/ChampionshipsCore/`：
 - [地图编辑与发布](docs/02-games/03-map-editing.md)、[自由游玩](docs/02-games/04-daily-mode.md)
 - [积分、观战与展示](docs/02-games/05-presentation.md)
 - [无人测试设计](docs/06-unattended-testing/01-game-test-research.md)、[测试矩阵](docs/06-unattended-testing/02-game-test-matrix.md)
-- [Bingo 跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md)、[Bingo 开发准则](docs/04-development/18-bingo-development.md)、[回归与排障](docs/05-validation/07-bingo-regression.md)、[容量验证](docs/05-validation/03-bingo-performance-validation.md)
-- [开发指南](docs/04-development/01-development.md)、[游戏接入表](docs/04-development/14-game-integration.md#游戏接入表)、[比赛生命周期](docs/04-development/15-match-lifecycle.md)
-- [数据一致性与交付](docs/04-development/16-data-and-delivery.md)、[界面与资源](docs/04-development/17-presentation-resources.md)、[旁观契约](docs/04-development/03-spectator-visibility-contract.md)
+- [Bingo 跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md)、[Bingo 开发准则](docs/04-development/10-bingo-development.md)、[回归与排障](docs/05-validation/07-bingo-regression.md)、[容量验证](docs/05-validation/03-bingo-performance-validation.md)
+- [开发指南](docs/04-development/01-development.md)、[游戏接入表](docs/04-development/06-game-integration.md#游戏接入表)、[比赛生命周期](docs/04-development/07-match-lifecycle.md)
+- [数据一致性与交付](docs/04-development/08-data-and-delivery.md)、[界面与资源](docs/04-development/09-presentation-resources.md)、[旁观契约](docs/04-development/03-spectator-visibility-contract.md)
 - [测试组织](docs/04-development/02-testing.md)、[多场并发与计分回归](docs/05-validation/06-lifecycle-regression.md)
 
 ## 参与开发与许可证
 
-贡献前按[任务入口](docs/04-development/01-development.md#按任务选择入口)找到对应契约。提交前检查[评审清单](docs/04-development/16-data-and-delivery.md#合并前的评审清单)，说明问题、影响模块、兼容与迁移范围、验证结果和遗漏场景。共享功能需要同时检查 Core 与 Worker。
+贡献前按[任务入口](docs/04-development/01-development.md#按任务选择入口)找到对应契约。提交前检查[评审清单](docs/04-development/08-data-and-delivery.md#合并前的评审清单)，说明问题、影响模块、兼容与迁移范围、验证结果和遗漏场景。共享功能需要同时检查 Core 与 Worker。
 
 项目使用 [MIT License](LICENSE)。Bingo 任务机制与图像资源参考上游 [MineBingo](https://gitee.com/chancelethay/minebingo)；任务图像的来源记录见 [SOURCES.md](core/core-games/src/main/resources/bingo/taskimages/SOURCES.md)。
