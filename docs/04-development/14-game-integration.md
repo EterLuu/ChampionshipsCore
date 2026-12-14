@@ -19,7 +19,7 @@
 | `DragonEggCarnival` | `dragoneggcarnival` | 决赛 | 否 | 决赛 | 有 | `DragonEggCarnivalManager`，DAILY 由两支临时队伍进入 |
 | `ParkourWarrior` | `parkourwarrior` | 多队 | 否 | 按序 | 有 | `ParkourWarriorManager`，同图可开多个独立副本，日常可单人 |
 | `HotyCodyDusky` | `hotycodydusky` | 多队 | 是 | 循环三轮 | 无 | `HotyCodyDuskyManager`，正式赛仅选配置池内的地图，各区独立传鱼 |
-| `BuildMart` | `buildmart` | 多队 | 否 | 按序 | 无 | `BuildMartManager`，区分共享物理世界、注册名、材料与蓝图资产 |
+| `BuildMart` | `buildmart` | 多队 | 否 | 按序 | 无 | `BuildMartManager`，区分地图材料资产与全局蓝图 |
 | `Dodgebolt` | `dodgebolt` | 决赛 | 否 | 决赛 | 无 | `DodgeboltManager`，强制到场例外限专用决赛入口 |
 | `AceRace` | `acerace` | 多队 | 否 | 按序 | 有 | `AceRaceManager`，同图各副本有独立进度、跳板及显隐，日常可单人 |
 | `RiptideRush` | `riptide` | 多队 | 否 | 循环三轮 | 无 | `RiptideRushManager`，预建的赛道仅由对应赛程和轮次接管 |
@@ -55,13 +55,22 @@
 
 ## 地图与副本
 
-地图注册名用于命令、配置文件、正式地图池和按图统计。物理世界名用于坐标、模板和加载。同一世界可承载多个地图定义，同一张图也能有多个运行副本。检查资源时同时记录游戏、注册名、配置对象、世界及副本编号。
+每张本地地图对应一个 `MapTemplate`，用游戏类型与注册名组成 `MapTemplateId`。命令、配置、地图池和统计使用注册名。旧 YAML 中的 `world-name` 保留为坐标元数据。编辑时重新绑定到 `edit_*`，比赛使用运行时坐标视图。Bingo 独立管理维度。
+
+| 默认模式 | 游戏 | 使用方式 |
+| --- | --- | --- |
+| `NON_CONSUMABLE` | AceRace、ParkourWarrior、ParkourTag、LaserBox、LaserShowdown、HotyCodyDusky、SulfurSoccer、CraftingFeast、IAmNotARobot、BattleBox | 同一版本可共享挂载，最后一个使用者释放后可回收 |
+| `CONSUMABLE` | SkyWars、SkyBlockle、DragonEggCarnival、Dodgebolt、FrostbiteConquest、FrostbiteFrenzy、RiptideRush、TNTRun、BuildMart、TGTTOS | 为每场比赛分配独立克隆，结束即清除 |
+
+RiptideRush 的教学模板 `_introduction` 单独按 `NON_CONSUMABLE` 管理。TGTTOS、TNTRun 与 SkyWars 可将多轮地图组合进同一个空间网格。每行三格，原点间距为八个 Anvil 区域。每格以实际地形文件的最小区域 X、Z 为基准平移，保留格内相对坐标。启动时使用 `GridCellBinding` 对应的位移，禁止把位移写回地图定义。
+
+离线迁移入口为 `ink.ziip.championshipscore.core.world.template.MapTemplateMigrator`。在含 Core、SPI、Paper API 及其依赖的类路径上运行，指定 `--data-dir <插件数据目录> --dimensions-dir <维度目录> --dry-run`。审计不写文件。核对每张地图的来源、边界、排除区和区域数量，任何已发布地图缺少来源或地形时返回失败。确认后去掉 `--dry-run` 执行，`--skip-existing` 保留已有模板。旧共享世界按各图内边界向外保留 16 区块，排除与本图两区块保护范围无交集的相邻地图内部。
 
 - 在管理器的 `load()` 中直接调用 `loadMapDefinitions` 读取小写 `.yml` 文件，同步注册定义和实例。初始世界恢复由 `GameMapLifecycle` 跟踪，启动流程通过 `GameManager.whenInitialMapsLoaded()` 异步等待。副本使用 `createMapInstances` 创建，已构造完整的一组实例用 `registerMapInstances` 发布。只有整组构造成功才注册。`getArea` 返回代表实例，`getMapInstances` 返回该图的副本，`getRuntimeInstances` 枚举所有常驻实例。
 - 调整数量沿用 `resizeMapInstances`。缩减时让活动副本完成自己的释放。删除、改名及卸载沿用基类的注销与 `onAreaDetached`，避免另存副本表、重复注销监听器或只清理代表实例。
 - `--arena` 输入从 1 起，`ArenaSelection` 内部从 0 起。`auto` 和 `all` 由启动类型解释。复制场地先按物理编号检查占用，自动分配取足够的空闲副本。内部分区在同一局内分配，各区共享计时、结果、旁观和清理。`SubArenaSupport` 校验实际数量与出生点，`StartAllocation` 提供公共分配算法。
-- 使用 `MapSetupTarget` 操作定义。配置对象或注册实例已替换时，旧的保存、编辑预览和重载回调都失效。同名重建也要做对象身份检查。`PrepareWrites` 跟踪未完成写入。未发布、有未发布修改、未准备好、写入中或编辑锁未释放的地图不能从普通入口启动。
-- 编辑要检查全部副本、正式赛程已经选中的地图、启动中的任务和玩家当前归属。改名另外要求该游戏没有正在运行的正式赛，详见[地图改名契约](05-map-rename-contract.md)。加载或保存失败保留诊断和可恢复的数据，不能用默认地图覆盖未知版本。
+- 使用 `MapSetupTarget` 操作定义。配置对象或注册实例已替换时，旧的保存、编辑预览和重载回调都失效。同名重建也要做对象身份检查。`PrepareWrites` 跟踪未完成写入。比赛准入检查已发布的配置，沙盒中的未发布修改不影响现有发布版。
+- 编辑检查玩家归属和地图锁。删除与改名还需检查全部副本、正式赛程已经选中的地图和启动中的任务。改名另外要求该游戏没有正在运行的正式赛，详见[地图改名契约](05-map-rename-contract.md)。加载或保存失败保留诊断和可恢复的数据，不能用默认地图覆盖未知版本。
 
 例子中同一张 `trial` 有两个王牌竞速副本。正式赛指定红队和第二个副本，蓝队手动自动选图可以使用第一个。若把游戏改成激光乱斗，`--arena 2,4` 表示一个运行实例内选两个分区，另一个队伍不能再以 `--arena 1` 抢同一个实例。
 

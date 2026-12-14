@@ -29,6 +29,7 @@ public final class RuntimeWorldProtectionListener extends BaseListener {
     private void protect(Player player, Cancellable event) {
         if (player == null) return;
         String world = player.getWorld().getName();
+        if (EphemeralWorldClone.edit(world)) return;
         if (!EphemeralWorldClone.runtime(world)) return;
         UUID id = player.getUniqueId();
         var actor = plugin.getGameManager().presence().presenceOf(id);

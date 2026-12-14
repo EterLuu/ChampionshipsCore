@@ -13,6 +13,30 @@ public final class MapMainCommand extends BaseMainCommand {
                 MessageConfig.codeText("map-main-command.constructor-1"),
                 ADMIN_PERMISSION);
         addSubCommand(new MapEditSubCommand(plugin));
+        addSubCommand(
+                new MapTemplateSubCommand(
+                        plugin,
+                        "draft",
+                        MessageConfig.codeText("template-editor.draft"),
+                        MessageConfig.codeText("template-editor.draft-usage")));
+        addSubCommand(
+                new MapTemplateSubCommand(
+                        plugin,
+                        "publish",
+                        MessageConfig.codeText("template-editor.publish"),
+                        MessageConfig.codeText("template-editor.publish-usage")));
+        addSubCommand(
+                new MapTemplateSubCommand(
+                        plugin,
+                        "rollback",
+                        MessageConfig.codeText("template-editor.rollback"),
+                        MessageConfig.codeText("template-editor.rollback-usage")));
+        addSubCommand(
+                new MapTemplateSubCommand(
+                        plugin,
+                        "import",
+                        MessageConfig.codeText("template-editor.import"),
+                        MessageConfig.codeText("template-editor.import-usage")));
         addSubCommand(new MapRenameSubCommand(plugin));
         addSubCommand(blueprints);
     }

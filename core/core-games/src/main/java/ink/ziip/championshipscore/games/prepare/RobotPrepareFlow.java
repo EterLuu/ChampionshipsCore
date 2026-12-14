@@ -206,7 +206,13 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
     private static void replicateMasterVenue(
             RuntimePlugin plugin, World world, RobotConfig config, int previousLanes, int lanes)
             throws IOException {
-        File schematic = venueSchematic(plugin, config.getConfigName());
+        File schematic =
+                config.assetRoot()
+                        .toPath()
+                        .resolve("iamnotarobot/schematics")
+                        .resolve(config.getConfigName())
+                        .resolve("venue.schem")
+                        .toFile();
         if (lanes > 1) {
             plugin.getWorldEditManager()
                     .saveCuboidAsSchematic(

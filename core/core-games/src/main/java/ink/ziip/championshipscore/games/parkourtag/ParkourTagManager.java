@@ -59,4 +59,15 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
     public static boolean coversRounds(ChampionshipTeam team, int rounds) {
         return ParkourTagRotation.covers(team, rounds, CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES);
     }
+
+    @Override
+    public synchronized void refreshMapInstances(@NotNull String mapName) {
+        var first = getArea(mapName);
+        if (first == null) return;
+        var config = (ParkourTagConfig) first.mapDefinition();
+        resizeMapInstances(
+                mapName,
+                config.getCopyCount(),
+                index -> new ParkourTagArea(plugin, config, index, false));
+    }
 }

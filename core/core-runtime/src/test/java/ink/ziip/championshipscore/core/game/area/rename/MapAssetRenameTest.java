@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -31,13 +32,7 @@ class MapAssetRenameTest {
 
         MapAssetRename.State state =
                 MapAssetRename.rename(
-                        pluginFolder,
-                        GameTypeEnum.BuildMart,
-                        "old-map",
-                        "old-map",
-                        "new-map",
-                        "buildmart_old-map",
-                        "buildmart_new-map");
+                        pluginFolder, GameTypeEnum.BuildMart, "old-map", "old-map", "new-map");
 
         Path renamedManifest = pluginFolder.resolve("buildmart/material-manifests/new-map.yml");
         Path renamedSnapshot =
@@ -50,7 +45,7 @@ class MapAssetRenameTest {
                 "new-map",
                 YamlConfiguration.loadConfiguration(renamedManifest.toFile()).getString("map"));
         assertEquals(
-                "buildmart_new-map",
+                "buildmart",
                 YamlConfiguration.loadConfiguration(renamedManifest.toFile()).getString("world"));
         assertArrayEquals(new byte[] {1, 2, 3}, Files.readAllBytes(renamedSnapshot));
 
@@ -80,7 +75,10 @@ class MapAssetRenameTest {
                                         "old-map",
                                         "new-map"));
 
-        assertTrue(exception.getMessage().contains("目标材料清单已存在"));
+        assertEquals(
+                MessageConfig.codeText(
+                        "map-asset-rename.validate-manifest-2", target.getFileName()),
+                exception.getMessage());
     }
 
     @Test

@@ -278,14 +278,19 @@ public final class AceRaceEditorPreview implements AutoCloseable {
             if (!plugin.isEnabled()
                     || !viewer.hasPermission("cc.admin")
                     || area.isDisposed()
-                    || area.getGameStageEnum() != GameStageEnum.WAITING
                     || Bukkit.getPlayer(viewer.getUniqueId()) != viewer) return null;
             var session = plugin.getPrepareSessionManager().getSession(viewer);
             return session != null
                             && session.getGameType() == GameTypeEnum.AceRace
-                            && session.getTarget().config() == area.getGameConfig()
-                            && Objects.equals(
-                                    session.getAreaName(), area.getGameConfig().getAreaName())
+                            && (session
+                                                    instanceof
+                                                    ink.ziip.championshipscore.games.prepare
+                                                                    .PrepareSession
+                                                            prepare
+                                            && prepare.sandbox()
+                                            && prepare.correctWorld(viewer)
+                                    || area.getGameStageEnum() == GameStageEnum.WAITING
+                                            && session.getTarget().config() == area.getGameConfig())
                             && plugin.getGameManager()
                                             .manager(GameModule.ACE_RACE)
                                             .getArea(session.getAreaName())

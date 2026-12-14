@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.buildmart;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.area.rename.BuildMartWorldRename;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.world.blueprint.BinaryBlueprintCodec;
@@ -40,7 +39,7 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
 
     /** Default world name for a Build Mart map that owns its physical world. */
     public static String worldNameFor(String mapName) {
-        return BuildMartWorldRename.worldNameFor(mapName);
+        return "buildmart_" + mapName;
     }
 
     @Override

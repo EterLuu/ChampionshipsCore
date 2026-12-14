@@ -161,6 +161,17 @@ public final class AreaListGui {
             refresh(manager, holder);
             return;
         }
+        if (event.isShiftClick()) {
+            if (holder.gameType == GameTypeEnum.Bingo) return;
+            if (event.isLeftClick())
+                AnvilInputGui.openImport(
+                        player, manager, holder.gameType, entry.name(), entry.config());
+            else if (event.isRightClick()) {
+                player.closeInventory();
+                manager.rollback(player, holder.gameType, entry.name());
+            }
+            return;
+        }
         if (event.isRightClick()) {
             if (!entry.equals(holder.deleteConfirmation)
                     || holder.deleteConfirmationExpiresAt < System.currentTimeMillis()) {

@@ -32,6 +32,15 @@ public final class EphemeralWorldClone {
         return key.startsWith("draft_") || key.startsWith("edit_") || runtime(key);
     }
 
+    public static boolean edit(String name) {
+        return name != null && name.toLowerCase(Locale.ROOT).startsWith("edit_");
+    }
+
+    public CompletableFuture<String> stageEdit(
+            Path source, ink.ziip.championshipscore.spi.world.MapTemplateId id) throws IOException {
+        return create(source, id.editWorldName());
+    }
+
     public static boolean runtime(String name) {
         if (name == null) return false;
         String key = name.toLowerCase(Locale.ROOT);
@@ -42,11 +51,6 @@ public final class EphemeralWorldClone {
         String safe = value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]+", "_");
         if (safe.isBlank()) throw new IllegalArgumentException("Missing world component");
         return safe;
-    }
-
-    public CompletableFuture<String> draft(Path source, String game, String map)
-            throws IOException {
-        return create(source, "draft_" + segment(game) + "_" + segment(map));
     }
 
     public CompletableFuture<String> run(Path source, String game) throws IOException {

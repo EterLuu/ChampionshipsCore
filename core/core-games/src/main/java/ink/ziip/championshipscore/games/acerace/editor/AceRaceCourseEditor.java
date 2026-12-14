@@ -28,7 +28,17 @@ public final class AceRaceCourseEditor {
             AceRaceArea area, Player viewer, Supplier<AceRaceEditorPreview.Course> source) {
         var session = plugin.getPrepareSessionManager().getSession(viewer);
         if (session == null
-                || session.getTarget().config() != area.getGameConfig()
+                || (session.getTarget().config() != area.getGameConfig()
+                        && !(session
+                                        instanceof
+                                        ink.ziip.championshipscore.games.prepare.PrepareSession
+                                                prepare
+                                && prepare.sandbox()
+                                && session.getGameType()
+                                        == ink.ziip.championshipscore.spi.game.GameTypeEnum.AceRace
+                                && area.mapDefinition()
+                                        .getConfigName()
+                                        .equals(session.getAreaName())))
                 || !plugin.getPrepareSessionManager().currentConnection(viewer, session))
             return false;
         var previous = active.get(area);

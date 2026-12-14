@@ -188,7 +188,9 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
     }
 
     private static void saveIntroductionArena(PrepareSession session) {
-        if (!session.getPlugin().isLoaded() || session.getPlugin().getGameManager() == null) return;
+        if (session.sandbox()
+                || !session.getPlugin().isLoaded()
+                || session.getPlugin().getGameManager() == null) return;
         session.getPlugin()
                 .getGameManager()
                 .manager(GameModule.RIPTIDE_RUSH)

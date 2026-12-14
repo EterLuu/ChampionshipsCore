@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 public final class AnvilGridComposer {
     public static final int GRID_STRIDE_REGIONS = 8;
     public static final int GRID_COLUMNS = 3;
-    private static final Pattern FILE = Pattern.compile("r[.](-?[0-9]+)[.](-?[0-9]+)[.]mca");
+    static final Pattern FILE = Pattern.compile("r[.](-?[0-9]+)[.](-?[0-9]+)[.]mca");
 
     private AnvilGridComposer() {}
 

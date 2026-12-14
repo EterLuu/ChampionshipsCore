@@ -68,7 +68,7 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                 new File(
                         new File(
                                 new File(
-                                        new File(target.plugin().getDataFolder(), "parkourtag"),
+                                        new File(target.config().assetRoot(), "parkourtag"),
                                         "schematics"),
                                 target.name()),
                         "arena.schem");

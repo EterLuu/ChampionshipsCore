@@ -184,8 +184,14 @@ class WorldVirtualizationServiceTest {
         for (String name : List.of("template", "run_fake", "draft_../template", "run_game_123"))
             assertThrows(IllegalArgumentException.class, () -> clones.disposeEphemeralWorld(name));
         when(worlds.prepareWorldForFirstLoad(anyString())).thenReturn(true);
-        String name = clones.draft(template, "Race/X", "Map Y").join();
-        assertEquals("draft_race_x_map_y", name);
+        String name =
+                clones.stageEdit(
+                                template,
+                                new ink.ziip.championshipscore.spi.world.MapTemplateId(
+                                        ink.ziip.championshipscore.spi.game.GameTypeEnum.AceRace,
+                                        "Map Y"))
+                        .join();
+        assertEquals("edit_acerace_map_y", name);
         clones.disposeEphemeralWorld(name).join();
         assertFalse(Files.exists(root.resolve(name)));
         assertTrue(Files.isDirectory(template));

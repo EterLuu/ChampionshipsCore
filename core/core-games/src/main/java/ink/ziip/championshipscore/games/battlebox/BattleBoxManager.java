@@ -57,4 +57,15 @@ public class BattleBoxManager extends BaseGameInstanceManager<BattleBoxArea> {
         createInstances(name, config);
         return true;
     }
+
+    @Override
+    public synchronized void refreshMapInstances(@NotNull String mapName) {
+        var first = getArea(mapName);
+        if (first == null) return;
+        var config = (BattleBoxConfig) first.mapDefinition();
+        resizeMapInstances(
+                mapName,
+                config.getCopyCount(),
+                index -> new BattleBoxArea(plugin, config, index, false));
+    }
 }

@@ -106,6 +106,23 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         return java.util.Arrays.asList(getGameSpawnPoint(), getSpectatorSpawnPoint());
     }
 
+    private Path editorRoot;
+    protected Path runtimeAssets;
+
+    public final void bindRuntimeAssets(Path assets) {
+        if (activeRuntimeWorldName == null) throw new IllegalStateException("Not a runtime view");
+        runtimeAssets = assets;
+    }
+
+    public final java.io.File assetRoot() {
+        return editorRoot == null ? plugin.getDataFolder() : editorRoot.toFile();
+    }
+
+    public final void initializeEditor(Path root) {
+        editorRoot = root;
+        initializeConfiguration(root);
+    }
+
     protected final String configName;
 
     @Setter

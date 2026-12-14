@@ -11,7 +11,6 @@ import ink.ziip.championshipscore.core.database.DatabaseManager;
 import ink.ziip.championshipscore.core.event.EventStateStore;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
-import ink.ziip.championshipscore.core.game.studio.StudioSessionManager;
 import ink.ziip.championshipscore.core.gui.AnvilInputMenu;
 import ink.ziip.championshipscore.core.integration.worldedit.WorldEditManager;
 import ink.ziip.championshipscore.core.listener.ListenerManager;
@@ -80,8 +79,6 @@ public abstract class RuntimePlugin extends CorePlugin {
     public abstract RankManager getRankManager();
 
     public abstract WorldManager getWorldManager();
-
-    public abstract StudioSessionManager getStudioSessionManager();
 
     public abstract GlowingEntities getGlowingEntities();
 

@@ -306,10 +306,27 @@ public class PrepareListener extends BaseListener {
         event.setTargetSlot(targetSlot);
     }
 
+    @EventHandler(ignoreCancelled = true, priority = org.bukkit.event.EventPriority.HIGHEST)
+    public void onTeleport(org.bukkit.event.player.PlayerTeleportEvent event) {
+        var destination = event.getTo();
+        if (destination == null || destination.getWorld() == null) return;
+        String name = destination.getWorld().getName();
+        var session = manager.getSession(event.getPlayer());
+        if (ink.ziip.championshipscore.core.world.EphemeralWorldClone.edit(name)) {
+            if (session == null
+                    || !(session.getTarget() instanceof TemplateEditorTarget target)
+                    || !target.bindWorld(destination.getWorld())
+                    || !manager.currentConnection(event.getPlayer(), session))
+                event.setCancelled(true);
+        } else if (session != null
+                && ink.ziip.championshipscore.core.world.EphemeralWorldClone.runtime(name))
+            event.setCancelled(true);
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         AnvilInputGui.close(manager, event.getPlayer());
-        manager.exitSession(event.getPlayer());
+        manager.disconnect(event.getPlayer());
     }
 
     @EventHandler

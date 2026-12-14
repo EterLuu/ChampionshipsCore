@@ -56,7 +56,7 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
         List<PrepareStep> steps = new ArrayList<>();
         File schematic =
                 new File(
-                        target.plugin().getDataFolder(),
+                        target.config().assetRoot(),
                         "laserbox/schematics/" + target.name() + "/arena.schem");
         steps.add(
                 new ConfirmWorldStep(

@@ -61,9 +61,7 @@ public class BuildMartPrepareFlow extends PrepareFlowDefinition {
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
         File dir =
                 new File(
-                        new File(
-                                new File(target.plugin().getDataFolder(), "buildmart"),
-                                "schematics"),
+                        new File(new File(target.config().assetRoot(), "buildmart"), "schematics"),
                         target.name());
         File base = new File(dir, "base.schem");
         List<PrepareStep> steps = new ArrayList<>();

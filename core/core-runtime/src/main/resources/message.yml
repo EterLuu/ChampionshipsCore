@@ -135,7 +135,7 @@ event:
 auth:
   identity-verification-failed: "&#ff5555无法验证玩家身份，请确认服务器 UUID 模式与登录代理配置一致。"
 dont-edit-this:
-  version: 74
+  version: 75
 no-permission: "&#bababa[&#ff6b26管理&#bababa]&#ededed 权限不足"
 server-mode-switched: "服务器游玩方式已切换为&#fff566%mode%&#ededed。"
 server-full: 服务器成员数已达上限！
@@ -1340,12 +1340,24 @@ sulfursoccer:
 code-text:
   template-runtime:
     readonly-world-hint: "此比赛世界为只读，只有正在比赛的选手可以修改。请在地图编辑世界中进行编辑。"
-  studio:
-    description: "隔离地图编辑工作室"
-    usage: "/cc admin world studio open <游戏> <地图> | publish | close | abort"
-    success: "工作室：%arg1%"
-    closed: "草稿已关闭"
-    failure: "无法操作草稿，请检查地图、编辑状态及服务器日志。"
+  template-editor:
+    draft: "保存或放弃地图草稿"
+    draft-usage: "/cc map draft save | discard <游戏> <地图>"
+    publish: "校验并发布当前地图"
+    publish-usage: "/cc map publish"
+    rollback: "切换至上一版地图"
+    rollback-usage: "/cc map rollback <游戏> <地图>"
+    import: "将未加载的世界导入地图草稿"
+    import-usage: "/cc map import <游戏> <地图> <世界目录>"
+    resumed: "已继续编辑尚未发布的草稿。"
+    no-session: "请先进入地图编辑世界。"
+    failure: "地图操作失败，请检查名称、编辑占用、世界目录和服务器日志。"
+    saved: "已保存草稿并退出编辑。线上版本保持不变。"
+    discarded: "已放弃草稿。"
+    published: "已发布第 %arg1% 版。进行中的比赛将在结束后切换。"
+    no-previous: "没有可回滚的上一版本。"
+    restored: "已回滚到第 %arg1% 版。"
+    imported: "已导入草稿，请运行 /cc map edit %arg1% 并选择 %arg2% 校验后发布。"
   robot:
     name: '&#fff566&l人机验证'
     settings: '赛道数量须为 1–16，时限须为 1–900 秒。'
@@ -1842,19 +1854,6 @@ code-text:
     quota-4: "不是独立配额类别"
   riptide-course-editor-step:
     level-type-1: "此类别没有独立关卡类型"
-  build-mart-world-rename:
-    validate-1: "地图名无法生成有效的 Build Mart 世界名：%arg1%"
-    validate-2: "目标 Build Mart 世界已存在：%arg1%"
-    validate-3: "Build Mart 世界目录不存在：%arg1%"
-    validate-4: "目标世界关联目录已存在：%arg1%"
-    validate-5: "世界关联路径不是目录：%arg1%"
-    rename-1: "Build Mart 世界未加载：%arg1%"
-    rename-2: "无法卸载 Build Mart 世界：%arg1%"
-    rename-3: "无法加载改名后的 Build Mart 世界：%arg1%"
-    rollback-1: "无法卸载改名后的 Build Mart 世界：%arg1%"
-    rollback-2: "无法重新加载原 Build Mart 世界：%arg1%"
-    move-required-1: "无法移动世界关联目录：%arg1%"
-    move-back-1: "无法恢复世界关联目录：%arg1%"
   formal-event-map-rename:
     rename-1: "主配置尚未加载"
   map-asset-rename:

@@ -13,6 +13,22 @@ final class AnvilRegion {
 
     private AnvilRegion() {}
 
+    static boolean contains(Path source, IntPredicate keep) throws IOException {
+        try (var input = new RandomAccessFile(source.toFile(), "r")) {
+            byte[] header = new byte[2 * SECTOR];
+            input.readFully(header);
+            var slots = ByteBuffer.wrap(header);
+            boolean found = false;
+            for (int slot = 0; slot < 1024; slot++) {
+                int location = slots.getInt(slot * 4);
+                if (location == 0 || !keep.test(slot)) continue;
+                checkSlot(input, location, slot);
+                found = true;
+            }
+            return found;
+        }
+    }
+
     static void rewrite(
             Path source, Path target, IntPredicate keep, Consumer<AnvilNbtCodec.Compound> transform)
             throws IOException {
@@ -33,16 +49,8 @@ final class AnvilRegion {
                     continue;
                 }
                 empty = false;
-                int offset = location >>> 8, count = location & 255;
-                if (offset < 2 || count == 0 || (long) (offset + count) * SECTOR > input.length())
-                    throw new IOException("Invalid region slot " + slot);
-                input.seek((long) offset * SECTOR);
-                int length = input.readInt();
-                if (length <= 1 || length > count * SECTOR - 4)
-                    throw new IOException("Invalid chunk length");
-                int scheme = input.readUnsignedByte();
-                if (scheme < 1 || scheme > 3)
-                    throw new IOException("Unsupported compression " + scheme);
+                var chunk = checkSlot(input, location, slot);
+                int length = chunk.length(), scheme = chunk.scheme();
                 byte[] payload = new byte[length - 1];
                 input.readFully(payload);
                 if (transform != null) payload = transform(payload, scheme, transform);
@@ -60,6 +68,22 @@ final class AnvilRegion {
             output.write(header);
         }
         if (empty && transform == null) Files.delete(target);
+    }
+
+    private record Chunk(int length, int scheme) {}
+
+    private static Chunk checkSlot(RandomAccessFile input, int location, int slot)
+            throws IOException {
+        int offset = location >>> 8, count = location & 255;
+        if (offset < 2 || count == 0 || (long) (offset + count) * SECTOR > input.length())
+            throw new IOException("Invalid region slot " + slot);
+        input.seek((long) offset * SECTOR);
+        int length = input.readInt();
+        if (length <= 1 || length > count * SECTOR - 4)
+            throw new IOException("Invalid chunk length");
+        int scheme = input.readUnsignedByte();
+        if (scheme < 1 || scheme > 3) throw new IOException("Unsupported compression " + scheme);
+        return new Chunk(length, scheme);
     }
 
     private static byte[] transform(

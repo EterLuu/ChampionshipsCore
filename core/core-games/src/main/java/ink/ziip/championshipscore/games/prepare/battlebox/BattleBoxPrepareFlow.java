@@ -65,7 +65,7 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
                 new File(
                         new File(
                                 new File(
-                                        new File(target.plugin().getDataFolder(), "battlebox"),
+                                        new File(target.config().assetRoot(), "battlebox"),
                                         "schematics"),
                                 target.name()),
                         "arena.schem");

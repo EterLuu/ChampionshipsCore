@@ -72,6 +72,16 @@ public class PrepareSession implements EditorSession<SetupTarget> {
         this.hotbarLayout = PrepareModeInventory.layout();
         this.steps = new ArrayList<>(flow.buildSteps(target));
         addCommonIntroductionSpawnStep();
+        if (sandbox()) {
+            worldConfirmed = true;
+            steps.removeIf(
+                    step ->
+                            step.captureType() == StepCaptureType.CONFIRM_WORLD
+                                    || step
+                                            instanceof
+                                            ink.ziip.championshipscore.games.prepare.step
+                                                    .RiptideIntroductionArenaStep);
+        }
         this.stamped = target.config().isPrepareWorldBuilt();
     }
 
@@ -179,6 +189,23 @@ public class PrepareSession implements EditorSession<SetupTarget> {
             if (step.key().equals(key)) return step;
         }
         return null;
+    }
+
+    private ink.ziip.championshipscore.spi.game.CourseEditor courseEditor;
+
+    public ink.ziip.championshipscore.spi.game.CourseEditor courseEditor() {
+        if (!sandbox())
+            return plugin.getGameManager()
+                    .manager(ink.ziip.championshipscore.games.registry.GameModule.ACE_RACE)
+                    .getArea(areaName);
+        if (courseEditor == null)
+            courseEditor =
+                    new ink.ziip.championshipscore.games.acerace.editor.AceRaceDraftCourse(this);
+        return courseEditor;
+    }
+
+    public boolean sandbox() {
+        return target instanceof TemplateEditorTarget;
     }
 
     public boolean isWorldConfirmed() {
