@@ -9,9 +9,105 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 
 class WorldVirtualizationServiceTest {
+    @Test
+    void sharedCopiesStageOnceAndRetireOnlyAfterLastLeaseAndIdleWindow() throws Exception {
+        var server = Thread.currentThread();
+        var loaded = new HashSet<String>();
+        var time = new AtomicLong();
+        var main = new LinkedBlockingQueue<Runnable>();
+        var stages = new AtomicInteger();
+        try (var io = Executors.newSingleThreadExecutor()) {
+            var service =
+                    new WorldVirtualizationService(
+                            loaded::contains, n -> false, loaded::remove, time::get, io, main::add);
+            service.register(
+                    "acerace",
+                    () ->
+                            () -> {
+                                assertNotSame(server, Thread.currentThread());
+                                stages.incrementAndGet();
+                                return true;
+                            },
+                    () -> {
+                        assertSame(server, Thread.currentThread());
+                        assertEquals(1, stages.get());
+                        return loaded.add("acerace");
+                    });
+            assertFalse(service.ensureWorldLoaded("acerace"));
+            var first = service.acquire(Set.of("acerace"));
+            var second = service.acquire(Set.of("acerace"));
+            assertFalse(first.ready().isDone());
+            assertTrue(loaded.isEmpty());
+            main.poll(5, TimeUnit.SECONDS).run();
+            first.ready().join();
+            second.ready().join();
+            first.close();
+            first.close();
+            time.set(400);
+            service.unloadIdle(300);
+            assertTrue(service.leased("acerace"));
+            assertTrue(loaded.contains("acerace"));
+            second.close();
+            time.set(699);
+            service.unloadIdle(300);
+            assertTrue(loaded.contains("acerace"));
+            time.set(700);
+            service.unloadIdle(300);
+            assertTrue(loaded.isEmpty());
+            try (var third = service.acquire(Set.of("acerace"))) {
+                third.ready().join();
+            }
+            assertEquals(1, stages.get());
+        }
+    }
+
+    @Test
+    void replacementExcludesTeleportAndOtherMountsUntilComplete() {
+        var loaded = new HashSet<String>();
+        var service =
+                new WorldVirtualizationService(
+                        loaded::contains, n -> false, loaded::remove, () -> 0L);
+        service.register("arena", () -> loaded.add("arena"));
+        var operation = new CompletableFuture<Boolean>();
+        assertTrue(service.reserveReplacement("arena", operation));
+        assertFalse(service.reserveReplacement("arena", new CompletableFuture<>()));
+        assertFalse(service.ensureWorldLoaded("arena"));
+        assertTrue(service.acquire(List.of("arena")).ready().isCompletedExceptionally());
+        assertFalse(service.leased("arena"));
+        assertTrue(loaded.isEmpty());
+        operation.complete(true);
+        assertTrue(service.ensureWorldLoaded("arena"));
+    }
+
+    @Test
+    void staleStageAndPartialAcquisitionCannotAffectNewOwners() {
+        var queue = new ArrayDeque<Runnable>();
+        var loaded = new HashSet<>(Set.of("lesson"));
+        var service =
+                new WorldVirtualizationService(
+                        loaded::contains,
+                        n -> false,
+                        loaded::remove,
+                        () -> 0L,
+                        queue::add,
+                        queue::add);
+        service.register("arena", () -> () -> true, () -> loaded.add("arena"));
+        var attempt = service.acquire(Set.of("lesson", "arena"));
+        var other = service.acquire(Set.of("lesson"));
+        queue.removeFirst().run();
+        service.forget("arena");
+        queue.removeFirst().run();
+        assertTrue(attempt.ready().isCompletedExceptionally());
+        assertFalse(loaded.contains("arena"));
+        assertTrue(service.leased("lesson"));
+        other.close();
+        assertFalse(service.leased("lesson"));
+    }
+
     @Test
     void lazyMountCountsRepeatedKeysAndResetsIdleForOccupiedWorlds() {
         var loaded = new HashSet<String>();
@@ -87,7 +183,8 @@ class WorldVirtualizationServiceTest {
         var clones = new EphemeralWorldClone(worlds);
         for (String name : List.of("template", "run_fake", "draft_../template", "run_game_123"))
             assertThrows(IllegalArgumentException.class, () -> clones.disposeEphemeralWorld(name));
-        String name = clones.draft(template, "Race/X", "Map Y");
+        when(worlds.prepareWorldForFirstLoad(anyString())).thenReturn(true);
+        String name = clones.draft(template, "Race/X", "Map Y").join();
         assertEquals("draft_race_x_map_y", name);
         clones.disposeEphemeralWorld(name).join();
         assertFalse(Files.exists(root.resolve(name)));

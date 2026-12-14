@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.*;
 
 class StudioSessionManagerTest {
     @ParameterizedTest
@@ -55,7 +56,16 @@ class StudioSessionManagerTest {
         doReturn(manager).when(games).getAreaManager(game);
         when(manager.getSetupTarget(game, "course")).thenReturn(target);
         when(manager.getArea("course")).thenReturn(area);
-        when(area.ensureArenaWorlds()).thenReturn(true);
+        when(area.acquireArenaWorlds()).thenReturn(ArenaLease.empty());
+        var scheduler = mock(org.bukkit.scheduler.BukkitScheduler.class);
+        when(server.getScheduler()).thenReturn(scheduler);
+        doAnswer(
+                        call -> {
+                            ((Runnable) call.getArgument(1)).run();
+                            return null;
+                        })
+                .when(scheduler)
+                .runTask(eq(plugin), any(Runnable.class));
         when(target.worldName()).thenReturn("arena");
         when(target.gameType()).thenReturn(game);
         when(target.name()).thenReturn("course");
@@ -73,23 +83,27 @@ class StudioSessionManagerTest {
         when(draft.getWorldFolder()).thenReturn(root.toFile());
         when(worlds.clones()).thenReturn(clones);
         when(worlds.virtualization()).thenReturn(service);
-        when(clones.draft(template, game.name(), "course")).thenReturn(name);
+        when(clones.draft(template, game.name(), "course"))
+                .thenReturn(CompletableFuture.completedFuture(name));
         when(clones.mount(name, World.Environment.NORMAL)).thenReturn(draft);
-        when(service.acquireArenaWorld(name, id.toString())).thenReturn(true);
+        var lease = mock(ArenaLease.class);
+        when(lease.ready()).thenReturn(CompletableFuture.completedFuture(null));
+        when(service.acquire(Set.of(name))).thenReturn(lease);
         when(draft.getSpawnLocation()).thenReturn(spawn);
         when(player.teleport(spawn)).thenReturn(!action.equals("denied"));
         var studio = new StudioSessionManager(plugin);
         if (action.equals("denied"))
-            assertThrows(IOException.class, () -> studio.open(player, game, "course"));
+            assertThrows(
+                    CompletionException.class, () -> studio.open(player, game, "course").join());
         else {
-            var session = studio.open(player, game, "course");
+            var session = studio.open(player, game, "course").join();
             assertSame(session, presence.presenceOf(id).editor());
             assertFalse(session.getTarget().bindWorld(source));
             assertEquals(Set.of(id), studio.activeEditors());
             assertThrows(IOException.class, () -> studio.open(player, game, "course"));
             switch (action) {
                 case "publish" -> {
-                    var bundle = studio.publish(id);
+                    var bundle = studio.publish(id).join();
                     assertEquals("draft", Files.readString(bundle.template().resolve("level.dat")));
                     verify(draft).save();
                 }
@@ -100,7 +114,7 @@ class StudioSessionManagerTest {
         assertTrue(studio.activeEditors().isEmpty());
         assertFalse(presence.isOccupied(id));
         verify(clones).disposeEphemeralWorld(name);
-        verify(service).releaseArenaWorld(name, id.toString());
+        verify(lease).close();
         verify(player).setGameMode(GameMode.ADVENTURE);
         verify(source, never()).save();
     }

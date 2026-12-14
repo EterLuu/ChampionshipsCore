@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.games.prepare;
 
-import static ink.ziip.championshipscore.support.TestObjects.allocate;
+import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -127,6 +127,15 @@ class RiptideRushPrepareFlowTest {
                                                     throw new UnsupportedOperationException(
                                                             m.getName());
                                         });
+        set(
+                plugin,
+                "server",
+                proxy(
+                        org.bukkit.Server.class,
+                        (p, m, a) -> {
+                            if (m.getName().equals("getWorld") && "test".equals(a[0])) return world;
+                            throw new AssertionError(m.getName());
+                        }));
         config.setStartPoint(new Location(world, .5, 80, -110.5));
         config.setFinishPoint(new Location(world, .5, 80, 389.5));
         config.setIntroductionSpawnPoint(config.getStartPoint());

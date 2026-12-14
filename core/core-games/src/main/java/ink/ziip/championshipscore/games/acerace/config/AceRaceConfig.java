@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.acerace.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 
 import lombok.Getter;
@@ -35,10 +36,30 @@ public class AceRaceConfig extends BaseGameConfig {
     private Vector areaPos2;
 
     @ConfigOption(path = "spectator-spawn-point", nullable = true)
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "start-spawn-point", nullable = true)
-    private Location startSpawnPoint;
+    private ConfiguredLocation startSpawnPoint;
+
+    Vector startVector() {
+        return startSpawnPoint == null ? null : startSpawnPoint.toVector();
+    }
+
+    public Location getStartSpawnPoint() {
+        return resolveLocation(startSpawnPoint);
+    }
+
+    public void setStartSpawnPoint(Location value) {
+        this.startSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "start-line.fall-y")
     private int startFallY;

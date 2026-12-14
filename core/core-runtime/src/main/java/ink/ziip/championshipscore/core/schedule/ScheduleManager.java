@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.core.schedule;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.EventMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.finale.FinaleGameDefinition;
@@ -14,6 +13,7 @@ import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.GameStartArguments;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -77,6 +77,8 @@ public class ScheduleManager extends BaseManager {
 
     /** Releases every schedule-owned hold after its listeners and clocks have stopped. */
     public void releaseSchedule(GameTypeEnum game) {
+        var lease = scheduleLeases.remove(game);
+        if (lease != null) lease.close();
         cancelRoundSettlement(game);
         registrations.remove(game);
         if (game == GameTypeEnum.Bingo && plugin.getRemoteBingoManager() != null)
@@ -102,18 +104,12 @@ public class ScheduleManager extends BaseManager {
         return startSchedule(FormalEventMapResolver.plan(plugin, arguments));
     }
 
+    private final Map<GameTypeEnum, ArenaLease> scheduleLeases = new EnumMap<>(GameTypeEnum.class);
+
     EventAction startSchedule(EventStartSelection plan) {
         if (pendingChange != null || pendingUndo != null) return EventAction.UNAVAILABLE;
         FormalSchedule schedule = schedules.get(plan.game());
         if (schedule == null) return EventAction.UNSUPPORTED;
-        if (CCConfig.LAZY_ARENA_LOADING) {
-            var manager = plugin.getGameManager().getAreaManager(plan.game());
-            if (manager != null && !manager.remoteExecutionConfigured())
-                for (var round : plan.rounds()) {
-                    var area = manager.getArea(round.name());
-                    if (area == null || !area.ensureArenaWorlds()) return EventAction.UNAVAILABLE;
-                }
-        }
         return schedule.startGame(plan) && schedule.isEnabled()
                 ? EventAction.STARTED
                 : EventAction.UNAVAILABLE;
@@ -214,15 +210,33 @@ public class ScheduleManager extends BaseManager {
         if (finale != null) finale.cancel();
         presentation().clear();
         schedules.values().forEach(FormalSchedule::unload);
+        var leases = List.copyOf(scheduleLeases.values());
+        scheduleLeases.clear();
+        leases.forEach(ArenaLease::close);
         registrations.clear();
         schedules = Map.of();
     }
 
     /** The first countdown and the asynchronous rank registration can run in parallel. */
-    CompletionStage<Boolean> registerSchedule(GameTypeEnum game) {
+    CompletionStage<Boolean> registerSchedule(EventStartSelection plan) {
+        var game = plan.game();
+        var manager = plugin.getGameManager().getAreaManager(game);
+        var names = new java.util.LinkedHashSet<String>();
+        if (manager != null && !manager.remoteExecutionConfigured()) {
+            for (var round : plan.rounds()) {
+                var area = manager.getArea(round.name());
+                if (area == null) throw new IllegalStateException("Missing arena " + round.name());
+                names.addAll(area.eventWorlds());
+            }
+        }
+        var lease =
+                names.isEmpty()
+                        ? ArenaLease.empty()
+                        : plugin.getWorldManager().virtualization().acquire(names);
+        scheduleLeases.put(game, lease);
         var registration = new Registration(plugin.getRankManager().openScoringRun(game));
         registrations.put(game, registration);
-        return registration.scoringRun.thenApply(Objects::nonNull);
+        return registration.scoringRun.thenCombine(lease.ready(), (id, ignored) -> id != null);
     }
 
     /**

@@ -60,6 +60,15 @@ public record ConfiguredLocation(
         throw new IllegalArgumentException("Location must be a raw section or coordinate string");
     }
 
+    public org.bukkit.util.Vector toVector() {
+        return new org.bukkit.util.Vector(x, y, z);
+    }
+
+    public ConfiguredLocation offset(org.bukkit.util.Vector delta) {
+        return new ConfiguredLocation(
+                world, x + delta.getX(), y + delta.getY(), z + delta.getZ(), yaw, pitch);
+    }
+
     public Location resolve(Function<String, World> worlds) {
         return new Location(world == null ? null : worlds.apply(world), x, y, z, yaw, pitch);
     }

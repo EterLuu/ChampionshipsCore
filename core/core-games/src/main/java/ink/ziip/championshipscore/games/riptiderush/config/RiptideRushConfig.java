@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.riptiderush.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
@@ -49,10 +50,26 @@ public class RiptideRushConfig extends BaseGameConfig {
     private int timer;
 
     @ConfigOption(path = "start-point", nullable = true)
-    private Location startPoint;
+    private ConfiguredLocation startPoint;
+
+    public Location getStartPoint() {
+        return resolveLocation(startPoint);
+    }
+
+    public void setStartPoint(Location value) {
+        this.startPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "finish-point", nullable = true)
-    private Location finishPoint;
+    private ConfiguredLocation finishPoint;
+
+    public Location getFinishPoint() {
+        return resolveLocation(finishPoint);
+    }
+
+    public void setFinishPoint(Location value) {
+        this.finishPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "course.finish-platform.building")
     private String finishPlatformBuilding = "";
@@ -284,9 +301,12 @@ public class RiptideRushConfig extends BaseGameConfig {
     public void bindConfiguredWorld(@NotNull String worldName) {
         super.bindConfiguredWorld(worldName);
         automaticLayout(configuration);
-        var world = worldName.isBlank() ? null : plugin.getServer().getWorld(worldName);
-        startPoint = worldName.isBlank() ? null : new Location(world, .5, 80, -110.5, 0, 0);
-        finishPoint = worldName.isBlank() ? null : new Location(world, .5, 80, 389.5, 0, 0);
+        startPoint =
+                worldName.isBlank()
+                        ? null
+                        : new ConfiguredLocation(worldName, .5, 80, -110.5, 0, 0);
+        finishPoint =
+                worldName.isBlank() ? null : new ConfiguredLocation(worldName, .5, 80, 389.5, 0, 0);
         timer = 330;
     }
 
@@ -456,20 +476,12 @@ public class RiptideRushConfig extends BaseGameConfig {
         validateLayout();
         if (startPoint == null || finishPoint == null)
             throw new IllegalArgumentException("start and finish are required");
-        // Draft configs are read before their world is loaded. Resolve against the current
-        // server world here, also replacing references to a world that has since been reloaded.
-        if (worldName != null && !worldName.isBlank()) {
-            var world = plugin.getServer().getWorld(worldName);
-            if (world == null)
-                throw new IllegalArgumentException(
-                        MessageConfig.codeText(
-                                "riptide-rush-config.resolve-geometry-1", worldName));
-            startPoint.setWorld(world);
-            finishPoint.setWorld(world);
-        }
-        var geometry =
-                RiptideCourseGeometry.resolve(
-                        startPoint.clone(), finishPoint.clone(), raftWidth, raftLength);
+        var start = getStartPoint();
+        var finish = getFinishPoint();
+        if (start.getWorld() == null || finish.getWorld() == null)
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("riptide-rush-config.resolve-geometry-1", worldName));
+        var geometry = RiptideCourseGeometry.resolve(start, finish, raftWidth, raftLength);
         return adaptiveLayout ? geometry.withLength(minimumCourseLength) : geometry;
     }
 
@@ -551,7 +563,7 @@ public class RiptideRushConfig extends BaseGameConfig {
             location.setPitch(35F);
             return location;
         } catch (RuntimeException ignored) {
-            return startPoint == null ? null : startPoint.clone().add(0D, 8D, 0D);
+            return startPoint == null ? null : getStartPoint().add(0D, 8D, 0D);
         }
     }
 

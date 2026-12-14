@@ -138,9 +138,8 @@ public final class DailyManager extends BaseManager {
 
     public synchronized void switchMode(@NotNull ServerMode next) {
         if (serverMode == next) return;
+        plugin.getConfigurationManager().getCCConfig().setMode(next.name());
         serverMode = next;
-        CCConfig.MODE = next.name();
-        plugin.getConfigurationManager().getCCConfig().saveOptions();
         if (next == ServerMode.CHAMPIONSHIP)
             clearQueues(DailyMessages.DAILY_QUEUE_CLEAR_CHAMPIONSHIP);
         if (next != ServerMode.DAILY) display.closeOpenMenus();
@@ -798,7 +797,7 @@ public final class DailyManager extends BaseManager {
     private void prepareWaitingPlayer(Player player) {
 
         // Preserve the position of players already in the lobby.
-        Location lobby = CCConfig.LOBBY_LOCATION;
+        Location lobby = CCConfig.lobbyLocation();
         if (lobby != null
                 && lobby.getWorld() != null
                 && !player.getWorld().equals(lobby.getWorld())) {

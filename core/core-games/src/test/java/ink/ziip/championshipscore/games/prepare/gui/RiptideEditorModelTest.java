@@ -187,8 +187,10 @@ class RiptideEditorModelTest {
         var before = RiptideEditorModel.snapshot(c);
         assertEquals(before, RiptideEditorModel.snapshot(c));
         c.getStartPoint().setX(9);
+        assertEquals(before, RiptideEditorModel.snapshot(c));
+        c.setStartPoint(new org.bukkit.Location(null, 9, 2, 3));
         assertNotEquals(before, RiptideEditorModel.snapshot(c));
-        c.getStartPoint().setX(1);
+        c.setStartPoint(new org.bukkit.Location(null, 1, 2, 3));
         assertEquals(before, RiptideEditorModel.snapshot(c));
         c.setMinimumOperand(c.getMinimumOperand() + 1);
         assertNotEquals(before, RiptideEditorModel.snapshot(c));

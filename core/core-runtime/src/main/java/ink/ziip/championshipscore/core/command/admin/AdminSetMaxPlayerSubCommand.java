@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.core.command.admin;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.command.BaseSubCommand;
-import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
@@ -45,8 +44,7 @@ public class AdminSetMaxPlayerSubCommand extends BaseSubCommand {
             CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_MAX_PLAYERS_GREATER_THAN_ZERO);
             return true;
         }
-        CCConfig.MAX_PLAYERS = maxPlayers;
-        plugin.getConfigurationManager().getCCConfig().saveOptions();
+        plugin.getConfigurationManager().getCCConfig().setMaxPlayers(maxPlayers);
         CoreMessages.sendAdminSuccess(
                 sender,
                 AdminMessages.ADMIN_MAX_PLAYERS_SET.replace("%count%", String.valueOf(maxPlayers)));

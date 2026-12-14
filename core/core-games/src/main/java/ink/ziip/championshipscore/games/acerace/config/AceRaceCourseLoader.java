@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.games.acerace.config;
 
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.games.acerace.geometry.AceRaceRespawnBindings;
 import ink.ziip.championshipscore.games.acerace.mechanics.AceRaceEquipment;
@@ -10,17 +10,13 @@ import ink.ziip.championshipscore.games.acerace.model.AceRaceLine;
 import ink.ziip.championshipscore.games.acerace.model.AceRaceProgressPoint;
 import ink.ziip.championshipscore.games.acerace.model.AceRaceRespawnPoint;
 
-import org.bukkit.Location;
 import org.bukkit.Server;
-import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.BiConsumer;
 
 /** Builds a complete replacement before the area publishes it to gameplay and editor preview. */
@@ -32,28 +28,30 @@ public final class AceRaceCourseLoader {
             String worldName,
             Server server,
             BiConsumer<String, String> warning) {
-        World world = server.getWorld(worldName);
-        int defaultFallY = world == null ? -64 : world.getMinHeight();
+        return load(config, worldName, -64, warning);
+    }
+
+    public static AceRaceCourse load(
+            AceRaceConfig config,
+            String worldName,
+            int defaultFallY,
+            BiConsumer<String, String> warning) {
         List<AceRaceProgressPoint> progressPoints =
                 loadProgressPoints(config.getProgressPoints(), defaultFallY, warning);
-        List<RespawnMarker> loaded =
-                loadRespawns(config.getRespawnPoints(), worldName, server, warning);
+        List<RespawnMarker> loaded = loadRespawns(config.getRespawnPoints(), worldName, warning);
         if (loaded.isEmpty()) return new AceRaceCourse(progressPoints, loaded);
 
         AceRaceLine finish =
                 config.hasFinishLine()
                         ? new AceRaceLine(config.getFinishLinePos1(), config.getFinishLinePos2())
                         : null;
-        World markerWorld = loaded.getFirst().point().destination().getWorld();
-        Location finishApproach = finish == null ? null : finish.center(markerWorld);
         List<Integer> inferred =
-                AceRaceRespawnBindings.bindRespawnPoints(
+                AceRaceRespawnBindings.bindVectors(
                         progressPoints,
                         loaded.stream().map(RespawnMarker::point).toList(),
-                        config.getStartSpawnPoint(),
-                        finishApproach);
+                        config.startVector(),
+                        finish == null ? null : finish.center());
         List<RespawnMarker> bound = new ArrayList<>();
-        Set<Integer> boundGates = new HashSet<>();
         for (int index = 0; index < loaded.size(); index++) {
             RespawnMarker marker = loaded.get(index);
             Integer configured =
@@ -62,16 +60,6 @@ public final class AceRaceCourseLoader {
             int binding =
                     configured != null ? configured : inferred.isEmpty() ? -1 : inferred.get(index);
             bound.add(new RespawnMarker(marker.point(), marker.configIndex(), binding));
-            boundGates.add(binding);
-        }
-        for (int index = 0; index < progressPoints.size(); index++) {
-            if (!boundGates.contains(index)) {
-                warning.accept(
-                        MessageConfig.codeText("ace-race-area.load-course-points-3"),
-                        MessageConfig.codeText(
-                                "ace-race-area.rebuild-respawn-progress-point-bindings-1",
-                                index + 1));
-            }
         }
         return new AceRaceCourse(progressPoints, bound);
     }
@@ -104,17 +92,14 @@ public final class AceRaceCourseLoader {
     }
 
     private static List<RespawnMarker> loadRespawns(
-            List<String> configured,
-            String worldName,
-            Server server,
-            BiConsumer<String, String> warning) {
+            List<String> configured, String worldName, BiConsumer<String, String> warning) {
         List<RespawnMarker> loaded = new ArrayList<>();
         if (configured == null) return loaded;
         for (int configIndex = 0; configIndex < configured.size(); configIndex++) {
             String serialized = configured.get(configIndex);
-            Location location;
+            ConfiguredLocation location;
             try {
-                location = LocationConfig.readLocation(serialized, server);
+                location = ConfiguredLocation.read(serialized);
             } catch (IllegalArgumentException exception) {
                 warning.accept(
                         MessageConfig.codeText("ace-race-area.load-course-points-3"),
@@ -127,7 +112,7 @@ public final class AceRaceCourseLoader {
                         MessageConfig.codeText("ace-race-area.load-course-points-4", serialized));
                 continue;
             }
-            if (location.getWorld() == null || !worldName.equals(location.getWorld().getName())) {
+            if (location.world() != null && !worldName.equals(location.world())) {
                 warning.accept(
                         MessageConfig.codeText("ace-race-area.load-course-points-3"),
                         MessageConfig.codeText("ace-race-area.load-course-points-5", serialized));

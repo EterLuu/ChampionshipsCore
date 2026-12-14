@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.parkourwarrior.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 
 import lombok.Getter;
@@ -40,10 +41,26 @@ public class ParkourWarriorConfig extends BaseGameConfig {
     private Vector areaPos2;
 
     @ConfigOption(path = "spectator-spawn-point")
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "player-spawn-point")
-    private Location playerSpawnPoint;
+    private ConfiguredLocation playerSpawnPoint;
+
+    public Location getPlayerSpawnPoint() {
+        return resolveLocation(playerSpawnPoint);
+    }
+
+    public void setPlayerSpawnPoint(Location value) {
+        this.playerSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "points.2star")
     private int points2;

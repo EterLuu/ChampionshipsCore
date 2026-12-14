@@ -57,7 +57,7 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
         Location spawn = GameSpawnResolver.resolve(target.config());
         if (spawn != null) return spawn;
         World w = Bukkit.getWorld(target.worldName());
-        if (w == null) return CCConfig.LOBBY_LOCATION;
+        if (w == null) return CCConfig.lobbyLocation();
         return cfg(target).getCopyGrid().origin(0).toLocation(w);
     }
 

@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.battlebox.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
 import ink.ziip.championshipscore.core.game.arena.ArenaLayoutPlanner;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
@@ -70,19 +71,59 @@ public class BattleBoxConfig extends BaseGameConfig {
     }
 
     @ConfigOption(path = "right-spawn-point")
-    private Location rightSpawnPoint;
+    private ConfiguredLocation rightSpawnPoint;
+
+    public Location getRightSpawnPoint() {
+        return resolveLocation(rightSpawnPoint);
+    }
+
+    public void setRightSpawnPoint(Location value) {
+        this.rightSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "left-spawn-point")
-    private Location leftSpawnPoint;
+    private ConfiguredLocation leftSpawnPoint;
+
+    public Location getLeftSpawnPoint() {
+        return resolveLocation(leftSpawnPoint);
+    }
+
+    public void setLeftSpawnPoint(Location value) {
+        this.leftSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "right-prepare-spot")
-    private Location rightPrepareSpot;
+    private ConfiguredLocation rightPrepareSpot;
+
+    public Location getRightPrepareSpot() {
+        return resolveLocation(rightPrepareSpot);
+    }
+
+    public void setRightPrepareSpot(Location value) {
+        this.rightPrepareSpot = captureLocation(value);
+    }
 
     @ConfigOption(path = "left-prepare-spot")
-    private Location leftPrepareSpot;
+    private ConfiguredLocation leftPrepareSpot;
+
+    public Location getLeftPrepareSpot() {
+        return resolveLocation(leftPrepareSpot);
+    }
+
+    public void setLeftPrepareSpot(Location value) {
+        this.leftPrepareSpot = captureLocation(value);
+    }
 
     @ConfigOption(path = "spectator-spawn-point")
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     @ConfigOption(path = "wool-pos1")
     private Vector woolPos1;

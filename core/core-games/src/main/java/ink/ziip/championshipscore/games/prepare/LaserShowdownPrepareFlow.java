@@ -36,7 +36,7 @@ public final class LaserShowdownPrepareFlow extends PrepareFlowDefinition {
         Location spectator = cfg(target).getSpectatorSpawnPoint();
         if (spectator != null) return spectator;
         World world = Bukkit.getWorld(target.worldName());
-        return world == null ? CCConfig.LOBBY_LOCATION : world.getSpawnLocation();
+        return world == null ? CCConfig.lobbyLocation() : world.getSpawnLocation();
     }
 
     @Override

@@ -24,12 +24,10 @@ public final class SulfurSoccerManager extends BaseGameInstanceManager<SulfurSoc
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "sulfursoccer"),
                             (name, file) -> {
+                                var config = new SulfurSoccerConfig(plugin, name);
+                                config.initializeConfiguration(plugin.getFolder());
                                 SulfurSoccerArea area =
-                                        new SulfurSoccerArea(
-                                                plugin,
-                                                new SulfurSoccerConfig(plugin, name),
-                                                false,
-                                                name);
+                                        new SulfurSoccerArea(plugin, config, false, name);
                                 areas.put(name, area);
                                 area.preloadMap();
                             });

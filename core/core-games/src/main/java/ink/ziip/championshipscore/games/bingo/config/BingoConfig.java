@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.bingo.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.games.bingo.mechanics.BingoPermanentEffects;
 import ink.ziip.championshipscore.protocol.BingoStartRules;
@@ -59,7 +60,15 @@ public class BingoConfig extends BaseGameConfig {
 
     /** Optional explicit spectator viewpoint; falls back to the bingo world spawn when unset. */
     @ConfigOption(path = "spectator-spawn-point", nullable = true)
-    private Location spectatorSpawnPoint;
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public Location getSpectatorSpawnPoint() {
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public void setSpectatorSpawnPoint(Location value) {
+        this.spectatorSpawnPoint = captureLocation(value);
+    }
 
     /** Local disc or ring radius in blocks. The Worker assigns teams within world bounds. */
     @ConfigOption(path = "scatter-radius")

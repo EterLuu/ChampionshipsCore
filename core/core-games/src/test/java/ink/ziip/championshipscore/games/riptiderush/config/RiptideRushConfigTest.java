@@ -81,6 +81,7 @@ class RiptideRushConfigTest {
         @Test
         void rawYamlLoadedBeforeDraftWorldBindsWhenWorldBecomesAvailable() throws Exception {
             var c = RiptideTestFixtures.config();
+            var world = c.getStartPoint().getWorld();
             var loadedWorld = new java.util.concurrent.atomic.AtomicReference<org.bukkit.World>();
             var server =
                     java.lang.reflect.Proxy.newProxyInstance(
@@ -97,7 +98,6 @@ class RiptideRushConfigTest {
             var serverField = org.bukkit.plugin.java.JavaPlugin.class.getDeclaredField("server");
             serverField.setAccessible(true);
             serverField.set(pluginField.get(c), server);
-            var world = c.getStartPoint().getWorld();
             var yaml = new YamlConfiguration();
             try (var reader =
                     new java.io.InputStreamReader(
@@ -133,7 +133,9 @@ class RiptideRushConfigTest {
         @Test
         void inMemoryGeometryRejectsMismatchedY() throws Exception {
             var c = RiptideTestFixtures.config();
-            c.getFinishPoint().setY(81);
+            var finish = c.getFinishPoint();
+            finish.setY(81);
+            c.setFinishPoint(finish);
             assertThrows(IllegalArgumentException.class, c::resolveGeometry);
         }
 

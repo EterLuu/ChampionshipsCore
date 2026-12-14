@@ -898,7 +898,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
             return l;
         }
         World world = Bukkit.getWorld(getWorldName());
-        return world == null ? CCConfig.LOBBY_LOCATION : world.getSpawnLocation();
+        return world == null ? CCConfig.lobbyLocation() : world.getSpawnLocation();
     }
 
     public int getPlayerKills(UUID id) {

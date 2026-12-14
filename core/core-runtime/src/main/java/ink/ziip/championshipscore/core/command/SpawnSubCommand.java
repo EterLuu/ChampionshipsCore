@@ -47,7 +47,7 @@ public class SpawnSubCommand extends BaseSubCommand {
                     LegacyText.translateColorCodes(AdminMessages.SPAWN_IN_GAME_OR_SPECTATING));
             return true;
         }
-        Location lobby = CCConfig.LOBBY_LOCATION;
+        Location lobby = CCConfig.lobbyLocation();
         if (lobby == null || lobby.getWorld() == null) {
             CoreMessages.sendAdminError(sender, AdminMessages.SPAWN_MISSING);
             return true;

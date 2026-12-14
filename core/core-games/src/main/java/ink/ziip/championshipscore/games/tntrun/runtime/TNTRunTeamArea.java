@@ -169,8 +169,8 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
         World arenaWorld = Bukkit.getWorld(getWorldName());
         if (arenaWorld != null) return arenaWorld.getSpawnLocation();
 
-        if (CCConfig.LOBBY_LOCATION != null && CCConfig.LOBBY_LOCATION.getWorld() != null)
-            return CCConfig.LOBBY_LOCATION;
+        if (CCConfig.lobbyLocation() != null && CCConfig.lobbyLocation().getWorld() != null)
+            return CCConfig.lobbyLocation();
 
         throw new IllegalStateException(
                 "TNTRun has no valid spectator spawn for map " + getGameConfig().getConfigName());

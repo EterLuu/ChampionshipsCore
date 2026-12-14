@@ -19,6 +19,87 @@ import java.util.stream.Collectors;
 
 class CraftingFeastConfigTest {
     @Test
+    void offlineCoordinatesValidateAndResolveTheReplacementWorld() throws Exception {
+        var plugin = allocate(ink.ziip.championshipscore.support.TestPlugin.class);
+        var live = new java.util.concurrent.atomic.AtomicReference<org.bukkit.World>();
+        var lookups = new java.util.concurrent.atomic.AtomicInteger();
+        set(
+                plugin,
+                "server",
+                proxy(
+                        org.bukkit.Server.class,
+                        (p, m, a) -> {
+                            if (!m.getName().equals("getWorld"))
+                                throw new AssertionError(m.getName());
+                            lookups.incrementAndGet();
+                            assertEquals("feast", a[0]);
+                            return live.get();
+                        }));
+        var config = new CraftingFeastConfig(plugin, "offline");
+        var yaml =
+                YamlConfiguration.loadConfiguration(
+                        new InputStreamReader(
+                                getClass().getResourceAsStream("/craftingfeast/area.yml"),
+                                StandardCharsets.UTF_8));
+        yaml.set("world-name", "feast");
+        yaml.set("copy-origin", new org.bukkit.util.Vector(0, 60, 0));
+        yaml.set("copy-size", new org.bukkit.util.Vector(32, 20, 32));
+        for (String key :
+                List.of(
+                        "spawn",
+                        "entrance",
+                        "aisle",
+                        "order-counter",
+                        "order-board",
+                        "spectator-spawn-point",
+                        "introduction-spawn-point")) {
+            yaml.set(key, "feast:2:64:2:90:0");
+        }
+        yaml.set("seats", List.of("feast:3:64:4:0:0"));
+        yaml.set("workstations.CRAFTING_TABLE", List.of("feast:5:64:4:0:0"));
+        yaml.set("requests.bread.material", "BREAD");
+        yaml.set("requests.bread.points", 15);
+        config.loadFromConfiguration(yaml);
+        // Material predicates delegate to Paper's registry even on a server with no worlds.
+        var block = field(Material.class, "blockType");
+        var item = field(Material.class, "itemType");
+        var oldBlock = block.get(Material.CRAFTING_TABLE);
+        var oldItem = item.get(Material.BREAD);
+        try {
+            block.set(
+                    Material.CRAFTING_TABLE,
+                    (java.util.function.Supplier<org.bukkit.block.BlockType>)
+                            () -> proxy(org.bukkit.block.BlockType.class, (p, m, a) -> false));
+            item.set(
+                    Material.BREAD,
+                    (java.util.function.Supplier<org.bukkit.inventory.ItemType>)
+                            () -> proxy(org.bukkit.inventory.ItemType.class, (p, m, a) -> 64));
+            config.validate();
+            config.setSeats(List.of("outside:3:64:4:0:0"));
+            assertThrows(IllegalArgumentException.class, config::validate);
+            config.setSeats(List.of("feast:3:64:4:0:0"));
+        } finally {
+            block.set(Material.CRAFTING_TABLE, oldBlock);
+            item.set(Material.BREAD, oldItem);
+        }
+        assertEquals(0, lookups.get());
+        var original = proxy(org.bukkit.World.class, (p, m, a) -> "feast");
+        var replacement = proxy(org.bukkit.World.class, (p, m, a) -> "feast");
+        assertNull(config.getSpawn().getWorld());
+        live.set(original);
+        var first = config.getSpawn();
+        assertSame(original, first.getWorld());
+        first.setX(99);
+        live.set(null);
+        assertNull(config.getSpawn().getWorld());
+        live.set(replacement);
+        assertSame(replacement, config.getSpawn().getWorld());
+        assertEquals(2, config.getSpawn().getX());
+        assertSame(replacement, config.getIntroductionSpawnPoint().getWorld());
+        assertSame(replacement, config.seatLocations().getFirst().getWorld());
+    }
+
+    @Test
     void bundledTemplateIsAnEmptyUnpublishedDraft() throws Exception {
         try (var stream = getClass().getResourceAsStream("/craftingfeast/area.yml")) {
             assertNotNull(stream);

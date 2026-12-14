@@ -39,9 +39,23 @@ public final class RiptideTestFixtures {
                                     });
 
     public static RiptideRushConfig config() throws Exception {
+        return config(WORLD);
+    }
+
+    private static RiptideRushConfig config(World current) throws Exception {
         // Only configuration parsing is exercised; avoid JavaPlugin's server-only constructor.
 
         var plugin = allocate(ink.ziip.championshipscore.support.TestPlugin.class);
+        ink.ziip.championshipscore.support.TestObjects.set(
+                plugin,
+                "server",
+                ink.ziip.championshipscore.support.TestObjects.proxy(
+                        org.bukkit.Server.class,
+                        (p, m, a) -> {
+                            if (m.getName().equals("getWorld"))
+                                return current.getName().equals(a[0]) ? current : null;
+                            throw new AssertionError(m.getName());
+                        }));
         var c = new RiptideRushConfig(plugin, "raft-test");
         var yaml = defaults();
         c.loadFromConfiguration(yaml);
@@ -75,7 +89,7 @@ public final class RiptideTestFixtures {
     }
 
     public static RiptideRushConfig config(TestWorld world, int[] direction) throws Exception {
-        var c = RiptideTestFixtures.config();
+        var c = config(world.world);
         c.setStartPoint(new Location(world.world, .5, 80, .5));
         c.setFinishPoint(
                 new Location(world.world, .5 + direction[0] * 500, 80, .5 + direction[1] * 500));

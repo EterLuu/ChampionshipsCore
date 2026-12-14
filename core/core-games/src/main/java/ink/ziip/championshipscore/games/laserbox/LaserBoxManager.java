@@ -9,13 +9,10 @@ import ink.ziip.championshipscore.games.laserbox.runtime.LaserBoxIntroductionAre
 
 import lombok.Getter;
 
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /** Loads configured LaserBox maps and exposes their arena copies as paired-game instances. */
 public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea> {
@@ -30,39 +27,26 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
     public void load() {
         deferMapLoad(
                 () -> {
-                    if (!CCConfig.LAZY_ARENA_LOADING) loadIntroduction();
-                    Set<String> loadedWorlds = new HashSet<>();
+                    if (!loadArenaWorld("laserbox")) return;
+                    introductionArena = new LaserBoxIntroductionArena(plugin);
+                    introductionArena.readDefinitions();
+                    if (!CCConfig.lazyArenaLoading(plugin)) demandIntroduction();
+
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "laserbox"),
                             (name, file) -> {
-                                YamlConfiguration raw = YamlConfiguration.loadConfiguration(file);
-                                String world = raw.getString("world-name", "");
-                                if (world == null) world = "";
-                                LaserBoxConfig config = new LaserBoxConfig(plugin, name);
+                                var config = new LaserBoxConfig(plugin, name);
                                 config.initializeConfiguration(plugin.getFolder());
-                                if (!world.isBlank()
-                                        && loadedWorlds.add(world)
-                                        && !loadArenaWorld(world)) {
-                                    loadedWorlds.remove(world);
-                                    return;
-                                }
+                                if (!loadConfiguredWorld(config)) return;
                                 createInstances(name, config);
                             });
                 });
     }
 
-    private void loadIntroduction() {
-        if (introductionArena != null) introductionArena.close();
-        introductionArena = new LaserBoxIntroductionArena(plugin);
-        introductionArena.load();
-    }
-
     public void demandIntroduction() {
         var world = plugin.getServer().getWorld("laserbox");
-        if (introductionArena != null && world != null && introductionArena.boundTo(world)) return;
-        loadIntroduction();
-        if (!plugin.getWorldManager().virtualization().names().contains("laserbox")
-                && plugin.getServer().getWorld("laserbox") != null) loadArenaWorld("laserbox");
+        if (world != null && introductionArena != null && !introductionArena.boundTo(world))
+            introductionArena.bind(world);
     }
 
     @Override

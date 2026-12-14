@@ -240,6 +240,7 @@ class RoundScheduleTest {
             set(plugin, "server", server);
             var game = allocate(AsyncGame.class);
             game.starts = new ArrayList<>();
+            set(game, "areaManagers", java.util.Map.of());
             set(game, "admission", game.recording());
             set(plugin, "gameManager", game);
             var rank = allocate(Rank.class);
@@ -379,6 +380,7 @@ class RoundScheduleTest {
             set(plugin, "server", server);
             game = allocate(AsyncGame.class);
             game.starts = new ArrayList<>();
+            set(game, "areaManagers", java.util.Map.of());
             set(game, "admission", game.recording());
             set(plugin, "gameManager", game);
             set(plugin, "scheduleManager", new Owner(plugin));

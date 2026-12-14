@@ -101,7 +101,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     public BingoArea(RuntimePlugin plugin, BingoConfig bingoConfig) {
         super(plugin, GameTypeEnum.Bingo, new BingoHandler(plugin), bingoConfig);
 
-        getGameConfig().initializeConfiguration(plugin.getFolder());
+        if (!bingoConfig.exists()) bingoConfig.initializeConfiguration(plugin.getFolder());
 
         getGameHandler().setBingoArea(this);
 
@@ -607,7 +607,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         if (set != null) return set;
         // Default to the bingo world spawn when no explicit spectator point is configured.
         World world = Bukkit.getWorld(getWorldName());
-        return world != null ? world.getSpawnLocation() : CCConfig.LOBBY_LOCATION;
+        return world != null ? world.getSpawnLocation() : CCConfig.lobbyLocation();
     }
 
     /** Bingo spectators use normal item rendering so they can inspect every live team card. */

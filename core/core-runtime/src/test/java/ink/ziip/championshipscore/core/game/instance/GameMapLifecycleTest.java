@@ -133,15 +133,16 @@ class GameMapLifecycleTest {
     }
 
     @Test
-    void configFailureDoesNotRegisterTheRestoredMap() throws Exception {
+    void mountDoesNotReloadConfiguration() throws Exception {
         try (var f = new Fixture(directory)) {
             f.writeTemplate("published");
             f.config.reloadsSucceed = false;
             var load = f.area.loadMap(World.Environment.NORMAL);
             f.drain();
-            assertFalse(load.join());
+            assertTrue(load.join());
+            assertEquals(0, f.config.reloads);
             assertEquals(0, f.listener.registrations);
-            assertEquals(GameStageEnum.END, f.area.getGameStageEnum());
+            assertEquals(GameStageEnum.WAITING, f.area.getGameStageEnum());
         }
     }
 
@@ -438,7 +439,7 @@ class GameMapLifecycleTest {
         }
 
         @Override
-        public boolean unloadWorld(String name, boolean save) {
+        public boolean unloadForRestore(String name, boolean save) {
             unloadSaves.add(save);
             if (!unloadsSucceed) return false;
             loaded = false;

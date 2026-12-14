@@ -53,7 +53,7 @@ public class BuildMartPrepareFlow extends PrepareFlowDefinition {
             if (spectator.getWorld() != null) return spectator;
         }
         return world == null
-                ? CCConfig.LOBBY_LOCATION
+                ? CCConfig.lobbyLocation()
                 : cfg(target).getBaseGrid().origin(0).toLocation(world);
     }
 

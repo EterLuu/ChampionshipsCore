@@ -24,8 +24,11 @@ public class SkyIslandManager extends BaseGameInstanceManager<SkyIslandArea> {
                 () ->
                         loadMapDefinitions(
                                 new File(plugin.getDataFolder(), game.commandName()),
-                                (name, file) ->
-                                        register(new SkyIslandConfig(plugin, game, name), false)));
+                                (name, file) -> {
+                                    var config = new SkyIslandConfig(plugin, game, name);
+                                    config.initializeConfiguration(plugin.getFolder());
+                                    register(config, false);
+                                }));
     }
 
     private void register(SkyIslandConfig config, boolean draft) {

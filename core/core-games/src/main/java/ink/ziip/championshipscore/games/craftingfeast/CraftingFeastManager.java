@@ -1,13 +1,10 @@
 package ink.ziip.championshipscore.games.craftingfeast;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes;
 import ink.ziip.championshipscore.games.craftingfeast.runtime.CraftingFeastArea;
-
-import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.util.List;
@@ -27,11 +24,10 @@ public final class CraftingFeastManager extends BaseGameInstanceManager<Crafting
     }
 
     private void loadDefinition(String name, File file) {
-        String worldName = YamlConfiguration.loadConfiguration(file).getString("world-name", "");
-        if (!worldName.isBlank() && !loadArenaWorld(worldName)) return;
         CraftingFeastConfig config = new CraftingFeastConfig(plugin, name);
         config.initializeConfiguration(plugin.getFolder());
-        if (config.isPreparePublished() && !CCConfig.LAZY_ARENA_LOADING) {
+        if (!loadConfiguredWorld(config)) return;
+        if (config.isPreparePublished()) {
             try {
                 // isPrepareReady() hides the reason; name any configuration or recipe gap once.
                 config.validate();

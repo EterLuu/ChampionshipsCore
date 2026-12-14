@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.game.start.StartTargets;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -28,6 +29,7 @@ final class FinaleStart {
     private final CommandSender requester;
     private final boolean forcePartialRoster;
     private BukkitTask clock;
+    private ArenaLease lease;
     private String map;
     private EventRoster roster;
 
@@ -90,7 +92,7 @@ final class FinaleStart {
                                                         } catch (RuntimeException ex) {
                                                             fail(ex);
                                                         } finally {
-                                                            if (clock == null) owner.release(this);
+                                                            if (clock == null) cancel();
                                                         }
                                                     });
                                 } catch (RuntimeException rejected) {
@@ -135,7 +137,6 @@ final class FinaleStart {
         BaseGameInstance instance = finaleArea(game, area);
         if (instance == null
                 || !StartTargets.available(instance)
-                || !instance.ensureArenaWorlds()
                 || !plugin.getPrepareSessionManager().canStart(game, area)) {
             CoreMessages.sendAdminError(
                     requester,
@@ -164,6 +165,8 @@ final class FinaleStart {
                 Double.compare(r, l) == 0,
                 forcePartialRoster);
         if (!owner.owns(this)) return;
+        lease = instance.acquireArenaWorlds();
+        var ready = lease.ready();
         clock =
                 plugin.getServer()
                         .getScheduler()
@@ -172,6 +175,8 @@ final class FinaleStart {
                                 () -> {
                                     if (!owner.owns(this)) return;
                                     try {
+                                        if (!ready.isDone()) return;
+                                        ready.join();
                                         owner.presentation().showClock(game, 1, seconds);
                                         if (seconds == RoundPresentation.COUNTDOWN_SECONDS) {
                                             List<String> intro = finale.finaleIntroduction();
@@ -222,6 +227,7 @@ final class FinaleStart {
 
     void cancel() {
         owner.release(this);
+        if (lease != null) lease.close();
         if (clock != null) {
             clock.cancel();
             clock = null;

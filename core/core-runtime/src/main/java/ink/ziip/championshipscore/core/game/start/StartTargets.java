@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.core.game.start;
 
-import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -65,11 +64,6 @@ public final class StartTargets {
                     MessageConfig.codeText("start-targets.copies-4", needed, selected.size()));
         var result = List.copyOf(selected.subList(0, needed));
         for (var instance : result) {
-            if (CCConfig.LAZY_ARENA_LOADING
-                    && (!instance.ensureArenaWorlds()
-                            || !instance.getGameConfig().isPrepareReady()))
-                throw new IllegalArgumentException(
-                        MessageConfig.codeText("start-targets.copies-1"));
             instance.validateStartTarget();
         }
         return result;

@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.prepare;
 
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
@@ -10,6 +9,7 @@ import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.games.prepare.gui.AnvilInputGui;
 import ink.ziip.championshipscore.games.prepare.gui.AreaListGui;
 import ink.ziip.championshipscore.games.prepare.gui.ListStepGui;
@@ -50,6 +50,13 @@ public class PrepareSessionManager extends BaseManager
 
     /** One editor per game/map. The value is the owning player's UUID. */
     private final Map<String, UUID> mapLocks = new ConcurrentHashMap<>();
+
+    private final Map<UUID, ArenaLease> leases = new java.util.HashMap<>();
+
+    void releaseLease(UUID id) {
+        var lease = leases.remove(id);
+        if (lease != null) lease.close();
+    }
 
     private final PrepareWrites writes = new PrepareWrites();
     private final Map<UUID, Snapshot> snapshots = new ConcurrentHashMap<>();
@@ -174,6 +181,7 @@ public class PrepareSessionManager extends BaseManager
 
     @Override
     public void unload() {
+        new ArrayList<>(leases.keySet()).forEach(this::releaseLease);
         flows.values().forEach(PrepareFlowDefinition::onUnload);
         for (UUID id : new ArrayList<>(mapLocks.values())) {
             PrepareSession session = sessionOf(id);
@@ -269,11 +277,7 @@ public class PrepareSessionManager extends BaseManager
                     MapEditorMessages.MAP_EDITOR_SESSION_MAP_MISSING.replace("%map%", areaName));
             return;
         }
-        if (!target.canSaveMap()
-                || writes.busy(target.config())
-                || (!target.config().isWorldBindingPending()
-                        && mgr.getArea(areaName) != null
-                        && !mgr.getArea(areaName).ensureArenaWorlds())) {
+        if (!target.canSaveMap() || writes.busy(target.config())) {
             CoreMessages.sendAdminError(
                     player, MessageConfig.codeText("prepare-session-manager.map-busy"));
             return;
@@ -282,6 +286,58 @@ public class PrepareSessionManager extends BaseManager
             exitSession(player);
             if (!mayEnter(player)) return;
         }
+        UUID id = player.getUniqueId();
+        releaseLease(id);
+        var area = mgr.getArea(areaName);
+        var lease =
+                target.config().isWorldBindingPending() || area == null
+                        ? ArenaLease.empty()
+                        : area.acquireArenaWorlds();
+        leases.put(id, lease);
+        lease.ready()
+                .whenComplete(
+                        (ignored, failure) -> {
+                            if (leases.get(id) != lease) return;
+                            try {
+                                if (!plugin.isEnabled()
+                                        || !player.isOnline()
+                                        || Bukkit.getPlayer(id) != player
+                                        || !player.hasPermission("cc.admin")
+                                        || !mayEnter(player)) return;
+                                if (failure != null
+                                        || mgr != plugin.getGameManager().getAreaManager(gameType)
+                                        || mgr.getArea(areaName) != area
+                                        || !target.canSaveMap()
+                                        || writes.busy(target.config())) {
+                                    CoreMessages.sendAdminError(
+                                            player,
+                                            MessageConfig.codeText(
+                                                    "prepare-session-manager.map-busy"));
+                                    return;
+                                }
+                                if (area != null && !target.config().isWorldBindingPending())
+                                    area.onWorldDemand();
+                                openSession(player, gameType, areaName, target, flow);
+                            } catch (RuntimeException error) {
+                                if (sessionOf(id) != null) exitSession(player);
+                                plugin.getLogger()
+                                        .log(
+                                                java.util.logging.Level.SEVERE,
+                                                "Cannot open prepare session",
+                                                error);
+                            } finally {
+                                if (leases.get(id) == lease && sessionOf(id) == null)
+                                    releaseLease(id);
+                            }
+                        });
+    }
+
+    private void openSession(
+            Player player,
+            GameTypeEnum gameType,
+            String areaName,
+            SetupTarget target,
+            PrepareFlowDefinition flow) {
         String lockKey = lockKey(gameType, areaName);
         UUID owner = mapLocks.putIfAbsent(lockKey, player.getUniqueId());
         if (owner != null && !owner.equals(player.getUniqueId())) {
@@ -326,7 +382,10 @@ public class PrepareSessionManager extends BaseManager
 
         UUID id = player.getUniqueId();
         PrepareSession session = sessionOf(id);
-        if (session == null) return;
+        if (session == null) {
+            releaseLease(id);
+            return;
+        }
         // Keep the edit reservation until the last inventory/mode change has completed.
         try {
             session.getFlow().beforeExit(player);
@@ -339,6 +398,7 @@ public class PrepareSessionManager extends BaseManager
             plugin.getGameManager().presence().exitEditor(id, session);
             mapLocks.remove(lockKey(session.getGameType(), session.getAreaName()), id);
             snapshots.remove(id);
+            releaseLease(id);
         }
         CoreMessages.sendAdminSuccess(player, MapEditorMessages.MAP_EDITOR_SESSION_EXITED);
         refreshSidebar(player);
@@ -366,6 +426,26 @@ public class PrepareSessionManager extends BaseManager
         switch (step.captureType()) {
             case CONFIRM_WORLD, STAND_AND_RUN, TOGGLE, WE_SELECTION, SCHEMATIC -> {
                 String msg = step.capture(session, player);
+                if (step.captureType() == StepCaptureType.CONFIRM_WORLD
+                        && !session.getTarget().config().isWorldBindingPending()) {
+                    var area =
+                            plugin.getGameManager()
+                                    .getAreaManager(session.getGameType())
+                                    .getArea(session.getAreaName());
+                    if (area != null) {
+                        var next = area.acquireArenaWorlds();
+                        var old = leases.put(player.getUniqueId(), next);
+                        if (old != null) old.close();
+                        next.ready()
+                                .whenComplete(
+                                        (ignored, error) -> {
+                                            if (leases.get(player.getUniqueId()) != next
+                                                    || !currentConnection(player, session)) return;
+                                            if (error != null) exitSession(player);
+                                            else area.onWorldDemand();
+                                        });
+                    }
+                }
                 if (msg != null) player.sendMessage(msg);
                 PrepareModeInventory.refresh(player, session);
             }
@@ -516,14 +596,7 @@ public class PrepareSessionManager extends BaseManager
             return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-2");
         if (config.isPrepareDirty())
             return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-3");
-        // Availability scans must not mount every daily candidate. Recheck geometry on admission.
-        boolean deferred =
-                CCConfig.LAZY_ARENA_LOADING
-                        && !mgr.remoteExecutionConfigured()
-                        && !config.isWorldBindingPending()
-                        && mgr.getArea(mapName) != null
-                        && plugin.getServer().getWorld(mgr.getArea(mapName).getWorldName()) == null;
-        if (!deferred && !config.isPrepareReady())
+        if (!config.isPrepareReady())
             return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-4");
         if (writes.busy(config) || mapLocks.containsKey(lockKey(gameType, mapName)))
             return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-5");

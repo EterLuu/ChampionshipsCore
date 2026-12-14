@@ -8,12 +8,9 @@ import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagArea;
 import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagRotation;
 
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
-import java.util.HashSet;
-import java.util.Set;
 
 public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
     public ParkourTagManager(RuntimePlugin championshipsCore) {
@@ -24,24 +21,12 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
     public void load() {
         deferMapLoad(
                 () -> {
-                    Set<String> loadedWorlds = new HashSet<>();
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "parkourtag"),
                             (name, file) -> {
-                                YamlConfiguration raw = YamlConfiguration.loadConfiguration(file);
-                                String worldName = raw.getString("world-name", "");
-                                if (worldName == null || worldName.isBlank()) {
-                                    ParkourTagConfig config = new ParkourTagConfig(plugin, name);
-                                    config.initializeConfiguration(plugin.getFolder());
-                                    createInstances(name, config);
-                                    return;
-                                }
-                                if (loadedWorlds.add(worldName) && !loadArenaWorld(worldName)) {
-                                    loadedWorlds.remove(worldName);
-                                    return;
-                                }
-                                ParkourTagConfig config = new ParkourTagConfig(plugin, name);
+                                var config = new ParkourTagConfig(plugin, name);
                                 config.initializeConfiguration(plugin.getFolder());
+                                if (!loadConfiguredWorld(config)) return;
                                 createInstances(name, config);
                             });
                 });

@@ -25,12 +25,10 @@ public class DragonEggCarnivalManager extends BaseGameInstanceManager<DragonEggC
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "decarnival"),
                             (name, file) -> {
+                                var config = new DragonEggCarnivalConfig(plugin, name);
+                                config.initializeConfiguration(plugin.getFolder());
                                 DragonEggCarnivalArea area =
-                                        new DragonEggCarnivalArea(
-                                                plugin,
-                                                new DragonEggCarnivalConfig(plugin, name),
-                                                false,
-                                                name);
+                                        new DragonEggCarnivalArea(plugin, config, false, name);
                                 areas.put(name, area);
                                 area.preloadMap();
                             });

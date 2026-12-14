@@ -44,7 +44,12 @@ public final class BuildMartMaterialManifest {
      * schematics are read.
      */
     public static boolean write(@NotNull RuntimePlugin plugin, @NotNull BuildMartConfig config) {
-        Map<UUID, ZoneInventory> cached = readCachedInventories(config);
+        File manifest = config.getMaterialManifestFile();
+        var previous =
+                manifest.isFile()
+                        ? YamlConfiguration.loadConfiguration(manifest)
+                        : new YamlConfiguration();
+        Map<UUID, ZoneInventory> cached = readCachedInventories(previous);
         List<ZoneInventory> inventories = new ArrayList<>();
         for (BuildMartMaterialZone zone : config.getMaterialZones()) {
             File snapshot = config.getMaterialZoneSnapshotFile(zone);
@@ -86,7 +91,7 @@ public final class BuildMartMaterialManifest {
         yaml.set("dont-edit-this", marker);
         yaml.set("map", config.getAreaName());
         yaml.set("world", config.getConfiguredWorld());
-        yaml.set("generated-at", Instant.now().toString());
+        yaml.set("generated-at", previous.getString("generated-at", Instant.now().toString()));
         yaml.set("zones", inventories.stream().map(BuildMartMaterialManifest::zoneMap).toList());
 
         Map<String, Object> totals = new LinkedHashMap<>();
@@ -108,6 +113,9 @@ public final class BuildMartMaterialManifest {
         }
         Path temporary = null;
         try {
+            if (file.isFile() && Files.readString(file.toPath()).equals(yaml.saveToString()))
+                return true;
+            yaml.set("generated-at", Instant.now().toString());
             temporary = Files.createTempFile(parent.toPath(), file.getName() + ".", ".tmp");
             yaml.save(temporary.toFile());
             try {
@@ -298,7 +306,10 @@ public final class BuildMartMaterialManifest {
             @NotNull BuildMartConfig config) {
         File file = config.getMaterialManifestFile();
         if (!file.isFile()) return Map.of();
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        return readCachedInventories(YamlConfiguration.loadConfiguration(file));
+    }
+
+    private static Map<UUID, ZoneInventory> readCachedInventories(YamlConfiguration yaml) {
         if (yaml.getInt("dont-edit-this.version", -1) != VERSION) return Map.of();
 
         Map<UUID, ZoneInventory> result = new LinkedHashMap<>();
@@ -343,8 +354,8 @@ public final class BuildMartMaterialManifest {
         row.put("non-air-blocks", inventory.nonAirBlocks());
         row.put("snapshot-size", inventory.snapshotSize());
         row.put("snapshot-last-modified", inventory.snapshotLastModified());
-        row.put("materials", inventory.materials());
-        row.put("block-data", inventory.blockData());
+        row.put("materials", new TreeMap<>(inventory.materials()));
+        row.put("block-data", new TreeMap<>(inventory.blockData()));
         return row;
     }
 

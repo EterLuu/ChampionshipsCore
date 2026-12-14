@@ -99,7 +99,7 @@ class ConfigurationLoadingTest {
         var yaml = new YamlConfiguration();
         LocationConfig.write(yaml, "spawn", new Location(null, 10, 20, 30));
         config.loadFromConfiguration(yaml);
-        assertEquals(20D, Globals.spawn.getY());
+        assertEquals(20D, Globals.spawn.y());
         yaml.set("spawn", null);
         config.loadFromConfiguration(yaml);
         assertNull(Globals.spawn);
@@ -154,7 +154,7 @@ class ConfigurationLoadingTest {
         public static String note;
 
         @ConfigOption(path = "spawn", nullable = true)
-        public static Location spawn;
+        public static ink.ziip.championshipscore.core.config.location.ConfiguredLocation spawn;
 
         Globals(TestPlugin plugin) {
             super(plugin);

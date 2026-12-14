@@ -174,8 +174,9 @@ public abstract class BaseConfigurationFile {
 
             for (Field field : getConfigFields()) {
                 ConfigOption option = field.getAnnotation(ConfigOption.class);
-                if (field.getType() == Location.class) {
-                    LocationConfig.write(configuration, option.path(), (Location) field.get(this));
+                if (field.getType() == ConfiguredLocation.class) {
+                    LocationConfig.writeCoordinates(
+                            configuration, option.path(), (ConfiguredLocation) field.get(this));
                 } else {
                     configuration.set(option.path(), field.get(this));
                 }
@@ -295,7 +296,6 @@ public abstract class BaseConfigurationFile {
                         persisted
                                 ? ConfigurationValueReader.read(source, option.path(), field)
                                 : initialFieldValues.get(field);
-                if (persisted) value = coerceLocationSection(value, field);
                 if (value instanceof String text && translatesLegacyColors(option.path()))
                     value = LegacyText.translateColorCodes(text);
                 if (value != null && !ConfigurationValueReader.accepts(field.getType(), value)) {
@@ -339,56 +339,28 @@ public abstract class BaseConfigurationFile {
         }
     }
 
-    /**
-     * Locations may be stored on disk as a raw section (world/world_key + x/y/z/yaw/pitch, without
-     * the '==' marker Bukkit uses to auto-deserialize). Rebuild such a section into a Location; the
-     * world may not be loaded yet at config-load time, so it is left null rather than throwing.
-     * Shared by {@link #loadFromConfiguration} and {@link
-     * ink.ziip.championshipscore.core.game.config.BaseGameConfig#loadFromConfiguration}.
-     */
-    protected Object coerceLocationSection(Object value, Field field) {
-        return coerceLocationSection(value, field, true);
+    protected String defaultWorldName() {
+        return null;
     }
 
-    /**
-     * Converts a raw location section while allowing map configs to defer world resolution until
-     * their template world has been loaded. Global configuration still validates unresolved worlds
-     * immediately.
-     */
-    protected Object coerceLocationSection(Object value, Field field, boolean reportMissingWorld) {
-        if (field.getType() == Location.class && value != null) {
-            ConfiguredLocation coordinates = ConfiguredLocation.read(value);
-            Location location =
-                    coordinates.resolve(
-                            identifier ->
-                                    LocationConfig.resolveWorld(plugin.getServer(), identifier));
-            if (location.getWorld() == null
-                    && coordinates.world() != null
-                    && !loadingDefaults
-                    && reportMissingWorld) {
-                ConfigOption option = field.getAnnotation(ConfigOption.class);
-                String label = option == null ? field.getName() : option.path();
-                List<String> loadedWorlds =
-                        plugin.getServer().getWorlds().stream()
-                                .map(world -> world.getKey().toString())
-                                .toList();
-                plugin.getLogger()
-                        .log(
-                                Level.SEVERE,
-                                LogText.formatModuleLog(
-                                        "Config",
-                                        MessageConfig.codeText(
-                                                "base-configuration-file.coerce-location-section-1"),
-                                        MessageConfig.codeText(
-                                                "base-configuration-file.coerce-location-section-2",
-                                                getFileName(),
-                                                label,
-                                                coordinates.world(),
-                                                loadedWorlds)));
-            }
-            return location;
-        }
-        return value;
+    protected final Location resolveLocation(ConfiguredLocation coordinates) {
+        if (coordinates == null) return null;
+        String name = coordinates.world() == null ? defaultWorldName() : coordinates.world();
+        var world =
+                name == null || name.isBlank()
+                        ? null
+                        : LocationConfig.resolveWorld(plugin.getServer(), name);
+        return new Location(
+                world,
+                coordinates.x(),
+                coordinates.y(),
+                coordinates.z(),
+                coordinates.yaw(),
+                coordinates.pitch());
+    }
+
+    protected final ConfiguredLocation captureLocation(Location location) {
+        return LocationConfig.capture(location, defaultWorldName());
     }
 
     public static void validateVersion(int actual, int expected, String fileName) {

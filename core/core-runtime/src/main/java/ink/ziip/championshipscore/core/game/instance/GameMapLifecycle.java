@@ -101,6 +101,7 @@ final class GameMapLifecycle {
     private CompletableFuture<Boolean> restoreMap(World.Environment environment) {
         if (EphemeralWorldClone.reserved(instance.getWorldName()))
             return CompletableFuture.completedFuture(false);
+        if (!reserveReplacement()) return CompletableFuture.completedFuture(false);
         CompletableFuture<Boolean> result = pendingResult();
         long generation = ++mapLoadGeneration;
         long startedAt = System.nanoTime();
@@ -114,22 +115,10 @@ final class GameMapLifecycle {
                 MessageConfig.codeText("base-game-instance.load-map-1"),
                 MessageConfig.codeText("base-game-instance.load-map-2", instance.getWorldName()));
 
-        // Repair the published template and preserve the current world before reload deletes either
-        // copy.
-        if (!plugin.getWorldManager().prepareWorldForFirstLoad(instance.getWorldName())) {
-            instance.logGame(
-                    Level.SEVERE,
-                    MessageConfig.codeText("base-game-instance.load-map-1"),
-                    MessageConfig.codeText(
-                            "base-game-instance.load-map-3", instance.getWorldName()));
-            result.complete(false);
-            return result;
-        }
-
         File target = plugin.getWorldManager().getWorldFolder(instance.getWorldName());
         World loadedWorld = plugin.getServer().getWorld(instance.getWorldName());
         if (loadedWorld != null
-                && !plugin.getWorldManager().unloadWorld(instance.getWorldName(), false)) {
+                && !plugin.getWorldManager().unloadForRestore(instance.getWorldName(), false)) {
             instance.logGame(
                     Level.SEVERE,
                     MessageConfig.codeText("base-game-instance.load-map-1"),
@@ -142,7 +131,10 @@ final class GameMapLifecycle {
 
         File maps = new File(plugin.getDataFolder(), "maps");
         File source = new File(maps, instance.getWorldName());
-        runAsyncFileOperation(() -> replaceWorldFiles(source, target))
+        runAsyncFileOperation(
+                        () ->
+                                plugin.getWorldManager().prepareWorldForFirstLoad(source.getName())
+                                        && replaceWorldFiles(source, target))
                 .thenCompose(
                         filesReady ->
                                 runOnMain(
@@ -194,14 +186,7 @@ final class GameMapLifecycle {
             return false;
         }
 
-        if (!instance.getGameConfig().reloadConfigurationChecked(plugin.getFolder())) {
-            instance.logGame(
-                    Level.SEVERE,
-                    MessageConfig.codeText("base-game-instance.finish-map-load-3"),
-                    MessageConfig.codeText(
-                            "base-game-instance.finish-map-load-4", instance.getWorldName()));
-            return false;
-        }
+        instance.onWorldMounted();
         instance.transitionTo(GameStageEnum.WAITING);
         long finishedAt = System.nanoTime();
         instance.logGame(
@@ -234,8 +219,6 @@ final class GameMapLifecycle {
      * editable draft world instead of deleting it and then failing a template copy.
      */
     private CompletableFuture<Boolean> restorePublishedMapOrDraft(World.Environment environment) {
-        if (!instance.getGameConfig().reloadConfigurationChecked(plugin.getFolder()))
-            return CompletableFuture.completedFuture(false);
         if (instance.getGameConfig().isWorldBindingPending()) {
             instance.transitionTo(GameStageEnum.WAITING);
             instance.logGame(
@@ -247,10 +230,10 @@ final class GameMapLifecycle {
         String name = instance.getWorldName();
         if (EphemeralWorldClone.reserved(name)) return CompletableFuture.completedFuture(false);
         File template = new File(new File(plugin.getDataFolder(), "maps"), name);
-        if (CCConfig.LAZY_ARENA_LOADING
-                && deferredName == null
-                && plugin.getServer().getWorld(name) == null) {
+        if (CCConfig.lazyArenaLoading(plugin) && !name.equals(deferredName)) {
             var worlds = plugin.getWorldManager();
+            if (deferredName != null) worlds.virtualization().forget(deferredName);
+            boolean loaded = plugin.getServer().getWorld(name) != null;
             boolean published =
                     instance.getGameConfig().isPreparePublished()
                             && !instance.getGameConfig().isPrepareDirty();
@@ -259,30 +242,14 @@ final class GameMapLifecycle {
                     return CompletableFuture.completedFuture(false);
                 published = false;
             }
-            boolean restore = published;
             deferredName = name;
-            worlds.virtualization()
-                    .register(
-                            name,
-                            () -> {
-                                if (!isAvailable() || !name.equals(instance.getWorldName()))
-                                    return false;
-                                if (restore
-                                        && (!worlds.prepareWorldForFirstLoad(name)
-                                                || !worlds.stageInitialTemplate(
-                                                        name, template.toPath()))) return false;
-                                if (!worlds.mountArena(name, environment, false)) return false;
-                                // Remount the saved working copy after idle unload. Normal round
-                                // resets still restore the template.
-                                worlds.virtualization()
-                                        .register(
-                                                name,
-                                                () ->
-                                                        isAvailable()
-                                                                && worlds.mountArena(
-                                                                        name, environment, false));
-                                return true;
-                            });
+            worlds.registerArena(
+                    name,
+                    environment,
+                    false,
+                    published && !loaded ? template.toPath() : null,
+                    () -> isAvailable() && name.equals(instance.getWorldName()));
+            if (loaded) instance.onWorldMounted();
             instance.transitionTo(GameStageEnum.WAITING);
             return CompletableFuture.completedFuture(true);
         }
@@ -322,6 +289,7 @@ final class GameMapLifecycle {
             return false;
         }
 
+        instance.onWorldMounted();
         instance.transitionTo(GameStageEnum.WAITING);
         instance.logGame(
                 Level.INFO,
@@ -330,10 +298,16 @@ final class GameMapLifecycle {
         return true;
     }
 
+    private boolean reserveReplacement() {
+        return plugin.getWorldManager()
+                .virtualization()
+                .reserveReplacement(instance.getWorldName(), activeMapOperation);
+    }
+
     private CompletableFuture<Boolean> publishMap(World.Environment environment) {
         if (EphemeralWorldClone.reserved(instance.getWorldName()))
             return CompletableFuture.completedFuture(false);
-        if (!instance.canSaveMap()) {
+        if (!instance.canSaveMap() || !reserveReplacement()) {
             instance.logGame(
                     Level.WARNING,
                     MessageConfig.codeText("base-game-instance.load-map-1"),
@@ -360,11 +334,11 @@ final class GameMapLifecycle {
         }
         for (Player player : editWorld.getPlayers()) {
             player.teleport(
-                    TeleportPositions.getScatteredLobbyLocation(CCConfig.LOBBY_LOCATION, player));
+                    TeleportPositions.getScatteredLobbyLocation(CCConfig.lobbyLocation(), player));
         }
 
         // Unload world but not remove files
-        if (!plugin.getWorldManager().unloadWorld(instance.getWorldName(), true)) {
+        if (!plugin.getWorldManager().unloadForRestore(instance.getWorldName(), true)) {
             instance.transitionTo(GameStageEnum.WAITING);
             instance.logGame(
                     Level.SEVERE,
@@ -479,7 +453,7 @@ final class GameMapLifecycle {
         if (!isAvailable() || !backup.exists()) return CompletableFuture.completedFuture(false);
         World loadedWorld = plugin.getServer().getWorld(instance.getWorldName());
         if (loadedWorld != null
-                && !plugin.getWorldManager().unloadWorld(instance.getWorldName(), false)) {
+                && !plugin.getWorldManager().unloadForRestore(instance.getWorldName(), false)) {
             instance.logGame(
                     Level.SEVERE,
                     MessageConfig.codeText("base-game-instance.load-map-1"),

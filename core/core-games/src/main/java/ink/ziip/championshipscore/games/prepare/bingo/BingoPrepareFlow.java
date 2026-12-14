@@ -43,7 +43,7 @@ public class BingoPrepareFlow extends PrepareFlowDefinition {
     @Override
     public @NotNull Location copyZeroLocation(@NotNull SetupTarget target) {
         World overworld = Bukkit.getWorld(WorldManager.BINGO_OVERWORLD);
-        if (overworld == null) return CCConfig.LOBBY_LOCATION;
+        if (overworld == null) return CCConfig.lobbyLocation();
         Location spectator = target.config().getSpectatorSpawnPoint();
         return spectator != null ? spectator : overworld.getSpawnLocation();
     }

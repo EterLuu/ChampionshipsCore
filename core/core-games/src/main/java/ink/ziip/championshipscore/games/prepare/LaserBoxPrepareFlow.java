@@ -43,7 +43,7 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
         if (spawn != null) return spawn;
         World world = Bukkit.getWorld(target.worldName());
         return world == null
-                ? CCConfig.LOBBY_LOCATION
+                ? CCConfig.lobbyLocation()
                 : cfg(target).getCopyGrid().origin(0).toLocation(world);
     }
 

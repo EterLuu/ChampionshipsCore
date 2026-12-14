@@ -93,18 +93,8 @@ public class ParkourTagArea extends BasePairedGameInstance {
     }
 
     @Override
-    public boolean tryStartGame(ChampionshipTeam right, ChampionshipTeam left) {
-        if (getGameStageEnum() != GameStageEnum.WAITING) return false;
-        ParkourTagGeometry geometry;
-        try {
-            geometry = configuredGeometry();
-        } catch (RuntimeException exception) {
-            logGame(
-                    Level.WARNING,
-                    MessageConfig.codeText("parkour-tag-area.try-start-game-1"),
-                    MessageConfig.codeText("parkour-tag-area.try-start-game-2"));
-            return false;
-        }
+    protected void prepareMountedRun() {
+        var geometry = configuredGeometry();
         if (getGameConfig().getTimer() <= 0
                 || copyIndex >= getGameConfig().getCopyCount()
                 || geometry.getRightPrepareSpot() == null
@@ -120,15 +110,16 @@ public class ParkourTagArea extends BasePairedGameInstance {
                     Level.WARNING,
                     MessageConfig.codeText("parkour-tag-area.try-start-game-1"),
                     MessageConfig.codeText("parkour-tag-area.try-start-game-3"));
-            return false;
+            throw new IllegalArgumentException("Invalid arena geometry");
         }
         var rotation =
                 roundHistory(
                         ParkourTagRotation.class,
                         () -> new ParkourTagRotation(CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES));
-        match = new ParkourTagMatch(copyIndex, right, left, geometry, rotation);
+        match =
+                new ParkourTagMatch(
+                        copyIndex, rightChampionshipTeam, leftChampionshipTeam, geometry, rotation);
         matchWinner = null;
-        return super.tryStartGame(right, left);
     }
 
     private ParkourTagGeometry configuredGeometry() {

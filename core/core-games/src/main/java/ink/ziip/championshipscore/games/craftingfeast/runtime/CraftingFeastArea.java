@@ -119,6 +119,8 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
 
     @Override
     protected Collection<Location> getStartPreloadLocations() {
+        ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes
+                .validateMounted(getGameConfig());
         List<Location> points = new ArrayList<>();
         CraftingFeastConfig config = getGameConfig();
         for (int index : selectedRestaurants().subList(0, gameTeams.size())) {

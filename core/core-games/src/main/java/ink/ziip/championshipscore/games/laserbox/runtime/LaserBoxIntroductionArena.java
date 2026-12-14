@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.games.laserbox.runtime;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
@@ -57,16 +56,14 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
     }
 
     /** Loads the first Laser Showdown map that has the four authored sub-arena spawn groups. */
-    public void load() {
-        World localWorld = ensureLocalWorld();
-        if (localWorld == null) {
-            lanes = List.of();
-            spectatorSpawn = null;
-            plugin.getLogger()
-                    .warning("LaserBox rule-introduction disabled: LaserBox world is unavailable");
-            return;
-        }
+    private final java.util.Map<String, YamlConfiguration> definitions =
+            new java.util.LinkedHashMap<>();
 
+    public void readDefinitions() {
+        var manager =
+                plugin.getGameManager()
+                        .getAreaManager(
+                                ink.ziip.championshipscore.spi.game.GameTypeEnum.LaserShowdown);
         // Read the authored Laser Showdown coordinates as data only. This keeps the introduction
         // available even when Laser Showdown is disabled, without loading or registering its world.
         File directory = new File(plugin.getDataFolder(), "lasershowdown");
@@ -77,11 +74,20 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
                 java.util.Arrays.sort(files, java.util.Comparator.comparing(File::getName));
                 for (File file : files) {
                     String mapName = file.getName().substring(0, file.getName().length() - 4);
-                    if (useConfig(mapName, YamlConfiguration.loadConfiguration(file), localWorld))
-                        return;
+                    var existing = manager == null ? null : manager.getMapConfig(mapName);
+                    definitions.put(
+                            mapName,
+                            existing == null
+                                    ? YamlConfiguration.loadConfiguration(file)
+                                    : existing.getConfiguration());
                 }
             }
         }
+    }
+
+    public void bind(World localWorld) {
+        for (var entry : definitions.entrySet())
+            if (useConfig(entry.getKey(), entry.getValue(), localWorld)) return;
         lanes = List.of();
         spectatorSpawn = null;
         plugin.getLogger()
@@ -115,20 +121,6 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
                                 + ":"
                                 + LOCAL_MIN_Z);
         return true;
-    }
-
-    private World ensureLocalWorld() {
-        World existing = Bukkit.getWorld(LOCAL_WORLD_NAME);
-        if (existing != null) return existing;
-        try {
-            File worldFolder = plugin.getWorldManager().getWorldFolder(LOCAL_WORLD_NAME);
-            if (worldFolder.isDirectory())
-                plugin.getWorldManager()
-                        .loadWorld(LOCAL_WORLD_NAME, World.Environment.NORMAL, false);
-        } catch (RuntimeException ignored) {
-            // The normal LaserBox map loader will report a missing world separately.
-        }
-        return Bukkit.getWorld(LOCAL_WORLD_NAME);
     }
 
     private static List<Lane> readLanes(YamlConfiguration config, World localWorld) {

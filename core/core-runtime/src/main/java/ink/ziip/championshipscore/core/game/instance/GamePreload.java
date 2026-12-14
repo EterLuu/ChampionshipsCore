@@ -61,24 +61,19 @@ public final class GamePreload {
         var request = new Request();
         current = request;
         var barrier = gate;
-        var locations = new ArrayList<>(area.getStartPreloadLocations());
-        var introduction = area.resolveIntroductionSpawnPoint();
-        if (introduction != null) locations.add(introduction);
-        if (!locations.isEmpty())
-            log(
-                    MessageConfig.codeText(
-                            "base-game-instance.start-game-preparation-after-preload-2",
-                            locations.size()));
+        var run = area.currentRun();
         request.ready =
-                ArenaChunkPreloader.preload(
-                        area.plugin,
-                        locations,
-                        1,
-                        request.tickets,
-                        () ->
-                                current == request
-                                        && !area.isDisposed()
-                                        && area.getGameStageEnum() == GameStageEnum.LOADING);
+                area.worldReadiness()
+                        .thenCompose(
+                                ignored -> {
+                                    if (current != request
+                                            || !run.isCurrent()
+                                            || area.getGameStageEnum() != GameStageEnum.LOADING)
+                                        return CompletableFuture.failedFuture(
+                                                new IllegalStateException("Expired world request"));
+                                    area.worldsReady();
+                                    return preloadChunks(request);
+                                });
         var decision = barrier == null ? request.ready : barrier;
         decision.whenComplete(
                 (unused, failure) -> {
@@ -99,7 +94,7 @@ public final class GamePreload {
                                     area.failCurrentRun(failure);
                                     return;
                                 }
-                                if (!locations.isEmpty())
+                                if (!request.tickets.isEmpty())
                                     log(
                                             MessageConfig.codeText(
                                                     "base-game-instance.start-game-preparation-after-preload-3",
@@ -111,6 +106,26 @@ public final class GamePreload {
                                 }
                             });
                 });
+    }
+
+    private CompletableFuture<Void> preloadChunks(Request request) {
+        var locations = new ArrayList<>(area.getStartPreloadLocations());
+        var introduction = area.resolveIntroductionSpawnPoint();
+        if (introduction != null) locations.add(introduction);
+        if (!locations.isEmpty())
+            log(
+                    MessageConfig.codeText(
+                            "base-game-instance.start-game-preparation-after-preload-2",
+                            locations.size()));
+        return ArenaChunkPreloader.preload(
+                area.plugin,
+                locations,
+                1,
+                request.tickets,
+                () ->
+                        current == request
+                                && !area.isDisposed()
+                                && area.getGameStageEnum() == GameStageEnum.LOADING);
     }
 
     void close() {

@@ -60,7 +60,7 @@ public abstract class BasePairedGameInstance extends BaseGameInstance {
                 || !Collections.disjoint(
                         rightChampionshipTeam.getMembers(), leftChampionshipTeam.getMembers()))
             return false;
-        transitionTo(GameStageEnum.LOADING);
+        if (!beginLoading()) return false;
 
         this.rightChampionshipTeam = rightChampionshipTeam;
         this.leftChampionshipTeam = leftChampionshipTeam;

@@ -7,12 +7,9 @@ import ink.ziip.championshipscore.games.tntrun.runtime.TNTRunTeamArea;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.World;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 public class TNTRunManager extends BaseGameInstanceManager<TNTRunTeamArea> {
@@ -25,21 +22,12 @@ public class TNTRunManager extends BaseGameInstanceManager<TNTRunTeamArea> {
     public void load() {
         deferMapLoad(
                 () -> {
-                    Set<String> loadedWorlds = new HashSet<>();
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "tntrun"),
                             (name, file) -> {
-                                YamlConfiguration raw = YamlConfiguration.loadConfiguration(file);
-                                String worldName = raw.getString("world-name", "");
-                                boolean pending = worldName == null || worldName.isBlank();
-                                if (!pending) {
-                                    if (loadedWorlds.add(worldName) && !loadArenaWorld(worldName)) {
-                                        loadedWorlds.remove(worldName);
-                                        return;
-                                    }
-                                }
-                                TNTRunConfig config = new TNTRunConfig(plugin, name);
+                                var config = new TNTRunConfig(plugin, name);
                                 config.initializeConfiguration(plugin.getFolder());
+                                if (!loadConfiguredWorld(config)) return;
                                 TNTRunTeamArea area =
                                         new TNTRunTeamArea(plugin, config, false, name);
                                 areas.put(name, area);

@@ -78,18 +78,8 @@ public class BattleBoxArea extends BasePairedGameInstance {
     }
 
     @Override
-    public boolean tryStartGame(ChampionshipTeam right, ChampionshipTeam left) {
-        if (getGameStageEnum() != GameStageEnum.WAITING) return false;
-        BattleBoxGeometry geometry;
-        try {
-            geometry = configuredGeometry();
-        } catch (RuntimeException exception) {
-            logGame(
-                    Level.WARNING,
-                    MessageConfig.codeText("battle-box-area.try-start-game-1"),
-                    MessageConfig.codeText("battle-box-area.try-start-game-2"));
-            return false;
-        }
+    protected void prepareMountedRun() {
+        var geometry = configuredGeometry();
         if (getGameConfig().getTimer() <= 0
                 || copyIndex >= getGameConfig().getCopyCount()
                 || geometry.getRightSpawn() == null
@@ -101,11 +91,12 @@ public class BattleBoxArea extends BasePairedGameInstance {
                     Level.WARNING,
                     MessageConfig.codeText("battle-box-area.try-start-game-1"),
                     MessageConfig.codeText("battle-box-area.try-start-game-3"));
-            return false;
+            throw new IllegalArgumentException("Invalid arena geometry");
         }
-        match = new BattleBoxMatch(copyIndex, right, left, geometry);
+        match =
+                new BattleBoxMatch(
+                        copyIndex, rightChampionshipTeam, leftChampionshipTeam, geometry);
         matchWinner = null;
-        return super.tryStartGame(right, left);
     }
 
     private BattleBoxGeometry configuredGeometry() {

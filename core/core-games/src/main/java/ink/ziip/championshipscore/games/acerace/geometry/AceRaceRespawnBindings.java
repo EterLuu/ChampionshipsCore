@@ -5,7 +5,7 @@ import ink.ziip.championshipscore.games.acerace.model.AceRaceProgressPoint;
 import ink.ziip.championshipscore.games.acerace.model.AceRaceRespawnPoint;
 
 import org.bukkit.Location;
-import org.bukkit.World;
+import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -24,28 +24,35 @@ public final class AceRaceRespawnBindings {
             @NotNull List<AceRaceRespawnPoint> respawnPoints,
             Location startApproach,
             Location finishApproach) {
+        return bindVectors(
+                progressPoints,
+                respawnPoints,
+                startApproach == null ? null : startApproach.toVector(),
+                finishApproach == null ? null : finishApproach.toVector());
+    }
+
+    public static @NotNull List<Integer> bindVectors(
+            @NotNull List<AceRaceProgressPoint> progressPoints,
+            @NotNull List<AceRaceRespawnPoint> respawnPoints,
+            Vector startApproach,
+            Vector finishApproach) {
         if (progressPoints.isEmpty()) return new ArrayList<>();
         List<AceRaceLine> gates =
                 progressPoints.stream()
                         .map(point -> new AceRaceLine(point.pos1(), point.pos2()))
                         .toList();
-        World world = startApproach == null ? null : startApproach.getWorld();
-        if (world == null && finishApproach != null) world = finishApproach.getWorld();
-        if (world == null && !respawnPoints.isEmpty())
-            world = respawnPoints.getFirst().destination().getWorld();
-
-        List<Location> gateCenters = new ArrayList<>();
-        for (AceRaceLine gate : gates) gateCenters.add(gate.center(world));
-        List<Location> routeNodes = new ArrayList<>();
+        List<Vector> gateCenters = new ArrayList<>();
+        for (AceRaceLine gate : gates) gateCenters.add(gate.center());
+        List<Vector> routeNodes = new ArrayList<>();
         routeNodes.add(
                 startApproach != null ? startApproach.clone() : gateCenters.getFirst().clone());
-        routeNodes.addAll(gateCenters.stream().map(Location::clone).toList());
+        routeNodes.addAll(gateCenters.stream().map(Vector::clone).toList());
         routeNodes.add(
                 finishApproach != null ? finishApproach.clone() : gateCenters.getLast().clone());
 
         List<Integer> bindings = new ArrayList<>(respawnPoints.size());
         for (AceRaceRespawnPoint respawnPoint : respawnPoints) {
-            Location location = respawnPoint.destination();
+            Vector location = respawnPoint.coordinates().toVector();
             int nearGate = nearestGateWithinBindingRadius(location, gates);
             if (nearGate >= 0) {
                 // A marker close to a gate is deliberately considered part of the segment after it;
@@ -55,14 +62,14 @@ public final class AceRaceRespawnBindings {
             }
 
             List<Integer> orientedCandidates = new ArrayList<>();
-            Location firstGateNext = gates.size() > 1 ? gateCenters.get(1) : routeNodes.getLast();
+            Vector firstGateNext = gates.size() > 1 ? gateCenters.get(1) : routeNodes.getLast();
             if (isBeforeGate(location, gates.getFirst(), firstGateNext)) {
                 orientedCandidates.add(0);
             }
             for (int segment = 1; segment < gates.size(); segment++) {
                 AceRaceLine previousGate = gates.get(segment - 1);
                 AceRaceLine nextGate = gates.get(segment);
-                Location nextGateNext =
+                Vector nextGateNext =
                         segment + 1 < gates.size()
                                 ? gateCenters.get(segment + 1)
                                 : routeNodes.getLast();
@@ -117,7 +124,8 @@ public final class AceRaceRespawnBindings {
                 if (bindings.get(index) != finalProgressPoint - 1 && finalProgressPoint > 0)
                     continue;
                 double distance =
-                        gates.getLast().distanceSquared(respawnPoints.get(index).destination());
+                        gates.getLast()
+                                .distanceSquared(respawnPoints.get(index).coordinates().toVector());
                 if (distance >= nearestDistance) continue;
                 nearestDistance = distance;
                 fallback = index;
@@ -128,9 +136,7 @@ public final class AceRaceRespawnBindings {
     }
 
     private static boolean withinRouteCorridor(
-            @NotNull Location location, @NotNull Location from, @NotNull Location to) {
-        if (location.getWorld() != from.getWorld() || from.getWorld() != to.getWorld())
-            return false;
+            @NotNull Vector location, @NotNull Vector from, @NotNull Vector to) {
         double minX = Math.min(from.getX(), to.getX()) - RESPAWN_ROUTE_CORRIDOR_MARGIN;
         double maxX = Math.max(from.getX(), to.getX()) + RESPAWN_ROUTE_CORRIDOR_MARGIN;
         double minZ = Math.min(from.getZ(), to.getZ()) - RESPAWN_ROUTE_CORRIDOR_MARGIN;
@@ -142,7 +148,7 @@ public final class AceRaceRespawnBindings {
     }
 
     private static int nearestGateWithinBindingRadius(
-            @NotNull Location location, @NotNull List<AceRaceLine> gates) {
+            @NotNull Vector location, @NotNull List<AceRaceLine> gates) {
         int nearest = -1;
         double nearestDistance = RESPAWN_GATE_BIND_DISTANCE_SQUARED;
         for (int index = 0; index < gates.size(); index++) {
@@ -155,25 +161,21 @@ public final class AceRaceRespawnBindings {
     }
 
     private static boolean isAfterGate(
-            @NotNull Location location,
-            @NotNull AceRaceLine gate,
-            @NotNull Location nextGateCenter) {
+            @NotNull Vector location, @NotNull AceRaceLine gate, @NotNull Vector nextGateCenter) {
         int expectedSide = gate.side(nextGateCenter);
         int actualSide = gate.side(location);
         return expectedSide != 0 && (actualSide == expectedSide || actualSide == 0);
     }
 
     private static boolean isBeforeGate(
-            @NotNull Location location,
-            @NotNull AceRaceLine gate,
-            @NotNull Location nextGateCenter) {
+            @NotNull Vector location, @NotNull AceRaceLine gate, @NotNull Vector nextGateCenter) {
         int expectedSide = gate.side(nextGateCenter);
         int actualSide = gate.side(location);
         return expectedSide != 0 && (actualSide == -expectedSide || actualSide == 0);
     }
 
     private static int nearestRouteSegment(
-            @NotNull Location location, @NotNull List<Location> routeNodes) {
+            @NotNull Vector location, @NotNull List<Vector> routeNodes) {
         int nearest = 0;
         double nearestDistance = Double.POSITIVE_INFINITY;
         for (int segment = 0; segment < routeNodes.size() - 1; segment++) {
@@ -188,9 +190,7 @@ public final class AceRaceRespawnBindings {
     }
 
     private static double distanceSquaredToSegment(
-            @NotNull Location location, @NotNull Location from, @NotNull Location to) {
-        if (location.getWorld() != from.getWorld() || from.getWorld() != to.getWorld())
-            return Double.POSITIVE_INFINITY;
+            @NotNull Vector location, @NotNull Vector from, @NotNull Vector to) {
         double x = to.getX() - from.getX();
         double y = to.getY() - from.getY();
         double z = to.getZ() - from.getZ();
