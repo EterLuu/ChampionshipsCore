@@ -77,7 +77,6 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
         getGameHandler().setArea(this);
         config.setAreaName(name);
         if (firstTime) {
-            getGameHandler().register();
             transitionTo(GameStageEnum.WAITING);
         }
     }

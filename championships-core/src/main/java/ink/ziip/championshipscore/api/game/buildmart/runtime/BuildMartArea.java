@@ -123,7 +123,6 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
      * Makes a newly created, not-yet-templated map editable by prepare without deleting its world.
      */
     public void initializeForSetup() {
-        getGameHandler().register();
         transitionTo(GameStageEnum.WAITING);
     }
 

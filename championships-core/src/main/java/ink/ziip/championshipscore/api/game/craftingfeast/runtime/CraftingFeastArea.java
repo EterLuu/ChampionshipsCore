@@ -41,7 +41,6 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     }
 
     public void initialize() {
-        getGameHandler().register();
         transitionTo(GameStageEnum.WAITING);
     }
 

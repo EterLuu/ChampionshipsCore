@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.worker;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPortalRouter;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.redis.RedisMatchConsumer;
@@ -32,8 +33,7 @@ public final class BingoWorkerPlugin extends JavaPlugin {
     private WorkerWorldController worlds;
     private WorkerChatService chat;
     private WorkerVisibilityManager visibility;
-    private ink.ziip.championshipscore.platform.bukkit.player.PlayerPacketPresentation
-            playerPackets;
+    private SpectatorProtocolGateway playerPackets;
 
     @Override
     public void onEnable() {
@@ -66,12 +66,13 @@ public final class BingoWorkerPlugin extends JavaPlugin {
 
         try {
             playerPackets =
-                    new ink.ziip.championshipscore.platform.bukkit.player.PlayerPacketPresentation(
+                    new SpectatorProtocolGateway(
                             this,
                             playerId -> {
                                 var current = registry;
                                 return current != null && current.isSpectator(playerId);
-                            });
+                            },
+                            WorkerMenuService::isReadOnly);
             worlds = new WorkerWorldController(this, workerConfig);
             if (!loadWorlds()) {
                 throw new IllegalStateException("Unable to load all configured Bingo dimensions");
@@ -96,7 +97,7 @@ public final class BingoWorkerPlugin extends JavaPlugin {
                             transport::lobbyReady,
                             worlds,
                             journal);
-            visibility = new WorkerVisibilityManager(this, registry);
+            visibility = new WorkerVisibilityManager(this, registry, playerPackets);
             chat = new WorkerChatService(this, workerConfig, registry);
             if (getCommand("cc") != null)
                 getCommand("cc").setExecutor(new WorkerPlayCommand(registry));
@@ -231,12 +232,12 @@ public final class BingoWorkerPlugin extends JavaPlugin {
         return true;
     }
 
-    void reconcilePlayerVisibility() {
-        if (visibility != null) visibility.reconcile();
+    SpectatorProtocolGateway playerPackets() {
+        return playerPackets;
     }
 
-    void releasePlayerVisibility(java.util.UUID id) {
-        if (visibility != null) visibility.release(id);
+    void reconcilePlayerVisibility() {
+        if (visibility != null) visibility.reconcile();
     }
 
     private void scanOnlinePlayers() {

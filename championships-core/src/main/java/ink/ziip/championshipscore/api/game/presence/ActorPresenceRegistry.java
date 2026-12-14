@@ -27,6 +27,12 @@ public final class ActorPresenceRegistry {
         return presenceOf(id).spectating();
     }
 
+    /** Vanilla spectator mode is checked separately on the owning server thread. */
+    public boolean isExcludedFromGameplay(UUID id) {
+        var actor = presenceOf(id);
+        return actor.spectating() || actor.held();
+    }
+
     public boolean isOccupied(UUID id) {
         return presenceOf(id).role() != Role.LOBBY_IDLE;
     }

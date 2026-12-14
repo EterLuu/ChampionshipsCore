@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.worker;
 
 import ink.ziip.championshipscore.platform.bukkit.gui.InventoryItems;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -32,6 +33,7 @@ final class WorkerSpectators {
     private static final float MIN_SPECTATOR_SPEED = 0.05F;
     private static final float MAX_SPECTATOR_SPEED = 1.0F;
 
+    private final Plugin plugin;
     private final WorkerMatchSession session;
     private final WorkerSpectatorCleanup cleanup;
     private final NamespacedKey spectatorControlKey;
@@ -41,6 +43,7 @@ final class WorkerSpectators {
 
     WorkerSpectators(
             WorkerMatchSession session, Plugin plugin, SpectatorControlsPresentation controls) {
+        this.plugin = plugin;
         this.session = session;
         this.cleanup = new WorkerSpectatorCleanup(session);
         this.spectatorControlKey = new NamespacedKey(plugin, "spectator_control");
@@ -80,11 +83,22 @@ final class WorkerSpectators {
                                 this::owned);
             player.updateInventory();
         }
+        if (plugin instanceof BingoWorkerPlugin worker && worker.playerPackets() != null) {
+            worker.playerPackets()
+                    .bindControls(
+                            player,
+                            reserved,
+                            input -> handleSpectatorControl(player, snapshot, input));
+        }
     }
 
     boolean applyMode(Player player, PlayerSnapshot role) {
-        return role != null
-                && cleanup.apply(player, role, () -> SpectatorStateService.apply(player, true));
+        if (role == null
+                || !cleanup.apply(player, role, () -> SpectatorStateService.apply(player, true)))
+            return false;
+        if (plugin instanceof BingoWorkerPlugin worker && worker.playerPackets() != null)
+            worker.playerPackets().refreshSpectatorScope(player);
+        return true;
     }
 
     void clearMode(Player player) {
@@ -137,26 +151,35 @@ final class WorkerSpectators {
                                 .equals(session.cards().boundCardTeam(item)));
     }
 
-    boolean handleSpectatorControl(Player player, ItemStack control, boolean rightClick) {
-        PlayerSnapshot snapshot = session.participant(player.getUniqueId());
-        if (snapshot == null
-                || !session.currentSpectator(snapshot)
-                || !session.connected(player, snapshot)
-                || control == null) return false;
+    private void handleSpectatorControl(
+            Player player, PlayerSnapshot snapshot, SpectatorControlAction input) {
+        if (!session.currentSpectator(snapshot) || !session.connected(player, snapshot)) return;
+        ItemStack control = player.getInventory().getItem(input.slot());
+        if (control == null || !owned(control)) return;
+        if (input.slot() == controls.cardSlot()) {
+            if ((input.rightClick() || input.inventoryClick())
+                    && session.roundPrepared()
+                    && Integer.valueOf(WorkerCards.SPECTATOR_CARD_TEAM)
+                            .equals(session.cards().boundCardTeam(control)))
+                session.cards()
+                        .open(player, snapshot, WorkerCards.SPECTATOR_CARD_TEAM, session.board());
+            return;
+        }
         ItemMeta meta = control.getItemMeta();
-        if (meta == null) return false;
+        if (meta == null) return;
         String action =
                 meta.getPersistentDataContainer()
                         .get(spectatorControlKey, PersistentDataType.STRING);
-        if (action == null) return false;
+        if (action == null) return;
         if (action.equals("teleport")) {
-            if (rightClick) session.travel().openSpectatorTargets(player);
-            return true;
+            if (input.rightClick() || input.inventoryClick())
+                session.travel().openSpectatorTargets(player);
+            return;
         }
         if (action.equals("speed")) {
             var state = cleanup.claim(player, snapshot, true);
-            if (state == null) return false;
-            float delta = rightClick ? -.05F : .05F;
+            if (state == null) return;
+            float delta = input.rightClick() ? -.05F : .05F;
             player.setFlySpeed(
                     Math.max(
                             MIN_SPECTATOR_SPEED,
@@ -176,9 +199,7 @@ final class WorkerSpectators {
                                         spectatorSpeed(player)),
                                 "speed.feedback");
             spectatorFeedback(player, feedback, delta > 0 ? 1.25F : 0.8F);
-            return true;
         }
-        return false;
     }
 
     static Component legacyControlStyle(Component text, String style) {

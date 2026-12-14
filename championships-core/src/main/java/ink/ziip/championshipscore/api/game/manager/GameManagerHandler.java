@@ -221,10 +221,7 @@ public class GameManagerHandler extends BaseListener {
 
     private BaseGameInstance routedArea(PlayerMoveEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
-        var spectators = plugin.getGameManager().getSpectatorManager();
-        if (spectators.isGameSpectator(uuid) && spectators.areaOf(uuid) != null)
-            return spectators.areaOf(uuid);
-        return plugin.getGameManager().getBasePlayerArea(uuid);
+        return plugin.getGameManager().getEventRouter().activeArea(uuid);
     }
 
     private static boolean positionChanged(PlayerMoveEvent event) {

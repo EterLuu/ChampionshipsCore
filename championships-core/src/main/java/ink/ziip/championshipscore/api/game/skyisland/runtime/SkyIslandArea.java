@@ -103,7 +103,6 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
         getGameHandler().setArea(this);
         config.setAreaName(config.getConfigName());
         if (firstTime) {
-            getGameHandler().register();
             transitionTo(GameStageEnum.WAITING);
         }
     }

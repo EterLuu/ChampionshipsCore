@@ -70,6 +70,7 @@ public class GameManager extends BaseManager {
     }
 
     private final GameHotReload hotReload = new GameHotReload(new ReloadHost());
+    @Getter private final ScopedEventRouter eventRouter;
     private final GameManagerHandler gameManagerHandler;
     private final SpectateMenu spectateMenu;
     @Getter private final SpectatorManager spectatorManager;
@@ -90,6 +91,7 @@ public class GameManager extends BaseManager {
 
     public GameManager(ChampionshipsCore championshipsCore) {
         super(championshipsCore);
+        eventRouter = new ScopedEventRouter(plugin, presence());
         gameManagerHandler = new GameManagerHandler(championshipsCore);
         spectateMenu = new SpectateMenu(championshipsCore, this);
         spectatorManager = new SpectatorManager(championshipsCore, this);
@@ -356,6 +358,7 @@ public class GameManager extends BaseManager {
         participants.clear();
 
         gameManagerHandler.unRegister();
+        eventRouter.close();
     }
 
     /** Freeze formal ownership before releasing schedules, callbacks or players. */

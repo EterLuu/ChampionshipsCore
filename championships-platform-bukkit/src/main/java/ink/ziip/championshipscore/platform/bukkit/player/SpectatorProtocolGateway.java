@@ -1,0 +1,582 @@
+package ink.ziip.championshipscore.platform.bukkit.player;
+
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.event.*;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play.Server;
+import com.github.retrooper.packetevents.protocol.player.GameMode;
+import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.server.*;
+
+import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
+
+import io.papermc.paper.event.player.PlayerUntrackEntityEvent;
+
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.player.*;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.plugin.Plugin;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.logging.Level;
+
+/** The wire boundary for managed spectators. Only owner threads consult Bukkit and role owners. */
+public final class SpectatorProtocolGateway extends PacketListenerAbstract
+        implements Listener, AutoCloseable {
+    private record Mode(boolean scope, boolean spectator) {
+        boolean projected() {
+            return scope && spectator;
+        }
+    }
+
+    private static final class Connection {
+        final UUID id;
+        final Player player;
+        final Map<UUID, Object> reveals = new ConcurrentHashMap<>();
+        volatile int entityId;
+        volatile Mode mode = new Mode(false, false);
+        volatile boolean menu;
+        volatile int held;
+        // One physical click may produce both use-on-block and use-item in the same tick.
+        SpectatorControlAction lastAction;
+        int actionTick;
+        volatile SpectatorInput.Controls controls;
+
+        Connection(Player player) {
+            this.player = player;
+            id = player.getUniqueId();
+            entityId = player.getEntityId();
+        }
+    }
+
+    private final Plugin plugin;
+    private final PlatformScheduler scheduler;
+    private final Predicate<UUID> gameSpectatorScope;
+    private final Predicate<Inventory> readOnlyMenu;
+    private final Map<UUID, Connection> connections = new ConcurrentHashMap<>();
+    private final Map<Integer, Connection> entities = new ConcurrentHashMap<>();
+    private final Map<UUID, Object> joining = new ConcurrentHashMap<>();
+    private final VisibilityMatrix visibility = new VisibilityMatrix();
+    private final Set<Connection> changed = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean queued = new AtomicBoolean();
+    private volatile boolean closed;
+
+    public SpectatorProtocolGateway(
+            Plugin plugin, Predicate<UUID> gameSpectatorScope, Predicate<Inventory> readOnlyMenu) {
+        super(PacketListenerPriority.HIGHEST);
+        this.plugin = plugin;
+        this.gameSpectatorScope = gameSpectatorScope;
+        this.readOnlyMenu = readOnlyMenu;
+        scheduler = new PlatformScheduler(plugin);
+        PacketEvents.getAPI().getEventManager().registerListener(this);
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        for (Player player : plugin.getServer().getOnlinePlayers())
+            owned(
+                    scheduler,
+                    player,
+                    () -> {
+                        if (!closed && player.isOnline() && connection(player) == null)
+                            connect(player);
+                    });
+    }
+
+    public static GameMode clientMode(GameMode mode, boolean scope) {
+        return scope && mode == GameMode.SPECTATOR ? GameMode.ADVENTURE : mode;
+    }
+
+    static float clientMode(float value, boolean scope) {
+        return scope && value == 3F ? 2F : value;
+    }
+
+    public static WrapperPlayServerPlayerInfoUpdate.PlayerInfo presentedInfo(
+            WrapperPlayServerPlayerInfoUpdate.PlayerInfo source, boolean online, boolean scope) {
+        var copy = new WrapperPlayServerPlayerInfoUpdate.PlayerInfo(source);
+        copy.setGameMode(clientMode(copy.getGameMode(), scope));
+        if (online) copy.setListed(true);
+        return copy;
+    }
+
+    public static byte clientFlags(byte flags, boolean targetSpectator, boolean viewerSpectator) {
+        return targetSpectator || viewerSpectator ? (byte) (flags & ~0x20) : flags;
+    }
+
+    private boolean inScope(UUID id) {
+        var connection = connections.get(id);
+        return connection == null ? joining.containsKey(id) : connection.mode.scope();
+    }
+
+    public boolean isProjectedSpectator(UUID id) {
+        var connection = connections.get(id);
+        return connection != null && connection.mode.projected();
+    }
+
+    public boolean nativeSpectator(UUID id) {
+        var connection = connections.get(id);
+        return connection != null && connection.mode.spectator();
+    }
+
+    @Override
+    public void onPacketSend(PacketSendEvent event) {
+        if (closed || !(event.getPacketType() instanceof Server type)) return;
+        UUID viewer = event.getUser().getUUID();
+        if (viewer == null) return;
+        switch (type) {
+            case PLAYER_INFO_UPDATE -> {
+                var packet = new WrapperPlayServerPlayerInfoUpdate(event);
+                packet.setEntries(
+                        packet.getEntries().stream()
+                                .map(
+                                        entry ->
+                                                presentedInfo(
+                                                        entry,
+                                                        connections.containsKey(
+                                                                entry.getProfileId()),
+                                                        inScope(entry.getProfileId())))
+                                .toList());
+            }
+            case CHANGE_GAME_STATE -> {
+                var packet = new WrapperPlayServerChangeGameState(event);
+                if (packet.getReason() == WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE)
+                    packet.setValue(clientMode(packet.getValue(), inScope(viewer)));
+            }
+            case JOIN_GAME -> {
+                var packet = new WrapperPlayServerJoinGame(event);
+                boolean scope = inScope(viewer);
+                packet.setGameMode(clientMode(packet.getGameMode(), scope));
+                packet.setPreviousGameMode(clientMode(packet.getPreviousGameMode(), scope));
+            }
+            case RESPAWN -> {
+                var packet = new WrapperPlayServerRespawn(event);
+                boolean scope = inScope(viewer);
+                packet.setGameMode(clientMode(packet.getGameMode(), scope));
+                packet.setPreviousGameMode(clientMode(packet.getPreviousGameMode(), scope));
+            }
+            case ENTITY_METADATA -> metadata(viewer, event);
+            default -> {
+                if (visibility.suppress(viewer, type, event)) event.setCancelled(true);
+            }
+        }
+    }
+
+    private void metadata(UUID viewer, PacketSendEvent event) {
+        var packet = new WrapperPlayServerEntityMetadata(event);
+        if (visibility.hidden(viewer, packet.getEntityId())) {
+            event.setCancelled(true);
+            return;
+        }
+        var target = entities.get(packet.getEntityId());
+        if (target == null) return;
+        boolean watching = isProjectedSpectator(viewer);
+        boolean watched = isProjectedSpectator(target.id);
+        if (!watching && !watched) return;
+        var data = packet.getEntityMetadata();
+        for (int index = 0; index < data.size(); index++) {
+            var field = data.get(index);
+            if (field.getIndex() == 0 && field.getValue() instanceof Byte flags) {
+                var copy = new ArrayList<>(data);
+                copy.set(
+                        index,
+                        new EntityData<>(
+                                0, EntityDataTypes.BYTE, clientFlags(flags, watched, watching)));
+                packet.setEntityMetadata(copy);
+                return;
+            }
+        }
+    }
+
+    @Override
+    public void onPacketReceive(PacketReceiveEvent event) {
+        if (closed || event.isCancelled()) return;
+        UUID id = event.getUser().getUUID();
+        if (id == null || !isProjectedSpectator(id)) return;
+        var connection = connections.get(id);
+        if (connection == null || event.getPlayer() != connection.player) return;
+        var controls = connection.controls;
+        var input = SpectatorInput.receive(event, connection.menu, connection.held, controls);
+        if (input == null) return;
+        event.setCancelled(true);
+        if (!input.resync() && input.action() == null) return;
+        try {
+            scheduler.runEntity(
+                    connection.player,
+                    () -> {
+                        if (!current(connection) || !isProjectedSpectator(id)) return;
+                        if (input.resync()) connection.player.updateInventory();
+                        if (input.action() != null
+                                && controls != null
+                                && controls == connection.controls
+                                && !connection.menu
+                                && (input.action().inventoryClick()
+                                        || input.action().slot()
+                                                == connection
+                                                        .player
+                                                        .getInventory()
+                                                        .getHeldItemSlot())) {
+                            int tick = connection.player.getTicksLived();
+                            if (connection.actionTick == tick
+                                    && input.action().equals(connection.lastAction)) return;
+                            connection.actionTick = tick;
+                            connection.lastAction = input.action();
+                            controls.handler().accept(input.action());
+                        }
+                    });
+        } catch (org.bukkit.plugin.IllegalPluginAccessException stopped) {
+            if (!closed) throw stopped;
+        }
+    }
+
+    public void bindControls(
+            Player player, Set<Integer> slots, Consumer<SpectatorControlAction> handler) {
+        var connection = connection(player);
+        if (connection == null) return;
+        connection.held = player.getInventory().getHeldItemSlot();
+        connection.controls = new SpectatorInput.Controls(slots, handler);
+        refreshSpectatorScope(player);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHeld(PlayerItemHeldEvent event) {
+        var connection = connection(event.getPlayer());
+        if (connection != null) connection.held = event.getNewSlot();
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onOpen(InventoryOpenEvent event) {
+        if (event.getPlayer() instanceof Player player) {
+            var connection = connection(player);
+            if (connection != null) connection.menu = readOnlyMenu.test(event.getInventory());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onClose(InventoryCloseEvent event) {
+        if (event.getPlayer() instanceof Player player) {
+            var connection = connection(player);
+            if (connection != null) connection.menu = false;
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onLogin(AsyncPlayerPreLoginEvent event) {
+        if (event.getLoginResult() == AsyncPlayerPreLoginEvent.Result.ALLOWED
+                && gameSpectatorScope.test(event.getUniqueId())) {
+            UUID id = event.getUniqueId();
+            Object login = new Object();
+            joining.put(id, login);
+            scheduler.runGlobalLater(() -> joining.remove(id, login), 1200);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onJoin(PlayerJoinEvent event) {
+        connect(event.getPlayer());
+    }
+
+    private void connect(Player player) {
+        var connection = new Connection(player);
+        var previous = connections.put(connection.id, connection);
+        if (previous != null) retire(previous);
+        entities.put(connection.entityId, connection);
+        connection.menu = readOnlyMenu.test(player.getOpenInventory().getTopInventory());
+        refreshSpectatorScope(player);
+        joining.remove(connection.id);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onQuit(PlayerQuitEvent event) {
+        var connection = connection(event.getPlayer());
+        if (connection != null && connections.remove(connection.id, connection)) retire(connection);
+    }
+
+    private void retire(Connection connection) {
+        entities.remove(connection.entityId, connection);
+        visibility.disconnect(connection.id, connection.entityId);
+        changed.remove(connection);
+        for (var other : connections.values()) other.reveals.remove(connection.id);
+    }
+
+    private Connection connection(Player player) {
+        var current = connections.get(player.getUniqueId());
+        return current != null && current.player == player ? current : null;
+    }
+
+    private boolean current(Connection connection) {
+        return !closed && connections.get(connection.id) == connection;
+    }
+
+    public void refreshSpectatorScope(Player player) {
+        var connection = connection(player);
+        if (connection != null) updateMode(connection, player.getGameMode());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onModeChange(PlayerGameModeChangeEvent event) {
+        var connection = connection(event.getPlayer());
+        if (connection != null) updateMode(connection, event.getNewGameMode());
+    }
+
+    private void updateMode(Connection connection, org.bukkit.GameMode mode) {
+        boolean previous = connection.mode.projected();
+        connection.mode =
+                new Mode(
+                        gameSpectatorScope.test(connection.id),
+                        mode == org.bukkit.GameMode.SPECTATOR);
+        boolean projected = connection.mode.projected();
+        if (!projected) connection.controls = null;
+        if (previous == projected) return;
+        if (connection.mode.spectator())
+            send(
+                    connection.player,
+                    new WrapperPlayServerChangeGameState(
+                            WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE,
+                            projected ? 2F : 3F));
+        refresh(connection);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent event) {
+        var player = event.getPlayer();
+        scheduler.runEntity(player, () -> recache(player));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        recache(event.getPlayer());
+    }
+
+    private void recache(Player player) {
+        var connection = connection(player);
+        if (connection == null) return;
+        int previous = connection.entityId;
+        int next = player.getEntityId();
+        if (previous != next) {
+            entities.remove(previous, connection);
+            connection.entityId = next;
+            entities.put(next, connection);
+            visibility.replace(previous, next);
+        }
+        connection.reveals.clear();
+        refreshSpectatorScope(player);
+        if (isProjectedSpectator(connection.id)) refresh(connection);
+    }
+
+    /** Coalesce simultaneous role changes. Native metadata packets carry later potion changes. */
+    private void refresh(Connection connection) {
+        if (closed) return;
+        changed.add(connection);
+        if (!plugin.isEnabled()) return;
+        if (queued.compareAndSet(false, true)) scheduler.runGlobal(this::flush);
+    }
+
+    private void flush() {
+        if (closed) return;
+        var batch = new HashSet<Connection>();
+        for (var connection : changed) if (changed.remove(connection)) batch.add(connection);
+        queued.set(false);
+        if (!changed.isEmpty() && queued.compareAndSet(false, true))
+            scheduler.runGlobal(this::flush);
+        publish(batch, scheduler, false);
+    }
+
+    private void publish(Set<Connection> batch, PlatformScheduler owner, boolean cleanup) {
+        if (batch.isEmpty()) return;
+        var online = List.copyOf(connections.values());
+        for (var target : online) {
+            boolean broadcast = batch.contains(target);
+            owned(
+                    owner,
+                    target.player,
+                    () -> {
+                        if (!available(target, cleanup)) return;
+                        byte flags = NativeEntityPackets.sharedFlags(target.player);
+                        int entityId = target.entityId;
+                        var mode = GameMode.valueOf(target.player.getGameMode().name());
+                        if (cleanup && target.mode.projected() && mode == GameMode.SPECTATOR)
+                            send(
+                                    target.player,
+                                    new WrapperPlayServerChangeGameState(
+                                            WrapperPlayServerChangeGameState.Reason
+                                                    .CHANGE_GAME_MODE,
+                                            3F));
+                        for (var viewer : broadcast ? online : batch) {
+                            owned(
+                                    owner,
+                                    viewer.player,
+                                    () -> {
+                                        if (!available(viewer, cleanup)
+                                                || (!cleanup && !current(target))
+                                                || target.entityId != entityId) return;
+                                        if (broadcast) sendMode(viewer.player, target.id, mode);
+                                        if (cleanup || !visibility.hidden(viewer.id, entityId))
+                                            sendFlags(viewer.player, entityId, flags);
+                                    });
+                        }
+                    });
+        }
+    }
+
+    private static void sendMode(Player viewer, UUID target, GameMode mode) {
+        var entry = new WrapperPlayServerPlayerInfoUpdate.PlayerInfo(target);
+        entry.setGameMode(mode);
+        send(
+                viewer,
+                new WrapperPlayServerPlayerInfoUpdate(
+                        WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_GAME_MODE, entry));
+    }
+
+    private static void sendFlags(Player viewer, int entityId, byte flags) {
+        send(
+                viewer,
+                new WrapperPlayServerEntityMetadata(
+                        entityId, List.of(new EntityData<>(0, EntityDataTypes.BYTE, flags))));
+    }
+
+    /** Called by visibility policy owners on the viewer thread. */
+    public void setVisible(UUID viewerId, UUID targetId, boolean visible) {
+        var viewer = connections.get(viewerId);
+        var target = connections.get(targetId);
+        if (closed || viewer == null || target == null || viewer == target) return;
+        int id = target.entityId;
+        if (!visibility.change(viewerId, id, visible)) return;
+        if (visible) reveal(viewer, target, scheduler, false);
+        else {
+            viewer.reveals.remove(targetId);
+            send(viewer.player, new WrapperPlayServerDestroyEntities(id));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onUntrack(PlayerUntrackEntityEvent event) {
+        var viewer = connection(event.getPlayer());
+        if (viewer != null && event.getEntity() instanceof Player target)
+            viewer.reveals.remove(target.getUniqueId());
+    }
+
+    private void reveal(
+            Connection viewer, Connection target, PlatformScheduler owner, boolean cleanup) {
+        Object request = new Object();
+        viewer.reveals.put(target.id, request);
+        owned(
+                owner,
+                target.player,
+                () -> {
+                    if (viewer.reveals.get(target.id) != request || !available(target, cleanup))
+                        return;
+                    var snapshot = PlayerTrackingSnapshot.capture(target.player, viewer.player);
+                    if (snapshot == null) {
+                        viewer.reveals.remove(target.id, request);
+                        return;
+                    }
+                    owned(
+                            owner,
+                            viewer.player,
+                            () -> {
+                                if (!viewer.reveals.remove(target.id, request)
+                                        || !available(viewer, cleanup)
+                                        || (!cleanup
+                                                && (!current(target)
+                                                        || visibility.hidden(
+                                                                viewer.id, snapshot.entityId())))
+                                        || target.entityId != snapshot.entityId()
+                                        || !viewer.player
+                                                .getWorld()
+                                                .getUID()
+                                                .equals(snapshot.world())) return;
+                                for (var packet : snapshot.packets()) send(viewer.player, packet);
+                            });
+                });
+    }
+
+    private boolean available(Connection connection, boolean cleanup) {
+        if (!cleanup) return current(connection);
+        var installed = plugin.getServer().getPluginManager().getPlugin(plugin.getName());
+        return !plugin.isEnabled()
+                && (installed == null || installed == plugin)
+                && connection.player.isOnline()
+                && Bukkit.getPlayer(connection.id) == connection.player;
+    }
+
+    private static void send(Player player, PacketWrapper<?> packet) {
+        PacketEvents.getAPI().getPlayerManager().sendPacket(player, packet);
+    }
+
+    private void owned(PlatformScheduler owner, Player player, Runnable work) {
+        if (Bukkit.isOwnedByCurrentRegion(player)) work.run();
+        else
+            owner.runEntityFuture(player, work)
+                    .exceptionally(
+                            failure -> {
+                                if (!closed)
+                                    plugin.getLogger()
+                                            .log(
+                                                    Level.WARNING,
+                                                    "Player packet scheduling failed",
+                                                    failure);
+                                return null;
+                            });
+    }
+
+    public void forEachViewer(java.util.function.BiConsumer<Player, Set<UUID>> work) {
+        var ids = Set.copyOf(connections.keySet());
+        for (var viewer : connections.values())
+            owned(
+                    scheduler,
+                    viewer.player,
+                    () -> {
+                        if (current(viewer)) work.accept(viewer.player, ids);
+                    });
+    }
+
+    public void restoreVisibility() {
+        for (var viewer : connections.values())
+            owned(
+                    scheduler,
+                    viewer.player,
+                    () -> {
+                        if (!current(viewer)) return;
+                        for (int entity : visibility.targets(viewer.id)) {
+                            var target = entities.get(entity);
+                            if (target != null) setVisible(viewer.id, target.id, true);
+                        }
+                    });
+    }
+
+    public void close(PlatformScheduler cleanup) {
+        if (closed) return;
+        closed = true;
+        PacketEvents.getAPI().getEventManager().unregisterListener(this);
+        HandlerList.unregisterAll(this);
+        // A role may have been released during disable, after the last scheduled flush.
+        var restore = new HashSet<>(changed);
+        for (var connection : connections.values())
+            if (connection.mode.projected()) restore.add(connection);
+        publish(restore, cleanup, true);
+        for (var viewer : connections.values()) {
+            for (int id : visibility.targets(viewer.id)) {
+                var target = entities.get(id);
+                if (target != null) reveal(viewer, target, cleanup, true);
+            }
+        }
+        changed.clear();
+        connections.clear();
+        entities.clear();
+        joining.clear();
+    }
+
+    @Override
+    public void close() {
+        close(scheduler);
+    }
+}

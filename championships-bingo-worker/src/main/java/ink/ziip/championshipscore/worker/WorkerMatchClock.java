@@ -57,13 +57,6 @@ final class WorkerMatchClock implements AutoCloseable {
                         },
                         100L,
                         100L));
-        tasks.add(
-                scheduler.runGlobalTimer(
-                        () -> {
-                            if (active()) session.syncSpectators();
-                        },
-                        20L,
-                        20L));
     }
 
     private boolean active() {

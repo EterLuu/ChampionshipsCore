@@ -12,12 +12,11 @@ import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorSnapshot;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
-
-import io.papermc.paper.event.entity.EntityInsideBlockEvent;
 
 import net.kyori.adventure.text.Component;
 
@@ -32,50 +31,24 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.Action;
-import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.block.BlockPlaceEvent;
-import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.EntityInteractEvent;
 import org.bukkit.event.entity.EntityMountEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.EntityTargetEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.entity.PlayerLeashEntityEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryCreativeEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
-import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
-import org.bukkit.event.player.PlayerAttemptPickupItemEvent;
-import org.bukkit.event.player.PlayerBucketEmptyEvent;
-import org.bukkit.event.player.PlayerBucketEntityEvent;
-import org.bukkit.event.player.PlayerBucketFillEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
-import org.bukkit.event.player.PlayerInteractAtEntityEvent;
-import org.bukkit.event.player.PlayerInteractEntityEvent;
-import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerPickupArrowEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
-import org.bukkit.event.player.PlayerShearEntityEvent;
-import org.bukkit.event.player.PlayerSwapHandItemsEvent;
-import org.bukkit.event.player.PlayerUnleashEntityEvent;
-import org.bukkit.event.raid.RaidTriggerEvent;
-import org.bukkit.event.vehicle.VehicleEnterEvent;
-import org.bukkit.event.vehicle.VehicleEntityCollisionEvent;
-import org.bukkit.event.world.GenericGameEvent;
-import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.projectiles.ProjectileSource;
-import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Comparator;
@@ -114,7 +87,6 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     private volatile boolean loaded;
     private final Map<UUID, UUID> teleportRequests = new ConcurrentHashMap<>();
-    private BukkitTask presentationTask;
     private final SpectatorInventoryRefresh inventoryRefresh;
 
     public SpectatorManager(@NotNull ChampionshipsCore plugin, @NotNull GameManager gameManager) {
@@ -134,11 +106,9 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     @Override
     public void load() {
-        if (presentationTask != null) return;
+        if (loaded) return;
         loaded = true;
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        presentationTask =
-                Bukkit.getScheduler().runTaskTimer(plugin, this::updatePresentation, 10L, 10L);
         for (Player player : Bukkit.getOnlinePlayers())
             if (routes.area(player.getUniqueId()) != null) prepareExternal(player);
     }
@@ -147,8 +117,6 @@ public final class SpectatorManager extends BaseManager implements Listener {
     public void unload() {
         loaded = false;
         HandlerList.unregisterAll(this);
-        if (presentationTask != null) presentationTask.cancel();
-        presentationTask = null;
         inventoryRefresh.clear();
         for (Player player : Bukkit.getOnlinePlayers()) {
             SpectatorSession session = sessions.get(player.getUniqueId());
@@ -158,6 +126,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                         .presence()
                         .participantSpectating(player.getUniqueId(), session.area(), false);
                 clearPresentation(player, session.external());
+                projectionChanged(player);
             }
             if (PlayerListMenu.owns(player.getOpenInventory().getTopInventory(), this))
                 player.closeInventory();
@@ -211,7 +180,11 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     void beginRoundHold(UUID id) {
         teleportRequests.remove(id);
-        sessions.computeIfPresent(id, (ignored, current) -> current.renew());
+        var session = sessions.computeIfPresent(id, (ignored, current) -> current.renew());
+        if (session != null) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null) bindControls(player, session);
+        }
     }
 
     /** Called by the routing facade before an external spectator is teleported into an area. */
@@ -277,7 +250,6 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (current != null && (current.external() || current.area() != area)) return;
         boolean newlyEntered = current == null;
         prepareParticipant(player, area);
-        if (player.getGameMode() != GameMode.SPECTATOR) player.setGameMode(GameMode.SPECTATOR);
         applyPresentation(player);
         if (newlyEntered) {
             CoreMessages.sendActionBar(
@@ -349,7 +321,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
         gameManager.presence().participantSpectating(uuid, area, false);
         teleportRequests.remove(uuid);
         Player player = Bukkit.getPlayer(uuid);
-        if (player != null) clearPresentation(player, false);
+        if (player != null) {
+            clearPresentation(player, false);
+            projectionChanged(player);
+        }
         // Quit already restored the persisted flags and inventory. Retaining them past ownership
         // can overwrite the next arena's equipment when this UUID reconnects.
         forget(uuid);
@@ -368,7 +343,6 @@ public final class SpectatorManager extends BaseManager implements Listener {
         SpectatorSession current = sessions.get(player.getUniqueId());
         if (current != null && (current.external() || current.area() != area)) return;
         prepareParticipant(player, area);
-        player.setGameMode(GameMode.SPECTATOR);
         applyPresentation(player);
     }
 
@@ -398,8 +372,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                             () -> {
                                 if (player.isOnline()
                                         && Bukkit.getPlayer(uuid) == player
-                                        && currentSession(uuid, current))
-                                    enforcePassiveState(player, current);
+                                        && currentSession(uuid, current)) applyPresentation(player);
                             });
         }
     }
@@ -453,116 +426,46 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onBlockBreak(@NotNull BlockBreakEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onBlockPlace(@NotNull BlockPlaceEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onEntityChangeBlock(@NotNull EntityChangeBlockEvent event) {
+    public void onFood(org.bukkit.event.entity.FoodLevelChangeEvent event) {
         if (isProtectedSpectator(event.getEntity())) event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onEntityInteract(@NotNull EntityInteractEvent event) {
-        if (isProtectedSpectator(event.getEntity())) event.setCancelled(true);
+    private void bindControls(Player player, SpectatorSession session) {
+        var packets = plugin.getPlayerPackets();
+        if (packets == null) return;
+        var slots = new java.util.HashSet<Integer>();
+        if (session.external()) {
+            slots.add(hotbarSlot("night-vision", 0));
+            slots.add(hotbarSlot("player-teleport", 1));
+            slots.add(hotbarSlot("leave", 5));
+            slots.add(hotbarSlot("flight-speed", 7));
+            slots.add(hotbarSlot("venue-selector", 8));
+        } else slots.add(hotbarSlot("participant-controls", 8));
+        slots.addAll(session.area().spectatorToolSlots());
+        packets.bindControls(player, slots, action -> handleControl(player, session, action));
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onInsideBlock(@NotNull EntityInsideBlockEvent event) {
-        if (isProtectedSpectator(event.getEntity())) event.setCancelled(true);
-    }
-
-    /** Prevents spectator movement from producing sculk/warden vibration game events. */
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onGameEvent(@NotNull GenericGameEvent event) {
-        if (isProtectedSpectator(event.getEntity())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onInteract(@NotNull PlayerInteractEvent event) {
-        if (!isGameSpectator(event.getPlayer().getUniqueId())) return;
-        event.setCancelled(true);
-        if (event.getHand() != EquipmentSlot.HAND) return;
-        Action action = event.getAction();
-        if (action != Action.LEFT_CLICK_AIR
-                && action != Action.LEFT_CLICK_BLOCK
-                && action != Action.RIGHT_CLICK_AIR
-                && action != Action.RIGHT_CLICK_BLOCK) return;
-        Player player = event.getPlayer();
-        SpectatorSession session = sessions.get(player.getUniqueId());
-        if (!currentSession(player.getUniqueId(), session)) return;
-        int slot = player.getInventory().getHeldItemSlot();
-        boolean rightClick = action == Action.RIGHT_CLICK_AIR || action == Action.RIGHT_CLICK_BLOCK;
+    private void handleControl(
+            Player player, SpectatorSession expected, SpectatorControlAction action) {
+        if (!currentConnectionSession(player, expected)) return;
+        var session = sessions.get(expected.uuid());
+        int slot = action.slot();
+        if (player.getInventory().getItem(slot) == null) return;
+        if (!routes.held(session.uuid(), session.area())
+                && session.area().handleSpectatorTool(player, action)) return;
         if (!session.external()) {
-            if (slot == hotbarSlot("participant-controls", 8)) {
-                Bukkit.getScheduler()
-                        .runTask(plugin, () -> openPlayerTeleportMenu(player, session));
-            }
+            if (slot == hotbarSlot("participant-controls", 8))
+                openPlayerTeleportMenu(player, session);
             return;
         }
         if (slot == hotbarSlot("night-vision", 0)) toggleNightVision(player, session);
-        else if (slot == hotbarSlot("player-teleport", 1)) {
-            Bukkit.getScheduler().runTask(plugin, () -> openPlayerTeleportMenu(player, session));
-        } else if (slot == hotbarSlot("leave", 5)) {
+        else if (slot == hotbarSlot("player-teleport", 1)) openPlayerTeleportMenu(player, session);
+        else if (slot == hotbarSlot("leave", 5)) {
             if (gameManager.leaveSpectating(player))
                 feedback(player, MapEditorMessages.SPECTATOR_LEFT, "left", 0.8F);
-        } else if (slot == hotbarSlot("flight-speed", 7)) {
-            adjustFlySpeed(player, rightClick ? -.05F : .05F);
-        } else if (slot == hotbarSlot("venue-selector", 8)) {
-            Bukkit.getScheduler()
-                    .runTask(
-                            plugin,
-                            () -> {
-                                if (Bukkit.getPlayer(player.getUniqueId()) == player
-                                        && currentSession(player.getUniqueId(), session))
-                                    openMainMenu(player);
-                            });
-        }
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onInteractEntity(@NotNull PlayerInteractEntityEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onInteractAtEntity(@NotNull PlayerInteractAtEntityEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onArmorStandManipulate(@NotNull PlayerArmorStandManipulateEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onBucketEmpty(@NotNull PlayerBucketEmptyEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onBucketFill(@NotNull PlayerBucketFillEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onBucketEntity(@NotNull PlayerBucketEntityEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onDrop(@NotNull PlayerDropItemEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onSwapHands(@NotNull PlayerSwapHandItemsEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
+        } else if (slot == hotbarSlot("flight-speed", 7))
+            adjustFlySpeed(player, action.rightClick() ? -.05F : .05F);
+        else if (slot == hotbarSlot("venue-selector", 8)) openMainMenu(player);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -571,48 +474,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onAttemptPickup(@NotNull PlayerAttemptPickupItemEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPickupArrow(@NotNull PlayerPickupArrowEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
     public void onMount(@NotNull EntityMountEvent event) {
         if (isProtectedSpectator(event.getEntity())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onVehicleEnter(@NotNull VehicleEnterEvent event) {
-        if (isProtectedSpectator(event.getEntered())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onVehicleCollision(@NotNull VehicleEntityCollisionEvent event) {
-        if (isProtectedSpectator(event.getEntity())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onLeash(@NotNull PlayerLeashEntityEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onUnleash(@NotNull PlayerUnleashEntityEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onShear(@NotNull PlayerShearEntityEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onRaidTrigger(@NotNull RaidTriggerEvent event) {
-        if (isGameSpectator(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -702,17 +565,6 @@ public final class SpectatorManager extends BaseManager implements Listener {
         }
         if (isGameSpectator(player.getUniqueId())) {
             event.setCancelled(true);
-            SpectatorSession session = sessions.get(player.getUniqueId());
-            if (session != null
-                    && event.getClickedInventory() == player.getInventory()
-                    && event.getSlot() == 8
-                    && player.getInventory().getItem(8) != null) {
-                if (session.external()) openMainMenu(player);
-                else openControls(player);
-            }
-            // A cancelled click can leave a client-side cursor/hotbar ghost for number-key,
-            // double-click and shift-click actions.  Resend the authoritative inventory after the
-            // event so protected compass, feather and Bingo-card slots cannot be copied or swapped.
             requestInventoryRefresh(player);
         }
     }
@@ -720,15 +572,6 @@ public final class SpectatorManager extends BaseManager implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInventoryDrag(@NotNull InventoryDragEvent event) {
         if (PlayerListMenu.owns(event.getView().getTopInventory())) event.setCancelled(true);
-        if (event.getWhoClicked() instanceof Player player
-                && isGameSpectator(player.getUniqueId())) {
-            event.setCancelled(true);
-            requestInventoryRefresh(player);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onInventoryCreative(@NotNull InventoryCreativeEvent event) {
         if (event.getWhoClicked() instanceof Player player
                 && isGameSpectator(player.getUniqueId())) {
             event.setCancelled(true);
@@ -783,6 +626,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                         hotbarSlot("participant-controls", 8),
                         participantControlItems.remove(uuid));
         snapshots.remove(uuid);
+        projectionChanged(player);
         plugin.getVisibilityManager().clearManualOverrides(uuid);
         plugin.getVisibilityManager().reconcilePlayer(uuid);
     }
@@ -918,7 +762,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         }
         if (!session.external() || !routes.held(player.getUniqueId(), session.area()))
             session.area().applyManagedSpectatorPresentation(player);
-        projectionChanged(player);
+        bindControls(player, session);
         plugin.getVisibilityManager().reconcilePlayer(player.getUniqueId());
     }
 
@@ -941,15 +785,6 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     private void clearPassiveState(@NotNull Player player) {
         SpectatorStateService.clear(player);
-    }
-
-    private void updatePresentation() {
-        for (SpectatorSession session : sessions.values()) {
-            Player viewer = Bukkit.getPlayer(session.uuid());
-            if (viewer == null || !viewer.isOnline() || !currentSession(session.uuid(), session))
-                continue;
-            enforcePassiveState(viewer, session);
-        }
     }
 
     private void enforcePassiveState(@NotNull Player player, SpectatorSession session) {

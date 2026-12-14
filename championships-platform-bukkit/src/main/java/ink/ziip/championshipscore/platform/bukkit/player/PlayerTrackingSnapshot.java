@@ -1,0 +1,64 @@
+package ink.ziip.championshipscore.platform.bukkit.player;
+
+import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
+import com.github.retrooper.packetevents.protocol.player.Equipment;
+import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.server.*;
+
+import io.github.retrooper.packetevents.util.SpigotConversionUtil;
+
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+
+import java.util.*;
+
+/** Single-recipient packets built on the tracked player's thread, never shared across sends. */
+record PlayerTrackingSnapshot(UUID world, int entityId, List<PacketWrapper<?>> packets) {
+    static PlayerTrackingSnapshot capture(Player target, Player viewer) {
+        if (!target.isValid()) return null;
+        // Folia's isTrackedBy dereferences both handles. Compare identities across regions.
+        boolean tracked =
+                Bukkit.isOwnedByCurrentRegion(viewer)
+                        ? target.isTrackedBy(viewer)
+                        : target.getTrackedBy().stream().anyMatch(player -> player == viewer);
+        if (!tracked) return null;
+        int id = target.getEntityId();
+        var location = target.getLocation();
+        var velocity = target.getVelocity();
+        var inventory = target.getInventory();
+        List<PacketWrapper<?>> packets = new ArrayList<>();
+        packets.add(
+                new WrapperPlayServerSpawnEntity(
+                        id,
+                        Optional.of(target.getUniqueId()),
+                        EntityTypes.PLAYER,
+                        new Vector3d(location.getX(), location.getY(), location.getZ()),
+                        location.getPitch(),
+                        location.getYaw(),
+                        location.getYaw(),
+                        0,
+                        Optional.of(
+                                new Vector3d(velocity.getX(), velocity.getY(), velocity.getZ()))));
+        packets.add(
+                new WrapperPlayServerEntityMetadata(
+                        id, SpigotConversionUtil.getEntityMetadata(target)));
+        List<Equipment> equipment = new ArrayList<>();
+        add(equipment, EquipmentSlot.MAIN_HAND, inventory.getItemInMainHand());
+        add(equipment, EquipmentSlot.OFF_HAND, inventory.getItemInOffHand());
+        add(equipment, EquipmentSlot.HELMET, inventory.getHelmet());
+        add(equipment, EquipmentSlot.CHEST_PLATE, inventory.getChestplate());
+        add(equipment, EquipmentSlot.LEGGINGS, inventory.getLeggings());
+        add(equipment, EquipmentSlot.BOOTS, inventory.getBoots());
+        if (!equipment.isEmpty()) packets.add(new WrapperPlayServerEntityEquipment(id, equipment));
+        packets.add(new WrapperPlayServerEntityHeadLook(id, location.getYaw()));
+        return new PlayerTrackingSnapshot(location.getWorld().getUID(), id, List.copyOf(packets));
+    }
+
+    private static void add(List<Equipment> list, EquipmentSlot slot, ItemStack item) {
+        if (item != null && !item.isEmpty())
+            list.add(new Equipment(slot, SpigotConversionUtil.fromBukkitItemStack(item)));
+    }
+}

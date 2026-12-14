@@ -99,7 +99,6 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         super(plugin, GameTypeEnum.IAmNotARobot, new RobotHandler(plugin), config);
         this.maps = maps;
         ((RobotHandler) gameHandler).area = this;
-        gameHandler.register();
         transitionTo(GameStageEnum.WAITING);
     }
 

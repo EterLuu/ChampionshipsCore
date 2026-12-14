@@ -25,6 +25,7 @@ import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.bukkit.*;
@@ -134,12 +135,10 @@ public abstract class BaseGameInstance
             return;
         }
         preload = new GamePreload(this);
-        gameHandler.bindGameInstance(this);
         this.countdownBlockDisappearance = new CountdownBlockDisappearance(plugin, this);
         this.mapLifecycle = new GameMapLifecycle(this);
 
         gameInstanceHandler = new GameInstanceHandler(plugin, this);
-        gameInstanceHandler.register();
     }
 
     private CompletableFuture<Boolean> activeMapOperation() {
@@ -149,6 +148,7 @@ public abstract class BaseGameInstance
     }
 
     private CompletableFuture<Boolean> resetGame() {
+        unbindEvents();
         invalidateParticipantCallbacks();
         arenaSelection = ArenaSelection.all();
         cancelIntroduction();
@@ -220,6 +220,7 @@ public abstract class BaseGameInstance
         invalidateParticipantCallbacks();
         arenaSelection = ArenaSelection.all();
         disposed = true;
+        unbindEvents();
         GameRun closing = run;
         boolean retry = closing.beginRestoreRetry();
         closing.finish(RunResult.ABORTED);
@@ -240,8 +241,6 @@ public abstract class BaseGameInstance
             if (countdownBlockDisappearance != null) countdownBlockDisappearance.restore();
             run.settlement.close();
             timerBar.clear();
-            if (gameHandler != null) gameHandler.unRegister();
-            if (gameInstanceHandler != null) gameInstanceHandler.unRegister();
         } catch (RuntimeException failure) {
             closing.restored(false, failure);
             throw failure;
@@ -456,6 +455,17 @@ public abstract class BaseGameInstance
         }
     }
 
+    private void unbindEvents() {
+        if (gameHandler != null && plugin.getGameManager() != null) {
+            var router = plugin.getGameManager().getEventRouter();
+            if (router != null) router.unbind(this);
+        }
+    }
+
+    public Set<String> eventWorlds() {
+        return Set.of(getWorldName());
+    }
+
     protected final void transitionTo(GameStageEnum next) {
         synchronized (this) {
             var previous = gameStageEnum;
@@ -466,6 +476,14 @@ public abstract class BaseGameInstance
             run.cancelPhase();
             if (next == GameStageEnum.PROGRESS) run.started = true;
             gameStageEnum = next;
+            if (next == GameStageEnum.WAITING) unbindEvents();
+            else if ((next == GameStageEnum.LOADING || next == GameStageEnum.PREPARATION)
+                    && !disposed
+                    && gameHandler != null
+                    && plugin.getGameManager() != null) {
+                var router = plugin.getGameManager().getEventRouter();
+                if (router != null) router.bind(this, gameInstanceHandler, gameHandler);
+            }
         }
         if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidateAll();
         if (next == GameStageEnum.PREPARATION && plugin.getGameManager() != null)
@@ -1058,9 +1076,15 @@ public abstract class BaseGameInstance
         // Optional game overlay only. SpectatorManager owns identity, mode and passive protection.
     }
 
-    /**
-     * Spectator-mode entry point invoked by the spectator manager on behalf of area-level requests.
-     */
+    /** Additional read-only tools installed by the active game overlay. */
+    public Set<Integer> spectatorToolSlots() {
+        return Set.of();
+    }
+
+    public boolean handleSpectatorTool(Player player, SpectatorControlAction action) {
+        return false;
+    }
+
     public final void applyManagedSpectatorPresentation(@NotNull Player player) {
         applySpectatorGameMode(player);
     }

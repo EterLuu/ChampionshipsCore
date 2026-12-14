@@ -13,15 +13,6 @@ import java.util.logging.Level;
 public abstract class BaseListener implements Listener {
     protected final ChampionshipsCore plugin;
     private boolean registered;
-    private ink.ziip.championshipscore.api.game.instance.BaseGameInstance gameInstance;
-
-    /** Called once by the instance constructor, before its gameplay listener is registered. */
-    public final void bindGameInstance(
-            ink.ziip.championshipscore.api.game.instance.BaseGameInstance instance) {
-        if (gameInstance != null && gameInstance != instance)
-            throw new IllegalStateException("Listener already bound");
-        gameInstance = instance;
-    }
 
     protected BaseListener(ChampionshipsCore plugin) {
         this.plugin = plugin;
@@ -30,34 +21,7 @@ public abstract class BaseListener implements Listener {
     public synchronized void register() {
         if (registered) return;
         try {
-            if (gameInstance == null) Bukkit.getPluginManager().registerEvents(this, plugin);
-            else {
-                // Preserve Bukkit's method discovery, priority, cancellation and timing semantics.
-                var registrations =
-                        plugin.getPluginLoader().createRegisteredListeners(this, plugin);
-                registrations.forEach(
-                        (eventClass, listeners) -> {
-                            for (org.bukkit.plugin.RegisteredListener original : listeners) {
-                                Bukkit.getPluginManager()
-                                        .registerEvent(
-                                                eventClass,
-                                                this,
-                                                original.getPriority(),
-                                                (listener, event) -> {
-                                                    if (!ink.ziip.championshipscore.api.game
-                                                            .spectate.SpectatorGameEventGate
-                                                            .suppress(
-                                                                    event,
-                                                                    plugin.getGameManager()
-                                                                                    .getSpectatorManager()
-                                                                            ::isExcludedFromGameplay))
-                                                        original.callEvent(event);
-                                                },
-                                                plugin,
-                                                original.isIgnoringCancelled());
-                            }
-                        });
-            }
+            Bukkit.getPluginManager().registerEvents(this, plugin);
             registered = true;
         } catch (IllegalPluginAccessException exception) {
             plugin.getLogger()

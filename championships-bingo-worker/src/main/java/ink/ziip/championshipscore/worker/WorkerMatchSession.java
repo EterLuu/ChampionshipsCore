@@ -201,7 +201,7 @@ final class WorkerMatchSession {
         cleanup(
                 travel::close,
                 cards::closeViews,
-                this::clearVisibility,
+                this::reconcileVisibility,
                 () -> teamProjection.clear(scheduler));
     }
 
@@ -530,17 +530,6 @@ final class WorkerMatchSession {
                         Integer.toString(onlineParticipantCount())));
     }
 
-    void syncSpectators() {
-        if (state().terminal()) return;
-        reconcileVisibility();
-        forEachOnlineParticipant(
-                (player, snapshot) -> {
-                    if (snapshot.role() == ParticipantRole.SPECTATOR) {
-                        spectators.applySpectatorState(player);
-                    }
-                });
-    }
-
     void beginRunning() {
         synchronized (this) {
             if (lifecycle.state() != MatchState.COUNTDOWN) return;
@@ -751,8 +740,11 @@ final class WorkerMatchSession {
             if (connection != null && next != previous)
                 spectators.rebind(connection, previous, next);
         }
-        if (adding) returnRouter.cancel(id);
-        else if (previous != null) retirePlayer(previous);
+        if (adding) {
+            returnRouter.cancel(id);
+            if (connection != null)
+                scheduler.runEntity(connection, () -> spectators.applySpectatorState(connection));
+        } else if (previous != null) retirePlayer(previous);
         updateSidebar();
         reconcileVisibility();
         return events.emit(
@@ -819,7 +811,7 @@ final class WorkerMatchSession {
         arrivals.forget(id);
         recovery.forget(id);
         travel.forget(id);
-        releaseVisibilityForTarget(id);
+        reconcileVisibility();
         departure.removed(role);
     }
 
@@ -861,14 +853,6 @@ final class WorkerMatchSession {
 
     void reconcileVisibility() {
         if (plugin instanceof BingoWorkerPlugin worker) worker.reconcilePlayerVisibility();
-    }
-
-    private void releaseVisibilityForTarget(UUID playerId) {
-        if (plugin instanceof BingoWorkerPlugin worker) worker.releasePlayerVisibility(playerId);
-    }
-
-    private void clearVisibility() {
-        for (UUID id : participants.ids()) releaseVisibilityForTarget(id);
     }
 
     private void updateSidebar() {

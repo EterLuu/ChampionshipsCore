@@ -34,6 +34,7 @@ class GameManagerHandlerTest {
         var plugin = allocate(ChampionshipsCore.class);
         set(plugin, "gameManager", manager);
         set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
+        set(manager, "eventRouter", new ScopedEventRouter(plugin, manager.presence()));
         var handler = allocate(GameManagerHandler.class);
         set(handler, "plugin", plugin);
         UUID id = UUID.randomUUID();

@@ -78,8 +78,6 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
 
         getGameHandler().setLaserShowdownTeamArea(this);
 
-        getGameHandler().register();
-
         laserItemKey = new NamespacedKey(plugin, "lasershowdown-laser-item");
 
         transitionTo(GameStageEnum.WAITING);

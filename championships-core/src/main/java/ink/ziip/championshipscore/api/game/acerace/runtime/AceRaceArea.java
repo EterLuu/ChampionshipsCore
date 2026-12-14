@@ -111,7 +111,6 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
                         this::clearTrackContact);
         this.mapEditPreview = new AceRaceEditorPreview(plugin, this, this::previewCourse);
         getGameHandler().setAceRaceArea(this);
-        getGameHandler().register();
         loadCoursePoints();
         transitionTo(GameStageEnum.WAITING);
     }

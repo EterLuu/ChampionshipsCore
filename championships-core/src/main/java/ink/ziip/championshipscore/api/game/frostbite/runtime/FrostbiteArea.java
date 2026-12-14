@@ -114,7 +114,6 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         getGameHandler().setArea(this);
         config.setAreaName(name);
         if (firstTime) {
-            getGameHandler().register();
             transitionTo(GameStageEnum.WAITING);
         }
     }

@@ -95,7 +95,6 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         this.checkpointSound = Objects.requireNonNull(checkpointSound);
 
         getGameHandler().setParkourWarriorTeamArea(this);
-        getGameHandler().register();
 
         transitionTo(GameStageEnum.WAITING);
     }

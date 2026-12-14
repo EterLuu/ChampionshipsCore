@@ -573,12 +573,12 @@ class WorkerMatchSessionTest {
                 new WorkerMatchClock(session, new PlatformScheduler(plugin), manifest, time::get);
         clock.countdown();
         clock.countdown();
-        assertEquals(2, queued.size());
+        assertEquals(1, queued.size());
         clock.markStarted();
         phase.transitionTo(MatchState.RUNNING);
         clock.start();
         clock.start();
-        assertEquals(5, queued.size());
+        assertEquals(4, queued.size());
         time.set(149_999_999);
         assertEquals(2, clock.elapsedTicks());
         clock.close();
@@ -587,7 +587,7 @@ class WorkerMatchSessionTest {
         // The simulated scheduler already dispatched the work before it saw cancellation.
         queued.forEach(Runnable::run);
         clock.start();
-        assertEquals(5, queued.size());
+        assertEquals(4, queued.size());
         assertNull(clock.bar());
     }
 

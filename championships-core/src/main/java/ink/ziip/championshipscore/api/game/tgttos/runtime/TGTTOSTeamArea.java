@@ -46,7 +46,6 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         super(plugin, GameTypeEnum.TGTTOS, new TGTTOSHandler(plugin), tgttosConfig);
 
         getGameHandler().setTgttosTeamArea(this);
-        getGameHandler().register();
 
         transitionTo(GameStageEnum.WAITING);
     }
