@@ -1,6 +1,7 @@
 # ChampionshipsCore owns every sidebar shown by the event server and remote Bingo worker.
 # Unified modern Hex palette (&#RRGGBB only; no § or bare #RRGGBB). Max 15 rendered lines.
-version: 1
+dont-edit-this:
+  version: 1
 
 settings:
   enabled: true
@@ -422,7 +423,7 @@ boards:
         - ''
         - '{style.footer}'
 
-    frostbite-conquest:
+    FrostbiteConquest:
       title: '{style.title}'
       ranking-line: '{rank.team-color}{rank.position}. {rank.team} &#ededed{rank.score}'
       own-ranking-line: '{rank.team-color}&l▶ {rank.position}. {rank.team} &#fff566&l{rank.score}'
@@ -439,7 +440,7 @@ boards:
         - ''
         - '{style.footer}'
 
-    frostbite-showdown:
+    FrostbiteFrenzy:
       title: '{style.title}'
       lines:
         - '{style.separator}'

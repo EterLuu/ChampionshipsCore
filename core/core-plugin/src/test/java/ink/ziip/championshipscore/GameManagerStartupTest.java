@@ -10,15 +10,19 @@ import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.core.world.blueprint.BinaryBlueprintCodec;
 import ink.ziip.championshipscore.games.frostbiteconquest.config.ConquestConfig;
+import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.games.skyisland.config.SkyIslandConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
+import ink.ziip.championshipscore.spi.world.TemplateConsumptionMode;
 import ink.ziip.championshipscore.support.BundledYaml;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Server;
+import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.scheduler.BukkitScheduler;
@@ -92,24 +96,49 @@ class GameManagerStartupTest {
             var config = new ConfigurationManager(plugin);
             var document = BundledYaml.load("config.yml");
             document.set("lobby.location.world", null);
-            document.set("enabled-games", List.of("SkyWars", "frostbite-conquest", "BuildMart"));
+            document.set(
+                    "enabled-games",
+                    List.of("SkyWars", "frostbite-conquest", "BuildMart", "IAmNotARobot"));
             document.set("world-virtualization.lazy-arena-loading", lazy);
             config.getCCConfig().loadFromConfiguration(document);
             set(plugin, "configurationManager", config);
             var games = new GameManager(plugin, GameModule::createAll);
             set(plugin, "gameManager", games);
             var island = new SkyIslandConfig(plugin, GameTypeEnum.SkyWars, "island");
-            assertTrue(island.createDraft(root, lazy ? "island" : ""));
+            var store = plugin.getWorldManager().templates();
+            var id = new MapTemplateId(GameTypeEnum.SkyWars, "island");
+            assertTrue(
+                    island.createTemplateDraft(
+                            store.draftConfigFile(id),
+                            store.draftAssetsDir(id),
+                            lazy ? "island" : ""));
             if (lazy) {
-                Files.createDirectories(root.resolve("maps/island"));
+                var source = Files.createDirectories(root.resolve("source"));
                 island.setAreaPos1(new Vector(-10, 0, -10));
                 island.setAreaPos2(new Vector(10, 100, 10));
                 island.setBoundaryCenterPoint(new Location(null, 0, 64, 0));
                 island.setSpectatorSpawnPoint(new Location(null, 0, 80, 0));
                 assertTrue(island.markPreparePublished());
+                store.publishRevision(
+                        id,
+                        source,
+                        island.configFile(),
+                        null,
+                        TemplateConsumptionMode.CONSUMABLE,
+                        World.Environment.NORMAL,
+                        0,
+                        0,
+                        null);
             }
-            assertTrue(new ConquestConfig(plugin, "fort").createDraft(root, ""));
-            var pool = Files.createDirectories(root.resolve("buildmart/blueprints"));
+            var fort = new MapTemplateId(GameTypeEnum.FrostbiteConquest, "fort");
+            assertTrue(
+                    new ConquestConfig(plugin, "fort")
+                            .createTemplateDraft(
+                                    store.draftConfigFile(fort), store.draftAssetsDir(fort), ""));
+            Files.writeString(
+                    Files.createDirectories(root.resolve("skywars")).resolve("ignored.yml"),
+                    "name: ignored");
+            var pool = Files.createDirectories(plugin.paths().buildMartBlueprintsDir());
             BinaryBlueprintCodec.write(
                     pool.resolve("tower.ccbp"),
                     new BinaryBlueprintCodec.Blueprint(
@@ -117,9 +146,46 @@ class GameManagerStartupTest {
                             2,
                             List.of(new BinaryBlueprintCodec.Block(0, 0, 0, "minecraft:stone"))));
 
+            var verification = new MapTemplateId(GameTypeEnum.IAmNotARobot, "verification");
+            var robot = new RobotConfig(plugin, verification.map());
+            assertTrue(
+                    robot.createTemplateDraft(
+                            store.draftConfigFile(verification),
+                            store.draftAssetsDir(verification),
+                            "robot_verification"));
+            assertTrue(robot.markPrepareWorldBuilt());
+            assertTrue(robot.markPreparePublished());
+            store.publishRevision(
+                    verification,
+                    Files.createDirectory(root.resolve("course")),
+                    robot.configFile(),
+                    null,
+                    TemplateConsumptionMode.defaultFor(verification.game()),
+                    World.Environment.NORMAL,
+                    0,
+                    0,
+                    null);
             games.load();
 
+            var course =
+                    games.manager(GameModule.I_AM_NOT_A_ROBOT).getMapConfig(verification.map());
+            assertEquals(store.revisionConfigFile(verification, 1), course.configFile());
+            assertEquals(store.revisionAssetsDir(verification, 1), course.mapAssetsDir().toPath());
+            assertFalse(Files.exists(root.resolve("iamnotarobot")));
+            for (var suffix : List.of("", "-flat", "-joint", "-slider", "-warehouse")) {
+                var name = "verification" + suffix + ".nbt";
+                try (var resource = plugin.getResource("iamnotarobot/" + name)) {
+                    assertArrayEquals(
+                            resource.readAllBytes(),
+                            Files.readAllBytes(plugin.paths().robotStructuresDir().resolve(name)));
+                }
+            }
+
             assertNotNull(games.manager(GameModule.SKY_WARS).getMapConfig("island"));
+            assertNull(games.manager(GameModule.SKY_WARS).getMapConfig("ignored"));
+            assertEquals(
+                    store.activeConfigFile(id),
+                    games.manager(GameModule.SKY_WARS).getMapConfig("island").configFile());
             assertNotNull(games.manager(GameModule.FROSTBITE_CONQUEST).getMapConfig("fort"));
             assertNotNull(games.manager(GameModule.BUILD_MART).getOrderPool().byId("tower"));
             assertTrue(games.whenInitialMapsLoaded().toCompletableFuture().isDone());
@@ -143,11 +209,11 @@ class GameManagerStartupTest {
                     summaries
                             .getFirst()
                             .contains(
-                                    "启用=3 停用="
-                                            + (GameTypeEnum.values().length - 3)
+                                    "启用=4 停用="
+                                            + (GameTypeEnum.values().length - 4)
                                             + (lazy
-                                                    ? " | 就绪地图=1 草稿或待配置=1 | 挂载=LAZY"
-                                                    : " | 就绪地图=0 草稿或待配置=2 | 挂载=EAGER")
+                                                    ? " | 就绪地图=2 草稿或待配置=1 | 挂载=LAZY"
+                                                    : " | 就绪地图=1 草稿或待配置=2 | 挂载=EAGER")
                                             + " 已加载场地世界=0"),
                     lines::toString);
         } finally {

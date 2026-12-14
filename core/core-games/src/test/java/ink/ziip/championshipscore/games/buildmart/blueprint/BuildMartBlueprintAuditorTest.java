@@ -5,21 +5,39 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.games.buildmart.model.BuildMartMaterialManifest;
 
 import org.bukkit.Material;
 import org.bukkit.block.data.BlockData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 class BuildMartBlueprintAuditorTest {
+    @Test
+    void writesOnlyToAuditState(@TempDir Path root) throws Exception {
+        var paths = PluginPaths.of(root);
+        var audit =
+                BuildMartBlueprintAuditor.audit(
+                        blueprint(Material.STONE),
+                        new BuildMartMaterialManifest.AuditInventory(false, Map.of(), Map.of()));
+        BuildMartBlueprintAuditor.writeReport(paths, "mall", List.of(audit));
+        assertTrue(
+                Files.readString(paths.buildMartAuditsDir().resolve("latest.json"))
+                        .contains("mall"));
+        assertFalse(Files.exists(paths.gamesDir()));
+    }
+
     @Test
     void submissionCoverageAcceptsProcessedMaterialsAndRejectsUnavailableMaterials() {
         var inventory =

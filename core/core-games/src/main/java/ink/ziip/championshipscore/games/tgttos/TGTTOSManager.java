@@ -6,8 +6,6 @@ import ink.ziip.championshipscore.games.tgttos.config.TGTTOSConfig;
 import ink.ziip.championshipscore.games.tgttos.runtime.TGTTOSTeamArea;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
-import java.io.File;
-
 public class TGTTOSManager extends BaseGameInstanceManager<TGTTOSTeamArea> {
     public TGTTOSManager(RuntimePlugin championshipsCore) {
         super(championshipsCore);
@@ -15,15 +13,14 @@ public class TGTTOSManager extends BaseGameInstanceManager<TGTTOSTeamArea> {
 
     @Override
     public void load() {
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), "tgttos"), (name, file) -> registerExisting(name));
+        loadTemplateDefinitions(GameTypeEnum.TGTTOS, this::registerExisting);
     }
 
     @Override
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         var config = new TGTTOSConfig(plugin, name);
-        if (!config.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(GameTypeEnum.TGTTOS, config, "")) return false;
         areas.put(name, new TGTTOSTeamArea(plugin, config));
         return true;
     }
@@ -36,8 +33,8 @@ public class TGTTOSManager extends BaseGameInstanceManager<TGTTOSTeamArea> {
     private synchronized boolean registerExisting(String name) {
         if (areas.containsKey(name)) return false;
         var config = new TGTTOSConfig(plugin, name);
-        if (!config.initializeConfigurationChecked(plugin.getFolder())
-                || !loadConfiguredWorld(GameTypeEnum.TGTTOS, config)) return false;
+        config.initializeActiveTemplate(GameTypeEnum.TGTTOS);
+        if (!loadConfiguredWorld(GameTypeEnum.TGTTOS, config)) return false;
         areas.put(name, new TGTTOSTeamArea(plugin, config));
         return true;
     }

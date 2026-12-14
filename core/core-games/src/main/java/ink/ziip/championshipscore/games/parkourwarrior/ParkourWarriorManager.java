@@ -6,8 +6,6 @@ import ink.ziip.championshipscore.games.parkourwarrior.config.ParkourWarriorConf
 import ink.ziip.championshipscore.games.parkourwarrior.runtime.ParkourWarriorTeamArea;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
-import java.io.File;
-
 public class ParkourWarriorManager extends BaseGameInstanceManager<ParkourWarriorTeamArea> {
 
     public ParkourWarriorManager(RuntimePlugin championshipsCore) {
@@ -16,16 +14,14 @@ public class ParkourWarriorManager extends BaseGameInstanceManager<ParkourWarrio
 
     @Override
     public void load() {
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), "parkourwarrior"),
-                (name, file) -> registerExisting(name));
+        loadTemplateDefinitions(GameTypeEnum.ParkourWarrior, this::registerExisting);
     }
 
     @Override
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         var config = new ParkourWarriorConfig(plugin, name);
-        if (!config.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(GameTypeEnum.ParkourWarrior, config, "")) return false;
         createInstances(name, config);
         return true;
     }
@@ -38,8 +34,8 @@ public class ParkourWarriorManager extends BaseGameInstanceManager<ParkourWarrio
     private synchronized boolean registerExisting(String name) {
         if (areas.containsKey(name)) return false;
         var config = new ParkourWarriorConfig(plugin, name);
-        if (!config.initializeConfigurationChecked(plugin.getFolder())
-                || !loadConfiguredWorld(GameTypeEnum.ParkourWarrior, config)) return false;
+        config.initializeActiveTemplate(GameTypeEnum.ParkourWarrior);
+        if (!loadConfiguredWorld(GameTypeEnum.ParkourWarrior, config)) return false;
         createInstances(name, config);
         return true;
     }

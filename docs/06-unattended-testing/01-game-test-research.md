@@ -27,7 +27,7 @@ Harness 是 Core 全部游戏通用的客户端工具，Bingo 只是它需要远
 /cc game test run
 ```
 
-`single` 使用 `GameRunMode.TEST`，`event` 使用 `GameRunMode.TEST_EVENT`。Test Event 从 `plugins/ChampionshipsCore/test/events/<profile>.yml` 读取回合，按文件顺序启动每一轮。它复用游戏的准备、倒计时、玩法、结算和地图恢复流程，但由测试会话自己推进轮次，不接管正式 `ScheduleManager`。
+`single` 使用 `GameRunMode.TEST`，`event` 使用 `GameRunMode.TEST_EVENT`。Test Event 从 `plugins/ChampionshipsCore/config/test/events/<profile>.yml` 读取回合，按文件顺序启动每一轮。它复用游戏的准备、倒计时、玩法、结算和地图恢复流程，但由测试会话自己推进轮次，不接管正式 `ScheduleManager`。
 
 等待会话 `READY`、已绑定 64 个席位和 16 个临时队伍，再执行 `run`。正常终局在实例恢复和远端交还后进入 `COMPLETED`，原会话仍可查看测试成绩。读完结果后执行 `/cc game test stop --confirm` 关闭。中止、关闭和失败时的撤销与清理顺序见[与正式功能的边界](#与正式功能的边界)。
 

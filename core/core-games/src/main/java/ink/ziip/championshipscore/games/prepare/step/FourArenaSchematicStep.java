@@ -29,9 +29,7 @@ public final class FourArenaSchematicStep extends SchematicStep {
     }
 
     static File templateFile(SetupTarget target) {
-        return new File(
-                target.config().assetRoot(),
-                target.config().getFolderName() + "schematics/" + target.name() + "/arena.schem");
+        return new File(target.config().mapSchematicsDir(), "arena.schem");
     }
 
     @Override

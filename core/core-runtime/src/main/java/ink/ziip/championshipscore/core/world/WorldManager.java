@@ -162,7 +162,7 @@ public class WorldManager extends BaseManager {
     private TemplateRuntimeService templateRuntime;
 
     public synchronized MapTemplateStore templates() {
-        if (templates == null) templates = new MapTemplateStore(plugin.getDataFolder().toPath());
+        if (templates == null) templates = new MapTemplateStore(plugin.paths().root());
         return templates;
     }
 
@@ -518,7 +518,7 @@ public class WorldManager extends BaseManager {
         String key = worldName.toLowerCase(Locale.ENGLISH);
         if (preparedWorlds.contains(key)) return true;
 
-        File template = new File(new File(plugin.getDataFolder(), "maps"), worldName);
+        File template = new File(plugin.paths().legacyMapsDir().toFile(), worldName);
         if (!repairPaperWorldConfiguration(worldName, "maps", template)
                 || !repairPaperWorldConfiguration(worldName, "worlds", getWorldFolder(worldName))) {
             plugin.getLogger()
@@ -572,11 +572,7 @@ public class WorldManager extends BaseManager {
         Path backup;
         try {
             Path directory =
-                    plugin.getDataFolder()
-                            .toPath()
-                            .resolve("world-repair-backups")
-                            .resolve(category)
-                            .resolve(worldName);
+                    plugin.paths().worldRepairBackupsDir().resolve(category).resolve(worldName);
             backup = backupPaperConfiguration(configFile.toPath(), directory);
         } catch (IOException failure) {
             plugin.getLogger()

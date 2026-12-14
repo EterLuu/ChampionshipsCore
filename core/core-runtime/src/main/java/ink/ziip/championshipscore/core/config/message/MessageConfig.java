@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.core.config.message;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.ConfigSections;
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.presentation.display.TextDisplayStyle;
 import ink.ziip.championshipscore.core.presentation.display.WorldTextStyles;
 import ink.ziip.championshipscore.shared.presentation.PlayerTextFormat;
@@ -164,7 +165,7 @@ public class MessageConfig extends BaseConfigurationFile {
         return rendered.toString();
     }
 
-    private final String fileName = "message.yml";
+    private final String fileName = PluginPaths.RELATIVE.messageFile().toString();
     private final String resourceName = "message.yml";
 
     public MessageConfig(RuntimePlugin plugin) {

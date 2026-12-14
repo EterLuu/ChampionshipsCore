@@ -10,7 +10,6 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
 
-import java.io.File;
 import java.util.concurrent.CompletableFuture;
 
 public class TNTRunManager extends BaseGameInstanceManager<TNTRunTeamArea> {
@@ -21,11 +20,11 @@ public class TNTRunManager extends BaseGameInstanceManager<TNTRunTeamArea> {
 
     @Override
     public void load() {
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), "tntrun"),
-                (name, file) -> {
+        loadTemplateDefinitions(
+                GameTypeEnum.TNTRun,
+                name -> {
                     var config = new TNTRunConfig(plugin, name);
-                    config.initializeConfiguration(plugin.getFolder());
+                    config.initializeActiveTemplate(GameTypeEnum.TNTRun);
                     if (!loadConfiguredWorld(GameTypeEnum.TNTRun, config)) return;
                     TNTRunTeamArea area = new TNTRunTeamArea(plugin, config, false, name);
                     areas.put(name, area);
@@ -37,7 +36,7 @@ public class TNTRunManager extends BaseGameInstanceManager<TNTRunTeamArea> {
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         TNTRunConfig tntRunConfig = new TNTRunConfig(plugin, name);
-        if (!tntRunConfig.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(GameTypeEnum.TNTRun, tntRunConfig, "")) return false;
 
         TNTRunTeamArea tntRunArea = new TNTRunTeamArea(plugin, tntRunConfig, true, name);
         areas.put(name, tntRunArea);
@@ -49,7 +48,7 @@ public class TNTRunManager extends BaseGameInstanceManager<TNTRunTeamArea> {
     protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         TNTRunConfig config = new TNTRunConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
+        config.initializeActiveTemplate(GameTypeEnum.TNTRun);
         TNTRunTeamArea area = new TNTRunTeamArea(plugin, config, false, name);
         areas.put(name, area);
         area.initializeForSetup();

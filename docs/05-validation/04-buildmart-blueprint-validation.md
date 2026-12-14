@@ -9,7 +9,7 @@
 - 只移除展示性地形；船底、台基、舞池和植物必需的基质可能是主体，不能按最低层批量删除。
 - 修改方块、布局或难度后重新评星，确认材料清单覆盖实际需求。
 
-材料区保存会生成 `buildmart/material-manifests/<地图>.yml`。缺失或过期清单需先重新保存材料区，才能审查材料可达性。[只读审查脚本](../../scripts/README.md#buildmart-审查) 支持 Markdown、CSV 和 JSON 输出；只需 Python 3.11 或更高版本，使用标准库：
+材料区保存会生成 `assets/material-manifest.yml`。缺失或过期清单需先重新保存材料区，才能审查材料可达性。[只读审查脚本](../../scripts/README.md#buildmart-审查) 支持 Markdown、CSV 和 JSON 输出；只需 Python 3.11 或更高版本，使用标准库：
 
 ```bash
 python3 scripts/buildmart_blueprint_audit.py <蓝图文件或目录> \

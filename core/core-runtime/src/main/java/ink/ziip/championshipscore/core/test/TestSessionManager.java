@@ -94,9 +94,9 @@ public final class TestSessionManager extends BaseManager
                         ? TestIdentityReservations.inMemory()
                         : new TestIdentityReservations(
                                 championshipsCore
-                                        .getDataFolder()
-                                        .toPath()
-                                        .resolve("test/identity-reservations.tsv")));
+                                        .paths()
+                                        .testStateDir()
+                                        .resolve("identity-reservations.tsv")));
     }
 
     TestSessionManager(RuntimePlugin championshipsCore, TestIdentityReservations reservations) {
@@ -143,13 +143,16 @@ public final class TestSessionManager extends BaseManager
                         new TestLeaseNonceStore(
                                 dataFolder == null
                                         ? null
-                                        : dataFolder.toPath().resolve("test/lease-nonces.tsv")));
+                                        : championshipsCore
+                                                .paths()
+                                                .testStateDir()
+                                                .resolve("lease-nonces.tsv")));
     }
 
     private static java.nio.file.Path developerStateDirectory(RuntimePlugin core) {
         if (core == null) return null;
         java.io.File dataFolder = core.getDataFolder();
-        return dataFolder == null ? null : dataFolder.toPath().resolve("test/developers");
+        return dataFolder == null ? null : core.paths().testStateDir().resolve("developers");
     }
 
     /**

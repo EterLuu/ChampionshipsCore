@@ -581,9 +581,11 @@ public class BuildMartConfig extends BaseGameConfig {
 
     /** Generated inspection artifact; it is deliberately not read by gameplay or map loading. */
     public @NotNull File getMaterialManifestFile() {
-        return new File(
-                new File(new File(assetRoot(), "buildmart"), "material-manifests"),
-                areaName + ".yml");
+        return new File(mapAssetsDir(), "material-manifest.yml");
+    }
+
+    public @NotNull File getBaseSchematicFile() {
+        return new File(mapSchematicsDir(), "base.schem");
     }
 
     public @NotNull File getMaterialZoneSnapshotFile(@NotNull BuildMartMaterialZone zone) {
@@ -608,12 +610,8 @@ public class BuildMartConfig extends BaseGameConfig {
         }
     }
 
-    private @NotNull File materialZoneSnapshotDirectory() {
-        if (runtimeAssets != null)
-            return runtimeAssets.resolve("schematics/material-zones").toFile();
-        return new File(
-                new File(new File(assetRoot(), "buildmart"), "schematics"),
-                areaName + "/material-zones");
+    public @NotNull File materialZoneSnapshotDirectory() {
+        return new File(mapSchematicsDir(), "material-zones");
     }
 
     private static @Nullable Vector vector(Object value) {

@@ -70,7 +70,7 @@ public enum GameTypeEnum {
     }
 
     public String configurationName() {
-        return this == FrostbiteFrenzy || this == FrostbiteConquest ? commandName() : name();
+        return name();
     }
 
     /**

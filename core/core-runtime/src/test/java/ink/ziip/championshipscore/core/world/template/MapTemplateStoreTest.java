@@ -147,4 +147,45 @@ class MapTemplateStoreTest {
         assertEquals("new", store.rollbackRevision(renamed).orElseThrow().map());
         assertTrue(store.readManifest(id).isEmpty());
     }
+
+    @Test
+    void onlyDefinitionsWithMapDocumentsAreListedAndPublishedAssetsStayPaired() throws Exception {
+        var system = MapTemplateId.system(id.game(), "_introduction");
+        var other = new MapTemplateId(id.game(), "other");
+        store.saveDraftConfig(system, config);
+        store.saveDraft(other, source, null, null, 0);
+        assertEquals(List.of(), store.listMaps(id.game()));
+        store.saveDraftConfig(id, config);
+        assertTrue(store.hasDraft(id));
+        assertEquals(List.of(id.map()), store.listMaps(id.game()));
+        assertEquals(store.draftConfigFile(id), store.activeConfigFile(id));
+        assertFalse(Files.exists(store.draftAssetsDir(id)));
+        store.saveDraft(id, source, config, assets, 0);
+        assertEquals(store.draftAssetsDir(id), store.activeAssetsDir(id));
+        publish(1);
+        store.saveDraftConfig(id, Files.writeString(config, "key: draft"));
+        assertEquals(store.revisionConfigFile(id, 1), store.activeConfigFile(id));
+        assertEquals(store.revisionAssetsDir(id, 1), store.activeAssetsDir(id));
+        assertEquals("key: test", Files.readString(store.activeConfigFile(id)));
+        assertFalse(store.renameTemplate(id, other));
+        var moved = new MapTemplateId(id.game(), "moved");
+        assertTrue(store.renameTemplate(id, moved));
+        assertTrue(store.wasRenamed(moved));
+        assertEquals(List.of("moved"), store.listMaps(id.game()));
+        assertEquals("key: draft", Files.readString(store.draftConfigFile(moved)));
+        assertEquals("test", Files.readString(store.activeAssetsDir(moved).resolve("a.schem")));
+        assertTrue(store.deleteTemplate(moved));
+        assertFalse(store.deleteTemplate(moved));
+        assertTrue(store.exists(system));
+        assertTrue(store.exists(other));
+    }
+
+    @Test
+    void refusesLinksOutOfTemplateStore() throws Exception {
+        Files.createDirectories(root.resolve("templates"));
+        Files.createSymbolicLink(root.resolve("templates/skywars"), source);
+        assertThrows(IOException.class, () -> store.deleteTemplate(id));
+        assertThrows(IOException.class, () -> store.saveDraftConfig(id, config));
+        assertTrue(Files.exists(source.resolve("level.dat")));
+    }
 }

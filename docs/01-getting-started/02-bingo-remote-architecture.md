@@ -48,7 +48,7 @@ mvn -B -ntp -pl core/core-plugin,bingo/bingo-worker -am clean package
 
 Core 是正式积分和数据库的唯一权威，负责冻结队伍、名册、任务、规则与展示快照，独立重放 Worker 的完成观察，验证结果哈希后写入积分。Worker 不直接访问 Core 数据库。
 
-两端共用任务判定、装备、效果、世界规则、安全散落、玩家状态和队伍展示。计分由 `bingo/bingo-rules` 负责。消息、语言、任务富文本与 `scoreboards.yml` 从 Core 冻结到 manifest，Worker 不维护另一份玩法配置。
+两端共用任务判定、装备、效果、世界规则、安全散落、玩家状态和队伍展示。计分由 `bingo/bingo-rules` 负责。消息、语言、任务富文本与 `config/scoreboards.yml` 从 Core 冻结到 manifest，Worker 不维护另一份玩法配置。
 
 事件题的触发器和参数约束由 `BingoEventTrigger` 定义。`BingoObjectiveListener` 通过两端现有监听器接收实际动作，`BingoEventObjectiveRule` 与 `BingoEventObjectiveEvaluator` 共享匹配和轮询语义。两端按布局编译规则。额外的累计事件更新只检查事件题。参见[事件题的准入与路由](../04-development/18-bingo-development.md#事件题的准入与路由)。
 
@@ -185,7 +185,7 @@ redis:
   namespace: championships
 proxy:
   channel: BungeeCord
-  return-server: core
+  return-server: cc
 worlds:
   overworld: bingo
   nether: bingo_nether

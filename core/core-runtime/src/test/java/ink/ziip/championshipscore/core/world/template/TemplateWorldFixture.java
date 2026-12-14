@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -72,6 +73,7 @@ public abstract class TemplateWorldFixture {
                         });
         when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
         when(plugin.getDataFolder()).thenReturn(root.toFile());
+        when(plugin.paths()).thenReturn(PluginPaths.of(root));
         when(server.getWorld(anyString()))
                 .thenAnswer(call -> loaded.get((String) call.getArgument(0)));
         when(server.unloadWorld(any(World.class), anyBoolean()))

@@ -202,16 +202,9 @@ public class GameManager extends BaseManager {
                 for (String name : configured) {
                     if (name == null) continue;
                     String trimmed = name.trim();
-                    boolean matched = false;
-                    for (GameTypeEnum type : GameTypeEnum.values()) {
-                        if (type.name().equalsIgnoreCase(trimmed)
-                                || type.configurationName().equalsIgnoreCase(trimmed)) {
-                            parsed.add(type);
-                            matched = true;
-                            break;
-                        }
-                    }
-                    if (!matched) {
+                    GameTypeEnum type = GameTypeEnum.fromCommand(trimmed);
+                    if (type != null) parsed.add(type);
+                    else {
                         plugin.getLogger()
                                 .log(
                                         Level.WARNING,

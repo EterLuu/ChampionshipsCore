@@ -7,7 +7,6 @@ import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.world.blueprint.BinaryBlueprintCodec;
 import ink.ziip.championshipscore.games.buildmart.blueprint.BuildMartOrderPool;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
-import ink.ziip.championshipscore.games.buildmart.model.BuildMartMaterialManifest;
 import ink.ziip.championshipscore.games.buildmart.runtime.BuildMartArea;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -18,8 +17,8 @@ import java.io.InputStream;
 import java.nio.file.Files;
 
 /**
- * Owns the Build Mart maps. Per-map configs live in {@code plugin/buildmart/areas/*.yml}; shared
- * blueprints live in {@code plugin/buildmart/blueprints/}.
+ * Owns the Build Mart maps. Per-map configs live in templates; shared blueprints live in {@code
+ * games/buildmart/blueprints/}.
  */
 public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
     /** Shared blueprint pool (normal + golden), loaded once and read by every area's library. */
@@ -44,18 +43,18 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
 
     @Override
     public void load() {
-        File blueprintsFolder = new File(plugin.getDataFolder(), "buildmart/blueprints");
+        File blueprintsFolder = plugin.paths().buildMartBlueprintsDir().toFile();
         blueprintsFolder.mkdirs();
         copyExampleBlueprints(blueprintsFolder);
-        orderPool = BuildMartOrderPool.load(plugin, blueprintsFolder);
+        orderPool = BuildMartOrderPool.load(plugin);
 
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), "buildmart/areas"),
-                (name, file) -> {
+        loadTemplateDefinitions(
+                GameTypeEnum.BuildMart,
+                name -> {
                     var config = new BuildMartConfig(plugin, name);
-                    config.initializeConfiguration(plugin.getFolder());
+                    config.initializeActiveTemplate(GameTypeEnum.BuildMart);
                     if (!loadConfiguredWorld(GameTypeEnum.BuildMart, config)) return;
-                    BuildMartMaterialManifest.write(plugin, config);
+
                     BuildMartArea area = new BuildMartArea(plugin, config);
                     areas.put(name, area);
                     area.initializeForSetup();
@@ -104,13 +103,13 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
     }
 
     /**
-     * Re-scans {@code buildmart/blueprints} into the shared pool (after a blueprint is exported).
+     * Re-scans {@code games/buildmart/blueprints} into the shared pool (after a blueprint is
+     * exported).
      */
     public void reloadOrderPool() {
-        File blueprintsFolder =
-                new File(new File(plugin.getDataFolder(), "buildmart"), "blueprints");
+        File blueprintsFolder = plugin.paths().buildMartBlueprintsDir().toFile();
         blueprintsFolder.mkdirs();
-        orderPool = BuildMartOrderPool.load(plugin, blueprintsFolder);
+        orderPool = BuildMartOrderPool.load(plugin);
     }
 
     public void updateBlueprint(
@@ -122,7 +121,7 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         BuildMartConfig buildMartConfig = new BuildMartConfig(plugin, name);
-        if (!buildMartConfig.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(GameTypeEnum.BuildMart, buildMartConfig, "")) return false;
 
         BuildMartArea newArea = new BuildMartArea(plugin, buildMartConfig);
         BuildMartArea buildMartArea = areas.putIfAbsent(name, newArea);
@@ -139,7 +138,7 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
     protected boolean loadAreaAfterRename(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         BuildMartConfig config = new BuildMartConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
+        config.initializeActiveTemplate(GameTypeEnum.BuildMart);
         if (!worldName.equals(config.getConfiguredWorld())) return false;
         BuildMartArea area = new BuildMartArea(plugin, config);
         areas.put(name, area);

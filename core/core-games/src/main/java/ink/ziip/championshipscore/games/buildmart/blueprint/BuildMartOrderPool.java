@@ -21,7 +21,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * golden timer). Two-star blueprints may occur in both candidate pools, but every pool contains at
  * most one entry per blueprint ID; callers can exclude the currently displayed golden ID when
  * drawing normal orders. A blueprint selected for the golden plot is still worth 7 stars.
- * Blueprints live in {@code plugin/buildmart/blueprints/*.yml}. Ratings outside 1–5 are skipped.
+ * Blueprints live in {@code games/buildmart/blueprints/*.yml}. Ratings outside 1–5 are skipped.
  */
 public class BuildMartOrderPool {
     /** Configured difficulty used as the source pool for golden orders. */
@@ -41,9 +41,11 @@ public class BuildMartOrderPool {
     private final Map<String, BuildMartBlueprint> byId = new HashMap<>();
 
     /**
-     * Scans {@code blueprintsDir} for {@code *.yml} blueprints and sorts them into the two pools.
+     * Scans the shared blueprint directory for {@code *.yml} blueprints and sorts them into the two
+     * pools.
      */
-    public static BuildMartOrderPool load(RuntimePlugin plugin, File blueprintsDir) {
+    public static BuildMartOrderPool load(RuntimePlugin plugin) {
+        File blueprintsDir = plugin.paths().buildMartBlueprintsDir().toFile();
         BuildMartOrderPool pool = new BuildMartOrderPool();
         File[] files =
                 blueprintsDir.listFiles(

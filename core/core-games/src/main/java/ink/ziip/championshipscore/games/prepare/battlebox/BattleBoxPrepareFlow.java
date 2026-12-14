@@ -61,14 +61,7 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
     @Override
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
         List<PrepareStep> steps = new ArrayList<>();
-        File schematic =
-                new File(
-                        new File(
-                                new File(
-                                        new File(target.config().assetRoot(), "battlebox"),
-                                        "schematics"),
-                                target.name()),
-                        "arena.schem");
+        File schematic = new File(target.config().mapSchematicsDir(), "arena.schem");
 
         steps.add(
                 new ConfirmWorldStep(

@@ -90,8 +90,31 @@ public final class BuildMartBlueprintAuditSubCommand extends BaseSubCommand {
                     BuildMartMessages.BUILD_MART_BLUEPRINT_MISSING.replace("%blueprint%", args[0]));
             return true;
         }
-        showAudit(sender, BuildMartBlueprintAuditor.audit(blueprint, inventory), config);
+        var audit = BuildMartBlueprintAuditor.audit(blueprint, inventory);
+        writeReport(config, List.of(audit));
+        showAudit(sender, audit, config);
         return true;
+    }
+
+    private void writeReport(BuildMartConfig config, List<BuildMartBlueprintAuditor.Audit> audits) {
+        if (!commandName.equals("audit")) return;
+        var paths = plugin.paths();
+        String map = config == null ? "" : config.getConfigName();
+        plugin.getServer()
+                .getScheduler()
+                .runTaskAsynchronously(
+                        plugin,
+                        () -> {
+                            try {
+                                BuildMartBlueprintAuditor.writeReport(paths, map, audits);
+                            } catch (java.io.IOException | RuntimeException e) {
+                                plugin.getLogger()
+                                        .log(
+                                                java.util.logging.Level.WARNING,
+                                                "Cannot save blueprint audit",
+                                                e);
+                            }
+                        });
     }
 
     private void showAll(
@@ -117,6 +140,7 @@ public final class BuildMartBlueprintAuditSubCommand extends BaseSubCommand {
                             "%pages%", String.valueOf(pages)));
             return;
         }
+        writeReport(config, audits);
         long covered =
                 audits.stream().filter(BuildMartBlueprintAuditor.Audit::fullyCovered).count();
         long mismatched =

@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.config.message;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.game.model.LaserEquipment;
 import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -37,7 +38,7 @@ public final class GuiConfig extends BaseConfigurationFile {
 
     @Override
     public String getFileName() {
-        return "gui.yml";
+        return PluginPaths.RELATIVE.guiFile().toString();
     }
 
     @Override

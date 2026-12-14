@@ -2,7 +2,10 @@ package ink.ziip.championshipscore.games.iamnotarobot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
 import ink.ziip.championshipscore.support.TestObjects;
 import ink.ziip.championshipscore.support.TestPlugin;
 
@@ -51,7 +54,12 @@ class RobotManagerTest {
                         (p, m, a) ->
                                 fail("Rejected maps must not look up worlds: " + m.getName())));
         var manager = new RobotManager(plugin);
-        var file = folder.resolve(new RobotConfig(plugin, "verification").getFileName());
+        var worlds = new WorldManager(plugin);
+        TestObjects.set(plugin, "worldManager", worlds);
+        var file =
+                worlds.templates()
+                        .draftConfigFile(
+                                new MapTemplateId(GameTypeEnum.IAmNotARobot, "verification"));
         Files.createDirectories(file.getParent());
         var rejected = new ArrayList<>(List.of("", "20.5", "4294967316"));
         for (int version = 0; version <= RobotConfig.MAP_VERSION + 1; version++)
@@ -62,7 +70,8 @@ class RobotManagerTest {
                             + "world-name: robot_verification\n";
             Files.writeString(file, original);
             assertFalse(
-                    new RobotConfig(plugin, "verification").initializeConfigurationChecked(folder),
+                    new RobotConfig(plugin, "verification")
+                            .initializeTemplateConfiguration(file, file.resolveSibling("assets")),
                     version);
             assertFalse(manager.loadAreaAfterRename("verification", "robot_verification"));
             assertFalse(manager.addArea("verification", "robot_verification"));

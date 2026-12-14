@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.core.config.manager;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.shared.presentation.ChatLineWidth;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -9,7 +10,6 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -31,8 +31,8 @@ public final class GameIntroductions {
 
     static GameIntroductions load(RuntimePlugin plugin)
             throws IOException, InvalidConfigurationException {
-        var path = plugin.getFolder().resolve("rules.yml");
-        if (Files.notExists(path)) plugin.saveResource("rules.yml", false);
+        var path = plugin.paths().rulesFile();
+        BaseConfigurationFile.seedResource(plugin, "rules.yml", path);
         var yaml = new YamlConfiguration();
         yaml.load(path.toFile());
         return parse(yaml);
@@ -43,6 +43,9 @@ public final class GameIntroductions {
         var unknown = new LinkedHashSet<>(yaml.getKeys(false));
         var header = yaml.getConfigurationSection("titles");
         unknown.remove("titles");
+        if (unknown.remove("dont-edit-this"))
+            BaseConfigurationFile.validateVersion(
+                    yaml.getInt("dont-edit-this.version", -1), 1, "config/rules.yml");
         if (header == null || !header.getKeys(false).equals(Set.copyOf(KEYS)))
             throw new IllegalArgumentException("titles requires " + KEYS);
         var titles = KEYS.stream().map(key -> plain(header.get(key), "titles." + key, 10)).toList();

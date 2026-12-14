@@ -192,12 +192,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
     /** Legacy in-place reset for maps without a published revision. */
     private void restoreMapRegion() {
         World world = Bukkit.getWorld(getWorldName());
-        File schematic =
-                new File(
-                        new File(
-                                new File(plugin.getDataFolder(), "buildmart/schematics"),
-                                getGameConfig().getConfigName()),
-                        "base.schem");
+        File schematic = getGameConfig().getBaseSchematicFile();
         if (world == null || !schematic.isFile() || getGameConfig().getBaseCount() < 1)
             throw new IllegalStateException(
                     MessageConfig.codeText("build-mart-area.restore-map-region-1"));

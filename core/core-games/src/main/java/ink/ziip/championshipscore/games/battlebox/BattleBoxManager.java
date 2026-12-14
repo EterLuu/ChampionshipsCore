@@ -8,8 +8,6 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
 
-import java.io.File;
-
 public class BattleBoxManager extends BaseGameInstanceManager<BattleBoxArea> {
 
     public BattleBoxManager(RuntimePlugin championshipsCore) {
@@ -18,11 +16,11 @@ public class BattleBoxManager extends BaseGameInstanceManager<BattleBoxArea> {
 
     @Override
     public void load() {
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), "battlebox"),
-                (name, file) -> {
+        loadTemplateDefinitions(
+                GameTypeEnum.BattleBox,
+                name -> {
                     var config = new BattleBoxConfig(plugin, name);
-                    config.initializeConfiguration(plugin.getFolder());
+                    config.initializeActiveTemplate(GameTypeEnum.BattleBox);
                     if (!loadConfiguredWorld(GameTypeEnum.BattleBox, config)) return;
                     createInstances(name, config);
                 });
@@ -32,7 +30,7 @@ public class BattleBoxManager extends BaseGameInstanceManager<BattleBoxArea> {
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         BattleBoxConfig battleBoxConfig = new BattleBoxConfig(plugin, name);
-        if (!battleBoxConfig.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(GameTypeEnum.BattleBox, battleBoxConfig, "")) return false;
 
         createInstances(name, battleBoxConfig);
         return true;
@@ -53,7 +51,7 @@ public class BattleBoxManager extends BaseGameInstanceManager<BattleBoxArea> {
     protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         BattleBoxConfig config = new BattleBoxConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
+        config.initializeActiveTemplate(GameTypeEnum.BattleBox);
         createInstances(name, config);
         return true;
     }

@@ -99,7 +99,11 @@ LocationConfig.write(configuration, "spawn", player.getLocation());
 
 ## 配置字段归属
 
-每个游戏在 `rules.yml` 中使用唯一的 `GameTypeEnum.commandName()` 键。`ConfigurationManager` 先验证全部游戏介绍，其他配置成功后再发布新快照。远程 Bingo 在创建 manifest 时冻结相同的介绍。新增游戏时同步更新模板和展示契约。
+Core 数据路径统一从 `RuntimePlugin.paths()` 取得。目录结构见[资源目录](../02-games/03-map-editing.md#资源目录)。`PluginLayoutMigrator` 在服务装配前迁移旧文件，目标已存在时保留两份供运营核对。仅在世界已发布、地图配置逐字节相同的情况下清理匹配的旧投影，保留差异文件和未知内容。尚无模板的旧服务器须先执行[地图离线迁移](14-game-integration.md)，已迁移世界无需再次复制。
+
+内置 YAML 使用 `dont-edit-this.version`，主配置 v26、侧栏和介绍 v1、Bingo 全局配置 v3。v25 升级保留已有 SQLite 数据库路径，新库默认 `state/championships.db`。游戏配置使用枚举名，包括 `FrostbiteFrenzy` 和 `FrostbiteConquest`。命令标识与模板目录名独立。正式地图列表优先读取枚举名，只有缺失时才读取命令名。侧栏和 Bingo 兼容旧版本键。
+
+每个游戏在 `config/rules.yml` 中使用唯一的 `GameTypeEnum.commandName()` 键。`ConfigurationManager` 先验证全部游戏介绍，其他配置成功后再发布新快照。远程 Bingo 在创建 manifest 时冻结相同的介绍。新增游戏时同步更新模板和展示契约。
 
 一个 YAML 文件可以通过 `@ConfigSections` 显式声明多个静态字段分组，`ConfigurationFields` 是加载、保存及校验工具共用的 schema 入口。分组不单独读文件或重载，全部字段先转换校验再发布。重复路径、分组中的实例字段和 final 配置字段在赋值前拒绝。分组沿用已有缺省回退、显式空值、颜色及坐标转换，不改变 YAML 键或用户自定义值。
 
@@ -117,7 +121,7 @@ SQL、连接池、schema 迁移和 DAO 位于 Core 的 `database/`。按 player�
 
 ## GUI 与语言配置
 
-Core 生产 Java 源码不包含中文，包括注释。玩家提示、命令说明、编辑器文案和日志文本放在 `message.yml`。菜单结构与按钮文案继续由 `gui.yml` 管理，赛前介绍由 `rules.yml` 管理，赛程消息由 `schedule-message.yml` 管理，地图只持有场地和机制配置。`message.yml` 的 `code-text` 按类名和调用入口分组，使用 `MessageConfig.codeText(key, arguments...)` 读取。`%arg1%`、`%arg2%` 等表示原调用的动态参数，参数只替换一次。此入口保留原始颜色编码，由调用方沿用既有颜色转换方式。缺少覆盖键时使用内置默认，显式空字符串保留。配置重载原子替换文本表，删除覆盖键会恢复默认。新增文案优先使用有明确含义的键，不在 Java 中加入中文兜底。
+Core 生产 Java 源码不包含中文，包括注释。玩家提示、命令说明、编辑器文案和日志文本放在 `config/message.yml`。菜单结构与按钮文案继续由 `config/gui.yml` 管理，赛前介绍由 `config/rules.yml` 管理，赛程消息由 `config/schedule-message.yml` 管理，地图只持有场地和机制配置。`config/message.yml` 的 `code-text` 按类名和调用入口分组，使用 `MessageConfig.codeText(key, arguments...)` 读取。`%arg1%`、`%arg2%` 等表示原调用的动态参数，参数只替换一次。此入口保留原始颜色编码，由调用方沿用既有颜色转换方式。缺少覆盖键时使用内置默认，显式空字符串保留。配置重载原子替换文本表，删除覆盖键会恢复默认。新增文案优先使用有明确含义的键，不在 Java 中加入中文兜底。
 
 旁观和显隐必须遵守 [旁观契约](03-spectator-visibility-contract.md)。UUID 是持久身份，Player/Entity 只代表当前连接。身份边界见 [UUID 契约](04-player-uuid-contract.md)。不要在整理包或提取方法时扩大游戏资格、隐藏策略或线程访问范围。
 

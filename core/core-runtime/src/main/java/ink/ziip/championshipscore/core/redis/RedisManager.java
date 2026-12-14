@@ -582,7 +582,7 @@ public final class RedisManager extends BaseManager {
                 CCConfig.REDIS_INSTANCE_ID == null ? "auto" : CCConfig.REDIS_INSTANCE_ID.trim();
         if (!configured.isEmpty() && !configured.equalsIgnoreCase("auto"))
             return sanitize(configured);
-        Path file = plugin.getDataFolder().toPath().resolve("redis-instance-id");
+        Path file = plugin.paths().redisInstanceIdFile();
         try {
             if (Files.isRegularFile(file)) {
                 String existing = Files.readString(file, StandardCharsets.UTF_8).trim();

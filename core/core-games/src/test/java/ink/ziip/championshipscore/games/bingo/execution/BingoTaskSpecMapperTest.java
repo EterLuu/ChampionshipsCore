@@ -101,7 +101,7 @@ class BingoTaskSpecMapperTest {
                         new PotionTask(PotionTask.Form.SPLASH, "strength", 2, Dimension.NETHER));
         var before = BingoTaskSpecMapper.toSpecs(List.of(task)).getFirst();
         var originalAttributes = java.util.Map.copyOf(before.attributes());
-        var file = directory.resolve("bingo/lang/en_US.yml").toFile();
+        var file = directory.resolve("games/bingo/lang/en_US.yml").toFile();
         var document = YamlConfiguration.loadConfiguration(file);
         document.set("task.presentation.item-name", "&bChanged %name% / %literal%");
         document.set("task.collect_potion", "changed lore");

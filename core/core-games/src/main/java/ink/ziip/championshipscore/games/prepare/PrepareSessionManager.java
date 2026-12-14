@@ -69,7 +69,7 @@ public class PrepareSessionManager extends BaseManager
 
     public PrepareSessionManager(RuntimePlugin plugin) {
         super(plugin);
-        this.sessionsDir = plugin.getFolder().resolve("prepare_sessions");
+        this.sessionsDir = plugin.paths().prepareSessionsDir();
     }
 
     public RuntimePlugin getPlugin() {
@@ -249,8 +249,12 @@ public class PrepareSessionManager extends BaseManager
                     throw new IOException("Another editor owns the map");
                 finishSession(player, session, false, false);
             }
-            requireManager(id);
-            if (!plugin.getWorldManager().templates().discardDraft(id) && owner == null)
+            var manager = requireManager(id);
+            var store = plugin.getWorldManager().templates();
+            if (!store.hasPublishedRevision(id) && manager.getMapConfig(map) != null) {
+                if (!manager.deleteArea(map))
+                    throw new IOException("Cannot discard the only map definition");
+            } else if (!store.discardDraft(id) && owner == null)
                 throw new IOException("Missing draft");
             CoreMessages.sendAdminSuccess(
                     sender, MessageConfig.codeText("template-editor.discarded"));
@@ -317,23 +321,17 @@ public class PrepareSessionManager extends BaseManager
             if (created && (map.length() > 32 || store.exists(id) || !manager.addArea(map, "")))
                 throw new IOException("Cannot register map");
             try {
-                var live = manager.getMapConfig(map);
-                Path stage = Files.createTempDirectory(plugin.getFolder(), ".import-");
+                Path stage =
+                        Files.createTempDirectory(
+                                Files.createDirectories(plugin.paths().stateDir()), ".import-");
                 try {
                     int base =
                             store.readManifest(id)
                                     .map(MapTemplateManifest::currentRevision)
                                     .orElse(0);
-                    Path document = plugin.getFolder().resolve(live.getFileName());
-                    Path assets = stage.resolve("assets");
-                    if (store.hasDraft(id)) {
-                        document = store.draftDir(id).resolve("map.yml");
-                        assets = store.draftDir(id).resolve("assets");
-                    } else if (base > 0) {
-                        document = store.revisionConfigFile(id, base);
-                        assets = store.revisionAssetsDir(id, base);
-                    } else
-                        TemplateAssets.capture(plugin.getFolder(), id, live.getAreaName(), assets);
+                    boolean draft = Files.isRegularFile(store.draftConfigFile(id));
+                    Path document = draft ? store.draftConfigFile(id) : store.activeConfigFile(id);
+                    Path assets = draft ? store.draftAssetsDir(id) : store.activeAssetsDir(id);
                     var yaml = TemplateEditorTarget.read(document);
                     TemplateEditorTarget.bind(yaml, id.editWorldName());
                     yaml.set("prepare.published", false);

@@ -137,12 +137,14 @@ Core 的配置位于 `plugins/ChampionshipsCore/`：
 | `enabled-games` | 使用 [游戏指南](docs/02-games/01-games.md)中的配置名称；空列表关闭所有游戏 |
 | `formal-events.<游戏>.maps` | 正式赛地图注册名与顺序。烫手鳕鱼须配置地图池，其他项目见[轮次规则](docs/04-development/14-game-integration.md#游戏接入表) |
 | `mode` / `daily.*` | `CHAMPIONSHIP` 或 `DAILY` 大厅及自由匹配设置 |
-| `bingo/config.yml`、`bingo/areas/`、`bingo/lang/` | 卡池和过滤、地图参数、双语文案。切换跨服执行使用主配置的 `bingo.execution-mode` |
+| `games/bingo/config.yml`、`games/bingo/areas/`、`games/bingo/lang/` | 卡池和过滤、地图参数、双语文案。切换跨服执行使用主配置的 `bingo.execution-mode` |
 | `weighted-score.*` | 游戏归一化权重和按轮次配置的倍率 |
-| `message.yml` / `schedule-message.yml` / `gui.yml` | 消息、赛程文案和菜单 |
-| `rules.yml` | 每个注册游戏独立的目标、玩法、计分和提示，详见[介绍格式](docs/04-development/14-game-integration.md#游戏介绍的统一格式) |
-| `scoreboards.yml` | 大厅、游戏、地图编辑与状态侧栏 |
-| 各游戏目录 | 地图定义、蓝图、任务及其他游戏专属资源 |
+| `config/message.yml` / `config/schedule-message.yml` / `config/gui.yml` | 消息、赛程文案和菜单 |
+| `config/rules.yml` | 每个注册游戏独立的目标、玩法、计分和提示，详见[介绍格式](docs/04-development/14-game-integration.md#游戏介绍的统一格式) |
+| `config/scoreboards.yml` | 大厅、游戏、地图编辑与状态侧栏 |
+| `games/` | 共享蓝图、题库、房间结构与教学配置 |
+| `templates/` | 20 个本地游戏的地图定义、资产、草稿和发布版 |
+| `state/` / `logs/` | 持久状态、按需导出和运行日志，详见[资源目录](docs/02-games/03-map-editing.md#资源目录) |
 
 配置变更可在空闲时执行 `/cc admin reload --confirm`；数据库连接等需要重启的变更由命令提示。JAR 更新必须重启。游戏世界、选区和地图资源配置见 [地图编辑指南](docs/02-games/03-map-editing.md)。
 

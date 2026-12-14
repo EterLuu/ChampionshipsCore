@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.bingo.task.pool;
 
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 
@@ -21,13 +22,13 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Loads the tag layer: one tag per {@code <dataFolder>/bingo/tags/<tag>.yml} file (a {@code values}
- * list of objective-id globs), plus the {@code filters} section of the bingo config (excluded tags
- * and per-tag caps). Returns the resolved {@link TagFilters}. Bundled tag definitions are written
- * on first run.
+ * Loads the tag layer: one tag per {@code <dataFolder>/games/bingo/tags/<tag>.yml} file (a {@code
+ * values} list of objective-id globs), plus the {@code filters} section of the bingo config
+ * (excluded tags and per-tag caps). Returns the resolved {@link TagFilters}. Bundled tag
+ * definitions are written on first run.
  */
 public final class TagFilterLoader {
-    private static final String DIR = "bingo/tags";
+    private static final String DIR = "tags";
     private static final String RESOURCE_DIR = "bingo/tags";
     private static final String[] BUNDLED = {"tedious", "kill"};
 
@@ -121,7 +122,7 @@ public final class TagFilterLoader {
     }
 
     private static File dir(JavaPlugin plugin) {
-        return new File(plugin.getDataFolder(), DIR);
+        return PluginPaths.of(plugin.getDataFolder().toPath()).bingoDir().resolve(DIR).toFile();
     }
 
     private static String gameLog(String message) {

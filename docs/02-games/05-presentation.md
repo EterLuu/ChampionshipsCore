@@ -94,4 +94,4 @@ Core 和 Bingo Worker 上，每位玩家的 Tab 都保留当前服务器的所�
 
 ChampionshipsCore 内置基于 FastBoard 的统一侧栏。按玩家上下文依次选择参赛/旁观游戏板、地图 prepare 编辑板、DAILY 大厅板、管理员地图状态板和赛事大厅板；管理员地图状态板在所在世界有地图定义时显示。远程 Bingo 的模板由 Core 随比赛 manifest 下发，Worker 复用同一份配置。
 
-所有标题、行文本、颜色、游戏模板和地图覆盖均位于 `scoreboards.yml`。配置支持 `&`、`#RRGGBB` 和 `&#RRGGBB` 颜色写法，最多渲染 15 行；`/cc admin reload --confirm` 原子重载，配置无效时继续使用上一份有效快照。默认模板展示赛事、游戏、队伍、对手、排行榜及管理员警告。
+所有标题、行文本、颜色、游戏模板和地图覆盖均位于 `config/scoreboards.yml`。配置支持 `&`、`#RRGGBB` 和 `&#RRGGBB` 颜色写法，最多渲染 15 行；`/cc admin reload --confirm` 原子重载，配置无效时继续使用上一份有效快照。默认模板展示赛事、游戏、队伍、对手、排行榜及管理员警告。

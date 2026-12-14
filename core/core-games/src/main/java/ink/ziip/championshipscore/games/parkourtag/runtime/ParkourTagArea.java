@@ -84,7 +84,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
         super(plugin, GameTypeEnum.ParkourTag, new ParkourTagHandler(plugin), parkourTagConfig);
 
         if (initializeConfig) {
-            getGameConfig().initializeConfiguration(plugin.getFolder());
+            getGameConfig().initializeActiveTemplate(getGameTypeEnum());
         }
         this.copyIndex = copyIndex;
         getGameHandler().setParkourTagArea(this);

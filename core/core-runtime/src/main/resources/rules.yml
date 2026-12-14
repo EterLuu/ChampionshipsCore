@@ -1,3 +1,5 @@
+dont-edit-this:
+  version: 1
 # 按游戏命令名配置赛前介绍。每节 1 至 4 行纯文本，每行保证单行不换行（<= 240px）。
 # 标题、顺序、颜色与项目符号由 GameIntroductions 按 message.yml 统一生成。
 titles:

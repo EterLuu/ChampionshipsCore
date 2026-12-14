@@ -31,6 +31,7 @@ class GameTypeEnumTest {
                                         GameTypeEnum::commandName,
                                         GameTypeEnum::configurationName));
         assertEquals(games, documented);
+        for (var game : GameTypeEnum.values()) assertEquals(game.name(), game.configurationName());
     }
 
     @ParameterizedTest(name = "{0} -> {1}")
@@ -38,6 +39,13 @@ class GameTypeEnumTest {
             nullValues = "null",
             value = {
                 "battle-box, BattleBox",
+                "FrostbiteShowdown, FrostbiteFrenzy",
+                "frostbite-showdown, FrostbiteFrenzy",
+                "FrostbiteFrenzy, FrostbiteFrenzy",
+                "frostbite-frenzy, FrostbiteFrenzy",
+                "frostbite, FrostbiteFrenzy",
+                "FrostbiteConquest, FrostbiteConquest",
+                "frostbite-conquest, FrostbiteConquest",
                 "PARKOUR_WARRIOR, ParkourWarrior",
                 "lasershowdown, LaserShowdown",
                 "LaserShowdown, LaserShowdown",

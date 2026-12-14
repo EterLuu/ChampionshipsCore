@@ -49,7 +49,7 @@ final class PrepareWrites {
         if (!saved) return Result.FAILED;
         if (config.getPrepareEditVersion() != request.editVersion()) return Result.SUPERSEDED;
         if (request.kind() == Kind.PUBLISH
-                && config.getEditorRoot() == null
+                && !config.isTemplateBacked()
                 && !config.markPreparePublished()) return Result.FAILED;
         return Result.SAVED;
     }

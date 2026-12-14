@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.world.template.MapTemplateStore;
 import ink.ziip.championshipscore.games.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.games.battlebox.config.BattleBoxConfig;
 import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
@@ -27,6 +28,7 @@ import ink.ziip.championshipscore.games.sulfursoccer.config.SulfurSoccerConfig;
 import ink.ziip.championshipscore.games.tgttos.config.TGTTOSConfig;
 import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
 import ink.ziip.championshipscore.support.BundledYaml;
 
 import org.junit.jupiter.api.Test;
@@ -57,13 +59,28 @@ class DraftCreationTest {
                 });
         set(plugin, "logger", logger);
         var draft = config(plugin, game);
-        assertTrue(draft.createDraft(folder, game == GameTypeEnum.Bingo ? null : ""));
-        var file = folder.resolve(draft.getFileName());
-        var original = Files.readAllBytes(file);
-        assertFalse(config(plugin, game).createDraft(folder, "other-world"));
-        assertArrayEquals(original, Files.readAllBytes(file));
         var loaded = config(plugin, game);
-        assertTrue(loaded.initializeConfigurationChecked(folder));
+        if (game == GameTypeEnum.Bingo) {
+            assertTrue(draft.createDraft(folder, null));
+            assertEquals(plugin.paths().bingoAreasDir().resolve("custom.yml"), draft.configFile());
+            assertFalse(config(plugin, game).createDraft(folder, null));
+            assertTrue(loaded.initializeConfigurationChecked(folder));
+        } else {
+            var store = new MapTemplateStore(folder);
+            var id = new MapTemplateId(game, "custom");
+            var file = store.draftConfigFile(id);
+            var assets = store.draftAssetsDir(id);
+            assertTrue(draft.createTemplateDraft(file, assets, ""));
+            assertFalse(Files.exists(folder.resolve(draft.getFileName())));
+            assertEquals(java.util.List.of("custom"), store.listMaps(game));
+            var original = Files.readAllBytes(file);
+            assertFalse(config(plugin, game).createTemplateDraft(file, assets, "other"));
+            assertArrayEquals(original, Files.readAllBytes(file));
+            assertTrue(
+                    loaded.initializeTemplateConfiguration(
+                            store.activeConfigFile(id), store.activeAssetsDir(id)));
+            assertEquals(assets.toFile(), loaded.mapAssetsDir());
+        }
         assertEquals("custom", loaded.getAreaName());
         assertTrue(loaded.isPrepareDirty());
         assertFalse(loaded.isPreparePublished());

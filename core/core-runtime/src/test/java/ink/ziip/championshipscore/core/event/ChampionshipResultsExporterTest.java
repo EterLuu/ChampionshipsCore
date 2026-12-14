@@ -51,7 +51,8 @@ class ChampionshipResultsExporterTest {
                         temporaryDirectory, event("s4cc"), snapshot, "红队");
 
         assertEquals(
-                temporaryDirectory.resolve("exports/s4cc-results.json").toAbsolutePath(), exported);
+                temporaryDirectory.resolve("state/exports/s4cc-results.json").toAbsolutePath(),
+                exported);
         JsonObject json = JsonParser.parseString(Files.readString(exported)).getAsJsonObject();
         assertEquals("红队", json.get("championTeamName").getAsString());
         assertEquals("s4cc", json.get("eventSlug").getAsString());

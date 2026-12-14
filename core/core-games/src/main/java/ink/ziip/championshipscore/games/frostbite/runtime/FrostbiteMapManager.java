@@ -5,20 +5,20 @@ import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
 
-import java.io.File;
 import java.util.concurrent.CompletableFuture;
 
 public abstract class FrostbiteMapManager<C extends BaseGameConfig, A extends BaseGameInstance>
         extends BaseGameInstanceManager<A> {
-    private final String directory;
+    private final GameTypeEnum game;
 
-    protected FrostbiteMapManager(RuntimePlugin plugin, String directory) {
+    protected FrostbiteMapManager(RuntimePlugin plugin, GameTypeEnum game) {
         super(plugin);
-        this.directory = directory;
+        this.game = game;
     }
 
     protected abstract C newConfig(String name);
@@ -27,15 +27,13 @@ public abstract class FrostbiteMapManager<C extends BaseGameConfig, A extends Ba
 
     @Override
     public final void load() {
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), directory),
-                (name, file) -> registerExisting(name));
+        loadTemplateDefinitions(game, this::registerExisting);
     }
 
     private synchronized boolean registerExisting(String name) {
         if (areas.containsKey(name)) return false;
         C config = newConfig(name);
-        if (!config.initializeConfigurationChecked(plugin.getFolder())) return false;
+        config.initializeActiveTemplate(game);
         config.setAreaName(name);
         A area = createArea(config, false);
         areas.put(name, area);
@@ -52,7 +50,7 @@ public abstract class FrostbiteMapManager<C extends BaseGameConfig, A extends Ba
     protected final boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         C config = newConfig(name);
-        if (!config.createDraft(plugin.getFolder(), worldName)) return false;
+        if (!createTemplateDraft(game, config, worldName)) return false;
         areas.put(name, createArea(config, true));
         return true;
     }

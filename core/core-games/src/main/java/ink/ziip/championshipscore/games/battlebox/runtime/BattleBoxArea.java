@@ -69,7 +69,7 @@ public class BattleBoxArea extends BasePairedGameInstance {
         super(plugin, GameTypeEnum.BattleBox, new BattleBoxHandler(plugin), battleBoxConfig);
 
         if (initializeConfig) {
-            getGameConfig().initializeConfiguration(plugin.getFolder());
+            getGameConfig().initializeActiveTemplate(getGameTypeEnum());
         }
         this.copyIndex = copyIndex;
         getGameHandler().setBattleBoxArea(this);

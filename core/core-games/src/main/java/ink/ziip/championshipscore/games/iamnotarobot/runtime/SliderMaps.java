@@ -37,11 +37,11 @@ public final class SliderMaps {
     private Edition current;
     private SliderMapPackets retiring;
 
-    public SliderMaps(Plugin plugin) {
+    public SliderMaps(ink.ziip.championshipscore.core.RuntimePlugin plugin) {
         this.plugin = plugin;
         work = new SliderWork(plugin);
         jointWork = new JointWork(plugin);
-        path = plugin.getDataFolder().toPath().resolve("iamnotarobot/slider-maps.yml");
+        path = plugin.paths().robotSliderMapsFile();
     }
 
     static final class Edition {

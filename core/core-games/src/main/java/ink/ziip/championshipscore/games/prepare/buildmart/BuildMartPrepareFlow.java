@@ -59,11 +59,7 @@ public class BuildMartPrepareFlow extends PrepareFlowDefinition {
 
     @Override
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
-        File dir =
-                new File(
-                        new File(new File(target.config().assetRoot(), "buildmart"), "schematics"),
-                        target.name());
-        File base = new File(dir, "base.schem");
+        File base = cfg(target).getBaseSchematicFile();
         List<PrepareStep> steps = new ArrayList<>();
         steps.add(
                 new ConfirmWorldStep(

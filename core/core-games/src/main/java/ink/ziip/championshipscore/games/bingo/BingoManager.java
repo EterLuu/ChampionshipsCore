@@ -56,8 +56,8 @@ import java.util.logging.Level;
 /**
  * Owns the bingo areas and the one-time bingo subsystem init: localisation, the card pool / tier
  * list / tag filters, the map-render image atlas, and the global GUI + portal listeners. Per-area
- * configs live in {@code plugin/bingo/areas/*.yml}; the rest of the bingo data (config.yml, lang,
- * cards, tags, tierlists) lives directly under {@code plugin/bingo/}.
+ * configs live in {@code games/bingo/areas/*.yml}; the rest of the bingo data (config.yml, lang,
+ * cards, tags, tierlists) lives directly under {@code games/bingo/}.
  */
 public class BingoManager extends BaseGameInstanceManager<BingoArea> implements BingoArenaProvider {
     @Override
@@ -94,7 +94,7 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
     public void load() {
         contentGeneration++;
         taskGenerator = null;
-        File bingoDir = new File(plugin.getDataFolder(), "bingo");
+        File bingoDir = plugin.paths().bingoDir().toFile();
         bingoDir.mkdirs();
         YamlConfiguration config = loadGlobalConfig(bingoDir);
         if (config == null) return;
@@ -150,7 +150,7 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
         return CompletableFuture.supplyAsync(
                         () -> {
                             YamlConfiguration config =
-                                    loadGlobalConfig(new File(plugin.getDataFolder(), "bingo"));
+                                    loadGlobalConfig(plugin.paths().bingoDir().toFile());
                             if (config == null) return null;
                             service.reload(
                                     config.getString("prefix", ""),
@@ -315,7 +315,9 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
             YamlConfiguration config = new YamlConfiguration();
             config.load(configFile);
             BaseConfigurationFile.validateVersion(
-                    config.getInt("config-version", -1), 3, "bingo/config.yml");
+                    config.getInt("dont-edit-this.version", config.getInt("config-version", -1)),
+                    3,
+                    "games/bingo/config.yml");
             return config;
         } catch (Exception failure) {
             plugin.getLogger()

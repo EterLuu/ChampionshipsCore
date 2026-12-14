@@ -205,7 +205,8 @@ class RobotPrepareFlowTest {
     @Test
     void interruptedGrowthBlocksPublicationAcrossRestartAndShrinkRemovesPartialCopies()
             throws Exception {
-        Files.createFile(folder.resolve(VerificationCourse.STRUCTURE));
+        Files.createDirectories(plugin.paths().robotStructuresDir());
+        Files.createFile(plugin.paths().robotStructureFile(VerificationCourse.STRUCTURE));
         config.setLanes(2);
         assertTrue(config.markPrepareWorldBuilt());
         assertTrue(config.markPreparePublished());

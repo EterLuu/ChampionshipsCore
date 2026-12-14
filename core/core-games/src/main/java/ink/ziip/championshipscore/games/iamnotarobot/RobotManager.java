@@ -1,10 +1,12 @@
 package ink.ziip.championshipscore.games.iamnotarobot;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.core.logging.LogText;
+import ink.ziip.championshipscore.core.world.template.TemplateGeometry;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.EntryTrack;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.JointPlaza;
@@ -16,12 +18,13 @@ import ink.ziip.championshipscore.games.iamnotarobot.runtime.SliderMaps;
 import ink.ziip.championshipscore.games.prepare.RobotPrepareFlow;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
+import ink.ziip.championshipscore.spi.world.TemplateConsumptionMode;
 
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.List;
 
 public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
@@ -67,7 +70,6 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
 
     @Override
     public void load() {
-        File folder = new File(plugin.getDataFolder(), "iamnotarobot/areas");
         for (String resource :
                 List.of(
                         VerificationCourse.STRUCTURE,
@@ -75,13 +77,18 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
                         WarehouseRoom.STRUCTURE,
                         SliderHall.STRUCTURE,
                         JointPlaza.STRUCTURE))
-            if (!new File(plugin.getDataFolder(), resource).isFile())
-                plugin.saveResource(resource, false);
+            BaseConfigurationFile.seedResource(
+                    plugin, resource, plugin.paths().robotStructureFile(resource));
+        loadTemplateDefinitions(GameTypeEnum.IAmNotARobot, this::loadDefinition);
         boolean install =
-                !folder.exists()
+                !Files.exists(
+                                plugin.paths()
+                                        .templatesDir()
+                                        .resolve(
+                                                MapTemplateId.gameDirectory(
+                                                        GameTypeEnum.IAmNotARobot)))
                         && Bukkit.getWorld(PRESET_WORLD) == null
                         && !plugin.getWorldManager().getWorldFolder(PRESET_WORLD).exists();
-        if (!install) loadMapDefinitions(folder, this::loadDefinition);
         if (install && CCConfig.lazyArenaLoading(plugin)) {
             pendingPreset = true;
             plugin.getWorldManager()
@@ -112,6 +119,27 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
                 world.save();
                 if (!config.markPreparePublished())
                     throw new IOException("Could not persist published verification map");
+                var id = new MapTemplateId(GameTypeEnum.IAmNotARobot, PRESET);
+                var store = plugin.getWorldManager().templates();
+                var source = world.getWorldFolder().toPath();
+                var regions = TemplateGeometry.regions(source);
+                var assets = config.mapAssetsDir().toPath();
+                store.publishRevision(
+                        id,
+                        source,
+                        config.configFile(),
+                        Files.isDirectory(assets) ? assets : null,
+                        TemplateConsumptionMode.defaultFor(id.game()),
+                        world.getEnvironment(),
+                        regions.baseX(),
+                        regions.baseZ(),
+                        TemplateGeometry.bounds(id.game(), config.getConfiguration()),
+                        revision -> {
+                            if (!config.initializeTemplateConfiguration(
+                                    store.revisionConfigFile(id, revision.currentRevision()),
+                                    store.revisionAssetsDir(id, revision.currentRevision())))
+                                throw new IOException("Cannot activate verification");
+                        });
                 plugin.getLogger()
                         .info(
                                 LogText.formatModuleLog(
@@ -160,21 +188,15 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
                         "Robot", MessageConfig.codeText("robot-manager.slider"), detail));
     }
 
-    private void loadDefinition(String name, File file) {
-        if (!file.isFile()) throw new IllegalStateException("Missing verification map: " + file);
+    private void loadDefinition(String name) {
         RobotConfig config = new RobotConfig(plugin, name);
-        if (!config.initializeConfigurationChecked(plugin.getFolder())) return;
-        String world = config.getConfiguredWorld();
-        boolean published =
-                plugin.getWorldManager()
-                        .published(new MapTemplateId(GameTypeEnum.IAmNotARobot, name));
-        if (!published
-                && config.isPreparePublished()
-                && !world.isBlank()
-                && Bukkit.getWorld(world) == null
-                && !plugin.getWorldManager().getWorldFolder(world).isDirectory())
-            throw new IllegalStateException("Published verification world is missing: " + world);
-        if (!published && !world.isBlank() && !loadArenaWorld(world)) return;
+        try {
+            config.initializeActiveTemplate(GameTypeEnum.IAmNotARobot);
+        } catch (java.io.UncheckedIOException e) {
+            plugin.getLogger()
+                    .log(java.util.logging.Level.SEVERE, "Invalid verification map " + name, e);
+            return;
+        }
         registerMapInstances(name, List.of(new RobotArea(plugin, config, sliderMaps)));
     }
 
@@ -194,9 +216,13 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
         RobotConfig config = new RobotConfig(plugin, name);
         // A rejected definition still owns its name until an operator resolves the file.
         if (areas.containsKey(name)
-                || java.nio.file.Files.exists(plugin.getFolder().resolve(config.getFileName()))
+                || Files.exists(
+                        plugin.paths()
+                                .templatesDir()
+                                .resolve(MapTemplateId.gameDirectory(GameTypeEnum.IAmNotARobot))
+                                .resolve(name))
                 || (!world.isBlank() && !loadArenaWorld(world))) return false;
-        if (!config.createDraft(plugin.getFolder(), world)) return false;
+        if (!createTemplateDraft(GameTypeEnum.IAmNotARobot, config, world)) return false;
         registerMapInstances(name, List.of(new RobotArea(plugin, config, sliderMaps)));
         return true;
     }
@@ -204,8 +230,7 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
     @Override
     protected boolean loadAreaAfterRename(String name, String world) {
         if (areas.containsKey(name)) return false;
-        loadDefinition(
-                name, new File(plugin.getDataFolder(), "iamnotarobot/areas/" + name + ".yml"));
+        loadDefinition(name);
         return areas.containsKey(name);
     }
 }

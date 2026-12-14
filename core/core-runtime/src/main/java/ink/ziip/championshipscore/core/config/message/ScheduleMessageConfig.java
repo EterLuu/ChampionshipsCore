@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.core.config.message;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.PluginPaths;
 
 import lombok.Getter;
 
@@ -10,7 +11,7 @@ import java.util.List;
 
 @Getter
 public class ScheduleMessageConfig extends BaseConfigurationFile {
-    private final String fileName = "schedule-message.yml";
+    private final String fileName = PluginPaths.RELATIVE.scheduleMessageFile().toString();
     private final String resourceName = "schedule-message.yml";
 
     public ScheduleMessageConfig(RuntimePlugin plugin) {

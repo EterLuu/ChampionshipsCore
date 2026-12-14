@@ -11,8 +11,6 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
 
-import java.io.File;
-
 public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
     public ParkourTagManager(RuntimePlugin championshipsCore) {
         super(championshipsCore);
@@ -20,11 +18,11 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
 
     @Override
     public void load() {
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), "parkourtag"),
-                (name, file) -> {
+        loadTemplateDefinitions(
+                GameTypeEnum.ParkourTag,
+                name -> {
                     var config = new ParkourTagConfig(plugin, name);
-                    config.initializeConfiguration(plugin.getFolder());
+                    config.initializeActiveTemplate(GameTypeEnum.ParkourTag);
                     if (!loadConfiguredWorld(GameTypeEnum.ParkourTag, config)) return;
                     createInstances(name, config);
                 });
@@ -34,7 +32,7 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         ParkourTagConfig parkourTagConfig = new ParkourTagConfig(plugin, name);
-        if (!parkourTagConfig.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(GameTypeEnum.ParkourTag, parkourTagConfig, "")) return false;
 
         createInstances(name, parkourTagConfig);
         return true;
@@ -51,7 +49,7 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
     protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         ParkourTagConfig config = new ParkourTagConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
+        config.initializeActiveTemplate(GameTypeEnum.ParkourTag);
         createInstances(name, config);
         return true;
     }

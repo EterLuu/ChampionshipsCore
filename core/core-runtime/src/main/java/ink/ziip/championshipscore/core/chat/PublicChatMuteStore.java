@@ -36,7 +36,7 @@ public final class PublicChatMuteStore {
     }
 
     public PublicChatMuteStore(RuntimePlugin plugin, Clock clock) {
-        this(plugin, plugin.getDataFolder().toPath().resolve("mutes.yml"), clock);
+        this(plugin, plugin.paths().mutesFile(), clock);
     }
 
     private PublicChatMuteStore(RuntimePlugin plugin, Path file, Clock clock) {

@@ -321,7 +321,7 @@ public final class TestMainCommand extends BaseMainCommand {
     private List<String> eventProfiles() {
         java.util.Set<String> profiles = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         profiles.add("smoke");
-        java.io.File directory = new java.io.File(plugin.getDataFolder(), "test/events");
+        java.io.File directory = plugin.paths().testEventsDir().toFile();
         java.io.File[] files = directory.listFiles((file, name) -> name.endsWith(".yml"));
         if (files != null)
             for (java.io.File file : files)

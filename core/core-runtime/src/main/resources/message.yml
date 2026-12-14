@@ -937,13 +937,13 @@ map-editor-input:
   name-invalid: 场地名包含无效字符。
   name-already-exists: 场地&#fff566%name%&#ededed已存在。
 map-editor-area:
-  delete-confirmation: 地图 %game%/%map%：请在%seconds%秒内再次右键确认；只删除配置，不会删除地图世界
+  delete-confirmation: 地图 %game%/%map%：请在%seconds%秒内再次右键确认；将删除地图配置及本地模板的所有版本和草稿
 map-editor-session:
   game-unavailable: 该游戏不可用。
   create-conflict: 无法创建地图草稿；请确认名称未被占用。
   delete-unavailable: 地图正在编辑或游戏管理器不可用，无法删除。
-  delete-failed: 地图正在运行或删除配置失败；物理世界未作任何改动。
-  deleted: "已删除地图配置&#fff566%map%&#ededed；物理世界保留，请按需使用 /cc admin world delete。"
+  delete-failed: 地图正在使用或删除失败，请检查控制台。
+  deleted: "已删除地图&#fff566%map%&#ededed及其本地模板。"
   unsupported-game: 该游戏暂不支持地图准备。
   map-missing: 找不到地图&#fff566%map%&#ededed。
   locked-by-editor: "该地图正由&#fff566%editor%&#ededed编辑。"
@@ -1174,7 +1174,7 @@ map-editor-buildmart:
   zones-cleared: 已清空材料区列表。
   centers-incomplete: 部分材料岛尚未配置中心点，无法自动判断选区归属。
   zone-volume-invalid: 材料区体积必须在1到%max%个方块以内。
-  zone-saved: 已保存材料补给区（%blocks%个方块），自动归入%island%，并更新材料清单：buildmart/material-manifests/%file%。
+  zone-saved: 已保存材料补给区（%blocks%个方块），自动归入%island%，并更新材料清单：assets/%file%。
   zone-updated: 已更新%island%的材料补给区（%blocks%个方块）。
   snapshot-failed: 保存材料区快照失败，请检查WorldEdit选区：%error%
   base-count-positive: 队伍数必须大于0。
@@ -1918,8 +1918,8 @@ code-text:
     reload-content-configuration-2: "内容"
     reload-content-configuration-3: "Bingo 内容配置重载失败"
     load-global-config-1: "配置"
-    load-global-config-2: "无法写出 bingo/config.yml | %arg1%"
-    load-global-config-3: "无法解析 bingo/config.yml"
+    load-global-config-2: "无法写出 games/bingo/config.yml | %arg1%"
+    load-global-config-3: "无法解析 games/bingo/config.yml"
   bingo-manifest-factory:
     presentation-1: "{rank.team-color}{rank.position}. {rank.team} &#bababa({rank.tasks} 项)"
     presentation-2: "{rank.team-color}&l▶ {rank.position}. {rank.team} &#bababa({rank.tasks} 项)"
@@ -1935,22 +1935,22 @@ code-text:
     start-timed-remix-2: "&#bababa[&#fff566宾果飞速&#bababa]&#fff566 变奏 &#bababa•&#ededed 未完成的任务已刷新"
     start-timed-remix-3: "&#bababa[&#fff566宾果飞速&#bababa]&#24abff 视障 &#bababa•&#ededed 一项任务已揭示"
   tag-filter-loader:
-    load-1: "解析标签 bingo/tags/%arg1% 失败 | %arg2%"
+    load-1: "解析标签 games/bingo/tags/%arg1% 失败 | %arg2%"
     load-2: "已加载标签=%arg1% 排除=%arg2% 上限=%arg3%"
     ensure-bundled-1: "无法创建目录=%arg1%"
-    ensure-bundled-2: "无法写出 bingo/tags/%arg1%.yml | %arg2%"
-    ensure-bundled-3: "已生成 bingo/tags/%arg1%.yml"
+    ensure-bundled-2: "无法写出 games/bingo/tags/%arg1%.yml | %arg2%"
+    ensure-bundled-3: "已生成 games/bingo/tags/%arg1%.yml"
     game-log-1: "加载"
     game-log-2: "标签"
   task-pool-loader:
     load-1: "卡池=%arg1% 无法加载，回退到 default"
     load-2: "default 卡池无法加载，本轮使用空任务池"
-    load-card-1: "解析 bingo/cards/%arg1%.yml 失败 | %arg2%"
-    load-card-2: "已加载 bingo/cards/%arg1%.yml，任务数=%arg2%"
+    load-card-1: "解析 games/bingo/cards/%arg1%.yml 失败 | %arg2%"
+    load-card-2: "已加载 games/bingo/cards/%arg1%.yml，任务数=%arg2%"
     ensure-default-card-1: "无法创建卡池目录=%arg1%"
-    ensure-default-card-2: "无法写出默认卡池 bingo/cards/default.yml | %arg1%"
+    ensure-default-card-2: "无法写出默认卡池 games/bingo/cards/default.yml | %arg1%"
     ensure-default-card-3: "JAR 缺少默认卡池资源=%arg1%"
-    ensure-default-card-4: "已生成默认卡池 bingo/cards/default.yml"
+    ensure-default-card-4: "已生成默认卡池 games/bingo/cards/default.yml"
     parse-1: "%arg1% 存在无 id 分类，已跳过"
     parse-2: "%arg1% 分类=%arg2% 缺少 members，已跳过"
     parse-member-1: "%arg1% 分类=%arg2% 成员缺少有效 kind，已跳过"
@@ -1980,14 +1980,14 @@ code-text:
   tierlist-loader:
     load-1: "难度"
     load-2: "tier list=%arg1% 不存在，使用卡池内联难度"
-    load-3: "解析 bingo/tierlists/%arg1%.yml 失败 | %arg2%"
+    load-3: "解析 games/bingo/tierlists/%arg1%.yml 失败 | %arg2%"
     load-4: "，无有效规则"
-    load-5: "已加载 bingo/tierlists/%arg1%.yml%arg2%"
+    load-5: "已加载 games/bingo/tierlists/%arg1%.yml%arg2%"
     parse-1: "%arg1% 缺少 tiers 段"
     parse-2: "%arg1% 无效难度键=%arg2%，已跳过"
     ensure-bundled-1: "无法创建目录=%arg1%"
-    ensure-bundled-2: "无法写出 bingo/tierlists/%arg1%.yml | %arg2%"
-    ensure-bundled-3: "已生成 bingo/tierlists/%arg1%.yml"
+    ensure-bundled-2: "无法写出 games/bingo/tierlists/%arg1%.yml | %arg2%"
+    ensure-bundled-3: "已生成 games/bingo/tierlists/%arg1%.yml"
     game-log-1: "加载"
   build-mart-manager:
     copy-example-blueprints-1: "加载"
@@ -3142,8 +3142,8 @@ code-text:
   core-sidebar-manager:
     load-1: "发包"
     reload-1: "配置"
-    reload-2: "scoreboards.yml 无效，保留上一份有效配置 | %arg1%"
-    reload-3: "已加载 scoreboards.yml"
+    reload-2: "config/scoreboards.yml 无效，保留上一份有效配置 | %arg1%"
+    reload-3: "已加载 config/scoreboards.yml"
     render-game-1: "参赛"
     render-game-2: "观战"
     render-game-3: "&#bababa观战者"

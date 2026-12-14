@@ -79,11 +79,17 @@ class MapTemplateMigratorTest {
         assertEquals(2016, row.bounds().maxX());
         assertEquals(100, row.bounds().minY());
         var id = new MapTemplateId(GameTypeEnum.BuildMart, "market");
-        var restored = Files.createDirectory(root.resolve("restored"));
-        TemplateAssets.install(store.revisionAssetsDir(id, 1), id, "Bazaar", restored);
-        for (Path file : List.of(base, zones, manifest))
-            assertEquals(-1, Files.mismatch(data.resolve(file), restored.resolve(file)));
-        assertFalse(Files.exists(restored.resolve(base.getParent()).resolve("material-zones")));
+        var restored = store.revisionAssetsDir(id, 1);
+        assertEquals(
+                -1, Files.mismatch(data.resolve(base), restored.resolve("schematics/base.schem")));
+        assertEquals(
+                -1,
+                Files.mismatch(
+                        data.resolve(zones),
+                        restored.resolve("schematics/material-zones/one.schem")));
+        assertEquals(
+                -1,
+                Files.mismatch(data.resolve(manifest), restored.resolve("material-manifest.yml")));
     }
 
     @Test

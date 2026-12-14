@@ -6,8 +6,6 @@ import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig
 import ink.ziip.championshipscore.games.lasershowdown.runtime.LaserShowdownTeamArea;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
-import java.io.File;
-
 public class LaserShowdownManager extends BaseGameInstanceManager<LaserShowdownTeamArea> {
     public LaserShowdownManager(RuntimePlugin championshipsCore) {
         super(championshipsCore);
@@ -15,16 +13,14 @@ public class LaserShowdownManager extends BaseGameInstanceManager<LaserShowdownT
 
     @Override
     public void load() {
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), "lasershowdown"),
-                (name, file) -> registerExisting(name));
+        loadTemplateDefinitions(GameTypeEnum.LaserShowdown, this::registerExisting);
     }
 
     @Override
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         var config = new LaserShowdownConfig(plugin, name);
-        if (!config.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(GameTypeEnum.LaserShowdown, config, "")) return false;
         areas.put(name, new LaserShowdownTeamArea(plugin, config));
         return true;
     }
@@ -37,8 +33,8 @@ public class LaserShowdownManager extends BaseGameInstanceManager<LaserShowdownT
     private synchronized boolean registerExisting(String name) {
         if (areas.containsKey(name)) return false;
         var config = new LaserShowdownConfig(plugin, name);
-        if (!config.initializeConfigurationChecked(plugin.getFolder())
-                || !loadConfiguredWorld(GameTypeEnum.LaserShowdown, config)) return false;
+        config.initializeActiveTemplate(GameTypeEnum.LaserShowdown);
+        if (!loadConfiguredWorld(GameTypeEnum.LaserShowdown, config)) return false;
         areas.put(name, new LaserShowdownTeamArea(plugin, config));
         return true;
     }

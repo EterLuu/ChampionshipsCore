@@ -9,7 +9,6 @@ import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaReci
 import ink.ziip.championshipscore.games.craftingfeast.runtime.CraftingFeastArea;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
-import java.io.File;
 import java.util.List;
 
 public final class CraftingFeastManager extends BaseGameInstanceManager<CraftingFeastArea> {
@@ -19,13 +18,12 @@ public final class CraftingFeastManager extends BaseGameInstanceManager<Crafting
 
     @Override
     public void load() {
-        File folder = new File(plugin.getDataFolder(), "craftingfeast/areas");
-        loadMapDefinitions(folder, this::loadDefinition);
+        loadTemplateDefinitions(GameTypeEnum.CraftingFeast, this::loadDefinition);
     }
 
-    private void loadDefinition(String name, File file) {
+    private void loadDefinition(String name) {
         CraftingFeastConfig config = new CraftingFeastConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
+        config.initializeActiveTemplate(GameTypeEnum.CraftingFeast);
         if (!loadConfiguredWorld(GameTypeEnum.CraftingFeast, config)) return;
         if (config.isPreparePublished()) {
             try {
@@ -55,7 +53,7 @@ public final class CraftingFeastManager extends BaseGameInstanceManager<Crafting
         String targetWorld = worldName == null ? "" : worldName.trim();
         if (!targetWorld.isEmpty() && !loadArenaWorld(targetWorld)) return false;
         CraftingFeastConfig config = new CraftingFeastConfig(plugin, name);
-        if (!config.createDraft(plugin.getFolder(), targetWorld)) return false;
+        if (!createTemplateDraft(GameTypeEnum.CraftingFeast, config, targetWorld)) return false;
         CraftingFeastArea area = new CraftingFeastArea(plugin, config);
         registerMapInstances(name, List.of(area));
         area.initialize();
@@ -65,8 +63,7 @@ public final class CraftingFeastManager extends BaseGameInstanceManager<Crafting
     @Override
     protected boolean loadAreaAfterRename(String name, String worldName) {
         if (areas.containsKey(name)) return false;
-        loadDefinition(
-                name, new File(plugin.getDataFolder(), "craftingfeast/areas/" + name + ".yml"));
+        loadDefinition(name);
         return areas.containsKey(name);
     }
 }

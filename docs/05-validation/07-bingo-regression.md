@@ -33,7 +33,7 @@ git diff --check
 
 ## 固定一张可核算的卡
 
-隔离服使用已发布的 `area`，先建两队三位参赛者，红队两位、蓝队一位。另用两位未参赛者动态观赛。地图设置 `card-width: 3`，保留默认单格和连线分。下列内容保存为临时卡池 `bingo/cards/check.yml`，`cards.selected` 填 `check`。清空该测试池的难度表选择并确认 `MEDIUM` 权重非零。核对日志确实载入九项。
+隔离服使用已发布的 `area`，先建两队三位参赛者，红队两位、蓝队一位。另用两位未参赛者动态观赛。地图设置 `card-width: 3`，保留默认单格和连线分。下列内容保存为临时卡池 `games/bingo/cards/check.yml`，`cards.selected` 填 `check`。清空该测试池的难度表选择并确认 `MEDIUM` 权重非零。核对日志确实载入九项。
 
 ```yaml
 singletons:
@@ -108,7 +108,7 @@ singletons:
 2. 输入 `/cc game test single start bingo area default EASY NONE`。从当前会话获取租约，使用[常驻客户端](../../harness/protocol-client/README.md)先接入 1 个账号，再接完整名册。使用离线夹具也要让 AuthMe 与 AuthBridge 完成确认。不要在日志、命令示例或报告里保留签名值。
 3. `/cc game test status` 同时满足 `READY`、已绑定 64、`transient teams=16`，再执行 `/cc game test run`。只看到已绑定时检查每个 Bot 的准入与登录确认。会话 `RUNNING` 可以早于 Worker 收到清单。另查本场的 `READY`、64 个不同选手实际到场和 `STARTED`。超时需计入[路由间隔](../01-getting-started/02-bingo-remote-architecture.md#日常或测试局入场超时)。
 4. 按本轮实际卡片完成几格，让同队第二人重复提交其中一格。对照 `TASK_COMPLETED`、`testRun=1` 的独立交易和测试排名。正式记录不应增加。检查 `FINISHED` 后的回程与重新登录、三个 UUID 全换新、`RELEASED` 和 `workerReleased=1`。自然结束时会话转 `COMPLETED`，仍能查到队伍与成绩。读取 Harness 报告后用 `/cc game test stop --confirm` 关闭会话。确认清理成功、当前无会话，原正式数据未变。
-5. 在隔离 Core 数据目录的 `test/events/bingo-return.yml` 写入下列两轮。输入 `/cc game test event start bingo-return`，用新租约重新接入并运行。前一会话仍在清理时，新会话应被拒绝。
+5. 在隔离 Core 数据目录的 `config/test/events/bingo-return.yml` 写入下列两轮。输入 `/cc game test event start bingo-return`，用新租约重新接入并运行。前一会话仍在清理时，新会话应被拒绝。
 
 ```yaml
 rounds:

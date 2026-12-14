@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.bingo.task.pool;
 
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.bingo.task.PotionTask;
@@ -28,12 +29,12 @@ import java.util.logging.Logger;
 import java.util.regex.Pattern;
 
 /**
- * Reads card pools from {@code <dataFolder>/bingo/cards/*.yml}. The selected pool name is supplied
- * by the caller (the bingo config); the default card is written from the bundled jar resource on
- * first run.
+ * Reads card pools from {@code <dataFolder>/games/bingo/cards/*.yml}. The selected pool name is
+ * supplied by the caller (the bingo config); the default card is written from the bundled jar
+ * resource on first run.
  */
 public final class TaskPoolLoader {
-    private static final String CARDS_DIR = "bingo/cards";
+    private static final String CARDS_DIR = "cards";
     private static final String DEFAULT_CARD = "default";
     private static final String DEFAULT_RESOURCE = "bingo/cards/default.yml";
 
@@ -157,7 +158,10 @@ public final class TaskPoolLoader {
     }
 
     private static File cardsDir(JavaPlugin plugin) {
-        return new File(plugin.getDataFolder(), CARDS_DIR);
+        return PluginPaths.of(plugin.getDataFolder().toPath())
+                .bingoDir()
+                .resolve(CARDS_DIR)
+                .toFile();
     }
 
     private static TaskPoolSpec parse(YamlConfiguration y, Logger log, String sourceName) {

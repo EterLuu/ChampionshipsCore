@@ -160,7 +160,7 @@ class LaserBoxPrepareFlowTest {
     void capturesMapOwnedTemplateAndGeneratesOnlyAdditionalCopiesWithMatchingGeometry()
             throws Exception {
         session.step("schematic").capture(session, player);
-        assertTrue(Files.isRegularFile(directory.resolve("laserbox/schematics/map-a/arena.schem")));
+        assertTrue(Files.isRegularFile(config.mapSchematicsDir().toPath().resolve("arena.schem")));
         assertEquals(new Vector(70, 20, -40), config.getAreaPos1());
         assertEquals(new Vector(102, 30, -8), config.getAreaPos2());
         assertFalse(session.step("stamp").isSet(session));
@@ -246,7 +246,7 @@ class LaserBoxPrepareFlowTest {
         assertTrue(session.step("schematic").capture(session, player).contains("failed"));
         assertEquals(new Vector(1, 2, 3), config.getAreaPos1());
         assertEquals(new Vector(4, 5, 6), config.getAreaPos2());
-        assertFalse(Files.exists(directory.resolve("laserbox/schematics/map-a/arena.schem")));
+        assertFalse(Files.exists(config.mapSchematicsDir().toPath().resolve("arena.schem")));
     }
 
     private record Cleared(Vector origin, Vector size) {}

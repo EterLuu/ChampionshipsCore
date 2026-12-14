@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.bingo.task.pool;
 
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 
@@ -20,12 +21,12 @@ import java.util.Map;
 import java.util.logging.Logger;
 
 /**
- * Reads optional tier lists from {@code <dataFolder>/bingo/tierlists/*.yml}. The active list name
- * is supplied by the caller (blank = none). A list re-ranks objectives by id without touching the
- * catalog.
+ * Reads optional tier lists from {@code <dataFolder>/games/bingo/tierlists/*.yml}. The active list
+ * name is supplied by the caller (blank = none). A list re-ranks objectives by id without touching
+ * the catalog.
  */
 public final class TierlistLoader {
-    private static final String DIR = "bingo/tierlists";
+    private static final String DIR = "tierlists";
     private static final String RESOURCE_DIR = "bingo/tierlists";
     private static final String[] BUNDLED = {"default"};
 
@@ -139,7 +140,7 @@ public final class TierlistLoader {
     }
 
     private static File dir(JavaPlugin plugin) {
-        return new File(plugin.getDataFolder(), DIR);
+        return PluginPaths.of(plugin.getDataFolder().toPath()).bingoDir().resolve(DIR).toFile();
     }
 
     private static String normalizeName(String name) {

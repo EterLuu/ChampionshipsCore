@@ -157,10 +157,7 @@ class FourArenaPrepareFlowTest {
             throws Exception {
         create(game);
         session.step("schematic").capture(session, player);
-        assertTrue(
-                Files.isRegularFile(
-                        directory.resolve(
-                                config.getFolderName() + "schematics/map-a/arena.schem")));
+        assertTrue(Files.isRegularFile(config.mapSchematicsDir().toPath().resolve("arena.schem")));
         assertEquals(new Vector(70, 20, -40), config.getArenaMin());
         assertEquals(new Vector(102, 30, -8), config.getArenaMax());
         assertFalse(session.step("stamp").isSet(session));
