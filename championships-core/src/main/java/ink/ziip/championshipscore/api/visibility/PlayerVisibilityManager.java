@@ -14,7 +14,6 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -40,7 +39,6 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
     private long generation;
     private final Map<UUID, PlayerVisibilityState> states = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> sessionByPlayer = new ConcurrentHashMap<>();
-    private final Set<VisibilityPair> hiddenPairs = ConcurrentHashMap.newKeySet();
 
     public PlayerVisibilityManager(ChampionshipsCore plugin) {
         super(plugin);
@@ -60,17 +58,9 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         loaded = false;
         generation++;
         HandlerList.unregisterAll(this);
-        Set<VisibilityPair> restorePairs = Set.copyOf(hiddenPairs);
-        hiddenPairs.clear();
         states.clear();
         sessionByPlayer.clear();
-        Runnable restore =
-                () -> {
-                    for (VisibilityPair pair : restorePairs)
-                        apply(pair.viewer(), pair.target(), true, true);
-                };
-        if (Bukkit.isPrimaryThread()) restore.run();
-        else Bukkit.getScheduler().runTask(plugin, restore);
+        if (plugin.getPlayerPackets() != null) plugin.getPlayerPackets().restoreVisibility();
     }
 
     public void setState(@NotNull UUID viewerId, @NotNull PlayerVisibilityState state) {
@@ -134,7 +124,7 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
                                 else allowed.remove(targetId);
                                 return PlayerVisibilityState.players(allowed, owner, reason);
                             });
-                    reconcilePairNow(viewerId, targetId, false);
+                    reconcilePairNow(viewerId, targetId);
                 });
     }
 
@@ -223,12 +213,11 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
     public void reconcilePlayer(@NotNull UUID playerId) {
         runOnServerThread(
                 () -> {
-                    hiddenPairs.removeIf(pair -> pair.contains(playerId));
                     for (Player online : Bukkit.getOnlinePlayers()) {
                         UUID otherId = online.getUniqueId();
                         if (otherId.equals(playerId)) continue;
-                        reconcilePairNow(playerId, otherId, true);
-                        reconcilePairNow(otherId, playerId, true);
+                        reconcilePairNow(playerId, otherId);
+                        reconcilePairNow(otherId, playerId);
                     }
                 });
     }
@@ -241,7 +230,7 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         var viewer = viewerPolicy(viewerId);
         for (Player target : Bukkit.getOnlinePlayers()) {
             UUID id = target.getUniqueId();
-            if (!viewerId.equals(id)) apply(viewerId, id, isVisible(viewer, id), false);
+            if (!viewerId.equals(id)) apply(viewerId, id, isVisible(viewer, id));
         }
     }
 
@@ -303,8 +292,8 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         return states.getOrDefault(playerId, DEFAULT_STATE);
     }
 
-    private void reconcilePairNow(UUID viewerId, UUID targetId, boolean force) {
-        apply(viewerId, targetId, isVisible(viewerId, targetId), force);
+    private void reconcilePairNow(UUID viewerId, UUID targetId) {
+        apply(viewerId, targetId, isVisible(viewerId, targetId));
     }
 
     private boolean isVisible(UUID viewerId, UUID targetId) {
@@ -356,18 +345,9 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
                 sessionByPlayer.get(targetId));
     }
 
-    private void apply(UUID viewerId, UUID targetId, boolean visible, boolean force) {
-        Player viewer = Bukkit.getPlayer(viewerId);
-        Player target = Bukkit.getPlayer(targetId);
-        if (viewer == null || target == null || viewer.equals(target)) return;
-        VisibilityPair pair = new VisibilityPair(viewerId, targetId);
-        if (visible) {
-            boolean wasHidden = hiddenPairs.remove(pair);
-            if (force || wasHidden) viewer.showEntity(plugin, target);
-        } else {
-            boolean newlyHidden = hiddenPairs.add(pair);
-            if (force || newlyHidden) viewer.hideEntity(plugin, target);
-        }
+    private void apply(UUID viewerId, UUID targetId, boolean visible) {
+        var packets = plugin.getPlayerPackets();
+        if (packets != null) packets.setVisible(viewerId, targetId, visible);
     }
 
     private void runOnServerThread(@NotNull Runnable task) {
@@ -384,25 +364,13 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
         UUID playerId = event.getPlayer().getUniqueId();
-        Bukkit.getScheduler().runTask(plugin, () -> reconcilePlayer(playerId));
+        reconcilePlayer(playerId);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlayerGameModeChange(PlayerGameModeChangeEvent event) {
         if (!plugin.isEnabled()) return;
         UUID playerId = event.getPlayer().getUniqueId();
-        Bukkit.getScheduler().runTask(plugin, () -> reconcilePlayer(playerId));
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onPlayerQuit(PlayerQuitEvent event) {
-        UUID playerId = event.getPlayer().getUniqueId();
-        hiddenPairs.removeIf(pair -> pair.contains(playerId));
-    }
-
-    private record VisibilityPair(@NotNull UUID viewer, @NotNull UUID target) {
-        private boolean contains(UUID playerId) {
-            return viewer.equals(playerId) || target.equals(playerId);
-        }
+        reconcilePlayer(playerId);
     }
 }

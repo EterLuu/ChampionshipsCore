@@ -95,17 +95,7 @@ public final class CardItemListener extends BaseListener {
 
         var msg = MessageService.global();
         if (CardMapItem.SPECTATOR_CARD_ID.equals(teamId)) {
-            if (!bingoArea.isManagedSpectator(player) || round.teams().isEmpty()) return;
-            round.cardFor(round.teams().getFirst())
-                    .ifPresent(
-                            card ->
-                                    CardView.open(
-                                            player,
-                                            card,
-                                            round,
-                                            msg.component("card.spectator_map_name"),
-                                            null,
-                                            null));
+            openSpectatorCard(player, bingoArea);
             return;
         }
         ChampionshipTeam team =
@@ -128,6 +118,22 @@ public final class CardItemListener extends BaseListener {
                                         msg.component("card.map_name", team.getName()),
                                         BingoTeamAdapter.id(team),
                                         round.parallaxDisplayOrder(team)));
+    }
+
+    public static void openSpectatorCard(Player player, BingoArea area) {
+        var round = area.getRound();
+        if (round == null || !area.isManagedSpectator(player) || round.teams().isEmpty()) return;
+        round.cardFor(round.teams().getFirst())
+                .ifPresent(
+                        card ->
+                                CardView.open(
+                                        player,
+                                        card,
+                                        round,
+                                        MessageService.global()
+                                                .component("card.spectator_map_name"),
+                                        null,
+                                        null));
     }
 
     private static boolean isOffhandWeapon(Material m) {

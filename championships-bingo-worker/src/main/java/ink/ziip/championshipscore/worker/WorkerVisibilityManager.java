@@ -1,8 +1,8 @@
 package ink.ziip.championshipscore.worker;
 
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 
-import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -10,25 +10,25 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 
-import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Single worker owner for entity visibility; roster identity stays with the match registry. */
+/** Role policy only. The gateway owns connection replacement and native mode snapshots. */
 final class WorkerVisibilityManager implements Listener {
     private volatile boolean closed;
     private final Plugin plugin;
     private final WorkerMatchRegistry registry;
     private final PlatformScheduler scheduler;
-    private final Set<Pair> hidden = ConcurrentHashMap.newKeySet();
+    private final SpectatorProtocolGateway packets;
+    private final AtomicBoolean queued = new AtomicBoolean();
 
-    WorkerVisibilityManager(Plugin plugin, WorkerMatchRegistry registry) {
+    WorkerVisibilityManager(
+            Plugin plugin, WorkerMatchRegistry registry, SpectatorProtocolGateway packets) {
         this.plugin = plugin;
         this.registry = registry;
+        this.packets = packets;
         scheduler = new PlatformScheduler(plugin);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         reconcile();
@@ -39,84 +39,64 @@ final class WorkerVisibilityManager implements Listener {
     }
 
     void reconcile() {
-        reconcile(null);
+        if (closed || !plugin.isEnabled() || !queued.compareAndSet(false, true)) return;
+        scheduler.runGlobal(
+                () -> {
+                    queued.set(false);
+                    if (closed) return;
+                    packets.forEachViewer(
+                            (viewer, ids) -> {
+                                if (closed) return;
+                                packets.refreshSpectatorScope(viewer);
+                                UUID id = viewer.getUniqueId();
+                                boolean participant = registry.isPlaying(id);
+                                boolean watching = spectator(id);
+                                for (UUID target : ids) {
+                                    if (!id.equals(target))
+                                        packets.setVisible(
+                                                id,
+                                                target,
+                                                allows(participant, watching, spectator(target)));
+                                }
+                            });
+                });
     }
 
-    private void reconcile(UUID replacedConnection) {
-        if (closed) return;
-        List<? extends Player> online = List.copyOf(plugin.getServer().getOnlinePlayers());
-        for (Player viewer : online)
-            scheduler.runEntity(
-                    viewer,
-                    () -> {
-                        if (closed) return;
-                        boolean participant = registry.isPlaying(viewer.getUniqueId());
-                        boolean viewerSpectator =
-                                registry.isSpectator(viewer.getUniqueId())
-                                        || viewer.getGameMode() == GameMode.SPECTATOR;
-                        for (Player target : online) {
-                            if (viewer.equals(target)) continue;
-                            boolean targetSpectator =
-                                    registry.isSpectator(target.getUniqueId())
-                                            || target.getGameMode() == GameMode.SPECTATOR;
-                            Pair pair = new Pair(viewer.getUniqueId(), target.getUniqueId());
-                            if (allows(participant, viewerSpectator, targetSpectator)) {
-                                boolean wasHidden = hidden.remove(pair);
-                                if (wasHidden || pair.contains(replacedConnection))
-                                    viewer.showEntity(plugin, target);
-                            } else {
-                                boolean newlyHidden = hidden.add(pair);
-                                if (newlyHidden || pair.contains(replacedConnection))
-                                    viewer.hideEntity(plugin, target);
-                            }
-                        }
-                    });
+    private boolean spectator(UUID id) {
+        return registry.isSpectator(id) || packets.nativeSpectator(id);
     }
 
-    void release(UUID id) {
-        for (Pair pair : Set.copyOf(hidden)) {
-            if (!pair.contains(id) || !hidden.remove(pair)) continue;
-            Player viewer = plugin.getServer().getPlayer(pair.viewer());
-            Player target = plugin.getServer().getPlayer(pair.target());
-            if (viewer != null && target != null)
-                scheduler.runEntity(viewer, () -> viewer.showEntity(plugin, target));
-        }
-    }
-
-    /**
-     * May use an enabled dependency scheduler to finish Folia cleanup after this plugin is
-     * disabled.
-     */
     void close(PlatformScheduler cleanupScheduler) {
         closed = true;
         HandlerList.unregisterAll(this);
-        for (Pair pair : Set.copyOf(hidden)) {
-            Player viewer = plugin.getServer().getPlayer(pair.viewer());
-            Player target = plugin.getServer().getPlayer(pair.target());
-            if (viewer != null && target != null)
-                cleanupScheduler.runEntity(viewer, () -> viewer.showEntity(plugin, target));
-        }
-        hidden.clear();
+        packets.close(cleanupScheduler);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
-        reconcile(event.getPlayer().getUniqueId());
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onQuit(PlayerQuitEvent event) {
-        hidden.removeIf(pair -> pair.contains(event.getPlayer().getUniqueId()));
+        reconcile();
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMode(PlayerGameModeChangeEvent event) {
-        if (plugin.isEnabled()) scheduler.runGlobal(this::reconcile);
-    }
-
-    private record Pair(UUID viewer, UUID target) {
-        boolean contains(UUID id) {
-            return id != null && (viewer.equals(id) || target.equals(id));
-        }
+        reconcile();
+        if (closed
+                || !plugin.isEnabled()
+                || event.getNewGameMode() == org.bukkit.GameMode.SPECTATOR) return;
+        Player player = event.getPlayer();
+        var session = registry.activeSession();
+        UUID id = player.getUniqueId();
+        if (session == null || !session.isSpectator(id)) return;
+        var role = session.participant(id);
+        scheduler.runEntity(
+                player,
+                () -> {
+                    if (!closed
+                            && registry.activeSession() == session
+                            && role != null
+                            && session.currentSpectator(role)
+                            && session.connected(player, role))
+                        session.spectators().applySpectatorState(player);
+                });
     }
 }

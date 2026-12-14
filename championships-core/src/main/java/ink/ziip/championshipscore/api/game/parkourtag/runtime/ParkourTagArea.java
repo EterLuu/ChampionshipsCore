@@ -80,7 +80,6 @@ public class ParkourTagArea extends BasePairedGameInstance {
         }
         this.copyIndex = copyIndex;
         getGameHandler().setParkourTagArea(this);
-        getGameHandler().register();
 
         transitionTo(GameStageEnum.WAITING);
     }

@@ -53,8 +53,7 @@ public class GameInstanceHandler extends BaseListener {
         return baseArea.isSpectator(player)
                 || (baseArea.isPostGamePending() && !baseArea.notAreaPlayer(player))
                 || (isIntroductionParticipant(player) && !introductionActions)
-                || isCountdownParticipant(player)
-                || plugin.getGameManager().getNextRoundHoldArea(player.getUniqueId()) == baseArea;
+                || isCountdownParticipant(player);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)

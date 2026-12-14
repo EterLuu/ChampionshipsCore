@@ -24,6 +24,7 @@ import ink.ziip.championshipscore.platform.bukkit.bingo.BingoWorldRules;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerRespawnRecovery;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerTargetTeleports;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlayerProgressChecks;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.SafeScatterService;
@@ -99,7 +100,6 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         getGameConfig().initializeConfiguration(plugin.getFolder());
 
         getGameHandler().setBingoArea(this);
-        getGameHandler().register();
 
         transitionTo(GameStageEnum.WAITING);
     }
@@ -770,13 +770,30 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         removeSpectatorCards(player);
     }
 
+    private static final int SPECTATOR_CARD_SLOT = 7;
+
+    @Override
+    public java.util.Set<Integer> spectatorToolSlots() {
+        return java.util.Set.of(SPECTATOR_CARD_SLOT);
+    }
+
+    @Override
+    public boolean handleSpectatorTool(Player player, SpectatorControlAction action) {
+        if (action.slot() != SPECTATOR_CARD_SLOT
+                || !CardMapItem.isCard(player.getInventory().getItem(action.slot()))) return false;
+        if (action.rightClick() || action.inventoryClick())
+            ink.ziip.championshipscore.api.game.bingo.gui.CardItemListener.openSpectatorCard(
+                    player, this);
+        return true;
+    }
+
     private void ensureCardsForSpectator(Player player) {
         removeSpectatorCards(player);
         if (round == null) return;
 
         var card = cardViews.spectatorCard();
         if (card == null) return;
-        player.getInventory().setItem(7, card);
+        player.getInventory().setItem(SPECTATOR_CARD_SLOT, card);
         player.updateInventory();
     }
 
@@ -1041,6 +1058,14 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     @Override
     public BingoHandler getGameHandler() {
         return (BingoHandler) gameHandler;
+    }
+
+    @Override
+    public java.util.Set<String> eventWorlds() {
+        return java.util.Set.of(
+                getWorldName(),
+                ink.ziip.championshipscore.util.world.WorldManager.BINGO_NETHER,
+                ink.ziip.championshipscore.util.world.WorldManager.BINGO_END);
     }
 
     @Override

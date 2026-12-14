@@ -76,7 +76,6 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         config.setAreaName(name);
         getGameHandler().setArea(this);
         if (draft) {
-            getGameHandler().register();
             transitionTo(GameStageEnum.WAITING);
         }
     }

@@ -74,7 +74,6 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
         getGameHandler().setArea(this);
         config.setAreaName(areaName);
         if (firstTime) {
-            getGameHandler().register();
             transitionTo(GameStageEnum.WAITING);
         }
     }

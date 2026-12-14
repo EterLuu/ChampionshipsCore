@@ -31,6 +31,7 @@ import ink.ziip.championshipscore.listener.ListenerManager;
 import ink.ziip.championshipscore.logging.CCLogManager;
 import ink.ziip.championshipscore.logging.LogText;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.presentation.sidebar.CoreSidebarManager;
 import ink.ziip.championshipscore.redis.RedisManager;
 import ink.ziip.championshipscore.util.glow.GlowingEntities;
@@ -73,8 +74,7 @@ public final class ChampionshipsCore extends JavaPlugin {
     private TestSessionManager testSessionManager;
     private PlayerVisibilityManager visibilityManager;
     private ink.ziip.championshipscore.platform.bukkit.player.ScopedLocatorBar locatorBar;
-    private ink.ziip.championshipscore.platform.bukkit.player.PlayerPacketPresentation
-            playerPackets;
+    private SpectatorProtocolGateway playerPackets;
     private RemoteBingoManager remoteBingoManager;
     private RankManager rankManager;
     private WorldManager worldManager;
@@ -247,8 +247,17 @@ public final class ChampionshipsCore extends JavaPlugin {
         loadManager(worldEditManager);
 
         playerPackets =
-                new ink.ziip.championshipscore.platform.bukkit.player.PlayerPacketPresentation(
-                        this, gameManager.getSpectatorManager()::isGameSpectator);
+                new SpectatorProtocolGateway(
+                        this,
+                        gameManager.getSpectatorManager()::isGameSpectator,
+                        inventory ->
+                                inventory.getHolder(false)
+                                                instanceof
+                                                ink.ziip.championshipscore.api.gui.MenuInventory
+                                        || ink.ziip.championshipscore.platform.bukkit.gui
+                                                .PlayerListMenu.owns(inventory)
+                                        || ink.ziip.championshipscore.platform.bukkit.gui
+                                                .BingoCardMenu.owns(inventory));
         loadManager(gameManager);
         loadManager(visibilityManager);
         locatorBar =

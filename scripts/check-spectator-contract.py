@@ -14,7 +14,6 @@ from pathlib import Path
 
 SPECTATOR_CALL = re.compile(r"\bsetGameMode\s*\([^;]*?\bGameMode\.SPECTATOR\b[^;]*?\);")
 VISIBILITY_CALL = re.compile(r"\b(?:hidePlayer|showPlayer|hideEntity|showEntity)\s*\([^;]*?\);")
-VISIBILITY_OWNERS = {"PlayerVisibilityManager.java", "WorkerVisibilityManager.java"}
 ALLOWED_NAMES = {"SpectatorManager.java", "SpectatorStateService.java"}
 
 
@@ -34,17 +33,16 @@ def find_violations(root: Path) -> list[tuple[Path, int, str]]:
                 for match in SPECTATOR_CALL.finditer(text):
                     number = text.count("\n", 0, match.start()) + 1
                     violations.append((path.relative_to(root), number, " ".join(match[0].split())))
-            if path.name not in VISIBILITY_OWNERS:
-                for match in VISIBILITY_CALL.finditer(text):
-                    call = " ".join(match[0].split())
-                    # DisplayAudience accepts only Bukkit Display targets at compile time.
-                    if path.name == "DisplayAudience.java" and call in {
-                        "showEntity(plugin, display);",
-                        "hideEntity(plugin, display);",
-                    }:
-                        continue
-                    number = text.count("\n", 0, match.start()) + 1
-                    violations.append((path.relative_to(root), number, call))
+            for match in VISIBILITY_CALL.finditer(text):
+                call = " ".join(match[0].split())
+                # DisplayAudience accepts only Bukkit Display targets at compile time.
+                if path.name == "DisplayAudience.java" and call in {
+                    "showEntity(plugin, display);",
+                    "hideEntity(plugin, display);",
+                }:
+                    continue
+                number = text.count("\n", 0, match.start()) + 1
+                violations.append((path.relative_to(root), number, call))
     return violations
 
 

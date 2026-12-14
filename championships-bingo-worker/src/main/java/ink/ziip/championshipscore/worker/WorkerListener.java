@@ -504,12 +504,7 @@ final class WorkerListener implements BingoObjectiveListener {
                 && action != Action.LEFT_CLICK_AIR
                 && action != Action.LEFT_CLICK_BLOCK) return;
         boolean rightClick = action == Action.RIGHT_CLICK_AIR || action == Action.RIGHT_CLICK_BLOCK;
-        if (event.getHand() == EquipmentSlot.HAND
-                && registry.handleSpectatorControl(
-                        event.getPlayer(), event.getItem(), rightClick)) {
-            event.setCancelled(true);
-            return;
-        }
+        if (session.isManagedSpectator(player.getUniqueId())) return;
         org.bukkit.Material type = event.getItem().getType();
         if (type != org.bukkit.Material.COMPASS && type != org.bukkit.Material.FILLED_MAP) return;
         if (type == org.bukkit.Material.COMPASS

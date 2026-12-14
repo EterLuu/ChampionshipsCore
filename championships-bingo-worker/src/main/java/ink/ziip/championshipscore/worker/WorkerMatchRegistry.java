@@ -21,7 +21,6 @@ import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
 import java.util.LinkedHashSet;
@@ -479,15 +478,6 @@ final class WorkerMatchRegistry {
                         ? null
                         : plugin.getServer().getPlayer(playerId);
         return online != null && online.getGameMode() == org.bukkit.GameMode.SPECTATOR;
-    }
-
-    boolean handleSpectatorControl(Player player, ItemStack item, boolean rightClick) {
-        WorkerMatchSession session;
-        synchronized (this) {
-            session = active;
-        }
-        return session != null
-                && session.spectators().handleSpectatorControl(player, item, rightClick);
     }
 
     boolean isProtectedParticipant(UUID playerId) {

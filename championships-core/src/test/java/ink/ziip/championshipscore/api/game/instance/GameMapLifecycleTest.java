@@ -45,7 +45,7 @@ class GameMapLifecycleTest {
             assertEquals(0, f.listener.registrations);
             f.runMain();
             assertTrue(first.join());
-            assertEquals(1, f.listener.registrations);
+            assertEquals(0, f.listener.registrations);
             assertEquals(GameStageEnum.WAITING, f.area.getGameStageEnum());
             assertEquals(1, f.worlds.loads);
         }
@@ -79,7 +79,7 @@ class GameMapLifecycleTest {
             f.config.bindingPending = true;
             assertTrue(f.area.loadPublishedMapOrDraft(World.Environment.NORMAL).join());
             assertEquals(0, f.worlds.loads);
-            assertEquals(1, f.listener.registrations);
+            assertEquals(0, f.listener.registrations);
             assertTrue(f.async.isEmpty());
         }
     }

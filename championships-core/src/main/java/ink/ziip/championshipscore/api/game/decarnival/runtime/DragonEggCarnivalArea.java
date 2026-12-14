@@ -116,7 +116,6 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
         dragonEggCarnivalConfig.setAreaName(areaName);
 
         if (firstTime) {
-            getGameHandler().register();
             transitionTo(GameStageEnum.WAITING);
         }
     }

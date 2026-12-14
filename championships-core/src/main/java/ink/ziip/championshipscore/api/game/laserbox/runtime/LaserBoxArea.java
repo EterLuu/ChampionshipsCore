@@ -105,7 +105,6 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         itemKey = new NamespacedKey(plugin, "laserbox-item");
         loadout = new LaserBoxLoadout(this, plugin, itemKey);
         getGameHandler().setArea(this);
-        getGameHandler().register();
         transitionTo(GameStageEnum.WAITING);
     }
 

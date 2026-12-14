@@ -65,7 +65,6 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
         getGameConfig().initializeConfiguration(plugin.getFolder());
 
         getGameHandler().setHotyCodyDuskyArea(this);
-        getGameHandler().register();
 
         transitionTo(GameStageEnum.WAITING);
     }

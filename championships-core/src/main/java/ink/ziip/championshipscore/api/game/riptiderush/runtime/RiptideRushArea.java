@@ -263,7 +263,6 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
         getGameHandler().setArea(this);
         config.setAreaName(areaName);
         if (firstTime) {
-            getGameHandler().register();
             transitionTo(GameStageEnum.WAITING);
         }
     }

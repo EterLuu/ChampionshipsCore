@@ -74,8 +74,6 @@ public class BattleBoxArea extends BasePairedGameInstance {
         this.copyIndex = copyIndex;
         getGameHandler().setBattleBoxArea(this);
 
-        getGameHandler().register();
-
         transitionTo(GameStageEnum.WAITING);
     }
 

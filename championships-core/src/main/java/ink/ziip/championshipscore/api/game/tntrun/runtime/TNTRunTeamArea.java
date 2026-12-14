@@ -63,14 +63,12 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
         tntRunConfig.setAreaName(areaName);
 
         if (firstTime) {
-            getGameHandler().register();
             transitionTo(GameStageEnum.WAITING);
         }
     }
 
     /** Registers this map against its already loaded shared world. */
     public void initializeInSharedWorld() {
-        getGameHandler().register();
         transitionTo(GameStageEnum.WAITING);
     }
 
