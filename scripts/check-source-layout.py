@@ -47,6 +47,7 @@ def check(root: Path) -> tuple[int, list[str]]:
         "presence",
         "spi",
         "setup",
+        "studio",
         "spatial",
         "start",
         "spectate",
@@ -138,7 +139,7 @@ def check(root: Path) -> tuple[int, list[str]]:
             ):
                 errors.append(f"{relative}: game areas must use lifecycle-owned tasks")
             if "database" not in owned.parts and re.search(
-                r"\b(?:java\.sql\.(?!SQLException\b)[\w*]+|javax\.sql\.|com\.zaxxer\.)", text
+                r"\b(?:java\.sql\.[\w*]+|javax\.sql\.|com\.zaxxer\.)", text
             ):
                 errors.append(f"{relative}: JDBC implementation belongs in database")
             if re.search(

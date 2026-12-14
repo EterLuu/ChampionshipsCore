@@ -20,8 +20,8 @@ import java.util.logging.Level;
  * <p>Folia does not support runtime world creation or unloading. Once every player has left this
  * backend, the coordinator writes a durable handoff marker and shuts Folia down. The container's
  * supervisor waits for Java to exit, atomically moves the old level out of the startup path, and
- * starts Folia again against a fresh level directory. Retired levels are deleted asynchronously by
- * the replacement process so multi-gigabyte cleanup never delays its startup.
+ * starts Folia again against a fresh or pre-warmed level. The supervisor owns retention. Only
+ * legacy supervisors leave retirement cleanup to the replacement process.
  */
 final class WorkerWorldResetCoordinator {
     private static final long PLAYER_CHECK_PERIOD_TICKS = 20L;
@@ -45,7 +45,8 @@ final class WorkerWorldResetCoordinator {
                         PLAYER_CHECK_PERIOD_TICKS,
                         PLAYER_CHECK_PERIOD_TICKS);
         var logger = plugin.getLogger();
-        scheduler.runAsync(() -> retirement.clean(logger));
+        if (System.getenv("CC_BINGO_RETIRED_KEEP") == null)
+            scheduler.runAsync(() -> retirement.clean(logger));
     }
 
     void close() {

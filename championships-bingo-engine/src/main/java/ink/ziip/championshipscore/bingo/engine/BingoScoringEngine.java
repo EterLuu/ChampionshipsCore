@@ -111,6 +111,15 @@ public final class BingoScoringEngine {
                 new CompletionObservation(matchId, epoch, lastSeq + 1, team, player, cell, tick));
     }
 
+    /** The claiming team is always first, including cooperative projections on both platforms. */
+    public List<Integer> creditedTeams(int claimant) {
+        if (rules.variant().remix() != BingoRemix.COOP) return List.of(claimant);
+        var credited = new ArrayList<Integer>();
+        credited.add(claimant);
+        for (int id : teams.keySet()) if (id != claimant) credited.add(id);
+        return List.copyOf(credited);
+    }
+
     public BingoBoard liveBoard(long seed, java.util.function.IntUnaryOperator displayTeam) {
         return new BingoBoard(this, rules.variant(), cellCount, teams.keySet(), seed, displayTeam);
     }

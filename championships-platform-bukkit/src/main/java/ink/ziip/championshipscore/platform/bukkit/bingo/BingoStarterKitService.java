@@ -132,6 +132,11 @@ public final class BingoStarterKitService {
         inventory.setChestplate(unbreakable(new ItemStack(Material.ELYTRA)));
     }
 
+    public static void ensureKitAndCard(Player player, Runnable giveKit, Runnable ensureCard) {
+        if (!hasKit(player)) giveKit.run();
+        ensureCard.run();
+    }
+
     public static boolean hasKit(Player player) {
         if (player == null) return false;
         for (ItemStack item : player.getInventory().getContents()) {

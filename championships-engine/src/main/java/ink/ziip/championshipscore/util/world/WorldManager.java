@@ -73,12 +73,61 @@ public class WorldManager extends BaseManager {
     /** Names of worlds loaded through {@link #loadWorld}; feeding {@link ArenaWorldListener}. */
     private final Set<String> arenaWorlds = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    private final WorldVirtualizationService virtualization;
+    private final EphemeralWorldClone clones = new EphemeralWorldClone(this);
+
+    void reportCleanupFailure(String name, IOException failure) {
+        plugin.getLogger().log(Level.SEVERE, "Failed to remove clone " + name, failure);
+    }
+
+    public EphemeralWorldClone clones() {
+        return clones;
+    }
+
+    World loaded(String name) {
+        return plugin.getServer().getWorld(name);
+    }
+
+    private org.bukkit.scheduler.BukkitTask idleTask;
+
+    public WorldVirtualizationService virtualization() {
+        return virtualization;
+    }
+
+    private boolean protectedWorld(String name) {
+        World world = plugin.getServer().getWorld(name);
+        return world == null
+                || isMainWorld(world)
+                || !world.getPlayers().isEmpty()
+                || plugin.getGameManager().worldInUse(name)
+                || plugin.getPrepareSessionManager().usesWorld(name);
+    }
+
+    public boolean mountArena(String name, World.Environment environment, boolean bingo) {
+        boolean ok =
+                bingo ? loadBingoWorld(name, environment) : loadWorld(name, environment, false);
+        if (!ok) return false;
+        boolean refreshed = false;
+        try {
+            refreshed = plugin.getGameManager().refreshWorld(name);
+            return refreshed;
+        } finally {
+            if (!refreshed) unloadWorld(name, false);
+        }
+    }
+
     private final ArenaWorldListener arenaListener;
     private boolean featureSeedReferenceLoaded;
     private Set<String> currentFeatureSeedKeys;
 
     public WorldManager(CorePlugin championshipsCore) {
         super(championshipsCore);
+        virtualization =
+                new WorldVirtualizationService(
+                        name -> plugin.getServer().getWorld(name) != null,
+                        this::protectedWorld,
+                        name -> unloadWorld(name, true),
+                        () -> System.nanoTime() / 1_000_000_000L);
         this.arenaListener = new ArenaWorldListener(championshipsCore, this);
     }
 
@@ -123,10 +172,24 @@ public class WorldManager extends BaseManager {
                                         lobby.getGameRuleValue(GameRules.SPAWN_MOBS))));
 
         arenaListener.register();
+        if (CCConfig.LAZY_ARENA_LOADING)
+            idleTask =
+                    plugin.getServer()
+                            .getScheduler()
+                            .runTaskTimer(
+                                    plugin,
+                                    () ->
+                                            virtualization.unloadIdle(
+                                                    Math.max(1, CCConfig.IDLE_UNLOAD_SECONDS)),
+                                    20L,
+                                    20L);
     }
 
     @Override
     public void unload() {
+        if (idleTask != null) idleTask.cancel();
+        virtualization.clear();
+        clones.drain();
         arenaListener.unRegister();
         arenaWorlds.clear();
         // The main lobby is server-owned and must stay loaded.
@@ -559,6 +622,42 @@ public class WorldManager extends BaseManager {
         }
     }
 
+    public boolean stageInitialTemplate(String name, Path source) {
+        if (!isValidWorldName(name) || loaded(name) != null || EphemeralWorldClone.reserved(name))
+            return false;
+        Path target = getWorldFolder(name).toPath();
+        Path staged = target.resolveSibling(".stage-" + UUID.randomUUID());
+        Path previous = target.resolveSibling(".previous-" + UUID.randomUUID());
+        try {
+            if (Files.isSymbolicLink(target)
+                    || Set.of("overworld", "the_nether", "the_end")
+                            .contains(target.getFileName().toString())) return false;
+            for (World loaded : plugin.getServer().getWorlds())
+                if (Files.exists(target)
+                        && Files.isSameFile(loaded.getWorldFolder().toPath(), target)) return false;
+            EphemeralWorldClone.copyTemplate(source, staged, false);
+            boolean existing = Files.exists(target);
+            if (existing) Files.move(target, previous);
+            try {
+                Files.move(staged, target);
+            } catch (IOException failure) {
+                if (existing) Files.move(previous, target);
+                throw failure;
+            }
+            if (existing) EphemeralWorldClone.deleteTree(previous);
+            return true;
+        } catch (IOException failure) {
+            plugin.getLogger().log(Level.SEVERE, "Template staging failed: " + name, failure);
+            return false;
+        } finally {
+            try {
+                if (Files.exists(staged)) EphemeralWorldClone.deleteTree(staged);
+            } catch (IOException error) {
+                plugin.getLogger().log(Level.WARNING, "Staging cleanup failed", error);
+            }
+        }
+    }
+
     public boolean copyWorldFiles(File source, File target) {
         try {
             List<String> ignore = List.of("uid.dat", "session.dat", "session.lock");
@@ -650,7 +749,7 @@ public class WorldManager extends BaseManager {
     public boolean unloadWorld(String worldName, boolean save) {
         World world = plugin.getServer().getWorld(worldName);
 
-        if (world == null || isMainWorld(world)) return false;
+        if (world == null || isMainWorld(world) || virtualization.leased(worldName)) return false;
 
         for (Player player : new ArrayList<>(world.getPlayers()))
             player.teleport(

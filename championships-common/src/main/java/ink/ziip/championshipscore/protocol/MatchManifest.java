@@ -22,9 +22,77 @@ public record MatchManifest(
         BingoRuntimeRules runtimeRules,
         BingoDeck deck,
         List<TeamSnapshot> teams,
-        List<PlayerSnapshot> participants) {
+        List<PlayerSnapshot> participants,
+        String presentationBundleId) {
+    public MatchManifest(
+            int protocolVersion,
+            UUID matchId,
+            long epoch,
+            long createdAtEpochMilli,
+            String workerId,
+            MatchRunMode runMode,
+            int durationSeconds,
+            long cardSeed,
+            String configHash,
+            BingoScoringRules scoring,
+            BingoRuntimeRules runtimeRules,
+            BingoDeck deck,
+            List<TeamSnapshot> teams,
+            List<PlayerSnapshot> participants) {
+        this(
+                protocolVersion,
+                matchId,
+                epoch,
+                createdAtEpochMilli,
+                workerId,
+                runMode,
+                durationSeconds,
+                cardSeed,
+                configHash,
+                scoring,
+                runtimeRules,
+                deck,
+                teams,
+                participants,
+                null);
+    }
+
+    public MatchManifest withPresentation(String id, Map<String, String> messages) {
+        var r = runtimeRules;
+        var updated =
+                new BingoRuntimeRules(
+                        r.start(),
+                        r.showIntroduction(),
+                        r.introductionSeconds(),
+                        r.introductionRules(),
+                        r.introductionMode(),
+                        r.introductionSpawn(),
+                        r.spectatorSpawn(),
+                        new BingoPresentation(messages));
+        return new MatchManifest(
+                protocolVersion,
+                matchId,
+                epoch,
+                createdAtEpochMilli,
+                workerId,
+                runMode,
+                durationSeconds,
+                cardSeed,
+                configHash,
+                scoring,
+                updated,
+                deck,
+                teams,
+                participants,
+                id);
+    }
+
     public MatchManifest {
         ProtocolVersion.requireSupported(protocolVersion);
+        if (presentationBundleId != null
+                && (protocolVersion == ProtocolVersion.LEGACY
+                        || !presentationBundleId.matches("[a-f0-9]{64}")))
+            throw new IllegalArgumentException("Invalid presentation bundle id");
         ProtocolSupport.required(matchId, "matchId");
         if (epoch < 1) throw new IllegalArgumentException("epoch must be positive");
         if (createdAtEpochMilli < 1)

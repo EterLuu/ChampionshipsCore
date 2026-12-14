@@ -1338,6 +1338,12 @@ sulfursoccer:
 
 # Text extracted from Java; %argN% preserves each dynamic argument.
 code-text:
+  studio:
+    description: "隔离地图编辑工作室"
+    usage: "/cc admin world studio open <游戏> <地图> | publish | close | abort"
+    success: "工作室：%arg1%"
+    closed: "草稿已关闭"
+    failure: "无法操作草稿，请检查地图、编辑状态及服务器日志。"
   robot:
     name: '&#fff566&l人机验证'
     settings: '赛道数量须为 1–16，时限须为 1–900 秒。'

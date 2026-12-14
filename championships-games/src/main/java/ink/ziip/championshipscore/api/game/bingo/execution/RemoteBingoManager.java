@@ -28,7 +28,6 @@ import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-import java.sql.SQLException;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -231,15 +230,11 @@ public final class RemoteBingoManager extends BaseManager
                         .thenCompose(
                                 ignored ->
                                         plugin.getDatabaseManager()
-                                                .execute(
+                                                .<Void>submit(
                                                         () -> {
-                                                            try {
-                                                                store.create(manifest);
-                                                            } catch (SQLException failure) {
-                                                                throw new java.util.concurrent
-                                                                        .CompletionException(
-                                                                        failure);
-                                                            }
+                                                            store.create(manifest);
+
+                                                            return null;
                                                         }));
         var opened =
                 match.open(
@@ -458,14 +453,10 @@ public final class RemoteBingoManager extends BaseManager
 
     private CompletionStage<Void> persistAppliedEvent(MatchEvent event, RemoteBingoMatch match) {
         return plugin.getDatabaseManager()
-                .query(
+                .submit(
                         () -> {
-                            try {
-                                store.recordProcessed(event, match.state());
-                                return true;
-                            } catch (SQLException failure) {
-                                throw new java.util.concurrent.CompletionException(failure);
-                            }
+                            store.recordProcessed(event, match.state());
+                            return true;
                         })
                 .thenAccept(
                         ignored -> {
@@ -614,26 +605,20 @@ public final class RemoteBingoManager extends BaseManager
 
     private CompletionStage<Void> updateStateAsync(UUID matchId, long epoch, MatchState state) {
         return plugin.getDatabaseManager()
-                .execute(
+                .submit(
                         () -> {
-                            try {
-                                store.updateState(matchId, epoch, state);
-                            } catch (SQLException failure) {
-                                throw new java.util.concurrent.CompletionException(failure);
-                            }
+                            store.updateState(matchId, epoch, state);
+
+                            return null;
                         });
     }
 
     private CompletionStage<Void> cancelUnsent(MatchManifest manifest) {
         return plugin.getDatabaseManager()
-                .query(
+                .submit(
                         () -> {
-                            try {
-                                store.cancelUnsent(manifest.matchId(), manifest.epoch());
-                                return null;
-                            } catch (SQLException failure) {
-                                throw new java.util.concurrent.CompletionException(failure);
-                            }
+                            store.cancelUnsent(manifest.matchId(), manifest.epoch());
+                            return null;
                         });
     }
 

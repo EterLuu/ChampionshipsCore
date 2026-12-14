@@ -117,9 +117,15 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
         loadPublishedMapOrDraft(World.Environment.NORMAL)
                 .thenAccept(
                         loaded -> {
-                            if (!loaded) return;
+                            if (!loaded || plugin.getServer().getWorld(getWorldName()) == null)
+                                return;
                             mapGeometry = getGameConfig().resolveMapGeometry();
                         });
+    }
+
+    @Override
+    public void onWorldMounted() {
+        mapGeometry = null;
     }
 
     private SkyIslandSettings settings() {

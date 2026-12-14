@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartCopperPo
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
+import ink.ziip.championshipscore.util.world.blueprint.BinaryBlueprintCodec;
 
 import lombok.Getter;
 
@@ -200,14 +201,40 @@ public class BuildMartBlueprint {
     @Nullable
     public static BuildMartBlueprint load(CorePlugin plugin, File file) {
         if (file == null || !file.isFile()) return null;
-        String id =
-                file.getName().toLowerCase().endsWith(".yml")
-                        ? file.getName().substring(0, file.getName().length() - 4)
-                        : file.getName();
+        boolean binary = file.getName().endsWith(".ccbp");
+        String id = file.getName().replaceFirst("(?i)[.](yml|ccbp)$", "");
+        File cache = binary ? file : new File(file.getParentFile(), id + ".ccbp");
         try {
+            if (cache.isFile() && (binary || cache.lastModified() >= file.lastModified())) {
+                try {
+                    var saved = BinaryBlueprintCodec.read(cache.toPath());
+                    return new BuildMartBlueprint(
+                            id,
+                            saved.name(),
+                            saved.stars(),
+                            saved.blocks().stream()
+                                    .map(
+                                            block ->
+                                                    new BlueprintBlock(
+                                                            block.dx(),
+                                                            block.dy(),
+                                                            block.dz(),
+                                                            org.bukkit.Bukkit.createBlockData(
+                                                                    block.data())))
+                                    .toList());
+                } catch (IOException | IllegalArgumentException invalid) {
+                    if (binary) throw invalid;
+                }
+            }
             YamlConfiguration yaml = new YamlConfiguration();
             yaml.load(file);
-            return fromYaml(id, yaml, BlueprintBlock::parse);
+            var result = fromYaml(id, yaml, BlueprintBlock::parse);
+            try {
+                BinaryBlueprintCodec.write(cache.toPath(), result.binary());
+            } catch (IOException ignored) {
+                /* A read-only YAML installation needs no cache. */
+            }
+            return result;
         } catch (IOException | InvalidConfigurationException | IllegalArgumentException exception) {
             plugin.getLogger()
                     .warning(
@@ -222,6 +249,21 @@ public class BuildMartBlueprint {
                                             exception.getMessage())));
             return null;
         }
+    }
+
+    public BinaryBlueprintCodec.Blueprint binary() {
+        return new BinaryBlueprintCodec.Blueprint(
+                displayName,
+                stars,
+                blocks.stream()
+                        .map(
+                                block ->
+                                        new BinaryBlueprintCodec.Block(
+                                                block.getX(),
+                                                block.getY(),
+                                                block.getZ(),
+                                                block.getBlockData().getAsString()))
+                        .toList());
     }
 
     static BuildMartBlueprint fromYaml(

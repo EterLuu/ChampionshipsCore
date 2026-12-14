@@ -183,6 +183,16 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
                 maxZ + LANE_HORIZONTAL_MARGIN);
     }
 
+    public boolean boundTo(World world) {
+        return spectatorSpawn != null
+                && spectatorSpawn.isWorldLoaded()
+                && spectatorSpawn.getWorld() == world;
+    }
+
+    public boolean busy() {
+        return owner != null;
+    }
+
     public boolean availableTo(LaserBoxArea area) {
         return !closed
                 && spectatorSpawn != null

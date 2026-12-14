@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.game.start;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import java.util.ArrayList;
@@ -63,7 +64,14 @@ public final class StartTargets {
             throw new IllegalArgumentException(
                     MessageConfig.codeText("start-targets.copies-4", needed, selected.size()));
         var result = List.copyOf(selected.subList(0, needed));
-        for (var instance : result) instance.validateStartTarget();
+        for (var instance : result) {
+            if (CCConfig.LAZY_ARENA_LOADING
+                    && (!instance.ensureArenaWorlds()
+                            || !instance.getGameConfig().isPrepareReady()))
+                throw new IllegalArgumentException(
+                        MessageConfig.codeText("start-targets.copies-1"));
+            instance.validateStartTarget();
+        }
         return result;
     }
 

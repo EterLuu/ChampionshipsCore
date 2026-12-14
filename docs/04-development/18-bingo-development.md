@@ -193,7 +193,7 @@ singletons:
 | `schedule-message.yml` | v14 的 `bingo-points` 描述单格名次和每位成员的连线奖励，移除额外全卡奖励的说法 |
 | `rules.yml`、地图与自定义卡池 | 核对运营规则与实际分值及局长。按键合并，保留已发布地图、坐标、权重和卡池选择 |
 
-`BingoRuleText.winHint` 在 Core 渲染本局提示，协议中的 `card.win_hint` 仍是一段已确定的字符串。协议 11 的任务必须带 `display.text-version=1`、名称、说明行数和各行内容。`WorkerTaskDisplay` 一次解析，地图、菜单和完成消息复用。不能按注册名猜标题或另存 Worker 翻译。任务文本的严格校验与其他独立展示模板的缺省规则分别维护，见[跨服任务与卡片资源](17-presentation-resources.md#跨服任务与卡片资源)。
+`BingoRuleText.winHint` 在 Core 渲染本局提示，协议中的 `card.win_hint` 仍是一段已确定的字符串。协议 12 的任务必须带 `display.text-version=1`、名称、说明行数和各行内容。`WorkerTaskDisplay` 一次解析，地图、菜单和完成消息复用。不能按注册名猜标题或另存 Worker 翻译。任务文本的严格校验与其他独立展示模板的缺省规则分别维护，见[跨服任务与卡片资源](17-presentation-resources.md#跨服任务与卡片资源)。
 
 先对照旧模板和当前运行文件审查每个改动块，保留其他键。含锚点与别名的 GUI 使用与服务器一致的 SnakeYAML 解析，按键和列表下标比对更新前后的值。自定义语言同步调整同类占位符。隔离服加载两端并确认全部题面后，在同一个空闲窗口发布配置和配套插件。不要用旧包热重载已经迁移的语言。
 

@@ -135,6 +135,7 @@ final class FinaleStart {
         BaseGameInstance instance = finaleArea(game, area);
         if (instance == null
                 || !StartTargets.available(instance)
+                || !instance.ensureArenaWorlds()
                 || !plugin.getPrepareSessionManager().canStart(game, area)) {
             CoreMessages.sendAdminError(
                     requester,

@@ -126,7 +126,7 @@ public final class BingoWorkerPlugin extends JavaPlugin {
                             workerConfig.redis(),
                             workerConfig.consumer(),
                             workerConfig.redis().commandStream(),
-                            registry::handle,
+                            new WorkerPresentations(transport::fetchPresentation, registry::handle),
                             error ->
                                     getLogger()
                                             .log(

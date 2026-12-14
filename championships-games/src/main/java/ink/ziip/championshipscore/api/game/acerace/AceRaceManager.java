@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.game.acerace;
 
 import ink.ziip.championshipscore.CorePlugin;
 import ink.ziip.championshipscore.api.game.acerace.config.AceRaceConfig;
+import ink.ziip.championshipscore.api.game.acerace.editor.AceRaceCourseEditor;
 import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -13,8 +14,11 @@ import java.io.File;
 
 public class AceRaceManager extends BaseGameInstanceManager<AceRaceArea> {
 
+    @lombok.Getter private final AceRaceCourseEditor editor;
+
     public AceRaceManager(CorePlugin plugin) {
         super(plugin);
+        editor = new AceRaceCourseEditor(plugin);
     }
 
     @Override

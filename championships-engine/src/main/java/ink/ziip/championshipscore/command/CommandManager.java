@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.command;
 import ink.ziip.championshipscore.CorePlugin;
 import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.command.admin.AdminMainCommand;
+import ink.ziip.championshipscore.command.admin.world.WorldTeleportSubCommand;
 import ink.ziip.championshipscore.command.event.EventMainCommand;
 import ink.ziip.championshipscore.command.finale.FinaleMainCommand;
 import ink.ziip.championshipscore.command.game.GameMainCommand;
@@ -46,6 +47,14 @@ public class CommandManager extends BaseManager {
         mainCommand.addSubCommand(new SpectateSubCommand(plugin));
         mainCommand.addSubCommand(new RankMainCommand(plugin));
         mainCommand.addSubCommand(new AdminMainCommand(plugin));
+        var world =
+                new BaseMainCommand(
+                        plugin,
+                        "world",
+                        MessageConfig.codeText("admin-world-main-command.constructor-1"),
+                        MainCommand.ADMIN_PERMISSION);
+        world.addSubCommand(new WorldTeleportSubCommand(plugin, "tp"));
+        mainCommand.addSubCommand(world);
         mainCommand.addSubCommand(new VoteSubCommand(plugin));
         mainCommand.addSubCommand(new RulesSubCommand(plugin));
         mainCommand.addSubCommand(new SpawnSubCommand(plugin));

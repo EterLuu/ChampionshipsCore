@@ -26,8 +26,8 @@ class TestDeveloperStateStoreTest {
     }
 
     @Test
-    void snapshotIsDurableAndCaptureDoesNotOverwriteOriginal() throws Exception {
-        Path directory = Files.createTempDirectory("cc-developer-state-");
+    void snapshotIsDurableAndCaptureDoesNotOverwriteOriginal(
+            @org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
         TestDeveloperStateStore store = new TestDeveloperStateStore(directory);
         UUID uuid = UUID.randomUUID();
         Player player = PlayerFixtures.player(uuid, "developer");
@@ -66,8 +66,8 @@ class TestDeveloperStateStoreTest {
     }
 
     @Test
-    void readsVersionOneSnapshotsWithoutCursorField() throws Exception {
-        Path directory = Files.createTempDirectory("cc-developer-state-v1-");
+    void readsVersionOneSnapshotsWithoutCursorField(
+            @org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
         UUID uuid = UUID.randomUUID();
         UUID world = UUID.randomUUID();
         try (var output =
@@ -113,8 +113,8 @@ class TestDeveloperStateStoreTest {
     }
 
     @Test
-    void corruptSnapshotIsRejectedAndRetained() throws Exception {
-        Path directory = Files.createTempDirectory("cc-developer-state-");
+    void corruptSnapshotIsRejectedAndRetained(@org.junit.jupiter.api.io.TempDir Path directory)
+            throws Exception {
         UUID uuid = UUID.randomUUID();
         Path file = directory.resolve(uuid + ".bin");
         Files.writeString(file, "corrupt");

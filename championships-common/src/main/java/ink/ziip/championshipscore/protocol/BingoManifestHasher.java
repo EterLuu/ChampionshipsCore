@@ -22,7 +22,8 @@ public final class BingoManifestHasher {
         ProtocolSupport.required(deck, "deck");
         try (ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                 DataOutputStream out = new DataOutputStream(bytes)) {
-            out.writeInt(ProtocolVersion.CURRENT);
+            // The frozen rules schema is unchanged by transport extensions.
+            out.writeInt(ProtocolVersion.LEGACY);
             out.writeInt(durationSeconds);
             out.writeLong(cardSeed);
             BinaryProtocolCodec.writeBingoRules(out, scoring, runtimeRules, deck);

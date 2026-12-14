@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.command.BaseSubCommand;
 import ink.ziip.championshipscore.configuration.config.message.AdminMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.util.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.util.world.WorldManager;
 
 import org.bukkit.Bukkit;
@@ -39,7 +40,7 @@ public class WorldCreateSubCommand extends BaseSubCommand {
         }
 
         String worldName = args[0];
-        if (!WorldManager.isValidWorldName(worldName)) {
+        if (!WorldManager.isValidWorldName(worldName) || EphemeralWorldClone.reserved(worldName)) {
             CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_WORLD_INVALID_NAME);
             return true;
         }

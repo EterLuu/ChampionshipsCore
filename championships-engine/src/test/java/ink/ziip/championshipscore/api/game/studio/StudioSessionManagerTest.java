@@ -1,0 +1,104 @@
+package ink.ziip.championshipscore.api.game.studio;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import ink.ziip.championshipscore.CorePlugin;
+import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.manager.GameManager;
+import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.presence.ActorPresenceRegistry;
+import ink.ziip.championshipscore.api.game.setup.SetupTarget;
+import ink.ziip.championshipscore.util.world.*;
+
+import org.bukkit.*;
+import org.bukkit.entity.Player;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.IOException;
+import java.nio.file.*;
+import java.util.*;
+
+class StudioSessionManagerTest {
+    @ParameterizedTest
+    @ValueSource(strings = {"publish", "abort", "denied", "unload"})
+    void lifecycleReleasesPresenceLeaseAndOnlyTheDraft(String action, @TempDir Path folder)
+            throws Exception {
+        var plugin = mock(CorePlugin.class);
+        var games = mock(GameManager.class);
+        var presence = new ActorPresenceRegistry();
+        var worlds = mock(WorldManager.class);
+        var server = mock(Server.class);
+        var service = mock(WorldVirtualizationService.class);
+        var clones = mock(EphemeralWorldClone.class);
+        var manager = mock(BaseGameInstanceManager.class);
+        var area = mock(BaseGameInstance.class);
+        var target = mock(SetupTarget.class);
+        var player = mock(Player.class);
+        UUID id = UUID.randomUUID();
+        var game = GameTypeEnum.AceRace;
+        String name = "draft_acerace_course";
+        var source = mock(World.class);
+        var draft = mock(World.class);
+        var spawn = new Location(draft, 0, 80, 0);
+        when(plugin.getGameManager()).thenReturn(games);
+        when(plugin.getWorldManager()).thenReturn(worlds);
+        when(plugin.getServer()).thenReturn(server);
+        when(plugin.getFolder()).thenReturn(folder);
+        when(games.presence()).thenReturn(presence);
+        doReturn(manager).when(games).getAreaManager(game);
+        when(manager.getSetupTarget(game, "course")).thenReturn(target);
+        when(manager.getArea("course")).thenReturn(area);
+        when(area.ensureArenaWorlds()).thenReturn(true);
+        when(target.worldName()).thenReturn("arena");
+        when(target.gameType()).thenReturn(game);
+        when(target.name()).thenReturn("course");
+        when(player.getUniqueId()).thenReturn(id);
+        when(player.getGameMode()).thenReturn(GameMode.ADVENTURE);
+        when(player.hasPermission("cc.admin")).thenReturn(true);
+        when(player.isOnline()).thenReturn(true);
+        when(server.getPlayer(id)).thenReturn(player);
+        when(server.getWorld("arena")).thenReturn(source);
+        when(server.getWorld(name)).thenReturn(draft);
+        when(source.getEnvironment()).thenReturn(World.Environment.NORMAL);
+        var template = Files.createDirectories(folder.resolve("maps/arena"));
+        var root = Files.createDirectory(folder.resolve(name));
+        Files.writeString(root.resolve("level.dat"), "draft");
+        when(draft.getWorldFolder()).thenReturn(root.toFile());
+        when(worlds.clones()).thenReturn(clones);
+        when(worlds.virtualization()).thenReturn(service);
+        when(clones.draft(template, game.name(), "course")).thenReturn(name);
+        when(clones.mount(name, World.Environment.NORMAL)).thenReturn(draft);
+        when(service.acquireArenaWorld(name, id.toString())).thenReturn(true);
+        when(draft.getSpawnLocation()).thenReturn(spawn);
+        when(player.teleport(spawn)).thenReturn(!action.equals("denied"));
+        var studio = new StudioSessionManager(plugin);
+        if (action.equals("denied"))
+            assertThrows(IOException.class, () -> studio.open(player, game, "course"));
+        else {
+            var session = studio.open(player, game, "course");
+            assertSame(session, presence.presenceOf(id).editor());
+            assertFalse(session.getTarget().bindWorld(source));
+            assertEquals(Set.of(id), studio.activeEditors());
+            assertThrows(IOException.class, () -> studio.open(player, game, "course"));
+            switch (action) {
+                case "publish" -> {
+                    var bundle = studio.publish(id);
+                    assertEquals("draft", Files.readString(bundle.template().resolve("level.dat")));
+                    verify(draft).save();
+                }
+                case "unload" -> studio.unload();
+                default -> studio.abort(id);
+            }
+        }
+        assertTrue(studio.activeEditors().isEmpty());
+        assertFalse(presence.isOccupied(id));
+        verify(clones).disposeEphemeralWorld(name);
+        verify(service).releaseArenaWorld(name, id.toString());
+        verify(player).setGameMode(GameMode.ADVENTURE);
+        verify(source, never()).save();
+    }
+}

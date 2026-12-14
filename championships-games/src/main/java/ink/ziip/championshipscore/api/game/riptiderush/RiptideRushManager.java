@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.api.game.riptiderush.editor.RiptideCourseTrial
 import ink.ziip.championshipscore.api.game.riptiderush.editor.RiptideWorkshop;
 import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideIntroductionArena;
 import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideRushArea;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
 
 import lombok.Getter;
 
@@ -28,8 +29,11 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
     public void load() {
         deferMapLoad(
                 () -> {
-                    introductionArena = new RiptideIntroductionArena(plugin);
-                    introductionArena.load();
+                    if (CCConfig.LAZY_ARENA_LOADING) {
+                        plugin.getWorldManager()
+                                .virtualization()
+                                .register("riptide_introduction", this::mountIntroduction);
+                    } else mountIntroduction();
                     loadMapDefinitions(
                             new File(plugin.getDataFolder(), "riptiderush"),
                             (name, file) -> {
@@ -43,9 +47,30 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
                 });
     }
 
+    private boolean mountIntroduction() {
+        if (introductionArena != null) introductionArena.close();
+        introductionArena = new RiptideIntroductionArena(plugin);
+        introductionArena.load();
+        return plugin.getServer().getWorld("riptide_introduction") != null;
+    }
+
+    public void demandIntroduction() {
+        if (CCConfig.LAZY_ARENA_LOADING)
+            plugin.getWorldManager().virtualization().ensureWorldLoaded("riptide_introduction");
+    }
+
+    @Override
+    public boolean protectsWorld(String name) {
+        return name.equals("riptide_introduction")
+                && introductionArena != null
+                && introductionArena.busy();
+    }
+
     @Override
     public void unload() {
         if (introductionArena != null) introductionArena.close();
+        if (CCConfig.LAZY_ARENA_LOADING)
+            plugin.getWorldManager().virtualization().forget("riptide_introduction");
         introductionArena = null;
         RiptideWorkshop.cancelAll();
         RiptideCourseTrial.stopAll();
@@ -86,6 +111,7 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
     }
 
     public org.bukkit.Location introductionEditorSpawn() {
+        demandIntroduction();
         return introductionArena == null ? null : introductionArena.editorSpawn();
     }
 }

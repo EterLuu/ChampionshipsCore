@@ -147,7 +147,7 @@ Bingo 的语言文件首先继承同语种内置资源，再进行语言回退�
 
 Bingo 任务名称的颜色、括号、星号、统计分隔符、集合前缀布局及成员说明行由 `bingo/lang/<locale>.yml` 的 `task.presentation.*` 拥有。`MessageService.rich` 通过平台 `ComponentTemplates` 单次插入富文本，保留原版物品/实体/药水/成就/统计翻译节点及参数自身样式。模板可以重排参数或显式为空。未知参数和参数内容中的 `%...%` 不再展开。任务定义中的材料、事件、统计标识与计数属于玩法数据。未知自定义标识的可读回退不是另一份固定语言文案。
 
-Core 使用平台 `FrozenBingoTaskText` 一次生成完整名称及 lore。协议 11 的任务必须提供 `display.text-version=1`、`display.name`、`display.lore-size` 及对应 `display.lore.N`，同步冻结 `display.material`、`display.amount` 和 `display.glow`。`WorkerBoard` 在 PREPARE 通过 `WorkerTaskDisplay` 解析基础、差异和变奏全部批次，拒绝缺字段、越界行数、未知版本和非法注册项。地图、菜单与完成消息共享解析结果。不能重猜旧标题、图标或从独立 Worker 语言文件补齐。
+Core 使用平台 `FrozenBingoTaskText` 一次生成完整名称及 lore。协议 12 的任务必须提供 `display.text-version=1`、`display.name`、`display.lore-size` 及对应 `display.lore.N`，同步冻结 `display.material`、`display.amount` 和 `display.glow`。`WorkerBoard` 在 PREPARE 通过 `WorkerTaskDisplay` 解析基础、差异和变奏全部批次，拒绝缺字段、越界行数、未知版本和非法注册项。地图、菜单与完成消息共享解析结果。不能重猜旧标题、图标或从独立 Worker 语言文件补齐。
 
 `BingoRuleText` 用本局规则生成 `card.win_hint`，卡片和投票显示取决于相同参数。双语 v7 迁移的子键、难度参数、GUI 与赛程文案见[语言与配置迁移](18-bingo-development.md#语言与配置迁移)。验证完整任务池、七类题目、双语组件样式、二进制往返和损坏清单的预备拒绝。任务文本要求只涉及该组字段，其他共享展示仍按各自 schema 规则处理缺省与显式空值。
 

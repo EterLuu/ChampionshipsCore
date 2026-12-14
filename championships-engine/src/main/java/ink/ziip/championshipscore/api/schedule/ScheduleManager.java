@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.game.start.GameStartArguments;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
@@ -105,6 +106,14 @@ public class ScheduleManager extends BaseManager {
         if (pendingChange != null || pendingUndo != null) return EventAction.UNAVAILABLE;
         FormalSchedule schedule = schedules.get(plan.game());
         if (schedule == null) return EventAction.UNSUPPORTED;
+        if (CCConfig.LAZY_ARENA_LOADING) {
+            var manager = plugin.getGameManager().getAreaManager(plan.game());
+            if (manager != null && !manager.remoteExecutionConfigured())
+                for (var round : plan.rounds()) {
+                    var area = manager.getArea(round.name());
+                    if (area == null || !area.ensureArenaWorlds()) return EventAction.UNAVAILABLE;
+                }
+        }
         return schedule.startGame(plan) && schedule.isEnabled()
                 ? EventAction.STARTED
                 : EventAction.UNAVAILABLE;

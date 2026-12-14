@@ -29,7 +29,13 @@ import java.util.concurrent.CompletionStage;
 /** Core-side authoritative replay and lifecycle for one remote execution. */
 final class RemoteBingoMatch {
     /** Space out test bot connections without holding the ordered Worker event stream. */
-    private static final long TEST_ROUTE_DELAY_TICKS = 10L;
+    static final int TEST_ROUTE_BATCH_SIZE = 12;
+
+    static final long TEST_ROUTE_BATCH_INTERVAL_TICKS = 4L;
+
+    static int windowEnd(int start, int size, boolean test) {
+        return test ? Math.min(size, start + TEST_ROUTE_BATCH_SIZE) : size;
+    }
 
     private final CorePlugin plugin;
     private final MatchManifest manifest;
@@ -426,7 +432,8 @@ final class RemoteBingoMatch {
     }
 
     private void dispatchRoutes(List<PlayerRoute> routes, int start) {
-        for (int i = start; i < routes.size(); i++) {
+        int end = windowEnd(start, routes.size(), manifest.runMode().test());
+        for (int i = start; i < end; i++) {
             var route = routes.get(i);
             if (state().terminal() || route.expiredAt(System.currentTimeMillis())) return;
             if (!routeCurrent(route)) continue;
@@ -462,12 +469,10 @@ final class RemoteBingoMatch {
                         routes.size(),
                         failure.getClass().getSimpleName());
             }
-            if (manifest.runMode().test() && next < routes.size()) {
-                scheduler.runGlobalLater(
-                        () -> dispatchRoutes(routes, next), TEST_ROUTE_DELAY_TICKS);
-                return;
-            }
         }
+        if (end < routes.size())
+            scheduler.runGlobalLater(
+                    () -> dispatchRoutes(routes, end), TEST_ROUTE_BATCH_INTERVAL_TICKS);
     }
 
     private synchronized boolean routeCurrent(PlayerRoute route) {

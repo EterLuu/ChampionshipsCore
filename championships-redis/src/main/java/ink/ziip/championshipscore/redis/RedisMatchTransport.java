@@ -5,6 +5,8 @@ import ink.ziip.championshipscore.protocol.DeterministicIds;
 import ink.ziip.championshipscore.protocol.MatchCommand;
 import ink.ziip.championshipscore.protocol.MatchEvent;
 import ink.ziip.championshipscore.protocol.MatchManifest;
+import ink.ziip.championshipscore.protocol.PresentationBundle;
+import ink.ziip.championshipscore.protocol.ProtocolVersion;
 import ink.ziip.championshipscore.protocol.transport.DeliveryReceipt;
 import ink.ziip.championshipscore.protocol.transport.MatchCommandPublisher;
 import ink.ziip.championshipscore.protocol.transport.MatchEventPublisher;
@@ -82,6 +84,48 @@ public final class RedisMatchTransport implements MatchCommandPublisher, MatchEv
                                     + " but transport targets "
                                     + config.workerId()));
         }
+        var messages = manifest.runtimeRules().presentation().messages();
+        if (manifest.protocolVersion() == ProtocolVersion.LEGACY || messages.isEmpty())
+            return appendManifest(manifest);
+        var bundle = PresentationBundle.of(messages);
+        String key = presentationKey(bundle.bundleId());
+        // Refresh without retransmitting the table. Seed cold/evicted keys with an inline fallback.
+        return commands.expire(key, 86400L)
+                .thenCompose(
+                        hit -> {
+                            if (hit)
+                                return CompletableFuture.completedFuture(
+                                        manifest.withPresentation(bundle.bundleId(), Map.of()));
+                            String encoded =
+                                    Base64.getEncoder()
+                                            .encodeToString(
+                                                    BinaryProtocolCodec.encodeMessages(messages));
+                            return commands.setex(key, 86400L, encoded)
+                                    .thenApply(
+                                            ignored ->
+                                                    manifest.withPresentation(
+                                                            bundle.bundleId(), messages));
+                        })
+                .exceptionally(error -> manifest)
+                .thenCompose(this::appendManifest);
+    }
+
+    private String presentationKey(String id) {
+        return config.namespace() + ":bingo:presentation:" + id;
+    }
+
+    public CompletionStage<PresentationBundle> fetchPresentation(String id) {
+        requireOpen();
+        return commands.get(presentationKey(id))
+                .thenApply(
+                        value ->
+                                value == null
+                                        ? null
+                                        : BinaryProtocolCodec.decodeBundle(
+                                                id, Base64.getDecoder().decode(value)));
+    }
+
+    private CompletionStage<DeliveryReceipt> appendManifest(MatchManifest manifest) {
         UUID messageId =
                 DeterministicIds.uuidV5(manifest.matchId(), "manifest:" + manifest.epoch());
         String payload = Base64.getEncoder().encodeToString(codec.encodeManifest(manifest));

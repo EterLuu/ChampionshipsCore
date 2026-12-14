@@ -149,6 +149,16 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                 : geometry.spectatorSpawn();
     }
 
+    @Override
+    public void onWorldMounted() {
+        geometry = null;
+    }
+
+    @Override
+    public void onWorldDemand() {
+        plugin.getGameManager().manager(GameModule.LASER_BOX).demandIntroduction();
+    }
+
     private LaserBoxIntroductionArena introductionArena() {
         var manager = plugin.getGameManager().manager(GameModule.LASER_BOX);
         return manager == null ? null : manager.getIntroductionArena();

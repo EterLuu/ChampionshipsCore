@@ -17,6 +17,7 @@ import ink.ziip.championshipscore.protocol.MatchManifest;
 import ink.ziip.championshipscore.protocol.MatchRunMode;
 import ink.ziip.championshipscore.protocol.ParticipantRole;
 import ink.ziip.championshipscore.protocol.PlayerSnapshot;
+import ink.ziip.championshipscore.protocol.PresentationBundle;
 import ink.ziip.championshipscore.protocol.ProtocolVersion;
 import ink.ziip.championshipscore.protocol.TeamSnapshot;
 import ink.ziip.championshipscore.protocol.transport.MatchInboundMessage;
@@ -137,6 +138,55 @@ class RedisMatchMessageCodecTest {
                 assertEquals(0L, redis.sync().exists(historicalKey));
             } finally {
                 redis.sync().del(config.commandStream(), historicalKey);
+            }
+        } finally {
+            probe.shutdown();
+        }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "test.redis.uri", matches = ".+")
+    @Timeout(20)
+    void repeatsOnlyTheBundleIdAndReseedsAfterEviction() {
+        var messages = Map.of("game.name", "Bingo", "title", "Title");
+        var manifest = manifest().withPresentation(null, messages);
+        var bundle = PresentationBundle.of(messages);
+        String uri = System.getProperty("test.redis.uri");
+        String namespace = "cc-test:" + UUID.randomUUID();
+        var config =
+                new RedisTransportConfig(
+                        uri, namespace, manifest.workerId(), 100, Duration.ofSeconds(5));
+        String key = namespace + ":bingo:presentation:" + bundle.bundleId();
+        var probe = RedisClient.create(uri);
+        try (var redis = probe.connect();
+                var sender = new RedisMatchTransport(config)) {
+            try {
+                for (int index = 0; index < 3; index++) {
+                    if (index == 2) redis.sync().del(key);
+                    sender.publishManifest(manifest).toCompletableFuture().join();
+                    assertEquals(
+                            bundle,
+                            sender.fetchPresentation(bundle.bundleId())
+                                    .toCompletableFuture()
+                                    .join());
+                    org.junit.jupiter.api.Assertions.assertTrue(redis.sync().ttl(key) > 0);
+                    var fields =
+                            redis.sync()
+                                    .xrange(config.commandStream(), Range.unbounded())
+                                    .getLast()
+                                    .getBody();
+                    var received =
+                            assertInstanceOf(
+                                            MatchInboundMessage.Manifest.class,
+                                            new RedisMatchMessageCodec().decode(fields))
+                                    .manifest();
+                    assertEquals(bundle.bundleId(), received.presentationBundleId());
+                    assertEquals(
+                            index == 1 ? Map.of() : messages,
+                            received.runtimeRules().presentation().messages());
+                }
+            } finally {
+                redis.sync().del(key, config.commandStream());
             }
         } finally {
             probe.shutdown();
