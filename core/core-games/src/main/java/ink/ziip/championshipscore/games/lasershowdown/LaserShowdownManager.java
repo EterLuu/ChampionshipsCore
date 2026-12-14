@@ -15,12 +15,9 @@ public class LaserShowdownManager extends BaseGameInstanceManager<LaserShowdownT
     @Override
     public void load() {
         if (!loadArenaWorld("lasershowdown")) return;
-        deferMapLoad(
-                () -> {
-                    loadMapDefinitions(
-                            new File(plugin.getDataFolder(), "lasershowdown"),
-                            (name, file) -> registerExisting(name));
-                });
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), "lasershowdown"),
+                (name, file) -> registerExisting(name));
     }
 
     @Override

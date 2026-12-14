@@ -7,7 +7,6 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoWorldRules;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.*;
 import org.bukkit.configuration.ConfigurationSection;
@@ -97,6 +96,10 @@ public class WorldManager extends BaseManager {
 
     /** Names of worlds loaded through {@link #loadWorld}; feeding {@link ArenaWorldListener}. */
     private final Set<String> arenaWorlds = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public int loadedArenaCount() {
+        return arenaWorlds.size();
+    }
 
     private final WorldVirtualizationService virtualization;
     private final EphemeralWorldClone clones = new EphemeralWorldClone(this);
@@ -198,18 +201,19 @@ public class WorldManager extends BaseManager {
         lobby.setGameRule(GameRules.SEND_COMMAND_FEEDBACK, false);
         lobby.setGameRule(GameRules.SHOW_ADVANCEMENT_MESSAGES, false);
         lobby.setGameRule(GameRules.IMMEDIATE_RESPAWN, true);
+        var settings =
+                plugin.getConfigurationManager().getCCConfig().snapshot().worldVirtualization();
         plugin.getLogger()
-                .log(
-                        Level.INFO,
+                .info(
                         LogText.formatModuleLog(
                                 "WorldManager",
                                 MessageConfig.codeText("world-manager.load-1"),
                                 MessageConfig.codeText(
-                                        "world-manager.load-3",
+                                        "world-manager.startup",
                                         lobby.getName(),
-                                        lobby.getAllowMonsters(),
-                                        lobby.getAllowAnimals(),
-                                        lobby.getGameRuleValue(GameRules.SPAWN_MOBS))));
+                                        settings.lazyArenaLoading() ? "LAZY" : "EAGER",
+                                        settings.idleUnloadSeconds(),
+                                        settings.ephemeralCowCloning())));
 
         arenaListener.register();
         if (CCConfig.lazyArenaLoading(plugin))
@@ -356,10 +360,8 @@ public class WorldManager extends BaseManager {
             plugin.getLogger()
                     .log(
                             Level.SEVERE,
-                            LogText.formatGameLog(
-                                    GameTypeEnum.Bingo,
-                                    "-",
-                                    MessageConfig.codeText("world-manager.load-world-1"),
+                            LogText.formatModuleLog(
+                                    "Bingo",
                                     MessageConfig.codeText("world-manager.load-bingo-world-1"),
                                     MessageConfig.codeText(
                                             "world-manager.load-bingo-world-2", worldName)));
@@ -374,10 +376,8 @@ public class WorldManager extends BaseManager {
         plugin.getLogger()
                 .log(
                         Level.INFO,
-                        LogText.formatGameLog(
-                                GameTypeEnum.Bingo,
-                                "-",
-                                MessageConfig.codeText("world-manager.load-world-1"),
+                        LogText.formatModuleLog(
+                                "Bingo",
                                 MessageConfig.codeText("world-manager.load-bingo-world-1"),
                                 MessageConfig.codeText(
                                         "world-manager.load-bingo-world-3",

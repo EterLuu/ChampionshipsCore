@@ -136,7 +136,14 @@ public final class RedisManager extends BaseManager {
                                     plugin, () -> ensureConnected(generation), 0L, 200L);
         } catch (RuntimeException failure) {
             readyFuture.completeExceptionally(failure);
-            plugin.getLogger().log(Level.SEVERE, "Unified Redis initialization failed", failure);
+            plugin.getLogger()
+                    .log(
+                            Level.SEVERE,
+                            LogText.formatModuleLog(
+                                    "Redis",
+                                    MessageConfig.codeText("redis-manager.load-1"),
+                                    MessageConfig.codeText("redis-manager.initialization-failed")),
+                            failure);
             closeResources();
         }
     }
@@ -253,7 +260,6 @@ public final class RedisManager extends BaseManager {
         connectionFailures.set(0);
         ready.set(true);
         connecting.set(false);
-        readyFuture.complete(null);
         if (connectionRetryTask != null) connectionRetryTask.cancel();
         flushPendingPublications();
         plugin.getLogger()
@@ -266,6 +272,7 @@ public final class RedisManager extends BaseManager {
                                         instanceId,
                                         dataSyncStream(),
                                         RedisChatTransport.stream(connectionConfig))));
+        readyFuture.complete(null);
     }
 
     private void connectionAttemptFailed(long generation, Throwable failure) {
@@ -275,9 +282,10 @@ public final class RedisManager extends BaseManager {
             plugin.getLogger()
                     .log(
                             Level.WARNING,
-                            "Unified Redis connection unavailable; retrying (attempt "
-                                    + attempts
-                                    + ")",
+                            LogText.formatModuleLog(
+                                    "Redis",
+                                    MessageConfig.codeText("redis-manager.load-1"),
+                                    MessageConfig.codeText("redis-manager.retry", attempts)),
                             failure);
         }
     }

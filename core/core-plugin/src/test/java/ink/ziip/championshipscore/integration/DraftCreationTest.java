@@ -27,13 +27,16 @@ import ink.ziip.championshipscore.games.sulfursoccer.config.SulfurSoccerConfig;
 import ink.ziip.championshipscore.games.tgttos.config.TGTTOSConfig;
 import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.support.BundledYaml;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 class DraftCreationTest {
@@ -45,7 +48,14 @@ class DraftCreationTest {
         var plugin = allocate(ChampionshipsCore.class);
         set(plugin, "dataFolder", folder.toFile());
         set(plugin, "classLoader", getClass().getClassLoader());
-        set(plugin, "logger", Logger.getAnonymousLogger());
+        var logger = Logger.getAnonymousLogger();
+        logger.setFilter(
+                record -> {
+                    if (record.getLevel().intValue() >= Level.WARNING.intValue())
+                        fail(record.getMessage());
+                    return false;
+                });
+        set(plugin, "logger", logger);
         var draft = config(plugin, game);
         assertTrue(draft.createDraft(folder, game == GameTypeEnum.Bingo ? null : ""));
         var file = folder.resolve(draft.getFileName());
@@ -62,6 +72,25 @@ class DraftCreationTest {
         assertNull(loaded.getPreparePublishedAt());
         assertEquals("", loaded.getConfiguredWorld());
         if (loaded instanceof BuildMartConfig build) assertTrue(build.isRowLayout());
+    }
+
+    @Test
+    void publishedMapsStillReportMissingSetupFields() throws Exception {
+        var plugin = allocate(ChampionshipsCore.class);
+        var errors = new java.util.ArrayList<String>();
+        var logger = Logger.getAnonymousLogger();
+        logger.setFilter(
+                record -> {
+                    if (record.getLevel() == Level.SEVERE) errors.add(record.getMessage());
+                    return false;
+                });
+        set(plugin, "logger", logger);
+        var config = new TGTTOSConfig(plugin, "published");
+        var document = BundledYaml.load("tgttos/area.yml");
+        document.set("prepare.published", true);
+        config.loadFromConfiguration(document);
+        for (var key : java.util.List.of("area-pos1", "spectator-spawn-point", "area-type"))
+            assertTrue(errors.stream().anyMatch(line -> line.contains(key)), errors::toString);
     }
 
     private BaseGameConfig config(ChampionshipsCore plugin, GameTypeEnum game) {

@@ -26,12 +26,9 @@ public class AceRaceManager extends BaseGameInstanceManager<AceRaceArea> {
         if (!loadArenaWorld("acerace")) return;
         World world = plugin.getServer().getWorld("acerace");
         if (world != null) world.setGameRule(GameRules.FALL_DAMAGE, false);
-        deferMapLoad(
-                () -> {
-                    loadMapDefinitions(
-                            new File(plugin.getDataFolder(), "acerace"),
-                            (name, file) -> registerExisting(name));
-                });
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), "acerace"),
+                (name, file) -> registerExisting(name));
     }
 
     @Override

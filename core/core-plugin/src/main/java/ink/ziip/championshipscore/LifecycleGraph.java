@@ -34,11 +34,15 @@ final class LifecycleGraph implements AutoCloseable {
         beforeShutdown.add(action);
     }
 
-    void start(Class<?> key) {
+    List<Class<?>> activationOrder(Class<?> key) {
         if (closed) throw new IllegalStateException("Already closed");
         List<Class<?>> order = new ArrayList<>();
         visit(key, new HashSet<>(), order);
-        for (var type : order) {
+        return List.copyOf(order);
+    }
+
+    void start(Class<?> key) {
+        for (var type : activationOrder(key)) {
             if (closed) throw new IllegalStateException("Disabled during startup");
             // A partially completed start may already have registered resources.
             started.push(type);

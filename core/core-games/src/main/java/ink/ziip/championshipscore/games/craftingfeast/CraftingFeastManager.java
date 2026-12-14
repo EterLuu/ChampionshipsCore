@@ -1,7 +1,9 @@
 package ink.ziip.championshipscore.games.craftingfeast;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes;
 import ink.ziip.championshipscore.games.craftingfeast.runtime.CraftingFeastArea;
@@ -16,11 +18,8 @@ public final class CraftingFeastManager extends BaseGameInstanceManager<Crafting
 
     @Override
     public void load() {
-        deferMapLoad(
-                () -> {
-                    File folder = new File(plugin.getDataFolder(), "craftingfeast/areas");
-                    loadMapDefinitions(folder, this::loadDefinition);
-                });
+        File folder = new File(plugin.getDataFolder(), "craftingfeast/areas");
+        loadMapDefinitions(folder, this::loadDefinition);
     }
 
     private void loadDefinition(String name, File file) {
@@ -35,10 +34,13 @@ public final class CraftingFeastManager extends BaseGameInstanceManager<Crafting
             } catch (RuntimeException failure) {
                 plugin.getLogger()
                         .warning(
-                                "Crafting Feast map "
-                                        + name
-                                        + " cannot start: "
-                                        + failure.getMessage());
+                                LogText.formatModuleLog(
+                                        "CraftingFeast",
+                                        MessageConfig.codeText("crafting-feast-manager.validation"),
+                                        MessageConfig.codeText(
+                                                "crafting-feast-manager.cannot-start",
+                                                name,
+                                                failure.getMessage())));
             }
         }
         CraftingFeastArea area = new CraftingFeastArea(plugin, config);

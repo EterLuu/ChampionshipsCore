@@ -57,7 +57,7 @@
 
 地图注册名用于命令、配置文件、正式地图池和按图统计。物理世界名用于坐标、模板和加载。同一世界可承载多个地图定义，同一张图也能有多个运行副本。检查资源时同时记录游戏、注册名、配置对象、世界及副本编号。
 
-- 用 `BaseGameInstanceManager.deferMapLoad` 安排首次加载，`loadMapDefinitions` 读取小写 `.yml` 文件。副本使用 `createMapInstances` 创建，已构造完整的一组实例用 `registerMapInstances` 发布。只有整组构造成功才注册。`getArea` 返回代表实例，`getMapInstances` 返回该图的副本，`getRuntimeInstances` 枚举所有常驻实例。
+- 在管理器的 `load()` 中直接调用 `loadMapDefinitions` 读取小写 `.yml` 文件，同步注册定义和实例。初始世界恢复由 `GameMapLifecycle` 跟踪，启动流程通过 `GameManager.whenInitialMapsLoaded()` 异步等待。副本使用 `createMapInstances` 创建，已构造完整的一组实例用 `registerMapInstances` 发布。只有整组构造成功才注册。`getArea` 返回代表实例，`getMapInstances` 返回该图的副本，`getRuntimeInstances` 枚举所有常驻实例。
 - 调整数量沿用 `resizeMapInstances`。缩减时让活动副本完成自己的释放。删除、改名及卸载沿用基类的注销与 `onAreaDetached`，避免另存副本表、重复注销监听器或只清理代表实例。
 - `--arena` 输入从 1 起，`ArenaSelection` 内部从 0 起。`auto` 和 `all` 由启动类型解释。复制场地先按物理编号检查占用，自动分配取足够的空闲副本。内部分区在同一局内分配，各区共享计时、结果、旁观和清理。`SubArenaSupport` 校验实际数量与出生点，`StartAllocation` 提供公共分配算法。
 - 使用 `MapSetupTarget` 操作定义。配置对象或注册实例已替换时，旧的保存、编辑预览和重载回调都失效。同名重建也要做对象身份检查。`PrepareWrites` 跟踪未完成写入。未发布、有未发布修改、未准备好、写入中或编辑锁未释放的地图不能从普通入口启动。

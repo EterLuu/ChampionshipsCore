@@ -15,12 +15,8 @@ public class TGTTOSManager extends BaseGameInstanceManager<TGTTOSTeamArea> {
     @Override
     public void load() {
         if (!loadArenaWorld("tgttos")) return;
-        deferMapLoad(
-                () -> {
-                    loadMapDefinitions(
-                            new File(plugin.getDataFolder(), "tgttos"),
-                            (name, file) -> registerExisting(name));
-                });
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), "tgttos"), (name, file) -> registerExisting(name));
     }
 
     @Override

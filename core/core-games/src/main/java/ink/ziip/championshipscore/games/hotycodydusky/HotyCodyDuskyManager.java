@@ -16,22 +16,18 @@ public class HotyCodyDuskyManager extends BaseGameInstanceManager<HotyCodyDuskyT
 
     @Override
     public void load() {
-        deferMapLoad(
-                () -> {
-                    var loadedWorlds = new HashSet<String>();
-                    File directory = new File(plugin.getDataFolder(), "hotycodydusky");
-                    loadMapDefinitions(
-                            directory,
-                            (name, file) -> {
-                                var config = new HotyCodyDuskyConfig(plugin, name);
-                                config.initializeConfiguration(plugin.getFolder());
-                                String world = config.getConfiguredWorld();
-                                if (!world.isBlank()
-                                        && loadedWorlds.add(world)
-                                        && !loadArenaWorld(world)) return;
-                                config.loadFileOptions();
-                                areas.put(name, new HotyCodyDuskyTeamArea(plugin, config));
-                            });
+        var loadedWorlds = new HashSet<String>();
+        File directory = new File(plugin.getDataFolder(), "hotycodydusky");
+        loadMapDefinitions(
+                directory,
+                (name, file) -> {
+                    var config = new HotyCodyDuskyConfig(plugin, name);
+                    config.initializeConfiguration(plugin.getFolder());
+                    String world = config.getConfiguredWorld();
+                    if (!world.isBlank() && loadedWorlds.add(world) && !loadArenaWorld(world))
+                        return;
+                    config.loadFileOptions();
+                    areas.put(name, new HotyCodyDuskyTeamArea(plugin, config));
                 });
     }
 

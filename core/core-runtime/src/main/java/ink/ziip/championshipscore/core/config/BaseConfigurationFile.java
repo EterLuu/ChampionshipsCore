@@ -280,6 +280,11 @@ public abstract class BaseConfigurationFile {
         publishValues(readValues(document));
     }
 
+    /** Some document states deliberately omit values that are mandatory in the finished file. */
+    protected boolean allowsMissingOption(YamlConfiguration document, Field field) {
+        return false;
+    }
+
     protected final Map<Field, Object> readValues(YamlConfiguration document) {
         var values = new LinkedHashMap<Field, Object>();
         for (Field field : getConfigFields()) {
@@ -306,7 +311,10 @@ public abstract class BaseConfigurationFile {
                     throw new IllegalArgumentException(
                             "Primitive configuration value cannot be null");
                 }
-                if (value == null && !loadingDefaults && !option.nullable()) {
+                if (value == null
+                        && !loadingDefaults
+                        && !option.nullable()
+                        && (persisted || !allowsMissingOption(document, field))) {
                     plugin.getLogger()
                             .log(
                                     Level.SEVERE,

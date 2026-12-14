@@ -17,12 +17,9 @@ public class ParkourWarriorManager extends BaseGameInstanceManager<ParkourWarrio
     @Override
     public void load() {
         if (!loadArenaWorld("rawarrior")) return;
-        deferMapLoad(
-                () -> {
-                    loadMapDefinitions(
-                            new File(plugin.getDataFolder(), "parkourwarrior"),
-                            (name, file) -> registerExisting(name));
-                });
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), "parkourwarrior"),
+                (name, file) -> registerExisting(name));
     }
 
     @Override

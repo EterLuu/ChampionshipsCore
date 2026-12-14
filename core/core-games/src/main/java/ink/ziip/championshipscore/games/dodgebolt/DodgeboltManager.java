@@ -19,17 +19,14 @@ public final class DodgeboltManager extends BaseGameInstanceManager<DodgeboltAre
 
     @Override
     public void load() {
-        deferMapLoad(
-                () -> {
-                    loadMapDefinitions(
-                            new File(plugin.getDataFolder(), "dodgebolt"),
-                            (name, file) -> {
-                                var config = new DodgeboltConfig(plugin, name);
-                                config.initializeConfiguration(plugin.getFolder());
-                                DodgeboltArea area = new DodgeboltArea(plugin, config, false, name);
-                                areas.put(name, area);
-                                area.preloadMap();
-                            });
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), "dodgebolt"),
+                (name, file) -> {
+                    var config = new DodgeboltConfig(plugin, name);
+                    config.initializeConfiguration(plugin.getFolder());
+                    DodgeboltArea area = new DodgeboltArea(plugin, config, false, name);
+                    areas.put(name, area);
+                    area.preloadMap();
                 });
     }
 

@@ -4,7 +4,6 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.bingo.task.PotionTask;
 import ink.ziip.championshipscore.protocol.BingoEventTrigger;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.Material;
 import org.bukkit.Statistic;
@@ -678,12 +677,8 @@ public final class TaskPoolLoader {
     }
 
     private static String gameLog(String message) {
-        return LogText.formatGameLog(
-                GameTypeEnum.Bingo,
-                "-",
-                MessageConfig.codeText("task-pool-loader.game-log-1"),
-                MessageConfig.codeText("task-pool-loader.game-log-2"),
-                message);
+        return LogText.formatModuleLog(
+                "Bingo", MessageConfig.codeText("task-pool-loader.game-log-2"), message);
     }
 
     public record LoadResult(String name, Optional<TaskPoolSpec> spec, String error) {

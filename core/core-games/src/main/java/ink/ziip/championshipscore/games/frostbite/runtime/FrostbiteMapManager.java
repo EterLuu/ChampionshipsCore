@@ -27,11 +27,9 @@ public abstract class FrostbiteMapManager<C extends BaseGameConfig, A extends Ba
 
     @Override
     public final void load() {
-        deferMapLoad(
-                () ->
-                        loadMapDefinitions(
-                                new File(plugin.getDataFolder(), directory),
-                                (name, file) -> registerExisting(name)));
+        loadMapDefinitions(
+                new File(plugin.getDataFolder(), directory),
+                (name, file) -> registerExisting(name));
     }
 
     private synchronized boolean registerExisting(String name) {

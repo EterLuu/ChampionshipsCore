@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.games.buildmart.blueprint;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 
@@ -63,10 +62,8 @@ public class BuildMartOrderPool {
                 if (pool.byId.containsKey(blueprint.getId())) {
                     plugin.getLogger()
                             .warning(
-                                    LogText.formatGameLog(
-                                            GameTypeEnum.BuildMart,
-                                            "-",
-                                            MessageConfig.codeText("build-mart-order-pool.load-1"),
+                                    LogText.formatModuleLog(
+                                            "BuildMart",
                                             MessageConfig.codeText("build-mart-order-pool.load-2"),
                                             MessageConfig.codeText(
                                                     "build-mart-order-pool.load-3",
@@ -79,10 +76,8 @@ public class BuildMartOrderPool {
                 if (!isNormalRating(stars)) {
                     plugin.getLogger()
                             .warning(
-                                    LogText.formatGameLog(
-                                            GameTypeEnum.BuildMart,
-                                            "-",
-                                            MessageConfig.codeText("build-mart-order-pool.load-1"),
+                                    LogText.formatModuleLog(
+                                            "BuildMart",
                                             MessageConfig.codeText("build-mart-order-pool.load-2"),
                                             MessageConfig.codeText(
                                                     "build-mart-order-pool.load-4",
@@ -93,10 +88,8 @@ public class BuildMartOrderPool {
         }
         plugin.getLogger()
                 .info(
-                        LogText.formatGameLog(
-                                GameTypeEnum.BuildMart,
-                                "-",
-                                MessageConfig.codeText("build-mart-order-pool.load-1"),
+                        LogText.formatModuleLog(
+                                "BuildMart",
                                 MessageConfig.codeText("build-mart-order-pool.load-2"),
                                 MessageConfig.codeText(
                                         "build-mart-order-pool.load-5",
