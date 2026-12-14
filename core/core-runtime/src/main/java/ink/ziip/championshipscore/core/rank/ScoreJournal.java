@@ -123,7 +123,7 @@ final class ScoreJournal {
         acknowledge(pending);
     }
 
-    boolean renameArea(GameTypeEnum game, String oldArea, String newArea) {
-        return store.renameArea(game, oldArea, newArea);
+    Runnable renameArea(GameTypeEnum game, String oldArea, String newArea) {
+        return store.renameWithRollback(game, oldArea, newArea);
     }
 }

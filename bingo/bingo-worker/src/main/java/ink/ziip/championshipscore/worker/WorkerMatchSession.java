@@ -212,6 +212,7 @@ final class WorkerMatchSession {
     }
 
     void clearPlayer(Player player, PlayerSnapshot role, boolean retained) {
+        movement.clear(role.uuid());
         sidebar.hide(player);
         if (role.role() == ParticipantRole.SPECTATOR) {
             spectators.depart(player, role, retained);

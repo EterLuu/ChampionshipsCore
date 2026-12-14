@@ -9,12 +9,6 @@ public final class SkyIslandMessages {
     @ConfigOption(path = "sky-island.start-preparation")
     public static String START_PREPARATION;
 
-    @ConfigOption(path = "sky-island.start-preparation-title")
-    public static String START_PREPARATION_TITLE;
-
-    @ConfigOption(path = "sky-island.start-preparation-subtitle")
-    public static String START_PREPARATION_SUBTITLE;
-
     @ConfigOption(path = "sky-island.game-start-soon-title")
     public static String GAME_START_SOON_TITLE;
 
@@ -92,9 +86,6 @@ public final class SkyIslandMessages {
 
     @ConfigOption(path = "sky-island.health-drain-count-down")
     public static String HEALTH_DRAIN_COUNT_DOWN;
-
-    @ConfigOption(path = "sky-island.out-of-border")
-    public static String OUT_OF_BORDER;
 
     @ConfigOption(path = "sky-island.wrong-team-ghast")
     public static String WRONG_TEAM_GHAST;

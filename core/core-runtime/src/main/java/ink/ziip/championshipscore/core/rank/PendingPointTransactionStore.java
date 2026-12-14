@@ -214,11 +214,37 @@ final class PendingPointTransactionStore {
                         for (UUID id : transactionIds) writeUuid(out, id);
                     });
             transactionIds.forEach(pending::remove);
-            if (++acknowledgements >= COMPACT_AFTER_ACKS || pending.isEmpty()) compact();
+            if (++acknowledgements >= COMPACT_AFTER_ACKS || pending.isEmpty())
+                compact(pending.values());
         } catch (IOException failure) {
             // A failed ACK remains retryable. A failed compaction leaves the forced ACK intact.
             report(failure);
         }
+    }
+
+    // The rank executor serializes this operation and its compensation with staging and ACKs.
+    synchronized Runnable renameWithRollback(GameTypeEnum game, String oldArea, String newArea) {
+        if (!loaded) load();
+        var originals = new LinkedHashMap<UUID, PlayerPointEntry>();
+        for (var entry : verifiedSnapshot()) {
+            if (entry.getGame() == game && entry.getArea().equalsIgnoreCase(oldArea))
+                originals.put(entry.getTransactionId(), entry);
+        }
+        if (originals.isEmpty()) return () -> {};
+        if (!renameArea(game, oldArea, newArea)) return null;
+        return () -> restoreAreas(originals);
+    }
+
+    private synchronized void restoreAreas(Map<UUID, PlayerPointEntry> originals) {
+        // A reverse name-based rename would also move unrelated historical destination rows.
+        var restored = new LinkedHashMap<>(pending);
+        originals.forEach((id, entry) -> restored.replace(id, entry));
+        try {
+            compact(restored.values());
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+        pending.putAll(restored);
     }
 
     synchronized boolean renameArea(
@@ -384,17 +410,15 @@ final class PendingPointTransactionStore {
         }
     }
 
-    private void compact() throws IOException {
+    private void compact(Collection<PlayerPointEntry> entries) throws IOException {
         Path temporary =
                 Files.createTempFile(file.toAbsolutePath().getParent(), "score-", ".wal.tmp");
         try {
             long length;
             try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
                 writeFully(channel, ByteBuffer.wrap(MAGIC));
-                if (!pending.isEmpty())
-                    writeFully(
-                            channel,
-                            frame(STAGE_BATCH, out -> writeEntries(out, pending.values())));
+                if (!entries.isEmpty())
+                    writeFully(channel, frame(STAGE_BATCH, out -> writeEntries(out, entries)));
                 channel.force(true);
                 length = channel.position();
             }

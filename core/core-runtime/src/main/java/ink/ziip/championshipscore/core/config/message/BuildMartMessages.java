@@ -132,9 +132,6 @@ public final class BuildMartMessages {
     @ConfigOption(path = "buildmart.start-preparation-title", nullable = true)
     public static String BUILD_MART_START_PREPARATION_TITLE;
 
-    @ConfigOption(path = "buildmart.start-preparation-subtitle", nullable = true)
-    public static String BUILD_MART_START_PREPARATION_SUBTITLE;
-
     @ConfigOption(path = "buildmart.game-start-title", nullable = true)
     public static String BUILD_MART_GAME_START_TITLE;
 

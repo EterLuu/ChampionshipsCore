@@ -401,7 +401,15 @@ class WorkerSpectatorCleanupTest {
         // The entity has already reverted its mode. Any bulk inventory or player state operation
         // fails the proxy.
         assertTrue(cleanup.apply(player, role, () -> {}));
+        var movement = new ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority();
+        set(session, "movement", movement);
+        movement.grantTemporaryFlightExemption(player, 200);
         session.clearPlayer(player, role, true);
+        assertFalse(
+                movement.isExempt(
+                        id,
+                        ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority
+                                .ExemptionKind.FLIGHT));
         assertNotNull(cleanup.claim(player, role, true));
         session.removeRoles(Set.of(id), ParticipantRole.SPECTATOR);
         session.clearPlayer(player, role, false);

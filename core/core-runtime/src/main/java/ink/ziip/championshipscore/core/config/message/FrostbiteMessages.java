@@ -9,12 +9,6 @@ public final class FrostbiteMessages {
     @ConfigOption(path = "frostbite.start-preparation")
     public static String FROSTBITE_START_PREPARATION;
 
-    @ConfigOption(path = "frostbite.start-preparation-title")
-    public static String FROSTBITE_START_PREPARATION_TITLE;
-
-    @ConfigOption(path = "frostbite.start-preparation-subtitle")
-    public static String FROSTBITE_START_PREPARATION_SUBTITLE;
-
     @ConfigOption(path = "frostbite.game-start-title")
     public static String FROSTBITE_GAME_START_TITLE;
 

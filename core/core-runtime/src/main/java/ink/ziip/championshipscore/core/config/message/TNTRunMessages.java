@@ -12,9 +12,6 @@ public final class TNTRunMessages {
     @ConfigOption(path = "tntrun.start-preparation-title")
     public static String TNT_RUN_START_PREPARATION_TITLE;
 
-    @ConfigOption(path = "tntrun.start-preparation-subtitle")
-    public static String TNT_RUN_START_PREPARATION_SUBTITLE;
-
     @ConfigOption(path = "tntrun.game-start-title")
     public static String TNT_RUN_GAME_START_TITLE;
 

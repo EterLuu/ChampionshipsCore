@@ -40,6 +40,7 @@ class CountdownBlockDisappearanceTest {
 
         UUID racerId = UUID.randomUUID();
         Player racer = mock(Player.class);
+        when(racer.getUniqueId()).thenReturn(racerId);
         when(racer.isOnline()).thenReturn(true);
         when(racer.getWorld()).thenReturn(world);
         when(server.getPlayer(racerId)).thenReturn(racer);
@@ -67,5 +68,31 @@ class CountdownBlockDisappearanceTest {
 
         verify(original, never()).update(anyBoolean(), anyBoolean());
         verify(racer).sendBlockChanges(List.of(original));
+
+        gate.start(5);
+        gate.releaseViewer(racer);
+        verify(racer, times(2)).sendBlockChanges(List.of(original));
+        // The same UUID may reconnect or enter a new slot before the old slot resets.
+        gate.restore();
+        verify(racer, times(2)).sendBlockChanges(List.of(original));
+    }
+
+    @Test
+    void participantCleanupRevokesOldFlightBeforeLobbyTransfer() throws Exception {
+        var plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
+        var movement = new ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority();
+        when(plugin.getMovementAuthority()).thenReturn(movement);
+        var player = mock(Player.class, RETURNS_DEEP_STUBS);
+        var id = UUID.randomUUID();
+        when(player.getUniqueId()).thenReturn(id);
+        movement.grantTemporaryFlightExemption(player, 200);
+        var area = mock(BaseGameInstance.class);
+        ink.ziip.championshipscore.support.TestObjects.set(area, "plugin", plugin);
+        new ParticipantRecovery(area).clearForTransfer(player);
+        org.junit.jupiter.api.Assertions.assertFalse(
+                movement.isExempt(
+                        id,
+                        ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority
+                                .ExemptionKind.FLIGHT));
     }
 }

@@ -117,11 +117,14 @@ public final class TemplateGeometry {
     }
 
     /** Resolves Bukkit/Paper overworld (root), End (DIM1), or Nether (DIM-1) region container. */
-    public static Path dimensionRoot(Path world) {
+    public static Path dimensionRoot(Path world) throws IOException {
+        if (Files.isSymbolicLink(world)) throw new IOException("Linked world directory");
         if (Files.isDirectory(world.resolve("region"), LinkOption.NOFOLLOW_LINKS)) return world;
         Path end = world.resolve("DIM1");
+        if (Files.isSymbolicLink(end)) throw new IOException("Linked dimension directory");
         if (Files.isDirectory(end.resolve("region"), LinkOption.NOFOLLOW_LINKS)) return end;
         Path nether = world.resolve("DIM-1");
+        if (Files.isSymbolicLink(nether)) throw new IOException("Linked dimension directory");
         if (Files.isDirectory(nether.resolve("region"), LinkOption.NOFOLLOW_LINKS)) return nether;
         return world;
     }

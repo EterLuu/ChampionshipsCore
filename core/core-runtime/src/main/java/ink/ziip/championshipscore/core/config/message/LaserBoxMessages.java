@@ -9,12 +9,6 @@ public final class LaserBoxMessages {
     @ConfigOption(path = "laserbox.start-preparation")
     public static String LASER_BOX_START_PREPARATION;
 
-    @ConfigOption(path = "laserbox.start-preparation-title")
-    public static String LASER_BOX_START_PREPARATION_TITLE;
-
-    @ConfigOption(path = "laserbox.start-preparation-subtitle")
-    public static String LASER_BOX_START_PREPARATION_SUBTITLE;
-
     @ConfigOption(path = "laserbox.game-start-title")
     public static String LASER_BOX_GAME_START_TITLE;
 
@@ -72,9 +66,6 @@ public final class LaserBoxMessages {
     @ConfigOption(path = "laserbox.gun-selection-chosen", nullable = true)
     public static String LASER_BOX_GUN_SELECTION_CHOSEN;
 
-    @ConfigOption(path = "laserbox.gun-selection-default", nullable = true)
-    public static String LASER_BOX_GUN_SELECTION_DEFAULT;
-
     @ConfigOption(path = "laserbox.ammo", nullable = true)
     public static String LASER_BOX_AMMO;
 
@@ -83,9 +74,6 @@ public final class LaserBoxMessages {
 
     @ConfigOption(path = "laserbox.reload-complete", nullable = true)
     public static String LASER_BOX_RELOAD_COMPLETE;
-
-    @ConfigOption(path = "laserbox.no-ammo", nullable = true)
-    public static String LASER_BOX_NO_AMMO;
 
     @ConfigOption(path = "laserbox.ammo-item", nullable = true)
     public static String LASER_BOX_AMMO_ITEM;

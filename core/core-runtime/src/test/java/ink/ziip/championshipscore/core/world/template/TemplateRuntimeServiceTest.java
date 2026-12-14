@@ -109,15 +109,12 @@ class TemplateRuntimeServiceTest extends TemplateWorldFixture {
     }
 
     @Test
-    void migrationUsesLegacySnapshotWithoutPublishing() throws Exception {
+    void runtimeNeverMountsRetiredSnapshots() throws Exception {
         Path legacy = Files.createDirectories(root.resolve("maps/acerace_track"));
         Files.writeString(legacy.resolve("level.dat"), "legacy");
-        var lease = runtime.acquireNonConsumable(race);
-        assertEquals(0, lease.revision());
-        assertEquals(
-                "legacy",
-                Files.readString(root.resolve(ready(lease.readyWorldName())).resolve("level.dat")));
-        assertFalse(worlds.templates().hasPublishedRevision(race));
+        assertThrows(NoSuchFileException.class, () -> runtime.acquireNonConsumable(race));
+        assertTrue(worlds.virtualization().names().isEmpty());
+        assertEquals("legacy", Files.readString(legacy.resolve("level.dat")));
     }
 
     @Test

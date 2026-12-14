@@ -69,18 +69,6 @@ public final class ParkourTagMessages {
     @ConfigOption(path = "parkourtag.kits.use-ender-eye")
     public static String PARKOUR_TAG_KITS_USE_ENDER_EYE;
 
-    @ConfigOption(path = "parkourtag.kits.use-ender-eye-failed")
-    public static String PARKOUR_TAG_KITS_USE_ENDER_EYE_FAILED;
-
     @ConfigOption(path = "parkourtag.kits.use-feather")
     public static String PARKOUR_TAG_KITS_USE_FEATHER;
-
-    @ConfigOption(path = "parkourtag.kits.wind-charge")
-    public static String PARKOUR_TAG_KITS_WIND_CHARGE;
-
-    @ConfigOption(path = "parkourtag.kits.use-wind-charge")
-    public static String PARKOUR_TAG_KITS_USE_WIND_CHARGE;
-
-    @ConfigOption(path = "parkourtag.kits.use-wind-charge-failed")
-    public static String PARKOUR_TAG_KITS_USE_WIND_CHARGE_FAILED;
 }

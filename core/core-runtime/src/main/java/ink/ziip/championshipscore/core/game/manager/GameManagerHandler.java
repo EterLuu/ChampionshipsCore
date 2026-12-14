@@ -250,6 +250,7 @@ public class GameManagerHandler extends BaseListener {
         UUID uuid = player.getUniqueId();
         var games = plugin.getGameManager();
         var actor = games.presence().presenceOf(uuid);
+        if (actor.area() != null) actor.area().releaseCountdownViewer(player);
         if (actor.competitor()) actor.area().handlePlayerQuit(event);
         else if (actor.leaveOnDisconnect()) games.leaveSpectating(player);
     }

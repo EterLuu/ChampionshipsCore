@@ -344,7 +344,7 @@ public class RankManager extends BaseManager {
     }
 
     /** Rewrites durable score transactions which could be retried after a map rename. */
-    public boolean renamePendingAreaRecords(
+    public Runnable renamePendingAreaRecords(
             @NotNull GameTypeEnum game, @NotNull String oldArea, @NotNull String newArea) {
         return journal.renameArea(game, oldArea, newArea);
     }

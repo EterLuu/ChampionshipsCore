@@ -91,7 +91,7 @@ Riptide 保留已有 `category`、`entry`、`choice`、`preview` 等十三个窗
 
 ## 身份、聊天与通知
 
-Core 通知中的中性玩家名由 `code-text.core-messages.player-name` / `player-with-team` 完整模板负责。它们不同于参赛身份、TAB 和聊天使用的共享 `presentation.player` 模板，不能用团队颜色替代中性姓名。个人加分 actionbar、足球首次开球副标题及 Core `bingo` 扩展的排名行分别使用 `base-game-instance.points-actionbar`、`sulfur-soccer-area.kickoff-countdown-subtitle` 和 `bingo-placeholder.rank-entry`。格式化保留原始数字语义、颜色、缺失排名回退和非首次开球空副标题。不能借文案调整改变计分、排名、身份查询或比赛状态。
+Core 通知中的中性玩家名由 `code-text.core-messages.player-name` / `player-with-team` 完整模板负责。它们不同于参赛身份、TAB 和聊天使用的共享 `presentation.player` 模板，不能用团队颜色替代中性姓名。个人加分 actionbar、足球首次开球副标题及 Core `bingo` 扩展的排名行分别使用 `base-game-instance.points-actionbar`、`game.start-subtitle` 和 `bingo-placeholder.rank-entry`。格式化保留原始数字语义、颜色、缺失排名回退和非首次开球空副标题。不能借文案调整改变计分、排名、身份查询或比赛状态。
 
 玩家身份、Tab 前缀与聊天行的样式统一读取 `config/message.yml` 中 `presentation.player` 下的 `prefix`、`game-label`、`inactive-name-color`、`identity`、`chat`、`daily-chat`。`%player%` 带现有游戏资格决定的队色，`%player_name%` 是不带颜色的姓名。`%label%`、`%prefix%`、`%identity%` 和 `%message%` 按各模板的用途组合。普通参数只替换一次，消息的翻译组件、显式样式、点击及悬停事件不能经字符串转换丢失。名称颜色配置不能改变参赛资格、队伍身份或旁观显隐规则。Core 以不可变 `PlayerTextFormat` 一次替换整组配置。显式空值保留，删除覆盖恢复当前内置默认，类型错误拒绝本次格式更新。
 

@@ -46,6 +46,8 @@ class PluginLayoutMigratorTest {
                         "redis-instance-id",
                         "pending-point-transactions.wal");
         for (var name : entries) file(name);
+        Files.writeString(root.resolve("message.yml"), "custom: true");
+
         var unknown = file("iamnotarobot/notes.nbt");
         var existing = file("config/gui.yml");
         PluginLayoutMigrator.migrate(root);
@@ -73,7 +75,8 @@ class PluginLayoutMigratorTest {
                         paths.redisInstanceIdFile(),
                         paths.pointWalFile());
         for (int i = 1; i < entries.size(); i++) {
-            assertEquals(entries.get(i), Files.readString(targets.get(i)));
+            assertEquals(
+                    i == 1 ? "custom: true" : entries.get(i), Files.readString(targets.get(i)));
             assertFalse(Files.exists(root.resolve(entries.get(i))));
         }
     }
@@ -150,5 +153,63 @@ class PluginLayoutMigratorTest {
         for (var old : List.of(map, base, manifest)) assertFalse(Files.exists(old), old.toString());
         assertTrue(Files.isRegularFile(store.activeConfigFile(id)));
         assertTrue(Files.isDirectory(store.currentWorldDir(id)));
+    }
+
+    @Test
+    void partialDirectoryMigrationResumesWithoutFollowingLinks() throws Exception {
+        var conflict = file("bingo/areas/custom.yml");
+        var current = file("games/bingo/areas/custom.yml");
+        file("bingo/areas/other.yml");
+        file("prepare_sessions/person.yml");
+        Files.createDirectories(root.resolve("state/prepare-sessions"));
+        var external = Files.createDirectory(root.resolve("external"));
+        Files.createSymbolicLink(root.resolve("state/exports"), external);
+        var export = file("exports/event.json");
+        var link = Files.createSymbolicLink(root.resolve("bingo/linked"), external);
+        Files.createSymbolicLink(root.resolve("config"), external);
+        var gui = file("gui.yml");
+        PluginLayoutMigrator.migrate(root);
+        PluginLayoutMigrator.migrate(root);
+        assertTrue(Files.isSymbolicLink(link));
+        assertTrue(Files.exists(gui));
+        assertTrue(Files.exists(export));
+        try (var entries = Files.list(external)) {
+            assertEquals(0, entries.count());
+        }
+        assertEquals("bingo/areas/custom.yml", Files.readString(conflict));
+        assertEquals("games/bingo/areas/custom.yml", Files.readString(current));
+        assertEquals(
+                "bingo/areas/other.yml",
+                Files.readString(root.resolve("games/bingo/areas/other.yml")));
+        assertEquals(
+                "prepare_sessions/person.yml",
+                Files.readString(root.resolve("state/prepare-sessions/person.yml")));
+    }
+
+    @Test
+    void upgradesOnlyTheShadowedFeastDefaultAndKeepsCustomMessages() throws Exception {
+        var path = file("config/message.yml");
+        for (var custom : List.of(false, true)) {
+            var text = custom ? "custom" : "&#bababa[&#fff566人机验证&#bababa]&#ededed 各队已进入起点，准备开始验证！";
+            Files.writeString(
+                    path,
+                    "dont-edit-this: {version: 75}\n"
+                            + "code-text:\n"
+                            + "  crafting-feast:\n"
+                            + "    start-preparation: '"
+                            + text
+                            + "'\n    supply-label: custom\n");
+            PluginLayoutMigrator.migrate(root);
+            var upgraded = YamlConfiguration.loadConfiguration(path.toFile());
+            assertEquals(76, upgraded.getInt("dont-edit-this.version"));
+            assertEquals("custom", upgraded.getString("code-text.crafting-feast.supply-label"));
+            String key = "code-text.crafting-feast.start-preparation";
+            assertEquals(
+                    custom
+                            ? "custom"
+                            : ink.ziip.championshipscore.support.BundledYaml.load("message.yml")
+                                    .getString(key),
+                    upgraded.getString(key));
+        }
     }
 }

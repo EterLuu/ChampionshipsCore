@@ -42,9 +42,6 @@ public final class DailyMessages {
     @ConfigOption(path = "daily.state.playing")
     public static String DAILY_STATE_PLAYING;
 
-    @ConfigOption(path = "daily.team-name")
-    public static String DAILY_TEAM_NAME;
-
     @ConfigOption(path = "daily.unavailable")
     public static String DAILY_UNAVAILABLE;
 
@@ -170,9 +167,6 @@ public final class DailyMessages {
 
     @ConfigOption(path = "vote.boss-bar")
     public static String VOTE_BOSS_BAR;
-
-    @ConfigOption(path = "vote.not-voted")
-    public static String VOTE_NOT_VOTED;
 
     @ConfigOption(path = "vote.end-vote-title")
     public static String VOTE_END_VOTE_TITLE;

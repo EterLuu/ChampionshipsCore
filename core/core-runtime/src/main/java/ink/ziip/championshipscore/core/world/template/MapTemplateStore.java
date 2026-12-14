@@ -23,21 +23,9 @@ import java.util.*;
 /** One writer per server. Published directories are immutable, including across rollback. */
 public final class MapTemplateStore {
     private final Path root;
-    private final PluginPaths paths;
 
     public MapTemplateStore(Path dataFolder) {
-        paths = PluginPaths.of(dataFolder);
-        root = paths.templatesDir();
-    }
-
-    /** Migration fallback only for legacy snapshots. Never clone a loaded dimension or a draft. */
-    Path legacyWorld(MapTemplateId id) throws IOException {
-        Path maps = paths.legacyMapsDir();
-        for (String name : List.of(id.gameSlug() + "_" + id.map(), id.map())) {
-            Path source = maps.resolve(name);
-            if (Files.isDirectory(source, NOFOLLOW_LINKS)) return source;
-        }
-        throw new NoSuchFileException("No published or legacy template for " + id);
+        root = PluginPaths.of(dataFolder).templatesDir();
     }
 
     private Path checked(Path path) throws IOException {
@@ -89,7 +77,8 @@ public final class MapTemplateStore {
         }
     }
 
-    public Optional<MapTemplateManifest> readManifest(MapTemplateId id) throws IOException {
+    public synchronized Optional<MapTemplateManifest> readManifest(MapTemplateId id)
+            throws IOException {
         Path file = directory(id).resolve("manifest.yml");
         if (Files.notExists(file, NOFOLLOW_LINKS)) return Optional.empty();
         var manifest = read(file);
@@ -310,7 +299,7 @@ public final class MapTemplateStore {
 
     public synchronized Definition activeDefinition(MapTemplateId id) throws IOException {
         int current = readManifest(id).map(MapTemplateManifest::currentRevision).orElse(0);
-        if (current > 0 && Files.isRegularFile(revisionConfigFile(id, current), NOFOLLOW_LINKS))
+        if (current > 0)
             return new Definition(revisionConfigFile(id, current), revisionAssetsDir(id, current));
         return new Definition(draftConfigFile(id), draftAssetsDir(id));
     }
@@ -429,8 +418,12 @@ public final class MapTemplateStore {
      * Swap the two pointers, restoring the selected snapshot's metadata. A second call undoes the
      * swap.
      */
-    public synchronized Optional<MapTemplateManifest> rollbackRevision(MapTemplateId id)
-            throws IOException {
+    public Optional<MapTemplateManifest> rollbackRevision(MapTemplateId id) throws IOException {
+        return rollbackRevision(id, ignored -> {});
+    }
+
+    public synchronized Optional<MapTemplateManifest> rollbackRevision(
+            MapTemplateId id, Activation activation) throws IOException {
         var current = readManifest(id).orElse(null);
         if (current == null || current.previousRevision() == 0) return Optional.empty();
         int previous = current.previousRevision();
@@ -453,6 +446,16 @@ public final class MapTemplateStore {
                                 current.bounds());
         if (restored.currentRevision() != previous) throw new IOException("Mismatched snapshot");
         write(directory(id), restored);
+        try {
+            activation.apply(restored);
+        } catch (IOException | RuntimeException failure) {
+            try {
+                write(directory(id), current);
+            } catch (IOException restoreFailure) {
+                failure.addSuppressed(restoreFailure);
+            }
+            throw failure;
+        }
         return Optional.of(restored);
     }
 

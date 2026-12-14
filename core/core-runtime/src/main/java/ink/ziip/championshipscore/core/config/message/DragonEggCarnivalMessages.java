@@ -9,12 +9,6 @@ public final class DragonEggCarnivalMessages {
     @ConfigOption(path = "dragoneggcarnival.start-preparation")
     public static String DRAGON_EGG_CARNIVAL_START_PREPARATION;
 
-    @ConfigOption(path = "dragoneggcarnival.start-preparation-title")
-    public static String DRAGON_EGG_CARNIVAL_START_PREPARATION_TITLE;
-
-    @ConfigOption(path = "dragoneggcarnival.start-preparation-subtitle")
-    public static String DRAGON_EGG_CARNIVAL_START_PREPARATION_SUBTITLE;
-
     @ConfigOption(path = "dragoneggcarnival.game-start-soon-title")
     public static String DRAGON_EGG_CARNIVAL_GAME_START_SOON_TITLE;
 

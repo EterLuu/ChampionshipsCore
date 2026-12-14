@@ -9,12 +9,6 @@ public final class RiptideRushMessages {
     @ConfigOption(path = "riptiderush.start-preparation")
     public static String RIPTIDE_RUSH_START_PREPARATION;
 
-    @ConfigOption(path = "riptiderush.start-preparation-title")
-    public static String RIPTIDE_RUSH_START_PREPARATION_TITLE;
-
-    @ConfigOption(path = "riptiderush.start-preparation-subtitle")
-    public static String RIPTIDE_RUSH_START_PREPARATION_SUBTITLE;
-
     @ConfigOption(path = "riptiderush.game-start-title")
     public static String RIPTIDE_RUSH_GAME_START_TITLE;
 

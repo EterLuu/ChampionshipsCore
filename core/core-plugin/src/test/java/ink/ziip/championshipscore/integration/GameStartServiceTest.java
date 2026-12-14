@@ -718,8 +718,6 @@ class GameStartServiceTest {
             assertNull(manager.getBasePlayerArea(ADMIN));
             assertSame(area, manager.getPlayerSpectatorStatus(ADMIN));
 
-            GameMessages.GAME_SINGLE_GAME_START_SUCCESSFUL = "started %game% %area%";
-            GameMessages.GAME_SINGLE_GAME_START_FAILED = "failed %game% %area%";
             GameMessages.GAME_FROSTBITE = "Frostbite";
             GameMessages.GAME_RIPTIDE_RUSH = "RiptideRush";
             GameMessages.GAME_ACE_RACE = "AceRace";

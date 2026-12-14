@@ -28,6 +28,7 @@ class TemplateEditorTargetTest {
     private final MapTemplateId id = new MapTemplateId(GameTypeEnum.LaserBox, "Arena");
     private final Map<String, World> mounted = new HashMap<>();
     private TestPlugin plugin;
+    private Runnable deferred;
     private LaserBoxConfig live;
     private int saves;
 
@@ -43,6 +44,15 @@ class TemplateEditorTargetTest {
                 proxy(
                         Server.class,
                         (p, m, a) -> {
+                            if (m.getName().equals("getScheduler"))
+                                return proxy(
+                                        org.bukkit.scheduler.BukkitScheduler.class,
+                                        (scheduler, method, args) -> {
+                                            if (!method.getName().equals("runTask"))
+                                                throw new AssertionError(method);
+                                            deferred = (Runnable) args[1];
+                                            return null;
+                                        });
                             if (m.getName().equals("getWorld")) return mounted.get(a[0]);
                             throw new AssertionError(m);
                         }));
@@ -180,5 +190,27 @@ class TemplateEditorTargetTest {
         assertEquals("one", Files.readString(live.mapAssetsDir().toPath().resolve(schematic)));
         assertEquals(3, saves);
         assertFalse(Files.exists(dimension));
+    }
+
+    @Test
+    void unloadDrainsDeferredQuitBeforeAnotherEditorOpens() throws Exception {
+        var menu = allocate(ink.ziip.championshipscore.core.gui.AnvilInputMenu.class);
+        set(menu, "sessions", new HashMap<>());
+        set(menu, "pending", new HashMap<>());
+        set(plugin, "anvilInputMenu", menu);
+        var manager = new PrepareSessionManager(plugin);
+        var target = TemplateEditorTarget.open(plugin, id, live);
+        Path workspace = target.config().configFile().getParent();
+        manager.retireSandbox(target, true);
+        assertTrue(Files.exists(workspace));
+        assertNotNull(deferred);
+        manager.unload();
+        assertFalse(Files.exists(workspace));
+        assertTrue(mounted.isEmpty());
+        try (var replacement = TemplateEditorTarget.open(plugin, id, live)) {
+            deferred.run();
+            assertTrue(mounted.containsKey(id.editWorldName()));
+            assertTrue(Files.exists(replacement.config().configFile()));
+        }
     }
 }

@@ -874,6 +874,7 @@ public class WorldManager extends BaseManager {
      */
     public boolean isArenaWorld(World world) {
         return world != null
+                && !EphemeralWorldClone.edit(world.getName())
                 && (arenaWorlds.contains(world.getName())
                         || EphemeralWorldClone.runtime(world.getName()));
     }
