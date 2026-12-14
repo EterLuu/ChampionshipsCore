@@ -3,7 +3,7 @@ package ink.ziip.championshipscore.api.schedule.riptiderush;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideRushArea;
+import ink.ziip.championshipscore.api.game.spi.RoundReservation;
 import ink.ziip.championshipscore.api.schedule.RoundSchedule;
 
 import java.util.concurrent.CompletableFuture;
@@ -11,7 +11,7 @@ import java.util.concurrent.CompletionStage;
 
 public final class RiptideRushScheduleManager extends RoundSchedule {
 
-    private RiptideRushArea.CourseReservation reservation;
+    private RoundReservation reservation;
 
     @Override
     protected long resultDisplayTicks(boolean hasNextRound) {

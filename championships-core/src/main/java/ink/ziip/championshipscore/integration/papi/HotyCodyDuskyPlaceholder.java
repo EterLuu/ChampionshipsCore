@@ -1,67 +1,11 @@
 package ink.ziip.championshipscore.integration.papi;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.game.hotycodydusky.runtime.HotyCodyDuskyTeamArea;
-import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
-import ink.ziip.championshipscore.api.game.manager.GameModule;
-import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
-import ink.ziip.championshipscore.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.api.game.hotycodydusky.presentation.HotyCodyDuskyExpansion;
 
-import org.bukkit.OfflinePlayer;
-import org.jetbrains.annotations.NotNull;
-
-public class HotyCodyDuskyPlaceholder extends BaseGamePlaceholder<HotyCodyDuskyTeamArea> {
-    public HotyCodyDuskyPlaceholder(ChampionshipsCore championshipsCore) {
-        super(championshipsCore);
-    }
-
-    @Override
-    public @NotNull String getIdentifier() {
-        return "hotycodydusky";
-    }
-
-    @Override
-    protected BaseGameInstanceManager<HotyCodyDuskyTeamArea> getManager() {
-        return plugin.getGameManager().manager(GameModule.HOTY_CODY_DUSKY);
-    }
-
-    @Override
-    protected String onGameRequest(OfflinePlayer offlinePlayer, String params) {
-
-        /* Non-Player required placeholders */
-
-        if (params.startsWith("area_survived_players_")) {
-            HotyCodyDuskyTeamArea hotyCodyDuskyTeamArea =
-                    resolveArea(params, "area_survived_players_", offlinePlayer);
-            if (hotyCodyDuskyTeamArea == null) {
-                return ScoreMessages.PLACEHOLDER_NONE;
-            }
-            return String.valueOf(hotyCodyDuskyTeamArea.getSurvivedPlayerNums());
-        }
-        if (params.startsWith("area_survived_teams_")) {
-            HotyCodyDuskyTeamArea hotyCodyDuskyTeamArea =
-                    resolveArea(params, "area_survived_teams_", offlinePlayer);
-            if (hotyCodyDuskyTeamArea == null) {
-                return ScoreMessages.PLACEHOLDER_NONE;
-            }
-            return String.valueOf(hotyCodyDuskyTeamArea.getSurvivedTeamNums());
-        }
-        if (params.startsWith("area_cody_holder_")) {
-            HotyCodyDuskyTeamArea hotyCodyDuskyTeamArea =
-                    resolveArea(params, "area_cody_holder_", offlinePlayer);
-            if (hotyCodyDuskyTeamArea == null) {
-                return ScoreMessages.PLACEHOLDER_NONE;
-            }
-            var holders =
-                    hotyCodyDuskyTeamArea.getCodyHolders(
-                            offlinePlayer == null ? null : offlinePlayer.getUniqueId());
-            if (holders.isEmpty()) return ScoreMessages.PLACEHOLDER_NONE;
-            return holders.stream()
-                    .map(CoreMessages::formatPlayerName)
-                    .collect(java.util.stream.Collectors.joining("、"));
-        }
-
-        // Placeholder is unknown by the Expansion
-        return null;
+/** Retains the public expansion class and constructor used by existing integrations. */
+public class HotyCodyDuskyPlaceholder extends HotyCodyDuskyExpansion {
+    public HotyCodyDuskyPlaceholder(ChampionshipsCore plugin) {
+        super(plugin);
     }
 }

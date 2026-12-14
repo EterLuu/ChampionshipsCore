@@ -6,6 +6,8 @@ public final class GameManagerFixture {
     private GameManagerFixture() {}
 
     public static void initialize(GameManager games) throws ReflectiveOperationException {
+        ink.ziip.championshipscore.support.TestObjects.field(GameManager.class, "participants")
+                .set(games, new ParticipantRegistry());
         set(
                 games,
                 "spectatorManager",

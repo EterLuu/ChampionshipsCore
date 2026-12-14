@@ -4,8 +4,7 @@ import ink.ziip.championshipscore.api.game.buildmart.BuildMartManager;
 import ink.ziip.championshipscore.api.game.buildmart.blueprint.BuildMartBlueprint;
 import ink.ziip.championshipscore.api.game.buildmart.blueprint.BuildMartBlueprintAuditor;
 import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
-import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartArea;
-import ink.ziip.championshipscore.api.game.buildmart.runtime.BuildMartMaterialManifest;
+import ink.ziip.championshipscore.api.game.buildmart.model.BuildMartMaterialManifest;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.command.BaseSubCommand;
@@ -233,14 +232,14 @@ public final class BuildMartBlueprintAuditSubCommand extends BaseSubCommand {
     static @Nullable BuildMartConfig resolveConfig(
             BuildMartManager manager, @Nullable String requested) {
         if (requested != null) {
-            BuildMartArea area = manager.getArea(requested);
+            var area = manager.getArea(requested);
             return area == null ? null : area.getGameConfig();
         }
         return manager.getAreaNameList().stream()
                 .sorted(String.CASE_INSENSITIVE_ORDER)
                 .findFirst()
                 .map(manager::getArea)
-                .map(BuildMartArea::getGameConfig)
+                .map(area -> area.getGameConfig())
                 .orElse(null);
     }
 

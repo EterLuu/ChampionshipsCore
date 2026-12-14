@@ -27,6 +27,7 @@ import ink.ziip.championshipscore.platform.bukkit.player.PlayerTargetTeleports;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlayerProgressChecks;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.SafeScatterService;
+import ink.ziip.championshipscore.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.protocol.BingoRemix;
 import ink.ziip.championshipscore.protocol.BingoStartRules;
@@ -1045,5 +1046,24 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     @Override
     public String getWorldName() {
         return "bingo";
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        var current = getRound();
+        sidebar.put(
+                "viewer.tasks",
+                Integer.toString(
+                        current == null || sidebar.viewerTeam() == null
+                                ? 0
+                                : current.completedCount(sidebar.viewerTeam())));
+        if (!sidebar.hasSlot("{ranking}")) return;
+        if (current == null) sidebar.noRanking();
+        else
+            sidebar.ranking(
+                    current.rankedTeams(),
+                    current::score,
+                    current::completedCount,
+                    getRunMode() == GameRunMode.DAILY);
     }
 }

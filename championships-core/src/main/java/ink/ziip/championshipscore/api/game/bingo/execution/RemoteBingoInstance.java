@@ -8,7 +8,9 @@ import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameI
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.spi.MatchDriver;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -18,17 +20,20 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletionStage;
 
 /** Core-side ownership/settlement handle; all actual world gameplay lives on the Folia worker. */
-public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
+public final class RemoteBingoInstance extends BaseMultiTeamGameInstance
+        implements MatchDriver.Remote {
     private final UUID matchId;
     private final long epoch;
     private int timer;
 
     public RemoteBingoInstance(
             ChampionshipsCore plugin, BingoConfig config, UUID matchId, long epoch) {
-        super(plugin, GameTypeEnum.Bingo, new RemoteListener(plugin), config);
+        super(plugin, GameTypeEnum.Bingo, config);
         this.matchId = matchId;
         this.epoch = epoch;
         this.timer = config.getTimer();
@@ -44,7 +49,7 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
     }
 
     public boolean reserve(List<ChampionshipTeam> teams, GameRunMode runMode) {
-        if (getGameStageEnum() != GameStageEnum.WAITING) return false;
+        if (isDisposed() || getGameStageEnum() != GameStageEnum.WAITING) return false;
         prepareRunMode(runMode);
         gameTeams.addAll(teams);
         teams.forEach(team -> gamePlayers.addAll(team.getMembers()));
@@ -187,9 +192,40 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance {
         plugin.getRemoteBingoManager().removeSpectator(player.getUniqueId(), this);
     }
 
-    private static final class RemoteListener extends BaseListener {
-        private RemoteListener(ChampionshipsCore plugin) {
-            super(plugin);
-        }
+    @Override
+    public Remote remoteDriver() {
+        return this;
+    }
+
+    @Override
+    public CompletionStage<Boolean> requestStop(String reason, boolean settle) {
+        return plugin.getRemoteBingoManager().stopMatch(matchId, reason, settle);
+    }
+
+    @Override
+    public void removeDailyPlayers(Set<UUID> leaving) {
+        plugin.getRemoteBingoManager().removeDailyPlayers(this, leaving);
+    }
+
+    @Override
+    public boolean allParticipantsOffline() {
+        return plugin.getRemoteBingoManager().allRemoteParticipantsOffline(this);
+    }
+
+    @Override
+    public void abortDailyDisconnected() {
+        plugin.getRemoteBingoManager().abortDailyDisconnected(this);
+    }
+
+    @Override
+    public CompletionStage<Void> awaitTestResources() {
+        return plugin.getRemoteBingoManager().awaitTestResources();
+    }
+
+    @Override
+    public String spectatorDisplayName(String area, String token) {
+        return GameMessages.SPECTATOR_DISPLAY_REMOTE
+                .replace("%area%", area)
+                .replace("%token%", token);
     }
 }

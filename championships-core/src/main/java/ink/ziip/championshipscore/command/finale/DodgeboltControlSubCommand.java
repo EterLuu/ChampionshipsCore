@@ -1,7 +1,8 @@
 package ink.ziip.championshipscore.command.finale;
 
-import ink.ziip.championshipscore.api.game.dodgebolt.runtime.DodgeboltArea;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
+import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.spi.FinaleGameAdapter;
 import ink.ziip.championshipscore.command.BaseSubCommand;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
@@ -33,17 +34,17 @@ final class DodgeboltControlSubCommand extends BaseSubCommand {
             sendUsage(sender);
             return true;
         }
-        DodgeboltArea area = plugin.getGameManager().manager(GameModule.DODGEBOLT).getArea(args[0]);
-        if (area == null) {
+        var area = plugin.getGameManager().getAreaManager(GameTypeEnum.Dodgebolt).getArea(args[0]);
+        if (!(area instanceof FinaleGameAdapter finale)) {
             CoreMessages.sendAdminError(sender, EventMessages.FINALE_DODGEBOLT_AREA_MISSING);
             return true;
         }
         boolean success =
                 switch (commandName) {
-                    case "pause" -> area.pauseMatch(null);
-                    case "resume" -> area.resumeMatch();
-                    case "restart-round" -> area.restartCurrentRound();
-                    case "stop" -> area.stopMatch();
+                    case "pause" -> finale.pauseMatch();
+                    case "resume" -> finale.resumeMatch();
+                    case "restart-round" -> finale.restartCurrentRound();
+                    case "stop" -> finale.stopMatch();
                     default -> false;
                 };
         if (success)

@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.api.game.arena.ArenaPreparer;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.spi.SpectateMenuDescriptor;
 import ink.ziip.championshipscore.api.game.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.api.game.tntrun.geometry.TNTRunRainPattern;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -754,5 +755,22 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
 
     public String getWorldName() {
         return gameConfig.getConfiguredWorld();
+    }
+
+    @Override
+    public int subArenaCount() {
+        return getGameConfig().getPlayerSpawnPoints().size();
+    }
+
+    @Override
+    public Map<Integer, Location> spectatorArenaLocations() {
+        var spawns = getGameConfig().getPlayerSpawnPoints();
+        if (spawns == null) return Map.of();
+        Map<Integer, Location> result = new LinkedHashMap<>();
+        for (int index = 0; index < spawns.size(); index++) {
+            var location = SpectateMenuDescriptor.safeLocation(spawns.get(index));
+            if (location != null) result.put(index, location);
+        }
+        return result;
     }
 }

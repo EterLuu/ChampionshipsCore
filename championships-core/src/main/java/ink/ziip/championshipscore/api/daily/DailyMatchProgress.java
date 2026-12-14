@@ -5,7 +5,6 @@ import ink.ziip.championshipscore.api.daily.entry.DailyMatchAward;
 import ink.ziip.championshipscore.api.daily.entry.DailyMatchResultEntry;
 import ink.ziip.championshipscore.api.daily.entry.DailyPkwRecordEntry;
 import ink.ziip.championshipscore.api.game.lasershowdown.model.LaserShowdownStats;
-import ink.ziip.championshipscore.api.game.lasershowdown.runtime.LaserShowdownTeamArea;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
@@ -140,7 +139,7 @@ final class DailyMatchProgress {
     List<DailyMatchAward> capture(
             DailySession session, Map<UUID, Double> points, Function<UUID, String> names) {
         var roster = session.players();
-        var laser = session.instance() instanceof LaserShowdownTeamArea area ? area : null;
+        var laser = session.instance() instanceof DailyCombatStats area ? area : null;
         var scores = new LinkedHashMap<ChampionshipTeam, Double>();
         for (var team : session.teams()) {
             if (Collections.disjoint(team.getMembers(), roster)) continue;

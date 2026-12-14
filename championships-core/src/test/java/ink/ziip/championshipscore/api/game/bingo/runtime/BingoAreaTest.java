@@ -267,9 +267,6 @@ class BingoAreaTest {
                 TestObjects.set(plugin, "gameManager", games);
                 new ParticipantFixture(games).claim(area, id);
                 var spectatorManager = new SpectatorManager(plugin, games);
-                var spectators =
-                        new ink.ziip.championshipscore.api.game.spectate.SpectatorFixture(
-                                spectatorManager);
                 TestObjects.set(spectatorManager, "loaded", true);
                 TestObjects.set(games, "spectatorManager", spectatorManager);
                 var teams = TestObjects.allocate(TeamManager.class);
@@ -287,9 +284,9 @@ class BingoAreaTest {
                 mode[0] = GameMode.SPECTATOR;
                 assertFalse(area.canUseTeammateCompass(player, team, round, generation));
                 mode[0] = GameMode.SURVIVAL;
-                spectators.put(id, area);
+                games.presence().participantSpectating(id, area, true);
                 assertFalse(area.canUseTeammateCompass(player, team, round, generation));
-                spectators.clear();
+                games.presence().participantSpectating(id, area, false);
                 for (String reason :
                         List.of(
                                 "round",

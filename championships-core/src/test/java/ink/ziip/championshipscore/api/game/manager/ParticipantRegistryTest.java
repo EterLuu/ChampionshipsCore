@@ -31,6 +31,19 @@ class ParticipantRegistryTest {
     }
 
     @Test
+    void delayedStopRestoresOnlyPartiesStillWaitingForQueueCommit() throws Exception {
+        var departed = UUID.randomUUID();
+        var players = Set.of(departed, id);
+        assertTrue(registry.presence.queue(players, GameTypeEnum.RiptideRush));
+        var admission = registry.claim(area(GameRunMode.DAILY), List.of(team), players, false);
+        registry.release(admission, ParticipantRegistry.Exit.FINISHED, Set.of(id));
+        assertEquals(GameTypeEnum.RiptideRush, registry.presence.presenceOf(id).queuedGame());
+        assertFalse(registry.presence.isOccupied(departed));
+        assertTrue(registry.release(admission, ParticipantRegistry.Exit.ROLLBACK).isEmpty());
+        assertFalse(registry.presence.isOccupied(departed));
+    }
+
+    @Test
     void oldCompletionCannotReleaseReusedSlotOrRebuiltMap() throws Exception {
         var slot = area(GameRunMode.DAILY);
         var first = registry.claim(slot, List.of(team), List.of(id), false);

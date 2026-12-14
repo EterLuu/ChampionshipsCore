@@ -6,10 +6,14 @@ import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstanc
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.spatial.TeleportPositions;
+import ink.ziip.championshipscore.api.game.spi.FinaleGameAdapter;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.DragonEggCarnivalMessages;
+import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 import ink.ziip.championshipscore.util.Enchants;
 
 import io.papermc.paper.registry.keys.EnchantmentKeys;
@@ -27,6 +31,7 @@ import org.bukkit.World;
 import org.bukkit.advancement.Advancement;
 import org.bukkit.advancement.AdvancementProgress;
 import org.bukkit.boss.DragonBattle;
+import org.bukkit.command.CommandSender;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.EnderDragon;
@@ -44,6 +49,7 @@ import org.bukkit.potion.PotionEffectType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.*;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -56,7 +62,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
-public class DragonEggCarnivalArea extends BasePairedGameInstance {
+public class DragonEggCarnivalArea extends BasePairedGameInstance implements FinaleGameAdapter {
     static final int VANILLA_PLATFORM_X = 100;
     static final int MIRRORED_PLATFORM_X = -100;
     static final int PLATFORM_FLOOR_Y = 48;
@@ -994,5 +1000,42 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance {
     @Override
     public DragonEggCarnivalHandler getGameHandler() {
         return (DragonEggCarnivalHandler) gameHandler;
+    }
+
+    @Override
+    public void announceFinalists(
+            CommandSender requester,
+            String area,
+            ChampionshipTeam right,
+            ChampionshipTeam left,
+            ChampionshipTeam higherSeed,
+            boolean tied,
+            boolean forcePartialRoster) {
+        CoreMessages.sendAdminSuccess(
+                requester,
+                MessageTemplate.render(
+                        EventMessages.SCHEDULE_FINALE_DRAGON_EGG_SCHEDULED,
+                        Map.of(
+                                "%right%",
+                                right.getColoredName(),
+                                "%left%",
+                                left.getColoredName(),
+                                "%map%",
+                                area)));
+    }
+
+    @Override
+    public List<String> finaleIntroduction() {
+        return ScheduleMessageConfig.DRAGON_EGG_CARNIVAL;
+    }
+
+    @Override
+    public List<String> finaleRules() {
+        return ScheduleMessageConfig.DRAGON_EGG_CARNIVAL_POINTS;
+    }
+
+    @Override
+    public String finaleStartFailure(boolean forced) {
+        return EventMessages.SCHEDULE_FINALE_DRAGON_EGG_START_FAILED;
     }
 }

@@ -21,11 +21,13 @@ import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.presentation.sidebar.SidebarContribution;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 
 import org.bukkit.*;
+import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.Chest;
@@ -40,6 +42,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
 import java.util.*;
+import java.util.List;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 public final class RobotArea extends BaseMultiTeamGameInstance {
@@ -1382,5 +1386,30 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     public void dispose() {
         resetArea();
         super.dispose();
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        var viewer = sidebar.viewer();
+        boolean spectator = sidebar.spectator();
+        sidebar.put("robot.room", spectator ? "—" : roomName(viewer));
+        sidebar.put("robot.timer", Integer.toString(getTimer()));
+    }
+
+    @Override
+    public int subArenaCount() {
+        return getGameConfig().getLanes();
+    }
+
+    @Override
+    public void validateSubArenas(List<Integer> selected, int teams) {
+        if (selected.size() < teams)
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("robot.capacity", teams, selected.size()));
+    }
+
+    @Override
+    public Map<Integer, Location> spectatorArenaLocations() {
+        return spectatorLaneLocations();
     }
 }

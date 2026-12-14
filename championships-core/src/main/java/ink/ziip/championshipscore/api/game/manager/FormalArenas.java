@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.manager;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.instance.GameRun;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -73,14 +72,13 @@ public final class FormalArenas {
     private CompletionStage<Boolean> release(GameRun run, Action action) {
         var area = run.area();
         boolean settle = action == Action.STOP && run.hasStarted();
-        if (area instanceof RemoteBingoInstance remote) {
-            if (remote.isPostGamePending()) {
-                remote.completePostGame(false);
+        if (area.isRemoteExecution()) {
+            if (area.isPostGamePending()) {
+                area.completePostGame(false);
                 return run.restoration();
             }
-            return plugin.getRemoteBingoManager()
-                    .stopMatch(
-                            remote.matchId(),
+            return area.remoteDriver()
+                    .requestStop(
                             action == Action.STOP ? "formal-event-force-end" : "event-aborted",
                             settle);
         }

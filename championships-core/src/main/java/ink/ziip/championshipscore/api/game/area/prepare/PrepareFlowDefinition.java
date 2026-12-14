@@ -83,4 +83,21 @@ public abstract class PrepareFlowDefinition {
     public @NotNull CompletableFuture<Boolean> saveDraft(@NotNull PrepareSession session) {
         return publish(session);
     }
+
+    public void onUnload() {}
+
+    public void beforeExit(Player player) {}
+
+    public boolean canEdit(PrepareSessionManager manager, Player player, PrepareSession session) {
+        return true;
+    }
+
+    public boolean interceptAction(
+            PrepareSessionManager manager, Player player, PrepareSession session, String action) {
+        return false;
+    }
+
+    public boolean blocksFluid(PrepareSession session, Location from, Location to) {
+        return false;
+    }
 }

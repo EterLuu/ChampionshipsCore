@@ -66,12 +66,12 @@ class LocatorAudiencesTest {
             f.areas.claim(first, f.a, f.b);
             f.areas.claim(second, f.c);
             f.spectating.put(f.d, first);
-            f.spectating.put(f.b, first);
+            f.areas.spectating(f.b, first, true);
             f.modes.put(f.b, GameMode.SPECTATOR);
             f.modes.put(f.d, GameMode.SPECTATOR);
             assertTrue(f.visibility.locatorAudiences().get(f.a).isEmpty());
             assertEquals(Set.of(f.a, f.b), f.visibility.locatorAudiences().get(f.d));
-            f.spectating.remove(f.b);
+            f.areas.spectating(f.b, first, false);
             f.modes.put(f.b, GameMode.ADVENTURE);
             assertEquals(Set.of(f.b), f.visibility.locatorAudiences().get(f.a));
         }

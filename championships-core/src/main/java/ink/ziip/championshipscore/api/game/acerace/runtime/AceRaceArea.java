@@ -19,8 +19,10 @@ import ink.ziip.championshipscore.api.game.instance.multiteam.RaceCompletion;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.spi.CourseEditor;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.AceRaceMessages;
+import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.configuration.config.message.ScoreMessages;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
@@ -61,7 +63,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /** A lap race with ordered progress gates and course-bound proximity respawn points. */
-public class AceRaceArea extends BaseMultiTeamGameInstance {
+public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEditor {
     private static final int JUMP_BOOST_DURATION_TICKS = 14;
     private static final int SPEED_BOOST_DURATION_TICKS = 80;
     private static final int RED_SPEED_DURATION_TICKS = 6;
@@ -1075,5 +1077,12 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
     @Override
     public String getWorldName() {
         return gameConfig.getConfiguredWorld();
+    }
+
+    @Override
+    public String spectatorDisplayName(String area, String token) {
+        return GameMessages.SPECTATOR_DISPLAY_INSTANCE
+                .replace("%area%", area)
+                .replace("%token%", token);
     }
 }

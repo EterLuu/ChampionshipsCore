@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.listener;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseListener;
-import ink.ziip.championshipscore.api.game.craftingfeast.runtime.CraftingFeastArea;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.test.TestIdentityRegistry.BindingSnapshot;
@@ -266,10 +265,8 @@ public class PlayerListener extends BaseListener {
 
     private void enterGameOrLobby(Player player) {
         plugin.getGameManager().initializeOnlinePlayer(player);
-        // A reconnecting cook gets a temporary recipe book from the current match.
-        if (!(plugin.getGameManager().getBasePlayerArea(player.getUniqueId())
-                        instanceof CraftingFeastArea feast)
-                || !feast.managesRecipeBook(player)) player.discoverRecipes(recipeKeys);
+        var area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
+        if (area == null || !area.managesRecipeBook(player)) player.discoverRecipes(recipeKeys);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

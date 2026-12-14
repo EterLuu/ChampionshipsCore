@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.game.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.api.game.bingo.config.DailyVoteSettings;
 import ink.ziip.championshipscore.api.game.bingo.execution.BingoExecutionMode;
+import ink.ziip.championshipscore.api.game.bingo.execution.BingoStartRequest;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoContent;
 import ink.ziip.championshipscore.api.game.bingo.gui.CardItemListener;
 import ink.ziip.championshipscore.api.game.bingo.gui.CardMenuListener;
@@ -19,7 +20,9 @@ import ink.ziip.championshipscore.api.game.bingo.task.pool.Tierlist;
 import ink.ziip.championshipscore.api.game.bingo.task.pool.TierlistLoader;
 import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
 import ink.ziip.championshipscore.api.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.configuration.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
@@ -46,6 +49,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import java.util.logging.Level;
 
 /**
@@ -235,6 +239,7 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
                 });
     }
 
+    @Override
     public boolean remoteExecutionConfigured() {
         return configuredExecutionMode == BingoExecutionMode.REMOTE;
     }
@@ -420,5 +425,20 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> {
         if (!config.initializeConfigurationChecked(plugin.getFolder())) return false;
         if (remoteExecutionConfigured()) return remoteAreaConfigs.putIfAbsent(name, config) == null;
         return areas.putIfAbsent(name, new BingoArea(plugin, config)) == null;
+    }
+
+    public boolean startLocal(
+            BingoStartRequest request, Predicate<BaseMultiTeamGameInstance> admit) {
+        var area = getArea(request.area());
+        if (area == null || area.isDisposed() || area.getGameStageEnum() != GameStageEnum.WAITING)
+            return false;
+        boolean started = false;
+        try {
+            area.prepareVariantForNextStart(request.variant());
+            started = admit.test(area);
+            return started;
+        } finally {
+            if (!started) area.clearPreparedVariant();
+        }
     }
 }

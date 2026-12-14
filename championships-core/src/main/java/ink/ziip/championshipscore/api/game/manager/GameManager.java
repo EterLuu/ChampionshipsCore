@@ -3,21 +3,20 @@ package ink.ziip.championshipscore.api.game.manager;
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.ChampionshipPermissions;
-import ink.ziip.championshipscore.api.game.battlebox.runtime.BattleBoxArea;
 import ink.ziip.championshipscore.api.game.bingo.execution.BingoExecutionRouter;
 import ink.ziip.championshipscore.api.game.bingo.execution.LocalBingoExecutionGateway;
-import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.GameRun;
+import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagArea;
+import ink.ziip.championshipscore.api.game.presence.ActorPresence;
+import ink.ziip.championshipscore.api.game.presence.ActorPresenceRegistry;
 import ink.ziip.championshipscore.api.game.spectate.SpectateMenu;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.command.MainCommand;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
-import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
 
@@ -429,9 +428,9 @@ public class GameManager extends BaseManager {
             return CompletableFuture.completedFuture(GameStopResult.NOT_ACTIVE);
 
         boolean settle = target.currentRun().hasStarted();
-        if (target instanceof RemoteBingoInstance remote) {
-            return plugin.getRemoteBingoManager()
-                    .stopMatch(remote.matchId(), reason, settle)
+        if (target.isRemoteExecution()) {
+            return target.remoteDriver()
+                    .requestStop(reason, settle)
                     .thenApply(
                             stopped ->
                                     stopped
@@ -483,7 +482,7 @@ public class GameManager extends BaseManager {
     }
 
     boolean isRegisteredRuntimeInstance(@NotNull BaseGameInstance target) {
-        if (target instanceof RemoteBingoInstance remote) return remoteBingo.owns(remote);
+        if (target.isRemoteExecution()) return remoteBingo.owns(target);
         BaseGameInstanceManager<? extends BaseGameInstance> manager =
                 areaManagers.get(target.getGameTypeEnum());
         return manager != null
@@ -507,17 +506,19 @@ public class GameManager extends BaseManager {
     /** A pending event protects seats without making a player appear in an arena. */
     public boolean hasParticipantAssignment(@NotNull UUID id) {
         var schedules = plugin.getScheduleManager();
-        return getBasePlayerArea(id) != null
-                || isWaitingForNextRound(id)
+        var actor = presence().presenceOf(id);
+        return actor.area() != null && !actor.external()
                 || schedules != null && schedules.reservesPlayer(id, null);
     }
 
     public boolean hasGameAssignment(@NotNull UUID id) {
-        return hasParticipantAssignment(id) || getPlayerSpectatorStatus(id) != null;
+        var schedules = plugin.getScheduleManager();
+        return presence().presenceOf(id).area() != null
+                || schedules != null && schedules.reservesPlayer(id, null);
     }
 
     public boolean isWaitingForNextRound(@NotNull UUID uuid) {
-        return participants.waitingArea(uuid) != null;
+        return getNextRoundHoldArea(uuid) != null;
     }
 
     @Nullable
@@ -553,18 +554,23 @@ public class GameManager extends BaseManager {
     /** Synchronous lifecycle boundary. Move the remaining roster to its next state atomically. */
     public void releaseInstanceParticipants(@NotNull BaseGameInstance instance) {
         boolean next = !instance.isDisposed() && instance.isRoundTransitionPending();
-        var released =
-                participants.release(
-                        participants.current(instance),
-                        next
-                                ? ParticipantRegistry.Exit.NEXT_ROUND
-                                : ParticipantRegistry.Exit.FINISHED);
+        var exit = next ? ParticipantRegistry.Exit.NEXT_ROUND : ParticipantRegistry.Exit.FINISHED;
+        // A worker may terminate after reservation but before the queue commits its groups.
+        var admission = participants.current(instance);
+        Set<UUID> pending =
+                admission != null
+                                && instance.getRunMode() == GameRunMode.DAILY
+                                && plugin.getDailyManager() != null
+                        ? plugin.getDailyManager().pendingQueuePlayers(instance)
+                        : Set.of();
+        var released = participants.release(admission, exit, pending);
         if (next) {
             for (UUID id : released) {
                 Player player = Bukkit.getPlayer(id);
                 if (player != null) instance.prepareParticipantForNextRound(player);
             }
         }
+        if (instance.isDisposed()) presence().dispose(instance);
         spectatorManager.onAreaReleased(instance);
         for (UUID id : released) plugin.getVisibilityManager().reconcilePlayer(id);
     }
@@ -579,7 +585,8 @@ public class GameManager extends BaseManager {
 
     @Nullable
     public BaseGameInstance getBasePlayerArea(UUID uuid) {
-        return participants.playerArea(uuid);
+        var actor = presence().presenceOf(uuid);
+        return actor.competitor() ? actor.area() : null;
     }
 
     @Nullable
@@ -679,19 +686,7 @@ public class GameManager extends BaseManager {
     public @NotNull String getSpectatorDisplayName(@NotNull BaseGameInstance instance) {
         String name = instance.getGameConfig().getAreaName();
         if (name == null || name.isBlank()) name = instance.getGameConfig().getConfigName();
-        if (instance instanceof RemoteBingoInstance remote)
-            return GameMessages.SPECTATOR_DISPLAY_REMOTE
-                    .replace("%area%", name)
-                    .replace("%token%", remote.matchId().toString().substring(0, 8));
-        if (instance instanceof ParkourTagArea || instance instanceof BattleBoxArea)
-            return GameMessages.SPECTATOR_DISPLAY_COPY
-                    .replace("%area%", name)
-                    .replace("%token%", Integer.toString(instance.getCopyIndex() + 1));
-        if (instance instanceof ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea)
-            return GameMessages.SPECTATOR_DISPLAY_INSTANCE
-                    .replace("%area%", name)
-                    .replace("%token%", Integer.toString(instance.getCopyIndex() + 1));
-        return name;
+        return instance.spectatorDisplayName(name, getSpectatorInstanceToken(instance));
     }
 
     /**
@@ -699,8 +694,8 @@ public class GameManager extends BaseManager {
      * use match ID.
      */
     public @NotNull String getSpectatorInstanceToken(@NotNull BaseGameInstance instance) {
-        if (instance instanceof RemoteBingoInstance remote)
-            return remote.matchId().toString().substring(0, 8);
+        if (instance.isRemoteExecution())
+            return instance.remoteDriver().matchId().toString().substring(0, 8);
         return Integer.toString(instance.getCopyIndex() + 1);
     }
 
@@ -714,7 +709,10 @@ public class GameManager extends BaseManager {
     /** Shared command, menu and area-admission policy. */
     public boolean canJoinSpectatorArea(
             @NotNull Player player, @NotNull BaseGameInstance instance) {
-        if (plugin.getPrepareSessionManager().isEditing(player.getUniqueId())) return false;
+        var actor = presence().presenceOf(player.getUniqueId());
+        if (actor.editor() != null
+                || actor.queuedGame() != null
+                || actor.role() == ActorPresence.Role.HELD_INTERMISSION) return false;
         boolean administrator = player.hasPermission(MainCommand.ADMIN_PERMISSION);
         if (instance.isDisposed()
                 || !isSpectatingStageAllowed(instance.getGameStageEnum(), administrator))
@@ -749,5 +747,30 @@ public class GameManager extends BaseManager {
     public void removeSpectator(UUID id) {
         var area = getPlayerSpectatorStatus(id);
         if (area != null) area.removeSpectator(id);
+    }
+
+    public Set<String> locatorWorlds() {
+        return areaManagers.values().stream()
+                .flatMap(manager -> manager.getRuntimeInstances().stream())
+                .filter(BaseGameInstance::providesLocatorBar)
+                .map(BaseGameInstance::getWorldName)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    public BaseGameInstance locatorProvider(UUID id) {
+        var instance = presence().activeMatchOf(id);
+        return instance != null && instance.providesLocatorBar() ? instance : null;
+    }
+
+    public ActorPresenceRegistry presence() {
+        return participants.presence;
+    }
+
+    /** Pending schedule/test reservations do not themselves imply an active player role. */
+    public boolean reservedOutsideMatch(UUID id) {
+        var schedules = plugin.getScheduleManager();
+        var tests = plugin.getTestSessionManager();
+        return schedules != null && schedules.reservesPlayer(id, null)
+                || tests != null && tests.ownsRosterMember(id);
     }
 }

@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.game.area.prepare.step;
 
 import ink.ziip.championshipscore.api.game.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.api.game.acerace.mechanics.AceRaceEquipment;
-import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareStep;
 import ink.ziip.championshipscore.api.game.area.prepare.StepCaptureType;
@@ -11,6 +10,7 @@ import ink.ziip.championshipscore.api.game.area.prepare.gui.AnvilInputGui;
 import ink.ziip.championshipscore.api.game.area.prepare.gui.ListStepGui;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.setup.SetupTarget;
+import ink.ziip.championshipscore.api.game.spi.CourseEditor;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.GuiText;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
@@ -51,7 +51,7 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
     }
 
     private static void reload(PrepareSession session) {
-        AceRaceArea area =
+        CourseEditor area =
                 session.getPlugin()
                         .getGameManager()
                         .manager(GameModule.ACE_RACE)

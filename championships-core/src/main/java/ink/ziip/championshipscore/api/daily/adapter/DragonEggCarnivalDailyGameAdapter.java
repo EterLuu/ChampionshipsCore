@@ -2,8 +2,7 @@ package ink.ziip.championshipscore.api.daily.adapter;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.daily.DailyGameAdapter;
-import ink.ziip.championshipscore.api.game.decarnival.runtime.DragonEggCarnivalArea;
-import ink.ziip.championshipscore.api.game.manager.GameModule;
+import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 
@@ -37,7 +36,7 @@ public final class DragonEggCarnivalDailyGameAdapter implements DailyGameAdapter
         if (!request.active()) return CompletableFuture.completedFuture(null);
         var teams = request.teams();
         if (teams.size() != 2) return CompletableFuture.completedFuture(null);
-        for (DragonEggCarnivalArea area : candidates()) {
+        for (var area : candidates()) {
             if (plugin.getGameManager()
                     .admission()
                     .startFinale(
@@ -56,12 +55,8 @@ public final class DragonEggCarnivalDailyGameAdapter implements DailyGameAdapter
         return CompletableFuture.completedFuture(null);
     }
 
-    private @NotNull List<DragonEggCarnivalArea> candidates() {
-        return plugin
-                .getGameManager()
-                .manager(GameModule.DRAGON_EGG_CARNIVAL)
-                .getRuntimeInstances()
-                .stream()
+    private @NotNull List<? extends BaseGameInstance> candidates() {
+        return plugin.getGameManager().getAreaManager(game()).getRuntimeInstances().stream()
                 .filter(plugin.getGameManager().admission()::isDailyCandidate)
                 .sorted(
                         Comparator.comparing(

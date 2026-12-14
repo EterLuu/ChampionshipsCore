@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.test;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
-import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.GameRun;
 import ink.ziip.championshipscore.api.game.instance.RunResult;
@@ -551,11 +550,8 @@ public final class TestSessionManager extends BaseManager {
         requirePreparation();
         UUID id = developer.getUniqueId();
         if (plugin != null
-                && (plugin.getGameManager().hasGameAssignment(id)
-                        || plugin.getPrepareSessionManager() != null
-                                && plugin.getPrepareSessionManager().isEditing(id)
-                        || plugin.getDailyManager() != null
-                                && plugin.getDailyManager().ownsPlayer(id)))
+                && (plugin.getGameManager().presence().isOccupied(id)
+                        || plugin.getGameManager().hasParticipantAssignment(id)))
             throw new IllegalStateException(
                     "Leave the current game, queue, spectator area or map editor before joining a"
                             + " test team");
@@ -967,9 +963,9 @@ public final class TestSessionManager extends BaseManager {
     private CompletionStage<Boolean> awaitSuccessfulRelease(GameRun run, RunResult outcome) {
         if (outcome != RunResult.FINISHED) return CompletableFuture.completedFuture(false);
         var restored = run.restoration();
-        if (!(run.area() instanceof RemoteBingoInstance)) return restored;
+        if (!run.area().isRemoteExecution()) return restored;
         return restored.thenCombine(
-                plugin.getRemoteBingoManager().awaitTestResources(), (ok, ignored) -> ok);
+                run.area().remoteDriver().awaitTestResources(), (ok, ignored) -> ok);
     }
 
     private synchronized void finishRun(
@@ -1170,10 +1166,10 @@ public final class TestSessionManager extends BaseManager {
         List<CompletableFuture<Boolean>> restores = new ArrayList<>();
         for (var run : ownedRuns) {
             try {
-                if (run.area() instanceof RemoteBingoInstance remote) {
+                if (run.area().isRemoteExecution()) {
                     // Worker controls active matches. Core may still be displaying a finished one.
-                    if (run.isCurrent() && remote.isPostGamePending())
-                        remote.completePostGame(false);
+                    if (run.isCurrent() && run.area().isPostGamePending())
+                        run.area().completePostGame(false);
                 } else restores.add(run.stopAndRestore(retry));
             } catch (RuntimeException failure) {
                 restores.add(CompletableFuture.failedFuture(failure));

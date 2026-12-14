@@ -1,10 +1,8 @@
 package ink.ziip.championshipscore.command.finale;
 
 import ink.ziip.championshipscore.api.finale.FinaleGameDefinition;
-import ink.ziip.championshipscore.api.game.decarnival.runtime.DragonEggCarnivalArea;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.api.game.sulfursoccer.runtime.SulfurSoccerArea;
-import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.api.game.spi.FinaleGameAdapter;
 import ink.ziip.championshipscore.command.BaseSubCommand;
 import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
@@ -61,35 +59,17 @@ final class FinaleAreaControlSubCommand extends BaseSubCommand {
             CoreMessages.sendAdminError(sender, EventMessages.FINALE_DODGEBOLT_AREA_MISSING);
             return true;
         }
-        boolean success = false;
-        if (area instanceof SulfurSoccerArea sulfur) {
-            success =
-                    switch (commandName) {
-                        case "pause" -> sulfur.pauseMatch();
-                        case "resume" -> sulfur.resumeMatch();
-                        case "restart-round" -> sulfur.restartCurrentRound();
-                        case "stop" -> {
-                            sulfur.endGame();
-                            yield true;
-                        }
-                        case "force-win" -> {
-                            ChampionshipTeam team = plugin.getTeamManager().getTeam(args[1]);
-                            yield sulfur.forceChampion(team);
-                        }
-                        default -> false;
-                    };
-        } else if (area instanceof DragonEggCarnivalArea dragon) {
-            if ("force-win".equals(commandName)) {
-                ChampionshipTeam team = plugin.getTeamManager().getTeam(args[1]);
-                success = dragon.forceChampion(team);
-            } else if ("stop".equals(commandName)) {
-                dragon.endGame();
-                success = true;
-            }
-        } else if ("stop".equals(commandName)) {
-            area.endGame();
-            success = true;
-        }
+        boolean success =
+                area instanceof FinaleGameAdapter finale
+                        && switch (commandName) {
+                            case "pause" -> finale.pauseMatch();
+                            case "resume" -> finale.resumeMatch();
+                            case "restart-round" -> finale.restartCurrentRound();
+                            case "stop" -> finale.stopMatch();
+                            case "force-win" ->
+                                    finale.forceChampion(plugin.getTeamManager().getTeam(args[1]));
+                            default -> false;
+                        };
         if (success) {
             CoreMessages.sendAdminSuccess(
                     sender,

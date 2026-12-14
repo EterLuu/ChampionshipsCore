@@ -16,6 +16,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.shared.presentation.DurationText;
 
@@ -1423,5 +1424,16 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     @Override
     public String getWorldName() {
         return gameConfig.getConfiguredWorld();
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        var viewer = sidebar.viewer();
+        sidebar.put("conquest.score", teamScore(viewer));
+        sidebar.put("conquest.state", playerState(viewer));
+        sidebar.put("conquest.round", Integer.toString(roundNumber()));
+        sidebar.put("conquest.rounds", isFormalEventRun() ? "3" : "1");
+        sidebar.put("conquest.next", nextEventLine());
+        if (sidebar.hasSlot("{ranking}")) sidebar.ranking(rankedTeams(), this::scoreOf);
     }
 }

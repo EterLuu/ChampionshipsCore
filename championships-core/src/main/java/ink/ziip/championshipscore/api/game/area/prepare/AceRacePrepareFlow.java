@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.game.area.prepare;
 
 import ink.ziip.championshipscore.api.game.acerace.config.AceRaceConfig;
-import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.area.prepare.step.AceRaceLineStep;
 import ink.ziip.championshipscore.api.game.area.prepare.step.AceRaceMapPreviewStep;
 import ink.ziip.championshipscore.api.game.area.prepare.step.AceRaceProgressPointListStep;
@@ -11,6 +10,7 @@ import ink.ziip.championshipscore.api.game.area.prepare.step.StandAndRunStep;
 import ink.ziip.championshipscore.api.game.area.prepare.step.WeSelectionStep;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.setup.SetupTarget;
+import ink.ziip.championshipscore.api.game.spi.CourseEditor;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
@@ -84,7 +84,7 @@ public final class AceRacePrepareFlow extends PrepareFlowDefinition {
 
     @Override
     public void onSessionExit(@NotNull PrepareSession session) {
-        AceRaceArea area =
+        CourseEditor area =
                 session.getPlugin()
                         .getGameManager()
                         .manager(GameModule.ACE_RACE)

@@ -5,11 +5,10 @@ import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagRotation;
+import ink.ziip.championshipscore.api.game.parkourtag.ParkourTagManager;
 import ink.ziip.championshipscore.api.game.start.EventStartSelection;
 import ink.ziip.championshipscore.api.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import java.util.*;
@@ -38,8 +37,7 @@ final class PairedSchedule extends RoundSchedule {
         if (seeded.isEmpty()) return reject("Invalid paired roster: " + gameTypeEnum.name());
         if (gameTypeEnum == GameTypeEnum.ParkourTag) {
             for (var team : draw)
-                if (!ParkourTagRotation.covers(
-                        team, plan.rounds().size(), CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES))
+                if (!ParkourTagManager.coversRounds(team, plan.rounds().size()))
                     return reject(
                             MessageConfig.codeText("parkour-tag-area.no-chaser", team.getName()));
         }

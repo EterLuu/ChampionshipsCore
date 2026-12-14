@@ -44,6 +44,15 @@
 6. **补全公开入口。** 核对默认游戏开关、`formal-events`、投票、命令补全与权限、规则介绍、语言、GUI、侧栏、PAPI、正式排名和统计。游戏名称、队名、分数和角色显示按[旁观契约](03-spectator-visibility-contract.md)逐端核对。更新[游戏指南](../02-games/01-games.md)、本表及[无人测试支持范围](../06-unattended-testing/03-game-test-progress.md)。测试覆盖范围写实际能力。
 7. **建立可失败的验证。** 先验证纯规则、坏配置和容量拒绝，再检查所有启动模式、延迟完成、中止与复用。执行[比赛启动检查](../05-validation/01-game-start-validation.md)及[隔离服回归](../05-validation/06-lifecycle-regression.md)。包移动后用干净构建排除残留类。
 
+## 玩法能力接口
+
+公共入口通过 `api/game/spi/` 调用玩法能力。`scripts/check-source-layout.py` 检查公共代码对具体运行类的引用。新增玩法时按职责接入以下接口。
+
+- `MatchDriver` 提供执行方式和远端停止、释放等操作。远程 Bingo 使用无本地监听器的构造入口，Core 只保留本次名册、执行上下文和结算。区块预热、地图还原和倒计时方块由实际运行世界的一端管理。
+- `GameTypeEnum` 记录副本与内部分区类型。`SubArenaCapable` 提供分区数量和校验，`CustomAdmissionRules` 补充开局检查和日常容量判断。决赛仍由 `FinaleGameRegistry` 认定，`FinaleGameAdapter` 处理公告、首轮种子、开局与管理操作。
+- `SidebarContributor` 为当前查看者填写模板值和多行内容。只使用通用字段的游戏沿用默认实现。游戏专用 PAPI 实现在各自的 `presentation/` 包中，原扩展类和标识保留。
+- `SpectateMenuDescriptor` 提供场地显示名和目的地，`LocatorBarProvider` 提供定位栏范围，`InteractiveArenaListener` 声明玩法是否接管配方书。编辑器的操作拦截、退出和卸载由 `PrepareFlowDefinition` 分发。
+
 ## 地图与副本
 
 地图注册名用于命令、配置文件、正式地图池和按图统计。物理世界名用于坐标、模板和加载。同一世界可承载多个地图定义，同一张图也能有多个运行副本。检查资源时同时记录游戏、注册名、配置对象、世界及副本编号。

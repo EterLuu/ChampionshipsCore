@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.api.game.lasershowdown.runtime;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
+import ink.ziip.championshipscore.api.daily.DailyCombatStats;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.laser.mechanics.LaserGunMechanics;
 import ink.ziip.championshipscore.api.game.laser.mechanics.LaserShotEngine;
@@ -23,11 +24,13 @@ import ink.ziip.championshipscore.api.game.lasershowdown.model.LaserShowdownStat
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.api.game.spi.SpectateMenuDescriptor;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.LaserShowdownMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
+import ink.ziip.championshipscore.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import org.bukkit.*;
@@ -46,7 +49,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 
-public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
+public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements DailyCombatStats {
     static final int DAILY_DURATION_SECONDS = 900;
     static final int DAILY_KILL_TARGET = 40;
     private final List<List<Location>> areaLocations = new ArrayList<>();
@@ -1193,5 +1196,41 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
     @Override
     public String getWorldName() {
         return gameConfig.getConfiguredWorld();
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        if (sidebar.hasSlot("{ranking}")) sidebar.ranking(getRankedTeams(), this::getTeamScore);
+    }
+
+    @Override
+    public int subArenaCount() {
+        return getArenaCount();
+    }
+
+    @Override
+    public void validateSubArenas(List<Integer> selected, int teams) {
+        requireSpawns(selected);
+    }
+
+    @Override
+    public boolean hasDailyCapacity() {
+        return !getPlayableArenaIndices().isEmpty();
+    }
+
+    @Override
+    public Map<String, Location> namedSpectatorLocations() {
+        var section = getGameConfig().getPlayerSpawnPoints();
+        if (section == null) return Map.of();
+        List<String> names = new ArrayList<>(section.getKeys(false));
+        names.sort(String.CASE_INSENSITIVE_ORDER);
+        Map<String, Location> result = new LinkedHashMap<>();
+        for (String name : names)
+            section.getStringList(name).stream()
+                    .map(SpectateMenuDescriptor::safeLocation)
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .ifPresent(location -> result.put(name, location));
+        return result;
     }
 }

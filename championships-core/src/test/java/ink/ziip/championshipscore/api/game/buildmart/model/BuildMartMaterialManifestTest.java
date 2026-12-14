@@ -1,11 +1,10 @@
-package ink.ziip.championshipscore.api.game.buildmart.runtime;
+package ink.ziip.championshipscore.api.game.buildmart.model;
 
 import static ink.ziip.championshipscore.support.TestObjects.allocate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
-import ink.ziip.championshipscore.api.game.buildmart.model.BuildMartMaterialZone;
 
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;

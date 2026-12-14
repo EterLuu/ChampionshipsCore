@@ -59,7 +59,8 @@ class BingoPlaceholderTextTest {
         TestObjects.set(area, "round", round);
         var expansion = TestObjects.allocate(BingoPlaceholder.class);
         var rank =
-                BingoPlaceholder.class.getDeclaredMethod("rankEntry", BingoArea.class, int.class);
+                ink.ziip.championshipscore.api.game.bingo.presentation.BingoExpansion.class
+                        .getDeclaredMethod("rankEntry", BingoArea.class, int.class);
         rank.setAccessible(true);
         assertEquals(first.getColoredName() + "&#ededed: 45", rank.invoke(expansion, area, 0));
         assertEquals(second.getColoredName() + "&#ededed: 20", rank.invoke(expansion, area, 1));

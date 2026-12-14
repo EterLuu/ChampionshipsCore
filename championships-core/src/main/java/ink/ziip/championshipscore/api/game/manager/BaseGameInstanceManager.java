@@ -451,4 +451,8 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
             plugin.getWorldManager().unloadWorld(worldName, true);
         managedWorlds.clear();
     }
+
+    public boolean remoteExecutionConfigured() {
+        return false;
+    }
 }

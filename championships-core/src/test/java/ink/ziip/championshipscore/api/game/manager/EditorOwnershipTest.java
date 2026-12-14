@@ -69,33 +69,33 @@ class EditorOwnershipTest {
                         Server.class,
                         (p, m, args) -> m.getName().equals("getPlayer") ? player : null));
         try {
-            var sessions = new HashMap<UUID, PrepareSession>();
-            set(editor, "sessions", sessions);
-            sessions.put(id, session);
+
+            manager.presence().enterEditor(id, session);
             assertTrue(editor.currentConnection(player, session));
             assertFalse(manager.canJoinSpectatorArea(player, area));
-            sessions.clear();
+            manager.presence().exitEditor(id, session);
             var seat = registry.claim(area, List.of(), List.of(id), true);
             editor.enterSession(player, GameTypeEnum.SkyWars, "other");
             editor.createAndEnter(player, GameTypeEnum.SkyWars, "other");
             assertFalse(editor.isEditing(id));
-            sessions.put(id, session);
+            assertFalse(manager.presence().enterEditor(id, session));
             assertFalse(editor.currentConnection(player, session));
             restore.invoke(trial, "trial ended");
             registry.release(seat, ParticipantRegistry.Exit.NEXT_ROUND);
             assertTrue(manager.hasGameAssignment(id));
             restore.invoke(trial, "round hold");
-            sessions.clear();
+
             editor.enterSession(player, GameTypeEnum.SkyWars, "other");
             registry.endEvent(GameTypeEnum.RiptideRush);
             assertFalse(manager.hasGameAssignment(id));
             var daily = allocate(ink.ziip.championshipscore.api.daily.DailyManager.class);
-            set(daily, "queueByPlayer", Map.of(id, GameTypeEnum.AceRace));
+            manager.presence().queue(Set.of(id), GameTypeEnum.AceRace);
             set(core, "dailyManager", daily);
             editor.enterSession(player, GameTypeEnum.SkyWars, "other");
             editor.createAndEnter(player, GameTypeEnum.SkyWars, "other");
             assertFalse(editor.isEditing(id));
             set(core, "dailyManager", null);
+            manager.presence().leaveQueue(id, GameTypeEnum.AceRace);
             SpectatorFixture.assign(manager, id, area);
             editor.enterSession(player, GameTypeEnum.SkyWars, "other");
             assertEquals(6, messages.size());

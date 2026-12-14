@@ -27,6 +27,7 @@ import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.LaserBoxMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
+import ink.ziip.championshipscore.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import org.bukkit.*;
@@ -1223,5 +1224,20 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         }
         hit(player, null, !right(player.getUniqueId()), true, false);
         player.teleport(spawn(right(player.getUniqueId())));
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        var viewer = sidebar.viewer();
+        boolean spectator = sidebar.spectator();
+        sidebar.matchup(getRightChampionshipTeam(), getLeftChampionshipTeam());
+        sidebar.put("laserbox.right-progress", Integer.toString(getRightProgress()));
+        sidebar.put("laserbox.left-progress", Integer.toString(getLeftProgress()));
+        sidebar.put("laserbox.kills", spectator ? "-" : Integer.toString(getPlayerKills(viewer)));
+    }
+
+    @Override
+    public void validateStartTarget() {
+        getGameConfig().validate();
     }
 }

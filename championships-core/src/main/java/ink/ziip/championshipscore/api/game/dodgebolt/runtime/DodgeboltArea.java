@@ -8,16 +8,21 @@ import ink.ziip.championshipscore.api.game.instance.paired.BasePairedGameInstanc
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.spatial.TeleportPositions;
+import ink.ziip.championshipscore.api.game.spi.FinaleGameAdapter;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.DodgeboltMessages;
+import ink.ziip.championshipscore.configuration.config.message.EventMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageConfig;
 import ink.ziip.championshipscore.configuration.location.LocationConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 
 import lombok.Getter;
 
 import org.bukkit.*;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
@@ -37,7 +42,7 @@ import java.util.*;
 import java.util.logging.Level;
 
 /** One complete, non-scoring best-of-five Dodgebolt final. */
-public final class DodgeboltArea extends BasePairedGameInstance {
+public final class DodgeboltArea extends BasePairedGameInstance implements FinaleGameAdapter {
     private static final int WINS_TO_CHAMPION = 3;
     private static final int PROJECTILE_MAX_TICKS = 240;
 
@@ -991,5 +996,74 @@ public final class DodgeboltArea extends BasePairedGameInstance {
             this.arrow = arrow;
             this.destination = destination;
         }
+    }
+
+    @Override
+    public void announceFinalists(
+            CommandSender requester,
+            String area,
+            ChampionshipTeam right,
+            ChampionshipTeam left,
+            ChampionshipTeam higherSeed,
+            boolean tied,
+            boolean forcePartialRoster) {
+        if (tied)
+            CoreMessages.sendAdminInfo(requester, EventMessages.SCHEDULE_FINALE_DODGEBOLT_TIE_SEED);
+        CoreMessages.sendAdminSuccess(
+                requester,
+                (forcePartialRoster
+                                ? EventMessages.SCHEDULE_FINALE_DODGEBOLT_SCHEDULED_FORCED
+                                : EventMessages.SCHEDULE_FINALE_DODGEBOLT_SCHEDULED)
+                        .replace("%right%", right.getColoredName())
+                        .replace("%left%", left.getColoredName())
+                        .replace("%map%", area));
+        CoreMessages.sendMessageToAllPlayers(
+                MessageTemplate.render(
+                        EventMessages.SCHEDULE_FINALE_DODGEBOLT_ANNOUNCEMENT,
+                        Map.of(
+                                "%right%",
+                                right.getColoredName(),
+                                "%left%",
+                                left.getColoredName(),
+                                "%first%",
+                                higherSeed.getColoredName())));
+    }
+
+    @Override
+    public List<String> finaleIntroduction() {
+        return ScheduleMessageConfig.DODGEBOLT;
+    }
+
+    @Override
+    public List<String> finaleRules() {
+        return ScheduleMessageConfig.DODGEBOLT_POINTS;
+    }
+
+    @Override
+    public String finaleStartFailure(boolean forced) {
+        return forced
+                ? EventMessages.SCHEDULE_FINALE_DODGEBOLT_FORCED_START_FAILED
+                : EventMessages.SCHEDULE_FINALE_DODGEBOLT_START_FAILED;
+    }
+
+    @Override
+    public boolean requiresSeed() {
+        return true;
+    }
+
+    @Override
+    public void prepareSeed(ChampionshipTeam seed) {
+        setFirstRoundArrowTeam(seed);
+    }
+
+    @Override
+    public boolean startFinalists(
+            ChampionshipTeam right, ChampionshipTeam left, Set<UUID> partialRoster) {
+        return tryStartGame(right, left, partialRoster);
+    }
+
+    @Override
+    public boolean pauseMatch() {
+        return pauseMatch(null);
     }
 }

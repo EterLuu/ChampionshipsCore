@@ -8,6 +8,13 @@ import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.game.spatial.TeleportPositions;
+import ink.ziip.championshipscore.api.game.spi.CustomAdmissionRules;
+import ink.ziip.championshipscore.api.game.spi.InteractiveArenaListener;
+import ink.ziip.championshipscore.api.game.spi.LocatorBarProvider;
+import ink.ziip.championshipscore.api.game.spi.MatchDriver;
+import ink.ziip.championshipscore.api.game.spi.SidebarContributor;
+import ink.ziip.championshipscore.api.game.spi.SpectateMenuDescriptor;
+import ink.ziip.championshipscore.api.game.spi.SubArenaCapable;
 import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.game.start.GameExecutionContext;
 import ink.ziip.championshipscore.api.game.start.GameFlow;
@@ -38,7 +45,14 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 
-public abstract class BaseGameInstance {
+public abstract class BaseGameInstance
+        implements MatchDriver,
+                SidebarContributor,
+                SubArenaCapable,
+                CustomAdmissionRules,
+                InteractiveArenaListener,
+                LocatorBarProvider,
+                SpectateMenuDescriptor {
     protected final ChampionshipsCore plugin;
     protected final BukkitScheduler scheduler;
     protected final GameInstanceHandler gameInstanceHandler;
@@ -56,9 +70,11 @@ public abstract class BaseGameInstance {
         return recovery;
     }
 
-    private final GamePreload preload = new GamePreload(this);
+    private final GamePreload preload;
 
     public final GamePreload preload() {
+        if (preload == null)
+            throw new IllegalStateException("Remote matches have no local preload");
         return preload;
     }
 
@@ -87,6 +103,20 @@ public abstract class BaseGameInstance {
             GameTypeEnum gameTypeEnum,
             BaseListener gameHandler,
             BaseGameConfig gameConfig) {
+        this(plugin, gameTypeEnum, gameConfig, Objects.requireNonNull(gameHandler));
+    }
+
+    /** Remote handles only own the run, scoreboard and settlement. */
+    protected BaseGameInstance(
+            ChampionshipsCore plugin, GameTypeEnum gameTypeEnum, BaseGameConfig gameConfig) {
+        this(plugin, gameTypeEnum, gameConfig, null);
+    }
+
+    private BaseGameInstance(
+            ChampionshipsCore plugin,
+            GameTypeEnum gameTypeEnum,
+            BaseGameConfig gameConfig,
+            BaseListener gameHandler) {
         this.playerManager = plugin.getPlayerManager();
 
         this.gameStageEnum = GameStageEnum.END;
@@ -94,9 +124,17 @@ public abstract class BaseGameInstance {
         this.scheduler = plugin.getServer().getScheduler();
         this.gameTypeEnum = gameTypeEnum;
 
-        this.gameHandler = gameHandler;
-        gameHandler.bindGameInstance(this);
         this.gameConfig = gameConfig;
+        this.gameHandler = gameHandler;
+        if (gameHandler == null) {
+            preload = null;
+            countdownBlockDisappearance = null;
+            mapLifecycle = null;
+            gameInstanceHandler = null;
+            return;
+        }
+        preload = new GamePreload(this);
+        gameHandler.bindGameInstance(this);
         this.countdownBlockDisappearance = new CountdownBlockDisappearance(plugin, this);
         this.mapLifecycle = new GameMapLifecycle(this);
 
@@ -104,12 +142,18 @@ public abstract class BaseGameInstance {
         gameInstanceHandler.register();
     }
 
+    private CompletableFuture<Boolean> activeMapOperation() {
+        return mapLifecycle == null
+                ? CompletableFuture.completedFuture(true)
+                : mapLifecycle.activeOperation();
+    }
+
     private CompletableFuture<Boolean> resetGame() {
         invalidateParticipantCallbacks();
         arenaSelection = ArenaSelection.all();
         cancelIntroduction();
         cancelFinalCountdown();
-        countdownBlockDisappearance.restore();
+        if (countdownBlockDisappearance != null) countdownBlockDisappearance.restore();
         try {
             resetArea();
         } finally {
@@ -118,7 +162,7 @@ public abstract class BaseGameInstance {
         }
 
         // An asynchronous map restore owns the transition back to WAITING once its world is loaded.
-        CompletableFuture<Boolean> restore = mapLifecycle.activeOperation();
+        CompletableFuture<Boolean> restore = activeMapOperation();
         if (!restore.isDone()
                 || restore.isCompletedExceptionally()
                 || !Boolean.TRUE.equals(restore.getNow(false))) return restore;
@@ -135,7 +179,7 @@ public abstract class BaseGameInstance {
     final CompletableFuture<Boolean> retryReset(GameRun idle) {
         if (!ownsRun(idle) || getGameStageEnum() == GameStageEnum.WAITING)
             return CompletableFuture.completedFuture(true);
-        var operation = mapLifecycle.activeOperation();
+        var operation = activeMapOperation();
         if (!operation.isDone()) return operation.copy();
         if (getGameStageEnum() != GameStageEnum.END)
             return CompletableFuture.completedFuture(false);
@@ -146,6 +190,7 @@ public abstract class BaseGameInstance {
     protected void onArenaReady() {}
 
     public final void routePlayerMoveLow(@NotNull PlayerMoveEvent event) {
+        if (gameHandler == null) return;
         gameInstanceHandler.handleRoutedPlayerMoveLow(event);
         if (!plugin.getGameManager()
                 .getSpectatorManager()
@@ -154,6 +199,7 @@ public abstract class BaseGameInstance {
     }
 
     public final void routePlayerMoveNormal(@NotNull PlayerMoveEvent event) {
+        if (gameHandler == null) return;
         if (!plugin.getGameManager()
                 .getSpectatorManager()
                 .isExcludedFromGameplay(event.getPlayer().getUniqueId()))
@@ -161,6 +207,7 @@ public abstract class BaseGameInstance {
     }
 
     public final void routePlayerMoveHigh(@NotNull PlayerMoveEvent event) {
+        if (gameHandler == null) return;
         if (!plugin.getGameManager()
                 .getSpectatorManager()
                 .isExcludedFromGameplay(event.getPlayer().getUniqueId()))
@@ -187,14 +234,14 @@ public abstract class BaseGameInstance {
                 }
                 plugin.getGameManager().releaseInstanceParticipants(this);
             }
-            mapLifecycle.dispose();
+            if (mapLifecycle != null) mapLifecycle.dispose();
             cancelIntroduction();
             cancelFinalCountdown();
-            countdownBlockDisappearance.restore();
+            if (countdownBlockDisappearance != null) countdownBlockDisappearance.restore();
             run.settlement.close();
             timerBar.clear();
-            getGameHandler().unRegister();
-            gameInstanceHandler.unRegister();
+            if (gameHandler != null) gameHandler.unRegister();
+            if (gameInstanceHandler != null) gameInstanceHandler.unRegister();
         } catch (RuntimeException failure) {
             closing.restored(false, failure);
             throw failure;
@@ -217,7 +264,7 @@ public abstract class BaseGameInstance {
      */
     protected final void startGamePreparationAfterPreload() {
         startGeneration++;
-        preload.begin();
+        preload().begin();
     }
 
     final void prepareAfterPreload() {
@@ -426,12 +473,12 @@ public abstract class BaseGameInstance {
     }
 
     public CompletableFuture<Boolean> loadMap(World.Environment environment) {
-        return mapLifecycle.loadMap(environment);
+        return localMap().loadMap(environment);
     }
 
     /** Loads the published template, or preserves the editable world of an unpublished map. */
     public final CompletableFuture<Boolean> loadPublishedMapOrDraft(World.Environment environment) {
-        return mapLifecycle.loadPublishedMapOrDraft(environment);
+        return localMap().loadPublishedMapOrDraft(environment);
     }
 
     /**
@@ -452,7 +499,7 @@ public abstract class BaseGameInstance {
     }
 
     public CompletableFuture<Boolean> saveMap(World.Environment environment) {
-        return mapLifecycle.saveMap(environment);
+        return localMap().saveMap(environment);
     }
 
     public Location getLobbyLocation() {
@@ -739,7 +786,7 @@ public abstract class BaseGameInstance {
 
     public void cancelFinalCountdown() {
         run.preparation.cancelCountdown();
-        countdownBlockDisappearance.cancel();
+        if (countdownBlockDisappearance != null) countdownBlockDisappearance.cancel();
     }
 
     protected String getFinalCountdownSubtitle(String gameTitle) {
@@ -925,7 +972,7 @@ public abstract class BaseGameInstance {
         run.cancelPhase();
         cancelParticipantCallbacks();
         startGeneration++;
-        preload.close();
+        if (preload != null) preload.close();
     }
 
     final void cancelParticipantCallbacks() {
@@ -1059,7 +1106,7 @@ public abstract class BaseGameInstance {
             return CompletableFuture.completedFuture(false);
         current.stop = GameRun.Stop.WITHDRAW;
         try {
-            preload.withdraw();
+            if (preload != null) preload.withdraw();
             current.finish(RunResult.WITHDRAWN);
             if (!ownsRun(current)) return current.restoration();
             return abortAndReset().whenComplete(current::restored);
@@ -1108,13 +1155,17 @@ public abstract class BaseGameInstance {
      * finished and the instance is ready again.
      */
     public CompletableFuture<Boolean> abortAndReset() {
+        if (isRemoteExecution())
+            return disposed
+                    ? CompletableFuture.completedFuture(false)
+                    : remoteDriver().requestStop("abort-and-reset", false).toCompletableFuture();
         GameRun current = run;
         if (!Bukkit.isPrimaryThread())
             return mapLifecycle.runOnMain(
                     () -> ownsRun(current) ? abortAndReset() : current.restoration());
         if (disposed) return CompletableFuture.completedFuture(false);
         if (current.settlement.releasing()) return current.retryRelease();
-        var active = mapLifecycle.activeOperation();
+        var active = activeMapOperation();
         if (!active.isDone()) return active.copy();
         if (getGameStageEnum() == GameStageEnum.WAITING)
             return CompletableFuture.completedFuture(true);
@@ -1288,4 +1339,10 @@ public abstract class BaseGameInstance {
     public abstract void handlePlayerQuit(@NotNull PlayerQuitEvent event);
 
     public abstract void handlePlayerJoin(@NotNull Player player);
+
+    private GameMapLifecycle localMap() {
+        if (mapLifecycle == null)
+            throw new IllegalStateException("Remote matches have no local world");
+        return mapLifecycle;
+    }
 }

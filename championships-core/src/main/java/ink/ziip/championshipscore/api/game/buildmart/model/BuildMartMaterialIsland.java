@@ -1,4 +1,4 @@
-package ink.ziip.championshipscore.api.game.buildmart.runtime;
+package ink.ziip.championshipscore.api.game.buildmart.model;
 
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;

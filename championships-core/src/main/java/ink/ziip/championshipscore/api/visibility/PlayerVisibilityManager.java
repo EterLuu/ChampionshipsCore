@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.api.visibility;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseManager;
-import ink.ziip.championshipscore.api.game.hotycodydusky.runtime.HotyCodyDuskyTeamArea;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
@@ -179,7 +178,7 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         return session != null && session.equals(sessionByPlayer.get(second));
     }
 
-    private record LocatorField(HotyCodyDuskyTeamArea instance, int partition, UUID session) {}
+    private record LocatorField(BaseGameInstance instance, int partition, UUID session) {}
 
     /** Locator filtering is independent of Tab and never widens a game's entity policy. */
     public Map<UUID, Set<UUID>> locatorAudiences() {
@@ -189,12 +188,11 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
             UUID id = online.getUniqueId();
             ViewerPolicy policy = viewerPolicy(id);
             policies.put(id, policy);
-            BaseGameInstance area = plugin.getGameManager().getSpectatorManager().areaOf(id);
-            if (area == null) area = policy.area();
-            if (!(area instanceof HotyCodyDuskyTeamArea fish)) continue;
-            int partition = fish.locatorArenaOf(id);
+            var area = plugin.getGameManager().locatorProvider(id);
+            if (area == null) continue;
+            int partition = area.locatorArenaOf(id);
             if (partition < 0) continue;
-            var field = new LocatorField(fish, partition, sessionByPlayer.get(id));
+            var field = new LocatorField(area, partition, sessionByPlayer.get(id));
             fields.computeIfAbsent(field, ignored -> new ArrayList<>()).add(id);
         }
         Map<UUID, Set<UUID>> result = new java.util.HashMap<>();

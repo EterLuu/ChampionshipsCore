@@ -1,10 +1,10 @@
 package ink.ziip.championshipscore.api.game.area.prepare.step;
 
 import ink.ziip.championshipscore.api.game.acerace.config.AceRaceConfig;
-import ink.ziip.championshipscore.api.game.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
 import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.setup.SetupTarget;
+import ink.ziip.championshipscore.api.game.spi.CourseEditor;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -44,7 +44,7 @@ public final class AceRaceRespawnPointListStep extends ListStep {
     }
 
     private static void reload(PrepareSession session) {
-        AceRaceArea area =
+        CourseEditor area =
                 session.getPlugin()
                         .getGameManager()
                         .manager(GameModule.ACE_RACE)
@@ -119,7 +119,7 @@ public final class AceRaceRespawnPointListStep extends ListStep {
     }
 
     public String bindingText(@NotNull PrepareSession session, int index) {
-        AceRaceArea area = area(session);
+        CourseEditor area = area(session);
         if (area == null || area.getRespawnPointIndexForConfig(index) < 0)
             return GuiConfig.text(
                     "map-editor.menus.step-list.games.ace-race.items.respawn-binding.states.not-loaded.title");
@@ -133,7 +133,7 @@ public final class AceRaceRespawnPointListStep extends ListStep {
     }
 
     public String setBinding(@NotNull PrepareSession session, int index, int binding) {
-        AceRaceArea area = area(session);
+        CourseEditor area = area(session);
         if (area == null || !area.setRespawnPointBinding(index, binding)) return null;
         session.markDirty();
         return ink.ziip.championshipscore.presentation.text.CoreMessages.formatAdminSuccess(
@@ -147,7 +147,7 @@ public final class AceRaceRespawnPointListStep extends ListStep {
                                         .replace("%line%", String.valueOf(binding + 1))));
     }
 
-    public AceRaceArea area(@NotNull PrepareSession session) {
+    public CourseEditor area(@NotNull PrepareSession session) {
         return session.getPlugin()
                 .getGameManager()
                 .manager(GameModule.ACE_RACE)

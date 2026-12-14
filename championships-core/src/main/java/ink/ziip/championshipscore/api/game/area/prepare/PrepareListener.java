@@ -276,14 +276,8 @@ public class PrepareListener extends BaseListener {
 
     @EventHandler(ignoreCancelled = true)
     public void onWorkshopFluid(org.bukkit.event.block.BlockFromToEvent event) {
-        for (var workshop : manager.blueprintWorkshops()) {
-            boolean from = workshop.contains(event.getBlock().getLocation());
-            boolean to = workshop.contains(event.getToBlock().getLocation());
-            if (from != to || (from && workshop.isBusy())) {
-                event.setCancelled(true);
-                return;
-            }
-        }
+        if (manager.blocksFluid(event.getBlock().getLocation(), event.getToBlock().getLocation()))
+            event.setCancelled(true);
     }
 
     @EventHandler

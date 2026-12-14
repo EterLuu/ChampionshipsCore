@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.api.daily;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
-import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoInstance;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
@@ -109,9 +108,8 @@ final class DailyStarts {
         var instance =
                 plugin.getGameManager().getActiveTeamInstance(pending.attempt().teams().getFirst());
         try {
-            if (instance instanceof RemoteBingoInstance remote)
-                plugin.getRemoteBingoManager()
-                        .stopMatch(remote.matchId(), "daily-start-cancelled", false);
+            if (instance != null && instance.isRemoteExecution())
+                instance.remoteDriver().requestStop("daily-start-cancelled", false);
             else if (instance != null && instance.getRunMode() == GameRunMode.DAILY)
                 instance.abortAndReset();
         } finally {

@@ -48,20 +48,19 @@ class ParkourWarriorPlaceholderTest {
                                     default -> throw new AssertionError(m.getName());
                                 });
         assertEquals(
-                "3",
-                expansion.onGameRequest(player, "player_progress_sub_checkpoint_test_gate_gate"));
+                "3", expansion.onRequest(player, "player_progress_sub_checkpoint_test_gate_gate"));
         assertEquals(
                 ScoreMessages.PLACEHOLDER_NONE,
-                expansion.onGameRequest(player, "player_progress_sub_checkpoint_"));
+                expansion.onRequest(player, "player_progress_sub_checkpoint_"));
         assertEquals(
                 ScoreMessages.PLACEHOLDER_NONE,
-                expansion.onGameRequest(null, "player_main_checkpoints_test_gate"));
+                expansion.onRequest(null, "player_main_checkpoints_test_gate"));
         Map.of("main", 11, "3rd", 3, "4th", 2, "5th", 1, "total_main", 4)
                 .forEach(
                         (key, value) ->
                                 assertEquals(
                                         value.toString(),
-                                        expansion.onGameRequest(
+                                        expansion.onRequest(
                                                 player,
                                                 "player_" + key + "_checkpoints_test_gate")));
     }

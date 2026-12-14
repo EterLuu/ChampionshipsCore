@@ -11,7 +11,8 @@
 | `ScheduleManager` | 当前正式赛程、决赛启动请求、计分登记、轮间结算及撤销 | 哪个赛事正在运行，哪些队伍、玩家、地图与副本已被保留 |
 | `RoundSchedule` / `PairedSchedule` | 一次普通赛程的轮号、倒计时、开局结果与轮间推进 | 普通赛如何推进，配对赛如何编排和记录对手 |
 | `EventStartSelection` | 一份正式计划 | `EventRoster` 保存队伍顺序及成员快照，`RoundMap` 保存每轮地图名、具体副本与内部分区 |
-| `GameAdmission` / `ParticipantRegistry` | 准入检查、已入场队伍和 UUID、轮间暂留 | 当前玩家真正属于哪一个场地，回滚后要恢复哪一份暂留 |
+| `GameAdmission` / `ParticipantRegistry` | 队伍与场次的准入凭据、名册和交接前快照 | 哪一次准入可以释放席位，回滚时要恢复哪一份暂留 |
+| `ActorPresenceRegistry` | 每个 UUID 当前唯一的角色和归属 | 排队的游戏、编辑会话、轮间暂留、参赛或旁观的场地 |
 | `BaseGameInstance` | 可复用的一个运行场地及地图生命周期 | 当前阶段、配置、世界、当前局、玩法资源的创建和回收 |
 | `GameRun` | 一次准入 | 执行上下文、准备、时钟、阶段任务、成绩、结果与恢复完成信号 |
 | `DailySession` / `TestSessionManager` | 日常场次或测试会话 | 选择、临时队、测试租约、失效与专属结算 |
@@ -20,6 +21,12 @@
 一个场地可以连续承载多局。同名地图也可以被删除后重建。跨 tick 的任务保存原局或请求，真正执行时再验证。按地图名找回场地后直接清理会误伤新局。按 UUID 重新查到玩家，也不能证明还是发起操作时的连接。
 
 ## 模式与身份
+
+从 `GameManager.presence().presenceOf(id)` 读取一次不可变快照。空闲玩家为 `LOBBY_IDLE`，排队和编辑分别为 `DAILY_QUEUED` 与 `EDITOR`。尚未准入的正式赛预留和测试名册仍由对应会话负责，进入编辑器前也要核对这些预留。
+
+参赛者由 `COMPETITOR_ALIVE` 转成 `COMPETITOR_SPECTATING` 时保留原场地和名册。外部观众为 `EXTERNAL_SPECTATOR`，切场时更新观赛凭据。轮间参赛者为 `HELD_INTERMISSION`，可继续由 `SpectatorManager` 维持旁观保护。暂留期间 `activeMatchOf` 返回空。下一轮接管或回滚以准入凭据为准，旧回调不能释放新局。
+
+断线时编辑器退出并恢复快照，日常队列按个人或组队规则移除。普通外部观众离场，允许重连的观众、轮间观众和等待结算的观众保留归属。参赛席位由比赛决定何时释放，避免代理转服时提前清除远程席位。
 
 `GameExecutionContext` 将玩法流程和结算策略分开。转换规则在 `flow()`、`settlement()` 和 `writesSettlement()`。分支只询问本操作需要的事实。调用方不得用是否存在队伍、是否有规则介绍、地点或当前服务器模式推断场次归属。
 

@@ -8,7 +8,6 @@ import ink.ziip.championshipscore.api.daily.WebLeaderboardManager;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoManager;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
-import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.gui.AnvilInputMenu;
 import ink.ziip.championshipscore.api.player.PlayerManager;
 import ink.ziip.championshipscore.api.player.event.PlayerIdentityMigrationEvent;
@@ -254,18 +253,7 @@ public final class ChampionshipsCore extends JavaPlugin {
         loadManager(visibilityManager);
         locatorBar =
                 new ink.ziip.championshipscore.platform.bukkit.player.ScopedLocatorBar(
-                        this,
-                        visibilityManager::locatorAudiences,
-                        () ->
-                                gameManager
-                                        .manager(GameModule.HOTY_CODY_DUSKY)
-                                        .getRuntimeInstances()
-                                        .stream()
-                                        .map(
-                                                ink.ziip.championshipscore.api.game.instance
-                                                                .BaseGameInstance
-                                                        ::getWorldName)
-                                        .collect(java.util.stream.Collectors.toUnmodifiableSet()));
+                        this, visibilityManager::locatorAudiences, gameManager::locatorWorlds);
         loadManager(remoteBingoManager);
         loadManager(dailyStatsManager);
         loadManager(dailyManager);

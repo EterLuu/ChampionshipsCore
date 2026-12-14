@@ -5,24 +5,12 @@ import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.ChampionshipPermissions;
 import ink.ziip.championshipscore.api.daily.DailyPlayerSnapshot;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSession;
-import ink.ziip.championshipscore.api.game.battlebox.runtime.BattleBoxArea;
-import ink.ziip.championshipscore.api.game.battlebox.runtime.BattleBoxMatch;
-import ink.ziip.championshipscore.api.game.bingo.game.BingoRound;
-import ink.ziip.championshipscore.api.game.bingo.runtime.BingoArea;
 import ink.ziip.championshipscore.api.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.api.game.frostbite.runtime.FrostbiteArea;
-import ink.ziip.championshipscore.api.game.frostbiteconquest.runtime.ConquestArea;
-import ink.ziip.championshipscore.api.game.hotycodydusky.runtime.HotyCodyDuskyTeamArea;
-import ink.ziip.championshipscore.api.game.iamnotarobot.runtime.RobotArea;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.api.game.laserbox.runtime.LaserBoxArea;
-import ink.ziip.championshipscore.api.game.lasershowdown.runtime.LaserShowdownTeamArea;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagArea;
-import ink.ziip.championshipscore.api.game.parkourtag.runtime.ParkourTagMatch;
-import ink.ziip.championshipscore.api.game.riptiderush.runtime.RiptideRushArea;
+import ink.ziip.championshipscore.api.game.presence.ActorPresence;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.logging.LogText;
@@ -249,19 +237,22 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
     record GameView(BaseGameInstance instance, boolean spectator) {}
 
     GameView gameView(UUID id) {
-        var games = plugin.getGameManager();
-        var spectators = games.getSpectatorManager();
-        boolean spectator = spectators.isGameSpectator(id);
-        var instance = spectator ? spectators.areaOf(id) : games.getBasePlayerArea(id);
-        return new GameView(instance, spectator);
+        return gameView(plugin.getGameManager().presence().presenceOf(id));
+    }
+
+    private GameView gameView(ActorPresence actor) {
+        return new GameView(
+                actor.spectating() ? actor.spectatorArea() : actor.activeMatch(),
+                actor.spectating());
     }
 
     private RenderedSidebar render(Player player, SidebarConfiguration config) {
-        var view = gameView(player.getUniqueId());
+        var actor = plugin.getGameManager().presence().presenceOf(player.getUniqueId());
+        var view = gameView(actor);
         if (view.instance() != null)
             return renderGame(player, view.instance(), view.spectator(), config);
 
-        PrepareSession session = plugin.getPrepareSessionManager().getSession(player);
+        PrepareSession session = actor.editor();
         if (session != null) return renderEdit(player, session, config);
 
         if (plugin.getDailyManager() != null && plugin.getDailyManager().isDailyLobby()) {
@@ -336,74 +327,27 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                                 "game.spectator",
                                 MessageConfig.codeText("core-sidebar-manager.render-game-3"))
                         : viewerTeam.getColoredName());
-        if (instance instanceof BattleBoxArea area) {
-            BattleBoxMatch match = area.currentMatch();
-            putMatchup(
-                    config,
-                    values,
-                    match == null ? null : match.getRight(),
-                    match == null ? null : match.getLeft());
-        } else if (instance instanceof ParkourTagArea area) {
-            ParkourTagMatch match = area.currentMatch();
-            putMatchup(
-                    config,
-                    values,
-                    match == null ? null : match.getRight(),
-                    match == null ? null : match.getLeft());
-        }
-        putGameValues(config, values, instance, player.getUniqueId(), spectator);
-
         boolean blankRoundLine = values.getOrDefault("game.round-line", "").isBlank();
         int effectiveTemplateLines =
                 template.lines().size()
                         - (blankRoundLine && template.lines().contains("{game.round-line}")
                                 ? 1
                                 : 0);
-        int rankingLimit = Math.max(1, Math.min(8, 16 - effectiveTemplateLines));
+        var contribution =
+                new SidebarContribution(
+                        config,
+                        game,
+                        values,
+                        player.getUniqueId(),
+                        viewerTeam,
+                        spectator,
+                        template.lines(),
+                        effectiveTemplateLines);
+        instance.contributeSidebar(contribution);
         List<String> lines = new ArrayList<>();
         for (String raw : template.lines()) {
             if ("{game.round-line}".equals(raw) && blankRoundLine) continue;
-            if ("{hoty.holders}".equals(raw) && instance instanceof HotyCodyDuskyTeamArea hoty) {
-                UUID viewer = player.getUniqueId();
-                lines.addAll(
-                        holderRows(
-                                hoty.getCodyHolders(viewer),
-                                viewer,
-                                effectiveTemplateLines,
-                                id -> {
-                                    var team = plugin.getTeamManager().getTeamByPlayer(id);
-                                    return "  "
-                                            + (team == null ? "&#ededed" : team.getColorCode())
-                                            + plugin.getPlayerManager().getPlayerName(id);
-                                }));
-                continue;
-            }
-            if ("{ranking}".equals(raw) && instance instanceof ConquestArea conquest) {
-                lines.addAll(
-                        renderLocalConquestRanking(
-                                config, conquest, game, viewerTeam, rankingLimit));
-                continue;
-            }
-            if ("{ranking}".equals(raw) && instance instanceof BingoArea bingo) {
-                lines.addAll(
-                        renderLocalBingoRanking(config, bingo, game, viewerTeam, rankingLimit));
-                continue;
-            }
-            if ("{ranking}".equals(raw)
-                    && instance instanceof LaserShowdownTeamArea lasershowdown) {
-                lines.addAll(
-                        renderLocalLaserShowdownRanking(
-                                config, lasershowdown, game, viewerTeam, rankingLimit));
-                continue;
-            }
-            String line = raw;
-            if (instance instanceof BingoArea bingo) {
-                BingoRound round = bingo.getRound();
-                int tasks =
-                        viewerTeam == null || round == null ? 0 : round.completedCount(viewerTeam);
-                line = line.replace("{viewer.tasks}", Integer.toString(tasks));
-            }
-            lines.add(line);
+            lines.addAll(contribution.expand(raw));
         }
         return renderRaw(player, template.title(), lines, values, config.papiFallback());
     }
@@ -425,87 +369,6 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         if (visible < holders.size())
             rows.add(MessageConfig.codeText("hoty-items.more-holders", holders.size() - visible));
         return rows;
-    }
-
-    private static void putMatchup(
-            SidebarConfiguration config,
-            Map<String, String> values,
-            ChampionshipTeam right,
-            ChampionshipTeam left) {
-        String undecided =
-                config.value(
-                        "match.undecided",
-                        MessageConfig.codeText("core-sidebar-manager.put-matchup-1"));
-        values.put("match.right", right == null ? undecided : right.getColoredName());
-        values.put("match.left", left == null ? undecided : left.getColoredName());
-    }
-
-    static void putGameValues(
-            SidebarConfiguration config,
-            Map<String, String> values,
-            BaseGameInstance instance,
-            UUID viewer,
-            boolean spectator) {
-        if (instance instanceof RobotArea area) {
-            values.put("robot.room", spectator ? "—" : area.roomName(viewer));
-            values.put("robot.timer", Integer.toString(area.getTimer()));
-        } else if (instance instanceof RiptideRushArea area) {
-            values.put("riptide.progress", area.getCourseProgressPercent() + "%");
-            values.put("riptide.alive", Integer.toString(area.getSurvivedPlayerNums()));
-            String key = area.getCurrentChallengeKey();
-            values.put(
-                    "riptide.challenge",
-                    config.value("riptide.challenge." + key, "-")
-                            .replace("{round}", area.getColorFloorRoundProgress()));
-        } else if (instance instanceof ConquestArea area) {
-            values.put("conquest.score", area.teamScore(viewer));
-            values.put("conquest.state", area.playerState(viewer));
-            values.put("conquest.round", Integer.toString(area.roundNumber()));
-            values.put("conquest.rounds", area.isFormalEventRun() ? "3" : "1");
-            values.put("conquest.next", area.nextEventLine());
-        } else if (instance instanceof FrostbiteArea area) {
-            values.put(
-                    "frostbite.kills",
-                    spectator ? "-" : Integer.toString(area.getPlayerKills(viewer)));
-            String key = spectator ? "spectator" : area.getPlayerStateKey(viewer);
-            values.put("frostbite.state", config.value("frostbite.state." + key, "-"));
-        } else if (instance
-                instanceof
-                ink.ziip.championshipscore.api.game.sulfursoccer.runtime.SulfurSoccerArea area) {
-            putMatchup(
-                    config,
-                    values,
-                    area.getRightChampionshipTeam(),
-                    area.getLeftChampionshipTeam());
-            values.put("sulfursoccer.right-goals", Integer.toString(area.getRightGoals()));
-            values.put("sulfursoccer.left-goals", Integer.toString(area.getLeftGoals()));
-            values.put(
-                    "sulfursoccer.target", Integer.toString(area.getGameConfig().getGoalsToWin()));
-            values.put("sulfursoccer.state", area.getStateText());
-        } else if (instance instanceof HotyCodyDuskyTeamArea area) {
-            String phaseKey = area.getSidebarPhaseKey();
-            values.put(
-                    "hoty.phase",
-                    config.value("hoty.phase." + phaseKey, "-")
-                            .replace("{wave}", Integer.toString(area.getWaveNumber())));
-            String stateKey = area.getSidebarStateKey(viewer, spectator);
-            values.put("hoty.state", config.value("hoty.state." + stateKey, "-"));
-            values.put("hoty.skill", area.getSidebarSkillDisplay(viewer, spectator));
-            values.put("hoty.holder-count", Integer.toString(area.getCodyHolders(viewer).size()));
-            values.put("hoty.alive-players", Integer.toString(area.getSurvivedPlayerNums()));
-            values.put("hoty.alive-teams", Integer.toString(area.getSurvivedTeamNums()));
-        } else if (instance instanceof LaserBoxArea area) {
-            putMatchup(
-                    config,
-                    values,
-                    area.getRightChampionshipTeam(),
-                    area.getLeftChampionshipTeam());
-            values.put("laserbox.right-progress", Integer.toString(area.getRightProgress()));
-            values.put("laserbox.left-progress", Integer.toString(area.getLeftProgress()));
-            values.put(
-                    "laserbox.kills",
-                    spectator ? "-" : Integer.toString(area.getPlayerKills(viewer)));
-        }
     }
 
     private static String formatGameStatus(SidebarConfiguration config, BaseGameInstance instance) {
@@ -550,105 +413,6 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         }
         return config.value(
                 "game.round-manual", MessageConfig.codeText("core-sidebar-manager.round-manual"));
-    }
-
-    private List<String> renderLocalBingoRanking(
-            SidebarConfiguration config,
-            BingoArea bingo,
-            SidebarConfiguration.GameTemplate template,
-            ChampionshipTeam viewerTeam,
-            int leaderLimit) {
-        BingoRound round = bingo.getRound();
-        if (round == null)
-            return List.of(
-                    config.value(
-                            "ranking.none",
-                            MessageConfig.codeText(
-                                    "core-sidebar-manager.render-local-bingo-ranking-1")));
-        List<ChampionshipTeam> ranked = round.rankedTeams();
-        List<ChampionshipTeam> selected = selectRankingRows(ranked, viewerTeam, leaderLimit);
-        List<String> result = new ArrayList<>();
-        for (ChampionshipTeam team : selected) {
-            int position = ranked.indexOf(team) + 1;
-            String raw =
-                    bingo.getRunMode() == GameRunMode.DAILY
-                            ? team.equals(viewerTeam)
-                                    ? config.value(
-                                            "ranking.bingo-daily-own-row",
-                                            MessageConfig.codeText(
-                                                    "core-sidebar-manager.render-local-bingo-ranking-3"))
-                                    : config.value(
-                                            "ranking.bingo-daily-row",
-                                            MessageConfig.codeText(
-                                                    "core-sidebar-manager.render-local-bingo-ranking-2"))
-                            : team.equals(viewerTeam)
-                                    ? template.ownRankingLine()
-                                    : template.rankingLine();
-            String line =
-                    raw.replace("{rank.team-color}", team.getColorCode())
-                            .replace("{rank.position}", Integer.toString(position))
-                            .replace("{rank.team}", team.getName())
-                            .replace("{rank.score}", Integer.toString(round.score(team)))
-                            .replace("{rank.tasks}", Integer.toString(round.completedCount(team)));
-            result.add(line);
-        }
-        return result;
-    }
-
-    private List<String> renderLocalLaserShowdownRanking(
-            SidebarConfiguration config,
-            LaserShowdownTeamArea lasershowdown,
-            SidebarConfiguration.GameTemplate template,
-            ChampionshipTeam viewerTeam,
-            int leaderLimit) {
-        List<ChampionshipTeam> ranked = lasershowdown.getRankedTeams();
-        if (ranked.isEmpty())
-            return List.of(
-                    config.value(
-                            "ranking.none",
-                            MessageConfig.codeText(
-                                    "core-sidebar-manager.render-local-bingo-ranking-1")));
-        List<String> result = new ArrayList<>();
-        for (ChampionshipTeam team : selectRankingRows(ranked, viewerTeam, leaderLimit)) {
-            int position = ranked.indexOf(team) + 1;
-            String raw =
-                    team.equals(viewerTeam) ? template.ownRankingLine() : template.rankingLine();
-            result.add(
-                    raw.replace("{rank.team-color}", team.getColorCode())
-                            .replace("{rank.position}", Integer.toString(position))
-                            .replace("{rank.team}", team.getName())
-                            .replace(
-                                    "{rank.score}",
-                                    Integer.toString(lasershowdown.getTeamScore(team))));
-        }
-        return result;
-    }
-
-    private List<String> renderLocalConquestRanking(
-            SidebarConfiguration config,
-            ConquestArea conquest,
-            SidebarConfiguration.GameTemplate template,
-            ChampionshipTeam viewerTeam,
-            int leaderLimit) {
-        List<ChampionshipTeam> ranked = conquest.rankedTeams();
-        if (ranked.isEmpty())
-            return List.of(
-                    config.value(
-                            "ranking.none",
-                            MessageConfig.codeText(
-                                    "core-sidebar-manager.render-local-bingo-ranking-1")));
-        List<String> result = new ArrayList<>();
-        for (ChampionshipTeam team : selectRankingRows(ranked, viewerTeam, leaderLimit)) {
-            int position = ranked.indexOf(team) + 1;
-            String raw =
-                    team.equals(viewerTeam) ? template.ownRankingLine() : template.rankingLine();
-            result.add(
-                    raw.replace("{rank.team-color}", team.getColorCode())
-                            .replace("{rank.position}", Integer.toString(position))
-                            .replace("{rank.team}", team.getName())
-                            .replace("{rank.score}", Integer.toString(conquest.scoreOf(team))));
-        }
-        return result;
     }
 
     static <T> List<T> selectRankingRows(List<T> ranked, T viewerEntry) {

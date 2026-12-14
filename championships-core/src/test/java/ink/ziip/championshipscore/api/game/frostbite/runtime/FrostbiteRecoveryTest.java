@@ -104,9 +104,9 @@ class FrostbiteRecoveryTest {
     void sharedSpectatorIdentityBlocksGameplayEvenWithAdventureMode() throws Exception {
         try (var f = new Fixture()) {
             assertTrue(f.area.playing(f.player));
-            f.external.put(f.id, f.area);
+            f.plugin.getGameManager().presence().participantSpectating(f.id, f.area, true);
             assertFalse(f.area.playing(f.player));
-            f.external.clear();
+            f.plugin.getGameManager().presence().participantSpectating(f.id, f.area, false);
             f.mode = GameMode.SPECTATOR;
             assertFalse(f.area.playing(f.player));
             f.mode = GameMode.ADVENTURE;
@@ -144,7 +144,7 @@ class FrostbiteRecoveryTest {
         final FrostbiteArea area = allocate(FrostbiteArea.class);
         final ChampionshipsCore plugin = allocate(ChampionshipsCore.class);
         final ParticipantFixture owners;
-        final ink.ziip.championshipscore.api.game.spectate.SpectatorFixture external;
+
         final Player player;
         GameMode mode = GameMode.ADVENTURE;
         boolean connected = true;
@@ -184,8 +184,7 @@ class FrostbiteRecoveryTest {
             set(plugin, "gameManager", manager);
             owners = new ParticipantFixture(manager);
             var spectators = new SpectatorManager(plugin, manager);
-            external =
-                    new ink.ziip.championshipscore.api.game.spectate.SpectatorFixture(spectators);
+
             set(spectators, "loaded", true);
             set(manager, "spectatorManager", spectators);
             set(area, "plugin", plugin);

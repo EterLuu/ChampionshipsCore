@@ -206,6 +206,7 @@ class ParticipantHandoffTest {
         var sessions =
                 (Map<UUID, Object>) field(SpectatorManager.class, "sessions").get(spectators);
         assertNull(sessions.putIfAbsent(id, constructor.newInstance(id, area, false)));
+        games.presence().participantSpectating(id, area, true);
     }
 
     private Player connection() {
