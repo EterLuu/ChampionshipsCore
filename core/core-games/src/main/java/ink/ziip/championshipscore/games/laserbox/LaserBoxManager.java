@@ -9,7 +9,6 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
 
-import java.io.File;
 import java.util.List;
 
 /** Loads configured LaserBox maps and exposes their arena copies as paired-game instances. */
@@ -27,11 +26,11 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
     public void load() {
         definitions = new LaserBoxIntroductionArena(plugin);
         definitions.readDefinitions();
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), "laserbox"),
-                (name, file) -> {
+        loadTemplateDefinitions(
+                GameTypeEnum.LaserBox,
+                name -> {
                     var config = new LaserBoxConfig(plugin, name);
-                    config.initializeConfiguration(plugin.getFolder());
+                    config.initializeActiveTemplate(GameTypeEnum.LaserBox);
                     if (!loadConfiguredWorld(GameTypeEnum.LaserBox, config)) return;
                     createInstances(name, config);
                 });
@@ -68,7 +67,7 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         LaserBoxConfig config = new LaserBoxConfig(plugin, name);
-        if (!config.createDraft(plugin.getFolder(), worldName == null ? "" : worldName))
+        if (!createTemplateDraft(GameTypeEnum.LaserBox, config, worldName == null ? "" : worldName))
             return false;
         createInstances(name, config);
         return true;
@@ -78,7 +77,7 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
     protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         LaserBoxConfig config = new LaserBoxConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
+        config.initializeActiveTemplate(GameTypeEnum.LaserBox);
         createInstances(name, config);
         return true;
     }

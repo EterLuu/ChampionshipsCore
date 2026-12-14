@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.core;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.chat.PublicChatMuteManager;
 import ink.ziip.championshipscore.core.command.CommandManager;
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.config.manager.ConfigurationManager;
 import ink.ziip.championshipscore.core.daily.DailyManager;
 import ink.ziip.championshipscore.core.daily.DailyStatsManager;
@@ -36,6 +37,10 @@ import org.bukkit.entity.Player;
 
 /** Bukkit host and read-only engine services shared with installed game definitions. */
 public abstract class RuntimePlugin extends CorePlugin {
+    public PluginPaths paths() {
+        return PluginPaths.of(getFolder());
+    }
+
     @Override
     public final void onTestLoginConfirmed(Player player) {
         getListenerManager().onTestLoginConfirmed(player);

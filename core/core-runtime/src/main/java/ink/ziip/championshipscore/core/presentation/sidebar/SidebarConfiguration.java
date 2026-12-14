@@ -53,7 +53,7 @@ public final class SidebarConfiguration {
 
     public static @NotNull SidebarConfiguration load(@NotNull File file) {
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
-        int version = yaml.getInt("version", -1);
+        int version = yaml.getInt("dont-edit-this.version", yaml.getInt("version", -1));
         if (version != 1)
             throw new IllegalArgumentException("unsupported scoreboards.yml version " + version);
 
@@ -99,7 +99,9 @@ public final class SidebarConfiguration {
             ConfigurationSection gameSection =
                     findSection(gamesSection, gameType.configurationName());
             if (gameSection == null && !gamesSection.isSet(gameType.configurationName())) {
-                gameSection = findSection(defaultGames, gameType.configurationName());
+                gameSection = findSection(gamesSection, gameType.commandName());
+                if (gameSection == null && !gamesSection.isSet(gameType.commandName()))
+                    gameSection = findSection(defaultGames, gameType.configurationName());
             }
             if (gameSection == null) {
                 throw new IllegalArgumentException(

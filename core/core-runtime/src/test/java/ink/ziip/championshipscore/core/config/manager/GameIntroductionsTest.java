@@ -21,6 +21,16 @@ class GameIntroductionsTest {
     }
 
     @Test
+    void versionHeaderIsOptionalButValidated() throws Exception {
+        var yaml = document();
+        assertEquals(1, yaml.getInt("dont-edit-this.version"));
+        yaml.set("dont-edit-this.version", 2);
+        assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(yaml));
+        yaml.set("dont-edit-this", null);
+        assertDoesNotThrow(() -> GameIntroductions.parse(yaml));
+    }
+
+    @Test
     void everyGameHasFourUniformIndependentSections() throws Exception {
         var doc = document();
         var rules = GameIntroductions.parse(doc);

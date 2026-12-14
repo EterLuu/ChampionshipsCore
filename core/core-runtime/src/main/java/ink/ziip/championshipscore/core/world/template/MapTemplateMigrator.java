@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.core.world.template.TemplateGeometry.*;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.core.world.template.AnvilGridComposer.ChunkExclusionBox;
 import ink.ziip.championshipscore.core.world.template.MapTemplateManifest.Bounds;
@@ -171,7 +172,7 @@ public final class MapTemplateMigrator {
         String name = yaml.getString("world-name", "");
         Path source =
                 published && !dirty && SNAPSHOTS.contains(game)
-                        ? lookup(data.resolve("maps"), name)
+                        ? lookup(PluginPaths.of(data).legacyMapsDir(), name)
                         : null;
         if (source == null && !name.isBlank()) source = lookup(dimensions, name);
         if (source == null) {

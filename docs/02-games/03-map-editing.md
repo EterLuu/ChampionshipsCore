@@ -5,7 +5,7 @@
 1. 左键选择地图。系统优先恢复未发布的草稿，并在聊天栏提示。没有草稿时复制当前发布版。选择“新建地图”会自动创建虚空世界并绑定配置，龙蛋狂欢使用末地环境。
 2. 进入专属的 `edit_<游戏>_<地图>` 世界后，在步骤菜单配置出生点、范围、列表、检查点和复制布局。需要选区时使用 WorldEdit。编辑世界关闭自动保存，禁止其他玩家传送进入。每张地图同时只允许一名编辑者。参赛、旁观和排队的玩家须先退出相关会话。
 3. 需要暂停时选择“保存草稿”或执行 `/cc map draft save`。退出、断线或插件停用也会保存草稿。保存后卸载并清除临时世界，恢复物品栏和游戏模式。已经发布的地图可继续按原版本开赛。
-4. 要清除未发布的修改，选择“放弃草稿”或执行 `/cc map draft discard <游戏> <地图>`。此操作会删除已保存的草稿并放弃当前编辑。首次发布前放弃草稿，再次进入会从空世界开始。
+4. 要清除未发布的修改，选择“放弃草稿”或执行 `/cc map draft discard <游戏> <地图>`。此操作会删除已保存的草稿并放弃当前编辑。首次发布前放弃草稿也会移除地图登记。
 5. 完成后选择“校验”，再选择“发布并生效”或执行 `/cc map publish`。校验通过后创建新版本，清除草稿并退出。空闲副本切换到新版本，正在进行的比赛保留原世界直至释放。
 6. 用 `/cc game start` 试跑并检查观赛边界、结算、重置和大厅返回。正式计分另按[隔离回归](../05-validation/06-lifecycle-regression.md)验证。
 
@@ -13,11 +13,11 @@
 
 - `/cc map import <游戏> <地图> <世界目录>` 可为新地图或已有地图生成草稿，覆盖之前的草稿。也可在列表中按住 Shift 左键点击已有地图，输入目录名。源目录须位于服务端维度目录内，包含地形区块且未加载。大厅、内置维度和保留的运行与编辑世界不可导入。导入后重新进入向导，核对坐标和建筑再发布。
 - `/cc map rollback <游戏> <地图>` 或在列表中按住 Shift 右键点击，切换到上一发布版并恢复配置和地图资产。操作前退出该图编辑。再次回滚会交换当前版与上一版。已保存的独立草稿仍然保留。
-- `/cc map rename <游戏> <旧名> <新名>` 迁移注册、模板、地图资产、正式积分和日常记录。改名要求无编辑会话、该图空闲且该游戏没有运行中的正式赛。普通右键两次删除地图登记，模板目录保留。删除前核对全部副本与赛程预留。
+- `/cc map rename <游戏> <旧名> <新名>` 迁移注册、模板、地图资产、正式积分和日常记录。改名要求无编辑会话、该图空闲且该游戏没有运行中的正式赛。普通右键两次会永久删除地图登记及其全部模板版本和草稿。删除前核对全部副本与赛程预留。
 
 ## 场地模板与副本
 
-斗战方框、激光方盒、激光乱斗、霜冻决斗、跑酷追击、烫手鳕鱼和 TNT飞跃使用各地图的 `schematics/<地图名>/arena.schem` 生成复制场地；匹配赛建保留管理员手建的资源大厅，只选择其边界，并使用 `schematics/<地图>/base.schem` 生成队伍基地。复制场地属于同一张地图，跨地图不共享编辑世界。匹配赛建 0 号基地只作模板，实际队伍从 1 号基地开始分配；大厅与基地各设置一个传送门落点即可双向路由。复制数量、布局和所有锚点都由各自的向导步骤配置。启动命令使用从 1 开始的编号，与编辑器的 0 号模板区分，详见 [比赛启动指南](02-game-start.md)。
+斗战方框、激光方盒、激光乱斗、霜冻决斗、跑酷追击、烫手鳕鱼和 TNT飞跃使用各地图的 `assets/schematics/arena.schem` 生成复制场地；匹配赛建保留管理员手建的资源大厅，只选择其边界，并使用 `assets/schematics/base.schem` 生成队伍基地。复制场地属于同一张地图，跨地图不共享编辑世界。匹配赛建 0 号基地只作模板，实际队伍从 1 号基地开始分配；大厅与基地各设置一个传送门落点即可双向路由。复制数量、布局和所有锚点都由各自的向导步骤配置。启动命令使用从 1 开始的编号，与编辑器的 0 号模板区分，详见 [比赛启动指南](02-game-start.md)。
 
 激光方盒通过 `/cc map edit laserbox` 编辑：用 WorldEdit 选取完整的 0 号场地，点击“保存场地模板”，再点击“批量生成比赛分区”输入场地总数（包含 0 号场地）。生成保留原建筑，沿 X 轴按模板宽度加 128 格隔离空隙、向上对齐到区块的间距复制；重新生成会先清除原布局的旧副本。双方出生点、观战点、补给点和边界只设置 0 号场地，副本自动平移这些坐标。完成后校验并发布；正式比赛同轮需要至少 `队伍数 / 2` 个场地。
 
@@ -39,7 +39,7 @@ TNT飞跃保存 0 号赛道模板时同时记录选区边界。模板选区决�
 
 ## 赛前规则介绍
 
-正式赛程可以在比赛准备前安排介绍，手动 `game start` 跳过该阶段。`rules.yml` 按游戏命令标识组织，所有地图共用本游戏的介绍。编辑文案请遵循[游戏介绍的统一格式](../04-development/14-game-integration.md#游戏介绍的统一格式)。地图只配置参观点 `introduction-spawn-point`、参观模式及玩法专属的交互教学选项。参观点留空时使用观战出生点。交互教学启用后沿用玩法的教学流程。
+正式赛程可以在比赛准备前安排介绍，手动 `game start` 跳过该阶段。`config/rules.yml` 按游戏命令标识组织，所有地图共用本游戏的介绍。编辑文案请遵循[游戏介绍的统一格式](../04-development/14-game-integration.md#游戏介绍的统一格式)。地图只配置参观点 `introduction-spawn-point`、参观模式及玩法专属的交互教学选项。参观点留空时使用观战出生点。交互教学启用后沿用玩法的教学流程。
 
 每个游戏按 `goal`、`play`、`score`、`tips` 的顺序播报。每节填写 1 至 4 行纯文本，每行最多 32 个字符。全局 `titles` 控制四个标题，每个最多 10 个字符。系统统一添加游戏名、页码、颜色和项目符号。修改后用 `/cc admin reload --confirm` 重新加载。缺少游戏、未知键、超长行或内嵌配色会拒绝本次配置更新。已有的播报和远端比赛使用启动时取得的内容。
 
@@ -63,7 +63,7 @@ Riptide 的关卡配置和试玩见 [关卡指南](06-riptide-stage-mechanics.md
 /cc map blueprint preview <蓝图名|all> [地图] [页码]
 ```
 
-插件会忽略空气，把方块保存为相对选区最小角的偏移并立即重载蓝图库。蓝图长、宽、高均不能超过 7 格，文件位于 `buildmart/blueprints/<名称>.yml`；目录为空时会写出三个示例蓝图。
+插件会忽略空气，把方块保存为相对选区最小角的偏移并立即重载蓝图库。蓝图长、宽、高均不能超过 7 格，文件位于 `games/buildmart/blueprints/<名称>.yml`；目录为空时会写出三个示例蓝图。
 
 蓝图不应包含只用于展示的整片地形底板；船底、篮底、表盘、站台、舞池、主体台基及植物必需的局部基质属于建筑结构，应保留。材料、支撑与判定审查方法见 [BuildMart 蓝图检查指南](../05-validation/04-buildmart-blueprint-validation.md)。
 
@@ -81,37 +81,32 @@ Riptide 的关卡配置和试玩见 [关卡指南](06-riptide-stage-mechanics.md
 
 匹配赛建中的铜不会自然氧化，蓝图匹配和材料审查不区分涂蜡状态。保存蓝图时会去除全部铜蜡层；凡是不能由同氧化阶段完整铜块即时合成或切石获得的部件（铜栏杆、铜链、铜箱、铜门、铜傀儡雕像、铜灯笼、铜活板门、避雷针），都会统一成未氧化版本。保存材料区时也会把涂蜡铜快照规范化为同氧化阶段的普通铜。
 
-保存匹配赛建材料区时，插件会扫描当前选区并生成 `buildmart/material-manifests/<地图>.yml`，按材料区和总计记录非空气方块数量，用于检查全部建筑的材料需求是否被资源大厅覆盖，也是提交小建筑时的材料审查依据。清单缺失或快照已变化时会拒绝提交，需重新保存材料区。
+保存匹配赛建材料区时，插件会扫描当前选区并生成 `assets/material-manifest.yml`，按材料区和总计记录非空气方块数量，用于检查全部建筑的材料需求是否被资源大厅覆盖，也是提交小建筑时的材料审查依据。清单缺失或快照已变化时会拒绝提交，需重新保存材料区。
 
 离线审查使用 `scripts/buildmart_blueprint_audit.py`，结合材料、结构和 BlockData 复杂度生成难度与材料覆盖报告。运行方式见 [维护脚本](../../scripts/README.md#buildmart-审查)，材料、支撑、完成判定和遮挡的验收方法见 [蓝图验证指南](../05-validation/04-buildmart-blueprint-validation.md)。
 
 ## 资源目录
 
-以下路径相对于 Core 的插件数据目录 `plugins/ChampionshipsCore/`；具体地图名称由编辑器创建。
+以下路径相对于 Core 的插件数据目录 `plugins/ChampionshipsCore/`。
 
 ```text
-templates/<游戏>/<地图>/
+config.yml
+config/                         # gui.yml、message.yml、rules.yml、schedule-message.yml、scoreboards.yml
+games/
+  bingo/                        # config.yml、areas/、cards/、lang/、tags/、tierlists/
+  buildmart/blueprints/         # 跨地图共享的订单蓝图
+  iamnotarobot/                 # slider-maps.yml、structures/verification*.nbt
+  riptiderush/introduction.yml  # 教学场地参数
+templates/<游戏目录名>/<地图>/
   manifest.yml                  # 当前版、上一版、环境、消耗模式和区域基准
-  draft/                        # 未发布的 world/、map.yml、assets/ 和 draft-meta.yml
+  draft/                        # 新建时只有 map.yml，保存后包含世界及相关资产
   revisions/rev_<N>/            # 不可变的 world/、map.yml、assets/ 和 revision.yml
-maps/                           # 迁移前的旧世界快照
-buildmart/
-  areas/                        # 地图定义
-  blueprints/                   # 共享建筑蓝图
-  material-manifests/            # 自动生成的材料清单
-  schematics/<地图>/base.schem   # 队伍基地模板
-  schematics/<地图>/material-zones/
-bingo/
-  areas/
-  cards/
-  lang/
-  tags/
-  tierlists/
-rules.yml                       # 全部游戏的赛前介绍
-skywars/area1.yml               # 空岛乱斗
-skyblockle/area2.yml            # 空岛生存战，世界名仍为 skywars_area2
+state/                          # 积分 WAL、Redis 实例 ID、默认 SQLite 库和按需生成的文件
+logs/                           # championshipscore.log 和 archive/
 ```
 
-BattleBox、ParkourTag、LaserBox、LaserShowdown、Frostbite、HotyCodyDusky 与 TNTRun 的场地模板位于各自目录的 `schematics/<地图>/arena.schem`。资源和配置模板位于源码 `core/core-games/src/main/resources/`；目录并不意味着仓库附带可直接开赛的完整地图。
+地图列表按模板目录名登记，跳过以下划线开头的系统模板。启动优先加载当前发布版的 `map.yml` 与同版 `assets/`，尚未发布时使用草稿。向导优先恢复草稿，在 `state/.edit-*` 编辑配置和资产。请通过向导发布和回滚，勿直接编辑历史版本。即使根目录仍有旧地图文件，管理器也只读取模板。
+
+各版场地模板位于 `assets/schematics/arena.schem`，人机验证使用 `assets/schematics/venue.schem`，合成盛宴使用 `assets/restaurant.schem`。匹配赛建使用 `assets/schematics/base.schem`、`assets/schematics/material-zones/` 和 `assets/material-manifest.yml`。蓝图审查命令将最新报告写到 `state/audits/buildmart/latest.json`，预览仅在游戏内展示。
 
 地图改名的资产与数据库事务见 [改名契约](../04-development/05-map-rename-contract.md)。修改地图前备份数据目录与数据库，并在空闲窗口保存、重载或编辑场地配置。

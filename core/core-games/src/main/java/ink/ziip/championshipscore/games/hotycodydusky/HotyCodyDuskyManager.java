@@ -6,8 +6,6 @@ import ink.ziip.championshipscore.games.hotycodydusky.config.HotyCodyDuskyConfig
 import ink.ziip.championshipscore.games.hotycodydusky.runtime.HotyCodyDuskyTeamArea;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
-import java.io.File;
-
 /** A map registers one round owner, independently of its physical copy count. */
 public class HotyCodyDuskyManager extends BaseGameInstanceManager<HotyCodyDuskyTeamArea> {
     public HotyCodyDuskyManager(RuntimePlugin plugin) {
@@ -17,12 +15,11 @@ public class HotyCodyDuskyManager extends BaseGameInstanceManager<HotyCodyDuskyT
     @Override
     public void load() {
 
-        File directory = new File(plugin.getDataFolder(), "hotycodydusky");
-        loadMapDefinitions(
-                directory,
-                (name, file) -> {
+        loadTemplateDefinitions(
+                GameTypeEnum.HotyCodyDusky,
+                name -> {
                     var config = new HotyCodyDuskyConfig(plugin, name);
-                    config.initializeConfiguration(plugin.getFolder());
+                    config.initializeActiveTemplate(GameTypeEnum.HotyCodyDusky);
                     if (!loadConfiguredWorld(GameTypeEnum.HotyCodyDusky, config)) return;
                     config.loadFileOptions();
                     areas.put(name, new HotyCodyDuskyTeamArea(plugin, config));
@@ -33,7 +30,7 @@ public class HotyCodyDuskyManager extends BaseGameInstanceManager<HotyCodyDuskyT
     protected boolean createAreaDraft(String name, String world) {
         if (areas.containsKey(name)) return false;
         var config = new HotyCodyDuskyConfig(plugin, name);
-        if (!config.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(GameTypeEnum.HotyCodyDusky, config, "")) return false;
         areas.put(name, new HotyCodyDuskyTeamArea(plugin, config));
         return true;
     }
@@ -42,7 +39,7 @@ public class HotyCodyDuskyManager extends BaseGameInstanceManager<HotyCodyDuskyT
     protected boolean loadAreaAfterRename(String name, String world) {
         if (areas.containsKey(name)) return false;
         var config = new HotyCodyDuskyConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
+        config.initializeActiveTemplate(GameTypeEnum.HotyCodyDusky);
         areas.put(name, new HotyCodyDuskyTeamArea(plugin, config));
         return true;
     }

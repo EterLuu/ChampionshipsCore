@@ -95,7 +95,7 @@ public final class EventExportSubCommand extends BaseSubCommand {
         try {
             exported =
                     ChampionshipResultsExporter.export(
-                            plugin.getDataFolder().toPath(), active, snapshot, champion);
+                            plugin.paths().root(), active, snapshot, champion);
         } catch (java.io.IOException failure) {
             throw new CompletionException(failure);
         }

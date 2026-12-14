@@ -38,11 +38,7 @@ public final class HotyCodyDuskyPrepareFlow extends PrepareFlowDefinition {
     @Override
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
         java.io.File schematic =
-                target.config()
-                        .assetRoot()
-                        .toPath()
-                        .resolve("hotycodydusky/schematics/" + target.name() + "/arena.schem")
-                        .toFile();
+                new java.io.File(target.config().mapSchematicsDir(), "arena.schem");
         return List.of(
                 new ConfirmWorldStep(
                         player -> isInCorrectWorld(player, target), target.worldName()),

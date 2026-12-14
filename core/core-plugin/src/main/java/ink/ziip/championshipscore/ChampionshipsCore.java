@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.chat.PublicChatMuteManager;
 import ink.ziip.championshipscore.core.command.CommandManager;
 import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.PluginLayoutMigrator;
 import ink.ziip.championshipscore.core.config.manager.ConfigurationManager;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.DailyManager;
@@ -75,6 +76,11 @@ public final class ChampionshipsCore extends RuntimePlugin {
     @Override
     public void onEnable() {
         long startNanos = System.nanoTime();
+        try {
+            PluginLayoutMigrator.migrate(getFolder());
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException("Cannot migrate plugin data", e);
+        }
         long generation = ++bootstrapGeneration;
         loaded = false;
         bootstrapReady = false;

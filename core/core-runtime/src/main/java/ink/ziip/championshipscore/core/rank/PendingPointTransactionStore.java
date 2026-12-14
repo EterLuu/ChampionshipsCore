@@ -46,9 +46,7 @@ final class PendingPointTransactionStore {
     private int acknowledgements;
 
     PendingPointTransactionStore(@NotNull RuntimePlugin plugin) {
-        this(
-                plugin.getDataFolder().toPath().resolve("pending-point-transactions.wal"),
-                plugin.getLogger());
+        this(plugin.paths().pointWalFile(), plugin.getLogger());
     }
 
     PendingPointTransactionStore(Path path, Logger logger) {

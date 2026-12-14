@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.bingo.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.games.bingo.mechanics.BingoPermanentEffects;
@@ -23,7 +24,7 @@ import java.util.List;
 public class BingoConfig extends BaseGameConfig {
     public static final int INTRODUCTION_SECONDS = 45;
     private final String resourceName = "bingo/areas/area.yml";
-    private final String folderName = "bingo/areas/";
+    private final String folderName = PluginPaths.RELATIVE.bingoAreasDir() + "/";
 
     public BingoConfig(@NotNull RuntimePlugin plugin, String areaName) {
         super(plugin, areaName);

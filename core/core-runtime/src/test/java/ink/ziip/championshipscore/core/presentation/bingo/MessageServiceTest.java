@@ -61,12 +61,12 @@ class MessageServiceTest {
 
     @Test
     void partialLocaleKeepsSameLanguageDefaultsAndEmptyOverridesAcrossReloads() throws Exception {
-        Files.createDirectories(directory.resolve("bingo/lang"));
+        Files.createDirectories(directory.resolve("games/bingo/lang"));
         var bundled = BundledYaml.load("bingo/lang/en_US.yml");
         var partial = new YamlConfiguration();
         partial.set("dont-edit-this.version", bundled.getInt("dont-edit-this.version"));
         partial.set("card.title", "");
-        partial.save(directory.resolve("bingo/lang/en_US.yml").toFile());
+        partial.save(directory.resolve("games/bingo/lang/en_US.yml").toFile());
         var service = ink.ziip.championshipscore.support.BingoMessages.open(directory, "en_US");
         try {
             assertEquals("", service.tr("card.title"));
@@ -74,7 +74,7 @@ class MessageServiceTest {
                     MessageService.color(bundled.getString("compass.menu_title")),
                     service.tr("compass.menu_title"));
             partial.set("card.title", null);
-            partial.save(directory.resolve("bingo/lang/en_US.yml").toFile());
+            partial.save(directory.resolve("games/bingo/lang/en_US.yml").toFile());
             service.reload("", "en_US");
             assertEquals(
                     MessageService.color(bundled.getString("card.title")),

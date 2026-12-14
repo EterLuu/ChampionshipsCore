@@ -4,10 +4,11 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.games.frostbite.config.FrostbiteConfig;
 import ink.ziip.championshipscore.games.frostbite.runtime.FrostbiteArea;
 import ink.ziip.championshipscore.games.frostbite.runtime.FrostbiteMapManager;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 public final class FrostbiteManager extends FrostbiteMapManager<FrostbiteConfig, FrostbiteArea> {
     public FrostbiteManager(RuntimePlugin plugin) {
-        super(plugin, "frostbite-showdown");
+        super(plugin, GameTypeEnum.FrostbiteFrenzy);
     }
 
     @Override

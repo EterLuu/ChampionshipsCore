@@ -29,6 +29,7 @@ final class FormalEventMapRename {
         boolean changed = replaceRegistrations(config.getConfiguration(), game, oldName, newName);
         if (changed) {
             try {
+                config.loadFromConfiguration(config.getConfiguration());
                 config.saveRuntimeConfiguration();
             } catch (Exception failure) {
                 config.restoreRuntimeConfiguration(snapshot);
@@ -43,7 +44,7 @@ final class FormalEventMapRename {
             @NotNull GameTypeEnum game,
             @NotNull String oldName,
             @NotNull String newName) {
-        String path = "formal-events." + game.configurationName() + ".maps";
+        String path = CCConfig.formalMapsPath(configuration, game);
         List<String> maps = new ArrayList<>(configuration.getStringList(path));
         boolean changed = false;
         for (int index = 0; index < maps.size(); index++) {

@@ -9,8 +9,10 @@ import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.RoundMap;
 import ink.ziip.championshipscore.core.schedule.RoundSchedule;
 import ink.ziip.championshipscore.core.schedule.ScheduleManager;
+import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
 import ink.ziip.championshipscore.support.TestMapConfig;
 import ink.ziip.championshipscore.support.TestPairedArena;
 import ink.ziip.championshipscore.support.TestPlugin;
@@ -67,7 +69,11 @@ class BaseGameInstanceManagerTest {
         assertTrue(manager.addArea("same", "world"));
         var stale = manager.getSetupTarget(game, "same");
         assertTrue(stale.canSaveMap());
+        var store = plugin.getWorldManager().templates();
+        var id = new MapTemplateId(game, "same");
+        store.saveDraftConfig(id, Files.writeString(directory.resolve("map.yml"), "name: same"));
         assertTrue(manager.deleteArea("same"));
+        assertFalse(store.exists(id));
         assertTrue(manager.addArea("same", "other"));
         assertFalse(stale.canSaveMap());
         assertFalse(
@@ -227,11 +233,14 @@ class BaseGameInstanceManagerTest {
         var second = area(config);
         var otherConfig = new TestMapConfig(plugin, "other");
         var other = area(otherConfig);
-        Path firstFile = directory.resolve(config.getFileName());
-        Path otherFile = directory.resolve(otherConfig.getFileName());
-        Files.createDirectories(firstFile.getParent());
-        Files.writeString(firstFile, "{}");
-        Files.writeString(otherFile, "{}");
+        var store = plugin.getWorldManager().templates();
+        var source = Files.writeString(directory.resolve("map.yml"), "name: test");
+        var firstId = new MapTemplateId(GameTypeEnum.ParkourTag, "first");
+        var otherId = new MapTemplateId(GameTypeEnum.ParkourTag, "other");
+        store.saveDraftConfig(firstId, source);
+        store.saveDraftConfig(otherId, source);
+        var firstFile = store.activeConfigFile(firstId);
+        var otherFile = store.activeConfigFile(otherId);
         manager.register("first", List.of(first, second));
         manager.register("other", List.of(other));
         assertTrue(manager.deleteArea("first"));
@@ -324,12 +333,15 @@ class BaseGameInstanceManagerTest {
         var field = JavaPlugin.class.getDeclaredField("dataFolder");
         field.setAccessible(true);
         field.set(plugin, directory.toFile());
+        set(plugin, "worldManager", new WorldManager(plugin));
+        set(plugin, "logger", java.util.logging.Logger.getAnonymousLogger());
         return plugin;
     }
 
     private static Area area(TestMapConfig config) throws Exception {
         var area = allocate(Area.class);
         area.config = config;
+        set(area, "gameTypeEnum", GameTypeEnum.ParkourTag);
         return area;
     }
 

@@ -28,7 +28,7 @@ class WorldManagerTest {
         var config = world.resolve("paper-world.yml");
         var region = Files.createDirectories(world.resolve("region")).resolve("r.0.0.mca");
         Files.writeString(region, "unchanged");
-        var root = folder.resolve("world-repair-backups");
+        var root = plugin.paths().worldRepairBackupsDir();
         var backups = Files.createDirectories(root.resolve("maps/arena"));
         var other = Files.writeString(backups.resolve("paper-world-notes.yml"), "keep");
         for (int i = 0; i < 10; i++) {

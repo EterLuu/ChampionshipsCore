@@ -28,6 +28,13 @@ import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
 class DefaultBingoResourcesTest {
+    @Test
+    void configUsesSharedVersionHeader() throws Exception {
+        var config = resourceYaml("/bingo/config.yml");
+        assertEquals(3, config.getInt("dont-edit-this.version"));
+        assertFalse(config.contains("config-version"));
+    }
+
     private static final Map<String, Difficulty> EXPECTED_SMITHING_TEMPLATE_DIFFICULTIES =
             Map.ofEntries(
                     Map.entry("COAST_ARMOR_TRIM_SMITHING_TEMPLATE", Difficulty.MEDIUM),

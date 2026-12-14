@@ -10,8 +10,6 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import org.bukkit.GameRules;
 import org.bukkit.World;
 
-import java.io.File;
-
 public class AceRaceManager extends BaseGameInstanceManager<AceRaceArea> {
 
     @lombok.Getter private final AceRaceCourseEditor editor;
@@ -23,16 +21,14 @@ public class AceRaceManager extends BaseGameInstanceManager<AceRaceArea> {
 
     @Override
     public void load() {
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), "acerace"),
-                (name, file) -> registerExisting(name));
+        loadTemplateDefinitions(GameTypeEnum.AceRace, this::registerExisting);
     }
 
     @Override
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         var config = new AceRaceConfig(plugin, name);
-        if (!config.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(GameTypeEnum.AceRace, config, "")) return false;
         createInstances(name, config);
         return true;
     }
@@ -45,8 +41,8 @@ public class AceRaceManager extends BaseGameInstanceManager<AceRaceArea> {
     private synchronized boolean registerExisting(String name) {
         if (areas.containsKey(name)) return false;
         var config = new AceRaceConfig(plugin, name);
-        if (!config.initializeConfigurationChecked(plugin.getFolder())
-                || !loadConfiguredWorld(GameTypeEnum.AceRace, config)) return false;
+        config.initializeActiveTemplate(GameTypeEnum.AceRace);
+        if (!loadConfiguredWorld(GameTypeEnum.AceRace, config)) return false;
         World world =
                 config.getConfiguredWorld().isBlank()
                         ? null

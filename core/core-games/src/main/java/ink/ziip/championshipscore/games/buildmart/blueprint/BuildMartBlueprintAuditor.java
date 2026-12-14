@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.buildmart.blueprint;
 
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.games.buildmart.mechanics.BuildMartCopperPolicy;
 import ink.ziip.championshipscore.games.buildmart.model.BuildMartMaterialIsland;
@@ -9,6 +10,9 @@ import org.bukkit.Material;
 import org.bukkit.block.data.BlockData;
 import org.jetbrains.annotations.NotNull;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -121,6 +125,28 @@ public final class BuildMartBlueprintAuditor {
                     "black");
 
     private BuildMartBlueprintAuditor() {}
+
+    /** Persist the latest explicit audit separately from operator-authored blueprints. */
+    public static void writeReport(PluginPaths paths, String map, List<Audit> audits)
+            throws IOException {
+        Path dir = Files.createDirectories(paths.buildMartAuditsDir());
+        Path temp = Files.createTempFile(dir, ".audit-", ".tmp");
+        try {
+            var report =
+                    new com.google.gson.GsonBuilder()
+                            .setPrettyPrinting()
+                            .create()
+                            .toJson(Map.of("map", map, "blueprints", audits));
+            Files.writeString(temp, report);
+            Files.move(
+                    temp,
+                    dir.resolve("latest.json"),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
 
     public static @NotNull Audit audit(
             @NotNull BuildMartBlueprint blueprint,

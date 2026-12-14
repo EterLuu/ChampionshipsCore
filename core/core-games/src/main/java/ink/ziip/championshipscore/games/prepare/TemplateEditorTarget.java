@@ -36,9 +36,7 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * Owns one disposable dimension and a separate plugin-shaped tree for all config and asset writes.
- */
+/** Owns one disposable dimension and a private workspace for map.yml and assets. */
 final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
     private final RuntimePlugin plugin;
     private final MapTemplateId id;
@@ -73,37 +71,39 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
         var store = worlds.templates();
         var manifest = store.readManifest(id).orElse(null);
         int revision = manifest == null ? 0 : manifest.currentRevision();
-        Path root = Files.createTempDirectory(plugin.getFolder(), ".edit-");
+        Path root =
+                Files.createTempDirectory(
+                        Files.createDirectories(plugin.paths().stateDir()), ".edit-");
         boolean staged = false, success = false;
         try {
-            Path source, document, assets;
-            if (store.hasDraft(id)) {
-                var draft = store.draftDir(id);
-                source = draft.resolve("world");
-                document = draft.resolve("map.yml");
-                assets = draft.resolve("assets");
-            } else if (revision > 0) {
-                source = store.revisionWorldDir(id, revision);
-                document = store.revisionConfigFile(id, revision);
-                assets = store.revisionAssetsDir(id, revision);
-            } else {
-                if (!live.getConfiguredWorld().isBlank())
-                    throw new IOException("Cannot replace an existing map with a void world");
-                source = Files.createDirectory(root.resolve("void"));
-                document = plugin.getFolder().resolve(live.getFileName());
-                assets = root.resolve("empty");
+            boolean draft = Files.isRegularFile(store.draftConfigFile(id));
+            Path document =
+                    draft ? store.draftConfigFile(id) : store.revisionConfigFile(id, revision);
+            Path assets = draft ? store.draftAssetsDir(id) : store.revisionAssetsDir(id, revision);
+            Path source =
+                    draft
+                            ? store.draftDir(id).resolve("world")
+                            : store.revisionWorldDir(id, revision);
+            if (draft && Files.notExists(source, LinkOption.NOFOLLOW_LINKS)) {
+                if (revision > 0) source = store.revisionWorldDir(id, revision);
+                else {
+                    if (!live.getConfiguredWorld().isBlank())
+                        throw new IOException("Cannot replace an existing map with a void world");
+                    source = Files.createDirectory(root.resolve("void"));
+                }
             }
             var config = fresh(plugin, id);
-            Path working = root.resolve(config.getFileName());
-            Files.createDirectories(working.getParent());
+            Path working = root.resolve("map.yml");
             var yaml = read(document);
             bind(yaml, id.editWorldName());
             yaml.set("name", live.getAreaName());
             yaml.set("prepare.published", false);
             yaml.set("prepare.dirty", true);
             yaml.save(working.toFile());
-            TemplateAssets.install(assets, id, live.getAreaName(), root);
-            config.initializeEditor(root);
+            Path workingAssets = root.resolve("assets");
+            TemplateAssets.copyAssets(assets, workingAssets);
+            if (!config.initializeTemplateConfiguration(working, workingAssets))
+                throw new IOException("Invalid editor document");
             worlds.clones().stageEdit(source, id).join();
             staged = true;
             World world =
@@ -195,13 +195,12 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
             throw new IOException("Stale editor or invalid config");
         world.save();
         Path source = world.getWorldFolder().toPath();
-        Path file = root.resolve(config.getFileName());
+        Path file = config.configFile();
         Path stage = Files.createTempDirectory(root, "snapshot-");
         try {
-            Path assets = stage.resolve("assets");
-            TemplateAssets.capture(root, id, config.getAreaName(), assets);
+            Path assets = config.mapAssetsDir().toPath();
             if (!publish) {
-                store.saveDraft(id, source, file, assets, base);
+                store.saveDraft(id, source, file, Files.isDirectory(assets) ? assets : null, base);
                 return base;
             }
             var yaml = read(file);
@@ -225,17 +224,15 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
                 }
             }
             var check = fresh(plugin, id);
-            Path validation = stage.resolve(check.getFileName());
-            Files.createDirectories(validation.getParent());
-            Files.copy(output, validation);
-            check.initializeEditor(stage);
+            if (!check.initializeTemplateConfiguration(output, assets))
+                throw new IOException("Invalid published document");
             var regions = TemplateGeometry.regions(source);
             var manifest =
                     store.publishRevision(
                             id,
                             source,
                             output,
-                            assets,
+                            Files.isDirectory(assets) ? assets : null,
                             TemplateConsumptionMode.defaultFor(id.game()),
                             world.getEnvironment(),
                             regions.baseX(),
@@ -257,59 +254,40 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
         var worlds = plugin.getWorldManager();
         var store = worlds.templates();
         int revision = manifest.currentRevision();
-        var yaml = read(store.revisionConfigFile(id, revision));
-        // The revision may predate a map rename. Registration identity is owned by the manager.
-        yaml.set("name", live.getAreaName());
-        String before = live.captureRuntimeConfiguration();
         var manager = plugin.getGameManager().getAreaManager(id.game());
         var runtime = worlds.templateRuntime();
-        Path backup = Files.createTempDirectory(plugin.getFolder(), ".apply-");
+        var previousFile = live.configFile();
+        var previousAssets = live.mapAssetsDir().toPath();
+        var before = live.captureRuntimeConfiguration();
+        var name = live.getAreaName();
+        runtime.preserveMountedDefinition(id, live);
         try {
-            TemplateAssets.capture(plugin.getFolder(), id, live.getAreaName(), backup);
-            try {
-                runtime.preserveMountedDefinition(id, live);
-                live.restoreRuntimeConfiguration(yaml.saveToString());
-                live.saveRuntimeConfiguration();
-                TemplateAssets.install(
-                        store.revisionAssetsDir(id, revision),
-                        id,
-                        live.getAreaName(),
-                        plugin.getFolder());
-                if (live instanceof BuildMartConfig build) {
-                    Path file = build.getMaterialManifestFile().toPath();
-                    if (Files.isRegularFile(file)) {
-                        var index = read(file);
-                        index.set("map", live.getAreaName());
-                        index.set("world", live.getConfiguredWorld());
-                        index.save(file.toFile());
-                    }
-                }
-                manager.refreshMapInstances(id.map());
-                runtime.applyPublishedRevision(
-                        id,
-                        revision,
-                        () -> {
-                            try {
-                                if (manager.getMapConfig(id.map()) == live)
-                                    manager.refreshMapInstances(id.map());
-                                store.pruneUnreferencedRevisions(id, runtime.activeRevisions(id));
-                            } catch (IOException e) {
-                                plugin.getLogger()
-                                        .log(
-                                                java.util.logging.Level.WARNING,
-                                                "Cannot prune revisions " + id,
-                                                e);
-                            }
-                        });
-            } catch (IOException | RuntimeException failure) {
-                live.restoreRuntimeConfiguration(before);
-                live.saveRuntimeConfiguration();
-                TemplateAssets.install(backup, id, live.getAreaName(), plugin.getFolder());
-                manager.refreshMapInstances(id.map());
-                throw failure;
-            }
-        } finally {
-            EphemeralWorldClone.deleteTree(backup);
+            if (!live.initializeTemplateConfiguration(
+                    store.revisionConfigFile(id, revision), store.revisionAssetsDir(id, revision)))
+                throw new IOException("Cannot activate template " + id);
+            live.setRegistrationName(name);
+            manager.refreshMapInstances(id.map());
+            runtime.applyPublishedRevision(
+                    id,
+                    revision,
+                    () -> {
+                        try {
+                            if (manager.getMapConfig(id.map()) == live)
+                                manager.refreshMapInstances(id.map());
+                            store.pruneUnreferencedRevisions(id, runtime.activeRevisions(id));
+                        } catch (IOException e) {
+                            plugin.getLogger()
+                                    .log(
+                                            java.util.logging.Level.WARNING,
+                                            "Cannot prune revisions " + id,
+                                            e);
+                        }
+                    });
+        } catch (IOException | RuntimeException failure) {
+            live.restoreTemplateConfiguration(previousFile, previousAssets, before);
+            live.setRegistrationName(name);
+            manager.refreshMapInstances(id.map());
+            throw failure;
         }
     }
 

@@ -15,6 +15,7 @@ import ink.ziip.championshipscore.core.world.blueprint.BinaryBlueprintCodec;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
+import ink.ziip.championshipscore.spi.world.TemplateConsumptionMode;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -24,6 +25,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -34,6 +36,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.IntFunction;
 import java.util.logging.Level;
 
@@ -46,6 +49,45 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
 
     public BaseGameInstanceManager(RuntimePlugin championshipsCore) {
         super(championshipsCore);
+    }
+
+    protected final void loadTemplateDefinitions(GameTypeEnum game, Consumer<String> register) {
+        try {
+            for (String name :
+                    plugin.getWorldManager().templates().listMaps(game, this::invalidTemplate)) {
+                try {
+                    register.accept(name);
+                } catch (RuntimeException failure) {
+                    invalidTemplate(name, failure);
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot list templates for " + game.name(), e);
+        }
+    }
+
+    private void invalidTemplate(String name, Exception failure) {
+        plugin.getLogger()
+                .log(
+                        Level.SEVERE,
+                        MessageConfig.codeText("game-manager.invalid-definition", name),
+                        failure);
+    }
+
+    protected final boolean createTemplateDraft(
+            GameTypeEnum game, BaseGameConfig config, String world) {
+        String name = config.getConfigName();
+        if (name.startsWith("_")) return false;
+        try {
+            var id = new MapTemplateId(game, name);
+            var store = plugin.getWorldManager().templates();
+            return !store.exists(id)
+                    && config.createTemplateDraft(
+                            store.draftConfigFile(id), store.draftAssetsDir(id), world);
+        } catch (IOException | IllegalArgumentException e) {
+            invalidTemplate(name, e);
+            return false;
+        }
     }
 
     /** Common map-file discovery; one invalid definition does not prevent loading other maps. */
@@ -234,17 +276,29 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
 
     protected abstract boolean createAreaDraft(String name, String worldName);
 
-    /**
-     * Removes only the map definition/runtime objects. The physical world is deliberately retained.
-     */
+    /** Refuse deletion while a lease still pins the definition or a mounted world. */
     public synchronized boolean deleteArea(String name) {
         T representative = areas.get(name);
         if (representative == null || !canEditMap(name)) return false;
         try {
-            Files.deleteIfExists(
-                    plugin.getFolder().resolve(representative.getGameConfig().getFileName()));
+            var game = representative.getGameTypeEnum();
+            if (!TemplateConsumptionMode.isTemplateManaged(game)) {
+                Files.deleteIfExists(representative.mapDefinition().configFile());
+                detachRegistration(name);
+                return true;
+            }
+            var id = new MapTemplateId(game, name);
+            var worlds = plugin.getWorldManager();
+            var store = worlds.templates();
+            if (!store.exists(id) || !worlds.templateRuntime().releaseForRename(id)) return false;
+            String world = representative.mapDefinition().getConfiguredWorld();
             detachRegistration(name);
-            return true;
+            try {
+                return store.deleteTemplate(id);
+            } catch (IOException e) {
+                if (store.exists(id)) loadAreaAfterRename(name, world);
+                throw e;
+            }
         } catch (IOException exception) {
             plugin.getLogger()
                     .warning(
@@ -421,8 +475,9 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
 
     /** Loads and takes ownership of a void arena world for this enabled game. */
     protected final boolean loadConfiguredWorld(GameTypeEnum game, BaseGameConfig config) {
-        if (plugin.getWorldManager().published(new MapTemplateId(game, config.getConfigName())))
-            return true;
+        if (config.isTemplateBacked()
+                || plugin.getWorldManager()
+                        .published(new MapTemplateId(game, config.getConfigName()))) return true;
         String world = config.getConfiguredWorld();
         return world.isBlank() || managedWorlds.contains(world) || loadArenaWorld(world);
     }

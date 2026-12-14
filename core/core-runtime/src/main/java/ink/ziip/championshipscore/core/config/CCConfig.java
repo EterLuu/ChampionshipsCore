@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 @Getter
 public class CCConfig extends BaseConfigurationFile {
-    private final String fileName = "config.yml";
+    private final String fileName = PluginPaths.RELATIVE.configFile().toString();
     private final String resourceName = "config.yml";
 
     public CCConfig(RuntimePlugin plugin) {
@@ -34,7 +34,7 @@ public class CCConfig extends BaseConfigurationFile {
 
     @Override
     public int getLatestVersion() {
-        return 25;
+        return 26;
     }
 
     static final List<Double> DEFAULT_ROUND_MULTIPLIERS = List.of(1D, 1.2D, 1.2D, 1.5D, 1.5D, 1.8D);
@@ -47,10 +47,16 @@ public class CCConfig extends BaseConfigurationFile {
                 : revision.gameplay().formalMaps().getOrDefault(game, List.of());
     }
 
+    public static String formalMapsPath(YamlConfiguration source, GameTypeEnum game) {
+        String path = "formal-events." + game.configurationName() + ".maps";
+        String legacy = "formal-events." + game.commandName() + ".maps";
+        return source != null && !source.contains(path) && source.contains(legacy) ? legacy : path;
+    }
+
     static @NotNull List<String> formalEventMaps(
             @org.jetbrains.annotations.Nullable YamlConfiguration source,
             @NotNull GameTypeEnum game) {
-        String path = "formal-events." + game.configurationName() + ".maps";
+        String path = formalMapsPath(source, game);
         if (source != null && source.contains(path)) {
             List<String> configured =
                     source.getStringList(path).stream()
@@ -340,7 +346,8 @@ public class CCConfig extends BaseConfigurationFile {
     public static volatile String DATABASE_TYPE = "MARIADB";
 
     @ConfigOption(path = "database.sqlite-file")
-    public static volatile String DATABASE_SQLITE_FILE = "championships.db";
+    public static volatile String DATABASE_SQLITE_FILE =
+            PluginPaths.RELATIVE.sqliteFile().toString();
 
     @ConfigOption(path = "database.schema")
     public static volatile String DATABASE_SCHEMA = "public";

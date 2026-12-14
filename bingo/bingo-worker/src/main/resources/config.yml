@@ -15,7 +15,7 @@ redis:
   max-deliveries: 8
 proxy:
   channel: "BungeeCord"
-  return-server: "scc"
+  return-server: "cc"
 worlds:
   overworld: "bingo"
   nether: "bingo_nether"

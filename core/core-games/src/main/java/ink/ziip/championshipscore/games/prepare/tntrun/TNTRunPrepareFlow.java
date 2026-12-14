@@ -47,14 +47,7 @@ public class TNTRunPrepareFlow extends PrepareFlowDefinition {
 
     @Override
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
-        File schematic =
-                new File(
-                        new File(
-                                new File(
-                                        new File(target.config().assetRoot(), "tntrun"),
-                                        "schematics"),
-                                target.name()),
-                        "arena.schem");
+        File schematic = new File(target.config().mapSchematicsDir(), "arena.schem");
         return List.of(
                 new ConfirmWorldStep(
                         player -> isInCorrectWorld(player, target), target.worldName()),

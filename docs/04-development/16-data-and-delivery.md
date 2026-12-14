@@ -22,14 +22,14 @@ SQL、连接、事务、schema 和 DAO 都放在 Core 的 `database/`。活动�
 ## 正式积分与撤销
 
 1. 启动普通正式项目时先登记计分场次。`ownerSessionId` 区分本次赛程，`scoringRunId` 识别排名登记。未撤销或重置的同一项目可能复用登记。每笔分数还有自己的事务 ID。写入与重放保留原 ID。本地 `GameSettlement` 的 `player_points.round` 沿用固定值 `scc`，不能将它当作小轮号或去重键。
-2. 结算前冻结本局名册和分数。`ScoreJournal.append` 通过 `PendingPointTransactionStore` 将一批分数追加为 `pending-point-transactions.wal` 中的一帧，完成 `FileChannel.force(true)` 后才确认接收。数据库按待写批次在同一事务提交。首次 `stageAll` 失败但日志存储仍保留冻结批次时，原调用保持待确认。重试实际落盘后才完成同一个确认，禁止另建批次或提前宣布完赛。恢复启动读取待写数据，重试提交尚未得到数据库确认的事务，提交成功后再确认并移出待写集合。
+2. 结算前冻结本局名册和分数。`ScoreJournal.append` 通过 `PendingPointTransactionStore` 将一批分数追加为 `state/pending-point-transactions.wal` 中的一帧，完成 `FileChannel.force(true)` 后才确认接收。数据库按待写批次在同一事务提交。首次 `stageAll` 失败但日志存储仍保留冻结批次时，原调用保持待确认。重试实际落盘后才完成同一个确认，禁止另建批次或提前宣布完赛。恢复启动读取待写数据，重试提交尚未得到数据库确认的事务，提交成功后再确认并移出待写集合。
 3. 日志已确认而数据库暂时失败时，保留原事务等待重试。检查日志、待写项和数据库中的事务 ID，禁止手工重复加分来处理尚未刷新的排行榜。`flush` 要求已验证的待写项全部得到确认。
 4. 撤销以最近的状态行、游戏和计分 UUID 为目标，处理同一登记下的全部轮次、副本及仍在日志里的事务。数据库确认后才移除相应待写项，旧分数重放不能复活已撤销的场次。
 5. 重置赛程删除登记，保留原始分数记录。跨届导入按同一事务使旧分数失效并清理赛程，同届换人保留登记。正式排名与归档按当前登记读取。测试成绩保留测试标记和会话身份，不能进入正式榜。
 
-积分日志以 `CCWAL001` 开头。暂存、确认和场地改名均校验 CRC32C 并强制落盘。启动时截断不完整的尾帧，保留此前完整批次。文件头错误或完整帧校验失败时停止恢复并保留文件。待写清空或累计 64 次确认后，以强制落盘的临时日志原子替换旧文件。升级时导入旧 `pending-point-transactions.yml`，持久化成功后重命名为 `.yml.migrated`。
+积分日志以 `CCWAL001` 开头。暂存、确认和场地改名均校验 CRC32C 并强制落盘。启动时截断不完整的尾帧，保留此前完整批次。文件头错误或完整帧校验失败时停止恢复并保留文件。待写清空或累计 64 次确认后，以强制落盘的临时日志原子替换旧文件。升级时导入旧 `state/pending-point-transactions.yml`，持久化成功后重命名为 `.yml.migrated`。
 
-排名在启动、积分提交、撤销、游戏顺序变化、名单导入和 Redis 通知后刷新。每 1200 tick 重试待写项，存在待写或脏数据、或距上次成功刷新已满一分钟时重读排行榜。活动赛事和公共聊天禁言分别存放于 `cc_active_event`、`cc_public_chat_mutes`，使用 `EVENT` 和 `CHAT_MUTE` 通知其他 Core 实例刷新缓存。数据库就绪后，空表可从 `active-event.yml`、`mutes.yml` 一次性导入，成功后原文件加 `.migrated` 后缀。已有数据库记录优先。
+排名在启动、积分提交、撤销、游戏顺序变化、名单导入和 Redis 通知后刷新。每 1200 tick 重试待写项，存在待写或脏数据、或距上次成功刷新已满一分钟时重读排行榜。活动赛事和公共聊天禁言分别存放于 `cc_active_event`、`cc_public_chat_mutes`，使用 `EVENT` 和 `CHAT_MUTE` 通知其他 Core 实例刷新缓存。数据库就绪后，空表可从 `state/active-event.yml`、`state/mutes.yml` 一次性导入，成功后原文件加 `.migrated` 后缀。已有数据库记录优先。
 
 `GAME` 的局内分数、DAILY 的独立记录以及三个决赛的裁判结果不走普通正式积分提交流程。远端结果须核对原场次、代次、顺序、名册及结果摘要，再按协议提交。详见[正式赛登记迁移说明](06-refactoring.md)及[跨服架构](../01-getting-started/02-bingo-remote-architecture.md)。
 
@@ -62,7 +62,7 @@ SQL、连接、事务、schema 和 DAO 都放在 Core 的 `database/`。活动�
 
 1. 说明新字段属于哪个实体、何时可以为空、如何识别重复写、现有数据怎样回填。检查登录、改名、批量 UUID 迁移、地图改名、归档、重放、撤销、玩家删除、排行榜与缓存。
 2. 空库基线位于 `core/core-runtime/src/main/resources/database/`，MariaDB 和 MySQL 共用 `schema.sql`，其余为 `schema-postgresql.sql`、`schema-sqlite.sql`。三份基线同步维护。既有安装的升级在 `DatabaseMigrationController` 尾部增加连续且唯一的新版本。不要编辑或调换已发布迁移。迁移按 `cc_schema_migrations` 记录的版本执行，要能承受中断后重试及并发初始化。测试空库、旧库、重复执行和中途失败。
-3. 持久化新地图名字段时接入 `MapRecordRenameMigration`。以地图名命名的文件或目录接入 `MapAssetRename`，记录逆操作并验证同名目标冲突。数据库提交前可回退本次操作，提交后刷新失败应重读，不反向改写已提交数据。
+3. 持久化新地图名字段时接入 `MapRecordRenameMigration`。模板目录移动由 `MapTemplateStore.renameTemplate` 负责，记录逆操作并验证同名目标冲突。数据库提交前可回退本次操作，提交后刷新失败应重读，不反向改写已提交数据。
 4. 配置路径归唯一 schema，字段分组和静态发布见[配置字段归属](01-development.md#配置字段归属)。区别键缺失、显式空值、格式错误与未知版本。新增文本使用资源默认值，并核对已有覆盖值。不要用 Java 里的新字符串修补缺失的资源。
 5. 删除旧格式前查实际运行配置、默认模板、外部依赖、历史快照和读取入口。确需迁移时明确源版本、目标版本、增量变换、未识别项的拒绝方式与保留项。配置结构版本与相应 JAR 同批交付。不要用降低版本号、启动时覆盖整份配置或保留旧方法转发来掩盖迁移失败。
 

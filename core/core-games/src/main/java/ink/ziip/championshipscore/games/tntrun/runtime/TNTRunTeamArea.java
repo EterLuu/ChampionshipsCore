@@ -113,12 +113,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
         if (usesConsumableWorld()) return;
         // Only unmigrated arenas need an in-place reset.
         World world = Bukkit.getWorld(getWorldName());
-        File schematic =
-                new File(
-                        new File(
-                                new File(plugin.getDataFolder(), "tntrun/schematics"),
-                                getGameConfig().getConfigName()),
-                        "arena.schem");
+        File schematic = new File(getGameConfig().mapSchematicsDir(), "arena.schem");
         if (world == null || !schematic.isFile() || getGameConfig().getCopies() < 1) {
             throw new IllegalStateException(
                     MessageConfig.codeText("tnt-run-team-area.reset-area-2"));

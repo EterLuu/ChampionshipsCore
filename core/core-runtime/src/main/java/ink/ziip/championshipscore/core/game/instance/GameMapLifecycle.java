@@ -99,7 +99,8 @@ final class GameMapLifecycle {
     }
 
     private CompletableFuture<Boolean> restoreMap(World.Environment environment) {
-        if (EphemeralWorldClone.reserved(instance.getWorldName()))
+        if (instance.getGameConfig().isTemplateBacked()
+                || EphemeralWorldClone.reserved(instance.getWorldName()))
             return CompletableFuture.completedFuture(false);
         if (!reserveReplacement()) return CompletableFuture.completedFuture(false);
         CompletableFuture<Boolean> result = pendingResult();
@@ -129,7 +130,7 @@ final class GameMapLifecycle {
         }
         long unloadedAt = System.nanoTime();
 
-        File maps = new File(plugin.getDataFolder(), "maps");
+        File maps = plugin.paths().legacyMapsDir().toFile();
         File source = new File(maps, instance.getWorldName());
         runAsyncFileOperation(
                         () ->
@@ -223,7 +224,8 @@ final class GameMapLifecycle {
             if (!instance.usesTemplateWorld()) instance.transitionTo(GameStageEnum.WAITING);
             return CompletableFuture.completedFuture(true);
         }
-        if (instance.getGameConfig().isWorldBindingPending()) {
+        if (instance.getGameConfig().isTemplateBacked()
+                || instance.getGameConfig().isWorldBindingPending()) {
             instance.transitionTo(GameStageEnum.WAITING);
             instance.logGame(
                     Level.INFO,
@@ -233,7 +235,7 @@ final class GameMapLifecycle {
         }
         String name = instance.getWorldName();
         if (EphemeralWorldClone.reserved(name)) return CompletableFuture.completedFuture(false);
-        File template = new File(new File(plugin.getDataFolder(), "maps"), name);
+        File template = new File(plugin.paths().legacyMapsDir().toFile(), name);
         if (CCConfig.lazyArenaLoading(plugin) && !name.equals(deferredName)) {
             var worlds = plugin.getWorldManager();
             if (deferredName != null) worlds.virtualization().forget(deferredName);
@@ -309,7 +311,8 @@ final class GameMapLifecycle {
     }
 
     private CompletableFuture<Boolean> publishMap(World.Environment environment) {
-        if (EphemeralWorldClone.reserved(instance.getWorldName()))
+        if (instance.getGameConfig().isTemplateBacked()
+                || EphemeralWorldClone.reserved(instance.getWorldName()))
             return CompletableFuture.completedFuture(false);
         if (!instance.canSaveMap() || !reserveReplacement()) {
             instance.logGame(
@@ -352,7 +355,7 @@ final class GameMapLifecycle {
             return CompletableFuture.completedFuture(false);
         }
 
-        File dataDirectory = new File(plugin.getDataFolder(), "maps");
+        File dataDirectory = plugin.paths().legacyMapsDir().toFile();
         File target = new File(dataDirectory, instance.getWorldName());
         File source = plugin.getWorldManager().getWorldFolder(instance.getWorldName());
         String transaction = ".prepare-" + instance.getWorldName() + "-" + UUID.randomUUID();

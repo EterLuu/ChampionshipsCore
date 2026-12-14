@@ -19,8 +19,6 @@ import lombok.Getter;
 import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
 
-import java.io.File;
-
 public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRushArea> {
     private static final MapTemplateId INTRODUCTION =
             MapTemplateId.system(GameTypeEnum.RiptideRush, "_introduction");
@@ -113,11 +111,11 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
                                 this::mountIntroduction);
             } else mountIntroduction();
         }
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), "riptiderush"),
-                (name, file) -> {
+        loadTemplateDefinitions(
+                GameTypeEnum.RiptideRush,
+                name -> {
                     RiptideRushConfig config = new RiptideRushConfig(plugin, name);
-                    config.initializeConfiguration(plugin.getFolder());
+                    config.initializeActiveTemplate(GameTypeEnum.RiptideRush);
                     RiptideRushArea area = new RiptideRushArea(plugin, config, false, name);
                     areas.put(name, area);
                     area.preloadMap();
@@ -153,7 +151,7 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         RiptideRushConfig config = new RiptideRushConfig(plugin, name);
-        if (!config.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(GameTypeEnum.RiptideRush, config, "")) return false;
         areas.put(name, new RiptideRushArea(plugin, config, true, name));
         return true;
     }
@@ -167,7 +165,7 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
     protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         RiptideRushConfig config = new RiptideRushConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
+        config.initializeActiveTemplate(GameTypeEnum.RiptideRush);
         RiptideRushArea area = new RiptideRushArea(plugin, config, false, name);
         areas.put(name, area);
         area.preloadMap();

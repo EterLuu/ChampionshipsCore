@@ -172,7 +172,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc admin vote end` | 提前结束投票并公布结果 |
 | `/cc admin world list` | 查看已加载及磁盘上尚未加载的世界 |
 | `/cc admin world create <世界> [normal\|nether\|the_end]` | 创建世界，或加载已有世界 |
-| `/cc admin world rename <旧世界> <新世界> [normal\|nether\|the_end]` | 重命名世界；地图世界会同步更新配置与模板 |
+| `/cc admin world rename <旧世界> <新世界> [normal\|nether\|the_end]` | 重命名独立世界。版本化地图的登记名使用 `/cc map rename` 修改，历史版本保持原样 |
 | `/cc admin world delete <世界> confirm` | 永久删除未被地图配置引用的世界 |
 | `/cc admin world teleport <世界>` 或 `/cc world tp <世界>` | 按需加载已注册世界，优先使用地图传送点，否则使用世界出生点 |
 | `/cc map edit <游戏>` | 玩家打开[地图编辑向导](../02-games/03-map-editing.md)，新建或继续编辑独立草稿 |
@@ -229,7 +229,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 4. 管理员执行 `/cc event start <游戏>` 启动正式赛程；未导入赛事时直接使用服务器现有队伍，已导入赛事时不在游戏池中的项目也会正常启动，仅向管理员提示导出前在网页补充游戏池；只有已归档赛事拒绝开赛，需先导入下一届。比赛顺序按实际启动顺序决定。Tab 补全会列出全部已启用且支持赛事的游戏，无需先导入赛事。`riptide`、`frostbite-showdown`、`frostbite-conquest` 和 `laserbox` 均支持此入口；`sulfursoccer` 等决赛游戏沿用总榜前二的决赛流程，也可使用 `/cc finale <游戏> start <场地>` 指定场地。
 5. 普通正式赛首轮的计分登记与 10 秒倒计时并行，两者都完成才开局。轮末收齐各副本结果，通常展示 200 tick，再等全部副本恢复。激流勇进有下一轮时跳过展示等待。下一轮倒计时结束且准备完成才再次开局。
 6. 全部轮次结束后检查选手与观众退场、场地恢复和赛程释放。普通正式局等待成绩写入后，用 `/cc rank playerboard` 与 `/cc rank teamboard` 核对个人和团队榜。
-7. 全部项目结算且无正式赛程运行后，执行 `/cc event export [冠军队伍]`。JSON 写入 `plugins/ChampionshipsCore/exports/<赛事标识>-results.json`。未填写冠军时仅生成本地预览，不上传、不归档。指定冠军且配置了 HMAC 凭据时自动上传，成功后归档当前赛事。上传失败会提示本地路径和原因，恢复连接后可重新执行 `/cc event export <冠军队伍>` 安全重试。没有凭据时只保存本地文件。
+7. 全部项目结算且无正式赛程运行后，执行 `/cc event export [冠军队伍]`。JSON 写入 `plugins/ChampionshipsCore/state/exports/<赛事标识>-results.json`。未填写冠军时仅生成本地预览，不上传、不归档。指定冠军且配置了 HMAC 凭据时自动上传，成功后归档当前赛事。上传失败会提示本地路径和原因，恢复连接后可重新执行 `/cc event export <冠军队伍>` 安全重试。没有凭据时只保存本地文件。
 
 正式赛结算时，除得分玩家外，开赛或结算时在线的参赛队员也会写入 0 分参赛记录，导出据此反映实际上场的玩家；日常和普通比赛不写 0 分记录。导出文件结构：
 
@@ -249,7 +249,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc event teams import <赛事配置链接或令牌> --confirm` | 校验并导入比赛就绪的赛事游戏池、轮次倍率、固定羊毛色队伍和注册玩家；新赛事在同一数据库事务内使旧有效积分失效并清除轮次和队伍，同一赛事只更新阵容并保留积分与游戏顺序 |
 | `/cc event sync` | 使用 HMAC 同步当前未归档赛事的阵容及替补，保留积分和比赛顺序 |
 | `/cc event start <游戏> [地图\|auto] [all\|队伍...] [--arena all\|编号]` | 启动正式赛程，不受导入游戏池限制；同一项目运行中再次执行会紧急停止 |
-| `/cc event export [冠军队伍]` | 导出实际启动的游戏顺序、团队/个人逐游戏积分与 UUID；无冠军时只预览，指定冠军并配置凭据时上传并归档。文件位于 `plugins/ChampionshipsCore/exports/<赛事标识>-results.json` |
+| `/cc event export [冠军队伍]` | 导出实际启动的游戏顺序、团队/个人逐游戏积分与 UUID；无冠军时只预览，指定冠军并配置凭据时上传并归档。文件位于 `plugins/ChampionshipsCore/state/exports/<赛事标识>-results.json` |
 | `/cc finale dragoneggcarnival start <场地> [队伍1 队伍2]` | 在指定场地启动龙蛋狂欢决赛；未指定队伍时按总榜选择前二 |
 | `/cc finale dodgebolt start <场地> [队伍1 队伍2] [--force]` | 在指定场地启动躲避箭决赛；未指定队伍时按总榜选择前二，`--force` 仅用在线子阵容，双方至少各一人在线 |
 | `/cc finale sulfursoccer start <场地> [队伍1 队伍2]` | 启动硫方足球决赛；未指定队伍时按总榜选择前二 |

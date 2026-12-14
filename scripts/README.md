@@ -21,7 +21,7 @@ python3 scripts/check-spectator-contract.py --strict
 python3 scripts/check-docs.py
 ```
 
-`check-docs.py` 校验本地文件、页内与跨文档标题链接。标题按 Markdown 的 `#` 至 `######` 形式识别，支持中文、编码后的链接和重复标题。按行核对 Markdown 表格列数，命令参数中的竖线需要用反斜线转义。代码围栏中的示例不参与标题、链接、表格与行内代码引用检查。脚本还检查文档引用的仓库路径、项目类型和配置键，核对[游戏指南](../docs/02-games/01-games.md)、`rules.yml`、`message.yml` 与 README 的游戏数量和显示名。
+`check-docs.py` 校验本地文件、页内与跨文档标题链接。标题按 Markdown 的 `#` 至 `######` 形式识别，支持中文、编码后的链接和重复标题。按行核对 Markdown 表格列数，命令参数中的竖线需要用反斜线转义。代码围栏中的示例不参与标题、链接、表格与行内代码引用检查。脚本还检查文档引用的仓库路径、项目类型和配置键，核对[游戏指南](../docs/02-games/01-games.md)、内置资源 `rules.yml`、`message.yml` 与 README 的游戏数量和显示名。
 
 `GameTypeEnumTest` 按注册值核对游戏指南的命令和配置名。`FormalEventMapResolverTest` 将[游戏接入表](../docs/04-development/14-game-integration.md#游戏接入表)与启动类型、内部分区、正式轮次和日常适配器逐项比对。改动游戏注册、规则或表格结构时从仓库根执行[定向测试](../docs/04-development/02-testing.md#运行)。
 
@@ -56,7 +56,7 @@ python3 -m venv /tmp/cc-script-format-venv
 
 ## BuildMart 审查
 
-先在插件内保存材料区，取得对应 `material-manifests/<地图>.yml`，再执行：
+先在插件内保存材料区，取得对应 `assets/material-manifest.yml`，再执行：
 
 ```bash
 python3 scripts/buildmart_blueprint_audit.py <蓝图文件或目录> \

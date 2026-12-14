@@ -88,7 +88,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
                 GameTypeEnum.ParkourWarrior,
                 new ParkourWarriorHandler(plugin),
                 parkourWarriorConfig);
-        if (initializeConfig) getGameConfig().initializeConfiguration(plugin.getFolder());
+        if (initializeConfig) getGameConfig().initializeActiveTemplate(getGameTypeEnum());
 
         this.copyIndex = copyIndex;
         this.checkpointSound = Objects.requireNonNull(checkpointSound);

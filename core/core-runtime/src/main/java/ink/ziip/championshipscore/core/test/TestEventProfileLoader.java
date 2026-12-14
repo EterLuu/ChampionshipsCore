@@ -25,14 +25,14 @@ public final class TestEventProfileLoader {
 
     public TestEventPlan load(String profile) {
         String normalized = normalizeProfile(profile);
-        File file = new File(new File(plugin.getDataFolder(), "test/events"), normalized + ".yml");
+        File file = new File(plugin.paths().testEventsDir().toFile(), normalized + ".yml");
         if (!file.isFile()) {
             String resource = "test/events/" + normalized + ".yml";
-            if (plugin.getResource(resource) == null)
-                throw new IllegalArgumentException("unknown test event profile: " + normalized);
-            try {
+            try (var stream = plugin.getResource(resource)) {
+                if (stream == null)
+                    throw new IllegalArgumentException("unknown test event profile: " + normalized);
                 Files.createDirectories(file.toPath().getParent());
-                plugin.saveResource(resource, false);
+                Files.copy(stream, file.toPath());
             } catch (IOException failure) {
                 throw new IllegalStateException("could not prepare test event profile", failure);
             }

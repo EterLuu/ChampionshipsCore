@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.core.world.template;
 
-import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
@@ -48,31 +47,41 @@ public final class TemplateAssets {
         }
     }
 
-    public static void install(Path assets, MapTemplateId id, String displayName, Path root)
+    /** Only known map assets matching the installed revision can be retired. */
+    public static void retireProjections(Path root, MapTemplateId id, Path assets)
             throws IOException {
-        if (Files.isSymbolicLink(assets)) throw new IOException("Invalid assets root");
-        var paths = paths(root, id, displayName);
-        for (var entry : paths.entrySet()) {
-            Path source = assets.resolve(entry.getKey()), target = entry.getValue();
-            check(root, target);
-            if (Files.notExists(target) && Files.notExists(source)) continue;
-            Files.createDirectories(target.getParent());
-            Path stage = Files.createTempDirectory(target.getParent(), ".install-");
-            try {
-                Path next = stage.resolve("next"), old = stage.resolve("old");
-                copy(source, next, separateZones(paths, entry.getKey()));
-                if (Files.exists(target)) Files.move(target, old, StandardCopyOption.ATOMIC_MOVE);
-                try {
-                    if (Files.exists(next))
-                        Files.move(next, target, StandardCopyOption.ATOMIC_MOVE);
-                } catch (IOException failure) {
-                    if (Files.exists(old)) Files.move(old, target);
-                    throw failure;
+        for (var entry : paths(root, id, id.map()).entrySet()) {
+            Path old = entry.getValue();
+            if (Files.notExists(old, LinkOption.NOFOLLOW_LINKS)) continue;
+            check(root, old);
+            Path installed = assets.resolve(entry.getKey());
+            try (var files = Files.walk(old)) {
+                for (var file : files.sorted(Comparator.reverseOrder()).toList()) {
+                    if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) {
+                        try {
+                            Files.delete(file);
+                        } catch (DirectoryNotEmptyException ignored) {
+                            /* Unrecognized content. */
+                        }
+                    } else if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                        Path copy = installed.resolve(old.relativize(file));
+                        check(assets, copy);
+                        if ((file.toString().endsWith(".schem")
+                                        || file.equals(old)
+                                                && entry.getKey().equals("material-manifest.yml"))
+                                && Files.isRegularFile(copy, LinkOption.NOFOLLOW_LINKS)
+                                && Files.mismatch(file, copy) == -1) Files.delete(file);
+                    }
                 }
-            } finally {
-                EphemeralWorldClone.deleteTree(stage);
             }
         }
+    }
+
+    public static void copyAssets(Path source, Path target) throws IOException {
+        if (Files.exists(source, LinkOption.NOFOLLOW_LINKS)
+                && !Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Invalid assets root");
+        copy(source, target, false);
     }
 
     private static void check(Path root, Path target) throws IOException {

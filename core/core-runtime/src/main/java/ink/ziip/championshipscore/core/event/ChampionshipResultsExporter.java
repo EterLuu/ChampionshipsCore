@@ -6,6 +6,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.core.rank.ChampionshipArchiveSnapshot;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -34,8 +35,8 @@ public final class ChampionshipResultsExporter {
     private ChampionshipResultsExporter() {}
 
     /**
-     * Writes {@code exports/<slug>-results.json}. Games played outside the imported pool are kept
-     * without a {@code variantKey}; cc-web validates them and the admin may fix the pool and
+     * Writes {@code state/exports/<slug>-results.json}. Games played outside the imported pool are
+     * kept without a {@code variantKey}; cc-web validates them and the admin may fix the pool and
      * re-upload the same file. Finale games never carry scores.
      */
     public static @NotNull Path export(
@@ -111,7 +112,7 @@ public final class ChampionshipResultsExporter {
         results.add("games", GSON.toJsonTree(games));
         results.add("teams", GSON.toJsonTree(teams));
         results.add("players", GSON.toJsonTree(players));
-        Path exports = dataDirectory.resolve("exports");
+        Path exports = PluginPaths.of(dataDirectory).exportsDir();
         Files.createDirectories(exports);
         Path target = exports.resolve(eventSlug + "-results.json");
         Path temporary = Files.createTempFile(exports, eventSlug + "-results-", ".tmp");

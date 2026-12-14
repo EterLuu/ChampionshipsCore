@@ -139,8 +139,8 @@ public class WorldRenameSubCommand extends BaseSubCommand {
 
         World.Environment environment = oldWorld.getEnvironment();
         int movedPlayers = oldWorld.getPlayerCount();
-        File oldTemplate = new File(new File(plugin.getDataFolder(), "maps"), oldWorldName);
-        File newTemplate = new File(new File(plugin.getDataFolder(), "maps"), newWorldName);
+        File oldTemplate = new File(plugin.paths().legacyMapsDir().toFile(), oldWorldName);
+        File newTemplate = new File(plugin.paths().legacyMapsDir().toFile(), newWorldName);
         if (newTemplate.exists()) {
             CoreMessages.sendAdminError(
                     sender,

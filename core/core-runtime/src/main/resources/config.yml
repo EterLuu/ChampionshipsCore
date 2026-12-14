@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 25
+  version: 26
 mode: "CHAMPIONSHIP"
 # Explicit opt-in for unattended test sessions. It may be enabled on a production server that
 # deliberately runs production and debug traffic together; it does not create a sandbox or hide
@@ -18,6 +18,8 @@ test:
     allow-insecure-private-http: false
     connect-timeout-seconds: 5
     request-timeout-seconds: 15
+
+# Formal events and map registrations
 # Registration names used by formal event schedules; [] selects registered maps.
 # These are map identities, not physical world names.
 # Keep this section synchronized through /cc map rename; do not add map IDs in ScheduleManager code.
@@ -26,9 +28,9 @@ formal-events:
     maps: []
   CraftingFeast:
     maps: []
-  frostbite-conquest:
+  FrostbiteConquest:
     maps: []
-  frostbite-showdown:
+  FrostbiteFrenzy:
     maps: []
   LaserBox:
     maps: []
@@ -145,9 +147,9 @@ weighted-score:
   # a round beyond this list contributes 0 weighted points until a coefficient is configured.
   round-multipliers: [1.0, 1.2, 1.2, 1.5, 1.5, 1.8]
 strict-spectator-rule: false
-# 启用的游戏列表：只有列出的游戏会加载场地世界、可被指令操作并出现在 tab 补全中。
-# 配置名见游戏指南。激流勇进的配置名为 RiptideRush，命令名为 riptide。
-# 改为 [] 则不启用任何游戏。
+
+# All 21 registered games are enabled by default. Use [] to disable all games.
+# Use enum names here. Commands use aliases such as riptide and frostbite-showdown.
 enabled-games:
   - "IAmNotARobot"
   - "CraftingFeast"
@@ -166,8 +168,8 @@ enabled-games:
   - "Dodgebolt"
   - "AceRace"
   - "RiptideRush"
-  - "frostbite-showdown"
-  - "frostbite-conquest"
+  - "FrostbiteFrenzy"
+  - "FrostbiteConquest"
   - "LaserBox"
   - "SulfurSoccer"
 chat:
@@ -176,11 +178,13 @@ chat:
   refugee: "%s &#696969» &#ededed%s"
   player: "%s &#696969» &#ededed%s"
   spectator: "%s &#696969» &#ededed%s"
+
+# Storage and network services
 database:
   # MARIADB, MYSQL, POSTGRESQL (POSTGRES) or SQLITE. Set port to 5432 for PostgreSQL.
   type: "MARIADB"
   # Relative to this plugin's data directory, or use an absolute path.
-  sqlite-file: "championships.db"
+  sqlite-file: "state/championships.db"
   # PostgreSQL only. Create this schema before connecting.
   schema: "public"
   # disable, prefer, require, verify-ca, verify-full. Blank uses tls below.

@@ -249,7 +249,9 @@ public final class BuildMartMaterialZoneGui {
                                 MapEditorMessages.MAP_EDITOR_BUILD_ZONE_SAVED
                                         .replace("%blocks%", String.valueOf(zone.volume()))
                                         .replace("%island%", islandName(assigned))
-                                        .replace("%file%", config.getAreaName() + ".yml")));
+                                        .replace(
+                                                "%file%",
+                                                config.getMaterialManifestFile().getName())));
             } else {
                 player.sendMessage(
                         CoreMessages.formatAdminSuccess(

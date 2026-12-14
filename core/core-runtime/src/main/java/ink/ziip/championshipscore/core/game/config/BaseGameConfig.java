@@ -7,6 +7,8 @@ import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -20,7 +22,11 @@ import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -106,21 +112,75 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         return java.util.Arrays.asList(getGameSpawnPoint(), getSpectatorSpawnPoint());
     }
 
-    private Path editorRoot;
-    protected Path runtimeAssets;
+    @Getter(lombok.AccessLevel.NONE)
+    private Path mapAssetsDir;
+
+    public final boolean isTemplateBacked() {
+        return mapAssetsDir != null;
+    }
+
+    public final void initializeActiveTemplate(GameTypeEnum game) {
+        var id = new MapTemplateId(game, configName);
+        try {
+            var store = plugin.getWorldManager().templates();
+            var active = store.activeDefinition(id);
+            if (!initializeTemplateConfiguration(active.configFile(), active.assetsDir()))
+                throw new IOException("Invalid template " + active.configFile());
+            // A rename changes registration, never the contents of historical revisions.
+            if (store.wasRenamed(id)) setRegistrationName(configName);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    public final void setRegistrationName(String name) {
+        areaName = name;
+        configuration.set("name", name);
+    }
 
     public final void bindRuntimeAssets(Path assets) {
         if (activeRuntimeWorldName == null) throw new IllegalStateException("Not a runtime view");
-        runtimeAssets = assets;
+        mapAssetsDir = assets;
     }
 
-    public final java.io.File assetRoot() {
-        return editorRoot == null ? plugin.getDataFolder() : editorRoot.toFile();
+    public final File mapAssetsDir() {
+        if (mapAssetsDir != null) return mapAssetsDir.toFile();
+        Path base = configurationPath == null ? plugin.getFolder() : configurationPath.getParent();
+        return base.resolve(configName).resolve("assets").toFile();
     }
 
-    public final void initializeEditor(Path root) {
-        editorRoot = root;
-        initializeConfiguration(root);
+    public final File mapSchematicsDir() {
+        return new File(mapAssetsDir(), "schematics");
+    }
+
+    public final Path configFile() {
+        return configurationPath;
+    }
+
+    public final boolean initializeTemplateConfiguration(Path file, Path assetsDir) {
+        if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false;
+        var previous = configurationPath;
+        var assets = mapAssetsDir;
+        String snapshot = captureRuntimeConfiguration();
+        mapAssetsDir = assetsDir;
+        if (initializeDocument(file, false, null)) return true;
+        configurationPath = previous;
+        mapAssetsDir = assets;
+        configuration = null;
+        restoreRuntimeConfiguration(snapshot);
+        return false;
+    }
+
+    public final void restoreTemplateConfiguration(Path file, Path assets, String snapshot) {
+        configurationPath = file;
+        mapAssetsDir = assets;
+        restoreRuntimeConfiguration(snapshot);
+    }
+
+    public final boolean createTemplateDraft(
+            Path file, Path assetsDir, @Nullable String worldName) {
+        mapAssetsDir = assetsDir;
+        return initializeDocument(file, true, null) && finishDraft(worldName);
     }
 
     protected final String configName;
@@ -170,6 +230,12 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
 
     /** Reloads this live map config atomically while leaving its world and listeners untouched. */
     public boolean reloadConfigurationChecked(Path pluginFolder) {
+        if (isTemplateBacked()) {
+            String name = areaName;
+            if (!initializeTemplateConfiguration(configurationPath, mapAssetsDir)) return false;
+            setRegistrationName(name);
+            return true;
+        }
         String previous = captureRuntimeConfiguration();
         if (super.initializeConfigurationChecked(pluginFolder)) return true;
         if (previous != null) restoreRuntimeConfiguration(previous);
@@ -190,7 +256,8 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
      */
     public boolean renameWorldReferences(
             @NotNull String oldWorldName, @NotNull World oldWorld, @NotNull World newWorld) {
-        if (configuration == null
+        if (isTemplateBacked()
+                || configuration == null
                 || configurationPath == null
                 || !oldWorldName.equals(configuration.getString("world-name"))) {
             return false;
@@ -390,7 +457,10 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
 
     /** Create the complete draft once, before the manager registers any runtime instances. */
     public final boolean createDraft(Path pluginFolder, @Nullable String worldName) {
-        if (!initializeNewConfiguration(pluginFolder)) return false;
+        return initializeNewConfiguration(pluginFolder) && finishDraft(worldName);
+    }
+
+    private boolean finishDraft(@Nullable String worldName) {
         areaName = configName;
         if (worldName != null) bindConfiguredWorld(worldName);
         preparePublished = false;

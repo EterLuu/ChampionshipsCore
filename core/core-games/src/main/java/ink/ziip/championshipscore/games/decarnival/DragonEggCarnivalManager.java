@@ -5,11 +5,11 @@ import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.games.decarnival.config.DragonEggCarnivalConfig;
 import ink.ziip.championshipscore.games.decarnival.runtime.DragonEggCarnivalArea;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
 
-import java.io.File;
 import java.util.concurrent.CompletableFuture;
 
 public class DragonEggCarnivalManager extends BaseGameInstanceManager<DragonEggCarnivalArea> {
@@ -20,11 +20,11 @@ public class DragonEggCarnivalManager extends BaseGameInstanceManager<DragonEggC
 
     @Override
     public void load() {
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), "decarnival"),
-                (name, file) -> {
+        loadTemplateDefinitions(
+                GameTypeEnum.DragonEggCarnival,
+                name -> {
                     var config = new DragonEggCarnivalConfig(plugin, name);
-                    config.initializeConfiguration(plugin.getFolder());
+                    config.initializeActiveTemplate(GameTypeEnum.DragonEggCarnival);
                     DragonEggCarnivalArea area =
                             new DragonEggCarnivalArea(plugin, config, false, name);
                     areas.put(name, area);
@@ -36,7 +36,8 @@ public class DragonEggCarnivalManager extends BaseGameInstanceManager<DragonEggC
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         DragonEggCarnivalConfig dragonEggCarnivalConfig = new DragonEggCarnivalConfig(plugin, name);
-        if (!dragonEggCarnivalConfig.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(GameTypeEnum.DragonEggCarnival, dragonEggCarnivalConfig, ""))
+            return false;
 
         DragonEggCarnivalArea dragonEggCarnivalArea =
                 new DragonEggCarnivalArea(plugin, dragonEggCarnivalConfig, true, name);
@@ -49,7 +50,7 @@ public class DragonEggCarnivalManager extends BaseGameInstanceManager<DragonEggC
     protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         DragonEggCarnivalConfig config = new DragonEggCarnivalConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
+        config.initializeActiveTemplate(GameTypeEnum.DragonEggCarnival);
         DragonEggCarnivalArea area = new DragonEggCarnivalArea(plugin, config, false, name);
         areas.put(name, area);
         area.preloadMap();

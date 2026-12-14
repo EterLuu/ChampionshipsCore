@@ -54,7 +54,7 @@ public final class EventStateStore {
         this.plugin = plugin;
         this.database = plugin.getDatabaseManager();
         this.dao = database == null ? null : new ActiveEventDaoImpl(database::getConnection);
-        this.file = new File(plugin.getDataFolder(), "active-event.yml");
+        this.file = plugin.paths().activeEventFile().toFile();
     }
 
     public synchronized void save(@NotNull EventTeamImport.Event event) throws IOException {

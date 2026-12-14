@@ -19,6 +19,7 @@ import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.util.Vector;
 
+import java.io.File;
 import java.util.*;
 
 @Getter
@@ -609,5 +610,9 @@ public final class CraftingFeastConfig extends BaseGameConfig {
         } catch (RuntimeException failure) {
             return false;
         }
+    }
+
+    public File restaurantSchematicFile() {
+        return new File(mapAssetsDir(), "restaurant.schem");
     }
 }

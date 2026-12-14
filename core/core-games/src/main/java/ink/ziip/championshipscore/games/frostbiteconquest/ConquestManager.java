@@ -4,10 +4,11 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.games.frostbite.runtime.FrostbiteMapManager;
 import ink.ziip.championshipscore.games.frostbiteconquest.config.ConquestConfig;
 import ink.ziip.championshipscore.games.frostbiteconquest.runtime.ConquestArea;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 public final class ConquestManager extends FrostbiteMapManager<ConquestConfig, ConquestArea> {
     public ConquestManager(RuntimePlugin plugin) {
-        super(plugin, "frostbite-conquest");
+        super(plugin, GameTypeEnum.FrostbiteConquest);
     }
 
     @Override

@@ -17,9 +17,11 @@ import java.lang.reflect.Proxy;
 
 class TNTRunPrepareFlowTest {
     @Test
-    void editorRequiresAnExplicitHeightWithoutASeparateBoundarySelection() throws Exception {
+    void editorRequiresAnExplicitHeightWithoutASeparateBoundarySelection(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
 
         TestPlugin plugin = allocate(TestPlugin.class);
+        ink.ziip.championshipscore.support.TestObjects.set(plugin, "dataFolder", root.toFile());
         TNTRunConfig config = new TNTRunConfig(plugin, "test");
         SetupTarget target =
                 (SetupTarget)

@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.ChampionshipPermissions;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.DailyPlayerSnapshot;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
@@ -63,8 +64,8 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
 
     @Override
     public void load() {
-        File file = new File(plugin.getDataFolder(), "scoreboards.yml");
-        if (!file.isFile()) plugin.saveResource("scoreboards.yml", false);
+        File file = plugin.paths().scoreboardsFile().toFile();
+        BaseConfigurationFile.seedResource(plugin, "scoreboards.yml", file.toPath());
         reload();
         SidebarConfiguration config = configuration;
         Component initialTitle =
@@ -102,7 +103,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
      * live.
      */
     public boolean reload() {
-        File file = new File(plugin.getDataFolder(), "scoreboards.yml");
+        File file = plugin.paths().scoreboardsFile().toFile();
         try {
             SidebarConfiguration loaded = SidebarConfiguration.load(file);
             configuration = loaded;

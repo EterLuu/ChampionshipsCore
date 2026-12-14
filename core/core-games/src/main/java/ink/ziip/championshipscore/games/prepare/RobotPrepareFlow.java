@@ -136,15 +136,10 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
     }
 
     private static File roomTemplate(RuntimePlugin plugin) {
-        File custom = new File(plugin.getDataFolder(), "iamnotarobot/verification.schem");
+        File custom = plugin.paths().robotStructuresDir().resolve("verification.schem").toFile();
         return custom.isFile()
                 ? custom
-                : new File(plugin.getDataFolder(), VerificationCourse.STRUCTURE);
-    }
-
-    public static File venueSchematic(RuntimePlugin plugin, String mapName) {
-        return new File(
-                plugin.getDataFolder(), "iamnotarobot/schematics/" + mapName + "/venue.schem");
+                : plugin.paths().robotStructureFile(VerificationCourse.STRUCTURE).toFile();
     }
 
     /** Seeds only Copy 0 (the master venue) from the bundled templates and closes its gates. */
@@ -153,21 +148,21 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
         ArenaPreparer.stampCopies(
                 plugin,
                 world,
-                new File(plugin.getDataFolder(), EntryTrack.STRUCTURE),
+                plugin.paths().robotStructureFile(EntryTrack.STRUCTURE).toFile(),
                 EntryTrack.GRID,
                 1);
         Vector origin = VerificationCourse.GRID.origin(0);
         ArenaPreparer.stampCopies(
                 plugin,
                 world,
-                new File(plugin.getDataFolder(), WarehouseRoom.STRUCTURE),
+                plugin.paths().robotStructureFile(WarehouseRoom.STRUCTURE).toFile(),
                 WarehouseRoom.GRID,
                 1);
         WarehouseRoom.setGates(world, origin.clone(), true, false);
         ArenaPreparer.stampCopies(
                 plugin,
                 world,
-                new File(plugin.getDataFolder(), SliderHall.STRUCTURE),
+                plugin.paths().robotStructureFile(SliderHall.STRUCTURE).toFile(),
                 SliderHall.GRID,
                 1);
         VerificationCourse.closeSliderEntrance(world, origin.clone());
@@ -175,7 +170,7 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
         ArenaPreparer.stampCopies(
                 plugin,
                 world,
-                new File(plugin.getDataFolder(), JointPlaza.STRUCTURE),
+                plugin.paths().robotStructureFile(JointPlaza.STRUCTURE).toFile(),
                 JointPlaza.GRID,
                 1);
         buildSprint(world, roomTemplate(plugin), origin);
@@ -206,13 +201,7 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
     private static void replicateMasterVenue(
             RuntimePlugin plugin, World world, RobotConfig config, int previousLanes, int lanes)
             throws IOException {
-        File schematic =
-                config.assetRoot()
-                        .toPath()
-                        .resolve("iamnotarobot/schematics")
-                        .resolve(config.getConfigName())
-                        .resolve("venue.schem")
-                        .toFile();
+        File schematic = new File(config.mapSchematicsDir(), "venue.schem");
         if (lanes > 1) {
             plugin.getWorldEditManager()
                     .saveCuboidAsSchematic(

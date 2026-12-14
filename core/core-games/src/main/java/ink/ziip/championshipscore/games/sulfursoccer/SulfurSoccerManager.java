@@ -5,11 +5,11 @@ import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.games.sulfursoccer.config.SulfurSoccerConfig;
 import ink.ziip.championshipscore.games.sulfursoccer.runtime.SulfurSoccerArea;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
 
-import java.io.File;
 import java.util.concurrent.CompletableFuture;
 
 public final class SulfurSoccerManager extends BaseGameInstanceManager<SulfurSoccerArea> {
@@ -19,11 +19,11 @@ public final class SulfurSoccerManager extends BaseGameInstanceManager<SulfurSoc
 
     @Override
     public void load() {
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), "sulfursoccer"),
-                (name, file) -> {
+        loadTemplateDefinitions(
+                GameTypeEnum.SulfurSoccer,
+                name -> {
                     var config = new SulfurSoccerConfig(plugin, name);
-                    config.initializeConfiguration(plugin.getFolder());
+                    config.initializeActiveTemplate(GameTypeEnum.SulfurSoccer);
                     SulfurSoccerArea area = new SulfurSoccerArea(plugin, config, false, name);
                     areas.put(name, area);
                     area.preloadMap();
@@ -34,7 +34,7 @@ public final class SulfurSoccerManager extends BaseGameInstanceManager<SulfurSoc
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         SulfurSoccerConfig config = new SulfurSoccerConfig(plugin, name);
-        if (!config.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(GameTypeEnum.SulfurSoccer, config, "")) return false;
         SulfurSoccerArea area = new SulfurSoccerArea(plugin, config, true, name);
         areas.put(name, area);
         return true;
@@ -44,7 +44,7 @@ public final class SulfurSoccerManager extends BaseGameInstanceManager<SulfurSoc
     protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         SulfurSoccerConfig config = new SulfurSoccerConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
+        config.initializeActiveTemplate(GameTypeEnum.SulfurSoccer);
         SulfurSoccerArea area = new SulfurSoccerArea(plugin, config, false, name);
         areas.put(name, area);
         area.preloadMap();

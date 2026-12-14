@@ -80,12 +80,7 @@ public final class BuildMartBlueprintWorkshop {
         this.floor = floor.clone();
         this.button = button.clone();
         this.hub = hub.clone();
-        this.file =
-                session.getPlugin()
-                        .getDataFolder()
-                        .toPath()
-                        .resolve("buildmart/blueprints")
-                        .resolve(id + ".yml");
+        this.file = session.getPlugin().paths().buildMartBlueprintsDir().resolve(id + ".yml");
     }
 
     public String name() {

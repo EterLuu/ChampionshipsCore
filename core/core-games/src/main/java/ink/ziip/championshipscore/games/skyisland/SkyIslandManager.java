@@ -8,8 +8,6 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
 
-import java.io.File;
-
 public class SkyIslandManager extends BaseGameInstanceManager<SkyIslandArea> {
     private final GameTypeEnum game;
 
@@ -20,11 +18,11 @@ public class SkyIslandManager extends BaseGameInstanceManager<SkyIslandArea> {
 
     @Override
     public void load() {
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), game.commandName()),
-                (name, file) -> {
+        loadTemplateDefinitions(
+                game,
+                name -> {
                     var config = new SkyIslandConfig(plugin, game, name);
-                    config.initializeConfiguration(plugin.getFolder());
+                    config.initializeActiveTemplate(game);
                     register(config, false);
                 });
     }
@@ -39,7 +37,7 @@ public class SkyIslandManager extends BaseGameInstanceManager<SkyIslandArea> {
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         SkyIslandConfig config = new SkyIslandConfig(plugin, game, name);
-        if (!config.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(game, config, "")) return false;
 
         register(config, true);
         return true;
@@ -49,7 +47,7 @@ public class SkyIslandManager extends BaseGameInstanceManager<SkyIslandArea> {
     protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         SkyIslandConfig config = new SkyIslandConfig(plugin, game, name);
-        config.initializeConfiguration(plugin.getFolder());
+        config.initializeActiveTemplate(game);
         register(config, false);
         return true;
     }

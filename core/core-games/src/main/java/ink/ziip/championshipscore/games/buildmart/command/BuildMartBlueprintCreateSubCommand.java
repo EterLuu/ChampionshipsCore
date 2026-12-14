@@ -157,7 +157,7 @@ public final class BuildMartBlueprintCreateSubCommand extends BaseSubCommand {
                 BuildMartBlueprintAuditor.audit(preliminary, inventory).suggestedStars();
         int stars = overriddenStars == null ? suggestedStars : overriddenStars;
 
-        File dir = new File(new File(plugin.getDataFolder(), "buildmart"), "blueprints");
+        File dir = plugin.paths().buildMartBlueprintsDir().toFile();
         dir.mkdirs();
         File file = new File(dir, name + ".yml");
         YamlConfiguration yaml = new YamlConfiguration();

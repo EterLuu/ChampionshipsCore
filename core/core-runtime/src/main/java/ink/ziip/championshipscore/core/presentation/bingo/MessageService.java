@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.core.presentation.bingo;
 
 import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
@@ -27,8 +28,8 @@ import java.util.logging.Logger;
  * Localised text for the bingo subsystem. Exposes the {@code global()} / {@code tr()} / {@code
  * component()} surface the task and GUI code calls, backed by Bukkit {@link YamlConfiguration}
  * (whose dot-path lookups already resolve nested keys like {@code task.collect}). Lang files live
- * at {@code <dataFolder>/bingo/lang/<locale>.yml}, seeded from the bundled jar resources on first
- * run.
+ * at {@code <dataFolder>/games/bingo/lang/<locale>.yml}, seeded from the bundled jar resources on
+ * first run.
  */
 public final class MessageService {
     private static final LegacyComponentSerializer LEGACY =
@@ -151,7 +152,10 @@ public final class MessageService {
 
     private YamlConfiguration load(String locale) {
         YamlConfiguration base = loadResource("bingo/lang/" + locale + ".yml");
-        File file = new File(plugin.getDataFolder(), "bingo/lang/" + locale + ".yml");
+        File file =
+                new File(
+                        PluginPaths.of(plugin.getDataFolder().toPath()).bingoDir().toFile(),
+                        "lang/" + locale + ".yml");
         if (file.exists()) {
             YamlConfiguration disk = YamlConfiguration.loadConfiguration(file);
             BaseConfigurationFile.validateVersion(
@@ -165,7 +169,10 @@ public final class MessageService {
     }
 
     private void ensureBundledLangFiles() {
-        File dir = new File(plugin.getDataFolder(), "bingo/lang");
+        File dir =
+                new File(
+                        PluginPaths.of(plugin.getDataFolder().toPath()).bingoDir().toFile(),
+                        "lang");
         if (!dir.exists()) dir.mkdirs();
         ensureBundled("bingo/lang/zh_CN.yml", new File(dir, "zh_CN.yml"));
         ensureBundled("bingo/lang/en_US.yml", new File(dir, "en_US.yml"));

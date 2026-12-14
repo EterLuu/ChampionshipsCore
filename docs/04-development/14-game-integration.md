@@ -4,7 +4,7 @@
 
 ## 游戏接入表
 
-按 `GameTypeEnum` 的枚举标识持久化游戏身份。命令、补全和 `rules.yml` 使用 `commandName()`。`formal-events` 使用 `configurationName()`，两项霜冻游戏取命令名，其余取枚举名。显示名称从语言配置读取，不用于数据库关联。配置名称与中文名可查[游戏指南](../02-games/01-games.md)。
+按 `GameTypeEnum` 的枚举标识持久化游戏身份。命令、补全和 `config/rules.yml` 使用 `commandName()`。`formal-events` 使用 `configurationName()`，两项霜冻游戏取命令名，其余取枚举名。显示名称从语言配置读取，不用于数据库关联。配置名称与中文名可查[游戏指南](../02-games/01-games.md)。
 
 | 枚举 | 命令 | 启动类型 | 内部分区 | 正式轮次 | DAILY 适配器 | 主要入口与注意事项 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -66,7 +66,7 @@ RiptideRush 的教学模板 `_introduction` 单独按 `NON_CONSUMABLE` 管理。
 
 离线迁移入口为 `ink.ziip.championshipscore.core.world.template.MapTemplateMigrator`。在含 Core、SPI、Paper API 及其依赖的类路径上运行，指定 `--data-dir <插件数据目录> --dimensions-dir <维度目录> --dry-run`。审计不写文件。核对每张地图的来源、边界、排除区和区域数量，任何已发布地图缺少来源或地形时返回失败。确认后去掉 `--dry-run` 执行，`--skip-existing` 保留已有模板。旧共享世界按各图内边界向外保留 16 区块，排除与本图两区块保护范围无交集的相邻地图内部。
 
-- 在管理器的 `load()` 中直接调用 `loadMapDefinitions` 读取小写 `.yml` 文件，同步注册定义和实例。初始世界恢复由 `GameMapLifecycle` 跟踪，启动流程通过 `GameManager.whenInitialMapsLoaded()` 异步等待。副本使用 `createMapInstances` 创建，已构造完整的一组实例用 `registerMapInstances` 发布。只有整组构造成功才注册。`getArea` 返回代表实例，`getMapInstances` 返回该图的副本，`getRuntimeInstances` 枚举所有常驻实例。
+- 在管理器的 `load()` 中调用 `loadTemplateDefinitions` 发现并注册本地模板。只有 Bingo 使用 `loadMapDefinitions` 读取 `games/bingo/areas/` 的 YAML。初始世界恢复由 `GameMapLifecycle` 跟踪，启动流程通过 `GameManager.whenInitialMapsLoaded()` 异步等待。副本使用 `createMapInstances` 创建，已构造完整的一组实例用 `registerMapInstances` 发布。只有整组构造成功才注册。`getArea` 返回代表实例，`getMapInstances` 返回该图的副本，`getRuntimeInstances` 枚举所有常驻实例。
 - 调整数量沿用 `resizeMapInstances`。缩减时让活动副本完成自己的释放。删除、改名及卸载沿用基类的注销与 `onAreaDetached`，避免另存副本表、重复注销监听器或只清理代表实例。
 - `--arena` 输入从 1 起，`ArenaSelection` 内部从 0 起。`auto` 和 `all` 由启动类型解释。复制场地先按物理编号检查占用，自动分配取足够的空闲副本。内部分区在同一局内分配，各区共享计时、结果、旁观和清理。`SubArenaSupport` 校验实际数量与出生点，`StartAllocation` 提供公共分配算法。
 - 使用 `MapSetupTarget` 操作定义。配置对象或注册实例已替换时，旧的保存、编辑预览和重载回调都失效。同名重建也要做对象身份检查。`PrepareWrites` 跟踪未完成写入。比赛准入检查已发布的配置，沙盒中的未发布修改不影响现有发布版。
@@ -81,7 +81,7 @@ RiptideRush 的教学模板 `_introduction` 单独按 `NON_CONSUMABLE` 管理。
 
 ## 游戏介绍的统一格式
 
-`rules.yml` 顶层只有 `titles` 和每个游戏各自的命令名。每项都正好包含 `goal`、`play`、`score`、`tips`。标题是 1 至 10 个 Unicode 码点的纯文本。游戏每节是 1 至 4 行列表，每行 1 至 32 个码点。所有内容不留首尾空白，不写控制符、颜色代码、装饰分隔线。项目符号、颜色、标题及节次由 `GameIntroductions` 统一生成。
+`config/rules.yml` 顶层只有 `titles` 和每个游戏各自的命令名。每项都正好包含 `goal`、`play`、`score`、`tips`。标题是 1 至 10 个 Unicode 码点的纯文本。游戏每节是 1 至 4 行列表，每行 1 至 32 个码点。所有内容不留首尾空白，不写控制符、颜色代码、装饰分隔线。项目符号、颜色、标题及节次由 `GameIntroductions` 统一生成。
 
 下面仅示范单个游戏的结构。编辑时保留同文件中其他游戏及四个公共标题。填入的规则和数值要核对当前玩法与运营配置。
 

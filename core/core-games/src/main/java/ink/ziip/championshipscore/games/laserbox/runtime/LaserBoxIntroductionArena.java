@@ -4,6 +4,8 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -12,7 +14,6 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.util.BoundingBox;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -62,28 +63,24 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
             new java.util.LinkedHashMap<>();
 
     public void readDefinitions() {
-        var manager =
-                plugin.getGameManager()
-                        .getAreaManager(
-                                ink.ziip.championshipscore.spi.game.GameTypeEnum.LaserShowdown);
+        var manager = plugin.getGameManager().getAreaManager(GameTypeEnum.LaserShowdown);
         // Read the authored Laser Showdown coordinates as data only. This keeps the introduction
         // available even when Laser Showdown is disabled, without loading or registering its world.
-        File directory = new File(plugin.getDataFolder(), "lasershowdown");
-        if (directory.isDirectory()) {
-            File[] files =
-                    directory.listFiles(file -> file.isFile() && file.getName().endsWith(".yml"));
-            if (files != null) {
-                java.util.Arrays.sort(files, java.util.Comparator.comparing(File::getName));
-                for (File file : files) {
-                    String mapName = file.getName().substring(0, file.getName().length() - 4);
-                    var existing = manager == null ? null : manager.getMapConfig(mapName);
-                    definitions.put(
-                            mapName,
-                            existing == null
-                                    ? YamlConfiguration.loadConfiguration(file)
-                                    : existing.getConfiguration());
-                }
+        var store = plugin.getWorldManager().templates();
+        var game = GameTypeEnum.LaserShowdown;
+        try {
+            for (String mapName : store.listMaps(game)) {
+                var existing = manager == null ? null : manager.getMapConfig(mapName);
+                definitions.put(
+                        mapName,
+                        existing == null
+                                ? YamlConfiguration.loadConfiguration(
+                                        store.activeConfigFile(new MapTemplateId(game, mapName))
+                                                .toFile())
+                                : existing.getConfiguration());
             }
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
         }
     }
 

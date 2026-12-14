@@ -41,7 +41,7 @@ redis:
   consumer-group: bingo-workers
 proxy:
   channel: BungeeCord
-  return-server: core
+  return-server: cc
 worlds:
   overworld: bingo
   nether: bingo_nether
@@ -56,13 +56,13 @@ worlds:
 | `redis.stream-max-length` | Streams 近似保留上限 |
 | `redis.block-timeout-ms` | 阻塞读取等待时间 |
 | `redis.reclaim-idle-ms` / `redis.max-deliveries` | pending 接管与 DLQ 投递阈值 |
-| `proxy.return-server` | 代理注册的 Core 服务名，需替换生成模板中的默认值 |
+| `proxy.return-server` | 代理注册的 Core 服务名，默认 `cc` |
 | `worlds.allow-reuse-without-reset` | 正式比赛保持 `false`；`true` 仅供允许复用世界的开发场景 |
 | `worlds.seed-filter.*` | 原生群系采样筛选，不创建测试世界或加载区块 |
 
 群系筛选默认半径 2000 格、采样步长 32 格、最多 128 个候选、时间窗 14000 毫秒；实际完成数量取决于资源预算。筛选仅在插件发现需要创建新世界时运行，不会改写已由 Folia 启动加载的世界 seed；Folia 部署应在外部世界准备流程中明确选择 seed。筛选器在初始化时捕获内核的冻结注册表，再为每个候选种子创建独立的原生噪声采样器。在该创建路径中采样器不可用时，`required: false` 可回退随机 seed，`required: true` 拒绝启动。
 
-任务、计分、倒计时、PvP、效果、语言和 `scoreboards.yml` 模板由 Core 冻结到 manifest。修改 Core 配置影响新比赛，当前比赛继续使用已有快照。手动和正式赛由 Core 在 Worker 就绪后提交，离线名册成员不阻塞开局；只有日常或测试局的必需玩家触发到达屏障。完整规则见 [生命周期与路由](../../docs/01-getting-started/02-bingo-remote-architecture.md#生命周期与路由)。
+任务、计分、倒计时、PvP、效果、语言和 `config/scoreboards.yml` 模板由 Core 冻结到 manifest。修改 Core 配置影响新比赛，当前比赛继续使用已有快照。手动和正式赛由 Core 在 Worker 就绪后提交，离线名册成员不阻塞开局；只有日常或测试局的必需玩家触发到达屏障。完整规则见 [生命周期与路由](../../docs/01-getting-started/02-bingo-remote-architecture.md#生命周期与路由)。
 
 ## 出生点搜索
 

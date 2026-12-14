@@ -82,7 +82,7 @@ class EventExportSubCommandTest {
             CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET = "a".repeat(32);
             var preview = command.write(store, active, snapshot, null);
             assertFalse(preview.warning());
-            var exported = directory.resolve("exports/s4cc-results.json");
+            var exported = directory.resolve("state/exports/s4cc-results.json");
             assertTrue(preview.message().contains(exported.toString()));
             assertTrue(
                     JsonParser.parseString(Files.readString(exported))

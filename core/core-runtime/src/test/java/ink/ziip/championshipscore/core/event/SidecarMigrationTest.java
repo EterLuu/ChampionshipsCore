@@ -55,7 +55,7 @@ class SidecarMigrationTest {
         var legacy = new EventStateStore(plugin);
         legacy.save(event);
         var player = UUID.randomUUID();
-        var fileMutes = new PublicChatMuteStore(directory.resolve("mutes.yml"), Clock.systemUTC());
+        var fileMutes = new PublicChatMuteStore(plugin.paths().mutesFile(), Clock.systemUTC());
         var mute = fileMutes.mute(player, "Alice", 0, "spam", "admin");
         var database = new DatabaseManager(plugin);
         var redis = new RedisManager(plugin);
@@ -79,8 +79,8 @@ class SidecarMigrationTest {
             mutes.load();
             assertEquals(mute, mutes.activeMute(player));
             for (var name : List.of("active-event.yml", "mutes.yml")) {
-                assertFalse(Files.exists(directory.resolve(name)));
-                assertTrue(Files.exists(directory.resolve(name + ".migrated")));
+                assertFalse(Files.exists(plugin.paths().stateDir().resolve(name)));
+                assertTrue(Files.exists(plugin.paths().stateDir().resolve(name + ".migrated")));
             }
             var pending =
                     (Queue<?>)
@@ -131,8 +131,8 @@ class SidecarMigrationTest {
             assertFalse(another.load().archived());
             assertEquals(2D, ranks.multiplier);
             assertEquals(replacement, receivingMutes.activeMute(player));
-            assertFalse(Files.exists(directory.resolve("active-event.yml")));
-            assertFalse(Files.exists(directory.resolve("mutes.yml")));
+            assertFalse(Files.exists(plugin.paths().activeEventFile()));
+            assertFalse(Files.exists(plugin.paths().mutesFile()));
         } finally {
             redis.unload();
             receivingMutes.unload();

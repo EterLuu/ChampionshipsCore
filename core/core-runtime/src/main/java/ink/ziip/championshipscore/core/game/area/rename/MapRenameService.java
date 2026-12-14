@@ -64,23 +64,31 @@ public final class MapRenameService {
 
         BaseGameConfig config = manager.getMapConfig(oldName);
         String oldDisplayName = config.getAreaName();
-        String oldAssetName = game == GameTypeEnum.BuildMart ? oldDisplayName : oldName;
         String oldWorldName = config.getConfiguredWorld();
-        Path oldPath = plugin.getFolder().resolve(config.getFileName());
-        Path newPath = oldPath.resolveSibling(newName + ".yml");
-        if (Files.exists(newPath)) {
+        if (game == GameTypeEnum.Bingo
+                && Files.exists(plugin.paths().bingoAreasDir().resolve(newName + ".yml"))) {
             CoreMessages.sendAdminError(
                     sender,
                     MapEditorMessages.MAP_EDITOR_RENAME_TARGET_CONFIG_EXISTS.replace(
-                            "%file%", String.valueOf(newPath.getFileName())));
+                            "%file%", newName + ".yml"));
             return;
         }
-        try {
-            MapAssetRename.validate(plugin.getFolder(), game, oldName, oldAssetName, newName);
-
-        } catch (IllegalStateException exception) {
-            CoreMessages.sendAdminError(sender, exception.getMessage());
-            return;
+        if (TemplateConsumptionMode.isTemplateManaged(game)) {
+            try {
+                if (newName.startsWith("_")) throw new IllegalArgumentException();
+                var target = new MapTemplateId(game, newName);
+                if (plugin.getWorldManager().templates().exists(target)) {
+                    CoreMessages.sendAdminError(
+                            sender,
+                            MapEditorMessages.MAP_EDITOR_RENAME_TARGET_EXISTS.replace(
+                                    "%map%", newName));
+                    return;
+                }
+            } catch (IOException | IllegalArgumentException e) {
+                CoreMessages.sendAdminError(
+                        sender, MapEditorMessages.MAP_EDITOR_RENAME_INVALID_NAME);
+                return;
+            }
         }
 
         if (TemplateConsumptionMode.isTemplateManaged(game)
@@ -106,10 +114,7 @@ public final class MapRenameService {
                         oldName,
                         newName,
                         oldDisplayName,
-                        oldAssetName,
-                        oldWorldName,
-                        oldPath,
-                        newPath);
+                        oldWorldName);
         // A closed or saturated queue can reject the operation before the transaction begins.
         // Once started, only the operation itself may roll back the detached registration.
         AtomicBoolean started = new AtomicBoolean();
@@ -245,24 +250,18 @@ public final class MapRenameService {
                                         context.game(),
                                         context.newName(),
                                         context.oldDisplayName())));
-        renameTemplate(context, undo);
-        var assets =
-                MapAssetRename.rename(
-                        plugin.getFolder(),
-                        context.game(),
-                        context.oldName(),
-                        context.oldAssetName(),
-                        context.newName());
-        undo.push(
-                new Rollback(
-                        MessageConfig.codeText("map-rename-service.rollback-runtime-3"),
-                        () -> MapAssetRename.rollback(assets)));
-        var file =
-                MapConfigFileRename.rename(context.oldPath(), context.newPath(), context.newName());
-        undo.push(
-                new Rollback(
-                        MessageConfig.codeText("map-rename-service.rollback-runtime-2"),
-                        () -> MapConfigFileRename.rollback(file)));
+        if (context.game() == GameTypeEnum.Bingo) {
+            Path dir = plugin.paths().bingoAreasDir();
+            var file =
+                    MapConfigFileRename.rename(
+                            dir.resolve(context.oldName() + ".yml"),
+                            dir.resolve(context.newName() + ".yml"),
+                            context.newName());
+            undo.push(
+                    new Rollback(
+                            MessageConfig.codeText("map-rename-service.rollback-runtime-2"),
+                            () -> MapConfigFileRename.rollback(file)));
+        } else renameTemplate(context, undo);
         runOnMain(() -> registerTarget(context, undo));
     }
 
@@ -272,14 +271,14 @@ public final class MapRenameService {
                     MapEditorMessages.MAP_EDITOR_RENAME_PENDING_SYNC_FAILED);
     }
 
-    private void renameTemplate(RenameContext context, Deque<Rollback> undo) throws IOException {
-        if (!TemplateConsumptionMode.isTemplateManaged(context.game())) return;
+    private void renameTemplate(RenameContext context, Deque<Rollback> undo) throws Exception {
+
         var worlds = plugin.getWorldManager();
         var store = worlds.templates();
         var source = new MapTemplateId(context.game(), context.oldName());
         var target = new MapTemplateId(context.game(), context.newName());
         if (store.exists(target)) throw new IOException("Target template already exists");
-        if (!store.exists(source)) return;
+
         if (!store.renameTemplate(source, target)) throw new IOException("Cannot rename template");
         undo.push(
                 new Rollback(
@@ -288,6 +287,30 @@ public final class MapRenameService {
                             if (!store.renameTemplate(target, source))
                                 throw new IOException("Cannot restore template");
                         }));
+        Path draft = store.draftConfigFile(target);
+        if (Files.isRegularFile(draft)) {
+            byte[] original = Files.readAllBytes(draft);
+            var yaml = new org.bukkit.configuration.file.YamlConfiguration();
+            yaml.load(draft.toFile());
+            yaml.set("name", target.map());
+            replaceDraft(
+                    draft, yaml.saveToString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            undo.push(new Rollback("Cannot restore draft", () -> replaceDraft(draft, original)));
+        }
+    }
+
+    private static void replaceDraft(Path draft, byte[] bytes) throws IOException {
+        Path temp = Files.createTempFile(draft.getParent(), ".rename-", ".tmp");
+        try {
+            Files.write(temp, bytes);
+            Files.move(
+                    temp,
+                    draft,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
     }
 
     private void registerTarget(RenameContext context, Deque<Rollback> undo) throws Exception {
@@ -384,8 +407,5 @@ public final class MapRenameService {
             String oldName,
             String newName,
             String oldDisplayName,
-            String oldAssetName,
-            String oldWorldName,
-            Path oldPath,
-            Path newPath) {}
+            String oldWorldName) {}
 }

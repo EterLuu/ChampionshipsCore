@@ -61,23 +61,26 @@ public abstract class BaseConfigurationFile {
 
     /** Same initialization contract with an explicit success result for atomic runtime reloads. */
     public boolean initializeConfigurationChecked(Path pluginFolder) {
-        return initializeConfiguration(pluginFolder, false);
+        return initializeDocument(pluginFolder.resolve(getFileName()), false, pluginFolder);
     }
 
     /** Parse the bundled document without exposing a half-created map on disk. */
     protected final boolean initializeNewConfiguration(Path pluginFolder) {
-        return initializeConfiguration(pluginFolder, true);
+        return initializeDocument(pluginFolder.resolve(getFileName()), true, null);
     }
 
-    private boolean initializeConfiguration(Path pluginFolder, boolean create) {
+    protected final boolean initializeDocument(Path file, boolean create, Path defaultsRoot) {
         try {
-            configurationPath = pluginFolder.resolve(getFileName());
+            configurationPath = file;
             if (create && !Files.notExists(configurationPath)) return false;
             loadDefaultOptions();
             configuration = new YamlConfiguration();
             configuration.options().indent(2);
             if (create) configuration.loadFromString(bundledDefaults.saveToString());
-            else configuration.load(saveDefaultConfigurationFile(pluginFolder).toFile());
+            else
+                configuration.load(
+                        (defaultsRoot == null ? file : saveDefaultConfigurationFile(defaultsRoot))
+                                .toFile());
             validateVersion(
                     configuration.get("dont-edit-this.version") instanceof Integer version
                             ? version
@@ -147,20 +150,19 @@ public abstract class BaseConfigurationFile {
      */
     public Path saveDefaultConfigurationFile(@NotNull Path path) {
         Path target = path.resolve(getFileName());
-        try {
-            Files.createDirectories(target.getParent());
-            if (!Files.exists(target)) {
-                try (InputStream stream = plugin.getResource(getResourceName())) {
-                    if (stream == null)
-                        throw new IOException("Missing bundled resource: " + getResourceName());
-                    Files.copy(stream, target);
-                }
-            }
-        } catch (IOException exception) {
-            throw new IllegalStateException(
-                    "Cannot create configuration: " + getFileName(), exception);
-        }
+        seedResource(plugin, getResourceName(), target);
         return target;
+    }
+
+    public static void seedResource(RuntimePlugin plugin, String resource, Path target) {
+        if (Files.exists(target)) return;
+        try (InputStream stream = plugin.getResource(resource)) {
+            if (stream == null) throw new IOException("Missing bundled resource: " + resource);
+            Files.createDirectories(target.getParent());
+            Files.copy(stream, target);
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot create " + target, e);
+        }
     }
 
     /** True only after the complete document has replaced the previous file. */

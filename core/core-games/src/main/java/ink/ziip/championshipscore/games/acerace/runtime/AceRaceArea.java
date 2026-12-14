@@ -75,7 +75,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     public AceRaceArea(
             RuntimePlugin plugin, AceRaceConfig config, int copyIndex, boolean initializeConfig) {
         super(plugin, GameTypeEnum.AceRace, new AceRaceHandler(plugin), config);
-        if (initializeConfig) getGameConfig().initializeConfiguration(plugin.getFolder());
+        if (initializeConfig) getGameConfig().initializeActiveTemplate(getGameTypeEnum());
         this.copyIndex = copyIndex;
         presentation = new AceRacePresentation(plugin, this, gamePlayers, raceProgress);
         this.launchPads =

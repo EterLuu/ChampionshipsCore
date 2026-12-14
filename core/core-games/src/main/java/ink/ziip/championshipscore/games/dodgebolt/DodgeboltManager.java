@@ -5,11 +5,11 @@ import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.games.dodgebolt.config.DodgeboltConfig;
 import ink.ziip.championshipscore.games.dodgebolt.runtime.DodgeboltArea;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
 
-import java.io.File;
 import java.util.concurrent.CompletableFuture;
 
 public final class DodgeboltManager extends BaseGameInstanceManager<DodgeboltArea> {
@@ -19,11 +19,11 @@ public final class DodgeboltManager extends BaseGameInstanceManager<DodgeboltAre
 
     @Override
     public void load() {
-        loadMapDefinitions(
-                new File(plugin.getDataFolder(), "dodgebolt"),
-                (name, file) -> {
+        loadTemplateDefinitions(
+                GameTypeEnum.Dodgebolt,
+                name -> {
                     var config = new DodgeboltConfig(plugin, name);
-                    config.initializeConfiguration(plugin.getFolder());
+                    config.initializeActiveTemplate(GameTypeEnum.Dodgebolt);
                     DodgeboltArea area = new DodgeboltArea(plugin, config, false, name);
                     areas.put(name, area);
                     area.preloadMap();
@@ -42,7 +42,7 @@ public final class DodgeboltManager extends BaseGameInstanceManager<DodgeboltAre
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         DodgeboltConfig config = new DodgeboltConfig(plugin, name);
-        if (!config.createDraft(plugin.getFolder(), "")) return false;
+        if (!createTemplateDraft(GameTypeEnum.Dodgebolt, config, "")) return false;
         DodgeboltArea area = new DodgeboltArea(plugin, config, true, name);
         areas.put(name, area);
         return true;
@@ -52,7 +52,7 @@ public final class DodgeboltManager extends BaseGameInstanceManager<DodgeboltAre
     protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
         DodgeboltConfig config = new DodgeboltConfig(plugin, name);
-        config.initializeConfiguration(plugin.getFolder());
+        config.initializeActiveTemplate(GameTypeEnum.Dodgebolt);
         DodgeboltArea area = new DodgeboltArea(plugin, config, false, name);
         areas.put(name, area);
         area.preloadMap();

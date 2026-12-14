@@ -13,7 +13,6 @@ import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.bukkit.*;
 
-import java.io.File;
 import java.util.*;
 
 /** Persistent restaurant worlds use the normal editor, schematic capture and publication gate. */
@@ -39,22 +38,12 @@ public final class CraftingFeastPrepareFlow extends PrepareFlowDefinition {
         steps.add(new ConfirmWorldStep(p -> isInCorrectWorld(p, target), target.worldName()));
         steps.add(
                 new SchematicStep(
-                        p ->
-                                new File(
-                                        target.config().assetRoot(),
-                                        "craftingfeast/schematics/"
-                                                + target.config().getConfigName()
-                                                + ".schem"),
+                        p -> config(target).restaurantSchematicFile(),
                         LegacyText.component(GuiConfig.text(root + "template.title")),
                         LegacyText.component(GuiConfig.line(root + "template.lore", 0))));
         steps.add(
                 new StampStep(
-                        p ->
-                                new File(
-                                        target.config().assetRoot(),
-                                        "craftingfeast/schematics/"
-                                                + target.config().getConfigName()
-                                                + ".schem"),
+                        p -> config(target).restaurantSchematicFile(),
                         config(target).grid(),
                         (t, count) -> config(t).setRestaurants(count),
                         (t, size) -> config(t).setCopySize(size),

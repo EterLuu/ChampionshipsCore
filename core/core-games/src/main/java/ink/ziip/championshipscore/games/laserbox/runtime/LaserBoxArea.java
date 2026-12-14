@@ -77,7 +77,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     public LaserBoxArea(
             RuntimePlugin plugin, LaserBoxConfig config, int copyIndex, boolean initializeConfig) {
         super(plugin, GameTypeEnum.LaserBox, new LaserBoxHandler(plugin), config);
-        if (initializeConfig) config.initializeConfiguration(plugin.getFolder());
+        if (initializeConfig) config.initializeActiveTemplate(getGameTypeEnum());
         this.copyIndex = copyIndex;
         itemKey = new NamespacedKey(plugin, "laserbox-item");
         loadout = new LaserBoxLoadout(this, plugin, itemKey);

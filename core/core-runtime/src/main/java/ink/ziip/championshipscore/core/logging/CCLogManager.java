@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.core.logging;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.PluginPaths;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -26,10 +27,7 @@ public final class CCLogManager implements AutoCloseable {
     private CCLogManager(RuntimePlugin plugin) throws IOException {
         pluginLogger = plugin.getLogger();
         previousParentHandlers = pluginLogger.getUseParentHandlers();
-        handler =
-                new AsyncHandler(
-                        plugin.getDataFolder().toPath().resolve("logs"),
-                        plugin.getServer().getLogger());
+        handler = new AsyncHandler(plugin.paths(), plugin.getServer().getLogger());
         pluginLogger.setUseParentHandlers(false);
         pluginLogger.addHandler(handler);
     }
@@ -69,10 +67,10 @@ public final class CCLogManager implements AutoCloseable {
         private BufferedWriter writer;
         private long bytes;
 
-        AsyncHandler(Path directory, Logger console) throws IOException {
+        AsyncHandler(PluginPaths paths, Logger console) throws IOException {
             this.console = console;
-            current = directory.resolve("championshipscore.log");
-            archives = directory.resolve("archive");
+            current = paths.logFile();
+            archives = paths.archiveDir();
             Files.createDirectories(archives);
             if (Files.isRegularFile(current) && Files.size(current) > 0) archive();
             cleanup();

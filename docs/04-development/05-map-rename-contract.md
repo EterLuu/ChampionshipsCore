@@ -8,7 +8,7 @@
 
 1. 由该游戏的 `BaseGameInstanceManager` 同时保留原名和目标名，分离原运行实例，再等待 DAILY 与积分写入队列。两个名称按忽略大小写的规则锁定，期间无法新建、编辑、删除或开赛。其他地图仍可使用。
 2. 移动待同步的积分记录。通过 `MapTemplateStore.renameTemplate(oldId, newId)` 将 `templates/<游戏>/<旧名>` 原子移动到 `templates/<游戏>/<新名>`，更新清单身份并立即登记逆操作。目标目录已存在时拒绝覆盖。草稿及所有历史版本随目录迁移，历史文件保持原样。载入旧快照时沿用当前登记名。Bingo 不使用本地模板。
-3. 移动地图 YAML 并更新 `name` 字段。地图拥有的生成资产随注册名迁移。匹配赛建移动 `material-manifests/<地图>.yml`（重写 `map` 字段）和 `schematics/<地图>/`（包括 `base.schem` 与 `material-zones/`）。当 YAML `name` 与注册名/文件名不同时，基地主模板按注册名查找，材料清单与材料区快照按 YAML 名查找，重命名将它们统一到新名称。斗战方框、跑酷追击、激光方盒和 TNT 飞跃移动 `schematics/<地图>/`（包括 `arena.schem`）。
+3. 本地地图的配置与资产随模板一起移动。草稿更新 `name` 并保留回滚所需的原始内容。发布版依据注册名和版本元数据恢复当前名称。Bingo 单独移动 `games/bingo/areas/<地图>.yml` 并更新 `name`。
 4. 更新 `formal-events.<游戏>.maps` 并重建目标运行实例。以上步骤均记录逆操作，期间不占用数据库连接。
 5. 在后台开启事务，迁移 `player_points.area`、`daily_match_results.map`、`daily_player_records.map`、`daily_map_player_stats.map` 以及跑路战士的 `daily_pkw_records.map`。同时更新 `cc_maps` 并立即提交，事务中不等待主线程。已有地图保留原 `mapId`，旧地图在首次登记、日常结算或改名时取得标识。提交后开放新注册并刷新记录、排行榜和菜单。
 
@@ -16,4 +16,4 @@
 
 冲突的历史 DAILY 行按相应统计规则合并。计数累加，最大值取较大值，计时纪录保留更快值，跑酷复合纪录按对应指标比较。所有目标资产路径必须不存在，该命令不覆盖先前地图的资产。
 
-后续任何持久化地图注册名的功能都必须加入 `MapRecordRenameMigration`；任何以地图命名的文件或目录都必须加入带回滚状态的 `MapAssetRename`。全局游戏数据、共享匹配赛建蓝图（`buildmart/blueprints`）和 `buildmart-bak` 备份目录不属于地图重命名目标。世界名称由独立的世界管理操作修改。
+后续持久化地图注册名的功能必须加入 `MapRecordRenameMigration`。新增地图资产应放在版本内的 `assets/`，使用与注册名无关的文件名。共享目录 `games/buildmart/blueprints/` 保持原位。

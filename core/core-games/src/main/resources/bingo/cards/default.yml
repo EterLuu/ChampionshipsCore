@@ -1,6 +1,6 @@
 # Championships Bingo default card pool.
-# Copy this file or add another .yml file in plugins/ChampionshipsCore/bingo/cards/ to create custom card pools.
-# Select the file stem with cards.selected in bingo/config.yml. Keep enough distinct eligible
+# Copy this file or add another .yml file in plugins/ChampionshipsCore/games/bingo/cards/ to create custom card pools.
+# Select the file stem with cards.selected in games/bingo/config.yml. Keep enough distinct eligible
 # objectives for every enabled card size after tier, category, tag and registry filtering.
 #
 # Categories group tasks by their main bottleneck. Only one member from a category can appear on a card.
