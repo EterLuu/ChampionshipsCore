@@ -135,34 +135,7 @@ public final class DatabaseMigrationController {
                     new DatabaseMigration(
                             7,
                             "daily-map-player-stats",
-                            connection ->
-                                    connection
-                                            .createStatement()
-                                            .execute(
-                                                    """
-                                                    CREATE TABLE IF NOT EXISTS `daily_map_player_stats`
-                                                    (
-                                                        `uuid`            VARCHAR(36)  NOT NULL,
-                                                        `username`        VARCHAR(16)  NOT NULL,
-                                                        `game`            VARCHAR(64)  NOT NULL,
-                                                        `map`             VARCHAR(128) NOT NULL,
-                                                        `gamesPlayed`     BIGINT       NOT NULL DEFAULT 0,
-                                                        `wins`            BIGINT       NOT NULL DEFAULT 0,
-                                                        `maxTasks`        BIGINT       NOT NULL DEFAULT 0,
-                                                        `maxLines`        BIGINT       NOT NULL DEFAULT 0,
-                                                        `maxFirstTasks`   BIGINT       NOT NULL DEFAULT 0,
-                                                        `maxDragonDamage` DOUBLE       NOT NULL DEFAULT 0,
-                                                        `firstLiberate`   BIGINT       NOT NULL DEFAULT 0,
-                                                        `firstNextGen`    BIGINT       NOT NULL DEFAULT 0,
-                                                        `firstGateway`    BIGINT       NOT NULL DEFAULT 0,
-                                                        `updatedAt`       BIGINT       NOT NULL,
-
-                                                        PRIMARY KEY (`uuid`, `game`, `map`),
-                                                        INDEX `idx_daily_map_stats_board` (`game`, `map`)
-                                                    ) ENGINE = InnoDB
-                                                      DEFAULT CHARSET = utf8mb4
-                                                      COLLATE = utf8mb4_unicode_ci
-                                                    """)),
+                            connection -> installSchema(connection, "daily_map_player_stats")),
                     new DatabaseMigration(
                             8,
                             "daily-parkour-warrior-columns",
@@ -181,39 +154,16 @@ public final class DatabaseMigrationController {
                     new DatabaseMigration(
                             9,
                             "daily-parkour-warrior-composite-records",
-                            connection ->
-                                    connection
-                                            .createStatement()
-                                            .execute(
-                                                    """
-                                                    CREATE TABLE IF NOT EXISTS `daily_pkw_records`
-                                                    (
-                                                        `uuid`         VARCHAR(36)  NOT NULL,
-                                                        `username`     VARCHAR(16)  NOT NULL,
-                                                        `map`          VARCHAR(128) NOT NULL,
-                                                        `recordType`   VARCHAR(32)  NOT NULL,
-                                                        `primaryValue` DOUBLE       NOT NULL,
-                                                        `durationMs`   BIGINT       NOT NULL,
-                                                        `matchId`      VARCHAR(36)  NOT NULL,
-                                                        `achievedAt`   BIGINT       NOT NULL,
-
-                                                        PRIMARY KEY (`uuid`, `map`, `recordType`),
-                                                        INDEX `idx_daily_pkw_records_board` (`map`, `recordType`, `primaryValue`, `durationMs`)
-                                                    ) ENGINE = InnoDB
-                                                      DEFAULT CHARSET = utf8mb4
-                                                      COLLATE = utf8mb4_unicode_ci
-                                                    """)),
+                            connection -> installSchema(connection, "daily_pkw_records")),
                     new DatabaseMigration(
                             10,
                             "daily-remove-legacy-pkw-fastest-finish",
                             connection ->
-                                    connection
-                                            .createStatement()
-                                            .executeUpdate(
-                                                    """
-                                                    DELETE FROM `daily_player_records`
-                                                    WHERE `game` = 'ParkourWarrior' AND `recordType` = 'PKW_FASTEST_FINISH'
-                                                    """)),
+                                    execute(
+                                            connection,
+                                            "DELETE FROM daily_player_records WHERE game ="
+                                                    + " 'ParkourWarrior' AND recordType ="
+                                                    + " 'PKW_FASTEST_FINISH'")),
                     new DatabaseMigration(
                             11,
                             "daily-record-top-three",
@@ -234,39 +184,33 @@ public final class DatabaseMigrationController {
                             12,
                             "minecraft-identity-mode",
                             connection -> {
-                                try (Statement statement = connection.createStatement()) {
-                                    statement.execute(
-                                            """
-                                            CREATE TABLE IF NOT EXISTS `cc_identity_settings`
-                                            (
-                                                `id`        TINYINT     NOT NULL,
-                                                `mode`      VARCHAR(32) NOT NULL DEFAULT 'SERVER_UUID',
-                                                `updatedAt` BIGINT      NOT NULL,
-
-                                                PRIMARY KEY (`id`),
-                                                CONSTRAINT `chk_cc_identity_settings_singleton` CHECK (`id` = 1),
-                                                CONSTRAINT `chk_cc_identity_settings_mode`
-                                                    CHECK (`mode` IN ('SERVER_UUID', 'CUSTOM_UUID'))
-                                            ) ENGINE = InnoDB
-                                              DEFAULT CHARSET = utf8mb4
-                                              COLLATE = utf8mb4_unicode_ci
-                                            """);
-                                    statement.executeUpdate(
-                                            """
-                                            INSERT IGNORE INTO `cc_identity_settings` (`id`, `mode`, `updatedAt`)
-                                            VALUES (1, 'SERVER_UUID', 0)
-                                            """);
-                                }
+                                execute(
+                                        connection,
+                                        """
+                                        CREATE TABLE IF NOT EXISTS cc_identity_settings (
+                                            id SMALLINT PRIMARY KEY CHECK (id = 1),
+                                            mode VARCHAR(32) NOT NULL DEFAULT 'SERVER_UUID'
+                                                CHECK (mode IN ('SERVER_UUID','CUSTOM_UUID')),
+                                            updatedAt BIGINT NOT NULL
+                                        )
+                                        """);
+                                execute(
+                                        connection,
+                                        SqlDialect.detect(connection).isMySqlFamily()
+                                                ? "INSERT IGNORE INTO cc_identity_settings (id,"
+                                                        + " mode, updatedAt) VALUES (1,"
+                                                        + " 'SERVER_UUID', 0)"
+                                                : "INSERT INTO cc_identity_settings (id, mode,"
+                                                        + " updatedAt) VALUES (1, 'SERVER_UUID', 0)"
+                                                        + " ON CONFLICT (id) DO NOTHING");
                             }),
                     new DatabaseMigration(
                             13,
                             "remove-obsolete-identity-mode",
                             connection ->
-                                    connection
-                                            .createStatement()
-                                            .execute(
-                                                    "DROP TABLE IF EXISTS"
-                                                            + " `cc_identity_settings`")),
+                                    execute(
+                                            connection,
+                                            "DROP TABLE IF EXISTS cc_identity_settings")),
                     new DatabaseMigration(
                             14,
                             "laser-showdown-daily-combat-stats",
@@ -304,7 +248,50 @@ public final class DatabaseMigrationController {
                     new DatabaseMigration(
                             17,
                             "remote-bingo-worker-release",
-                            DatabaseMigrationController::migrateRemoteBingoRelease));
+                            DatabaseMigrationController::migrateRemoteBingoRelease),
+                    new DatabaseMigration(
+                            18,
+                            "team-roster-index",
+                            connection -> {
+                                if (!hasIndex(
+                                        connection,
+                                        "team_members",
+                                        "idx_team_members_team_id",
+                                        false))
+                                    execute(
+                                            connection,
+                                            "CREATE INDEX idx_team_members_team_id ON team_members"
+                                                    + " (teamId)");
+                            }),
+                    new DatabaseMigration(
+                            19, "map-registry", connection -> installSchema(connection, "cc_maps")),
+                    new DatabaseMigration(
+                            20,
+                            "daily-game-metrics",
+                            connection ->
+                                    ensureColumn(
+                                            connection,
+                                            "daily_map_player_stats",
+                                            "metricsJson",
+                                            switch (SqlDialect.detect(connection)) {
+                                                case POSTGRESQL ->
+                                                        "JSONB NOT NULL DEFAULT '{}'::jsonb";
+                                                case SQLITE -> "TEXT NOT NULL DEFAULT '{}'";
+                                                default -> "LONGTEXT NULL";
+                                            })),
+                    new DatabaseMigration(
+                            21,
+                            "event-and-chat-state",
+                            connection -> {
+                                installSchema(connection, "cc_active_event");
+                                installSchema(connection, "cc_public_chat_mutes");
+                            }));
+
+    private static void execute(Connection connection, String sql) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        }
+    }
 
     private static void migrateRemoteBingoRelease(Connection connection) throws SQLException {
         String table = "remote_bingo_matches";
@@ -314,16 +301,27 @@ public final class DatabaseMigrationController {
         try (var statement = connection.createStatement()) {
             statement.executeUpdate(
                     """
-                    UPDATE remote_bingo_matches m
+                    UPDATE remote_bingo_matches AS m
                     SET lastEventSeq=COALESCE((
                         SELECT MAX(i.eventSeq) FROM remote_bingo_inbox i
                         WHERE i.matchId=m.matchId AND i.epoch=m.epoch
                     ), 0), workerReleased=(state IN ('FINISHED','ABORTED'))
                     WHERE workerReleased IS NULL
                     """);
-            statement.execute(
-                    "ALTER TABLE remote_bingo_matches MODIFY workerReleased BOOLEAN NOT NULL"
-                            + " DEFAULT FALSE");
+            switch (SqlDialect.detect(connection)) {
+                case MYSQL, MARIADB ->
+                        statement.execute(
+                                "ALTER TABLE remote_bingo_matches MODIFY workerReleased BOOLEAN NOT"
+                                        + " NULL DEFAULT FALSE");
+                case POSTGRESQL ->
+                        statement.execute(
+                                "ALTER TABLE remote_bingo_matches ALTER COLUMN workerReleased SET"
+                                    + " DEFAULT FALSE, ALTER COLUMN workerReleased SET NOT NULL");
+                case SQLITE -> {
+                    if (!requiredWithDefault(connection, table, "workerReleased"))
+                        rebuildSQLite(connection, table);
+                }
+            }
             if (!hasIndex(connection, table, "idx_remote_bingo_outstanding", false))
                 statement.execute(
                         "CREATE INDEX idx_remote_bingo_outstanding ON remote_bingo_matches"
@@ -357,11 +355,12 @@ public final class DatabaseMigrationController {
             // Negative team ids belong to transient teams. Formal teams use positive auto-increment
             // ids.
             statement.executeUpdate(
-                    "UPDATE player_points SET testRun=1 WHERE teamId < 0 AND runId IS NULL");
+                    "UPDATE player_points SET testRun=TRUE WHERE teamId < 0 AND runId IS NULL");
             statement.executeUpdate(
                     """
-                    UPDATE player_points p JOIN game_status s ON p.game=s.game
-                    SET p.runId=s.runId WHERE p.valid=1 AND p.runId IS NULL AND p.testRun=0
+                    UPDATE player_points SET runId=(
+                        SELECT s.runId FROM game_status s WHERE s.game=player_points.game
+                    ) WHERE valid=1 AND runId IS NULL AND testRun=FALSE
                     """);
         }
     }
@@ -374,18 +373,18 @@ public final class DatabaseMigrationController {
 
     /** Applies every pending migration; throws so a failed schema blocks startup, as before. */
     public void migrate(@NotNull Connection connection) throws SQLException {
-        try (Statement statement = connection.createStatement()) {
-            statement.execute(
-                    "CREATE TABLE IF NOT EXISTS `"
-                            + VERSION_TABLE
-                            + "` (`version` INT NOT NULL, `name` VARCHAR(128) NOT NULL, `appliedAt`"
-                            + " BIGINT NOT NULL,PRIMARY KEY (`version`)) ENGINE = InnoDB DEFAULT"
-                            + " CHARSET = utf8mb4");
-        }
+        execute(
+                connection,
+                "CREATE TABLE IF NOT EXISTS "
+                        + VERSION_TABLE
+                        + " (version INT NOT NULL PRIMARY KEY, name VARCHAR(128) NOT NULL,"
+                        + " appliedAt BIGINT NOT NULL)"
+                        + (SqlDialect.detect(connection).isMySqlFamily()
+                                ? " ENGINE = InnoDB DEFAULT CHARSET = utf8mb4"
+                                : ""));
         Set<Integer> applied = new HashSet<>();
         try (Statement statement = connection.createStatement();
-                ResultSet result =
-                        statement.executeQuery("SELECT `version` FROM `" + VERSION_TABLE + "`")) {
+                ResultSet result = statement.executeQuery("SELECT version FROM " + VERSION_TABLE)) {
             while (result.next()) applied.add(result.getInt(1));
         }
         for (DatabaseMigration migration : MIGRATIONS) {
@@ -401,19 +400,18 @@ public final class DatabaseMigrationController {
         connection.setAutoCommit(false);
         try {
             migration.body().apply(connection);
-            // INSERT IGNORE: a second Core instance booting concurrently may record the same
-            // migration first; both may run the idempotent body, but only one version row wins.
-            try (Statement statement = connection.createStatement()) {
-                statement.execute(
-                        "INSERT IGNORE INTO `"
-                                + VERSION_TABLE
-                                + "` VALUES ("
-                                + migration.version()
-                                + ", '"
-                                + migration.name().replace("'", "''")
-                                + "', "
-                                + System.currentTimeMillis()
-                                + ")");
+            boolean mysql = SqlDialect.detect(connection).isMySqlFamily();
+            String insert =
+                    (mysql ? "INSERT IGNORE" : "INSERT")
+                            + " INTO "
+                            + VERSION_TABLE
+                            + " (version, name, appliedAt) VALUES (?, ?, ?)"
+                            + (mysql ? "" : " ON CONFLICT (version) DO NOTHING");
+            try (var statement = connection.prepareStatement(insert)) {
+                statement.setInt(1, migration.version());
+                statement.setString(2, migration.name());
+                statement.setLong(3, System.currentTimeMillis());
+                statement.executeUpdate();
             }
             connection.commit();
             plugin.getLogger()
@@ -447,19 +445,108 @@ public final class DatabaseMigrationController {
      */
     private static void applyBaselineSchema(@NotNull Connection connection) throws SQLException {
 
-        try (InputStream schema =
-                DatabaseMigrationController.class.getResourceAsStream("/database/schema.sql")) {
-            if (schema == null) throw new IOException("Missing database/schema.sql");
-            String raw = new String(schema.readAllBytes(), StandardCharsets.UTF_8);
-            try (Statement statement = connection.createStatement()) {
-                for (String sqlStatement : raw.split(";")) {
-                    String trimmed = sqlStatement.trim();
-                    if (!trimmed.isEmpty()) statement.execute(trimmed);
+        installSchema(connection, null);
+    }
+
+    /** Baselines keep a table and its separate index statements together. */
+    private static void installSchema(Connection connection, String table) throws SQLException {
+        var dialect = SqlDialect.detect(connection);
+        String path =
+                switch (dialect) {
+                    case POSTGRESQL -> "/database/schema-postgresql.sql";
+                    case SQLITE -> "/database/schema-sqlite.sql";
+                    default -> "/database/schema.sql";
+                };
+        try (InputStream schema = DatabaseMigrationController.class.getResourceAsStream(path)) {
+            if (schema == null) throw new IOException("Missing " + path);
+            String raw =
+                    new String(schema.readAllBytes(), StandardCharsets.UTF_8)
+                            .replaceAll("(?m)^--.*$", "");
+            boolean selected = table == null;
+            boolean found = false;
+            boolean existing = false;
+            for (String part : raw.split(";")) {
+                String sql = part.strip();
+                if (sql.startsWith("CREATE TABLE IF NOT EXISTS ")) {
+                    String name =
+                            sql.substring("CREATE TABLE IF NOT EXISTS ".length())
+                                    .split("\\s+", 2)[0]
+                                    .replace("`", "");
+                    selected = table == null || table.equals(name);
+                    found |= selected;
+                    if (selected && table == null && !dialect.isMySqlFamily()) {
+                        // On an unversioned legacy table the columns referenced by a baseline
+                        // index may not exist yet. Later migrations install the upgraded indexes.
+                        try (var columns = columns(connection, name, null)) {
+                            existing = columns.next();
+                        }
+                    }
+                } else if (existing && sql.startsWith("CREATE")) {
+                    continue;
                 }
+                if (selected && !sql.isEmpty()) execute(connection, sql);
             }
+            if (!found) throw new SQLException("Missing schema for " + table);
         } catch (IOException exception) {
-            throw new SQLException("Cannot read database/schema.sql", exception);
+            throw new SQLException("Cannot read " + path, exception);
         }
+    }
+
+    private static String schema(Connection connection) throws SQLException {
+        return SqlDialect.detect(connection) == SqlDialect.POSTGRESQL
+                ? connection.getSchema()
+                : null;
+    }
+
+    private static String identifier(Connection connection, String name) throws SQLException {
+        return SqlDialect.detect(connection) == SqlDialect.POSTGRESQL
+                ? name.toLowerCase(java.util.Locale.ROOT)
+                : name;
+    }
+
+    private static ResultSet columns(Connection connection, String table, String column)
+            throws SQLException {
+        return connection
+                .getMetaData()
+                .getColumns(
+                        connection.getCatalog(),
+                        schema(connection),
+                        identifier(connection, table),
+                        column == null ? null : identifier(connection, column));
+    }
+
+    private static boolean requiredWithDefault(Connection connection, String table, String column)
+            throws SQLException {
+        try (var rows = columns(connection, table, column)) {
+            return rows.next()
+                    && rows.getInt("NULLABLE") == java.sql.DatabaseMetaData.columnNoNulls
+                    && rows.getString("COLUMN_DEF") != null;
+        }
+    }
+
+    /** SQLite requires a transactional table rebuild to change a primary key or NOT NULL. */
+    private static void rebuildSQLite(Connection connection, String table) throws SQLException {
+        List<String> fields = new ArrayList<>();
+        try (var rows = columns(connection, table, null)) {
+            while (rows.next()) fields.add(SqlDialect.SQLITE.quote(rows.getString("COLUMN_NAME")));
+        }
+        String names = String.join(", ", fields);
+        execute(connection, "ALTER TABLE " + table + " RENAME TO " + table + "_legacy");
+        installSchema(connection, table);
+        execute(
+                connection,
+                "INSERT INTO "
+                        + table
+                        + " ("
+                        + names
+                        + ") SELECT "
+                        + names
+                        + " FROM "
+                        + table
+                        + "_legacy");
+        execute(connection, "DROP TABLE " + table + "_legacy");
+        // Index names previously belonged to the renamed table.
+        installSchema(connection, table);
     }
 
     private static void ensureColumn(
@@ -468,14 +555,19 @@ public final class DatabaseMigrationController {
             @NotNull String column,
             @NotNull String definition)
             throws SQLException {
-        try (ResultSet columns =
-                connection.getMetaData().getColumns(connection.getCatalog(), null, table, column)) {
+        try (ResultSet columns = columns(connection, table, column)) {
             if (columns.next()) return;
         }
-        try (Statement statement = connection.createStatement()) {
-            statement.execute(
-                    "ALTER TABLE `" + table + "` ADD COLUMN `" + column + "` " + definition);
-        }
+        var dialect = SqlDialect.detect(connection);
+        if (!dialect.isMySqlFamily()) definition = definition.replace("TINYINT", "SMALLINT");
+        execute(
+                connection,
+                "ALTER TABLE "
+                        + dialect.quote(table)
+                        + " ADD COLUMN "
+                        + dialect.quote(column)
+                        + " "
+                        + definition);
     }
 
     private static void ensureUniqueIndex(
@@ -486,14 +578,18 @@ public final class DatabaseMigrationController {
             boolean skipOnDuplicateValues)
             throws SQLException {
         if (hasIndex(connection, table, indexName)) return;
+        var dialect = SqlDialect.detect(connection);
+        String key = dialect.quote(column);
+        if (!dialect.isMySqlFamily() && Set.of("name", "colorName", "username").contains(column))
+            key = "LOWER(" + key + ")";
         if (skipOnDuplicateValues) {
             int duplicateGroups;
             String duplicateQuery =
-                    "SELECT COUNT(*) FROM (SELECT 1 FROM `"
-                            + table
-                            + "` GROUP BY `"
-                            + column
-                            + "` HAVING COUNT(*) > 1) duplicate_values";
+                    "SELECT COUNT(*) FROM (SELECT 1 FROM "
+                            + dialect.quote(table)
+                            + " GROUP BY "
+                            + key
+                            + " HAVING COUNT(*) > 1) duplicate_values";
             try (Statement statement = connection.createStatement();
                     ResultSet resultSet = statement.executeQuery(duplicateQuery)) {
                 resultSet.next();
@@ -516,16 +612,15 @@ public final class DatabaseMigrationController {
                 return;
             }
         }
-        try (Statement statement = connection.createStatement()) {
-            statement.execute(
-                    "ALTER TABLE `"
-                            + table
-                            + "` ADD UNIQUE INDEX `"
-                            + indexName
-                            + "` (`"
-                            + column
-                            + "`)");
-        }
+        execute(
+                connection,
+                "CREATE UNIQUE INDEX "
+                        + dialect.quote(indexName)
+                        + " ON "
+                        + dialect.quote(table)
+                        + " ("
+                        + key
+                        + ")");
     }
 
     // Migration 3 deliberately leaves a legacy index absent when historical duplicates exist.
@@ -548,7 +643,12 @@ public final class DatabaseMigrationController {
         try (ResultSet indexes =
                 connection
                         .getMetaData()
-                        .getIndexInfo(connection.getCatalog(), null, table, unique, false)) {
+                        .getIndexInfo(
+                                connection.getCatalog(),
+                                schema(connection),
+                                identifier(connection, table),
+                                unique,
+                                false)) {
             while (indexes.next()) {
                 if (indexName.equalsIgnoreCase(indexes.getString("INDEX_NAME"))) return true;
             }
@@ -563,9 +663,16 @@ public final class DatabaseMigrationController {
             @NotNull String primaryKeyColumns)
             throws SQLException {
         boolean present = false;
+        String constraint = null;
         try (ResultSet keys =
-                connection.getMetaData().getPrimaryKeys(connection.getCatalog(), null, table)) {
+                connection
+                        .getMetaData()
+                        .getPrimaryKeys(
+                                connection.getCatalog(),
+                                schema(connection),
+                                identifier(connection, table))) {
             while (keys.next()) {
+                constraint = keys.getString("PK_NAME");
                 if (requiredColumn.equalsIgnoreCase(keys.getString("COLUMN_NAME"))) {
                     present = true;
                     break;
@@ -573,14 +680,26 @@ public final class DatabaseMigrationController {
             }
         }
         if (present) return;
-        try (Statement statement = connection.createStatement()) {
-            statement.execute(
-                    "ALTER TABLE `"
-                            + table
-                            + "` DROP PRIMARY KEY, ADD PRIMARY KEY ("
-                            + primaryKeyColumns
-                            + ")");
+        var dialect = SqlDialect.detect(connection);
+        if (dialect == SqlDialect.SQLITE) {
+            rebuildSQLite(connection, table);
+            return;
         }
+        String drop =
+                dialect.isMySqlFamily()
+                        ? "DROP PRIMARY KEY, "
+                        : constraint == null
+                                ? ""
+                                : "DROP CONSTRAINT " + dialect.quote(constraint) + ", ";
+        execute(
+                connection,
+                "ALTER TABLE "
+                        + dialect.quote(table)
+                        + " "
+                        + drop
+                        + "ADD PRIMARY KEY ("
+                        + dialect.identifiers(primaryKeyColumns)
+                        + ")");
     }
 
     /** Introspection hook used by tests and future admin tooling. */

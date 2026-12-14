@@ -69,7 +69,10 @@ public final class CommandCatalog {
                             MessageConfig.codeText("command-catalog.admin-commands-12"),
                             MessageConfig.codeText("command-catalog.admin-commands-13")),
                     new Entry(
-                            "/cc event export",
+                            "/cc event sync",
+                            MessageConfig.codeText("event-team-import-sub-command.sync")),
+                    new Entry(
+                            MessageConfig.codeText("event-export-sub-command.constructor-2"),
                             MessageConfig.codeText("command-catalog.admin-commands-14")),
                     new Entry(
                             MessageConfig.codeText("command-catalog.admin-commands-15"),

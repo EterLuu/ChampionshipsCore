@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.api.rank.entry.GameStatusEntry;
 import ink.ziip.championshipscore.api.rank.entry.PlayerPointEntry;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.database.ConnectionSource;
+import ink.ziip.championshipscore.database.SqlDialect;
 import ink.ziip.championshipscore.logging.LogText;
 
 import java.sql.*;
@@ -36,9 +37,9 @@ public class RankDaoImpl implements RankDao {
                 PreparedStatement statement =
                         connection.prepareStatement(
                                 """
-                                SELECT `id`, `runId`, `uuid`, `username`, `teamId`, `team`, `rivalId`, `rival`, `game`, `area`, `round`, `points`, `time`, `valid`
-                                FROM `player_points`
-                                WHERE `valid`=1 AND `testRun`=0
+                                SELECT id, runId, uuid, username, teamId, team, rivalId, rival, game, area, round, points, time, valid
+                                FROM player_points
+                                WHERE valid=1 AND testRun=FALSE
                                   AND EXISTS (SELECT 1 FROM game_status s
                                               WHERE s.runId=player_points.runId AND s.game=player_points.game)
                                 """);
@@ -84,11 +85,14 @@ public class RankDaoImpl implements RankDao {
         try (PreparedStatement statement =
                 connection.prepareStatement(
                         """
-                        INSERT INTO `player_points` (`transactionId`, `uuid`, `username`, `teamId`, `team`, `rivalId`, `rival`, `game`, `area`, `round`, `points`, `time`, `runId`, `testRun`, `valid`)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, IF(? OR EXISTS(
-                              SELECT 1 FROM game_status WHERE runId=? AND game=?),1,0))
-                        ON DUPLICATE KEY UPDATE `transactionId`=VALUES(`transactionId`);
-                        """)) {
+                        INSERT INTO player_points (transactionId, uuid, username, teamId, team, rivalId, rival, game, area, round, points, time, runId, testRun, valid)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, CASE WHEN (? OR EXISTS(
+                              SELECT 1 FROM game_status WHERE runId=? AND game=?)) THEN 1 ELSE 0 END)
+                        """
+                                + (SqlDialect.detect(connection).isMySqlFamily()
+                                        ? "ON DUPLICATE KEY UPDATE"
+                                                + " transactionId=VALUES(transactionId)"
+                                        : "ON CONFLICT (transactionId) DO NOTHING"))) {
             for (PlayerPointEntry entry : playerPointEntries) {
                 statement.setString(1, entry.getTransactionId().toString());
                 statement.setString(2, entry.getUuid().toString());
@@ -156,9 +160,10 @@ public class RankDaoImpl implements RankDao {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
-                            SELECT `id`, `time`, `game`, `order`, `runId`
-                            FROM `game_status`
-                            """)) {
+                            SELECT id, time, game, %s, runId
+                            FROM game_status
+                            """
+                                    .formatted(SqlDialect.detect(connection).quote("order")))) {
 
                 List<GameStatusEntry> gameStatusEntries = new ArrayList<>();
 
@@ -187,7 +192,10 @@ public class RankDaoImpl implements RankDao {
         try (Connection connection = connections.open();
                 PreparedStatement statement =
                         connection.prepareStatement(
-                                "INSERT INTO `game_status` (`time`, `game`, `order`, `runId`)"
+                                "INSERT INTO game_status (time, game, %s, runId)"
+                                                .formatted(
+                                                        SqlDialect.detect(connection)
+                                                                .quote("order"))
                                         + " VALUES (?,?,?,?)")) {
             statement.setString(1, entry.getTime());
             statement.setString(2, entry.getGame().name());
@@ -207,7 +215,10 @@ public class RankDaoImpl implements RankDao {
         try (Connection connection = connections.open();
                 PreparedStatement statement =
                         connection.prepareStatement(
-                                "DELETE FROM `game_status` WHERE `game` IN ("
+                                SqlDialect.detect(connection)
+                                                .identifiers(
+                                                        "DELETE FROM `game_status` WHERE `game` IN"
+                                                                + " (")
                                         + placeholders
                                         + ")")) {
             for (int i = 0; i < games.length; i++) statement.setString(i + 1, games[i].name());
@@ -233,12 +244,12 @@ public class RankDaoImpl implements RankDao {
             try {
                 try (PreparedStatement status =
                                 connection.prepareStatement(
-                                        "DELETE FROM `game_status` WHERE `game`=? AND `id`=? AND"
-                                                + " `runId`=?");
+                                        "DELETE FROM game_status WHERE game=? AND id=? AND"
+                                                + " runId=?");
                         PreparedStatement points =
                                 connection.prepareStatement(
-                                        "UPDATE `player_points` SET `valid`=0 WHERE `game`=? AND"
-                                                + " `runId`=? AND `testRun`=0")) {
+                                        "UPDATE player_points SET valid=0 WHERE game=? AND"
+                                                + " runId=? AND testRun=FALSE")) {
                     status.setString(1, game.name());
                     status.setInt(2, target.getId());
                     status.setString(3, runId.toString());
@@ -271,9 +282,9 @@ public class RankDaoImpl implements RankDao {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
-                            UPDATE `player_points`
-                            SET `valid`=0
-                            WHERE `uuid`=? and `game`=?
+                            UPDATE player_points
+                            SET valid=0
+                            WHERE uuid=? and game=?
                             """)) {
                 statement.setString(1, uuid.toString());
                 statement.setString(2, gameTypeEnum.name());
@@ -290,9 +301,9 @@ public class RankDaoImpl implements RankDao {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
-                            UPDATE `player_points`
-                            SET `valid`=0
-                            WHERE `teamId`=? and `game`=?
+                            UPDATE player_points
+                            SET valid=0
+                            WHERE teamId=? and game=?
                             """)) {
                 statement.setInt(1, teamId);
                 statement.setString(2, gameTypeEnum.name());

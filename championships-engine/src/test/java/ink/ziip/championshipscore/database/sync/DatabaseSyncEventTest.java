@@ -17,7 +17,7 @@ class DatabaseSyncEventTest {
                         UUID.randomUUID(),
                         "core-a",
                         1234L,
-                        EnumSet.of(DatabaseSyncDomain.TEAM, DatabaseSyncDomain.RANK),
+                        EnumSet.allOf(DatabaseSyncDomain.class),
                         "team-member-moved");
         assertEquals(event, DatabaseSyncEvent.parse(event.fields()));
     }

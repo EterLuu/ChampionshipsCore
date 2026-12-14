@@ -52,6 +52,11 @@ public class RankManager extends BaseManager {
     private final BukkitScheduler scheduler = Bukkit.getScheduler();
     private final LifecycleTasks rankTasks = new LifecycleTasks("cc-rank-database", 4096);
     private final AtomicBoolean periodicRefreshPending = new AtomicBoolean();
+    private static final long RECONCILE_NANOS = java.util.concurrent.TimeUnit.MINUTES.toNanos(1);
+    // Changes and cache publication are serialized by rankTasks. A queued rebuild can therefore
+    // absorb a burst of committed writes, including a retry immediately before reconciliation.
+    private boolean rankingsDirty;
+    private long lastRefreshNanos;
     private final ScoreJournal journal;
     private volatile EventStateStore.ActiveEvent activeEvent;
 
@@ -80,7 +85,8 @@ public class RankManager extends BaseManager {
         rankTasks.start();
         reloadActiveEventScoring();
         journal.recover();
-        updateTask = scheduler.runTaskTimer(plugin, this::queuePeriodicRefresh, 0, 100L);
+        enqueueRankTask(this::refreshRankingsNow);
+        updateTask = scheduler.runTaskTimer(plugin, this::queuePeriodicRefresh, 1200L, 1200L);
     }
 
     @Override
@@ -258,9 +264,6 @@ public class RankManager extends BaseManager {
                                 order.remove(target.getGame());
                                 rankings = rankings.withOrder(Map.copyOf(order));
                             });
-                    // A refresh failure after commit must not invite a second undo of the preceding
-                    // game.
-                    enqueueRankTask(this::refreshRankingsNow);
                     publishRankChange("game-records-deleted");
                 });
     }
@@ -394,8 +397,12 @@ public class RankManager extends BaseManager {
         if (!periodicRefreshPending.compareAndSet(false, true)) return;
         token.submit(
                         () -> {
+                            boolean pending = journal.hasPending();
                             journal.retry();
-                            refreshRankingsNow();
+                            if (pending
+                                    || rankingsDirty
+                                    || System.nanoTime() - lastRefreshNanos >= RECONCILE_NANOS)
+                                refreshRankingsNow();
                         })
                 .whenComplete(
                         (ignored, failure) -> {
@@ -415,6 +422,7 @@ public class RankManager extends BaseManager {
 
     private void refreshRankingsNow() {
         var token = rankTasks.token();
+        rankingsDirty = true;
         var order = queryGameOrder();
         token.check();
         List<PlayerPointEntry> pointSnapshot =
@@ -440,7 +448,12 @@ public class RankManager extends BaseManager {
                         RankPresentation.renderPlayerBoard(
                                 standings.players().rows(),
                                 identity -> CoreMessages.formatPlayerName(plugin, identity)));
-        token.publish(() -> rankings = next);
+        token.publish(
+                () -> {
+                    rankings = next;
+                    lastRefreshNanos = System.nanoTime();
+                    rankingsDirty = false;
+                });
     }
 
     /** Runs database work in submission order with a bounded, plugin-owned executor. */
@@ -473,7 +486,7 @@ public class RankManager extends BaseManager {
     }
 
     public void reloadActiveEventScoring() {
-        activeEvent = new EventStateStore(plugin).load();
+        activeEvent = EventStateStore.forPlugin(plugin).load();
     }
 
     public double getGameWeight(GameTypeEnum gameTypeEnum) {
@@ -507,6 +520,12 @@ public class RankManager extends BaseManager {
     }
 
     private void publishRankChange(String reason) {
+        // Cache failure must not turn a committed write or undo into a failed operation.
+        rankingsDirty = true;
+        enqueueRankTask(
+                () -> {
+                    if (rankingsDirty) refreshRankingsNow();
+                });
         plugin.getRedisManager().publishDatabaseChange(reason, DatabaseSyncDomain.RANK);
     }
 }

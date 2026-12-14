@@ -75,6 +75,7 @@ final class DailyMatchProgress {
                 double score,
                 boolean won,
                 LaserShowdownStats laser,
+                Map<String, Long> metrics,
                 long now) {
             var result =
                     new DailyMatchResultEntry(
@@ -107,7 +108,8 @@ final class DailyMatchProgress {
                             stars,
                             finished ? 1L : 0L,
                             now,
-                            laser);
+                            laser,
+                            metrics);
             var records = new ArrayList<DailyPkwRecordEntry>();
             if (session.game() == GameTypeEnum.ParkourWarrior && finished && duration >= 0) {
                 records.add(
@@ -138,13 +140,13 @@ final class DailyMatchProgress {
     List<DailyMatchAward> capture(
             DailySession session, Map<UUID, Double> points, Function<UUID, String> names) {
         var roster = session.players();
-        var laser = session.instance() instanceof DailyCombatStats area ? area : null;
+        var combatStats = session.instance() instanceof DailyCombatStats area ? area : null;
         var scores = new LinkedHashMap<ChampionshipTeam, Double>();
         for (var team : session.teams()) {
             if (Collections.disjoint(team.getMembers(), roster)) continue;
             double score =
-                    laser != null
-                            ? laser.getTeamScore(team)
+                    combatStats != null
+                            ? combatStats.getTeamScore(team)
                             : team.getMembers().stream()
                                     .filter(roster::contains)
                                     .mapToDouble(id -> points.getOrDefault(id, 0D))
@@ -159,9 +161,9 @@ final class DailyMatchProgress {
                     for (UUID id : team.getMembers()) {
                         if (!roster.contains(id)) continue;
                         var combat =
-                                laser == null
+                                combatStats == null
                                         ? LaserShowdownStats.EMPTY
-                                        : laser.getPlayerCombatStats(id);
+                                        : combatStats.getPlayerCombatStats(id);
                         awards.add(
                                 player(id)
                                         .award(
@@ -174,6 +176,9 @@ final class DailyMatchProgress {
                                                         ? team == bingoWinner
                                                         : score == best,
                                                 combat,
+                                                combatStats == null
+                                                        ? Map.of()
+                                                        : combatStats.getPlayerMetrics(id),
                                                 now));
                     }
                 });

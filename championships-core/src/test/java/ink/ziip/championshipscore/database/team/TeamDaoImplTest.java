@@ -126,6 +126,7 @@ class TeamDaoImplTest {
                     (p, m, a) ->
                             switch (m.getName()) {
                                 case "createStatement" -> statement();
+                                case "getMetaData" -> null;
                                 case "prepareStatement" -> prepared(((String) a[0]).strip());
                                 case "setAutoCommit", "commit", "rollback", "close" -> {
                                     calls.add(m.getName());

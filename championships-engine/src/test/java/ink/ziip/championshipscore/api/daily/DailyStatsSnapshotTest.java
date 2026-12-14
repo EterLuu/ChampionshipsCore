@@ -11,6 +11,28 @@ import java.util.*;
 
 class DailyStatsSnapshotTest {
     @Test
+    void extraCountersAreFrozenAndAggregatedAcrossMaps() {
+        var draft = new DailyStatsTables();
+        var player = UUID.randomUUID();
+        var game = GameTypeEnum.AceRace;
+        Map<String, Long> counters = new HashMap<>(Map.of("boosts", 2L));
+        var first =
+                new DailyMapStat(
+                        1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, LaserShowdownStats.EMPTY, counters);
+        counters.put("boosts", 5L);
+        counters.put("laps", 3L);
+        var second =
+                new DailyMapStat(
+                        1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, LaserShowdownStats.EMPTY, counters);
+        draft.mapStats.put(new DailyStatsTables.MapStatKey(player, game, "a"), first);
+        draft.mapStats.put(new DailyStatsTables.MapStatKey(player, game, "b"), second);
+        var snapshot = new DailyStatsSnapshot(draft);
+        assertEquals(Map.of("boosts", 2L), snapshot.mapStat(player, game, "a").metrics());
+        assertEquals(
+                Map.of("boosts", 7L, "laps", 3L), snapshot.mapStat(player, game, null).metrics());
+    }
+
+    @Test
     void exactMapNamesKeepBoardsSeparateEvenWhenTheirPlaceholderIdsCollide() {
         var draft = new DailyStatsTables();
         var player = UUID.randomUUID();

@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.CorePlugin;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.command.BaseSubCommand;
+import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.AdminMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
@@ -221,18 +222,45 @@ public class AdminReloadSubCommand extends BaseSubCommand {
         }
     }
 
+    private record DatabaseSettings(
+            String type,
+            String address,
+            int port,
+            boolean tls,
+            int poolSize,
+            String name,
+            String username,
+            String password,
+            String file,
+            String schema,
+            String sslMode,
+            String certificate,
+            int connectTimeout,
+            int socketTimeout) {
+        static DatabaseSettings capture() {
+            return new DatabaseSettings(
+                    CCConfig.DATABASE_TYPE,
+                    CCConfig.DATABASE_ADDRESS,
+                    CCConfig.DATABASE_PORT,
+                    CCConfig.DATABASE_TLS,
+                    CCConfig.DATABASE_POOL_SIZE,
+                    CCConfig.DATABASE_NAME,
+                    CCConfig.DATABASE_USERNAME,
+                    CCConfig.DATABASE_PASSWORD,
+                    CCConfig.DATABASE_SQLITE_FILE,
+                    CCConfig.DATABASE_SCHEMA,
+                    CCConfig.DATABASE_SSL_MODE,
+                    CCConfig.DATABASE_SSL_ROOT_CERT,
+                    CCConfig.DATABASE_CONNECT_TIMEOUT_SECONDS,
+                    CCConfig.DATABASE_SOCKET_TIMEOUT_SECONDS);
+        }
+    }
+
     /**
      * Values whose owning resource is constructed once and therefore cannot be swapped by reload.
      */
     private record RestartSensitiveConfig(
-            String databaseType,
-            String databaseAddress,
-            int databasePort,
-            boolean databaseTls,
-            int databasePoolSize,
-            String databaseName,
-            String databaseUsername,
-            String databasePassword,
+            DatabaseSettings database,
             Boolean redisEnabled,
             String redisInstanceId,
             String redisUri,
@@ -252,33 +280,21 @@ public class AdminReloadSubCommand extends BaseSubCommand {
 
         static RestartSensitiveConfig capture(CorePlugin plugin) {
             return new RestartSensitiveConfig(
-                    ink.ziip.championshipscore.configuration.config.CCConfig.DATABASE_TYPE,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.DATABASE_ADDRESS,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.DATABASE_PORT,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.DATABASE_TLS,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.DATABASE_POOL_SIZE,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.DATABASE_NAME,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.DATABASE_USERNAME,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.DATABASE_PASSWORD,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.REDIS_ENABLED,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.REDIS_INSTANCE_ID,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.REDIS_URI,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.REDIS_NAMESPACE,
-                    ink.ziip.championshipscore.configuration.config.CCConfig
-                            .REDIS_CONSUMER_GROUP_PREFIX,
-                    ink.ziip.championshipscore.configuration.config.CCConfig
-                            .REDIS_STREAM_MAX_LENGTH,
-                    ink.ziip.championshipscore.configuration.config.CCConfig
-                            .REDIS_BLOCK_TIMEOUT_MILLIS,
-                    ink.ziip.championshipscore.configuration.config.CCConfig
-                            .REDIS_RECLAIM_IDLE_MILLIS,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.REDIS_MAX_DELIVERIES,
-                    ink.ziip.championshipscore.configuration.config.CCConfig
-                            .REDIS_RECONCILIATION_SECONDS,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.BINGO_EXECUTION_MODE,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.BINGO_WORKER_ID,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.BINGO_WORKER_SERVER,
-                    ink.ziip.championshipscore.configuration.config.CCConfig.BINGO_PROXY_CHANNEL,
+                    DatabaseSettings.capture(),
+                    CCConfig.REDIS_ENABLED,
+                    CCConfig.REDIS_INSTANCE_ID,
+                    CCConfig.REDIS_URI,
+                    CCConfig.REDIS_NAMESPACE,
+                    CCConfig.REDIS_CONSUMER_GROUP_PREFIX,
+                    CCConfig.REDIS_STREAM_MAX_LENGTH,
+                    CCConfig.REDIS_BLOCK_TIMEOUT_MILLIS,
+                    CCConfig.REDIS_RECLAIM_IDLE_MILLIS,
+                    CCConfig.REDIS_MAX_DELIVERIES,
+                    CCConfig.REDIS_RECONCILIATION_SECONDS,
+                    CCConfig.BINGO_EXECUTION_MODE,
+                    CCConfig.BINGO_WORKER_ID,
+                    CCConfig.BINGO_WORKER_SERVER,
+                    CCConfig.BINGO_PROXY_CHANNEL,
                     plugin.getConfigurationManager()
                             .getCCConfig()
                             .dailyGame(
@@ -294,81 +310,22 @@ public class AdminReloadSubCommand extends BaseSubCommand {
 
         List<String> changedPaths(CorePlugin plugin) {
             List<String> changed = new ArrayList<>();
-            if (!Objects.equals(
-                            databaseType,
-                            ink.ziip.championshipscore.configuration.config.CCConfig.DATABASE_TYPE)
-                    || !Objects.equals(
-                            databaseAddress,
-                            ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .DATABASE_ADDRESS)
-                    || databaseTls
-                            != ink.ziip.championshipscore.configuration.config.CCConfig.DATABASE_TLS
-                    || databasePoolSize
-                            != ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .DATABASE_POOL_SIZE
-                    || databasePort
-                            != ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .DATABASE_PORT
-                    || !Objects.equals(
-                            databaseName,
-                            ink.ziip.championshipscore.configuration.config.CCConfig.DATABASE_NAME)
-                    || !Objects.equals(
-                            databaseUsername,
-                            ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .DATABASE_USERNAME)
-                    || !Objects.equals(
-                            databasePassword,
-                            ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .DATABASE_PASSWORD)) changed.add("database.*");
-            if (!Objects.equals(
-                            redisEnabled,
-                            ink.ziip.championshipscore.configuration.config.CCConfig.REDIS_ENABLED)
-                    || !Objects.equals(
-                            redisInstanceId,
-                            ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .REDIS_INSTANCE_ID)
-                    || !Objects.equals(
-                            redisUri,
-                            ink.ziip.championshipscore.configuration.config.CCConfig.REDIS_URI)
-                    || !Objects.equals(
-                            redisNamespace,
-                            ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .REDIS_NAMESPACE)
-                    || !Objects.equals(
-                            redisGroupPrefix,
-                            ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .REDIS_CONSUMER_GROUP_PREFIX)
-                    || redisStreamLength
-                            != ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .REDIS_STREAM_MAX_LENGTH
-                    || redisBlockTimeout
-                            != ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .REDIS_BLOCK_TIMEOUT_MILLIS
-                    || redisReclaimIdle
-                            != ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .REDIS_RECLAIM_IDLE_MILLIS
-                    || redisMaxDeliveries
-                            != ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .REDIS_MAX_DELIVERIES
-                    || redisReconciliationSeconds
-                            != ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .REDIS_RECONCILIATION_SECONDS) changed.add("redis.*");
-            if (!Objects.equals(
-                            bingoExecutionMode,
-                            ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .BINGO_EXECUTION_MODE)
-                    || !Objects.equals(
-                            bingoWorkerId,
-                            ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .BINGO_WORKER_ID)
-                    || !Objects.equals(
-                            bingoWorkerServer,
-                            ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .BINGO_WORKER_SERVER)
-                    || !Objects.equals(
-                            bingoProxyChannel,
-                            ink.ziip.championshipscore.configuration.config.CCConfig
-                                    .BINGO_PROXY_CHANNEL))
+            if (!database.equals(DatabaseSettings.capture())) changed.add("database.*");
+            if (!Objects.equals(redisEnabled, CCConfig.REDIS_ENABLED)
+                    || !Objects.equals(redisInstanceId, CCConfig.REDIS_INSTANCE_ID)
+                    || !Objects.equals(redisUri, CCConfig.REDIS_URI)
+                    || !Objects.equals(redisNamespace, CCConfig.REDIS_NAMESPACE)
+                    || !Objects.equals(redisGroupPrefix, CCConfig.REDIS_CONSUMER_GROUP_PREFIX)
+                    || redisStreamLength != CCConfig.REDIS_STREAM_MAX_LENGTH
+                    || redisBlockTimeout != CCConfig.REDIS_BLOCK_TIMEOUT_MILLIS
+                    || redisReclaimIdle != CCConfig.REDIS_RECLAIM_IDLE_MILLIS
+                    || redisMaxDeliveries != CCConfig.REDIS_MAX_DELIVERIES
+                    || redisReconciliationSeconds != CCConfig.REDIS_RECONCILIATION_SECONDS)
+                changed.add("redis.*");
+            if (!Objects.equals(bingoExecutionMode, CCConfig.BINGO_EXECUTION_MODE)
+                    || !Objects.equals(bingoWorkerId, CCConfig.BINGO_WORKER_ID)
+                    || !Objects.equals(bingoWorkerServer, CCConfig.BINGO_WORKER_SERVER)
+                    || !Objects.equals(bingoProxyChannel, CCConfig.BINGO_PROXY_CHANNEL))
                 changed.add("bingo.execution/worker/proxy");
             if (aceRaceCopies
                     != plugin.getConfigurationManager()

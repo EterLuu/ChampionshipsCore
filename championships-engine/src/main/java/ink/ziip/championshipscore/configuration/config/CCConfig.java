@@ -210,7 +210,25 @@ public class CCConfig extends BaseConfigurationFile {
 
     // Database
     @ConfigOption(path = "database.type")
-    public static String DATABASE_TYPE;
+    public static String DATABASE_TYPE = "MARIADB";
+
+    @ConfigOption(path = "database.sqlite-file")
+    public static String DATABASE_SQLITE_FILE = "championships.db";
+
+    @ConfigOption(path = "database.schema")
+    public static String DATABASE_SCHEMA = "public";
+
+    @ConfigOption(path = "database.ssl-mode")
+    public static String DATABASE_SSL_MODE = "";
+
+    @ConfigOption(path = "database.ssl-root-cert")
+    public static String DATABASE_SSL_ROOT_CERT = "";
+
+    @ConfigOption(path = "database.connect-timeout-seconds")
+    public static int DATABASE_CONNECT_TIMEOUT_SECONDS = 20;
+
+    @ConfigOption(path = "database.socket-timeout-seconds")
+    public static int DATABASE_SOCKET_TIMEOUT_SECONDS = 30;
 
     @ConfigOption(path = "database.address")
     public static String DATABASE_ADDRESS;

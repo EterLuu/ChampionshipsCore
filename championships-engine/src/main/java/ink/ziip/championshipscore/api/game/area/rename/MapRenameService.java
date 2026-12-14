@@ -24,9 +24,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
-/**
- * Coordinates runtime detach, transactional database migration, config rename, reload and rollback.
- */
+/** Stages reversible runtime and file changes before acquiring a database connection. */
 public final class MapRenameService {
     private final CorePlugin plugin;
     private final AtomicBoolean renameRunning = new AtomicBoolean();
@@ -182,17 +180,21 @@ public final class MapRenameService {
     private void execute(RenameContext context) {
         Deque<Rollback> undo = new ArrayDeque<>();
         MapRecordRenameMigration.Counts committed = null;
-        try (var transaction = new MapRecordRenameTransaction(plugin.getDatabaseManager())) {
-            var counts =
-                    transaction.migrate(
-                            context.game(),
-                            context.oldName(),
-                            context.newName(),
-                            context.oldDisplayName(),
-                            context.newName());
+        try {
+            // The reservation hides both names. Never wait for the server thread while
+            // holding row locks or the only available SQLite connection.
             migrateRegistration(context, undo);
-            transaction.commit();
-            committed = counts;
+            try (var transaction = new MapRecordRenameTransaction(plugin.getDatabaseManager())) {
+                var counts =
+                        transaction.migrate(
+                                context.game(),
+                                context.oldName(),
+                                context.newName(),
+                                context.oldDisplayName(),
+                                context.newName());
+                transaction.commit();
+                committed = counts;
+            }
         } catch (Exception failure) {
             if (committed == null) {
                 failed(context, undo, failure);

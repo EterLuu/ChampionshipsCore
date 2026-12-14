@@ -4,5 +4,7 @@ package ink.ziip.championshipscore.database.sync;
 public enum DatabaseSyncDomain {
     TEAM,
     PLAYER,
-    RANK
+    RANK,
+    EVENT,
+    CHAT_MUTE
 }

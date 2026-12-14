@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.api.daily.entry.DailyStatEntry;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.database.ConnectionSource;
+import ink.ziip.championshipscore.database.SqlDialect;
 import ink.ziip.championshipscore.logging.LogText;
 
 import org.jetbrains.annotations.NotNull;
@@ -41,7 +42,7 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
         this(() -> plugin.getDatabaseManager().getConnection(), plugin.getLogger());
     }
 
-    DailyStatsDaoImpl(ConnectionSource connections, java.util.logging.Logger logger) {
+    public DailyStatsDaoImpl(ConnectionSource connections, java.util.logging.Logger logger) {
         this.connections = connections;
         this.logger = logger;
     }
@@ -52,9 +53,9 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                 PreparedStatement statement =
                         connection.prepareStatement(
                                 """
-                                SELECT `uuid`, `username`, `game`, `gamesPlayed`, `wins`, `lineCount`,
-                                       `completedTasks`, `maxCompletedTasks`, `updatedAt`
-                                FROM `daily_player_stats`
+                                SELECT uuid, username, game, gamesPlayed, wins, lineCount,
+                                       completedTasks, maxCompletedTasks, updatedAt
+                                FROM daily_player_stats
                                 """);
                 ResultSet result = statement.executeQuery()) {
             List<DailyStatEntry> entries = new ArrayList<>();
@@ -91,9 +92,9 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                 PreparedStatement statement =
                         connection.prepareStatement(
                                 """
-                                SELECT `uuid`, `username`, `game`, `map`, `mapRevision`, `rulesHash`,
-                                       `recordType`, `durationMs`, `matchId`, `achievedBy`, `achievedAt`, `recordRank`
-                                FROM `daily_player_records`
+                                SELECT uuid, username, game, map, mapRevision, rulesHash,
+                                       recordType, durationMs, matchId, achievedBy, achievedAt, recordRank
+                                FROM daily_player_records
                                 """);
                 ResultSet result = statement.executeQuery()) {
             List<DailyRecordEntry> entries = new ArrayList<>();
@@ -120,11 +121,11 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                 PreparedStatement statement =
                         connection.prepareStatement(
                                 """
-                                SELECT `uuid`, `username`, `game`, `map`, `gamesPlayed`, `wins`,
-                                       `maxTasks`, `maxLines`, `maxFirstTasks`, `maxDragonDamage`,
-                                       `firstLiberate`, `firstNextGen`, `firstGateway`,
-                                       `maxStars`, `finishes`, `updatedAt`, `laserGames`, `laserKills`, `laserEnemyHits`, `laserHeadHits`, `laserSniperLives`, `laserRifleLives`, `laserSmgLives`, `laserMachineLives`, `laserShotgunLives`
-                                FROM `daily_map_player_stats`
+                                SELECT uuid, username, game, map, gamesPlayed, wins,
+                                       maxTasks, maxLines, maxFirstTasks, maxDragonDamage,
+                                       firstLiberate, firstNextGen, firstGateway,
+                                       maxStars, finishes, updatedAt, laserGames, laserKills, laserEnemyHits, laserHeadHits, laserSniperLives, laserRifleLives, laserSmgLives, laserMachineLives, laserShotgunLives, metricsJson
+                                FROM daily_map_player_stats
                                 """);
                 ResultSet result = statement.executeQuery()) {
             List<DailyMapStatEntry> entries = new ArrayList<>();
@@ -157,7 +158,8 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                                             result.getLong("laserRifleLives"),
                                             result.getLong("laserSmgLives"),
                                             result.getLong("laserMachineLives"),
-                                            result.getLong("laserShotgunLives"))));
+                                            result.getLong("laserShotgunLives")),
+                                    DailyMapMetrics.read(result.getString("metricsJson"))));
                 } catch (IllegalArgumentException exception) {
                     logFailure(
                             MessageConfig.codeText("daily-stats-dao-impl.get-player-map-stats-2"),
@@ -179,9 +181,9 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                 PreparedStatement statement =
                         connection.prepareStatement(
                                 """
-                                SELECT `uuid`, `username`, `map`, `recordType`, `primaryValue`, `durationMs`,
-                                       `matchId`, `achievedAt`
-                                FROM `daily_pkw_records`
+                                SELECT uuid, username, map, recordType, primaryValue, durationMs,
+                                       matchId, achievedAt
+                                FROM daily_pkw_records
                                 """);
                 ResultSet result = statement.executeQuery()) {
             List<DailyPkwRecordEntry> entries = new ArrayList<>();
@@ -218,11 +220,11 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                 PreparedStatement statement =
                         connection.prepareStatement(
                                 """
-                                SELECT `uuid`, `game`, `map`, COUNT(*) AS `gamesPlayed`,
-                                       COALESCE(SUM(`won`), 0) AS `wins`,
-                                       MAX(`lineCount`) AS `maxLines`, MAX(`completedTasks`) AS `maxCompletedTasks`
-                                FROM `daily_match_results`
-                                GROUP BY `uuid`, `game`, `map`
+                                SELECT uuid, game, map, COUNT(*) AS gamesPlayed,
+                                       COALESCE(SUM(CASE WHEN won THEN 1 ELSE 0 END), 0) AS wins,
+                                       MAX(lineCount) AS maxLines, MAX(completedTasks) AS maxCompletedTasks
+                                FROM daily_match_results
+                                GROUP BY uuid, game, map
                                 """);
                 ResultSet result = statement.executeQuery()) {
             List<DailyMatchAggregateEntry> entries = new ArrayList<>();
@@ -316,26 +318,26 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                     try (PreparedStatement select =
                                     connection.prepareStatement(
                                             """
-                                            SELECT `uuid`, `username`, `game`, `map`, `mapRevision`, `rulesHash`,
-                                                   `recordType`, `durationMs`, `matchId`, `achievedBy`, `achievedAt`, `recordRank`
-                                            FROM `daily_player_records`
-                                            WHERE `uuid`=? AND `game`=? AND `map`=? AND `mapRevision`=? AND `rulesHash`=?
-                                              AND `recordType`=?
-                                            FOR UPDATE
-                                            """);
+                                            SELECT uuid, username, game, map, mapRevision, rulesHash,
+                                                   recordType, durationMs, matchId, achievedBy, achievedAt, recordRank
+                                            FROM daily_player_records
+                                            WHERE uuid=? AND game=? AND map=? AND mapRevision=? AND rulesHash=?
+                                              AND recordType=?
+                                            """
+                                                    + SqlDialect.detect(connection).forUpdate());
                             PreparedStatement delete =
                                     connection.prepareStatement(
                                             """
-                                            DELETE FROM `daily_player_records`
-                                            WHERE `uuid`=? AND `game`=? AND `map`=? AND `mapRevision`=? AND `rulesHash`=?
-                                              AND `recordType`=?
+                                            DELETE FROM daily_player_records
+                                            WHERE uuid=? AND game=? AND map=? AND mapRevision=? AND rulesHash=?
+                                              AND recordType=?
                                             """);
                             PreparedStatement insert =
                                     connection.prepareStatement(
                                             """
-                                            INSERT INTO `daily_player_records`
-                                            (`uuid`,`username`,`game`,`map`,`mapRevision`,`rulesHash`,`recordType`,`durationMs`,
-                                             `matchId`,`achievedBy`,`achievedAt`,`recordRank`)
+                                            INSERT INTO daily_player_records
+                                            (uuid,username,game,map,mapRevision,rulesHash,recordType,durationMs,
+                                             matchId,achievedBy,achievedAt,recordRank)
                                             VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
                                             """)) {
                         for (DailyRecordEntry candidate : records) {

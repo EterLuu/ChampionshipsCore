@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.api.player.entry.PlayerIdentityMigrationResult
 import ink.ziip.championshipscore.api.player.entry.PlayerUnknownRemovalResult;
 import ink.ziip.championshipscore.api.player.entry.PlayerUuidMigration;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.database.SqlDialect;
 import ink.ziip.championshipscore.logging.LogText;
 
 import org.jetbrains.annotations.NotNull;
@@ -37,8 +38,8 @@ public class PlayerDaoImpl implements PlayerDao {
                         connection.prepareStatement(
                                 """
                                 SELECT 1
-                                FROM `players`
-                                WHERE `uuid`=? OR LOWER(`username`)=LOWER(?)
+                                FROM players
+                                WHERE uuid=? OR LOWER(username)=LOWER(?)
                                 LIMIT 1
                                 """)) {
             statement.setString(1, uuid.toString());
@@ -59,8 +60,8 @@ public class PlayerDaoImpl implements PlayerDao {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
-                            SELECT `id`, `uuid`, `username`
-                            FROM `players`
+                            SELECT id, uuid, username
+                            FROM players
                             WHERE uuid=?
                             """)) {
                 statement.setString(1, uuid.toString());
@@ -87,9 +88,9 @@ public class PlayerDaoImpl implements PlayerDao {
             try (PreparedStatement statement =
                     connection.prepareStatement(
                             """
-                            SELECT `id`, `uuid`, `username`
-                            FROM `players`
-                            WHERE username=?
+                            SELECT id, uuid, username
+                            FROM players
+                            WHERE LOWER(username)=LOWER(?)
                             """)) {
                 statement.setString(1, name);
                 final ResultSet resultSet = statement.executeQuery();
@@ -114,9 +115,9 @@ public class PlayerDaoImpl implements PlayerDao {
                 PreparedStatement statement =
                         connection.prepareStatement(
                                 """
-                                SELECT `id`, `uuid`, `username`
-                                FROM `players`
-                                ORDER BY LOWER(`username`), `username`
+                                SELECT id, uuid, username
+                                FROM players
+                                ORDER BY LOWER(username), username
                                 """);
                 ResultSet resultSet = statement.executeQuery()) {
             List<PlayerEntry> players = new ArrayList<>();
@@ -194,7 +195,7 @@ public class PlayerDaoImpl implements PlayerDao {
                     String.join(",", java.util.Collections.nCopies(batch.size(), "?"));
             try (var delete =
                     connection.prepareStatement(
-                            "DELETE FROM `" + table + "` WHERE uuid IN (" + placeholders + ")")) {
+                            "DELETE FROM " + table + " WHERE uuid IN (" + placeholders + ")")) {
                 for (int i = 0; i < batch.size(); i++)
                     delete.setString(i + 1, batch.get(i).toString());
                 removed += delete.executeUpdate();
@@ -212,9 +213,10 @@ public class PlayerDaoImpl implements PlayerDao {
             throws SQLException {
         try (PreparedStatement statement =
                         connection.prepareStatement(
-                                "SELECT DISTINCT `uuid` FROM `"
+                                "SELECT uuid FROM "
                                         + table
-                                        + "` ORDER BY `uuid` FOR UPDATE");
+                                        + " ORDER BY uuid"
+                                        + SqlDialect.detect(connection).forUpdate());
                 ResultSet resultSet = statement.executeQuery()) {
             while (resultSet.next()) {
                 UUID uuid;
@@ -236,6 +238,7 @@ public class PlayerDaoImpl implements PlayerDao {
             @NotNull String name, @NotNull UUID currentUuid) {
         var database = plugin.getDatabaseManager();
         try (Connection connection = database.getConnection()) {
+            var dialect = SqlDialect.detect(connection);
             connection.setTransactionIsolation(database.identityTransactionIsolation());
             connection.setAutoCommit(false);
             for (int attempt = 1; ; attempt++) {
@@ -249,10 +252,11 @@ public class PlayerDaoImpl implements PlayerDao {
                         failure.addSuppressed(rollbackFailure);
                         throw failure;
                     }
-                    // InnoDB deadlock or competing unique-key insert. Re-read the entire identity
+                    // Deadlock or competing unique-key insert. Re-read the entire identity
                     // after rollback. Never replay an uncertain commit or an unrelated failure.
                     if (!(failure instanceof SQLException sql)
-                            || (sql.getErrorCode() != 1213 && sql.getErrorCode() != 1062)
+                            || (!dialect.isRetryableConflict(sql)
+                                    && !dialect.isUniqueViolation(sql))
                             || attempt >= 4) throw failure;
                     try {
                         Thread.sleep(ThreadLocalRandom.current().nextLong(5, 20L * attempt));
@@ -384,33 +388,33 @@ public class PlayerDaoImpl implements PlayerDao {
                         "Player identity conflict in " + table + " for " + player.username());
             }
         }
-        assertNoCompositeCollision(connection, "daily_player_stats", player, "s.`game`=t.`game`");
+        assertNoCompositeCollision(connection, "daily_player_stats", player, "s.game=t.game");
         assertNoCompositeCollision(
-                connection, "daily_match_results", player, "s.`matchId`=t.`matchId`");
+                connection, "daily_match_results", player, "s.matchId=t.matchId");
         assertNoCompositeCollision(
                 connection,
                 "daily_player_records",
                 player,
-                "s.`game`=t.`game` AND s.`map`=t.`map` AND s.`mapRevision`=t.`mapRevision` AND"
-                        + " s.`rulesHash`=t.`rulesHash` AND s.`recordType`=t.`recordType` AND"
-                        + " s.`recordRank`=t.`recordRank`");
+                "s.game=t.game AND s.map=t.map AND s.mapRevision=t.mapRevision AND"
+                        + " s.rulesHash=t.rulesHash AND s.recordType=t.recordType AND"
+                        + " s.recordRank=t.recordRank");
         assertNoCompositeCollision(
-                connection,
-                "daily_map_player_stats",
-                player,
-                "s.`game`=t.`game` AND s.`map`=t.`map`");
+                connection, "daily_map_player_stats", player, "s.game=t.game AND s.map=t.map");
         assertNoCompositeCollision(
                 connection,
                 "daily_pkw_records",
                 player,
-                "s.`map`=t.`map` AND s.`recordType`=t.`recordType`");
+                "s.map=t.map AND s.recordType=t.recordType");
     }
 
     private static boolean hasRows(Connection connection, String table, UUID uuid)
             throws SQLException {
         try (PreparedStatement statement =
                 connection.prepareStatement(
-                        "SELECT 1 FROM `" + table + "` WHERE `uuid`=? LIMIT 1 FOR UPDATE")) {
+                        "SELECT 1 FROM "
+                                + table
+                                + " WHERE uuid=? LIMIT 1"
+                                + SqlDialect.detect(connection).forUpdate())) {
             statement.setString(1, uuid.toString());
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next();
@@ -423,13 +427,14 @@ public class PlayerDaoImpl implements PlayerDao {
             throws SQLException {
         try (PreparedStatement statement =
                 connection.prepareStatement(
-                        "SELECT 1 FROM `"
+                        "SELECT 1 FROM "
                                 + table
-                                + "` s JOIN `"
+                                + " s JOIN "
                                 + table
-                                + "` t ON "
+                                + " t ON "
                                 + matchingKey
-                                + " WHERE s.`uuid`=? AND t.`uuid`=? LIMIT 1 FOR UPDATE")) {
+                                + " WHERE s.uuid=? AND t.uuid=? LIMIT 1"
+                                + SqlDialect.detect(connection).forUpdate())) {
             statement.setString(1, player.fromUuid().toString());
             statement.setString(2, player.toUuid().toString());
             try (ResultSet resultSet = statement.executeQuery()) {

@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.api.team.entry.TeamImportEntry;
 import ink.ziip.championshipscore.api.team.entry.TeamMemberEntry;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.database.ConnectionSource;
+import ink.ziip.championshipscore.database.SqlDialect;
 import ink.ziip.championshipscore.logging.LogText;
 
 import org.jetbrains.annotations.NotNull;
@@ -29,11 +30,25 @@ public class TeamDaoImpl implements TeamDao {
         this.logger = Objects.requireNonNull(logger);
     }
 
+    private static PreparedStatement prepare(Connection connection, String sql)
+            throws SQLException {
+        return connection.prepareStatement(SqlDialect.detect(connection).identifiers(sql));
+    }
+
+    private static PreparedStatement insertTeam(Connection connection) throws SQLException {
+        var dialect = SqlDialect.detect(connection);
+        return dialect.prepareInsertReturningId(
+                connection,
+                dialect.identifiers(
+                        "INSERT INTO `teams` (`name`, `colorName`, `colorCode`) VALUES (?,?,?)"));
+    }
+
     @Override
     public List<FormalTeamSnapshot> readRoster() {
         try (Connection connection = connections.open();
                 PreparedStatement statement =
-                        connection.prepareStatement(
+                        prepare(
+                                connection,
                                 """
                                 SELECT t.id, t.name, t.colorName, t.colorCode, m.uuid, m.username, m.isSubstitute
                                 FROM teams t LEFT JOIN team_members m ON m.teamId = t.id
@@ -70,13 +85,7 @@ public class TeamDaoImpl implements TeamDao {
     @Override
     public int addTeam(@NotNull String name, @NotNull String colorName, @NotNull String colorCode) {
         try (Connection connection = connections.open()) {
-            try (PreparedStatement statement =
-                    connection.prepareStatement(
-                            """
-                            INSERT INTO `teams` (`name`, `colorName`, `colorCode`)
-                            VALUES (?,?,?);
-                            """,
-                            Statement.RETURN_GENERATED_KEYS)) {
+            try (PreparedStatement statement = insertTeam(connection)) {
                 statement.setString(1, name);
                 statement.setString(2, colorName);
                 statement.setString(3, colorCode);
@@ -105,10 +114,9 @@ public class TeamDaoImpl implements TeamDao {
         try (Connection connection = connections.open()) {
             connection.setAutoCommit(false);
             try (PreparedStatement members =
-                            connection.prepareStatement(
-                                    "DELETE FROM `team_members` WHERE `teamId`=?");
+                            prepare(connection, "DELETE FROM `team_members` WHERE `teamId`=?");
                     PreparedStatement team =
-                            connection.prepareStatement("DELETE FROM `teams` WHERE `id`=?")) {
+                            prepare(connection, "DELETE FROM `teams` WHERE `id`=?")) {
                 members.setInt(1, teamId);
                 members.executeUpdate();
                 team.setInt(1, teamId);
@@ -138,7 +146,8 @@ public class TeamDaoImpl implements TeamDao {
     public Set<TeamMemberEntry> getTeamMembers(@NotNull String username) {
         try (Connection connection = connections.open()) {
             try (PreparedStatement statement =
-                    connection.prepareStatement(
+                    prepare(
+                            connection,
                             """
                             SELECT `id`, `uuid`, `username`, `teamId`, `isSubstitute`
                             FROM `team_members`
@@ -169,7 +178,8 @@ public class TeamDaoImpl implements TeamDao {
     public boolean deleteTeamMember(int teamId, @NotNull UUID uuid) {
         try (Connection connection = connections.open()) {
             try (PreparedStatement statement =
-                    connection.prepareStatement(
+                    prepare(
+                            connection,
                             """
                             DELETE FROM `team_members`
                             WHERE `teamId`=? AND `uuid`=?
@@ -188,7 +198,8 @@ public class TeamDaoImpl implements TeamDao {
     public boolean addTeamMember(int teamId, @NotNull UUID uuid, @NotNull String username) {
         try (Connection connection = connections.open()) {
             try (PreparedStatement statement =
-                    connection.prepareStatement(
+                    prepare(
+                            connection,
                             """
                             INSERT INTO `team_members` (`uuid`, `username`, `teamId`)
                             VALUES (?,?,?);
@@ -212,13 +223,14 @@ public class TeamDaoImpl implements TeamDao {
             connection.setAutoCommit(false);
             try {
                 try (PreparedStatement lock =
-                        connection.prepareStatement(
+                        prepare(
+                                connection,
                                 """
                                 SELECT `uuid`
                                 FROM `team_members`
                                 WHERE `uuid`=? OR LOWER(`username`)=LOWER(?)
-                                FOR UPDATE
-                                """)) {
+                                """
+                                        + SqlDialect.detect(connection).forUpdate())) {
                     lock.setString(1, uuid.toString());
                     lock.setString(2, username);
                     try (ResultSet identities = lock.executeQuery()) {
@@ -231,7 +243,8 @@ public class TeamDaoImpl implements TeamDao {
                     }
                 }
                 try (PreparedStatement move =
-                        connection.prepareStatement(
+                        prepare(
+                                connection,
                                 """
                                 UPDATE team_members SET teamId=?,username=?
                                 WHERE uuid=? AND teamId=?
@@ -271,31 +284,32 @@ public class TeamDaoImpl implements TeamDao {
         try (Connection connection = connections.open()) {
             connection.setAutoCommit(false);
             try (Statement reset = connection.createStatement();
-                    PreparedStatement insertTeam =
-                            connection.prepareStatement(
-                                    """
-                                    INSERT INTO `teams` (`name`, `colorName`, `colorCode`) VALUES (?,?,?)
-                                    """,
-                                    Statement.RETURN_GENERATED_KEYS);
+                    PreparedStatement insertTeam = insertTeam(connection);
                     PreparedStatement insertMember =
-                            connection.prepareStatement(
+                            prepare(
+                                    connection,
                                     """
                                     INSERT INTO `team_members` (`uuid`, `username`, `teamId`, `isSubstitute`) VALUES (?,?,?,?)
                                     """)) {
+                var dialect = SqlDialect.detect(connection);
                 Map<TeamImportEntry, Integer> teamIds = new LinkedHashMap<>();
                 List<ExistingTeam> removed = List.of();
                 if (resetScores) {
                     // A different event starts a fresh score epoch: keep the audit rows, but
                     // prevent a previous championship from contributing to this one.
                     reset.executeUpdate(
-                            "UPDATE `player_points` SET `valid`=0 WHERE `valid`=1 AND `testRun`=0");
-                    reset.executeUpdate("DELETE FROM `game_status`");
-                    reset.executeUpdate("DELETE FROM `team_members`");
-                    reset.executeUpdate("DELETE FROM `teams`");
+                            dialect.isMySqlFamily()
+                                    ? "UPDATE `player_points` SET `valid`=0 WHERE `valid`=1 AND"
+                                            + " `testRun`=0"
+                                    : "UPDATE player_points SET valid=0 WHERE valid=1 AND"
+                                            + " testRun=FALSE");
+                    reset.executeUpdate(dialect.identifiers("DELETE FROM `game_status`"));
+                    reset.executeUpdate(dialect.identifiers("DELETE FROM `team_members`"));
+                    reset.executeUpdate(dialect.identifiers("DELETE FROM `teams`"));
                 } else {
                     // Same event: roster-only. Team ids stay stable because score rows and live
                     // leaderboards key on them; slots are matched by their fixed wool color.
-                    reset.executeUpdate("DELETE FROM `team_members`");
+                    reset.executeUpdate(dialect.identifiers("DELETE FROM `team_members`"));
                     TeamSync sync = planTeamSync(queryTeams(connection), teams);
                     removed = sync.removed();
                     deleteTeams(connection, removed);
@@ -387,8 +401,10 @@ public class TeamDaoImpl implements TeamDao {
     private static List<ExistingTeam> queryTeams(Connection connection) throws SQLException {
         List<ExistingTeam> teams = new ArrayList<>();
         try (PreparedStatement statement =
-                        connection.prepareStatement(
-                                "SELECT `id`, `name`, `colorName` FROM `teams` FOR UPDATE");
+                        prepare(
+                                connection,
+                                "SELECT `id`, `name`, `colorName` FROM `teams`"
+                                        + SqlDialect.detect(connection).forUpdate());
                 ResultSet rows = statement.executeQuery()) {
             while (rows.next())
                 teams.add(
@@ -403,8 +419,7 @@ public class TeamDaoImpl implements TeamDao {
     private static void deleteTeams(Connection connection, List<ExistingTeam> teams)
             throws SQLException {
         if (teams.isEmpty()) return;
-        try (PreparedStatement delete =
-                connection.prepareStatement("DELETE FROM `teams` WHERE `id`=?")) {
+        try (PreparedStatement delete = prepare(connection, "DELETE FROM `teams` WHERE `id`=?")) {
             for (ExistingTeam team : teams) {
                 delete.setInt(1, team.id());
                 delete.executeUpdate();
@@ -420,9 +435,10 @@ public class TeamDaoImpl implements TeamDao {
             throws SQLException {
         if (kept.isEmpty()) return;
         try (PreparedStatement park =
-                        connection.prepareStatement("UPDATE `teams` SET `name`=? WHERE `id`=?");
+                        prepare(connection, "UPDATE `teams` SET `name`=? WHERE `id`=?");
                 PreparedStatement update =
-                        connection.prepareStatement(
+                        prepare(
+                                connection,
                                 "UPDATE `teams` SET `name`=?, `colorName`=?, `colorCode`=?"
                                         + " WHERE `id`=?")) {
             for (int id : kept.values()) {

@@ -172,6 +172,7 @@ class RankDaoImplTest {
                                     Connection.class,
                                     (p, m, a) -> {
                                         return switch (m.getName()) {
+                                            case "getMetaData" -> null;
                                             case "prepareStatement" -> statement((String) a[0]);
                                             case "setAutoCommit" -> {
                                                 assertEquals(false, a[0]);

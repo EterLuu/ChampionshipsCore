@@ -1,5 +1,10 @@
 package ink.ziip.championshipscore.api.chat;
 
+import ink.ziip.championshipscore.CorePlugin;
+import ink.ziip.championshipscore.database.chat.PublicChatMuteDao;
+import ink.ziip.championshipscore.database.chat.PublicChatMuteDaoImpl;
+import ink.ziip.championshipscore.database.sync.DatabaseSyncDomain;
+
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -21,19 +26,56 @@ import java.util.UUID;
  */
 public final class PublicChatMuteStore {
     private final Path file;
+    private final CorePlugin plugin;
+    private PublicChatMuteDao dao;
     private final Clock clock;
     private volatile Map<UUID, PublicChatMute> entries = Map.of();
 
     public PublicChatMuteStore(Path file, Clock clock) {
+        this(null, file, clock);
+    }
+
+    public PublicChatMuteStore(CorePlugin plugin, Clock clock) {
+        this(plugin, plugin.getDataFolder().toPath().resolve("mutes.yml"), clock);
+    }
+
+    private PublicChatMuteStore(CorePlugin plugin, Path file, Clock clock) {
+        this.plugin = plugin;
         this.file = file.toAbsolutePath();
         this.clock = clock;
     }
 
     public synchronized void load() throws IOException {
-        if (!Files.exists(file)) {
-            entries = Map.of();
+        if (dao != null) {
+            entries = dao.load();
             return;
         }
+        var database = plugin == null ? null : plugin.getDatabaseManager();
+        if (database == null || !database.isInitialized()) {
+            entries = readLegacy();
+            return;
+        }
+        var storage = new PublicChatMuteDaoImpl(database::getConnection);
+        var snapshot = storage.load();
+        if (snapshot.isEmpty() && Files.isRegularFile(file)) {
+            if (storage.importIfEmpty(readLegacy().values())) {
+                Files.move(file, file.resolveSibling(file.getFileName() + ".migrated"));
+                publishChange();
+            }
+            snapshot = storage.load();
+        }
+        dao = storage;
+        entries = snapshot;
+    }
+
+    private void publishChange() {
+        var redis = plugin.getRedisManager();
+        if (redis != null)
+            redis.publishDatabaseChange("public-chat-mutes-changed", DatabaseSyncDomain.CHAT_MUTE);
+    }
+
+    private Map<UUID, PublicChatMute> readLegacy() throws IOException {
+        if (!Files.exists(file)) return Map.of();
         var yaml = new YamlConfiguration();
         try {
             yaml.load(file.toFile());
@@ -61,7 +103,7 @@ public final class PublicChatMuteStore {
                     throw new IOException("Invalid mute entry: " + key, error);
                 }
             }
-        entries = Map.copyOf(loaded);
+        return Map.copyOf(loaded);
     }
 
     public PublicChatMute activeMute(UUID playerId) {
@@ -78,20 +120,33 @@ public final class PublicChatMuteStore {
             UUID playerId, String playerName, long durationMillis, String reason, String actor)
             throws IOException {
         if (durationMillis < 0) throw new IllegalArgumentException("negative duration");
+        if (plugin != null && dao == null) load();
         long now = clock.millis();
         long expiry = durationMillis == 0 ? 0 : Math.addExact(now, durationMillis);
         var mute = new PublicChatMute(playerId, playerName, reason, actor, now, expiry);
         var changed = activeEntries();
         changed.put(playerId, mute);
-        persist(changed);
+        if (dao == null) persist(changed);
+        else {
+            dao.save(mute);
+            entries = Map.copyOf(changed);
+            publishChange();
+        }
         return mute;
     }
 
     public synchronized boolean unmute(UUID playerId) throws IOException {
+        if (plugin != null && dao == null) load();
         if (activeMute(playerId) == null) return false;
         var changed = activeEntries();
         changed.remove(playerId);
-        persist(changed);
+        if (dao == null) persist(changed);
+        else {
+            boolean deleted = dao.delete(playerId);
+            entries = Map.copyOf(changed);
+            if (deleted) publishChange();
+            return deleted;
+        }
         return true;
     }
 

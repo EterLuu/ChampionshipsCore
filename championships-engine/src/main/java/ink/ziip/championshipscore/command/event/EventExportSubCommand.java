@@ -17,6 +17,8 @@ import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CompletionException;
+import java.util.logging.Level;
 
 public final class EventExportSubCommand extends BaseSubCommand {
     public EventExportSubCommand(CorePlugin plugin) {
@@ -34,7 +36,8 @@ public final class EventExportSubCommand extends BaseSubCommand {
             @NotNull String label,
             @NotNull String[] args) {
         String champion = args.length == 0 ? null : String.join(" ", args);
-        EventStateStore.ActiveEvent active = new EventStateStore(plugin).load();
+        var store = EventStateStore.forPlugin(plugin);
+        EventStateStore.ActiveEvent active = store.load();
         if (active == null) {
             CoreMessages.sendAdminError(sender, EventMessages.EVENT_EXPORT_NO_EVENT);
             return true;
@@ -48,78 +51,95 @@ public final class EventExportSubCommand extends BaseSubCommand {
             return true;
         }
         CoreMessages.sendAdminInfo(sender, EventMessages.EVENT_EXPORT_SUMMARIZING);
-        plugin.getRankManager()
-                .createChampionshipArchiveSnapshot()
+        // Serialize exports with roster changes and other writes to the same slug's JSON file.
+        plugin.getScheduleManager()
+                .changeIdleEvent(
+                        () ->
+                                plugin.getRankManager()
+                                        .createChampionshipArchiveSnapshot()
+                                        .thenApplyAsync(
+                                                snapshot ->
+                                                        write(store, active, snapshot, champion),
+                                                task ->
+                                                        Bukkit.getScheduler()
+                                                                .runTaskAsynchronously(
+                                                                        plugin, task)))
                 .whenComplete(
-                        (snapshot, failure) -> {
+                        (result, failure) -> {
+                            if (!plugin.isLoaded()) return;
                             if (failure != null) {
-                                error(sender, failure.getMessage());
-                                return;
-                            }
-                            Bukkit.getScheduler()
-                                    .runTaskAsynchronously(
-                                            plugin,
-                                            () -> write(sender, active, snapshot, champion));
+                                plugin.getLogger()
+                                        .log(
+                                                Level.WARNING,
+                                                "Unable to export event scores",
+                                                failure);
+                                CoreMessages.sendAdminError(
+                                        sender,
+                                        EventMessages.EVENT_EXPORT_FAILED.replace(
+                                                "%detail%", detail(failure)));
+                            } else if (result.warning())
+                                CoreMessages.sendAdminError(sender, result.message());
+                            else CoreMessages.sendAdminSuccess(sender, result.message());
                         });
         return true;
     }
 
-    private void write(
-            CommandSender sender,
+    record ExportResult(boolean warning, String message) {}
+
+    ExportResult write(
+            EventStateStore store,
             EventStateStore.ActiveEvent active,
             ChampionshipArchiveSnapshot snapshot,
             String champion) {
+        Path exported;
         try {
-            Path exported =
+            exported =
                     ChampionshipResultsExporter.export(
                             plugin.getDataFolder().toPath(), active, snapshot, champion);
-            if (Boolean.TRUE.equals(
-                    ink.ziip.championshipscore.configuration.config.CCConfig
-                            .WEB_LEADERBOARD_SYNC_ENABLED)) {
-                try (var client = EventCommandSupport.webClient()) {
-                    client.submitResults(exported);
-                } catch (Exception uploadFailure) {
-                    plugin.getLogger()
-                            .log(
-                                    java.util.logging.Level.WARNING,
-                                    "Local event results export succeeded but cc-web upload failed",
-                                    uploadFailure);
-                }
-            }
-            Bukkit.getScheduler()
-                    .runTask(
-                            plugin,
-                            () ->
-                                    CoreMessages.sendAdminSuccess(
-                                            sender,
-                                            EventMessages.EVENT_EXPORT_COMPLETED
-                                                    .replace("%event%", active.title())
-                                                    .replace(
-                                                            "%teams%",
-                                                            String.valueOf(snapshot.teams().size()))
-                                                    .replace(
-                                                            "%players%",
-                                                            String.valueOf(
-                                                                    snapshot.players().size()))
-                                                    .replace("%file%", String.valueOf(exported))));
+        } catch (java.io.IOException failure) {
+            throw new CompletionException(failure);
+        }
+        String saved =
+                EventMessages.EVENT_EXPORT_COMPLETED
+                        .replace("%event%", active.title())
+                        .replace("%teams%", String.valueOf(snapshot.teams().size()))
+                        .replace("%players%", String.valueOf(snapshot.players().size()))
+                        .replace("%file%", exported.toString());
+        if (champion == null)
+            return new ExportResult(
+                    false, saved + MessageConfig.codeText("event-export-sub-command.preview"));
+        try (var client = EventCommandSupport.webClient()) {
+            if (!client.hasCredentials())
+                return new ExportResult(
+                        false,
+                        saved + MessageConfig.codeText("event-export-sub-command.no-credentials"));
+            client.submitResults(exported);
         } catch (Exception failure) {
             plugin.getLogger()
-                    .log(java.util.logging.Level.WARNING, "Unable to export event scores", failure);
-            error(sender, failure.getMessage());
+                    .log(
+                            Level.WARNING,
+                            "Local event results export succeeded but cc-web upload failed",
+                            failure);
+            return new ExportResult(
+                    true,
+                    MessageConfig.codeText("event-export-sub-command.upload-failed")
+                            .replace("%file%", exported.toString())
+                            .replace("%champion%", champion)
+                            .replace("%detail%", detail(failure)));
         }
+        if (!store.markArchived(active.id()))
+            return new ExportResult(
+                    true,
+                    saved + MessageConfig.codeText("event-export-sub-command.archive-failed"));
+        return new ExportResult(
+                false, saved + MessageConfig.codeText("event-export-sub-command.uploaded"));
     }
 
-    private void error(CommandSender sender, String message) {
-        String detail =
-                message == null || message.isBlank() ? EventMessages.EVENT_UNKNOWN_ERROR : message;
-        Bukkit.getScheduler()
-                .runTask(
-                        plugin,
-                        () ->
-                                CoreMessages.sendAdminError(
-                                        sender,
-                                        EventMessages.EVENT_EXPORT_FAILED.replace(
-                                                "%detail%", detail)));
+    private static String detail(Throwable failure) {
+        if (failure instanceof CompletionException && failure.getCause() != null)
+            failure = failure.getCause();
+        String message = failure.getMessage();
+        return message == null || message.isBlank() ? failure.getClass().getSimpleName() : message;
     }
 
     @Override

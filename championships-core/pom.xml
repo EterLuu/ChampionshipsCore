@@ -117,6 +117,19 @@
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>42.7.15</version>
+        </dependency>
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+            <version>3.50.3.0</version>
+            <exclusions>
+                <exclusion><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId></exclusion>
+            </exclusions>
+        </dependency>
     </dependencies>
 
     <build>
@@ -179,12 +192,19 @@
                             <include>io.redis:redis-authx-core</include>
                             <include>org.mariadb.jdbc:*</include>
                             <include>com.mysql:mysql-connector-j</include>
+                            <include>org.postgresql:postgresql</include>
+                            <include>org.xerial:sqlite-jdbc</include>
                             <include>com.google.protobuf:protobuf-java</include>
                             <include>com.zaxxer:*</include>
                             <include>fr.mrmicky:fastboard</include>
                         </includes>
                     </artifactSet>
                     <relocations>
+                        <!-- Keep org.sqlite unchanged: its native JNI exports bind to this package. -->
+                        <relocation>
+                            <pattern>org.postgresql</pattern>
+                            <shadedPattern>ink.ziip.championshipscore.libs.org.postgresql</shadedPattern>
+                        </relocation>
                         <relocation>
                             <pattern>com.zaxxer</pattern>
                             <shadedPattern>ink.ziip.championshipscore.libs.com.zaxxer</shadedPattern>

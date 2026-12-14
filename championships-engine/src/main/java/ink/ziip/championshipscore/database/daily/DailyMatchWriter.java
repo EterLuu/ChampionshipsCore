@@ -4,11 +4,15 @@ import ink.ziip.championshipscore.api.daily.entry.DailyMapStatEntry;
 import ink.ziip.championshipscore.api.daily.entry.DailyMatchAward;
 import ink.ziip.championshipscore.api.daily.entry.DailyMatchResultEntry;
 import ink.ziip.championshipscore.api.daily.entry.DailyPkwRecordEntry;
+import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
+import ink.ziip.championshipscore.database.SqlDialect;
+import ink.ziip.championshipscore.database.map.MapRegistryDao;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 
 /** A match result is the idempotency key for the player, map and personal records. */
@@ -17,112 +21,76 @@ final class DailyMatchWriter {
 
     private static final String INSERT_RESULT =
             """
-            INSERT INTO `daily_match_results`
-            (`matchId`,`uuid`,`username`,`game`,`map`,`teamKey`,`points`,`won`,
-             `lineCount`,`completedTasks`,`finishedAt`)
+            INSERT INTO daily_match_results
+            (matchId,uuid,username,game,map,teamKey,points,won,
+             lineCount,completedTasks,finishedAt)
             VALUES (?,?,?,?,?,?,?,?,?,?,?)
-            """;
-    private static final String UPDATE_TOTAL =
-            """
-            INSERT INTO `daily_player_stats`
-            (`uuid`,`username`,`game`,`gamesPlayed`,`wins`,`lineCount`,
-             `completedTasks`,`maxCompletedTasks`,`updatedAt`)
-            VALUES (?,?,?,1,?,?,?,?,?)
-            ON DUPLICATE KEY UPDATE `username`=VALUES(`username`),
-            `gamesPlayed`=`gamesPlayed`+1, `wins`=`wins`+VALUES(`wins`),
-            `lineCount`=`lineCount`+VALUES(`lineCount`),
-            `completedTasks`=`completedTasks`+VALUES(`completedTasks`),
-            `maxCompletedTasks`=GREATEST(`maxCompletedTasks`,VALUES(`maxCompletedTasks`)),
-            `updatedAt`=VALUES(`updatedAt`)
-            """;
-    private static final String UPDATE_MAP =
-            """
-            INSERT INTO `daily_map_player_stats`
-            (`uuid`,`username`,`game`,`map`,`gamesPlayed`,`wins`,`maxTasks`,`maxLines`,
-             `maxFirstTasks`,`maxDragonDamage`,`firstLiberate`,`firstNextGen`,`firstGateway`,
-             `maxStars`,`finishes`,`updatedAt`,`laserGames`,`laserKills`,`laserEnemyHits`,`laserHeadHits`,`laserSniperLives`,`laserRifleLives`,`laserSmgLives`,`laserMachineLives`,`laserShotgunLives`)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            ON DUPLICATE KEY UPDATE `username`=VALUES(`username`),
-            `gamesPlayed`=`gamesPlayed`+VALUES(`gamesPlayed`),
-            `wins`=`wins`+VALUES(`wins`),
-            `maxTasks`=GREATEST(`maxTasks`,VALUES(`maxTasks`)),
-            `maxLines`=GREATEST(`maxLines`,VALUES(`maxLines`)),
-            `maxFirstTasks`=GREATEST(`maxFirstTasks`,VALUES(`maxFirstTasks`)),
-            `maxDragonDamage`=GREATEST(`maxDragonDamage`,VALUES(`maxDragonDamage`)),
-            `firstLiberate`=`firstLiberate`+VALUES(`firstLiberate`),
-            `firstNextGen`=`firstNextGen`+VALUES(`firstNextGen`),
-            `firstGateway`=`firstGateway`+VALUES(`firstGateway`),
-            `maxStars`=GREATEST(`maxStars`,VALUES(`maxStars`)),
-            `finishes`=`finishes`+VALUES(`finishes`),
-            `laserGames`=`laserGames`+VALUES(`laserGames`),
-            `laserKills`=`laserKills`+VALUES(`laserKills`),
-            `laserEnemyHits`=`laserEnemyHits`+VALUES(`laserEnemyHits`),
-            `laserHeadHits`=`laserHeadHits`+VALUES(`laserHeadHits`),
-            `laserSniperLives`=`laserSniperLives`+VALUES(`laserSniperLives`),
-            `laserRifleLives`=`laserRifleLives`+VALUES(`laserRifleLives`),
-            `laserSmgLives`=`laserSmgLives`+VALUES(`laserSmgLives`),
-            `laserMachineLives`=`laserMachineLives`+VALUES(`laserMachineLives`),
-            `laserShotgunLives`=`laserShotgunLives`+VALUES(`laserShotgunLives`),
-            `updatedAt`=VALUES(`updatedAt`)
-            """;
-    private static final String UPDATE_PARKOUR =
-            """
-            INSERT INTO `daily_pkw_records`
-            (`uuid`,`username`,`map`,`recordType`,`primaryValue`,`durationMs`,`matchId`,`achievedAt`)
-            VALUES (?,?,?,?,?,?,?,?)
-            ON DUPLICATE KEY UPDATE
-            `username`=IF(VALUES(`primaryValue`)>`primaryValue`
-                OR (VALUES(`primaryValue`)=`primaryValue` AND VALUES(`durationMs`)<`durationMs`),
-                VALUES(`username`),`username`),
-            `matchId`=IF(VALUES(`primaryValue`)>`primaryValue`
-                OR (VALUES(`primaryValue`)=`primaryValue` AND VALUES(`durationMs`)<`durationMs`),
-                VALUES(`matchId`),`matchId`),
-            `achievedAt`=IF(VALUES(`primaryValue`)>`primaryValue`
-                OR (VALUES(`primaryValue`)=`primaryValue` AND VALUES(`durationMs`)<`durationMs`),
-                VALUES(`achievedAt`),`achievedAt`)
-            ,`durationMs`=IF(VALUES(`primaryValue`)>`primaryValue`
-                OR (VALUES(`primaryValue`)=`primaryValue` AND VALUES(`durationMs`)<`durationMs`),
-                VALUES(`durationMs`),`durationMs`)
-            ,`primaryValue`=IF(VALUES(`primaryValue`)>`primaryValue`
-                OR (VALUES(`primaryValue`)=`primaryValue` AND VALUES(`durationMs`)<`durationMs`),
-                VALUES(`primaryValue`),`primaryValue`)
             """;
 
     static List<DailyMatchAward> write(Connection connection, List<DailyMatchAward> awards)
             throws SQLException {
         var written = new ArrayList<DailyMatchAward>();
-        try (var result = connection.prepareStatement(INSERT_RESULT);
-                var total = connection.prepareStatement(UPDATE_TOTAL);
-                var map = connection.prepareStatement(UPDATE_MAP);
-                var parkour = connection.prepareStatement(UPDATE_PARKOUR)) {
+        var dialect = SqlDialect.detect(connection);
+        record MatchMap(GameTypeEnum game, String key) {}
+        var registered = new HashSet<MatchMap>();
+        // A PG driver can rewrite a batch into one INSERT. Repeated players may then
+        // update the same aggregate twice, which PostgreSQL rejects.
+        boolean batch =
+                dialect != SqlDialect.POSTGRESQL
+                        || awards.stream().map(award -> award.result().uuid()).distinct().count()
+                                == awards.size();
+        String ignoreReplay =
+                dialect.isMySqlFamily() ? "" : " ON CONFLICT (matchId,uuid) DO NOTHING";
+        try (var result = connection.prepareStatement(INSERT_RESULT + ignoreReplay);
+                var total = connection.prepareStatement(DailyUpsert.TOTAL.insert(dialect));
+                var map = connection.prepareStatement(DailyUpsert.MAP.insert(dialect));
+                var parkour = connection.prepareStatement(DailyUpsert.PARKOUR.insert(dialect))) {
             for (var award : awards) {
                 bindResult(result, award.result());
                 try {
-                    result.executeUpdate();
+                    if (result.executeUpdate() == 0) continue;
                 } catch (SQLException failure) {
                     // The only unique key is (matchId, uuid). Never ignore truncation or bad data.
-                    if (failure.getErrorCode() == 1062 && "23000".equals(failure.getSQLState()))
-                        continue;
+                    if (dialect.isMySqlFamily() && dialect.isUniqueViolation(failure)) continue;
                     throw failure;
                 }
+                var stat = award.mapStat();
+                if (registered.add(new MatchMap(stat.game(), stat.map()))) {
+                    MapRegistryDao.registerMatchMap(connection, stat.game(), stat.map());
+                }
                 bindTotal(total, award.result());
-                total.addBatch();
+                queue(batch, total);
                 bindMap(map, award.mapStat());
-                map.addBatch();
+                queue(batch, map);
                 for (var record : award.parkour()) {
                     bindParkour(parkour, record);
-                    parkour.addBatch();
+                    queue(batch, parkour);
                 }
                 written.add(award);
             }
-            if (!written.isEmpty()) {
+            if (batch && !written.isEmpty()) {
                 total.executeBatch();
                 map.executeBatch();
                 if (written.stream().anyMatch(entry -> !entry.parkour().isEmpty()))
                     parkour.executeBatch();
             }
+            for (var award : written) {
+                var stat = award.mapStat();
+                DailyMapMetrics.add(
+                        connection,
+                        dialect,
+                        stat.uuid().toString(),
+                        stat.game().name(),
+                        stat.map(),
+                        stat.metrics());
+            }
         }
         return List.copyOf(written);
+    }
+
+    private static void queue(boolean batch, PreparedStatement statement) throws SQLException {
+        if (batch) statement.addBatch();
+        else statement.executeUpdate();
     }
 
     private static void bindTotal(PreparedStatement aggregate, DailyMatchResultEntry entry)
@@ -130,11 +98,12 @@ final class DailyMatchWriter {
         aggregate.setString(1, entry.uuid().toString());
         aggregate.setString(2, entry.username());
         aggregate.setString(3, entry.game().name());
-        aggregate.setLong(4, entry.won() ? 1L : 0L);
-        aggregate.setLong(5, entry.lineCount());
-        aggregate.setLong(6, entry.completedTasks());
+        aggregate.setLong(4, 1L);
+        aggregate.setLong(5, entry.won() ? 1L : 0L);
+        aggregate.setLong(6, entry.lineCount());
         aggregate.setLong(7, entry.completedTasks());
-        aggregate.setLong(8, entry.finishedAt());
+        aggregate.setLong(8, entry.completedTasks());
+        aggregate.setLong(9, entry.finishedAt());
     }
 
     private static void bindMap(PreparedStatement statement, DailyMapStatEntry entry)

@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.api.chat.PublicChatMuteManager;
 import ink.ziip.championshipscore.api.daily.DailyManager;
 import ink.ziip.championshipscore.api.daily.DailyStatsManager;
 import ink.ziip.championshipscore.api.daily.WebLeaderboardManager;
+import ink.ziip.championshipscore.api.event.EventStateStore;
 import ink.ziip.championshipscore.api.game.area.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.api.game.bingo.execution.RemoteBingoManager;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
@@ -58,6 +59,7 @@ final class CoreServices implements AutoCloseable {
     private MovementAuthority movementAuthority;
     private TeamManager teamManager;
     private PlayerManager playerManager;
+    private EventStateStore eventStateStore;
     private PublicChatMuteManager publicChatMuteManager;
     private ListenerManager listenerManager;
     private ConfigurationManager configurationManager;
@@ -136,6 +138,7 @@ final class CoreServices implements AutoCloseable {
         graph.start(GlowingEntities.class);
         redisManager = new RedisManager(plugin);
         playerManager = new PlayerManager(plugin);
+        eventStateStore = new EventStateStore(plugin);
         publicChatMuteManager = new PublicChatMuteManager(plugin);
         testSessionManager = new TestSessionManager(plugin);
         listenerManager = new ListenerManager(plugin);
@@ -161,7 +164,13 @@ final class CoreServices implements AutoCloseable {
 
         registerRuntime();
         graph.start(DatabaseManager.class);
-        return databaseReady;
+        return databaseReady.thenCompose(
+                ignored ->
+                        databaseManager.execute(
+                                () -> {
+                                    eventStateStore.reloadFromDatabase();
+                                    publicChatMuteManager.prepare();
+                                }));
     }
 
     private void manager(BaseManager service, Class<?>... dependencies) {
