@@ -121,6 +121,43 @@ final class FeastDeliveryDesk implements AutoCloseable {
             rider = null;
         }
         if (second && rider != null) rider.label();
+        if (second && !inventories.isEmpty()) refreshSlotIndicators();
+    }
+
+    private final Set<Integer> warnedMisplacedSlots = new HashSet<>();
+
+    private void refreshSlotIndicators() {
+        for (FeastDelivery.Order order : delivery.orders()) {
+            int slotIndex = order.slot();
+            if (slotIndex < 0 || slotIndex >= slotLabels.size()) continue;
+            TextDisplay label = slotLabels.get(slotIndex);
+            if (!label.isValid()) continue;
+            boolean ready = filled(order);
+            boolean wrong = !ready && misplaced(order);
+            String suffix =
+                    ready
+                            ? " " + FeastKitchen.text("delivery-ready")
+                            : wrong
+                                    ? " "
+                                            + ink.ziip.championshipscore.configuration.config
+                                                    .message.MessageConfig.codeText(
+                                                    "ux-p2.feast-delivery-misplaced")
+                                    : "";
+            label.text(
+                    LegacyText.component(
+                            FeastKitchen.text("delivery-slot-label", order.number()) + suffix));
+            if (wrong) {
+                if (warnedMisplacedSlots.add(slotIndex)) {
+                    restaurant.teamActionBar(
+                            ink.ziip.championshipscore.configuration.config.message.MessageConfig
+                                    .codeText(
+                                            "ux-p2.feast-delivery-wrong-in-slot", order.number()));
+                    restaurant.teamSound(Sound.ENTITY_VILLAGER_NO, 0.85f);
+                }
+            } else {
+                warnedMisplacedSlots.remove(slotIndex);
+            }
+        }
     }
 
     private void announce(FeastDelivery.Order order) {
@@ -220,6 +257,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
     private void clearSlots() {
         for (Slot slot : inventories.values()) slot.discard();
         inventories.clear();
+        warnedMisplacedSlots.clear();
         for (TextDisplay label : slotLabels)
             if (label.isValid())
                 label.text(LegacyText.component(FeastKitchen.text("delivery-slot-free")));
@@ -265,12 +303,15 @@ final class FeastDeliveryDesk implements AutoCloseable {
         List<FeastDelivery.Order> orders = delivery.orders();
         if (orders.isEmpty()) text.append('\n').append(FeastKitchen.text("delivery-none"));
         for (FeastDelivery.Order order : orders) {
-            text.append('\n')
-                    .append(
-                            FeastKitchen.text(
-                                    "delivery-ticket",
-                                    order.number(),
-                                    filled(order) ? FeastKitchen.text("delivery-ready") : ""));
+            String badge =
+                    filled(order)
+                            ? FeastKitchen.text("delivery-ready")
+                            : misplaced(order)
+                                    ? ink.ziip.championshipscore.configuration.config.message
+                                            .MessageConfig.codeText(
+                                            "ux-p2.feast-delivery-misplaced")
+                                    : "";
+            text.append('\n').append(FeastKitchen.text("delivery-ticket", order.number(), badge));
         }
         return text.toString();
     }

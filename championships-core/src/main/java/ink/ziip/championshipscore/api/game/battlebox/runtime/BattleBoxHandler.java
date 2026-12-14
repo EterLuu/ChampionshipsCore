@@ -67,10 +67,38 @@ public class BattleBoxHandler extends BaseListener {
                         BBWeaponKitEnum type = getBbWeaponKitEnum(kit);
                         if (type != null) {
                             if (battleBoxArea.setPlayerWeaponKit(player, type)) {
+                                player.playSound(
+                                        player.getLocation(),
+                                        Sound.BLOCK_NOTE_BLOCK_PLING,
+                                        0.7F,
+                                        1.3F);
                                 player.sendMessage(
                                         BattleBoxMessages.BATTLE_BOX_KIT_CHOOSE.replace(
                                                 "%kit%", type.toString()));
+                                ChampionshipTeam team =
+                                        plugin.getTeamManager().getTeamByPlayer(player);
+                                if (team != null) {
+                                    String teamNotice =
+                                            ink.ziip.championshipscore.configuration.config.message
+                                                    .MessageConfig.codeText(
+                                                    "ux-p3.battlebox-kit-team-claim",
+                                                    ink.ziip.championshipscore.presentation.text
+                                                            .CoreMessages.formatPlayerName(player),
+                                                    type.toString());
+                                    for (Player mate : team.getOnlinePlayers()) {
+                                        if (!mate.getUniqueId().equals(player.getUniqueId())) {
+                                            mate.sendMessage(
+                                                    ink.ziip.championshipscore.platform.bukkit.text
+                                                            .LegacyText.component(teamNotice));
+                                        }
+                                    }
+                                }
                             } else {
+                                player.playSound(
+                                        player.getLocation(),
+                                        Sound.BLOCK_NOTE_BLOCK_BASS,
+                                        0.55F,
+                                        0.75F);
                                 player.sendMessage(
                                         BattleBoxMessages.BATTLE_BOX_KIT_ALREADY_CHOOSE.replace(
                                                 "%kit%", type.toString()));

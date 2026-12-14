@@ -7,12 +7,15 @@ import ink.ziip.championshipscore.api.BaseManager;
 import ink.ziip.championshipscore.api.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.api.game.manager.GameManager;
 import ink.ziip.championshipscore.api.gui.PlayerListMenuConfig;
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MapEditorMessages;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorSnapshot;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import io.papermc.paper.event.entity.EntityInsideBlockEvent;
 
@@ -228,6 +231,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
         player.closeInventory();
         applyPresentation(player);
         plugin.getVisibilityManager().clearManualOverrides(uuid);
+        CoreMessages.sendActionBar(
+                player, MessageConfig.codeText("ux-p1.spectator-onboard-external"));
     }
 
     /** Called when a game internally turns a participant into an eliminated spectator. */
@@ -267,9 +272,14 @@ public final class SpectatorManager extends BaseManager implements Listener {
             return;
         SpectatorSession current = sessions.get(uuid);
         if (current != null && (current.external() || current.area() != area)) return;
+        boolean newlyEntered = current == null;
         prepareParticipant(player, area);
         if (player.getGameMode() != GameMode.SPECTATOR) player.setGameMode(GameMode.SPECTATOR);
         applyPresentation(player);
+        if (newlyEntered) {
+            CoreMessages.sendActionBar(
+                    player, MessageConfig.codeText("ux-p1.spectator-onboard-participant"));
+        }
         if (destination != null) teleportManaged(player, area, destination, ignored -> {});
     }
 
@@ -492,9 +502,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         }
         if (slot == hotbarSlot("night-vision", 0)) toggleNightVision(player, session);
         else if (slot == hotbarSlot("player-teleport", 1)) {
-            if (rightClick)
-                Bukkit.getScheduler()
-                        .runTask(plugin, () -> openPlayerTeleportMenu(player, session));
+            Bukkit.getScheduler().runTask(plugin, () -> openPlayerTeleportMenu(player, session));
         } else if (slot == hotbarSlot("leave", 5)) {
             if (gameManager.leaveSpectating(player))
                 feedback(player, MapEditorMessages.SPECTATOR_LEFT, "left", 0.8F);
@@ -689,9 +697,14 @@ public final class SpectatorManager extends BaseManager implements Listener {
         }
         if (isGameSpectator(player.getUniqueId())) {
             event.setCancelled(true);
-            if (event.getClickedInventory() == player.getInventory()
-                    && event.getRawSlot() == 8
-                    && player.getInventory().getItem(8) != null) openControls(player);
+            SpectatorSession session = sessions.get(player.getUniqueId());
+            if (session != null
+                    && event.getClickedInventory() == player.getInventory()
+                    && event.getSlot() == 8
+                    && player.getInventory().getItem(8) != null) {
+                if (session.external()) openMainMenu(player);
+                else openControls(player);
+            }
             // A cancelled click can leave a client-side cursor/hotbar ghost for number-key,
             // double-click and shift-click actions.  Resend the authoritative inventory after the
             // event so protected compass, feather and Bingo-card slots cannot be copied or swapped.
@@ -993,20 +1006,59 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     private void openPlayerTeleportMenu(Player player, SpectatorSession expected) {
         if (!currentConnectionSession(player, expected)) return;
+        ChampionshipTeam viewerTeam =
+                expected.external() ? null : plugin.getTeamManager().getTeamByPlayer(player);
         PlayerListMenu.open(
                 player,
                 this,
                 PlayerListMenuConfig.spectatorPlayers(),
+                Map.of("%empty%", MessageConfig.codeText("ux-p0.spectator-list-empty")),
                 () -> currentConnectionSession(player, expected),
                 () ->
                         playersInArea(expected.area(), player.getUniqueId()).stream()
+                                .sorted(
+                                        java.util.Comparator.<Player>comparingInt(
+                                                        target ->
+                                                                spectatorTargetPriority(
+                                                                        target, viewerTeam))
+                                                .thenComparing(
+                                                        Player::getName,
+                                                        String.CASE_INSENSITIVE_ORDER))
                                 .map(
-                                        target ->
-                                                new PlayerListMenu.Target(
-                                                        target.getUniqueId(),
-                                                        Map.of("%player%", target.getName())))
+                                        target -> {
+                                            boolean spec = isGameSpectator(target.getUniqueId());
+                                            ChampionshipTeam targetTeam =
+                                                    plugin.getTeamManager().getTeamByPlayer(target);
+                                            boolean teammate =
+                                                    !spec
+                                                            && viewerTeam != null
+                                                            && viewerTeam.equals(targetTeam);
+                                            String badge =
+                                                    spec
+                                                            ? MessageConfig.codeText(
+                                                                    "ux-p1.spectator-out-badge")
+                                                            : teammate
+                                                                    ? MessageConfig.codeText(
+                                                                            "ux-p1.spectator-teammate-badge")
+                                                                    : "";
+                                            String coloredName =
+                                                    targetTeam != null
+                                                            ? targetTeam.getColorCode()
+                                                                    + target.getName()
+                                                            : target.getName();
+                                            return new PlayerListMenu.Target(
+                                                    target.getUniqueId(),
+                                                    Map.of("%player%", badge + coloredName));
+                                        })
                                 .toList(),
                 targetId -> selectPlayerTarget(player, expected, targetId));
+    }
+
+    private int spectatorTargetPriority(Player target, ChampionshipTeam viewerTeam) {
+        if (isGameSpectator(target.getUniqueId())) return 2;
+        if (viewerTeam != null
+                && viewerTeam.equals(plugin.getTeamManager().getTeamByPlayer(target))) return 0;
+        return 1;
     }
 
     private void selectPlayerTarget(Player player, SpectatorSession expected, UUID targetId) {
@@ -1017,7 +1069,14 @@ public final class SpectatorManager extends BaseManager implements Listener {
                         .filter(candidate -> candidate.getUniqueId().equals(targetId))
                         .findFirst()
                         .orElse(null);
-        if (target == null) return;
+        if (target == null) {
+            feedback(
+                    player,
+                    MessageConfig.codeText("ux-p0.spectator-target-gone"),
+                    "unavailable",
+                    0.8F);
+            return;
+        }
         String name = target.getName();
         teleportManaged(
                 player,

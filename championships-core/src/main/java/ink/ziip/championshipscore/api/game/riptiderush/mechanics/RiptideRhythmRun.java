@@ -4,6 +4,8 @@ import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseGeome
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCoursePlan;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideCourseReveal;
 import ink.ziip.championshipscore.api.game.riptiderush.course.RiptideLevelType;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import org.bukkit.Material;
 import org.bukkit.block.BlockState;
@@ -18,6 +20,7 @@ public final class RiptideRhythmRun implements AutoCloseable {
     private final List<RiptideCoursePlan.Level> levels;
     private final Map<RiptideCoursePlan.Level, Gate> active = new LinkedHashMap<>();
     private int next;
+    private boolean announcedFirstGate;
 
     private static final class Gate {
         final List<BlockState> originals = new ArrayList<>();
@@ -54,6 +57,11 @@ public final class RiptideRhythmRun implements AutoCloseable {
                                             geometry.blockZ(level.step(), lateral))
                                     .getState());
             active.put(level, gate);
+            if (!announcedFirstGate) {
+                announcedFirstGate = true;
+                String hint = MessageConfig.codeText("ux-p0.riptide-rhythm-hint");
+                for (Player player : players) CoreMessages.sendActionBar(player, hint);
+            }
         }
         var iterator = active.entrySet().iterator();
         while (iterator.hasNext()) {

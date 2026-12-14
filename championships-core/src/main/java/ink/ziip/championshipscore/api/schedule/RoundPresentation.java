@@ -93,9 +93,20 @@ class RoundPresentation {
         }
         String roundValue = String.valueOf(Math.max(1, round));
         String secondsValue = CoreMessages.bossBarTime(seconds);
-        String title =
-                LegacyText.translateColorCodes(
-                        MessageTemplate.render(
+        int totalRounds = 0;
+        var core = ink.ziip.championshipscore.ChampionshipsCore.getInstance();
+        if (core != null && core.getScheduleManager() != null) {
+            totalRounds = core.getScheduleManager().totalRounds(gameType);
+        }
+        String rawTitle =
+                totalRounds > 1
+                        ? MessageConfig.codeText(
+                                "ux-p1.round-prep-total",
+                                gameType.toString(),
+                                roundValue,
+                                Math.max(totalRounds, Math.max(1, round)),
+                                secondsValue)
+                        : MessageTemplate.render(
                                 GameMessages.GAME_ROUND_PREPARATION_ACTION_BAR,
                                 Map.of(
                                         "%game%",
@@ -103,7 +114,8 @@ class RoundPresentation {
                                         "%round%",
                                         roundValue,
                                         "%time%",
-                                        secondsValue)));
+                                        secondsValue));
+        String title = LegacyText.translateColorCodes(rawTitle);
         BossBar bar =
                 bars.computeIfAbsent(
                         gameType,

@@ -62,6 +62,10 @@ final class BasinPrisons {
                         placed.add(block);
                     }
             p.getWorld().playSound(at, Sound.BLOCK_VAULT_CLOSE_SHUTTER, 1, 0.5f);
+            ink.ziip.championshipscore.presentation.text.CoreMessages.sendActionBar(
+                    p,
+                    ink.ziip.championshipscore.configuration.config.message.MessageConfig.codeText(
+                            "ux-p3.hoty-prison-jailed"));
         } catch (RuntimeException failure) {
             release(id);
             throw failure;

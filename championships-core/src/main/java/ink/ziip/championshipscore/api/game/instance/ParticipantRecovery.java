@@ -3,7 +3,9 @@ package ink.ziip.championshipscore.api.game.instance;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.spatial.LobbyReturnLocations;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
+import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import org.bukkit.*;
 import org.bukkit.entity.Player;
@@ -47,6 +49,8 @@ public class ParticipantRecovery {
         if (!current(player, area.captureGameGeneration(), false)) return false;
         if (results()) {
             waitAtArena(player);
+            CoreMessages.sendActionBar(
+                    player, MessageConfig.codeText("ux-p0.daily-rejoin-results"));
             return true;
         }
         if (!preGame()) return false;
@@ -65,7 +69,10 @@ public class ParticipantRecovery {
         player.setFallDistance(0f);
         player.setFireTicks(0);
         if (spawn != null) player.teleport(spawn);
-        if (current(player, generation, false) && preGame()) area.afterPreGameRestore(player);
+        if (current(player, generation, false) && preGame()) {
+            area.afterPreGameRestore(player);
+            if (area.isIntroductionPhase()) area.replayIntroductionTo(player);
+        }
         return true;
     }
 

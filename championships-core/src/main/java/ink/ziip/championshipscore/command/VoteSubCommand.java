@@ -43,13 +43,7 @@ public class VoteSubCommand extends BaseSubCommand {
             return true;
         }
         if (args.length == 1) {
-            GameTypeEnum gameTypeEnum = null;
-            for (GameTypeEnum candidate : GameTypeEnum.values()) {
-                if (candidate.name().equalsIgnoreCase(args[0])) {
-                    gameTypeEnum = candidate;
-                    break;
-                }
-            }
+            GameTypeEnum gameTypeEnum = GameTypeEnum.fromCommand(args[0]);
             if (gameTypeEnum == null) {
                 sender.sendMessage(DailyMessages.VOTE_VOTE_FAILED_NOT_GAME);
                 return true;
@@ -75,7 +69,7 @@ public class VoteSubCommand extends BaseSubCommand {
         if (args.length == 1) {
             for (GameTypeEnum gameTypeEnum : GameTypeEnum.values()) {
                 if (plugin.getVoteManager().canVoteFor(gameTypeEnum)) {
-                    returnList.add(gameTypeEnum.name());
+                    returnList.add(gameTypeEnum.commandName());
                 }
             }
         }

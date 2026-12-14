@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.gui.MenuId;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -204,7 +205,12 @@ public final class DailyGameMenu {
         placeholders.put("queued", queued);
         placeholders.put("min", rules.minPlayers());
         placeholders.put("max", rules.maxPlayers());
-        placeholders.put("countdown", daily.queueCountdown(game));
+        int countdown = daily.queueCountdown(game);
+        placeholders.put(
+                "countdown",
+                countdown < 0
+                        ? MessageConfig.codeText("ux-p0.daily-countdown-idle")
+                        : MessageConfig.codeText("ux-p0.daily-countdown-seconds", countdown));
         placeholders.put(
                 "maps",
                 maps.isEmpty()

@@ -579,9 +579,17 @@ public abstract class BaseGameInstance {
         return INTRODUCTION_DURATION;
     }
 
+    void replayIntroductionTo(@NotNull Player player) {
+        run.preparation.replayIntroductionTo(player);
+    }
+
     /** Interactive lessons own mechanic cues; lobby rules need not be repeated at the arena. */
     protected boolean isInteractiveIntroduction() {
         return false;
+    }
+
+    public final boolean isInteractiveIntroductionPhase() {
+        return isInteractiveIntroduction();
     }
 
     /** Games may keep their participants in managed spectator mode during an event hand-off. */

@@ -356,6 +356,13 @@ public final class SpectateMenu implements Listener {
                 switch (instance) {
                     case CraftingFeastArea feast -> feast.spectatorRestaurantLocations();
                     case RobotArea robot -> robot.spectatorLaneLocations();
+                    case ink.ziip.championshipscore.api.game.frostbite.runtime.FrostbiteArea
+                                    frostbite ->
+                            frostbite.spectatorArenaLocations();
+                    case ink.ziip.championshipscore.api.game.hotycodydusky.runtime
+                                            .HotyCodyDuskyTeamArea
+                                    basin ->
+                            basin.spectatorArenaLocations();
                     default -> Map.<Integer, Location>of();
                 };
         assigned.forEach(

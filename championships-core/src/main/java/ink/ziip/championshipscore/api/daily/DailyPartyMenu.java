@@ -114,17 +114,28 @@ final class DailyPartyMenu {
                 return;
             }
             boolean leader = party.isLeader(player.getUniqueId());
+            java.util.Set<UUID> priorMembers = java.util.Set.copyOf(party.members());
             boolean success =
                     leader
                             ? daily.partyManager().disband(player.getUniqueId())
                             : daily.partyManager().leave(player.getUniqueId());
-            if (success)
-                daily.message(
-                        player.getUniqueId(),
-                        leader
-                                ? MapEditorMessages.MAP_EDITOR_DAILY_PARTY_DISBANDED
-                                : MapEditorMessages.MAP_EDITOR_DAILY_PARTY_LEFT);
-            else
+            if (success) {
+                if (leader) {
+                    for (UUID member : priorMembers) {
+                        daily.message(member, MapEditorMessages.MAP_EDITOR_DAILY_PARTY_DISBANDED);
+                    }
+                } else {
+                    daily.message(
+                            player.getUniqueId(), MapEditorMessages.MAP_EDITOR_DAILY_PARTY_LEFT);
+                    String leftNotice =
+                            ink.ziip.championshipscore.configuration.config.message.DailyMessages
+                                    .DAILY_PARTY_MEMBER_LEFT_BROADCAST
+                                    .replace("%player%", player.getName());
+                    for (UUID member : priorMembers) {
+                        if (!member.equals(player.getUniqueId())) daily.message(member, leftNotice);
+                    }
+                }
+            } else
                 daily.message(
                         player.getUniqueId(),
                         MapEditorMessages.MAP_EDITOR_DAILY_PARTY_CANNOT_MODIFY);
@@ -151,6 +162,22 @@ final class DailyPartyMenu {
                     target,
                     MapEditorMessages.MAP_EDITOR_DAILY_PARTY_INVITED_BY.replace(
                             "%player%", player.getName()));
+            Player targetPlayer = Bukkit.getPlayer(target);
+            if (targetPlayer != null) {
+                targetPlayer.sendMessage(
+                        ink.ziip.championshipscore.platform.bukkit.text.LegacyText.component(
+                                        ink.ziip.championshipscore.configuration.config.message
+                                                .MessageConfig.codeText(
+                                                "ux-p1.daily-party-click-accept"))
+                                .clickEvent(
+                                        net.kyori.adventure.text.event.ClickEvent.runCommand(
+                                                "/cc party accept")));
+                targetPlayer.playSound(
+                        targetPlayer.getLocation(),
+                        org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
+                        0.7F,
+                        1.25F);
+            }
         }
         refresh(holder);
         clickSound(player, 1.1F);

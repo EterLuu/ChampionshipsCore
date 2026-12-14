@@ -706,6 +706,28 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         // An unstruck cube stays still throughout preparation and aiming.
         ball.setGravity(false);
         audience().message(penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_TURN));
+        Player shooter = Bukkit.getPlayer(shootout.shooter());
+        if (shooter != null && shooter.isOnline()) {
+            shooter.sendTitle(
+                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.translateColorCodes(
+                            MessageConfig.codeText("ux-p2.soccer-shooter-title")),
+                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.translateColorCodes(
+                            MessageConfig.codeText("ux-p2.soccer-shooter-sub")),
+                    0,
+                    40,
+                    10);
+        }
+        Player keeper = Bukkit.getPlayer(shootout.keeper());
+        if (keeper != null && keeper.isOnline()) {
+            keeper.sendTitle(
+                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.translateColorCodes(
+                            MessageConfig.codeText("ux-p2.soccer-keeper-title")),
+                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.translateColorCodes(
+                            MessageConfig.codeText("ux-p2.soccer-keeper-sub")),
+                    0,
+                    40,
+                    10);
+        }
         updateScore();
     }
 
@@ -744,8 +766,19 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                 return;
             }
         }
+        boolean wasPreparing = shootout.preparing();
         if (shootout.tick()) finishPenalty(false);
-        else if (ticks % 20 == 0) updateScore();
+        else {
+            if (wasPreparing && !shootout.preparing()) {
+                audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.85F, 1.5F);
+                Player shooter = Bukkit.getPlayer(shootout.shooter());
+                if (shooter != null && shooter.isOnline()) {
+                    CoreMessages.sendActionBar(
+                            shooter, MessageConfig.codeText("ux-p2.soccer-aim-open"));
+                }
+                updateScore();
+            } else if (ticks % 20 == 0) updateScore();
+        }
     }
 
     private void finishPenalty(boolean scored) {
@@ -794,8 +827,18 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         if (keeperSlot != slot) {
             keeperSlot = slot;
             penaltyBarrier.select(Bukkit.getWorld(getWorldName()), penaltyLayout(), slot);
+            refreshKeeperItems(player);
+            player.playSound(
+                    player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, 0.9F + slot * 0.15F);
         }
         return true;
+    }
+
+    public boolean isShootoutPreparingShooter(Player player) {
+        return isShootout()
+                && !paused
+                && shootout.preparing()
+                && shootout.shooter().equals(player.getUniqueId());
     }
 
     public Location penaltyMoveDestination(Player player, Location from, Location to) {
@@ -901,7 +944,11 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         }
         String text =
                 paused
-                        ? SulfurSoccerMessages.SULFUR_SOCCER_PAUSED
+                        ? (!everyoneOnline()
+                                ? MessageConfig.codeText("ux-p2.soccer-paused-offline")
+                                : manuallyPaused
+                                        ? MessageConfig.codeText("ux-p2.soccer-paused-referee")
+                                        : SulfurSoccerMessages.SULFUR_SOCCER_PAUSED)
                         : isWarmingUp()
                                 ? SulfurSoccerMessages.SULFUR_SOCCER_WARMUP_TIME.replace(
                                         "%time%", warmupTime())
@@ -984,7 +1031,24 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
 
     private void givePearl(Player player) {
         player.getInventory().remove(Material.ENDER_PEARL);
-        player.getInventory().setItem(8, new ItemStack(Material.ENDER_PEARL));
+        ItemStack pearl = new ItemStack(Material.ENDER_PEARL);
+        var meta = pearl.getItemMeta();
+        if (meta != null) {
+            meta.displayName(
+                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.component(
+                                    MessageConfig.codeText("ux-p2.soccer-pearl-name"))
+                            .decoration(
+                                    net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+            meta.lore(
+                    List.of(
+                            ink.ziip.championshipscore.platform.bukkit.text.LegacyText.component(
+                                            MessageConfig.codeText("ux-p2.soccer-pearl-lore"))
+                                    .decoration(
+                                            net.kyori.adventure.text.format.TextDecoration.ITALIC,
+                                            false)));
+            pearl.setItemMeta(meta);
+        }
+        player.getInventory().setItem(8, pearl);
         player.setCooldown(Material.ENDER_PEARL, pearlCooldown(player.getUniqueId()));
     }
 
@@ -1019,27 +1083,47 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
         if (isShootout()) {
             player.setCooldown(Material.ENDER_PEARL, 0);
             if (shootout.keeper().equals(player.getUniqueId())) {
-                String[] names = {
-                    MessageConfig.codeText("sulfur-soccer-area.restore-player-1"),
-                    MessageConfig.codeText("sulfur-soccer-area.restore-player-2"),
-                    MessageConfig.codeText("sulfur-soccer-area.restore-player-3")
-                };
-                for (int slot = 0; slot < names.length; slot++) {
-                    ItemStack item = new ItemStack(Material.GLASS_PANE);
-                    var meta = item.getItemMeta();
-                    meta.displayName(net.kyori.adventure.text.Component.text(names[slot]));
-                    meta.lore(
-                            List.of(
-                                    net.kyori.adventure.text.Component.text(
-                                            MessageConfig.codeText(
-                                                    "sulfur-soccer-area.restore-player-4"))));
-                    item.setItemMeta(meta);
-                    player.getInventory().setItem(slot, item);
-                }
+                refreshKeeperItems(player);
                 player.getInventory().setHeldItemSlot(keeperSlot);
             }
         } else givePearl(player);
         teleportParticipant(player);
+    }
+
+    private void refreshKeeperItems(Player player) {
+        String[] names = {
+            MessageConfig.codeText("sulfur-soccer-area.restore-player-1"),
+            MessageConfig.codeText("sulfur-soccer-area.restore-player-2"),
+            MessageConfig.codeText("sulfur-soccer-area.restore-player-3")
+        };
+        for (int slot = 0; slot < names.length; slot++) {
+            boolean active = slot == keeperSlot;
+            ItemStack item =
+                    new ItemStack(
+                            active
+                                    ? Material.LIME_STAINED_GLASS_PANE
+                                    : Material.GRAY_STAINED_GLASS_PANE);
+            var meta = item.getItemMeta();
+            if (meta != null) {
+                meta.displayName(
+                        net.kyori.adventure.text.Component.text(names[slot])
+                                .decoration(
+                                        net.kyori.adventure.text.format.TextDecoration.ITALIC,
+                                        false));
+                meta.lore(
+                        List.of(
+                                net.kyori.adventure.text.Component.text(
+                                                MessageConfig.codeText(
+                                                        "sulfur-soccer-area.restore-player-4"))
+                                        .decoration(
+                                                net.kyori.adventure.text.format.TextDecoration
+                                                        .ITALIC,
+                                                false)));
+                if (active) meta.setEnchantmentGlintOverride(true);
+                item.setItemMeta(meta);
+            }
+            player.getInventory().setItem(slot, item);
+        }
     }
 
     @Override

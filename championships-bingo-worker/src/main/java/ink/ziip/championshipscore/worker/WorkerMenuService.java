@@ -98,23 +98,49 @@ final class WorkerMenuService {
                                                 PlayerSnapshot::username,
                                                 String.CASE_INSENSITIVE_ORDER))
                                 .map(
-                                        target ->
-                                                new PlayerListMenu.Target(
-                                                        target.uuid(),
-                                                        Map.of(
-                                                                "%player%",
-                                                                target.username(),
-                                                                "%formatted-player%",
-                                                                LegacyText.serialize(
-                                                                        Component.text(
-                                                                                target.username(),
-                                                                                teamColor(
-                                                                                        manifest.teamsById()
-                                                                                                .get(
-                                                                                                        target
-                                                                                                                .teamId())))))))
+                                        target -> {
+                                            String suffix = teammateLocationSuffix(player, target);
+                                            String display = target.username() + suffix;
+                                            return new PlayerListMenu.Target(
+                                                    target.uuid(),
+                                                    Map.of(
+                                                            "%player%",
+                                                            display,
+                                                            "%formatted-player%",
+                                                            LegacyText.serialize(
+                                                                    Component.text(
+                                                                                    target
+                                                                                            .username(),
+                                                                                    teamColor(
+                                                                                            manifest.teamsById()
+                                                                                                    .get(
+                                                                                                            target
+                                                                                                                    .teamId())))
+                                                                            .append(
+                                                                                    LegacyText
+                                                                                            .component(
+                                                                                                    suffix)))));
+                                        })
                                 .toList(),
                 select);
+    }
+
+    private static String teammateLocationSuffix(Player viewer, PlayerSnapshot target) {
+        Player online = org.bukkit.Bukkit.getPlayer(target.uuid());
+        if (online == null || !online.isOnline() || online.getWorld() == null) return "";
+        String dim =
+                switch (online.getWorld().getEnvironment()) {
+                    case NETHER -> "Nether";
+                    case THE_END -> "End";
+                    default -> "Overworld";
+                };
+        if (viewer.getWorld() != null
+                && viewer.getWorld().equals(online.getWorld())
+                && org.bukkit.Bukkit.isOwnedByCurrentRegion(online)) {
+            long dist = Math.round(viewer.getLocation().distance(online.getLocation()));
+            return " &#696969(" + dim + " · " + dist + "m)";
+        }
+        return " &#696969(" + dim + ")";
     }
 
     static void openSpectatorTargets(

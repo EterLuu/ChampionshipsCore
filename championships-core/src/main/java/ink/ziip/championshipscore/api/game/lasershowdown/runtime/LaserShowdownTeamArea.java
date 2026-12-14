@@ -627,7 +627,9 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
             playerInventory.setLeggings(null);
             playerInventory.setBoots(null);
         }
-        player.setLevel((int) Math.ceil(assignments.player(player.getUniqueId()).health()));
+        double initHp = assignments.player(player.getUniqueId()).health();
+        player.setLevel((int) Math.ceil(initHp));
+        player.setExp((float) Math.clamp(initHp / 100.0, 0.0, 1.0));
         syncAmmoItem(player, gun);
     }
 
@@ -668,7 +670,9 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
                 if (weapons.reloading(id) && laserTick % 10 == 0) showReload(player, gun);
             }
             syncMovementEffects(player, gun);
-            player.setLevel((int) Math.ceil(state.health()));
+            double currentHp = state.health();
+            player.setLevel((int) Math.ceil(currentHp));
+            player.setExp((float) Math.clamp(currentHp / 100.0, 0.0, 1.0));
             if (laserTick % 10 == 0)
                 LaserGunItems.showCombatStatus(
                         player,
@@ -895,7 +899,12 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
 
     private void cancelReload(Player player) {
         LaserGun gun = weapons.cancelReload(player.getUniqueId());
-        if (gun != null) player.setCooldown(gun.material(), 0);
+        if (gun != null) {
+            player.setCooldown(gun.material(), 0);
+            CoreMessages.sendActionBar(
+                    player, MessageConfig.codeText("ux-p2.laser-reload-cancelled"));
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.45F, 0.75F);
+        }
     }
 
     private void cancelReloadIfNotHolding(Player player) {
@@ -1053,6 +1062,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         lockGunSelection(victim);
         if (health > 0) {
             victim.setLevel((int) Math.ceil(health));
+            victim.setExp((float) Math.clamp(health / 100.0, 0.0, 1.0));
             victim.playHurtAnimation(0F);
             victim.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, 0.7F, 1.0F);
             return true;
@@ -1080,6 +1090,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
         victimState.die(laserTick);
         victim.getInventory().clear();
         victim.setLevel(0);
+        victim.setExp(0F);
         plugin.getGameManager().getSpectatorManager().enterParticipantSpectator(victim, this);
         if (victimState.respawnAt() != null) {
             LaserCombatMessages.showDeathBeat(

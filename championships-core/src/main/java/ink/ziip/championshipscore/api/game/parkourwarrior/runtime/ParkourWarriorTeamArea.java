@@ -36,6 +36,7 @@ import java.util.Map;
 
 public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
     private final Map<UUID, ParkourRunner> runners = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Long> backConfirmUntil = new java.util.concurrent.ConcurrentHashMap<>();
     private List<PKWCheckpoint> checkpoints = List.of();
     private final Map<ChampionshipTeam, Double> gamePointsMultiplier = new HashMap<>();
     private final String visibilityOwner = "game:parkour-warrior:" + UUID.randomUUID();
@@ -154,9 +155,14 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
                 checkpoint,
                 ParkourWarriorMessages.PARKOUR_WARRIOR_SUB_CHECKPOINT_ENTERED,
                 -1);
-        if (checkpoint.getType() == PKWCheckPointTypeEnum.main)
+        if (checkpoint.getType() == PKWCheckPointTypeEnum.main) {
             player.getInventory().remove(Material.BARRIER);
-        else giveBackToolToPlayer(player);
+            backConfirmUntil.remove(player.getUniqueId());
+        } else {
+            giveBackToolToPlayer(player);
+            CoreMessages.sendActionBar(
+                    player, MessageConfig.codeText("ux-p0.pkw-branch-hint", checkpoint.getName()));
+        }
         checkpointSound.play(player, false);
     }
 
@@ -257,6 +263,7 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
     protected void onRuntimePlayerRemoved(
             UUID id, @org.jetbrains.annotations.Nullable Player player) {
         runners.remove(id);
+        backConfirmUntil.remove(id);
         plugin.getVisibilityManager().release(id, visibilityOwner);
     }
 
@@ -274,23 +281,56 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
         return stage == GameStageEnum.PROGRESS && finished;
     }
 
+    public synchronized void requestBackToMainSpawnPoint(Player player) {
+        if (!canAdvance(player)) return;
+        UUID uuid = player.getUniqueId();
+        var runner = runners.get(uuid);
+        if (runner == null || runner.current() == null) return;
+        long now = System.currentTimeMillis();
+        Long deadline = backConfirmUntil.get(uuid);
+        if (deadline == null || now > deadline) {
+            backConfirmUntil.put(uuid, now + 3000L);
+            CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p0.pkw-back-confirm"));
+            playCue(player, () -> Sound.UI_BUTTON_CLICK, 0.65F, 1.0F);
+            return;
+        }
+        backToMainSpawnPoint(player);
+    }
+
     public synchronized void backToMainSpawnPoint(Player player) {
         if (!canAdvance(player)) return;
         UUID uuid = player.getUniqueId();
         var runner = runners.get(uuid);
         if (runner == null || runner.current() == null) return;
+        backConfirmUntil.remove(uuid);
         runner.returnToBranch(true);
         player.getInventory().remove(Material.BARRIER);
         player.teleport(runner.spawn());
+        CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p0.pkw-back-returned"));
+        playCue(player, () -> Sound.BLOCK_NOTE_BLOCK_PLING, 0.65F, 1.15F);
+    }
+
+    private static void playCue(
+            Player player, java.util.function.Supplier<Sound> sound, float volume, float pitch) {
+        try {
+            player.playSound(player.getLocation(), sound.get(), volume, pitch);
+        } catch (LinkageError | RuntimeException ignored) {
+            // Headless unit test environments do not bootstrap Paper's Sound registry.
+        }
     }
 
     public void giveBackToolToPlayer(Player player) {
         ItemStack barrier = new ItemStack(Material.BARRIER);
         ItemMeta meta = barrier.getItemMeta();
-        if (meta != null)
+        if (meta != null) {
             meta.displayName(
                     LegacyText.component(ParkourWarriorMessages.PARKOUR_WARRIOR_KITS_BACK_TOOL_NAME)
                             .decoration(TextDecoration.ITALIC, false));
+            meta.lore(
+                    List.of(
+                            LegacyText.component(MessageConfig.codeText("ux-p0.pkw-back-tool-lore"))
+                                    .decoration(TextDecoration.ITALIC, false)));
+        }
         barrier.setItemMeta(meta);
 
         player.getInventory().setItem(8, barrier);
@@ -562,7 +602,15 @@ public class ParkourWarriorTeamArea extends BaseMultiTeamGameInstance {
             player.setFlying(false);
             player.setAllowFlight(false);
             giveTeamBoots(player);
-            if (stage == GameStageEnum.PROGRESS) hideAndShowPlayer(player);
+            if (stage == GameStageEnum.PROGRESS) {
+                var runner = runners.get(player.getUniqueId());
+                if (runner != null
+                        && runner.current() != null
+                        && runner.current().getType() != PKWCheckPointTypeEnum.main) {
+                    giveBackToolToPlayer(player);
+                }
+                hideAndShowPlayer(player);
+            }
             return;
         }
         recovery().teleportToLobby(player);

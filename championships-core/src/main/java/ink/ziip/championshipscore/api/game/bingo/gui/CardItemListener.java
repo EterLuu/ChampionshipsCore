@@ -71,7 +71,9 @@ public final class CardItemListener extends BaseListener {
                         .get(CardMapItem.CARD_KEY, PersistentDataType.STRING);
         if (teamId == null) return;
 
-        if (a == Action.RIGHT_CLICK_BLOCK) return;
+        if (a == Action.RIGHT_CLICK_BLOCK
+                && event.getClickedBlock() != null
+                && event.getClickedBlock().getType().isInteractable()) return;
         if (event.getHand() == EquipmentSlot.HAND
                 && isOffhandWeapon(event.getPlayer().getInventory().getItemInOffHand().getType()))
             return;

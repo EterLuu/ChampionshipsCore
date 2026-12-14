@@ -845,6 +845,9 @@ class TestSessionLifecycleTest {
                                     queue.add((Runnable) a[1]);
                                     return proxy(BukkitTask.class, (p2, m2, a2) -> null);
                                 }
+                                if (m.getName().equals("runTaskTimer")) {
+                                    return proxy(BukkitTask.class, (p2, m2, a2) -> null);
+                                }
                                 throw new AssertionError(m.getName());
                             });
             var server =

@@ -32,9 +32,11 @@ import io.papermc.paper.registry.keys.EnchantmentKeys;
 import lombok.Getter;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.ExperienceOrb;
@@ -803,10 +805,14 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         }
 
         BuildMartBlueprint blueprint = slot.getBlueprint();
-        if (blueprint == null || slot.getBuildAnchor() == null) return;
+        if (blueprint == null || slot.getBuildAnchor() == null) {
+            CoreMessages.sendActionBar(
+                    player, MessageConfig.codeText("ux-p2.buildmart-slot-refreshing"));
+            return;
+        }
 
-        BuildMartBlueprint.Comparison comparison =
-                blueprint.compare(ReferenceBuilder.buildOrigin(slot.getBuildAnchor()));
+        Location buildOrigin = ReferenceBuilder.buildOrigin(slot.getBuildAnchor());
+        BuildMartBlueprint.Comparison comparison = blueprint.compare(buildOrigin);
         int matched = comparison.matched();
         if (matched >= blueprint.blockCount()) {
             if (golden) {
@@ -818,12 +824,12 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             // Golden incomplete submit: clear the build zone (no material return), must rebuild
             // from scratch.
             ReferenceBuilder.clearBuildArea(slot.getBuildAnchor());
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.75F, 0.75F);
             playerManager
                     .getPlayer(player.getUniqueId())
                     .sendMessage(
                             BuildMartMessages.BUILD_MART_GOLDEN_SUBMIT_FAILED.replace(
                                     "%blueprint%", blueprint.getDisplayName()));
-        } else {
             playerManager
                     .getPlayer(player.getUniqueId())
                     .sendMessage(
@@ -840,6 +846,54 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                                             "%material%",
                                             String.valueOf(comparison.wrongMaterial()))
                                     .replace("%state%", String.valueOf(comparison.wrongState())));
+        } else {
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.65F, 0.8F);
+            playerManager
+                    .getPlayer(player.getUniqueId())
+                    .sendMessage(
+                            BuildMartMessages.BUILD_MART_SUBMIT_INCOMPLETE
+                                    .replace("%blueprint%", blueprint.getDisplayName())
+                                    .replace("%matched%", String.valueOf(matched))
+                                    .replace("%total%", String.valueOf(blueprint.blockCount())));
+            playerManager
+                    .getPlayer(player.getUniqueId())
+                    .sendMessage(
+                            BuildMartMessages.BUILD_MART_SUBMIT_DIFFERENCES
+                                    .replace("%missing%", String.valueOf(comparison.missing()))
+                                    .replace(
+                                            "%material%",
+                                            String.valueOf(comparison.wrongMaterial()))
+                                    .replace("%state%", String.valueOf(comparison.wrongState())));
+            if (!comparison.positions().isEmpty() && buildOrigin.getWorld() != null) {
+                Particle.DustOptions marker =
+                        new Particle.DustOptions(Color.fromRGB(0xFF, 0x55, 0x55), 1.0F);
+                for (String pos : comparison.positions()) {
+                    String trimmed = pos.replace("(", "").replace(")", "");
+                    String[] parts = trimmed.split(",");
+                    if (parts.length == 3) {
+                        try {
+                            int dx = Integer.parseInt(parts[0].trim());
+                            int dy = Integer.parseInt(parts[1].trim());
+                            int dz = Integer.parseInt(parts[2].trim());
+                            Location target =
+                                    new Location(
+                                            buildOrigin.getWorld(),
+                                            buildOrigin.getBlockX() + dx + 0.5,
+                                            buildOrigin.getBlockY() + dy + 0.5,
+                                            buildOrigin.getBlockZ() + dz + 0.5);
+                            for (Player member : team.getOnlinePlayers()) {
+                                if (member.getWorld().equals(buildOrigin.getWorld())) {
+                                    member.spawnParticle(
+                                            Particle.DUST, target, 8, 0.25, 0.25, 0.25, 0, marker);
+                                }
+                            }
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                }
+                CoreMessages.sendActionBar(
+                        player, MessageConfig.codeText("ux-p2.buildmart-mismatch-hint"));
+            }
         }
     }
 

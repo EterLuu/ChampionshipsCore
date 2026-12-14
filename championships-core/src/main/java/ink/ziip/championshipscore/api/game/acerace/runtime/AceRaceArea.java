@@ -383,6 +383,8 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
 
             captured.add(index);
             track.respawn = marker.point().destination();
+            CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p3.acerace-checkpoint"));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.5F, 1.4F);
         }
     }
 
@@ -423,6 +425,27 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
                             .replace("%total%", String.valueOf(getGameConfig().getLaps()));
             audience().message(message);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1F);
+            int nextLap = lap + 1;
+            int totalLaps = getGameConfig().getLaps();
+            long lapMs = Math.max(0L, result.lapMillis());
+            long lapMinutes = lapMs / 60_000L;
+            double lapSec = (lapMs % 60_000L) / 1000.0;
+            String split = String.format(java.util.Locale.ROOT, "%02d:%04.1f", lapMinutes, lapSec);
+            String lapSub =
+                    MessageConfig.codeText("ux-p3.acerace-lap-split", nextLap, totalLaps, split);
+            if (nextLap == totalLaps) {
+                player.sendTitle(
+                        ink.ziip.championshipscore.platform.bukkit.text.LegacyText
+                                .translateColorCodes(
+                                        MessageConfig.codeText("ux-p3.acerace-final-lap")),
+                        ink.ziip.championshipscore.platform.bukkit.text.LegacyText
+                                .translateColorCodes(lapSub),
+                        0,
+                        35,
+                        10);
+            } else {
+                CoreMessages.sendActionBar(player, lapSub);
+            }
             return;
         }
         finishPlayer(player);
@@ -583,6 +606,8 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
             // immediately rescale away the first accelerated movement after a pad sends the racer
             // here.
             launchPads.releaseFlight(player.getUniqueId());
+            CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p3.acerace-red-boost"));
+            player.playSound(player.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 0.6F, 1.45F);
         }
     }
 
@@ -757,6 +782,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
             }
         } else if (equipment == AceRaceEquipment.TRIDENT && !hasTrident(player)) {
             inventory.addItem(createRiptideTrident());
+            player.playSound(player.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 0.7F, 1.25F);
         } else if (equipment == AceRaceEquipment.DOLPHINS_GRACE) {
             player.addPotionEffect(
                     new PotionEffect(
@@ -786,10 +812,13 @@ public class AceRaceArea extends BaseMultiTeamGameInstance {
             @NotNull Player player, @NotNull AceRaceEquipment equipment) {
         if (equipment == AceRaceEquipment.ELYTRA) {
             player.sendMessage(AceRaceMessages.ACE_RACE_RECEIVED_ELYTRA);
+            CoreMessages.sendActionBar(player, AceRaceMessages.ACE_RACE_RECEIVED_ELYTRA);
         } else if (equipment == AceRaceEquipment.TRIDENT) {
             player.sendMessage(AceRaceMessages.ACE_RACE_RECEIVED_TRIDENT);
+            CoreMessages.sendActionBar(player, AceRaceMessages.ACE_RACE_RECEIVED_TRIDENT);
         } else if (equipment == AceRaceEquipment.DOLPHINS_GRACE) {
             player.sendMessage(AceRaceMessages.ACE_RACE_RECEIVED_DOLPHINS_GRACE);
+            CoreMessages.sendActionBar(player, AceRaceMessages.ACE_RACE_RECEIVED_DOLPHINS_GRACE);
         }
     }
 

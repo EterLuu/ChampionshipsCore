@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.platform.bukkit.gui;
 
+import ink.ziip.championshipscore.shared.presentation.InventoryItemTemplate;
 import ink.ziip.championshipscore.shared.presentation.PlayerListPresentation;
 
 import org.bukkit.Bukkit;
@@ -150,6 +151,15 @@ public final class PlayerListMenu {
                 inventory.setItem(
                         slot, InventoryItems.render(presentation.items().get("border"), values));
             var slots = layout.pageSlots(page, entries.size());
+            if (entries.isEmpty() && values.containsKey("%empty%")) {
+                int center = layout.content().get(layout.content().size() / 2);
+                inventory.setItem(
+                        center,
+                        InventoryItems.render(
+                                new InventoryItemTemplate(
+                                        "GRAY_DYE", values.get("%empty%"), List.of(), false),
+                                values));
+            }
             for (int i = 0; i < slots.size(); i++) {
                 var entry = entries.get(page * layout.content().size() + i);
                 var entryValues = new HashMap<>(this.values);

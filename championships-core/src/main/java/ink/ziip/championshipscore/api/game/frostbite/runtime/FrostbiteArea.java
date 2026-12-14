@@ -608,7 +608,11 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         UUID id = attacker.getUniqueId();
         if (meleeCooldown.getOrDefault(id, 0) > tick) return;
         FrostbiteItem item = item(attacker.getInventory().getItemInMainHand());
-        if (item == FrostbiteItem.AXE && attacker.getAttackCooldown() < .9F) return;
+        if (item == FrostbiteItem.AXE && attacker.getAttackCooldown() < .9F) {
+            attacker.sendActionBar(
+                    LegacyText.component(MessageConfig.codeText("ux-p2.frostbite-axe-charge")));
+            return;
+        }
         meleeCooldown.put(id, tick + 8);
         reveal(attacker);
         if (item == FrostbiteItem.AXE) {
@@ -818,14 +822,21 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         if (!acting(p) || useCooldown.getOrDefault(p.getUniqueId(), 0) > tick) return;
         FrostbiteItem type = item(p.getInventory().getItemInMainHand());
         if (type == null) return;
-        if (type == FrostbiteItem.BOW
-                || type == FrostbiteItem.AXE
-                || type == FrostbiteItem.ICICLE
-                || type == FrostbiteItem.PHOENIX) return;
+        if (type == FrostbiteItem.PHOENIX) {
+            p.sendActionBar(
+                    LegacyText.component(MessageConfig.codeText("ux-p2.conquest-passive-item")));
+            return;
+        }
+        if (type == FrostbiteItem.BOW || type == FrostbiteItem.AXE || type == FrostbiteItem.ICICLE)
+            return;
         if ((type == FrostbiteItem.BLAZE
                         || type == FrostbiteItem.BEACON
                         || type == FrostbiteItem.FROST_TRAP)
-                && !p.isOnGround()) return;
+                && !p.isOnGround()) {
+            p.sendActionBar(
+                    LegacyText.component(MessageConfig.codeText("ux-p2.frostbite-ground-only")));
+            return;
+        }
         useCooldown.put(p.getUniqueId(), tick + 5);
         consume(p);
         switch (type) {
@@ -1381,6 +1392,18 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         plugin.getGameManager()
                 .getSpectatorManager()
                 .enterParticipantSpectator(e.getPlayer(), this, getSpectatorSpawnLocation());
+    }
+
+    public Map<Integer, Location> spectatorArenaLocations() {
+        Map<Integer, Location> locations = new LinkedHashMap<>();
+        if (roundSpawns != null && !roundSpawns.isEmpty()) {
+            roundSpawns.forEach(
+                    (index, spawns) -> {
+                        if (spawns != null && !spawns.isEmpty())
+                            locations.put(index, spawns.getFirst().clone());
+                    });
+        }
+        return locations;
     }
 
     @Override

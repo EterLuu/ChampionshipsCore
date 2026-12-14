@@ -346,6 +346,14 @@ public class SkyIslandHandler extends BaseListener {
 
                         area.audience().message(message);
                         area.addPlayerPoints(assailantUuid, area.getKillPoints());
+                        Player killerPlayer = Bukkit.getPlayer(assailantUuid);
+                        if (killerPlayer != null && killerPlayer.isOnline()) {
+                            killerPlayer.playSound(
+                                    killerPlayer.getLocation(),
+                                    Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
+                                    0.85F,
+                                    1.3F);
+                        }
 
                         area.addDeathPlayer(player);
                     } else {

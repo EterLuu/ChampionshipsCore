@@ -84,11 +84,21 @@ final class RobotHandler extends BaseListener {
         if (event.getAction() == Action.LEFT_CLICK_BLOCK
                 && area.canMine(event.getPlayer(), event.getClickedBlock())) return;
         if (event.getHand() == EquipmentSlot.HAND
-                && event.getAction() == Action.RIGHT_CLICK_BLOCK
-                && area.openWarehouse(event.getPlayer(), event.getClickedBlock())) {
-            event.setUseInteractedBlock(Event.Result.ALLOW);
-            event.setUseItemInHand(Event.Result.DENY);
-            return;
+                && event.getAction() == Action.RIGHT_CLICK_BLOCK) {
+            if (area.openWarehouse(event.getPlayer(), event.getClickedBlock())) {
+                event.setUseInteractedBlock(Event.Result.ALLOW);
+                event.setUseItemInHand(Event.Result.DENY);
+                return;
+            }
+            if (area.isWarehouseBlock(event.getPlayer(), event.getClickedBlock())) {
+                event.getPlayer()
+                        .sendActionBar(
+                                ink.ziip.championshipscore.platform.bukkit.text.LegacyText
+                                        .component(
+                                                ink.ziip.championshipscore.configuration.config
+                                                        .message.MessageConfig.codeText(
+                                                        "ux-p2.robot-warehouse-wrong-role")));
+            }
         }
         event.setCancelled(true);
         if (RobotProps.kind(event.getItem()) == RobotProps.Kind.JOINT_BLOCK)

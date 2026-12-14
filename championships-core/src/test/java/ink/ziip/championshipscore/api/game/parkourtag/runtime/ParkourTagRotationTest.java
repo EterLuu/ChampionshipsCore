@@ -87,6 +87,17 @@ class ParkourTagRotationTest {
         assertNull(match.getLeftAreaChaser());
     }
 
+    @Test
+    void revealCooldownSecondsRoundsUpAndClearsAfterTenSeconds() {
+        var rotation = new ParkourTagRotation(1);
+        assertEquals(0, rotation.revealCooldownSeconds(blue, 0L));
+        assertTrue(rotation.reveal(blue, 0L));
+        assertEquals(10, rotation.revealCooldownSeconds(blue, 1L));
+        assertEquals(6, rotation.revealCooldownSeconds(blue, TimeUnit.SECONDS.toNanos(4) + 1L));
+        assertEquals(1, rotation.revealCooldownSeconds(blue, TimeUnit.SECONDS.toNanos(9) + 1L));
+        assertEquals(0, rotation.revealCooldownSeconds(blue, TimeUnit.SECONDS.toNanos(10)));
+    }
+
     private static ChampionshipTeam team(int id, UUID... players) {
         return new ChampionshipTeam(id, "t" + id, "RED", "#ff0000", Set.of(players), null) {};
     }

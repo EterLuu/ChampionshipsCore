@@ -296,6 +296,9 @@ public final class BingoManifestFactory {
         messages.put("bingo.pvp-countdown", BingoMessages.BINGO_PVP_START_COUNT_DOWN);
         messages.put("bingo.pvp-started", BingoMessages.BINGO_PVP_STARTED);
         messages.put("bingo.task-completed", BingoMessages.BINGO_TASK_COMPLETED);
+        messages.put(
+                "bingo.line-completed",
+                MessageConfig.codeText("ux-p2.bingo-line-complete", "%team%", "%points%"));
         messages.put("bingo.game-winner", BingoMessages.BINGO_GAME_WINNER);
         messages.put("papi.none", ScoreMessages.PLACEHOLDER_NONE);
         messages.put("papi.spectator", ScoreMessages.PLACEHOLDER_SPECTATOR);

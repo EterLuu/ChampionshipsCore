@@ -48,6 +48,8 @@ values:
     status:
       waiting: "&#bababa等待中"
       loading: "&#bababa加载中"
+      introduction: "&#24abff规则介绍"
+      interactive-intro: "&#24abff互动教学"
       preparation: "&#fff566准备中"
       countdown: "&#fff566倒计时"
       progress: "&#31e061进行中"
