@@ -582,7 +582,7 @@ public class BuildMartConfig extends BaseGameConfig {
     /** Generated inspection artifact; it is deliberately not read by gameplay or map loading. */
     public @NotNull File getMaterialManifestFile() {
         return new File(
-                new File(new File(plugin.getDataFolder(), "buildmart"), "material-manifests"),
+                new File(new File(assetRoot(), "buildmart"), "material-manifests"),
                 areaName + ".yml");
     }
 
@@ -609,8 +609,10 @@ public class BuildMartConfig extends BaseGameConfig {
     }
 
     private @NotNull File materialZoneSnapshotDirectory() {
+        if (runtimeAssets != null)
+            return runtimeAssets.resolve("schematics/material-zones").toFile();
         return new File(
-                new File(new File(plugin.getDataFolder(), "buildmart"), "schematics"),
+                new File(new File(assetRoot(), "buildmart"), "schematics"),
                 areaName + "/material-zones");
     }
 

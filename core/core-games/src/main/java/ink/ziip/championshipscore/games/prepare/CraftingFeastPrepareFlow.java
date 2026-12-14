@@ -41,7 +41,7 @@ public final class CraftingFeastPrepareFlow extends PrepareFlowDefinition {
                 new SchematicStep(
                         p ->
                                 new File(
-                                        p.getDataFolder(),
+                                        target.config().assetRoot(),
                                         "craftingfeast/schematics/"
                                                 + target.config().getConfigName()
                                                 + ".schem"),
@@ -51,7 +51,7 @@ public final class CraftingFeastPrepareFlow extends PrepareFlowDefinition {
                 new StampStep(
                         p ->
                                 new File(
-                                        p.getDataFolder(),
+                                        target.config().assetRoot(),
                                         "craftingfeast/schematics/"
                                                 + target.config().getConfigName()
                                                 + ".schem"),

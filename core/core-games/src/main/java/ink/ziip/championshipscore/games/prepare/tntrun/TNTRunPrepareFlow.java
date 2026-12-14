@@ -51,7 +51,7 @@ public class TNTRunPrepareFlow extends PrepareFlowDefinition {
                 new File(
                         new File(
                                 new File(
-                                        new File(target.plugin().getDataFolder(), "tntrun"),
+                                        new File(target.config().assetRoot(), "tntrun"),
                                         "schematics"),
                                 target.name()),
                         "arena.schem");

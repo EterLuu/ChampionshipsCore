@@ -29,5 +29,14 @@ public interface MapPreparation<P extends CorePlugin, T> {
 
     void closeAreaListMenus();
 
+    void saveEditor(Player player, boolean publish);
+
+    void discardDraft(org.bukkit.command.CommandSender sender, GameTypeEnum game, String map);
+
+    void rollback(org.bukkit.command.CommandSender sender, GameTypeEnum game, String map);
+
+    void importWorld(
+            org.bukkit.command.CommandSender sender, GameTypeEnum game, String map, String world);
+
     boolean currentConnection(Player player, EditorSession<T> session);
 }

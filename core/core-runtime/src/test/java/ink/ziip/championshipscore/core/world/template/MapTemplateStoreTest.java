@@ -49,6 +49,31 @@ class MapTemplateStoreTest {
     }
 
     @Test
+    void failedActivationPreservesDraftAndPublishedPointer() throws Exception {
+        var original = publish(1);
+        store.saveDraft(id, source, config, assets, 1);
+        assertThrows(
+                IOException.class,
+                () ->
+                        store.publishRevision(
+                                id,
+                                source,
+                                config,
+                                assets,
+                                TemplateConsumptionMode.CONSUMABLE,
+                                World.Environment.NORMAL,
+                                2,
+                                0,
+                                null,
+                                next -> {
+                                    throw new IOException("Rejected installation");
+                                }));
+        assertEquals(original, store.readManifest(id).orElseThrow());
+        assertTrue(store.hasDraft(id));
+        assertFalse(Files.exists(store.revisionWorldDir(id, 2)));
+    }
+
+    @Test
     void publishDraftAndFailureIsolation() throws Exception {
         assertFalse(store.hasPublishedRevision(id));
         store.saveDraft(id, source, null, null, 0);

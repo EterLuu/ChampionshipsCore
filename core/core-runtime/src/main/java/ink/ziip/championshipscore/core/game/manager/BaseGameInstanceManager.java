@@ -120,6 +120,9 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
         return renaming(name) ? List.of() : List.copyOf(ownedMapInstances(name));
     }
 
+    /** Reconcile the registered pool after loading a different map revision. */
+    public void refreshMapInstances(@NotNull String name) {}
+
     private List<T> ownedMapInstances(String name) {
         List<T> instances = instancesByMap.get(name);
         if (instances != null) return instances;
@@ -274,6 +277,10 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
         return canEditMap(name);
     }
 
+    public final boolean renamingMap(String name) {
+        return renaming(name);
+    }
+
     protected final synchronized boolean renaming(String name) {
         return rename != null
                 && (rename.source.equalsIgnoreCase(name) || rename.target.equalsIgnoreCase(name));
@@ -365,7 +372,7 @@ public abstract class BaseGameInstanceManager<T extends BaseGameInstance> extend
         demandMap(name);
         T representative = getArea(name);
         if (representative == null) return null;
-        return new MapSetupTarget(plugin, gameType, name, representative.getGameConfig(), this);
+        return new MapSetupTarget(plugin, gameType, name, representative.mapDefinition(), this);
     }
 
     public synchronized boolean canEditMap(String name) {

@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.world.template;
 
 import static ink.ziip.championshipscore.spi.world.TemplateConsumptionMode.*;
 
+import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.world.*;
 import ink.ziip.championshipscore.core.world.template.AnvilGridComposer.CellSpec;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -39,6 +40,7 @@ public final class TemplateRuntimeService {
         final CompletableFuture<String> staged;
         boolean retiring;
         Update pending;
+        final Map<MapTemplateId, BaseGameConfig> frozen = new HashMap<>();
 
         Mount(
                 String name,
@@ -210,6 +212,38 @@ public final class TemplateRuntimeService {
             for (var cell : mount.cells)
                 if (cell.id().equals(id) && cell.revision() > 0) revisions.add(cell.revision());
         return Set.copyOf(revisions);
+    }
+
+    /** Later rounds and additional leases on a busy mount must use its original coordinates. */
+    public void preserveMountedDefinition(MapTemplateId id, BaseGameConfig definition) {
+        for (var mount : owned.values()) {
+            if (mount.cells.stream().anyMatch(cell -> cell.id().equals(id)))
+                mount.frozen.computeIfAbsent(
+                        id, ignored -> definition.runtimeView(mount.name, 0, 0));
+        }
+    }
+
+    BaseGameConfig project(String name, GridCellBinding cell, BaseGameConfig definition) {
+        var mount = owned.get(name);
+        if (mount != null) definition = mount.frozen.getOrDefault(cell.id(), definition);
+        var view = definition.runtimeView(name, cell.deltaBlockX(), cell.deltaBlockZ());
+        if (cell.id().game() == GameTypeEnum.BuildMart && cell.revision() > 0) {
+            try {
+                Path assets = store.revisionAssetsDir(cell.id(), cell.revision());
+                if (Files.isDirectory(assets)) view.bindRuntimeAssets(assets);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return view;
+    }
+
+    public boolean releaseForRename(MapTemplateId id) {
+        invalidateStandby(id);
+        var mount = shared.get(id);
+        if (mount != null && !registry.leased(mount.name)) retire(mount);
+        return owned.values().stream()
+                .noneMatch(m -> m.cells.stream().anyMatch(cell -> cell.id().equals(id)));
     }
 
     public OptionalInt pendingRevision(MapTemplateId id) {

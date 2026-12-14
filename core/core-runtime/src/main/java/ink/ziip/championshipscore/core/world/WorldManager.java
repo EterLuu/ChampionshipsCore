@@ -356,7 +356,7 @@ public class WorldManager extends BaseManager {
         world.setStorm(false);
         world.setThundering(false);
         world.setWeatherDuration(Integer.MAX_VALUE);
-        world.setAutoSave(!readOnly && !EphemeralWorldClone.runtime(worldName));
+        world.setAutoSave(!readOnly && !EphemeralWorldClone.reserved(worldName));
 
         world.setGameRule(GameRules.PVP, true);
         world.setGameRule(GameRules.SEND_COMMAND_FEEDBACK, false);
@@ -867,7 +867,7 @@ public class WorldManager extends BaseManager {
                     TeleportPositions.getScatteredLobbyLocation(CCConfig.lobbyLocation(), player));
         boolean unloaded =
                 plugin.getServer()
-                        .unloadWorld(world, save && !EphemeralWorldClone.runtime(world.getName()));
+                        .unloadWorld(world, save && !EphemeralWorldClone.reserved(world.getName()));
         if (unloaded) arenaWorlds.remove(world.getName());
         return unloaded;
     }

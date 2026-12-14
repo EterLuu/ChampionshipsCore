@@ -22,7 +22,7 @@ class MapRegistrationRenameTest {
     void renamesFilenameAndInternalNameAndCanRestoreOriginalBytes() throws Exception {
         Path oldPath = directory.resolve("acerace.yml");
         Path newPath = directory.resolve("clouds.yml");
-        String original = "dont-edit-this:\n  version: 18\nname: 王牌竞速\ntimer: 900\n";
+        String original = "dont-edit-this:\n  version: 18\nname: Race\ntimer: 900\n";
         Files.writeString(oldPath, original);
 
         MapConfigFileRename.State state = MapConfigFileRename.rename(oldPath, newPath, "clouds");
@@ -66,7 +66,7 @@ class MapRegistrationRenameTest {
     }
 
     @Test
-    void rewritesBuildMartWorldReferencesAndCanRestoreOriginalBytes() throws Exception {
+    void preservesBuildMartWorldReferencesAndCanRestoreOriginalBytes() throws Exception {
         Path oldPath = directory.resolve("area.yml");
         Path newPath = directory.resolve("skyline.yml");
         String original =
@@ -78,16 +78,14 @@ class MapRegistrationRenameTest {
                         + "  world_key: minecraft:buildmart_area\n";
         Files.writeString(oldPath, original);
 
-        MapConfigFileRename.State state =
-                MapConfigFileRename.rename(
-                        oldPath, newPath, "skyline", "buildmart_area", "buildmart_skyline");
+        MapConfigFileRename.State state = MapConfigFileRename.rename(oldPath, newPath, "skyline");
 
         YamlConfiguration renamed = YamlConfiguration.loadConfiguration(newPath.toFile());
         assertEquals("skyline", renamed.getString("name"));
-        assertEquals("buildmart_skyline", renamed.getString("world-name"));
-        assertEquals("buildmart_skyline:10:64:10:0:0", renamed.getString("portal"));
-        assertEquals("buildmart_skyline", renamed.getString("serialized.world"));
-        assertEquals("minecraft:buildmart_skyline", renamed.getString("serialized.world_key"));
+        assertEquals("buildmart_area", renamed.getString("world-name"));
+        assertEquals("buildmart_area:10:64:10:0:0", renamed.getString("portal"));
+        assertEquals("buildmart_area", renamed.getString("serialized.world"));
+        assertEquals("minecraft:buildmart_area", renamed.getString("serialized.world_key"));
 
         MapConfigFileRename.rollback(state);
 
@@ -120,11 +118,20 @@ class MapRegistrationRenameTest {
     }
 
     @Test
-    void onlyAnUnsharedDefaultWorldFollowsTheMapRegistration() {
-        assertTrue(BuildMartWorldRename.ownsDefaultWorld("area", "buildmart_area", List.of()));
-        assertFalse(
-                BuildMartWorldRename.ownsDefaultWorld(
-                        "area", "buildmart_area", List.of("buildmart_area")));
-        assertFalse(BuildMartWorldRename.ownsDefaultWorld("area", "buildmart_shared", List.of()));
+    void buildMartRenameMovesDraftAndLeavesSharedDimensionAlone() throws Exception {
+        var store = new ink.ziip.championshipscore.core.world.template.MapTemplateStore(directory);
+        var oldId =
+                new ink.ziip.championshipscore.spi.world.MapTemplateId(
+                        GameTypeEnum.BuildMart, "area");
+        var next =
+                new ink.ziip.championshipscore.spi.world.MapTemplateId(
+                        GameTypeEnum.BuildMart, "new");
+        Path shared = Files.createDirectory(directory.resolve("buildmart_area"));
+        store.saveDraft(oldId, shared, null, null, 0);
+        assertTrue(store.renameTemplate(oldId, next));
+        assertTrue(store.hasDraft(next));
+        assertTrue(Files.isDirectory(shared));
+        assertTrue(store.renameTemplate(next, oldId));
+        assertTrue(store.hasDraft(oldId));
     }
 }

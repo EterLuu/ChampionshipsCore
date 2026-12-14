@@ -97,7 +97,7 @@ public final class MatchWorld implements AutoCloseable {
         var cell = cells.get(cells.size() == 1 ? 0 : round - 1);
         if (closed || !cell.id().equals(id) || !id.map().equals(definition.getConfigName()))
             throw new IllegalStateException("Stale or mismatched round template");
-        return definition.runtimeView(name, cell.deltaBlockX(), cell.deltaBlockZ());
+        return plugin.getWorldManager().templateRuntime().project(name, cell, definition);
     }
 
     public ArenaLease retain() {

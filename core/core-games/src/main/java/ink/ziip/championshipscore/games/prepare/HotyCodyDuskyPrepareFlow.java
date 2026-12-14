@@ -38,8 +38,9 @@ public final class HotyCodyDuskyPrepareFlow extends PrepareFlowDefinition {
     @Override
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
         java.io.File schematic =
-                target.plugin()
-                        .getFolder()
+                target.config()
+                        .assetRoot()
+                        .toPath()
                         .resolve("hotycodydusky/schematics/" + target.name() + "/arena.schem")
                         .toFile();
         return List.of(

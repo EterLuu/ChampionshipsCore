@@ -175,9 +175,14 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc admin world rename <旧世界> <新世界> [normal\|nether\|the_end]` | 重命名世界；地图世界会同步更新配置与模板 |
 | `/cc admin world delete <世界> confirm` | 永久删除未被地图配置引用的世界 |
 | `/cc admin world teleport <世界>` 或 `/cc world tp <世界>` | 按需加载已注册世界，优先使用地图传送点，否则使用世界出生点 |
-| `/cc admin world studio open <游戏> <地图>` | 管理员在 Core 打开独立世界草稿，进入创造模式 |
-| `/cc admin world studio publish` | 发布独立的 `.ccmap` 版本并关闭草稿，保留当前比赛使用的地图 |
-| `/cc admin world studio close` 或 `/cc admin world studio abort` | 放弃草稿并返回大厅 |
+| `/cc map edit <游戏>` | 玩家打开[地图编辑向导](../02-games/03-map-editing.md)，新建或继续编辑独立草稿 |
+| `/cc map draft save` | 当前编辑者保存草稿并退出 |
+| `/cc map draft discard <游戏> <地图>` | 删除未发布草稿，当前编辑者直接退出 |
+| `/cc map publish` | 当前编辑者完整校验，发布并生效 |
+| `/cc map rollback <游戏> <地图>` | 该图无人编辑时恢复上一发布版的世界、配置及资产 |
+| `/cc map import <游戏> <地图> <世界目录>` | 将未加载的外部维度导入新草稿，随后进入向导验证 |
+| `/cc map rename <游戏> <旧名> <新名>` | 迁移地图登记、模板目录、资产和历史记录 |
+
 | `/cc admin world unload <世界>` | 保存并卸载世界，不删除世界文件 |
 | `/cc admin visibility [玩家]` | 查看玩家实体显隐状态与原因 |
 | `/cc switch <championship\|daily>` | 切换大厅为正式赛事或自由游玩 |
@@ -203,7 +208,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 手动模式适合验图和单场测试。
 
 1. 确认参赛名册有效。普通项目按登记人数校验，最终对决按到场规则另行核对。
-2. 确认地图已发布且未被编辑，所需副本空闲、没有准备任务或赛程预留，队伍和成员没有其他占用。
+2. 确认地图有可用的发布版，所需副本空闲、没有准备任务或赛程预留，队伍和成员没有其他占用。
 3. 用 `/cc game start ...` 启动。等比赛可观战后，让观众执行 `/cc spectate <游戏> <场地> [实例]`，或打开 `/cc spectate` 菜单选择。
 4. 检查倒计时、出生位置、物品和效果、计时、胜负与局内计分。
 5. 结束后确认玩家回大厅、场地恢复可用。手动局不写正式榜。

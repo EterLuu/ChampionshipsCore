@@ -48,8 +48,14 @@ final class PrepareWrites {
         writes.remove(config);
         if (!saved) return Result.FAILED;
         if (config.getPrepareEditVersion() != request.editVersion()) return Result.SUPERSEDED;
-        if (request.kind() == Kind.PUBLISH && !config.markPreparePublished()) return Result.FAILED;
+        if (request.kind() == Kind.PUBLISH
+                && config.getEditorRoot() == null
+                && !config.markPreparePublished()) return Result.FAILED;
         return Result.SAVED;
+    }
+
+    void cancel(BaseGameConfig config) {
+        writes.remove(config);
     }
 
     void cancelAll() {

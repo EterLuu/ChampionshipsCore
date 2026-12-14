@@ -70,6 +70,8 @@ public abstract class PrepareFlowDefinition {
      * override this to snapshot and reload through the map storage bridge.
      */
     public @NotNull CompletableFuture<Boolean> publish(@NotNull PrepareSession session) {
+        if (session.sandbox())
+            return session.getTarget().saveMap(org.bukkit.World.Environment.NORMAL);
         org.bukkit.World world = org.bukkit.Bukkit.getWorld(session.getTarget().worldName());
         if (world == null) return CompletableFuture.completedFuture(false);
         world.save();

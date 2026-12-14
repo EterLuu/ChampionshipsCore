@@ -5,7 +5,6 @@ import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.games.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
-import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.CourseEditor;
 
@@ -44,11 +43,7 @@ public final class AceRaceRespawnPointListStep extends ListStep {
     }
 
     private static void reload(PrepareSession session) {
-        CourseEditor area =
-                session.getPlugin()
-                        .getGameManager()
-                        .manager(GameModule.ACE_RACE)
-                        .getArea(session.getAreaName());
+        CourseEditor area = session.courseEditor();
         if (area != null) area.loadCoursePoints();
     }
 
@@ -148,10 +143,7 @@ public final class AceRaceRespawnPointListStep extends ListStep {
     }
 
     public CourseEditor area(@NotNull PrepareSession session) {
-        return session.getPlugin()
-                .getGameManager()
-                .manager(GameModule.ACE_RACE)
-                .getArea(session.getAreaName());
+        return session.courseEditor();
     }
 
     @Override

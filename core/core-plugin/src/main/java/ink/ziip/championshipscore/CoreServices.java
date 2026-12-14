@@ -13,7 +13,6 @@ import ink.ziip.championshipscore.core.daily.WebLeaderboardManager;
 import ink.ziip.championshipscore.core.database.DatabaseManager;
 import ink.ziip.championshipscore.core.event.EventStateStore;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
-import ink.ziip.championshipscore.core.game.studio.StudioSessionManager;
 import ink.ziip.championshipscore.core.gui.AnvilInputMenu;
 import ink.ziip.championshipscore.core.integration.papi.PlaceholderManager;
 import ink.ziip.championshipscore.core.integration.worldedit.WorldEditManager;
@@ -82,7 +81,6 @@ final class CoreServices implements AutoCloseable {
     private RemoteBingoManager remoteBingoManager;
     private RankManager rankManager;
     private WorldManager worldManager;
-    private StudioSessionManager studioSessionManager;
     private GlowingEntities glowingEntities;
     private PlaceholderManager placeholderManager;
     private VoteManager voteManager;
@@ -171,7 +169,6 @@ final class CoreServices implements AutoCloseable {
         var ranks = new RankManager(plugin);
         rankManager = ranks;
         worldManager = new WorldManager(plugin);
-        studioSessionManager = new StudioSessionManager(plugin);
         placeholderManager = new PlaceholderManager(plugin, new GamePlaceholders());
         voteManager = new VoteManager(plugin, ranks);
         scheduleManager = new ScheduleManager(plugin);
@@ -242,7 +239,6 @@ final class CoreServices implements AutoCloseable {
         manager(dailyManager, GameManager.class, DailyStatsManager.class);
         manager(webLeaderboardManager, DailyManager.class);
         manager(prepareSessionManager, GameManager.class);
-        manager(studioSessionManager, GameManager.class, PrepareSessionManager.class);
         manager(voteManager, RankManager.class, PrepareSessionManager.class);
         manager(scheduleManager, VoteManager.class, GameManager.class);
         manager(placeholderManager, ScheduleManager.class, DailyManager.class);
@@ -250,7 +246,7 @@ final class CoreServices implements AutoCloseable {
                 commandManager,
                 PublicChatMuteManager.class,
                 PlaceholderManager.class,
-                StudioSessionManager.class);
+                PrepareSessionManager.class);
         manager(sidebarManager, ScheduleManager.class, DailyManager.class);
         graph.register(
                 OnlineRecovery.class,

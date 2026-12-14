@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 63
+  version: 64
 map-editor:
   games:
     craftingfeast:
@@ -1787,7 +1787,7 @@ map-editor:
           states:
             draft:
               material: YELLOW_DYE
-              title: "&#ffaa00&l验证并发布"
+              title: "&#ffaa00&l发布并生效"
               lore:
                 - "&#a0a0a0检查通过后保存地图，并允许开赛"
             published:
@@ -1817,6 +1817,8 @@ map-editor:
             - "&#a0a0a0恢复原物品栏并退出"
     input:
       items:
+        world-folder:
+          title: 输入未加载的世界目录名
         name:
           use: editor-input
           material: PAPER
@@ -1866,12 +1868,14 @@ map-editor:
                 - "&#a0a0a0配置进度：&#ededed%done%/%total%"
                 - "&#55ff55✅ 已发布"
                 - "&#55ffff左键：编辑地图"
+                - "&#a0a0a0模板地图按住 Shift：左键导入世界，右键回滚上一版"
                 - "&#ff5555右键：删除地图配置（不会删除世界）"
             draft:
               lore:
                 - "&#a0a0a0配置进度：&#ededed%done%/%total%"
                 - "&#ffaa00⚠ 草稿（有未发布改动）"
                 - "&#55ffff左键：编辑地图"
+                - "&#a0a0a0模板地图按住 Shift：左键导入世界，右键回滚上一版"
                 - "&#ff5555右键：删除地图配置（不会删除世界）"
         new:
           material: EMERALD
@@ -2235,6 +2239,21 @@ map-editor:
       items:
         border:
           use: border
+        save-draft:
+          slot: 46
+          material: WRITABLE_BOOK
+          title: 保存草稿
+          lore: ["保存当前世界和配置并退出编辑"]
+        discard-draft:
+          slot: 47
+          material: LAVA_BUCKET
+          title: 放弃草稿
+          lore: ["退出编辑，删除未发布的改动"]
+        publish:
+          slot: 51
+          material: LIME_DYE
+          title: 发布并生效
+          lore: ["完整校验并发布新版本，进行中的比赛结束后切换"]
         previous:
           slot: 45
           material: ARROW

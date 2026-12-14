@@ -49,6 +49,10 @@ public final class MapTemplateStore {
         return checked(root.resolve(id.gameSlug()).resolve(id.map()));
     }
 
+    public boolean exists(MapTemplateId id) throws IOException {
+        return Files.exists(directory(id), NOFOLLOW_LINKS);
+    }
+
     private Path revision(MapTemplateId id, int number) throws IOException {
         if (number <= 0) throw new IllegalArgumentException("Expected published revision");
         return checked(directory(id).resolve("revisions/rev_" + number));
@@ -132,6 +136,7 @@ public final class MapTemplateStore {
                     Files.copy(
                             p,
                             stage.resolve("assets").resolve(assets.relativize(p)),
+                            COPY_ATTRIBUTES,
                             NOFOLLOW_LINKS);
                 }
             }
@@ -151,6 +156,17 @@ public final class MapTemplateStore {
         return result;
     }
 
+    public synchronized int nextRevision(MapTemplateId id) throws IOException {
+        int old = readManifest(id).map(MapTemplateManifest::currentRevision).orElse(0);
+        return Math.incrementExact(
+                Math.max(
+                        old,
+                        revisions(checked(directory(id).resolve("revisions"))).keySet().stream()
+                                .mapToInt(Integer::intValue)
+                                .max()
+                                .orElse(0)));
+    }
+
     public synchronized MapTemplateManifest publishRevision(
             MapTemplateId id,
             Path sourceWorldDir,
@@ -162,18 +178,43 @@ public final class MapTemplateStore {
             int baseRegionZ,
             @Nullable Bounds bounds)
             throws IOException {
+        return publishRevision(
+                id,
+                sourceWorldDir,
+                sourceMapConfig,
+                sourceAssetsDir,
+                mode,
+                environment,
+                baseRegionX,
+                baseRegionZ,
+                bounds,
+                manifest -> {});
+    }
+
+    @FunctionalInterface
+    public interface Activation {
+        void apply(MapTemplateManifest manifest) throws IOException;
+    }
+
+    /** Preserve the old pointer and draft if installation of the live configuration fails. */
+    public synchronized MapTemplateManifest publishRevision(
+            MapTemplateId id,
+            Path sourceWorldDir,
+            @Nullable Path sourceMapConfig,
+            @Nullable Path sourceAssetsDir,
+            TemplateConsumptionMode mode,
+            World.Environment environment,
+            int baseRegionX,
+            int baseRegionZ,
+            @Nullable Bounds bounds,
+            Activation activation)
+            throws IOException {
         Path dir = directory(id);
         draftDir(id); // Validate the pointer before committing any publication.
-        int old = readManifest(id).map(MapTemplateManifest::currentRevision).orElse(0);
-        Path revisions = Files.createDirectories(checked(dir.resolve("revisions")));
-        int next =
-                Math.incrementExact(
-                        Math.max(
-                                old,
-                                revisions(revisions).keySet().stream()
-                                        .mapToInt(Integer::intValue)
-                                        .max()
-                                        .orElse(0)));
+        var previous = readManifest(id);
+        int old = previous.map(MapTemplateManifest::currentRevision).orElse(0);
+        Files.createDirectories(checked(dir.resolve("revisions")));
+        int next = nextRevision(id);
         var manifest =
                 new MapTemplateManifest(
                         1,
@@ -196,6 +237,14 @@ public final class MapTemplateStore {
             try {
                 write(dir, manifest);
             } catch (IOException failure) {
+                deleteTree(destination);
+                throw failure;
+            }
+            try {
+                activation.apply(manifest);
+            } catch (IOException | RuntimeException failure) {
+                if (previous.isPresent()) write(dir, previous.get());
+                else Files.delete(dir.resolve("manifest.yml"));
                 deleteTree(destination);
                 throw failure;
             }

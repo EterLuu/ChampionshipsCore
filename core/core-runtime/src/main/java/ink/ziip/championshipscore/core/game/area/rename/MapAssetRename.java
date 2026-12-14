@@ -5,7 +5,6 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -42,7 +41,14 @@ final class MapAssetRename {
         }
         for (DirectoryMove move :
                 directoryMoves(pluginFolder, game, oldRegistration, oldAssetName, newName)) {
-            if (Files.exists(move.oldPath()) && !Files.isDirectory(move.oldPath()))
+            if (Files.exists(move.oldPath())
+                    && !(game == GameTypeEnum.CraftingFeast
+                                    && move.oldPath()
+                                            .getFileName()
+                                            .toString()
+                                            .equals(oldRegistration + ".schem")
+                            ? Files.isRegularFile(move.oldPath())
+                            : Files.isDirectory(move.oldPath())))
                 throw new IllegalStateException(
                         MessageConfig.codeText("map-asset-rename.validate-1", move.oldPath()));
             if (Files.exists(move.newPath()) && !move.oldPath().equals(move.newPath()))
@@ -58,18 +64,6 @@ final class MapAssetRename {
             @NotNull String oldAssetName,
             @NotNull String newName)
             throws Exception {
-        return rename(pluginFolder, game, oldRegistration, oldAssetName, newName, null, null);
-    }
-
-    static @NotNull State rename(
-            @NotNull Path pluginFolder,
-            @NotNull GameTypeEnum game,
-            @NotNull String oldRegistration,
-            @NotNull String oldAssetName,
-            @NotNull String newName,
-            @Nullable String oldWorldName,
-            @Nullable String newWorldName)
-            throws Exception {
         Path root = pluginFolder.resolve("buildmart");
         Path oldManifest = root.resolve("material-manifests").resolve(oldAssetName + ".yml");
         Path newManifest = root.resolve("material-manifests").resolve(newName + ".yml");
@@ -82,9 +76,6 @@ final class MapAssetRename {
                 manifestBytes = Files.readAllBytes(oldManifest);
                 YamlConfiguration yaml = YamlConfiguration.loadConfiguration(oldManifest.toFile());
                 yaml.set("map", newName);
-                if (oldWorldName != null && newWorldName != null) {
-                    yaml.set("world", newWorldName);
-                }
                 moveYaml(yaml, newManifest);
                 Files.delete(oldManifest);
             }
@@ -219,17 +210,22 @@ final class MapAssetRename {
                             newDirectory.resolve("material-zones"),
                             false));
         }
-        String folder =
-                switch (game) {
-                    case BattleBox -> "battlebox";
-                    case ParkourTag -> "parkourtag";
-                    case TNTRun -> "tntrun";
-                    case LaserBox -> "laserbox";
-                    default -> null;
-                };
-        if (folder == null) return List.of();
-        Path root = pluginFolder.resolve(folder).resolve("schematics");
-        return List.of(
-                new DirectoryMove(root.resolve(oldRegistration), root.resolve(newName), false));
+        if (game == GameTypeEnum.Bingo) return List.of();
+        Path root =
+                pluginFolder
+                        .resolve(
+                                ink.ziip.championshipscore.spi.world.MapTemplateId.gameDirectory(
+                                        game))
+                        .resolve("schematics");
+        var directory =
+                new DirectoryMove(root.resolve(oldRegistration), root.resolve(newName), false);
+        if (game == GameTypeEnum.CraftingFeast)
+            return List.of(
+                    directory,
+                    new DirectoryMove(
+                            root.resolve(oldRegistration + ".schem"),
+                            root.resolve(newName + ".schem"),
+                            false));
+        return List.of(directory);
     }
 }

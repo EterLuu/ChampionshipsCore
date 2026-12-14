@@ -99,7 +99,7 @@ public class AceRaceHandler extends BaseListener {
                         instanceof PrepareSession session)
                 || session.getGameType() != ink.ziip.championshipscore.spi.game.GameTypeEnum.AceRace
                 || !java.util.Objects.equals(
-                        session.getAreaName(), aceRaceArea.getGameConfig().getAreaName())) return;
+                        session.getAreaName(), aceRaceArea.mapDefinition().getConfigName())) return;
         ListStepGui.openEdit(event.getPlayer(), session, new AceRaceRespawnPointListStep(), index);
     }
 

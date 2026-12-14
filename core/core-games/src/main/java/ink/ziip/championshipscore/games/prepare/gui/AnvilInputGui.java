@@ -43,6 +43,32 @@ public final class AnvilInputGui {
                 null);
     }
 
+    static void openImport(
+            Player player,
+            PrepareSessionManager manager,
+            GameTypeEnum game,
+            String map,
+            ink.ziip.championshipscore.core.game.config.BaseGameConfig original) {
+        String title = GuiConfig.text(MenuId.MAP_EDITOR_INPUT.item("world-folder") + ".title");
+        open(
+                player,
+                manager,
+                manager.getSession(player),
+                "name",
+                title,
+                title,
+                text ->
+                        ink.ziip.championshipscore.core.world.WorldManager.isValidWorldName(text)
+                                ? null
+                                : MapEditorMessages.MAP_EDITOR_INPUT_NAME_INVALID,
+                text -> {
+                    if (manager.getPlugin().getGameManager().getAreaManager(game).getMapConfig(map)
+                            == original) manager.importWorld(player, game, map, text);
+                },
+                player::sendMessage,
+                null);
+    }
+
     public static void openNumber(Player player, PrepareSession session, IntConsumer submit) {
         String prompt = GuiConfig.text(MenuId.MAP_EDITOR_INPUT.item("number") + ".title");
         open(

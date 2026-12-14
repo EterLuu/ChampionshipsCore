@@ -9,11 +9,13 @@ import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.world.*;
 
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.jetbrains.annotations.NotNull;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -64,7 +66,6 @@ public final class MapRenameService {
         String oldDisplayName = config.getAreaName();
         String oldAssetName = game == GameTypeEnum.BuildMart ? oldDisplayName : oldName;
         String oldWorldName = config.getConfiguredWorld();
-        BuildMartWorldRename.Plan buildMartWorldPlan = null;
         Path oldPath = plugin.getFolder().resolve(config.getFileName());
         Path newPath = oldPath.resolveSibling(newName + ".yml");
         if (Files.exists(newPath)) {
@@ -76,16 +77,19 @@ public final class MapRenameService {
         }
         try {
             MapAssetRename.validate(plugin.getFolder(), game, oldName, oldAssetName, newName);
-            if (game == GameTypeEnum.BuildMart)
-                buildMartWorldPlan =
-                        BuildMartWorldRename.validate(
-                                plugin, manager, oldName, newName, oldWorldName);
+
         } catch (IllegalStateException exception) {
             CoreMessages.sendAdminError(sender, exception.getMessage());
             return;
         }
-        String newWorldName =
-                buildMartWorldPlan == null ? oldWorldName : buildMartWorldPlan.newWorldName();
+
+        if (TemplateConsumptionMode.isTemplateManaged(game)
+                && !plugin.getWorldManager()
+                        .templateRuntime()
+                        .releaseForRename(new MapTemplateId(game, oldName))) {
+            CoreMessages.sendAdminError(sender, MapEditorMessages.MAP_EDITOR_RENAME_AREA_RUNNING);
+            return;
+        }
         var reservation = manager.beginRename(oldName, newName);
         if (reservation == null) {
             CoreMessages.sendAdminError(sender, MapEditorMessages.MAP_EDITOR_RENAME_DETACH_FAILED);
@@ -104,8 +108,6 @@ public final class MapRenameService {
                         oldDisplayName,
                         oldAssetName,
                         oldWorldName,
-                        newWorldName,
-                        buildMartWorldPlan != null && buildMartWorldPlan.movesWorld(),
                         oldPath,
                         newPath);
         // A closed or saturated queue can reject the operation before the transaction begins.
@@ -243,27 +245,20 @@ public final class MapRenameService {
                                         context.game(),
                                         context.newName(),
                                         context.oldDisplayName())));
-        if (context.movesDedicatedBuildMartWorld()) runOnMain(() -> moveWorld(context, undo));
+        renameTemplate(context, undo);
         var assets =
                 MapAssetRename.rename(
                         plugin.getFolder(),
                         context.game(),
                         context.oldName(),
                         context.oldAssetName(),
-                        context.newName(),
-                        context.oldWorldName(),
-                        context.newWorldName());
+                        context.newName());
         undo.push(
                 new Rollback(
                         MessageConfig.codeText("map-rename-service.rollback-runtime-3"),
                         () -> MapAssetRename.rollback(assets)));
         var file =
-                MapConfigFileRename.rename(
-                        context.oldPath(),
-                        context.newPath(),
-                        context.newName(),
-                        context.oldWorldName(),
-                        context.newWorldName());
+                MapConfigFileRename.rename(context.oldPath(), context.newPath(), context.newName());
         undo.push(
                 new Rollback(
                         MessageConfig.codeText("map-rename-service.rollback-runtime-2"),
@@ -277,19 +272,22 @@ public final class MapRenameService {
                     MapEditorMessages.MAP_EDITOR_RENAME_PENDING_SYNC_FAILED);
     }
 
-    private void moveWorld(RenameContext context, Deque<Rollback> undo) throws Exception {
-        var world =
-                BuildMartWorldRename.rename(plugin, context.oldWorldName(), context.newWorldName());
-        String message = MessageConfig.codeText("map-rename-service.rollback-runtime-5");
-        undo.push(rollbackOnMain(message, () -> BuildMartWorldRename.rollback(plugin, world)));
-        context.manager().renameManagedWorld(context.oldWorldName(), context.newWorldName());
+    private void renameTemplate(RenameContext context, Deque<Rollback> undo) throws IOException {
+        if (!TemplateConsumptionMode.isTemplateManaged(context.game())) return;
+        var worlds = plugin.getWorldManager();
+        var store = worlds.templates();
+        var source = new MapTemplateId(context.game(), context.oldName());
+        var target = new MapTemplateId(context.game(), context.newName());
+        if (store.exists(target)) throw new IOException("Target template already exists");
+        if (!store.exists(source)) return;
+        if (!store.renameTemplate(source, target)) throw new IOException("Cannot rename template");
         undo.push(
-                rollbackOnMain(
-                        message,
-                        () ->
-                                context.manager()
-                                        .renameManagedWorld(
-                                                context.newWorldName(), context.oldWorldName())));
+                new Rollback(
+                        "Cannot restore template",
+                        () -> {
+                            if (!store.renameTemplate(target, source))
+                                throw new IOException("Cannot restore template");
+                        }));
     }
 
     private void registerTarget(RenameContext context, Deque<Rollback> undo) throws Exception {
@@ -307,7 +305,7 @@ public final class MapRenameService {
                 rollbackOnMain(
                         MessageConfig.codeText("map-rename-service.rollback-runtime-1"),
                         reservation::discardTarget));
-        if (!reservation.loadTarget(context.newWorldName()))
+        if (!reservation.loadTarget(context.oldWorldName()))
             throw new IllegalStateException(
                     MapEditorMessages.MAP_EDITOR_RENAME_NEW_AREA_LOAD_FAILED);
     }
@@ -388,8 +386,6 @@ public final class MapRenameService {
             String oldDisplayName,
             String oldAssetName,
             String oldWorldName,
-            String newWorldName,
-            boolean movesDedicatedBuildMartWorld,
             Path oldPath,
             Path newPath) {}
 }

@@ -13,6 +13,5 @@ public class AdminWorldMainCommand extends BaseMainCommand {
         addSubCommand(new WorldUnloadSubCommand(plugin));
         addSubCommand(new WorldTeleportSubCommand(plugin));
         addSubCommand(new WorldListSubCommand(plugin));
-        addSubCommand(new StudioSubCommand(plugin));
     }
 }

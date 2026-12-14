@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.tntrun.geometry;
 
 import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
+import ink.ziip.championshipscore.core.world.template.TemplateGeometry;
 
 import org.bukkit.util.Vector;
 
@@ -17,10 +18,10 @@ import org.bukkit.util.Vector;
  */
 public final class TNTRunLayout {
     /** Minimum corner where copy 0 is pasted. */
-    public static final Vector FIRST = new Vector(0, 100, 0);
+    public static final Vector FIRST = TemplateGeometry.legacyTntOrigin();
 
     /** Per-copy displacement along +X. */
-    public static final Vector STEP = new Vector(1000, 0, 0);
+    public static final Vector STEP = TemplateGeometry.legacyTntStep();
 
     /** Shared row placement used for both pasting and spawn derivation. */
     public static final ArenaGrid GRID = new RowArenaGrid(FIRST, STEP);

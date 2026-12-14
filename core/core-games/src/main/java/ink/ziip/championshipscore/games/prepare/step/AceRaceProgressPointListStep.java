@@ -13,7 +13,6 @@ import ink.ziip.championshipscore.games.prepare.StepCaptureType;
 import ink.ziip.championshipscore.games.prepare.gui.AceRaceEquipmentGui;
 import ink.ziip.championshipscore.games.prepare.gui.AnvilInputGui;
 import ink.ziip.championshipscore.games.prepare.gui.ListStepGui;
-import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.CourseEditor;
 
@@ -51,11 +50,7 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
     }
 
     private static void reload(PrepareSession session) {
-        CourseEditor area =
-                session.getPlugin()
-                        .getGameManager()
-                        .manager(GameModule.ACE_RACE)
-                        .getArea(session.getAreaName());
+        CourseEditor area = session.courseEditor();
         if (area != null) area.loadCoursePoints();
     }
 

@@ -13,7 +13,6 @@ import ink.ziip.championshipscore.core.daily.WebLeaderboardManager;
 import ink.ziip.championshipscore.core.database.DatabaseManager;
 import ink.ziip.championshipscore.core.event.EventStateStore;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
-import ink.ziip.championshipscore.core.game.studio.StudioSessionManager;
 import ink.ziip.championshipscore.core.gui.AnvilInputMenu;
 import ink.ziip.championshipscore.core.integration.papi.PlaceholderManager;
 import ink.ziip.championshipscore.core.integration.worldedit.WorldEditManager;
@@ -391,10 +390,6 @@ public final class ChampionshipsCore extends RuntimePlugin {
 
     public RankManager getRankManager() {
         return services == null ? null : services.getRankManager();
-    }
-
-    public StudioSessionManager getStudioSessionManager() {
-        return services == null ? null : services.getStudioSessionManager();
     }
 
     public WorldManager getWorldManager() {

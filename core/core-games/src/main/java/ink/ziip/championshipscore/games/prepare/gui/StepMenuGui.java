@@ -32,6 +32,8 @@ import java.util.Map;
 public final class StepMenuGui {
     private static final String MENU_PATH = MenuId.MAP_EDITOR_STEP_LIST.path();
 
+    private static final List<String> ACTIONS = List.of("save-draft", "discard-draft", "publish");
+
     private StepMenuGui() {}
 
     public static final class Holder implements MenuInventory {
@@ -83,6 +85,10 @@ public final class StepMenuGui {
             }
         }
 
+        if (session.sandbox())
+            for (String action : ACTIONS)
+                inventory.setItem(
+                        holder.layout.control(action), configured(action, null, Map.of()));
         boolean hasPrev = holder.page > 0;
         boolean hasNext = holder.page + 1 < pageCount;
         inventory.setItem(
@@ -112,7 +118,19 @@ public final class StepMenuGui {
                 size,
                 MenuLayout.range(0, 45),
                 List.of(),
-                java.util.Map.of("previous", 45, "back", 49, "next", 53));
+                java.util.Map.of(
+                        "previous",
+                        45,
+                        "back",
+                        49,
+                        "next",
+                        53,
+                        "save-draft",
+                        46,
+                        "discard-draft",
+                        47,
+                        "publish",
+                        51));
     }
 
     private static ItemStack configured(
@@ -140,6 +158,14 @@ public final class StepMenuGui {
             return;
         }
         int slot = event.getRawSlot();
+        if (session.sandbox())
+            for (String action : ACTIONS) {
+                if (slot == holder.layout.control(action)) {
+                    player.closeInventory();
+                    manager.handleActionClick(player, session, action);
+                    return;
+                }
+            }
         int pageCount = holder.layout.pageCount(session.getSteps().size());
         if (slot == holder.layout.control("previous")) {
             if (holder.page > 0) {

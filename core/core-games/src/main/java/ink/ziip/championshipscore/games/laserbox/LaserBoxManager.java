@@ -84,6 +84,11 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
     }
 
     @Override
+    public void refreshMapInstances(@NotNull String name) {
+        getMapInstances(name);
+    }
+
+    @Override
     public synchronized List<LaserBoxArea> getMapInstances(@NotNull String mapName) {
         LaserBoxArea first = getArea(mapName);
         if (first == null) return List.of();
