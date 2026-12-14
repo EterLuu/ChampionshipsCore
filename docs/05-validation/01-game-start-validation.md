@@ -6,7 +6,7 @@
 
 | 范围 | 检查内容 |
 | --- | --- |
-| 全部 21 个注册游戏 | `GameStartArguments` 解析地图、队伍与 `--arena`，`GameStartRules` 校验类型与队数，`GameStartService` 解析名册并选择目标。逐项对照[接入表](../04-development/14-game-integration.md#游戏接入表) |
+| 全部 21 个注册游戏 | `GameStartArguments` 解析地图、队伍与 `--arena`，`GameStartRules` 校验类型与队数，`GameStartService` 解析名册并选择目标。逐项对照[接入表](../04-development/06-game-integration.md#游戏接入表) |
 | 准入 | `GameAdmission` 复核注册、场地状态、准备任务、编辑和预留，实际准入后由 `ParticipantRegistry` 登记参赛者和轮间暂留 |
 | 编号与并发 | 未预留的同图副本可并发，已预留、正在使用与超出物理编号范围分别报错。自动选择不改变已受理计划 |
 | 决赛选队 | Dodgebolt、DragonEggCarnival、SulfurSoccer 恰好两队；正式决赛默认前二，手动指定保留 |

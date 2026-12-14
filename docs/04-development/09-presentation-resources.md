@@ -1,6 +1,33 @@
-# 界面、语言与展示资源
+# 配置快照、MiniMessage、声明式 GUI 与展示资源
 
-修改菜单时先查窗口布局、点击归属与配置继承，涉及玩家身份再核对[旁观契约](03-spectator-visibility-contract.md)。配置结构、坐标与资源归属见[开发指南](01-development.md)。游戏介绍格式见[游戏接入](14-game-integration.md#游戏介绍的统一格式)。
+## 配置快照与版本
+
+运行文件统一使用 `dont-edit-this.version`。资源从所属模块打包，运行路径由 `PluginPaths` 提供。
+
+| 运行文件 | 版本 | 主要内容 |
+| --- | --- | --- |
+| `config.yml` | 26 | 模式、游戏、连接和世界策略 |
+| `config/message.yml` | 76 | 消息、日志与机制提示 |
+| `config/gui.yml` | 64 | 窗口布局、控件和状态 |
+| `config/schedule-message.yml` | 15 | 赛程和计分简报 |
+| `config/scoreboards.yml` | 1 | 侧栏模板与刷新间隔 |
+| `config/rules.yml` | 1 | 21 项游戏介绍 |
+| `games/bingo/config.yml` | 3 | 题库与筛选 |
+| `games/riptiderush/introduction.yml` | 1 | 教学参数，内置资源为 `core/core-games/src/main/resources/riptiderush/introduction/arena.yml` |
+
+`MessageConfig` 用 `@ConfigSections` 声明各 `*Messages` 字段组，`ConfigurationFields` 统一校验路径与类型。拒绝重复路径、分组实例字段和 final 配置字段。分组不独立读盘或重载。主配置先构造 `CoreConfigSnapshot`，校验成功再发布。保留运营自定义值，区分缺键、空串和空列表。`MessageConfig.codeText` 读取 `code-text`，动态参数只替换一次。
+
+## 文本与侧栏
+
+`LegacyText.component` 通过 `RichMessageFormat` 识别受信任的 MiniMessage 模板。无富文本标签时解析传统颜色码，支持 `&` 和 `&#RRGGBB`。先解析模板，再把用户名、聊天等外部值作为组件插入，禁止重新解析玩家输入。保留可翻译组件、点击事件和悬停内容。
+
+`SidebarConfiguration` 校验大厅、DAILY、地图状态、编辑和游戏模板，每个侧栏最多 15 行。`bingoWorkerFields()` 将共享字段交给 manifest，Worker 使用本局快照。重载不得改写已冻结的对局展示。
+
+## 声明式菜单
+
+`MenuId` 声明菜单路径与布局能力，`GuiMenu` 绑定窗口、实际槽位和点击处理。加载校验与渲染使用相同的默认值与继承规则。
+
+修改菜单时先查窗口布局、点击归属与配置继承，涉及玩家身份再核对[旁观契约](03-spectator-visibility-contract.md)。配置结构、坐标与资源归属见[开发指南](01-development.md)。游戏介绍格式见[游戏接入](06-game-integration.md#游戏介绍的统一格式)。
 
 中文界面使用短标题，并清楚说明当前状态、按键和操作结果。玩家界面沿用“观众/观战”“比赛分区/场地”“小队”“游戏”，不暴露 `PrepareSpot`、`copy0`、revision 或后台术语。只有管理员确实需要操作和排障时才显示内部标识及文件路径。新增或改名配置键要明确迁移，不删除管理员自定义颜色、占位符和拼接边界，不整文件覆盖运行配置。
 
@@ -57,7 +84,7 @@ Core 和 Worker 的玩家选择窗口共用 `PlayerListPresentation` 与平台 `
 
 队伍窗口通过 `TeamMenuItems` 渲染完整物品模板，动态羊毛、玩家头像和队色只提供身份数据，不另写标题、颜色、lore 或 RGB 表。导航依次继承全局按钮、`teams.buttons` 和本地字段，显式空 lore 保留。七类列表均使用 `MenuLayout.pageSlots`，支持稀疏及居中排列。确认窗口没有列表容量，单独保存返回页。只为实际渲染的控件登记点击路由，成员首页的返回与后续页的上一页使用各自配置槽位，隐藏按钮不得响应。空态位置由 `layout.overlay.empty` 配置且不能覆盖常驻控件。颜色可用性说明以独立一行 `%availability%` 插入完整行列表，不能截取首行或自动追加。已有 `light-blue`、`yellow-green`、`light-gray` 配置标识保持兼容。默认及部署配置需分别进行原生物品与标题比较，并覆盖自定义材质、glint、完整/空 lore、全部分页和各颜色状态。
 
-成员行和在线/历史玩家行保存选中 UUID，名称仅供展示。删除使用原队伍对象及 UUID，DAO 同时限定队伍 ID 和 UUID。按名称的命令入口只能解析唯一成员。已选玩家的加队调用把 UUID 交给 `PlayerManager`，在线身份或配置目录返回不一致时，必须在身份缓存和数据库同步前拒绝。手动输入姓名继续使用既有身份模式。在线转队在受理时复查 UUID、姓名、来源队和目标队。事务按原队伍 ID 与 UUID 更新原行，保留替补标记，拒绝同名的其他 UUID。身份与队伍写入见[队伍与身份](16-data-and-delivery.md#队伍与身份)。成功后按该 UUID 的已保存名称清理原计分板。测试覆盖改名、同名替换、目标队伍重建、迟到查询和事务失败。实际数据库验证使用隔离实例。
+成员行和在线/历史玩家行保存选中 UUID，名称仅供展示。删除使用原队伍对象及 UUID，DAO 同时限定队伍 ID 和 UUID。按名称的命令入口只能解析唯一成员。已选玩家的加队调用把 UUID 交给 `PlayerManager`，在线身份或配置目录返回不一致时，必须在身份缓存和数据库同步前拒绝。手动输入姓名继续使用既有身份模式。在线转队在受理时复查 UUID、姓名、来源队和目标队。事务按原队伍 ID 与 UUID 更新原行，保留替补标记，拒绝同名的其他 UUID。身份与队伍写入见[队伍与身份](08-data-and-delivery.md#队伍与身份)。成功后按该 UUID 的已保存名称清理原计分板。测试覆盖改名、同名替换、目标队伍重建、迟到查询和事务失败。实际数据库验证使用隔离实例。
 
 ## 大厅、组队和排行榜
 
@@ -149,9 +176,9 @@ Bingo 任务名称的颜色、括号、星号、统计分隔符、集合前缀�
 
 Core 使用平台 `FrozenBingoTaskText` 一次生成完整名称及 lore。协议 12 的任务必须提供 `display.text-version=1`、`display.name`、`display.lore-size` 及对应 `display.lore.N`，同步冻结 `display.material`、`display.amount` 和 `display.glow`。`WorkerBoard` 在 PREPARE 通过 `WorkerTaskDisplay` 解析基础、差异和变奏全部批次，拒绝缺字段、越界行数、未知版本和非法注册项。地图、菜单与完成消息共享解析结果。不能重猜旧标题、图标或从独立 Worker 语言文件补齐。
 
-`BingoRuleText` 用本局规则生成 `card.win_hint`，卡片和投票显示取决于相同参数。双语 v7 迁移的子键、难度参数、GUI 与赛程文案见[语言与配置迁移](18-bingo-development.md#语言与配置迁移)。验证完整任务池、七类题目、双语组件样式、二进制往返和损坏清单的预备拒绝。任务文本要求只涉及该组字段，其他共享展示仍按各自 schema 规则处理缺省与显式空值。
+`BingoRuleText` 用本局规则生成 `card.win_hint`，卡片和投票显示取决于相同参数。双语 v7 迁移的子键、难度参数、GUI 与赛程文案见[语言与配置迁移](10-bingo-development.md#语言与配置迁移)。验证完整任务池、七类题目、双语组件样式、二进制往返和损坏清单的预备拒绝。任务文本要求只涉及该组字段，其他共享展示仍按各自 schema 规则处理缺省与显式空值。
 
-Bingo 卡片的逻辑尺寸只由 `CardSize` 保存。背包布局由 `games.bingo.menus.card.screens.x3/x4/x5` 分别配置尺寸和全部任务槽位，不再使用卡片根节点下旧的未消费 `layout.content`。每个列表必须正好覆盖 9/16/25 个任务，槽位唯一、不越界，不能占用信息卡。布局顺序只改变呈现位置，不改变任务编号、连线、完成状态或变体的逻辑顺序。信息卡默认继承父级 `items.info.slot`，单个窗口可用 `layout.footer.info` 覆盖。校验与渲染采用相同优先级。
+Bingo 卡片的逻辑尺寸只由 `CardSize` 保存。背包布局由 `games.bingo.menus.card.screens.x3/x4/x5` 分别配置尺寸和全部任务槽位。每个列表必须正好覆盖 9/16/25 个任务，槽位唯一、不越界，不能占用信息卡。布局顺序只改变呈现位置，不改变任务编号、连线、完成状态或变体的逻辑顺序。信息卡默认继承父级 `items.info.slot`，单个窗口可用 `layout.footer.info` 覆盖。校验与渲染采用相同优先级。
 
 Core 与 Worker 卡片共用平台 `BingoCardMenu` / `InventoryItems`，不各自维护一套固定网格或信息物品。Core 通过 `BingoCardMenuConfig` 读取有效 GUI，并将完整 `BingoCardPresentation` 作为 `gui.card.*` 字段冻结到 manifest 的 presentation。Worker 只使用这份快照，Core 后续重载不会改变进行中的远端对局。模板快照通过 `GuiConfig.itemTemplate` 复用本地/共享按钮与状态继承，不依赖原生物品注册表。真正的材质有效性在 Core 配置加载和 Worker PREPARE 的接收端注册表上核对。未知版本、部分字段、缺格、无效材质等必须拒绝，不能静默恢复成默认样式。
 

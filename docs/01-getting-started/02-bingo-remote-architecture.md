@@ -32,7 +32,7 @@
 
 协议 12 在开赛前固定共用卡、差异玩法的队伍和个人卡，以及每四分钟一批的变奏替换任务。序列化和校验摘要使用同一份排序后的数据。变奏按格号从小到大取本批任务，已有人完成的格子不替换。差异卡按 UUID 分配，重连沿用原卡。结果仍以逻辑格号计分。
 
-切换前按[升级与回退](#升级与回退)排空在途比赛和待重放消息。双端共用协议版本还须核对题面、计分和回程行为。开发职责见[Bingo 开发准则](../04-development/18-bingo-development.md)。
+切换前按[升级与回退](#升级与回退)排空在途比赛和待重放消息。双端共用协议版本还须核对题面、计分和回程行为。开发职责见[Bingo 开发准则](../04-development/10-bingo-development.md)。
 
 当前写入 `CCB2` v12。读取器也支持 `CCB1` v11，包括数据库 `remote_bingo_matches.manifest` 的历史记录。先升级 Worker，再升级 Core。旧读取器无法接收 v12。核心字段仍按 v11 的顺序编码，规则摘要保持原版本。v12 在末尾用 varint 记录扩展区总字节数。每项由 varint 标签、varint 字节数和载荷组成。跳过未知标签，拒绝越界及截断。
 
@@ -50,7 +50,7 @@ Core 是正式积分和数据库的唯一权威，负责冻结队伍、名册、
 
 两端共用任务判定、装备、效果、世界规则、安全散落、玩家状态和队伍展示。计分由 `bingo/bingo-rules` 负责。消息、语言、任务富文本与 `config/scoreboards.yml` 从 Core 冻结到 manifest，Worker 不维护另一份玩法配置。
 
-事件题的触发器和参数约束由 `BingoEventTrigger` 定义。`BingoObjectiveListener` 通过两端现有监听器接收实际动作，`BingoEventObjectiveRule` 与 `BingoEventObjectiveEvaluator` 共享匹配和轮询语义。两端按布局编译规则。额外的累计事件更新只检查事件题。参见[事件题的准入与路由](../04-development/18-bingo-development.md#事件题的准入与路由)。
+事件题的触发器和参数约束由 `BingoEventTrigger` 定义。`BingoObjectiveListener` 通过两端现有监听器接收实际动作，`BingoEventObjectiveRule` 与 `BingoEventObjectiveEvaluator` 共享匹配和轮询语义。两端按布局编译规则。额外的累计事件更新只检查事件题。参见[事件题的准入与路由](../04-development/10-bingo-development.md#事件题的准入与路由)。
 
 `BingoStatistics` 维护题面基线和统计目标，`BingoRidingTravel` 按载具分类累计三维距离。玩家移动与载具移动分别累计，载具观察覆盖直接乘客。判题取两个来源与本局原版统计增量的最大值，保留往返与小数厘米，排除已取消移动和传送。距离补偿只用于判题，不写回玩家原版统计。
 
@@ -127,14 +127,14 @@ Core 在 `READY` 后报告 `arrival-timeout` 时，先用同一场次的时间�
 | `<namespace>:core:data-sync` | Core 数据缓存失效同步 |
 | `<namespace>:chat:global` | 跨服公共聊天 |
 
-`RedisMatchTransport` 通过 `XADD` 发清单。原始快照保存在 `remote_bingo_matches`，新局不再创建每场一个永久 Redis 清单键。历史键缺失或仍在都不能用来判断准入。每个命令流由目标 Worker 消费。共享事件流按外层 Worker、比赛、代次和归属分发。
+`RedisMatchTransport` 通过 `XADD` 发清单。原始快照保存在 `remote_bingo_matches`，准入以数据库和当前运行对象为准。每个命令流由目标 Worker 消费。共享事件流按外层 Worker、比赛、代次和归属分发。
 
 ### 有序与重试
 
 - Redis 至少一次投递。成功后 `XACK`，`XAUTOCLAIM` 接管失联 pending，坏消息或超过投递上限的消息进入死信流。单次命令等待上限 5 秒，重复准备复用原准入。不能把消息超时等同于游戏已取消。
 - Worker 先记录占用，再改动世界。事件先写本地 outbox，再更新占用记录的检查点，最后投递。重启先重放待发文件，再恢复相应占用。旧 PREPARE 命中已交还凭据时不能创建第二局。磁盘和队列的处理见 [Worker 恢复步骤](../../bingo/bingo-worker/README.md#成对升级与恢复)。
 - 活动局按连续 `eventSeq` 接收，任务另有连续 `completionSeq`。`RemoteBingoStore` 在同一事务提交 inbox、状态、进度和交还标记。`RemoteBingoInbox` 保留待确认动作，临时写库失败只重试持久化，响应丢失后核对重复内容。同 ID 不同载荷、错误归属等冲突须隔离。
-- `SETTLING` 核对 `lastCompletionSeq` 和 `resultHash`，正式积分按开局名册和获奖明细生成确定的交易 ID。赛程等同一批预写日志确认，SQL 写入可继续重试。重发消息不能重算奖励。具体规则见[数据一致性](../04-development/16-data-and-delivery.md)。
+- `SETTLING` 核对 `lastCompletionSeq` 和 `resultHash`，正式积分按开局名册和获奖明细生成确定的交易 ID。赛程等同一批预写日志确认，SQL 写入可继续重试。重发消息不能重算奖励。具体规则见[数据一致性](../04-development/08-data-and-delivery.md)。
 
 ### 交还与回程
 
@@ -142,7 +142,7 @@ Core 启动时按本实例身份查询未交还场次，对遗留局重试 `ABOR
 
 Core 登录入口就绪后每 20 tick 更新一次回程键，有效 4 秒，关闭时主动撤回。Worker 每 20 tick 为整批回程读一次 `PTTL`。剩余时间须大于 1000 且不超过 4000 毫秒，过期探测结果丢弃。Core 重启时暂缓回程，玩家真实断开仍可完成对应退场。热重载停用 Bingo 会关闭游戏准入，已开始的退场仍使用进程级服务。
 
-测试局正常结束也走回程，`TEST_EVENT` 每轮都重新登录与认证。停止测试或 Core 崩溃后，恢复逻辑只从匹配 `matchId + epoch + workerId` 的测试清单读取原席位。Core 根据持久 UUID 预留和当前有效租约，在 `ABORT` 中列出须断开的 `disconnectPlayers`。Worker 保留该场已撤销的 UUID，覆盖已到场和还在代理转服途中的连接。对这些连接直接断开，不等回程键。开发者和仍有效的测试身份不受此处理。旧清单损坏或不匹配时只发普通中止，保留日志并人工核查占用。细节见[受管会话与正式轮次](../04-development/18-bingo-development.md#受管会话与正式轮次)。
+测试局正常结束也走回程，`TEST_EVENT` 每轮都重新登录与认证。停止测试或 Core 崩溃后，恢复逻辑只从匹配 `matchId + epoch + workerId` 的测试清单读取原席位。Core 根据持久 UUID 预留和当前有效租约，在 `ABORT` 中列出须断开的 `disconnectPlayers`。Worker 保留该场已撤销的 UUID，覆盖已到场和还在代理转服途中的连接。对这些连接直接断开，不等回程键。开发者和仍有效的测试身份不受此处理。旧清单损坏或不匹配时只发普通中止，保留日志并人工核查占用。细节见[受管会话与正式轮次](../04-development/10-bingo-development.md#受管会话与正式轮次)。
 
 `RELEASED` 的 `worlds` 记录交还方式。`unclaimed` 表示未取得世界，`reset` 表示已验证重建，`reused` 用于明确允许复用的环境。`handoff` 携带 `nextMatchId` 和 `nextEpoch`，仅适用于已核对过前后任的连续轮次。正常生产终局必须换世界。
 
@@ -185,13 +185,15 @@ redis:
   namespace: championships
 proxy:
   channel: BungeeCord
-  return-server: cc
+  return-server: "cc"
 worlds:
   overworld: bingo
   nether: bingo_nether
   the-end: bingo_the_end
   allow-reuse-without-reset: false
 ```
+
+`proxy.return-server` 填代理登记的 Core 服务名，默认 `cc`。启用 `ProxyForwardingTicket` 时，Worker 和 AuthBridge 使用相同的 `forwarding-ticket.hmac-secret` 验证代理签名，部署见[认证指南](01-auth-deployment.md#代理转发凭据)。Core 的 `PluginPaths` 统一定位 `games/bingo/` 与 `state/`，Worker 单独持有占用、待发事件和交还凭据。
 
 Worker 每 5 秒发送心跳。Core 在 `COUNTDOWN` 和 `RUNNING` 默认 20 秒失联时中止并追踪交还。`READY` 等待、必到玩家、准备与散落、计分落盘各有独立处理。等待积分写入时不能因 Worker 心跳停止再生成一次结算。
 
@@ -208,8 +210,8 @@ Worker 等所有人实际离服后写入 `.championships-bingo-reset` 并关服�
 ## 升级与回退
 
 1. 确认代理、两端无人在线，无赛程、活动测试或交接，积分待写、Worker 待发目录、命令与事件流的 pending 和 lag 已清空，核对死信。检查旧 `test-releases/*.release`、活动 `matches/*.claim` 和重置标记。先用原来成对的进程完成旧流程。旧终态必须从实际世界和玩家状态确认交还。
-2. 按[语言与配置迁移](../04-development/18-bingo-development.md#语言与配置迁移)合并 Core 双语 v7、GUI 和赛程文案，保留自定义卡池、语言和地图。只更改版本号会遗漏结构变化。语言 v6 会被新版本拒绝。
-3. 检查数据库迁移权限。Core 自动执行 v17，按同场同代 inbox 最大序号回填 `lastEventSeq`，没有记录取 0。对旧行 `workerReleased` 为 NULL 的记录，只把 `FINISHED` 和 `ABORTED` 回填为已释放。已有明确释放值的记录不会被再次回填。恢复中的非终态仍需交还。
+2. 按[语言与配置迁移](../04-development/10-bingo-development.md#语言与配置迁移)合并 Core 双语 v7、GUI 和赛程文案，保留自定义卡池、语言和地图。只更改版本号会遗漏结构变化。语言 v6 会被新版本拒绝。
+3. 检查数据库迁移权限。Core 自动迁移至 v21。其中 v17 按同场同代 inbox 最大序号回填 `lastEventSeq`，没有记录取 0。对旧行 `workerReleased` 为 NULL 的记录，只把 `FINISHED` 和 `ABORTED` 回填为已释放。已有明确释放值的记录不会被再次回填。恢复中的非终态仍需交还。
 4. 按[插件升级](../../README.md#插件升级)准备配套构建。在空闲窗口先更新 Worker 及有变动的监督脚本。脚本单独部署在容器的启动路径，重启整个实例才能载入，勿直接覆盖运行中的脚本。确认恢复完成和 `Bingo worker ready`，再启用配套配置并重启 Core。两次重启之间复核空闲，禁止试赛。协议号为 12，禁止混用会猜测题面、缺回程信号或使用不同结果摘要的版本。
 5. 核实新启动日志、控制面、数据库版本及就绪键持续续期，检查未交还数与队列。只有代理配置或组件有改动时才需同步安排代理重启。故障演练、试赛和负载验证都使用隔离环境。
 6. 回退也先停止准入，等新版本完成交还及持久化。配套切回两端和匹配的语言结构。检查目标版本对数据库、outbox 和凭据的支持，在隔离库验证迁移方案。不要手改版本表、伪造回执、清空消费组或强删占用文件。

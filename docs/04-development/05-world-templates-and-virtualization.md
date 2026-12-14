@@ -1,0 +1,92 @@
+# 地图模板、空间网格与世界虚拟化契约
+
+## 一张地图一个模板
+
+20 个非 Bingo 游戏遵循 `1 Map = 1 MapTemplate`。`MapTemplateId` 由游戏枚举和注册名组成。`gameDirectory()` 通常取枚举名小写，例外是 `decarnival`、`frostbite-conquest` 和 `frostbite-showdown`。命令 `riptide` 对应目录 `riptiderush`。注册名原样保留，生成世界名时才使用 `mapSlug()`。下划线开头的系统模板不列入普通地图池。Bingo 从 `games/bingo/areas/` 登记，维度归执行端管理。
+
+```text
+templates/<game-slug>/<map>/
+  manifest.yml
+  revisions/rev_<N>/
+    revision.yml
+    world/
+    map.yml
+    assets/
+  draft/
+```
+
+`MapTemplateStore` 统一解析路径。`manifest.yml` 记录 `current-revision`、`previous-revision`、环境、区域基准与 `consumption-mode`。配置和资产按同一版本读取。已发布时运行端只读该版，未发布的草稿可用于登记和编辑，不能开赛。禁止在根目录生成 `<game>/<map>.yml` 副本或就地修改历史版本。
+
+`publishRevision` 与 `rollbackRevision` 在同一存储对象上串行执行。发布先暂存世界、配置、资产与版本元数据，再切换清单并激活。激活失败恢复清单。回滚读取版本元数据并交换当前版与上一版，保留独立草稿。清理时保护仍被引用的版本。
+
+## 消耗模式与世界租约
+
+`TemplateConsumptionMode.defaultFor` 决定游戏默认值，具体地图以清单为准。
+
+| 模式 | 默认游戏 |
+| --- | --- |
+| `NON_CONSUMABLE` | AceRace、ParkourWarrior、ParkourTag、LaserBox、LaserShowdown、HotyCodyDusky、SulfurSoccer、CraftingFeast、IAmNotARobot、BattleBox |
+| `CONSUMABLE` | SkyWars、SkyBlockle、DragonEggCarnival、Dodgebolt、FrostbiteConquest、FrostbiteFrenzy、RiptideRush、TNTRun、BuildMart、TGTTOS |
+
+- `TemplateRuntimeService` 为非消耗型按需共享 `inst_<game-slug>_<map-slug>_r<rev>`，`autoSave=false`。教学模板 `riptiderush/_introduction` 也按非消耗型管理。占用期间发布只登记 `pendingRevision`，最后一次释放并回收旧世界后应用最新请求。赛道相同的 AceRace、ParkourWarrior 可并发开局。`CountdownBlockDisappearance` 按查看者用 `sendBlockChanges` 显示或清除倒计时门，离场时撤销该连接的虚拟方块，不能改动另一局的起跑门。
+- 消耗型使用独立的 `run_<游戏>_<短标识>` 世界。发布或回滚时淘汰备用克隆，进行中的比赛保留原克隆。`EphemeralWorldClone` 异步暂存，启用写时复制时可先硬链接区域文件，跨设备或不支持链接时复制。挂载前拆开写入可能触及的链接，关闭自动保存也不能让 Paper 写入模板。释放时核实世界对象和目录归属，主线程以 `save=false` 卸载，成功后在后台删除。
+- `ArenaLease` 把取得占用和可用时间分开。先登记租约，异步准备文件，再回主线程创建世界。等待 `ready()` 成功后才读取现场方块或传送，失败、取消和正常结束都须 `close()`。区块票绑定加载时的世界对象，不能凭名称释放替换后的世界。
+
+`config.yml` 的 `world-virtualization` 下，`lazy-arena-loading` 默认 `false`，`idle-unload-seconds` 默认 300，`ephemeral-cow-cloning` 默认 `true`。启动预加载策略与模板的消费模式分别配置。空闲回收前核对玩家、准备、编辑、赛程、运行和租约，大厅不回收。
+
+`RuntimeWorldProtectionListener` 对 `inst_*`、`run_*` 的破坏、放置、桶、悬挂物和编辑命令执行只读保护。只有本世界进行阶段的有效存活选手才通过该层检查，玩法仍可进一步限制。`ArenaWorldListener` 控制生物生成、残留实体、珊瑚、树叶及生长等环境变化。两层均排除 `edit_*`。
+
+## 多轮空间网格
+
+`ScheduleWorlds` 在正式赛准备时固定各轮地图，跨轮和结算期继续持有挂载。多轮全部使用已发布的消耗型模板时，TGTTOS、TNTRun、SkyWars、SkyBlockle 按轮组合，重复地图也能独占一格。FrostbiteConquest、FrostbiteFrenzy、RiptideRush 选中多个不同模板时也可组合。轮间在同一世界内传送，避免重复切换维度。
+
+1. `TemplateGeometry` 识别根维度、`DIM1` 和 `DIM-1`，拒绝链接目录。按实际地形文件确定区域基准。`AnvilGridComposer` 用纯 Java 处理 Paper 26.3 的 Anvil 数据，每行 3 列，格原点间隔 8 个 region，即 4,096 格。
+2. `AnvilRegion` 按扇区索引和实际数据长度读取区块，允许最后一个区块末扇区未补齐，不能接受截断的有效载荷。`AnvilNbtCodec` 同步平移区块、实体、方块实体等坐标，保持格内相对位置。
+3. `GridCellBinding` 记录模板、版本、X/Z 方块偏移。`BaseGameConfig.runtimeView` 把坐标绑定到实际世界与网格单元，禁止把运行偏移写回模板。验证负坐标、跨区域边界、重复地图以及中途停赛后的释放。
+
+## 编辑沙盒与发布
+
+`/cc map edit <游戏>` 打开向导。`TemplateEditorTarget` 在 `state/.edit-*` 隔离配置和资产，世界使用 `edit_<游戏>_<地图>`。优先恢复草稿，否则从当前版建立工作副本。编辑锁按游戏和忽略大小写的地图名取得。异步保存、预览、试跑和生成完成时复核原请求、原连接与目标对象。
+
+| 命令 | 生效范围 |
+| --- | --- |
+| `/cc map draft save` | 保存当前草稿并退出，发布版不变 |
+| `/cc map draft discard <游戏> <地图>` | 放弃修改并删除草稿，未首次发布的登记一并移除 |
+| `/cc map publish` | 校验当前编辑内容，发布新版本并退出 |
+| `/cc map rollback <游戏> <地图>` | 无人编辑时恢复上一版世界、配置和资产 |
+| `/cc map import <游戏> <地图> <世界目录>` | 从未加载的外部维度生成草稿，进入向导复核后发布 |
+
+`PrepareSessionManager.unload()` 释放租约、结束编辑并主动关闭等待下一 tick 回收的沙盒，再卸载流程、取消写入和清理锁。断线与卸载不能依赖下一 tick 必然执行。用户操作与地图资产清单见[地图编辑](../02-games/03-map-editing.md)。
+
+## 地图重命名契约
+
+`/cc map rename <游戏> <旧名> <新名>` 修改注册名。匹配赛建沿用通用流程，物理维度、WorldGuard 和 FAWE 目录保持原位。
+
+仅当所选地图没有活动运行实例、没有编辑会话，且该游戏没有正在运行的正式赛事时，才允许执行重命名。删除也要检查准备任务、未完成的写入与赛程预留。编辑沙盒独立于正在使用的发布版。
+
+`MapRenameService` 在主线程受理请求，按以下顺序处理。
+
+1. 由该游戏的 `BaseGameInstanceManager` 同时保留原名和目标名，分离原运行实例，再等待 DAILY 与积分写入队列。两个名称按忽略大小写的规则锁定，期间无法新建、编辑、删除或开赛。其他地图仍可使用。
+2. `PendingPointTransactionStore.renameWithRollback` 记录本次迁移的事务 ID 与原始值，落盘改名帧。补偿时只替换仍待写的这些 ID 并压实日志，禁止按目标名反向全量改写，以免移动目标名已有的历史行。通过 `MapTemplateStore.renameTemplate(oldId, newId)` 将 `templates/<游戏>/<旧名>` 原子移动到 `templates/<游戏>/<新名>`，更新清单身份并立即登记逆操作。目标目录已存在时拒绝覆盖。草稿及所有历史版本随目录迁移，历史文件保持原样。载入旧快照时沿用当前登记名。Bingo 不使用本地模板。
+3. 本地地图的配置与资产随模板一起移动。草稿更新 `name` 并保留回滚所需的原始内容。发布版依据注册名和版本元数据恢复当前名称。Bingo 单独移动 `games/bingo/areas/<地图>.yml` 并更新 `name`。
+4. `FormalEventMapRename` 更新 `formal-events.<游戏>.maps`，再由游戏管理器重建目标运行实例。以上步骤均记录逆操作，期间不占用数据库连接。
+5. 在后台开启 `MapRecordRenameTransaction`，迁移 `player_points.area`、`daily_match_results.map`、`daily_player_records.map`、`daily_map_player_stats.map` 以及跑路战士的 `daily_pkw_records.map`。同时更新 `cc_maps` 并立即提交，事务中不等待主线程。已有地图保留原 `mapId`，旧地图在首次登记、日常结算或改名时取得标识。提交后开放新注册并刷新记录、排行榜和菜单。
+
+提交前失败时按执行顺序的逆序撤销改动，只移除本次注册的实例。恢复原文件遇到同名文件会停止并记录错误，保留现有数据。已提交的改名不会因刷新菜单或缓存失败而回滚。`DailyStatsManager.reloadFromDatabase()` 在后台队列中重读事务提交后的数据，完成后统一发布快照。不能用改名前的内存表重算并覆盖数据库。读失败时保留上一份完整展示，后续成功更新要包含已提交的历史行。
+
+冲突的历史 DAILY 行按相应统计规则合并。计数累加，`DailyMapMetrics` 合并 `metricsJson`，最大值取较大值，计时纪录保留更快值，跑酷复合纪录按对应指标比较。所有目标资产路径必须不存在，该命令不覆盖先前地图的资产。
+
+后续持久化地图注册名的功能必须加入 `MapRecordRenameMigration`。新增地图资产应放在版本内的 `assets/`，使用与注册名无关的文件名。共享目录 `games/buildmart/blueprints/` 保持原位。
+
+## 离线提取与蓝图缓存
+
+在包含 Core、SPI、Paper API 及依赖的类路径上运行 `MapTemplateMigrator`。先对离线数据执行只读审计。
+
+```bash
+java -cp "$CLASSPATH" ink.ziip.championshipscore.core.world.template.MapTemplateMigrator \
+  --data-dir "$DATA_DIR" --dimensions-dir "$DIMENSIONS_DIR" --dry-run
+```
+
+核对来源、边界、排除区、区域数量和教学世界。共享世界按本图边界向外提取 16 个区块，另向外 2 个区块划保护区。邻图内部与提取区相交且不碰保护区时才排除。缺失来源、地形或边界须先处理。去掉 `--dry-run` 执行写入，`--skip-existing` 跳过已有发布版或草稿。
+
+匹配赛建的共享蓝图在 `games/buildmart/blueprints/`。`BuildMartBlueprint` 优先读取不早于 YAML 的同名 `.ccbp` 缓存，也支持独立二进制文件。`BinaryBlueprintCodec` 以 `CCBP001` 开头，GZIP 负载依次保存方块状态调色板、方块数、相对坐标与调色板索引、名称和星级。相对坐标使用 ZigZag 和 VarInt。修改解析或缓存策略时核对[蓝图验证](../05-validation/04-buildmart-blueprint-validation.md)。

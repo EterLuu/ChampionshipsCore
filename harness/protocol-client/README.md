@@ -4,6 +4,10 @@ Harness 是 ChampionshipsCore 的通用真实协议客户端工具。它连接 P
 
 Harness 使用支持 Minecraft 26.3 的 `@wp2508/minecraft-protocol` 1.69.5，不依赖 Bukkit、BungeeCord、AuthMe 或 Core API，也不会打包进生产插件。它适合 1 个或 64 个测试身份，身份来源由认证链路决定。
 
+## 结构化遥测
+
+在 `harness/protocol-client` 使用 Node 24。`src/packets.js` 注册 `cc:test_telemetry` 并校验 UTF-8 JSON。首个有效帧接管阶段判断，后续文字不覆盖遥测。相同阶段也要核对轮次、角色、地图与来源。字段及授权条件见[遥测协议](../../docs/06-unattended-testing/01-game-test-research.md#结构化遥测)。
+
 ## 安装
 
 需要 Node.js 22 或更高版本：
@@ -41,7 +45,7 @@ npm run connect
 
 `CC_TEST_HOST` 与 `CC_TEST_PORT` 指向代理提供给 Harness 的测试监听。应选择能接受普通客户端登录、并把真实来源地址传给后端的监听；如果某个监听要求 PROXY protocol，必须由可信代理补齐来源信息，不能用等价端口直接替代。
 
-常驻 Bot 默认根据服务端给自己的比赛标题或开赛提示切换玩法。要固定测试某个游戏，可以指定其命令 token。
+常驻 Bot 优先按 `cc:test_telemetry` 切换玩法，未收到有效帧时可根据比赛标题或开赛提示推断。要固定测试某个游戏，可以指定其命令 token。
 
 ```text
 CC_TEST_MODE=resident \

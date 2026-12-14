@@ -30,9 +30,12 @@ api:
   hmac-secret: REPLACE_WITH_A_RANDOM_SECRET_OF_AT_LEAST_32_BYTES
   allow-insecure-private-http: false
   poll-seconds: 10
+  long-poll-seconds: 20
   connect-timeout-seconds: 5
   request-timeout-seconds: 10
 ```
+
+`AuthSyncLoop` 追平增量后发起长轮询。`api.long-poll-seconds` 默认 20 秒，最大 25 秒，设为 0 时使用 `api.poll-seconds`。反向代理应允许请求等待完整周期。新事件到达后立即返回。
 
 Bridge 使用 writer key，Proxy 使用独立 reader key。HTTPS 可用于远程接口；非回环 HTTP 只有明确启用 `allow-insecure-private-http` 才被接受。替换生成的 `messages.*` 中账号绑定地址与提示文案，避免沿用模板中的示例或部署地址。
 
@@ -92,7 +95,7 @@ Proxy 在 `state.properties` 不存在且 `ban-state.properties` 存在时，原
 
 ## 代理转发凭据
 
-三个插件的 `forwarding-ticket.hmac-secret` 使用同一份独立随机密钥，至少 32 个 UTF-8 字节，勿复用身份平台的 API 密钥。默认后端模式为 `DISABLED`，代理密钥为空或 `change-me` 时不签发。无论是否签发，代理都会移除客户端传入的 `;cct=` 标记。
+`ProxyForwardingTicket` 由 AuthProxy 签发，AuthBridge 和 Bingo Worker 验证。三个插件的 `forwarding-ticket.hmac-secret` 使用同一份独立随机密钥，至少 32 个 UTF-8 字节，勿复用身份平台的 API 密钥。默认后端模式为 `DISABLED`，代理密钥为空或 `change-me` 时不签发。无论是否签发，代理都会移除客户端传入的 `;cct=` 标记。
 
 滚动升级时先在 cc-core 的 AuthBridge 和 cc-bingo 的 Worker 上配置密钥，将 `forwarding-ticket.mode` 设为 `OPTIONAL`。此时无凭据仍可登录，携带凭据则必须通过校验。随后在 cc-bungeecord 的 AuthProxy 上启用签发，验证首次进入、切换到 Bingo 和返回大厅，最后将两个后端改为 `REQUIRED`。保留后端网络访问限制。Worker 的凭据校验与比赛运行开关独立。
 

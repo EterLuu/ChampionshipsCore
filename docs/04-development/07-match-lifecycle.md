@@ -1,6 +1,6 @@
-# 比赛生命周期与并发准则
+# 比赛生命周期、阶段任务与并发准则
 
-修改开局、轮间交接、退场或恢复时，从下面的对象找出谁可以改变状态、何时失效、失败由谁收尾。游戏类型、物理场地与轮次规则见[接入表](14-game-integration.md#游戏接入表)。持久化时机见[数据与交付](16-data-and-delivery.md)。
+修改开局、轮间交接、退场或恢复时，从下面的对象找出谁可以改变状态、何时失效、失败由谁收尾。游戏类型、物理场地与轮次规则见[接入表](06-game-integration.md#游戏接入表)。持久化时机见[数据与交付](08-data-and-delivery.md)。
 
 ## 状态由谁持有
 
@@ -65,7 +65,7 @@ flowchart TD
     J -->|无| M[释放暂留和赛程占用，返回大厅]
 ```
 
-排查卡在开局或轮间的问题时，先定位最后完成的确认。首轮时钟归零后检查计分登记，后续轮时钟归零后检查玩法准备。赛后已经显示排名时，仍需检查每个原局的恢复结果。数据库的最终写入和排行榜刷新有独立的完成时点，见[正式积分与撤销](16-data-and-delivery.md#正式积分与撤销)。
+排查卡在开局或轮间的问题时，先定位最后完成的确认。首轮时钟归零后检查计分登记，后续轮时钟归零后检查玩法准备。赛后已经显示排名时，仍需检查每个原局的恢复结果。数据库的最终写入和排行榜刷新有独立的完成时点，见[正式积分与撤销](08-data-and-delivery.md#正式积分与撤销)。
 
 ## 从请求到准入
 
@@ -77,6 +77,8 @@ flowchart TD
 6. `FinaleStart` 取得新鲜排名，明确指定时先保留双方，自动选队后保留确认的双方。检查可用场地、在线情况和队伍状态。倒计时结束复核当前请求、原场地与选手，避免迟到查询接管新决赛。
 7. `GameAdmission.LocalStart` 在落地前复查注册实例、阶段、预留、准备资格和现有占用，应用模式、选择和上下文。真正接受后用实际参赛 UUID 向 `ParticipantRegistry` 登记，交接轮间暂留，更新旁观、显隐与展示，绑定正式或测试场次。失败要恢复原先的归属和本次预置选项。
 8. `PairedGameStart` 为整批副本设置共同开赛条件。批次中部分失败时撤销全部已尝试副本，连同预热任务和未放行条件一并处理。单个副本清理失败仍要继续清理其余副本，记录原始错误和清理错误。重复配对、奇数队和容量不足整批拒绝。
+
+`ScheduleWorlds` 在开局前固定各轮模板和[空间网格](05-world-templates-and-virtualization.md#多轮空间网格)，等待挂载，跨轮保留租约并预热下一轮的区块。`StartReadiness` 任一准备失败即结束等待。`PairedGameStart` 在主线程整批放行，所有副本共用同一计分登记。若登记在批次中途改变，撤回整批本次取得的占用。迟到的区块回调仍须核对原租约和代次。
 
 ## 场地阶段
 
@@ -98,6 +100,15 @@ flowchart TD
 
 ## 时钟和延迟动作
 
+`GameRun` 持有 `RoundClock` 与 `RoundTasks`。任务绑定局、代次和阶段。即便再次进入同名阶段也不能恢复旧任务。一次性动作在调用前注销，周期任务抛错时注销。跨阶段复活由 `ParticipantCallbacks` 核对原连接、名册和代次，最终开局倒计时由 `GamePreparation` 持有。
+
+| 场景 | 清理和重入边界 |
+| --- | --- |
+| 准备和倒计时 | 龙蛋狂欢等待末影龙生成、激光方盒教学和硫方足球热身归准备阶段。足球进球展示和重开仍扣常规时间，点球阶段撤销旧开球任务。跑酷追击选人立即显示 20 秒，满时再推进 |
+| 死亡与补给 | `DragonRespawns` 每次死亡递增 5 秒，最高 30 秒，离线继续计时。重连复用原截止时间，水晶奖励延迟确认时复查资格。`LaserBoxSupplies` 同步回收掉落物、展示、刷新点与补给池 |
+| 进行与赛后 | Bingo 保护期和换题、斗战方框羊毛判定、追击描边及周期扫描随阶段撤销。躲避箭固定开场名册，分开回收平台、颜色和胜利特效，重开与冠军展示按各自阶段登记 |
+| 离场 | `CountdownBlockDisappearance.releaseViewer` 恢复该玩家的方块视图。回大厅和 Worker 释放角色时调用 `MovementAuthority.clear`，退出与卸载清除余下豁免 |
+
 - 普通正式赛首轮并行等待 `RoundPresentation` 的 10 秒倒计时和计分登记，两个条件都满足才开局。后续轮等待各自的倒计时和 `prepareNextRound()`。每个游戏有自己的展示。登记失败、准备失败或请求被替换时，禁止继续开局。
 - 玩法时钟使用 `roundClock().start(seconds, display, end)`，只能在准备或进行阶段启动。立刻展示初值，之后每 20 tick 减一。初始展示可能结束当前局，零秒可能直接到期，旧时钟也可能被替换。只有返回 `true` 才继续挂接依赖该时钟的任务。`getTimer()` 读取剩余时间，取消后保留结算需要的读数。
 - 进行阶段的周期和延迟任务使用 `eachGameTick`、`laterInGame`。其他阶段或自定义周期使用 `roundTasks().later`、`roundTasks().repeat`，传入允许执行的阶段。阶段发生变化就撤销旧任务。需要提前结束一项任务时保留其 `Handle`。跨阶段的复活与重连交给 `ParticipantRecovery`。
@@ -107,10 +118,12 @@ flowchart TD
 
 ## 移动路由与高频任务
 
+`ScopedEventRouter` 在场地激活时绑定 `GameRun`，按 `ActorPresenceRegistry` 的 UUID 索引 O(1) 定位玩家所属场次。无玩家的事件只遍历对应世界的活动绑定。每次分发核对当前局和绑定，等待、重置和释放时解绑。
+
 - `PlayerMoveEvent` 只在 `GameManagerHandler` 的 `LOWEST`、`NORMAL` 和 `HIGHEST` 三个入口订阅。跳过无目标或仅视角改变的移动。路由先考虑已有观赛场地，再查询当前参赛场地。玩法通过 `routePlayerMoveLow`、`routePlayerMoveNormal`、`routePlayerMoveHigh` 对应的处理入口接入，场地监听器不得自行订阅移动事件。
 - 先按本局、世界、阶段和资格排除无关事件。仅依赖方块变化时先比较方块坐标。竞速过线等连续运动保留必要的路径检测，不能按方块粗略去重。每 tick 的工作只遍历相关参与者，避免重复排队同一个延迟动作，局次切换清除去重状态。
 - 可复用的配方、键和不可变展示模板按所属配置周期缓存。物品和可变位置按需复制。排行榜定期刷新复用一份积分快照，禁止按队、成员或玩家循环访问数据库。`AsyncChatEvent`、异步预登录和各级异步回调只读取安全快照或并发结构。沿 `thenApply`、`thenCompose`、`whenComplete` 逐段确认实际执行线程。
-- 当前空岛边界通过 `SkyIslandBorder` 在服务器线程向玩家发送粒子。`TNTRunFloorTracker` 在服务器 tick 上用 `TNTRunBlockProbe` 检查已加载区块，不加载新区块。`TNTRunRain` 只把坐标与边界快照交给异步采样，回到服务器线程后复查局次再生成实体。改动上述热点的线程分工或频率前，按 64 人多轮或等规模正式赛负载比较每 tick 耗时、任务积压和玩法正确性。不能用小场景推断满员性能。
+- 当前空岛边界通过 `SkyIslandBorder` 在服务器线程向玩家发送粒子。`TNTRunFloorTracker` 在服务器 tick 上用 `TNTRunBlockProbe` 检查已加载区块，不加载新区块。`TNTRunRain` 每批只保留一个异步采样任务和一个主线程跟踪任务。采样只读坐标与边界快照，主线程复核场地、代次与批次后生成实体，换批释放旧实体。改动上述热点的线程分工或频率前，按 64 人多轮或等规模正式赛负载比较每 tick 耗时、任务积压和玩法正确性。不能用小场景推断满员性能。
 
 ## 登录和比赛恢复
 
@@ -118,7 +131,7 @@ flowchart TD
 
 1. `GameManagerHandler` 按轮间保留、外部旁观、参赛归属、大厅的顺序分发。原版旁观模式沿用自己的返回策略。
 2. `BaseGameInstance.handlePlayerJoin(Player)` 与 `handleSpectatorJoin(Player)` 接收已准入的当前连接。不要让独立的 Bukkit 玩家加入监听器触发比赛恢复或跨服转移，也不要为重连构造合成事件。配方和延迟恢复仍要核对所在场地。
-3. 处理退出时，旧连接不能撤销同一 UUID 的后续预登录。异步回调要验证插件、监听器、当前连接和本次比赛归属。临时席位的认证和转服约束见 [Bingo 受管会话](18-bingo-development.md#受管会话与正式轮次)。
+3. 处理退出时，旧连接不能撤销同一 UUID 的后续预登录。异步回调要验证插件、监听器、当前连接和本次比赛归属。临时席位的认证和转服约束见 [Bingo 受管会话](10-bingo-development.md#受管会话与正式轮次)。
 
 ## 参与者与旁观
 
@@ -163,12 +176,7 @@ flowchart TD
 
 停止前先捕获目标局，再撤销赛程归属。执行每项释放时重新核对当前局、游戏类型、正式模式及阶段。`GameHotReload` 按配置对象身份去重，不提前重读与活动副本共享的配置，保留编辑器单独加载的禁用游戏。重叠重载请求拒绝。卸载终止等待中的请求，但底层恢复仍要有明确收尾。加载失败先清理部分注册，清理也失败时保留可追踪的注册关系并报告两项错误。
 
-本地地图由 `MapTemplateStore` 保存草稿和不可变版本。运行时通过 `TemplateRuntimeService` 取得租约，禁止将玩家引入模板目录。尚未迁移的旧地图沿用 `GameMapLifecycle` 的准备和恢复路径。
-
-- `NON_CONSUMABLE` 使用 `inst_<游戏>_<地图>_r<版本>`。发布或回滚调用 `applyPublishedRevision`，空闲挂载立即卸载。忙碌挂载登记最新的 `pendingRevision`，最后一个槽位回到 `WAITING` 并释放租约后回收旧世界，下次申请挂载新版本。
-- `CONSUMABLE` 使用 `run_<游戏>_<短标识>`。发布或回滚废弃备用克隆，已开始的比赛继续使用原克隆。结束、中止及停服按租约清理。当前版、上一版和仍被引用的版本均受保护。
-- 运行世界关闭自动保存，卸载使用 `save=false` 并删除临时目录。`RuntimeWorldProtectionListener` 限制方块、桶、悬挂实体和 WorldEdit 操作，仅允许处于比赛进行阶段且具有玩法资格的参赛者在本场世界操作。独立的 `edit_*` 世界允许编辑，由编辑会话验证传送者身份。
-
+`EventUndo` 撤销一条正式登记的所有轮次和副本。查询最近登记后在主线程停止目标局，释放失败或授权前卸载时终止。数据库事务锁定并复核游戏、状态行 ID 和 `scoringRunId`，登记尚待确认的积分事务 ID 并使正式分数失效。提交后才确认本地日志。若提交与确认之间中断，重放不能恢复失效分数。
 
 ## 热重载与卸载
 
@@ -195,15 +203,15 @@ flowchart TD
 
 Worker 为同一场次和代次的事件按序写盘。临时写入失败保留原事件 ID 与序号，最多重试四次。持续失败时停止该场并记录失败序号，其他场次可继续。所有模式预留最后一条释放事件后停止接收新事件，等待此前事件落盘。`RemoteBingoInbox` 将已应用动作和 SQL 确认分开重试，不能为补一次确认重复执行玩法。
 
-本地 `BingoRound`、Worker 与 Core 重放统一使用 `BingoScoringEngine`。本地直接使用回合计划。`BingoTeamAdapter` 将日常负编号映射成本局计分 ID。冻结名册、逻辑格和完成 tick 决定奖励，首支达成规则的队伍进入结果及摘要。没有显式胜者时保留原摘要格式。卡片、战绩和排名不得各自推选胜者。远端 `SETTLING` 核对摘要和最后完成序号，等待同一批预写确认，心跳监控只作用于倒计时和比赛中。详见[Bingo 计分与战绩](18-bingo-development.md#计分与战绩)。
+本地 `BingoRound`、Worker 与 Core 重放统一使用 `BingoScoringEngine`。本地直接使用回合计划。`BingoTeamAdapter` 将日常负编号映射成本局计分 ID。冻结名册、逻辑格和完成 tick 决定奖励，首支达成规则的队伍进入结果及摘要。没有显式胜者时保留原摘要格式。卡片、战绩和排名不得各自推选胜者。远端 `SETTLING` 核对摘要和最后完成序号，等待同一批预写确认，心跳监控只作用于倒计时和比赛中。详见[Bingo 计分与战绩](10-bingo-development.md#计分与战绩)。
 
 ### 到场、准备和传送
 
-收到 `READY` 即进入 `ROUTING` 并开始等待必到者。两端共用 `MatchManifest.requiresArrival`。日常局先把移除指令写入有序命令流，再确认剩余席位。转服请求成功不能代替实际到场。`WorkerArrivals` 核对会话、角色和连接，在本次放置成功后登记到场。`WorkerPlayerRecovery` 管理离线位置、复活与重连，角色释放时一并清理。`WorkerMatchClock` 持有比赛计时、PVP 保护期、换题任务和倒计时条。已排队的回调也要复查当前局和阶段。结果展示期间保持旁观身份和保护，禁止继续计分。普通场次在展示结束后释放名单，正式赛等 Core 发出接续或退场指令。详见[场地和远端会话的资源管理](08-runtime-ownership.md)。
+收到 `READY` 即进入 `ROUTING` 并开始等待必到者。两端共用 `MatchManifest.requiresArrival`。日常局先把移除指令写入有序命令流，再确认剩余席位。转服请求成功不能代替实际到场。`WorkerArrivals` 核对会话、角色和连接，在本次放置成功后登记到场。`WorkerPlayerRecovery` 管理离线位置、复活与重连，角色释放时一并清理。`WorkerMatchClock` 持有比赛计时、PVP 保护期、换题任务和倒计时条。已排队的回调也要复查当前局和阶段。结果展示期间保持旁观身份和保护，禁止继续计分。普通场次在展示结束后释放名单，正式赛等 Core 发出接续或退场指令。详见[Worker 会话](10-bingo-development.md#会话与实体线程)。
 
 Worker 的规则介绍、准备时钟、分散接续和最终倒计时由 `WorkerPreparation` 持有当前请求及待执行任务，`WorkerPreparationEffects` 适配平台调度、消息与玩家操作。`WorkerMatchSession` 协调比赛状态和恢复，`WorkerRoster` 保存本次准入的角色快照，`WorkerArrivals` 跟踪已到场玩家。阶段切换、终止及关闭使旧全局和实体回调失效，实体线程执行前复查当前连接及角色快照。分散传送在实体线程提交前复查原准备请求，不能仅在完成后验证。
 
-`WorkerTravel` 管理传送菜单与候选名单，`WorkerSpectatorTeleports` 按原始连接和角色快照管理每次观众传送。`WorkerBoard.finish` 冻结赛果，`WorkerMatchSession` 确认终态后通过 `WorkerEvents` 分配序号并按序入队。计分、卡片与侧栏共用冻结结果。游戏介绍和远端 Bingo 的介绍快照见[天空游戏与游戏介绍](11-sky-islands-and-introductions.md)。
+`WorkerTravel` 管理传送菜单与候选名单，`WorkerSpectatorTeleports` 按原始连接和角色快照管理每次观众传送。`WorkerBoard.finish` 冻结赛果，`WorkerMatchSession` 确认终态后通过 `WorkerEvents` 分配序号并按序入队。计分、卡片与侧栏共用冻结结果。游戏介绍和远端 Bingo 的介绍快照见[游戏介绍](06-game-integration.md#游戏介绍的统一格式)。
 
 `WorkerManifestValidation` 校验开局快照，`WorkerWorldController` 负责维度、世界边界与各阶段的世界规则。`WorkerTeamProjection` 在每个查看者的实体线程上通过 PacketEvents 发送本局队伍，重连重新发送，成员离开和结束时撤回。Folia 26.3 不支持写入主计分板队伍。队聊在发送前及收件时复查当前名册，不能依赖客户端的队色。
 
@@ -221,4 +229,4 @@ Worker 卡片地图视图、物品绑定与发放由 `WorkerCards` 持有。创�
 
 `WorkerRoundHandoff` 只接续同一赛程的相邻轮。双方任一匹配的中止命令均可打断交接。前任交还凭据记录后继场次和代次。保留下一轮仍有资格的人，清理失败则走完整退场。轮间的独占不能被无关开局抢走。
 
-`WorkerMatchJournal` 在改动世界前保存占用。重启先重放待发事件，再处理遗留占用。普通重建由替换进程确认三个新维度与旧 UUID 集合无交集，开发复用必须前后配置均明确允许。正式运行、测试和中止均核对真实 `RELEASED`。`FINISHED` 或 `ABORTED` 只说明比赛终态。恢复与验收见[交还规则](18-bingo-development.md#远端提交与资源交还)和[故障矩阵](../05-validation/07-bingo-regression.md#故障矩阵)。
+`WorkerMatchJournal` 在改动世界前保存占用。重启先重放待发事件，再处理遗留占用。普通重建由替换进程确认三个新维度与旧 UUID 集合无交集，开发复用必须前后配置均明确允许。正式运行、测试和中止均核对真实 `RELEASED`。`FINISHED` 或 `ABORTED` 只说明比赛终态。恢复与验收见[交还规则](10-bingo-development.md#远端提交与资源交还)和[故障矩阵](../05-validation/07-bingo-regression.md#故障矩阵)。

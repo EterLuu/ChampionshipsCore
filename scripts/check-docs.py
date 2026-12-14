@@ -3,6 +3,7 @@
 
 Verifies, using only the Python standard library:
 
+* docs/README.md links to every guide under docs/;
 * relative Markdown links resolve to files and local heading fragments;
 * Markdown tables have consistent column counts;
 * repo-relative file paths quoted in documentation exist;
@@ -87,6 +88,17 @@ TYPE_SUFFIXES = (
     "Format",
     "Builder",
     "Support",
+    "Gateway",
+    "Router",
+    "Authority",
+    "Migrator",
+    "Composer",
+    "Lease",
+    "Graph",
+    "Trait",
+    "Paths",
+    "Journal",
+    "Driver",
 )
 
 # Identifiers that come from dependencies or other repositories.
@@ -107,12 +119,11 @@ EXTERNAL_IDENTIFIERS = {
 # Runtime/config-relative paths that are not repository files.
 RUNTIME_PREFIXES = (
     "plugins/",
-    "bingo/config.yml",
-    "bingo/lang/",
-    "bingo/cards/",
-    "buildmart/",
-    "sulfursoccer/",
-    "riptiderush/",
+    "config/",
+    "games/",
+    "templates/",
+    "state/",
+    "logs/",
     "test/",
 )
 
@@ -233,6 +244,24 @@ def heading_anchors(text):
             anchor = f"{slug}-{suffix}"
         anchors.add(anchor)
     return anchors
+
+
+def check_index_coverage(documents):
+    index = os.path.join(DOCS, "README.md")
+    contents = next((text for path, text in documents if path == index), None)
+    if contents is None:
+        return ["docs/README.md: missing documentation index"]
+    linked = {
+        resolve(index, target)
+        for _, line in prose_lines(contents)
+        for match in LINK_RE.finditer(SPAN_RE.sub("", line))
+        if (target := link_target(match.group(1))) and not is_external(target)
+    }
+    return [
+        f"docs/README.md: missing link to {path.relative_to(DOCS)}"
+        for path in sorted(Path(DOCS).rglob("*.md"))
+        if path.is_file() and str(path) != index and str(path) not in linked
+    ]
 
 
 def check_links(documents):
@@ -364,6 +393,7 @@ def main():
     )
 
     problems = []
+    problems += check_index_coverage(documents)
     problems += check_links(documents)
     problems += check_tables(documents)
     problems += check_paths(documents)

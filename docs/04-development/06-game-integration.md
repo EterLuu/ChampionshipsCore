@@ -1,14 +1,14 @@
-# 游戏接入与地图开发
+# 游戏接入、机制组合与地图开发
 
-给现有游戏加机制时，先在下表找到对应入口，再沿着地图、开局、运行和结算检查受影响的调用方。新增游戏还要补注册、资源、文档与测试。运营指令见[比赛启动](../02-games/02-game-start.md)，运行约束见[比赛生命周期](15-match-lifecycle.md)。
+给现有游戏加机制时，先在下表找到对应入口，再沿着地图、开局、运行和结算检查受影响的调用方。新增游戏还要补注册、资源、文档与测试。运营指令见[比赛启动](../02-games/02-game-start.md)，运行约束见[比赛生命周期](07-match-lifecycle.md)。
 
 ## 游戏接入表
 
-按 `GameTypeEnum` 的枚举标识持久化游戏身份。命令、补全和 `config/rules.yml` 使用 `commandName()`。`formal-events` 使用 `configurationName()`，两项霜冻游戏取命令名，其余取枚举名。显示名称从语言配置读取，不用于数据库关联。配置名称与中文名可查[游戏指南](../02-games/01-games.md)。
+21 项游戏在 `config.yml` 统一使用 `GameTypeEnum.configurationName()` 返回的 PascalCase 枚举名，包括 `FrostbiteConquest` 和 `FrostbiteFrenzy`。命令、补全及 `config/rules.yml` 使用 `commandName()`，这两项分别为 `frostbite-conquest`、`frostbite-showdown`。`CCConfig` 读取 `formal-events.<游戏>.maps` 时优先取枚举键，仅缺失时回退到命令键。模板目录由 `MapTemplateId.gameDirectory` 决定。显示名称见[游戏指南](../02-games/01-games.md)。
 
 | 枚举 | 命令 | 启动类型 | 内部分区 | 正式轮次 | DAILY 适配器 | 主要入口与注意事项 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `Bingo` | `bingo` | 多队 | 否 | 按序 | 有 | `BingoManager` 经执行路由启动，`RemoteBingoSlots` 管理一次性场地，轮间交接与世界释放按[Bingo 准则](18-bingo-development.md#远端提交与资源交还)执行 |
+| `Bingo` | `bingo` | 多队 | 否 | 按序 | 有 | `BingoManager` 经执行路由启动，`RemoteBingoSlots` 管理一次性场地，轮间交接与世界释放按[Bingo 准则](10-bingo-development.md#远端提交与资源交还)执行 |
 | `ParkourTag` | `parkourtag` | 双队副本 | 否 | 配对 | 无 | `ParkourTagManager`，按参赛名册校验整场追击次数 |
 | `BattleBox` | `battlebox` | 双队副本 | 否 | 配对 | 无 | `BattleBoxManager`，每对队伍独占副本，整批预热 |
 | `TNTRun` | `tntrun` | 多队 | 是 | 首图三轮 | 无 | `TNTRunManager`，消失方块及边界只影响所选区 |
@@ -40,7 +40,7 @@
 2. **选对承载方式。** 多队玩法复用 `BaseMultiTeamGameInstance`，两队对阵复用 `BasePairedGameInstance`。新增决赛先接入 `FinaleGameRegistry`，普通赛程由 `FormalScheduleRegistry` 从全部枚举扣除决赛后构造。双队批量开局接入 `GameStartRules` 的 `PAIRED_COPIES` 分支。玩法只需要特殊轮间准备时，参考 `RiptideRushScheduleManager` 覆写对应钩子。
 3. **建立地图定义。** 根包的 Manager 处理扫描、注册和编辑入口。`config/` 读取持久参数，`runtime/` 管理实际场地和事件，`mechanics/` 与 `geometry/` 负责可独立测试的规则和几何，`model/` 存放领域模型。仅在有职责时建包。编辑器使用 `PrepareSessionManager`、`PrepareFlowDefinition` 与现有步骤，复用坐标转换。检查创建、载入、草稿保存、发布、改名重建和删除。
 4. **接入所有启动方式。** 通过 `GameStartArguments` 解析选择，在 `GameStartRules` 和 `GameAdmission` 写入共享约束。手动局与正式赛都要支持注册地图和明确队伍。测试入口从 `TestSessionManager` 带入测试名册，DAILY 只为实际支持的游戏接入。避免在命令、菜单和监听器中复制人数条件或创建第二份场地列表。
-5. **建立局内行为。** 把出生点、可见策略、装备、事件、计时、得分和清理挂进[场地生命周期](15-match-lifecycle.md#场地阶段)。把同一玩家的关联状态放在同一个对象。退出、换局和重连分别验证。所有直接调用、定时扫描、交互和延迟动作都重新验证游戏资格。
+5. **建立局内行为。** 把出生点、可见策略、装备、事件、计时、得分和清理挂进[场地生命周期](07-match-lifecycle.md#场地阶段)。把同一玩家的关联状态放在同一个对象。退出、换局和重连分别验证。所有直接调用、定时扫描、交互和延迟动作都重新验证游戏资格。
 6. **补全公开入口。** 核对默认游戏开关、`formal-events`、投票、命令补全与权限、规则介绍、语言、GUI、侧栏、PAPI、正式排名和统计。游戏名称、队名、分数和角色显示按[旁观契约](03-spectator-visibility-contract.md)逐端核对。更新[游戏指南](../02-games/01-games.md)、本表及[无人测试支持范围](../06-unattended-testing/03-game-test-progress.md)。测试覆盖范围写实际能力。
 7. **建立可失败的验证。** 先验证纯规则、坏配置和容量拒绝，再检查所有启动模式、延迟完成、中止与复用。执行[比赛启动检查](../05-validation/01-game-start-validation.md)及[隔离服回归](../05-validation/06-lifecycle-regression.md)。包移动后用干净构建排除残留类。
 
@@ -53,24 +53,21 @@
 - `SidebarContributor` 为当前查看者填写模板值和多行内容。只使用通用字段的游戏沿用默认实现。游戏专用 PAPI 实现在各自的 `presentation/` 包中，原扩展类和标识保留。
 - `SpectateMenuDescriptor` 提供场地显示名和目的地，`LocatorBarProvider` 提供定位栏范围，`InteractiveArenaListener` 声明玩法是否接管配方书。编辑器的操作拦截、退出和卸载由 `PrepareFlowDefinition` 分发。
 
+## 阶段图与机制组合
+
+`PhaseGraph` 在单一所属线程驱动玩法阶段。激活前用 `phase` 声明进入、逐刻和退出动作，按需限制合法转换，用 `attach` 组合 `MechanicTrait`。机制用 `onPhaseEnter`、`onPhaseExit` 管理阶段资源，`onReset` 重置可复用状态，`onDispose` 释放最终资源。迟到回调用 `guard` 核对代次。场地准入、正式轮次与唯一终态仍归 [GameRun](07-match-lifecycle.md#场地阶段)。
+
+物理位移统一经平台 `MovementAuthority` 执行。按动作选择 `setVelocity`、`launch`、`knockback` 或激流入口，速度、跳跃、传送及临时飞行按类型授予有限 tick 的豁免。`VulcanExemptionBridge` 只在软依赖 Vulcan 启用时接入事件。豁免只覆盖对应动作，发起动作前仍要核对原连接和游戏资格。
+
 ## 地图与副本
 
-每张本地地图对应一个 `MapTemplate`，用游戏类型与注册名组成 `MapTemplateId`。命令、配置、地图池和统计使用注册名。旧 YAML 中的 `world-name` 保留为坐标元数据。编辑时重新绑定到 `edit_*`，比赛使用运行时坐标视图。Bingo 独立管理维度。
-
-| 默认模式 | 游戏 | 使用方式 |
-| --- | --- | --- |
-| `NON_CONSUMABLE` | AceRace、ParkourWarrior、ParkourTag、LaserBox、LaserShowdown、HotyCodyDusky、SulfurSoccer、CraftingFeast、IAmNotARobot、BattleBox | 同一版本可共享挂载，最后一个使用者释放后可回收 |
-| `CONSUMABLE` | SkyWars、SkyBlockle、DragonEggCarnival、Dodgebolt、FrostbiteConquest、FrostbiteFrenzy、RiptideRush、TNTRun、BuildMart、TGTTOS | 为每场比赛分配独立克隆，结束即清除 |
-
-RiptideRush 的教学模板 `_introduction` 单独按 `NON_CONSUMABLE` 管理。TGTTOS、TNTRun 与 SkyWars 可将多轮地图组合进同一个空间网格。每行三格，原点间距为八个 Anvil 区域。每格以实际地形文件的最小区域 X、Z 为基准平移，保留格内相对坐标。启动时使用 `GridCellBinding` 对应的位移，禁止把位移写回地图定义。
-
-离线迁移入口为 `ink.ziip.championshipscore.core.world.template.MapTemplateMigrator`。在含 Core、SPI、Paper API 及其依赖的类路径上运行，指定 `--data-dir <插件数据目录> --dimensions-dir <维度目录> --dry-run`。审计不写文件。核对每张地图的来源、边界、排除区和区域数量，任何已发布地图缺少来源或地形时返回失败。确认后去掉 `--dry-run` 执行，`--skip-existing` 保留已有模板。旧共享世界按各图内边界向外保留 16 区块，排除与本图两区块保护范围无交集的相邻地图内部。
+`BaseGameInstanceManager` 统一注册、查询、调整与释放副本。模板模式、运行坐标、迁移与发布见[地图模板与世界虚拟化](05-world-templates-and-virtualization.md)。
 
 - 在管理器的 `load()` 中调用 `loadTemplateDefinitions` 发现并注册本地模板。只有 Bingo 使用 `loadMapDefinitions` 读取 `games/bingo/areas/` 的 YAML。初始世界恢复由 `GameMapLifecycle` 跟踪，启动流程通过 `GameManager.whenInitialMapsLoaded()` 异步等待。副本使用 `createMapInstances` 创建，已构造完整的一组实例用 `registerMapInstances` 发布。只有整组构造成功才注册。`getArea` 返回代表实例，`getMapInstances` 返回该图的副本，`getRuntimeInstances` 枚举所有常驻实例。
 - 调整数量沿用 `resizeMapInstances`。缩减时让活动副本完成自己的释放。删除、改名及卸载沿用基类的注销与 `onAreaDetached`，避免另存副本表、重复注销监听器或只清理代表实例。
 - `--arena` 输入从 1 起，`ArenaSelection` 内部从 0 起。`auto` 和 `all` 由启动类型解释。复制场地先按物理编号检查占用，自动分配取足够的空闲副本。内部分区在同一局内分配，各区共享计时、结果、旁观和清理。`SubArenaSupport` 校验实际数量与出生点，`StartAllocation` 提供公共分配算法。
 - 使用 `MapSetupTarget` 操作定义。配置对象或注册实例已替换时，旧的保存、编辑预览和重载回调都失效。同名重建也要做对象身份检查。`PrepareWrites` 跟踪未完成写入。比赛准入检查已发布的配置，沙盒中的未发布修改不影响现有发布版。
-- 编辑检查玩家归属和地图锁。删除与改名还需检查全部副本、正式赛程已经选中的地图和启动中的任务。改名另外要求该游戏没有正在运行的正式赛，详见[地图改名契约](05-map-rename-contract.md)。加载或保存失败保留诊断和可恢复的数据，不能用默认地图覆盖未知版本。
+- 编辑检查玩家归属和地图锁。删除与改名还需检查全部副本、正式赛程已经选中的地图和启动中的任务。改名另外要求该游戏没有正在运行的正式赛，详见[地图改名契约](05-world-templates-and-virtualization.md#地图重命名契约)。加载或保存失败保留诊断和可恢复的数据，不能用默认地图覆盖未知版本。
 
 例子中同一张 `trial` 有两个王牌竞速副本。正式赛指定红队和第二个副本，蓝队手动自动选图可以使用第一个。若把游戏改成激光乱斗，`--arena 2,4` 表示一个运行实例内选两个分区，另一个队伍不能再以 `--arena 1` 抢同一个实例。
 
@@ -81,7 +78,7 @@ RiptideRush 的教学模板 `_introduction` 单独按 `NON_CONSUMABLE` 管理。
 
 ## 游戏介绍的统一格式
 
-`config/rules.yml` 顶层只有 `titles` 和每个游戏各自的命令名。每项都正好包含 `goal`、`play`、`score`、`tips`。标题是 1 至 10 个 Unicode 码点的纯文本。游戏每节是 1 至 4 行列表，每行 1 至 32 个码点。所有内容不留首尾空白，不写控制符、颜色代码、装饰分隔线。项目符号、颜色、标题及节次由 `GameIntroductions` 统一生成。
+`config/rules.yml` 使用 `dont-edit-this.version` 版本 1。除版本节外，顶层为 `titles` 和每个游戏各自的命令名。每项都正好包含 `goal`、`play`、`score`、`tips`。标题是 1 至 10 个 Unicode 码点的纯文本。游戏每节是 1 至 4 行列表，每行 1 至 32 个码点。所有内容不留首尾空白，不写控制符、颜色代码、装饰分隔线。项目符号、颜色、标题及节次由 `GameIntroductions` 统一生成。
 
 下面仅示范单个游戏的结构。编辑时保留同文件中其他游戏及四个公共标题。填入的规则和数值要核对当前玩法与运营配置。
 
@@ -103,9 +100,17 @@ acerace:
 
 ### 两个空岛游戏
 
-`GameModule.SKY_WARS` 与 `GameModule.SKY_BLOCKLE` 分别创建 `SkyIslandManager`。共用 `SkyIslandArea`、几何与边界算法，独立选择游戏目录、地图池、计分、介绍和显示名。机制从 `SkyIslandRules` 与地图读取，禁止按 `area1`、`area2` 猜玩法。用 `SkyIslandBoundaryRules` 对同一剩余秒数计算上下界和半径。预警、伤害、粒子和侧栏使用同一结果。检查分段首尾、相接区间、出生高度与最终中心高度。历史地图与收缩参数见[空岛拆分说明](11-sky-islands-and-introductions.md)。
+`GameModule.SKY_WARS` 与 `GameModule.SKY_BLOCKLE` 分别创建 `SkyIslandManager`。共用 `SkyIslandArea`、几何与边界算法，独立选择游戏目录、地图池、计分、介绍和显示名。机制从 `SkyIslandRules` 与地图读取，禁止按 `area1`、`area2` 猜玩法。用 `SkyIslandBoundaryRules` 对同一剩余秒数计算上下界和半径。预警、伤害、粒子和侧栏使用同一结果。检查分段首尾、相接区间、出生高度与最终中心高度。`SkyIslandBorder` 绘制粒子，`SkyBlockleMounts` 管理队伍坐骑、速度、淘汰归属和回收。挽具按队色解析，测试小写和带下划线的颜色。
+
+### 采集、制作与教学
+
+`FeastVanillaRecipes.validate` 在世界未挂载时按资源点、补给桶和工作站检查配方可达性。优先从 Paper 26.3 自带的 `data/minecraft/loot_table/blocks/` 读取方块掉落，计算普通工具多次采集可获得的材料。无内置表的环境使用回退规则。`validateMounted` 另查高度、实际资源方块、工作站及补给桶，再执行配方校验。
+
+`BuildMartResources` 按局管理材料区与跳板，采集只更新最后采集刻，空闲 400 tick 后补给一次。`RiptideNotices` 在侧墙到来前同时停止选手和观众的题目预览，清除到期护盾提示。数学进度按人保存，停船关卡按赛道计划驱动。人机验证遵守[地图版本](../02-games/03-map-editing.md#人机验证地图版本)，注册、提交失败或卸载时释放监听器和工作队列。
 
 ### 竞速与跑酷
+
+`AceRacePresentation` 管理计时、名牌、碰撞和显隐请求。`RacerProximity` 沿水平跨度较大的轴筛选候选，按同世界、三维距离不超过 8 格判定。每局按 UUID 分配稳定索引，复用查看者位集，只更新变化方向。激流仅影响发起者视角。退场解除关系，整局清空索引。下一圈重新过线才计时，折返只计总成绩，完赛计时条停在最后一圈。
 
 `AceRaceCourseLoader` 和 `ParkourCourseLoader` 让编辑与运行采用同一排序和绑定规则。运行副本开局取得当前路线，独立保存跑者状态。`RaceCompletion` 以仍在本局的参赛者判断完成。离场后重新判定，DAILY 排除离线玩家，全部离线不能制造正常完赛。`ParkourTally` 统一主线、支线、星级和展示。验证高速跨越多个检查点、最后一人退出、断线重连、终点重复触发和同图并发。
 
@@ -121,7 +126,9 @@ acerace:
 
 ## 接入 DAILY
 
+`DailyTeamAllocator` 按人数状态搜索并回放最优分配。激光乱斗的同行小队共享排队和退出归属，入场后各自比赛。`DailyStarts` 标识启动请求，`DailyTeams` 拥有临时队伍，`DailyLobbyDisplay` 发布大厅快照。取得场地后按原条目整组出队，失败保留排位并仅释放本次队伍。离线计时和结算标记归 `DailySession`，旧回调不得接管新会话。
+
 1. 在 `DailyGameRegistry` 登记创建适配器的方法和最低排队组数。构造函数只绑定插件与游戏，实际场地按启动时的注册表查询。`DailyGameSettings` 从同一注册表读取 `daily.games.<枚举名>`。默认提供配置与默认开放是两项决定，`daily.enabled-games` 可以只取子集。
 2. 通过 `DailyRules` 定义人数、队伍尺寸、队数与倒计时。排队组数和人数各自校验一次，筛选能放入本局的小队后再复核实际入选集合。王牌竞速和跑路战士支持单人。激光乱斗允许一个排队组，仍须至少两名玩家。其他现有游戏至少两个排队组。
 3. `DailyGameAdapter.availableSlots` 和 `start` 使用相同的可用条件。本地候选走 `GameAdmission.isDailyCandidate`，按游戏再检查可用分区或场地要求。异步启动前后都核对 `DailyGameAdapter.Attempt`，取消后返回的实例由原请求清理。不要修改正式队伍来凑临时队伍。
-4. 接入 `DailySession`、进度、战绩及菜单。核对地图名、版本、规则版本、指标方向与排序。需要保存新纪录时同时检查数据库迁移、地图改名、PAPI、网页快照和失败重试。详细约束见[数据与交付](16-data-and-delivery.md#日常战绩)。
+4. 接入 `DailySession`、进度、战绩及菜单。核对地图名、版本、规则版本、指标方向与排序。需要保存新纪录时同时检查数据库迁移、地图改名、PAPI、网页快照和失败重试。详细约束见[数据与交付](08-data-and-delivery.md#日常战绩)。

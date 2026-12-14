@@ -159,7 +159,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc game test spectate` | 运行中的测试游戏中，使用统一 `SpectatorManager` 进入旁观；不占用 64 个 roster 席位 |
 | `/cc game test spectate leave` | 通过统一旁观释放路径退出测试游戏旁观 |
 | `/cc game test stop --confirm` | 撤销租约，停止本会话持有的比赛，等场地恢复和远程交还后清理身份及临时队伍 |
-| `/cc admin reload --confirm` | 在空闲时增量重载。活动赛程会停止，数据库、Redis、远程执行及部分并发副本数变化需重启，详见[热重载](../04-development/15-match-lifecycle.md#热重载与卸载) |
+| `/cc admin reload --confirm` | 在空闲时增量重载。活动赛程会停止，数据库、Redis、远程执行及部分并发副本数变化需重启，详见[热重载](../04-development/07-match-lifecycle.md#热重载与卸载) |
 | `/cc admin set-max-player <数量>` | 修改最大玩家数 |
 | `/cc admin mute <玩家> [原因...]` | 永久禁言玩家的公共聊天 |
 | `/cc admin tempmute <玩家> <时长> [原因...]` | 限时禁言公共聊天，例如 `30m`、`2h`、`1d`、`1h30m` |
@@ -180,8 +180,8 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc map draft discard <游戏> <地图>` | 删除未发布草稿，当前编辑者直接退出 |
 | `/cc map publish` | 当前编辑者完整校验，发布并生效 |
 | `/cc map rollback <游戏> <地图>` | 该图无人编辑时恢复上一发布版的世界、配置及资产 |
-| `/cc map import <游戏> <地图> <世界目录>` | 将未加载的外部维度导入新草稿，随后进入向导验证 |
-| `/cc map rename <游戏> <旧名> <新名>` | 迁移地图登记、模板目录、资产和历史记录 |
+| `/cc map import <游戏> <地图> <世界目录>` | 将未加载的外部维度导入草稿，会替换该图已有草稿。进入向导复核后再发布 |
+| `/cc map rename <游戏> <旧名> <新名>` | 按[改名契约](../04-development/05-world-templates-and-virtualization.md#地图重命名契约)迁移地图登记、模板目录、资产和历史记录 |
 
 | `/cc admin world unload <世界>` | 保存并卸载世界，不删除世界文件 |
 | `/cc admin visibility [玩家]` | 查看玩家实体显隐状态与原因 |
@@ -191,7 +191,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 
 测试身份通过签名 lease 登记。`/cc game test lease <signed-token>` 接收身份服务按当前 session、generation、用户名和 UUID 签发的短期 token；`/cc game test lease web` 由 Core 通过 `TEST_HARNESS` HMAC 客户端向 cc-web 申请缺席 Bot 的当前 UUID 和租约。命令受理后等待签发完成，不能用旧会话的成功回执继续。Core 会将 lease 与 Paper 实际观察到的 UUID、AuthMe 登录和 AuthProxy profile 一起核对，不接受裸 UUID 或客户端自报 UUID。
 
-`plugins/ChampionshipsCore/test/lease-nonces.tsv` 保存已消费 nonce，`identity-reservations.tsv` 保存测试名称和历史 UUID。两份文件属于测试身份状态，重启、重载和 stop 都会保留。准备阶段 Bot 掉线会撤销 READY，重新连接必须再次通过 AuthMe；开发者归还席位后须补签该 Bot 的租约并重新登录。开赛后名册冻结。
+`plugins/ChampionshipsCore/state/test/lease-nonces.tsv` 保存已消费 nonce，同目录的 `identity-reservations.tsv` 保存测试名称和历史 UUID。两份文件属于测试身份状态，重启、重载和 stop 都会保留。准备阶段 Bot 掉线会撤销 READY，重新连接必须再次通过 AuthMe；开发者归还席位后须补签该 Bot 的租约并重新登录。开赛后名册冻结。
 
 测试会话使用 transient 队伍和独立 ownership，但数据库、Redis namespace、世界、测试结果、Rank 和事件写入当前部署的数据域。测试积分按测试会话 UUID 单独标记，不参与正式排名、撤销与归档。生产调试开启时，管理员必须把测试 Bot、地图、调试时间窗和正式赛程资源冲突纳入排班；Core 会话结束仍由统一释放流程清理身份和临时队伍。远程 Bingo 的 `stop --confirm` 会等待 Worker `RELEASED`。清理失败时原会话保留所有权，排障后只对该会话重试。已被撤销且仍在转服途中的 Bot 到达后直接断开。Worker 同时只提供一组三维度世界，上一场未交还时无法复用。
 
@@ -247,7 +247,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | 命令 | 行为 |
 | --- | --- |
 | `/cc event teams import <赛事配置链接或令牌> --confirm` | 校验并导入比赛就绪的赛事游戏池、轮次倍率、固定羊毛色队伍和注册玩家；新赛事在同一数据库事务内使旧有效积分失效并清除轮次和队伍，同一赛事只更新阵容并保留积分与游戏顺序 |
-| `/cc event sync` | 使用 HMAC 同步当前未归档赛事的阵容及替补，保留积分和比赛顺序 |
+| `/cc event sync` | 赛程空闲时通过[签名接口](../04-development/08-data-and-delivery.md#跨主机赛事同步)同步当前未归档赛事的阵容及替补，保留积分和比赛顺序 |
 | `/cc event start <游戏> [地图\|auto] [all\|队伍...] [--arena all\|编号]` | 启动正式赛程，不受导入游戏池限制；同一项目运行中再次执行会紧急停止 |
 | `/cc event export [冠军队伍]` | 导出实际启动的游戏顺序、团队/个人逐游戏积分与 UUID；无冠军时只预览，指定冠军并配置凭据时上传并归档。文件位于 `plugins/ChampionshipsCore/state/exports/<赛事标识>-results.json` |
 | `/cc finale dragoneggcarnival start <场地> [队伍1 队伍2]` | 在指定场地启动龙蛋狂欢决赛；未指定队伍时按总榜选择前二 |
@@ -258,4 +258,4 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc event reset --confirm` | 空闲时重置正式比赛轮次和游戏顺序。旧登记的积分保留在数据库，不再进入新榜或归档 |
 | `/cc event undo --confirm` | 停止最近登记的正式比赛并撤销该次登记下全部轮次成绩，等待场地释放和数据库提交后反馈结果 |
 
-正式赛程支持全部已启用游戏。斗战方框、跑酷追击和激光方盒需要偶数支队伍和足够的场地副本；激光方盒同轮需要 `队伍数 / 2` 个空闲副本，最多九轮。三种 1v1 匹配项目的前半程使用随机后的循环赛抽签，轮数为总轮数向上取整的一半；从下一轮开始，每轮结束后按截至上一轮的累计胜负（胜 1 分、平 0.5 分）重新生成强强、弱弱配对，并通过历史对手记录避免重复交手。去到另一边按选定的地图序列开赛。其他规则见[逐游戏轮次表](../04-development/14-game-integration.md#游戏接入表)。
+正式赛程支持全部已启用游戏。斗战方框、跑酷追击和激光方盒需要偶数支队伍和足够的场地副本；激光方盒同轮需要 `队伍数 / 2` 个空闲副本，最多九轮。三种 1v1 匹配项目的前半程使用随机后的循环赛抽签，轮数为总轮数向上取整的一半；从下一轮开始，每轮结束后按截至上一轮的累计胜负（胜 1 分、平 0.5 分）重新生成强强、弱弱配对，并通过历史对手记录避免重复交手。去到另一边按选定的地图序列开赛。其他规则见[逐游戏轮次表](../04-development/06-game-integration.md#游戏接入表)。

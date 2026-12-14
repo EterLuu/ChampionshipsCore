@@ -1,6 +1,6 @@
 # 文档索引
 
-本目录按用途分类，子目录与文件名带编号前缀，便于按序浏览。首次安装从 [项目 README](../README.md) 开始；使用指南说明操作与当前行为，开发契约定义接入边界，验证指南说明检查方法。文档示例使用仓库相对路径、服务端标准目录与示例名称；数据库凭据、地图和代理服务名需按实际部署填写。
+首次安装从[项目 README](../README.md)开始。操作流程见游戏指南和参考手册，CC 2.0 的模块与接入边界见[开发契约](#4-开发与契约04-development)。示例中的数据库凭据、地图和代理服务名按部署填写。
 
 ```text
 docs/
@@ -47,25 +47,16 @@ docs/
 
 | 编号 | 文档 | 内容 |
 | --- | --- | --- |
-| 4.1 | [开发指南](04-development/01-development.md) | 模块、源码布局、坐标、数据库、格式与文档维护 |
-| 4.2 | [测试组织](04-development/02-testing.md) | 用例归属、覆盖、隔离与运行命令 |
-| 4.3 | [旁观契约](04-development/03-spectator-visibility-contract.md) | 角色、实体显隐、完整 Tab、线程与生命周期 |
-| 4.4 | [UUID 契约](04-development/04-player-uuid-contract.md) | 登录身份、离线录入、冲突与迁移 |
-| 4.5 | [地图改名契约](04-development/05-map-rename-contract.md) | 数据库与资产事务 |
-| 4.14 | [游戏接入与地图开发](04-development/14-game-integration.md) | 注册表、启动类型、21 项轮次与分区、游戏介绍、DAILY |
-| 4.15 | [比赛生命周期与并发准则](04-development/15-match-lifecycle.md) | 受理、准入、恢复、跨轮、停赛、撤销与异步线程 |
-| 4.16 | [数据一致性与交付准则](04-development/16-data-and-delivery.md) | 正式计分、日常战绩、身份、迁移、评审与回退 |
-| 4.17 | [界面、语言与展示资源](04-development/17-presentation-resources.md) | 配置、GUI、编辑器、占位符、跨服呈现 |
-| 4.18 | [Bingo 开发准则](04-development/18-bingo-development.md) | 题库、变体、判题、展示、胜负、持久化、迁移与评审 |
-
-### 历史设计与迁移记录
-
-以下记录用于追溯旧数据、迁移决策和各阶段的验证范围。日常开发按上表中的现行契约执行，运行版本和验收状态以当次发布记录为准。
-
-- [06 计分登记与撤销](04-development/06-refactoring.md) · [07 比赛运行、赛程与结算](04-development/07-deep-refactoring.md)
-- [08 场地与远程会话](04-development/08-runtime-ownership.md) · [09 交接与准入](04-development/09-match-handoff.md)
-- [10 时钟、进度与卡片](04-development/10-round-clock-and-progress.md) · [11 空岛拆分与游戏介绍](04-development/11-sky-islands-and-introductions.md)
-- [12 阶段任务与远端结果](04-development/12-phase-tasks-and-worker-results.md) · [13 准入与回收](04-development/13-admission-and-cleanup.md)
+| 4.1 | [架构总览与开发指南](04-development/01-development.md) | 依赖方向、服务装配、数据目录和源码规范 |
+| 4.2 | [测试体系与验证层次](04-development/02-testing.md) | 模块归属、隔离数据库、协议客户端与原生服 |
+| 4.3 | [旁观、实体显隐与 Tab 契约](04-development/03-spectator-visibility-contract.md) | 角色、实体线程、模式包和行为资格 |
+| 4.4 | [玩家身份、登录链路与 UUID 契约](04-development/04-player-uuid-contract.md) | 代理准入、AuthMe、转发凭据与迁移 |
+| 4.5 | [地图模板、空间网格与世界虚拟化契约](04-development/05-world-templates-and-virtualization.md) | 发布与回滚、网格、租约、地图重命名和蓝图 |
+| 4.6 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | 21 项接入表、阶段图、移动、规则介绍与 DAILY |
+| 4.7 | [比赛生命周期、阶段任务与并发准则](04-development/07-match-lifecycle.md) | 准入、路由、跨轮交接、停赛与撤销 |
+| 4.8 | [四方言数据库、积分 WAL 与交付准则](04-development/08-data-and-delivery.md) | 数据库迁移、积分重放、赛事同步与发布 |
+| 4.9 | [配置快照、MiniMessage、声明式 GUI 与展示资源](04-development/09-presentation-resources.md) | 配置版本、菜单、侧栏和跨服展示 |
+| 4.10 | [Bingo 共享引擎与 Folia Worker 开发准则](04-development/10-bingo-development.md) | 题库、判题、赛果、重放与世界交还 |
 
 ## 5. 检查与验证（05-validation）
 

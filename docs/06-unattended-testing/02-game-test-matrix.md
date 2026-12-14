@@ -2,7 +2,7 @@
 
 矩阵记录客户端动作、掉线与重连、机制反馈和积分的验证要求。Harness 负责发送输入和记录服务端反馈，Core 或 Worker 负责玩法和结算。
 
-阶段通常按 `WAITING → VOTING → PREPARATION → COUNTDOWN → PROGRESS → END` 推进。按实际收到的标题、ActionBar、系统消息和窗口信号记录，部分玩法会跳过投票或准备。死亡、重生和换服另记连接与世界状态。实体、计分板和队伍资料用于核实实际反馈。
+阶段通常按 `WAITING → VOTING → PREPARATION → COUNTDOWN → PROGRESS → END` 推进。`harness/protocol-client` 优先记录 [`cc:test_telemetry`](01-game-test-research.md#结构化遥测) 的阶段、轮次和角色，未收到有效帧时才从标题、ActionBar、系统消息和窗口信号推断。部分玩法会跳过投票或准备。死亡、重生和换服另记连接与世界状态。实体、计分板和队伍资料用于核实实际反馈。
 
 ## Profile 和运行方式
 
@@ -56,7 +56,7 @@ npm run connect
 
 | 游戏 | token / 拓扑 | resident profile 动作 | 阶段与机制验证 | 掉线/重连场景 | 积分与结束断言 | 当前证据 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Bingo | `bingo` / 远程 Worker，16×4 | 走动、使用物品、实体交互，按许可采集 | `task-progress`，物品与计分板反馈，任务去重、连线、死亡与重生 | PREPARATION、PROGRESS、END 分阶段注入，另测转服途中撤销 | 测试积分独立、逐人结算分数、三维度全换、`RELEASED`、`workerReleased` 和再次准入 | [隔离单局、双轮及三阶段重连实测](03-game-test-progress.md#bingo-隔离实测范围)。真实身份服务与生产容量另验 |
+| Bingo | `bingo` / 远程 Worker，16×4 | 走动、使用物品、实体交互，按许可采集 | `task-progress`，物品与计分板反馈，任务去重、连线、死亡与重生 | PREPARATION、PROGRESS、END 分阶段注入，另测转服途中撤销 | 测试积分独立、逐人结算分数、三维度全换、`RELEASED`、`workerReleased` 和再次准入 | [单局、双轮及三阶段重连验收](03-game-test-progress.md#bingo-原生验收范围)。真实身份服务与生产容量另验 |
 | TNTRun | `tntrun` / 多队单实例 | 移动、sprint、周期跳跃、挥手 | 地板破坏、坠落淘汰、旁观 | COUNTDOWN、PROGRESS、END（淘汰/第二场前） | 淘汰顺序、队伍排名、结算只发生一次、第二场可启动 | 可执行 profile；原生行为待验收 |
 | ParkourTag | `parkourtag` / 双队副本 | 移动、sprint、跳跃、追击/视角、道具使用、右键追逐按钮 | 追逐者分配、触碰淘汰、轮间恢复 | PREPARATION（分配后）、PROGRESS（追逐中）、END | 生存时间、追逐者得分、轮间累计和队伍恢复 | 可执行 profile；原生行为待验收 |
 | BattleBox | `battlebox` / 双队副本 | 视角、跳跃、冲刺、选武器、攻击、物品使用、右键套件告示牌 | 武器使用、伤害、回合结束、装备清理 | COUNTDOWN、PROGRESS（战斗中）、END（回合结束后） | 回合胜负、击杀/队伍分、复位后第二回合 | 可执行 profile；原生行为待验收 |

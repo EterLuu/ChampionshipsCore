@@ -1,6 +1,6 @@
 # 游戏指南
 
-下表列出 `GameTypeEnum` 的游戏与命令标识。赛前介绍由 `config/rules.yml` 按命令标识统一管理。每个游戏的启动类型、轮次和日常支持见[游戏接入表](../04-development/14-game-integration.md#游戏接入表)。地图配置决定各场地的玩法参数。开局选图、选队和分区见 [比赛启动指南](02-game-start.md)，地图制作见 [编辑指南](03-map-editing.md)。
+`config.yml` 使用 `GameTypeEnum.configurationName()` 返回的枚举名。霜冻决斗和霜冻纷争分别填写 `FrostbiteFrenzy`、`FrostbiteConquest`，命令使用 `frostbite-showdown`、`frostbite-conquest`。赛前介绍由 `config/rules.yml` 按命令标识统一管理。每个游戏的启动类型、轮次和日常支持见[游戏接入表](../04-development/06-game-integration.md#游戏接入表)。地图配置决定各场地的玩法参数。开局选图、选队和分区见 [比赛启动指南](02-game-start.md)，地图制作见 [编辑指南](03-map-editing.md)。
 
 | 显示名称 | 命令标识 | 配置名称 |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ maps:
 
 手动局和正式赛按积分决胜。每队每格完成一次，单格按名次给完成者积分，横、竖、对角线给本队每名成员奖励。默认首抢 60、次抢 50，最低 10。前四条线每条每人 50，后续每条每人 25。所有格都有队伍完成时可提前结束。日常局参考[模式与投票](04-daily-mode.md#宾果飞速日常局)。
 
-`LOCAL` 与 `REMOTE` 共用回合规则、判题与计分。按需展示介绍，再等待地图准备时间，完成安置后有 5 秒倒计时。开赛发放探索物资，提供队友传送和 180 秒 PvP 保护。远程由 Worker 执行 Core 冻结的清单。运营配置和扩展见[Bingo 开发准则](../04-development/18-bingo-development.md)。
+`LOCAL` 与 `REMOTE` 共用回合规则、判题与计分。按需展示介绍，再等待地图准备时间，完成安置后有 5 秒倒计时。开赛发放探索物资，提供队友传送和 180 秒 PvP 保护。远程由 Worker 执行 Core 冻结的清单。运营配置和扩展见[Bingo 开发准则](../04-development/10-bingo-development.md)。
 
 Worker 上的 `/cc game stop --confirm` 将停止操作交给 Folia 全局区域线程：进行中的比赛正常结算，准备阶段取消比赛并返回大厅；停止时取消待完成散点，迟到的倒计时回调不会重新开局。
 
@@ -105,11 +105,11 @@ Bingo 骑乘路程覆盖马科（含驴、骡、骆驼）、猪、炽足兽、�
 
 ## 空岛乱斗
 
-SkyWars 使用 `templates/skywars/area1/revisions/rev_<N>/map.yml`。本局持续 4 分钟，各队从出生岛出发，搜集物资并搭桥前往中央平台。开局 30 秒后安全区连续收缩，剩余 5 秒闭合。没有乐魂。
+SkyWars 的发布配置示例为 `templates/skywars/area1/revisions/rev_<N>/map.yml`。本局持续 4 分钟，各队从出生岛出发，搜集物资并搭桥前往中央平台。开局 30 秒后安全区连续收缩，剩余 5 秒闭合。没有乐魂。
 
 ## 空岛生存战
 
-SkyBlockle 使用 `templates/skyblockle/area2/revisions/rev_<N>/map.yml`。本局持续 16 分钟，开局 4 分钟后每队生成一只专属乐魂，开局 5 分钟后安全区分七段收缩，剩余 10 秒闭合。
+SkyBlockle 的发布配置示例为 `templates/skyblockle/area2/revisions/rev_<N>/map.yml`。本局持续 16 分钟，开局 4 分钟后每队生成一只专属乐魂，开局 5 分钟后安全区分七段收缩，剩余 10 秒闭合。
 
 两项空岛游戏各自报名、投票和安排赛程。五秒倒计时结束时统一确认出场名单。倒计时内重连的选手仍可参赛，届时缺席的选手按出局处理，之后重连进入旁观。
 
