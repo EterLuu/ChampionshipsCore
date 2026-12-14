@@ -19,7 +19,10 @@ public record PlayerTextFormat(
         String dailyChat,
         String adminLabel) {
     public static final String PREFIX = "presentation.player.";
-    public static final String DEFAULT_ADMIN_LABEL = "&#ff6b26管理员";
+    private static final Map<String, String> LEGACY_VALUES = loadLegacyValues();
+    public static final String DEFAULT_ADMIN_LABEL =
+            PresentationAttributes.required(LEGACY_VALUES, PREFIX + "admin-label");
+    private static final PlayerTextFormat LEGACY = from(LEGACY_VALUES);
     public static final List<String> KEYS =
             List.of(
                     "prefix",
@@ -84,25 +87,21 @@ public record PlayerTextFormat(
     }
 
     public static PlayerTextFormat legacy() {
-        return Legacy.VALUE;
+        return LEGACY;
     }
 
-    private static final class Legacy {
-        static final PlayerTextFormat VALUE = load();
-
-        private static PlayerTextFormat load() {
-            try (var stream =
-                    PlayerTextFormat.class.getResourceAsStream(
-                            "/presentation/legacy-player-text.properties")) {
-                if (stream == null) throw new IllegalStateException("Missing legacy player text");
-                var properties = new Properties();
-                properties.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
-                var values = new LinkedHashMap<String, String>();
-                properties.forEach((key, value) -> values.put(PREFIX + key, (String) value));
-                return from(values);
-            } catch (IOException exception) {
-                throw new IllegalStateException("Cannot load legacy player text", exception);
-            }
+    private static Map<String, String> loadLegacyValues() {
+        try (var stream =
+                PlayerTextFormat.class.getResourceAsStream(
+                        "/presentation/legacy-player-text.properties")) {
+            if (stream == null) throw new IllegalStateException("Missing legacy player text");
+            var properties = new Properties();
+            properties.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
+            var values = new LinkedHashMap<String, String>();
+            properties.forEach((key, value) -> values.put(PREFIX + key, (String) value));
+            return Map.copyOf(values);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Cannot load legacy player text", exception);
         }
     }
 }

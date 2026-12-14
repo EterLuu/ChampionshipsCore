@@ -1,9 +1,17 @@
 package ink.ziip.championshipscore.api.player.identity;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import com.google.gson.Strictness;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
+
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.StringReader;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -11,17 +19,11 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Resolves the standard Yggdrasil/Mojang name-profile response without creating a login session.
  */
 public final class ProfileUuidResolver implements AutoCloseable {
-    private static final Pattern PROFILE_ID =
-            Pattern.compile("\\\"id\\\"\\s*:\\s*\\\"([0-9a-fA-F-]{32,36})\\\"");
-    private static final Pattern PROFILE_NAME =
-            Pattern.compile("\\\"name\\\"\\s*:\\s*\\\"([A-Za-z0-9_]{3,16})\\\"");
     private static final int MAX_RESPONSE_BYTES = 16 * 1024;
 
     private final HttpClient client;
@@ -96,26 +98,29 @@ public final class ProfileUuidResolver implements AutoCloseable {
                     "Profile API response is too large");
         }
         String json = new String(body, StandardCharsets.UTF_8);
-        Matcher idMatcher = PROFILE_ID.matcher(json);
-        Matcher nameMatcher = PROFILE_NAME.matcher(json);
-        if (!idMatcher.find() || !nameMatcher.find()) {
+        try (var reader = new JsonReader(new StringReader(json))) {
+            reader.setStrictness(Strictness.STRICT);
+            var root = JsonParser.parseReader(reader);
+            if (!root.isJsonObject() || reader.peek() != JsonToken.END_DOCUMENT)
+                throw new IllegalArgumentException("Expected one profile object");
+            var profile = root.getAsJsonObject();
+            String name = requiredString(profile, "name");
+            if (!name.matches("[A-Za-z0-9_]{3,16}") || !username.equalsIgnoreCase(name))
+                throw new IllegalArgumentException("Profile API returned a different player name");
+            return parseUuid(requiredString(profile, "id"));
+        } catch (JsonParseException | IllegalArgumentException | IOException exception) {
             throw new PlayerUuidLookupException(
                     PlayerUuidLookupException.Reason.INVALID_RESPONSE,
-                    "Profile API response is missing a valid UUID or player name");
-        }
-        if (!username.equalsIgnoreCase(nameMatcher.group(1))) {
-            throw new PlayerUuidLookupException(
-                    PlayerUuidLookupException.Reason.INVALID_RESPONSE,
-                    "Profile API returned a different player name");
-        }
-        try {
-            return parseUuid(idMatcher.group(1));
-        } catch (IllegalArgumentException exception) {
-            throw new PlayerUuidLookupException(
-                    PlayerUuidLookupException.Reason.INVALID_RESPONSE,
-                    "Profile API returned an invalid UUID",
+                    "Invalid profile API response",
                     exception);
         }
+    }
+
+    private static String requiredString(JsonObject profile, String key) {
+        var value = profile.get(key);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
+            throw new IllegalArgumentException("Expected profile string: " + key);
+        return value.getAsString();
     }
 
     private static void closeQuietly(InputStream input) {
@@ -127,19 +132,20 @@ public final class ProfileUuidResolver implements AutoCloseable {
     }
 
     static @NotNull UUID parseUuid(@NotNull String value) {
-        String compact = value.replace("-", "");
-        if (!compact.matches("[0-9a-fA-F]{32}"))
+        if (value.matches("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"))
+            return UUID.fromString(value);
+        if (!value.matches("[0-9a-fA-F]{32}"))
             throw new IllegalArgumentException("Invalid profile UUID");
         return UUID.fromString(
-                compact.substring(0, 8)
+                value.substring(0, 8)
                         + "-"
-                        + compact.substring(8, 12)
+                        + value.substring(8, 12)
                         + "-"
-                        + compact.substring(12, 16)
+                        + value.substring(12, 16)
                         + "-"
-                        + compact.substring(16, 20)
+                        + value.substring(16, 20)
                         + "-"
-                        + compact.substring(20));
+                        + value.substring(20));
     }
 
     /**

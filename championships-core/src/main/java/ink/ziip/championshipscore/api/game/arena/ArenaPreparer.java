@@ -53,7 +53,7 @@ public final class ArenaPreparer {
             world.getNearbyEntities(box, entity -> !(entity instanceof Player))
                     .forEach(entity -> entity.remove());
         }
-        stampCopies(plugin, world, schematic, grid, count, 0);
+        pasteCopies(plugin, world, schematic, grid, count, 0);
     }
 
     private static void stampCopies(
@@ -66,15 +66,22 @@ public final class ArenaPreparer {
             throws IOException {
         Vector size = plugin.getWorldEditManager().getSchematicDimensions(schematic);
         validateNonOverlappingCopies(grid, count, size);
+        pasteCopies(plugin, world, schematic, grid, count, firstCopy);
+    }
+
+    private static void pasteCopies(
+            ChampionshipsCore plugin,
+            World world,
+            File schematic,
+            ArenaGrid grid,
+            int count,
+            int firstCopy)
+            throws IOException {
+        var edits = plugin.getWorldEditManager();
         for (int i = firstCopy; i < count; i++) {
             Vector origin = grid.origin(i);
-            plugin.getWorldEditManager()
-                    .pasteSchematic(
-                            world,
-                            schematic,
-                            origin.getBlockX(),
-                            origin.getBlockY(),
-                            origin.getBlockZ());
+            edits.pasteSchematic(
+                    world, schematic, origin.getBlockX(), origin.getBlockY(), origin.getBlockZ());
         }
     }
 

@@ -60,7 +60,11 @@ public final class ChampionshipsAuthBridgePlugin extends JavaPlugin {
                         Duration.ofSeconds(getConfig().getLong("api.connect-timeout-seconds", 5)),
                         Duration.ofSeconds(getConfig().getLong("api.request-timeout-seconds", 10)));
         var banPresentation = BanPresentation.from(this::configuredText, "access.banned-message");
-        uuidResolver = new BridgeUuidResolver(Duration.ofSeconds(5), Duration.ofSeconds(10));
+        uuidResolver =
+                new BridgeUuidResolver(
+                        Duration.ofSeconds(5),
+                        Duration.ofSeconds(10),
+                        getConfig().getString("mojang-profile-base-url"));
         var synchronizer =
                 new BridgeSynchronizer(
                         this,

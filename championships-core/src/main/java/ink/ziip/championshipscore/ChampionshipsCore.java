@@ -27,6 +27,7 @@ import ink.ziip.championshipscore.configuration.manager.ConfigurationManager;
 import ink.ziip.championshipscore.database.DatabaseManager;
 import ink.ziip.championshipscore.integration.papi.PlaceholderManager;
 import ink.ziip.championshipscore.integration.worldedit.WorldEditManager;
+import ink.ziip.championshipscore.listener.BootstrapAdmissionGate;
 import ink.ziip.championshipscore.listener.ListenerManager;
 import ink.ziip.championshipscore.logging.CCLogManager;
 import ink.ziip.championshipscore.logging.LogText;
@@ -40,6 +41,7 @@ import lombok.Getter;
 
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
@@ -93,6 +95,11 @@ public final class ChampionshipsCore extends JavaPlugin {
 
     private long bootstrapGeneration;
     private volatile boolean bootstrapReady;
+
+    @Getter(AccessLevel.NONE)
+    private final BootstrapAdmissionGate admissionGate =
+            new BootstrapAdmissionGate(() -> bootstrapReady || !isEnabled());
+
     private final List<PlayerNameChangeEvent> pendingNameChanges = new ArrayList<>();
 
     @Override
@@ -103,6 +110,7 @@ public final class ChampionshipsCore extends JavaPlugin {
             loaded = true;
             bootstrapReady = false;
         }
+        Bukkit.getPluginManager().registerEvents(admissionGate, this);
         Bukkit.getPluginManager()
                 .registerEvents(
                         new Listener() {
@@ -226,7 +234,6 @@ public final class ChampionshipsCore extends JavaPlugin {
         // Plugin startup logic
         loadManager(publicChatMuteManager);
         loadManager(testSessionManager);
-        loadManager(listenerManager);
         loadManager(worldManager);
 
         loadManager(playerManager);
@@ -281,12 +288,14 @@ public final class ChampionshipsCore extends JavaPlugin {
         for (org.bukkit.entity.Player player : getServer().getOnlinePlayers())
             gameManager.initializeOnlinePlayer(player);
         if (testSessionManager != null) testSessionManager.recoverOnlineDeveloperStates();
+        loadManager(listenerManager);
         List<PlayerNameChangeEvent> queuedNameChanges;
         synchronized (pendingNameChanges) {
             bootstrapReady = true;
             queuedNameChanges = List.copyOf(pendingNameChanges);
             pendingNameChanges.clear();
         }
+        HandlerList.unregisterAll(admissionGate);
         queuedNameChanges.forEach(this::handlePlayerNameChange);
         String readyMessage =
                 LogText.formatModuleLog(

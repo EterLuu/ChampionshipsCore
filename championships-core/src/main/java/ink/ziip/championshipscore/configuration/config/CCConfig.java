@@ -23,6 +23,14 @@ public class CCConfig extends BaseConfigurationFile {
     }
 
     @Override
+    protected boolean translatesLegacyColors(String path) {
+        return switch (path) {
+            case "chat.player", "chat.refugee", "chat.spectator", "chat.daily" -> true;
+            default -> false;
+        };
+    }
+
+    @Override
     public int getLatestVersion() {
         return 25;
     }

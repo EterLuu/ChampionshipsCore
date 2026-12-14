@@ -120,6 +120,11 @@ public class MessageConfig extends BaseConfigurationFile {
     }
 
     @Override
+    protected boolean translatesLegacyColors(String path) {
+        return true;
+    }
+
+    @Override
     public void loadFromConfiguration(org.bukkit.configuration.file.YamlConfiguration document) {
         var messages = new java.util.LinkedHashMap<>(CODE_DEFAULTS);
         for (String key : CODE_DEFAULTS.keySet()) {

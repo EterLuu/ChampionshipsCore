@@ -168,7 +168,10 @@ final class WorkerSidebar {
                     WorkerPresentationService.component(
                             presentation
                                     .messages()
-                                    .getOrDefault("sidebar.ranking-none", "&#bababa暂无排行")));
+                                    .getOrDefault(
+                                            "sidebar.ranking-none",
+                                            WorkerPresentationService.legacyText(
+                                                    "sidebar.ranking-none"))));
             return;
         }
         for (WorkerSidebarRanking.Entry entry : entries) {

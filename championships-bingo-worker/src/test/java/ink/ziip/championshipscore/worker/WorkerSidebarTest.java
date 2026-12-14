@@ -71,6 +71,20 @@ class WorkerSidebarTest {
     }
 
     @Test
+    void emptyRankingWithoutManifestLabelUsesTheLegacyResource() {
+        var manifest =
+                WorkerPresentationFixture.manifest(
+                        3,
+                        BingoRemix.NONE,
+                        Map.of("sidebar.line-count", "1", "sidebar.line.0", "{ranking}"));
+        var empty = new BingoResult(1, false, Map.of(), Map.of(), Map.of(), null, "test");
+        var frame =
+                sidebar(manifest)
+                        .frame(manifest.participants().getFirst(), empty, MatchState.RUNNING);
+        assertEquals(List.of("暂无排行"), lines(frame));
+    }
+
+    @Test
     void legacyManifestRetainsLayoutRankingsAndCardSize() {
         var m = WorkerPresentationFixture.manifest(5, BingoRemix.NONE, Map.of());
         var frame = sidebar(m).frame(m.participants().getFirst(), RESULT, MatchState.FINISHED);

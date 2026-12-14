@@ -107,7 +107,9 @@ final class GameSettlement {
         area.logGame(
                 Level.SEVERE,
                 "Settlement",
-                "WAL rejected for run " + run.context.scoringRunId() + ": " + failure);
+                "WAL rejected for run "
+                        + run.context.scoringRunId()
+                        + (failure == null ? " (journal write failed)" : ": " + failure));
         run.finish(RunResult.FAILED);
         if (area.ownsRun(run)) release(false);
     }

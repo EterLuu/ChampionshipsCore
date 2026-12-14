@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.authproxy;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -16,6 +17,7 @@ final class ProxyBanSynchronizer implements Runnable {
     private final ProxyIdentityClient client;
     private final ProxyAccessState state;
     private final BanKick kickBannedPlayer;
+    private final BiConsumer<String, Boolean> kickRevokedPlayer;
     private final Logger logger;
     private final AtomicBoolean running = new AtomicBoolean();
     private int consecutiveFailures;
@@ -25,10 +27,12 @@ final class ProxyBanSynchronizer implements Runnable {
             ProxyIdentityClient client,
             ProxyAccessState state,
             BanKick kickBannedPlayer,
+            BiConsumer<String, Boolean> kickRevokedPlayer,
             Logger logger) {
         this.client = client;
         this.state = state;
         this.kickBannedPlayer = kickBannedPlayer;
+        this.kickRevokedPlayer = kickRevokedPlayer;
         this.logger = logger;
     }
 
@@ -89,21 +93,12 @@ final class ProxyBanSynchronizer implements Runnable {
         }
         state.applyChanges(batch, Instant.now());
         for (ProxyIdentityClient.ProxyChange change : batch.changes) {
-            boolean banned =
-                    change != null
-                            && (change.status == null
-                                    ? "BANNED".equals(change.operation)
-                                    : "BANNED".equals(change.status));
-            boolean revokedBot =
-                    change != null
-                            && Boolean.TRUE.equals(change.bot)
-                            && ("REVOKED".equals(change.status) || "UNBOUND".equals(change.status));
-            if (((banned && isActive(change.expiresAt)) || revokedBot)
-                    && isMinecraftUsername(change.authmeUsername)) {
-                kick(
-                        change.authmeUsername,
-                        revokedBot ? "Bot account is no longer enabled" : change.reason,
-                        revokedBot ? null : change.expiresAt);
+            if (change == null || !isMinecraftUsername(change.authmeUsername)) continue;
+            String status = change.status == null ? change.operation : change.status;
+            if ("BANNED".equals(status) && isActive(change.expiresAt)) {
+                kick(change.authmeUsername, change.reason, change.expiresAt);
+            } else if ("REVOKED".equals(status) || "UNBOUND".equals(status)) {
+                kickRevokedPlayer.accept(change.authmeUsername, Boolean.TRUE.equals(change.bot));
             }
         }
     }
