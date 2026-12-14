@@ -1,3 +1,4 @@
+const { registerTelemetry } = require('./packets');
 const { ClientMovement } = require('./movement');
 const { VerificationPickaxe } = require('./profiles/verification-pickaxe');
 const { actionProfile, announcedGame, runProfileTick } = require('./profiles');
@@ -175,6 +176,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     state.hotbar = new Array(9).fill(null);
     state.inventorySlots = {};
     memory = {};
+    if (preservePhase && phaseTracker.source === 'telemetry' && !disconnecting) return;
     if (automatic && !disconnecting && (!preservePhase || movement.worldName !== state.gameWorld)) {
       state.gameWorld = movement.worldName;
       state.detectedGame = null;
@@ -469,7 +471,9 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       observe(packetName, packet);
     });
   }
+  client.on('custom_payload', packet => observe('custom_payload', packet));
   client.on('login', packet => {
+    registerTelemetry(client);
     if (state.loggedIn && state.pendingReconnect) {
       currentReconnect = {
         ...state.pendingReconnect,
@@ -581,7 +585,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     resetWorld(true, true);
   });
   function observe(packetName, packet) {
-    if (automatic && ['action_bar', 'set_title_text', 'set_title_subtitle'].includes(packetName)) {
+    if (automatic && phaseTracker.source !== 'telemetry' && ['action_bar', 'set_title_text', 'set_title_subtitle'].includes(packetName)) {
       const game = announcedGame(packetName, packetText(packet));
       if (game !== undefined && game !== state.detectedGame) {
         profile = actionProfile({ ...settings, game });
@@ -593,6 +597,15 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     }
     const transition = phaseTracker.observe(packetName, packet);
     state.phase = phaseTracker.phase;
+    if (transition?.source === 'telemetry') {
+      const { game, map, role, round } = transition;
+      Object.assign(state, { game, map, role, round, phaseSource: 'telemetry' });
+      if (automatic) {
+        profile = actionProfile({ ...settings, game });
+        state.detectedGame = game;
+        state.gameWorld = movement.worldName;
+      }
+    }
     if (transition) {
       pickaxe.cancel();
       movement.navigator.reset();

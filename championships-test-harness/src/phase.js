@@ -1,3 +1,4 @@
+const { telemetryFrame } = require('./packets');
 const PHASES = Object.freeze({
   UNKNOWN: 'UNKNOWN',
   WAITING: 'WAITING',
@@ -75,6 +76,7 @@ class PhaseTracker {
   constructor(markers = {}, initial = PHASES.WAITING, initialRound = null) {
     this.markers = compileMarkers(markers);
     this.phase = initial;
+    this.source = this.game = this.map = this.role = this.server = null;
     this.history = [];
     this.lastText = '';
     this.lastPacket = null;
@@ -84,6 +86,7 @@ class PhaseTracker {
 
   reset() {
     this.phase = PHASES.WAITING;
+    this.source = this.game = this.map = this.role = this.server = null;
     this.history = [];
     this.lastText = '';
     this.lastPacket = null;
@@ -92,6 +95,22 @@ class PhaseTracker {
   }
 
   observe(packetName, packet) {
+    if (packetName === 'custom_payload') {
+      const frame = telemetryFrame(packet);
+      if (!frame) return null;
+      const { phase, game, map, role, round, source: server, ts } = frame;
+      if (this.source === 'telemetry' && this.phase === phase && this.game === game
+          && this.map === map && this.role === role && this.round === round && this.server === server) return null;
+      const transition = {
+        from: this.phase, to: phase, packet: packetName, source: 'telemetry', server,
+        game, map, role, round, ts, at: new Date().toISOString(),
+      };
+      if (this.round !== round) this.roundHistory.push(round);
+      Object.assign(this, { phase, game, map, role, round, server, source: 'telemetry', lastPacket: packetName });
+      this.history.push(transition);
+      return transition;
+    }
+    if (this.source === 'telemetry') return null;
     const text = TEXT_PACKET_NAMES.has(packetName)
       ? packetText(packet.content ?? packet.text ?? packet.windowTitle ?? packet) : '';
     const round = roundOfText(text);

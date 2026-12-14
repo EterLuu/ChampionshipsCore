@@ -37,6 +37,8 @@ function fixture(action = 'idle', overrides = {}) {
 test('server teleports are confirmed without echoing a movement packet', () => {
   const f = fixture();
   f.client.emit('login');
+  assert.deepEqual(f.writes.shift(), { name: 'custom_payload',
+    data: { channel: 'minecraft:register', data: Buffer.from('cc:test_telemetry') } });
   f.position();
   f.position({ teleportId: 8, x: 2, y: 1, z: 4, yaw: 5, pitch: -3,
     flags: { x: true, y: true, z: true, yaw: true, pitch: true } });
@@ -58,6 +60,8 @@ test('protocol 777 teleport confirmation serializes finite coordinates and rotat
   const deserializer = protocol.createDeserializer({ state: 'play', isServer: true, version: '26.3' });
   const f = fixture();
   f.client.emit('login');
+  assert.deepEqual(f.writes.shift(), { name: 'custom_payload',
+    data: { channel: 'minecraft:register', data: Buffer.from('cc:test_telemetry') } });
   f.position();
   const bytes = serializer.createPacketBuffer({ name: f.writes[0].name, params: f.writes[0].data });
   const decoded = deserializer.parsePacketBuffer(bytes).data;
@@ -421,4 +425,18 @@ test('a delayed injection cannot close a later phase or a retired connection', (
     f.settle();
     assert.equal(f.result.injectedDisconnects || 0, 0);
   }
+});
+
+test('client routes telemetry to action state and ignores later text guesses', () => {
+  const f = fixture('game');
+  f.client.emit('login');
+  f.client.emit('custom_payload', { channel: 'cc:test_telemetry', data: Buffer.from(JSON.stringify({
+    v: 1, source: 'bingo', game: 'bingo', map: 'forest', phase: 'PROGRESS', round: 3,
+    role: 'SPECTATOR', ts: 42,
+  })) });
+  f.client.emit('system_chat', { text: 'winner' });
+  assert.equal(f.state.phase, 'PROGRESS');
+  assert.equal(f.state.role, 'SPECTATOR');
+  assert.equal(f.state.round, 3);
+  assert.equal(f.state.phaseTransitions.at(-1).source, 'telemetry');
 });

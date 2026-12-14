@@ -828,6 +828,7 @@ public final class TestSessionManager extends BaseManager {
                                         Set.copyOf(active.roster().teamMembers(teamNumber))));
             }
             transientTeams = List.copyOf(created);
+            TestTelemetryPublisher.lobby(plugin, "WAITING");
             return List.copyOf(transientTeams);
         } catch (RuntimeException failure) {
             plugin.getTeamManager().removeTransientTeams(created);

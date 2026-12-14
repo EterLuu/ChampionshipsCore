@@ -11,10 +11,11 @@ public class ConfigurationManager extends BaseConfigurationManager {
 
     public ConfigurationManager(CorePlugin plugin) {
         super(plugin);
-        getConfigs().add(new CCConfig(plugin));
         getConfigs().add(new MessageConfig(plugin));
         getConfigs().add(new ScheduleMessageConfig(plugin));
         getConfigs().add(new GuiConfig(plugin));
+        // Publish the core snapshot only after all presentation documents validate.
+        getConfigs().add(new CCConfig(plugin));
     }
 
     private volatile GameIntroductions introductions;

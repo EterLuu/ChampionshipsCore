@@ -3,13 +3,11 @@ package ink.ziip.championshipscore.api.game.bingo.runtime;
 import ink.ziip.championshipscore.CorePlugin;
 import ink.ziip.championshipscore.api.game.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.api.game.bingo.game.BingoRound;
-import ink.ziip.championshipscore.api.game.bingo.game.BingoRoundPlan;
 import ink.ziip.championshipscore.api.game.bingo.gui.CardMapItem;
 import ink.ziip.championshipscore.api.game.bingo.mechanics.BingoPermanentEffects;
 import ink.ziip.championshipscore.api.game.bingo.mechanics.BingoStarterKit;
 import ink.ziip.championshipscore.api.game.bingo.task.GameTask;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
-import ink.ziip.championshipscore.api.game.manager.GameModule;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
@@ -55,7 +53,6 @@ import org.bukkit.potion.PotionEffect;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -67,20 +64,26 @@ import java.util.logging.Level;
 
 /** Runs local Bingo in persistent dimensions. Placement must finish before the final countdown. */
 public class BingoArea extends BaseMultiTeamGameInstance {
-    @Getter @Nullable private BingoRound round;
+    ink.ziip.championshipscore.api.game.instance.RoundTasks phaseTasks() {
+        return roundTasks();
+    }
+
+    private final BingoPlacement placementFlow = new BingoPlacement(this, plugin);
+
+    @Getter @Nullable BingoRound round;
     private long roundStartNanos;
-    private BingoVariantRules preparedVariant = BingoVariantRules.FIXED_POINTS;
-    private BingoVariantRules activeVariant = BingoVariantRules.FIXED_POINTS;
-    private int activeDuration;
-    private BingoStartRules startRules;
+    BingoVariantRules preparedVariant = BingoVariantRules.FIXED_POINTS;
+    BingoVariantRules activeVariant = BingoVariantRules.FIXED_POINTS;
+    int activeDuration;
+    BingoStartRules startRules;
 
     private BingoFireworkSupply fireworkSupply;
 
     private boolean pvpEnabled;
 
-    private final BingoCardViews cardViews = new BingoCardViews();
-    private static final long SCATTER_TIMEOUT_TICKS = 60L * 20L;
-    private BingoArrivals arrivals;
+    final BingoCardViews cardViews = new BingoCardViews();
+
+    BingoArrivals arrivals;
 
     /**
      * Last recorded position of each participant who disconnected mid-round, so a reconnect
@@ -88,12 +91,12 @@ public class BingoArea extends BaseMultiTeamGameInstance {
      */
     private final Map<UUID, Location> lastQuitLocations = new HashMap<>();
 
-    private SafeScatterService scatterManager;
+    SafeScatterService scatterManager;
     private PlayerProgressChecks progressChecks;
     private PlayerTargetTeleports teammateTeleports;
     private PlayerRespawnRecovery respawnRecovery;
 
-    private List<PotionEffect> permanentEffects = List.of();
+    List<PotionEffect> permanentEffects = List.of();
 
     public BingoArea(CorePlugin plugin, BingoConfig bingoConfig) {
         super(plugin, GameTypeEnum.Bingo, new BingoHandler(plugin), bingoConfig);
@@ -127,7 +130,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         cardViews.release();
     }
 
-    private void cancelScatter() {
+    void cancelScatter() {
         if (arrivals != null) arrivals.cancel();
         arrivals = null;
         if (scatterManager != null) scatterManager.cancelPending();
@@ -262,176 +265,18 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                         },
                         () -> {
                             try {
-                                placeParticipants();
+                                placementFlow.placeParticipants();
                             } catch (RuntimeException failure) {
                                 failCurrentRun(failure);
                             }
                         });
     }
 
-    private void placeParticipants() {
-        cancelScatter();
-        long generation = captureGameGeneration();
-        scatterManager =
-                new SafeScatterService(
-                        plugin,
-                        player ->
-                                isCurrentParticipantConnection(generation, player)
-                                        && isGameplayParticipant(player));
-        World world = Bukkit.getWorld(getWorldName());
-        if (world == null) {
-            // The persistent bingo world should have been created at startup; without it we can't
-            // play.
-            logGame(
-                    Level.WARNING,
-                    MessageConfig.codeText("bingo-area.start-game-progress-1"),
-                    MessageConfig.codeText("bingo-area.start-game-progress-2", getWorldName()));
-            failCurrentRun(new IllegalStateException("Bingo world unavailable: " + getWorldName()));
-            return;
-        }
-
-        var plan =
-                BingoRoundPlan.create(
-                        plugin.getGameManager().manager(GameModule.BINGO).taskGenerator(),
-                        getGameConfig(),
-                        getRunMode(),
-                        preparedVariant,
-                        gameTeams);
-        preparedVariant = BingoVariantRules.FIXED_POINTS;
-        round = plan.round();
-        activeVariant = round.variant();
-        activeDuration = plan.duration();
-        applyVariantWorldRules();
-
-        arrivals = new BingoArrivals();
-        cardViews.bind(world, round);
-        for (Player spectator : getOnlineSpectators()) {
-            plugin.getGameManager().getSpectatorManager().refreshPresentation(spectator);
-        }
-
-        permanentEffects =
-                BingoPermanentEffects.parse(startRules.permanentEffects(), plugin.getLogger());
-
-        List<Player> players = new ArrayList<>();
-        for (UUID uuid : gamePlayers) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null && prepareParticipant(player)) players.add(player);
-        }
-
-        var placement = arrivals;
-        roundTasks()
-                .later(
-                        GameStageEnum.PREPARATION,
-                        SCATTER_TIMEOUT_TICKS,
-                        () -> {
-                            if (arrivals == placement && placement.expire()) {
-                                cancelScatter();
-                                failCurrentRun(
-                                        new java.util.concurrent.TimeoutException(
-                                                "Bingo scatter did not complete within 60"
-                                                        + " seconds"));
-                            }
-                        });
-        scatter(players, false);
-        placement.afterScatter(
-                () -> {
-                    if (arrivals == placement
-                            && generation == captureGameGeneration()
-                            && !isDisposed()
-                            && getGameStageEnum() == GameStageEnum.PREPARATION)
-                        beginRunningAfterScatter();
-                });
-    }
-
-    private boolean prepareParticipant(Player player) {
-        if (!isCurrentParticipantConnection(captureGameGeneration(), player)
-                || !isGameplayParticipant(player)) return false;
-        ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
-        if (team == null) return false;
-        player.setGameMode(GameMode.SURVIVAL);
-        arrivals.prepare(
-                player.getUniqueId(),
-                () -> {
-                    PlayerStateService.clearEffects(player);
-                    player.getInventory().clear();
-                    PlayerStateService.resetExperience(player);
-                    PlayerStateService.resetVitals(player);
-                    BingoStarterKit.give(
-                            plugin.getMovementAuthority(),
-                            player,
-                            team,
-                            activeVariant.remix(),
-                            getRunMode() == GameRunMode.DAILY);
-                    round.ensureLayoutBaselines(player);
-                    ensureCardFor(player);
-                    ensurePermanentEffects(player);
-                },
-                () -> {
-                    round.ensureLayoutBaselines(player);
-                    ensureKitAndCard(player);
-                });
-        return true;
-    }
-
-    private void scatter(List<Player> players, boolean retry) {
-        var placement = arrivals;
-        var done = placement.placing(players.stream().map(Player::getUniqueId).toList());
-        long generation = captureGameGeneration();
-        World world =
-                activeVariant.remix() == BingoRemix.NETHER
-                        ? Bukkit.getWorld(WorldManager.BINGO_NETHER)
-                        : null;
-        if (world == null) world = Bukkit.getWorld(getWorldName());
-        scatterManager.scatterWithResult(
-                world,
-                players,
-                startRules.scatterRadius(),
-                startRules.scatterJitter(),
-                startRules.scatterMaxTries(),
-                rejected -> {
-                    if (arrivals != placement || generation != captureGameGeneration()) return;
-                    var failed =
-                            rejected.stream()
-                                    .filter(
-                                            player ->
-                                                    isCurrentParticipantConnection(
-                                                                    generation, player)
-                                                            && player.isOnline()
-                                                            && isGameplayParticipant(player))
-                                    .toList();
-                    if (!failed.isEmpty()) retryScatter(placement, failed, retry);
-                    done.run();
-                });
-    }
-
-    private void retryScatter(BingoArrivals placement, List<Player> failed, boolean retried) {
-        if (!retried) {
-            scatter(failed, true);
-            return;
-        }
-        if (getGameStageEnum() == GameStageEnum.PREPARATION) {
-            failCurrentRun(
-                    new IllegalStateException(
-                            "Bingo scatter failed twice for " + failed.size() + " participants"));
-            return;
-        }
-        // A late arrival must not stop a running match or earn progress in the lobby.
-        for (Player player : failed) {
-            placement.placing(List.of(player.getUniqueId()));
-            scheduleGameplayAction(
-                    player,
-                    () -> {
-                        if (arrivals == placement) scatter(List.of(player), true);
-                    },
-                    100L);
-        }
-    }
-
     /**
      * Called once the async scatter has placed every participant: starts the authoritative final
      * countdown.
      */
-    private void beginRunningAfterScatter() {
+    void beginRunningAfterScatter() {
         if (round == null) return;
 
         startFinalCountdown(
@@ -440,6 +285,18 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                 BingoMessages.BINGO_GAME_START_TITLE,
                 BingoMessages.BINGO_GAME_START_SUBTITLE,
                 this::beginGameProgress);
+    }
+
+    void failPlacement(Throwable failure) {
+        failCurrentRun(failure);
+    }
+
+    void missingWorld() {
+        logGame(
+                Level.WARNING,
+                MessageConfig.codeText("bingo-area.start-game-progress-1"),
+                MessageConfig.codeText("bingo-area.start-game-progress-2", getWorldName()));
+        failPlacement(new IllegalStateException("Bingo world unavailable: " + getWorldName()));
     }
 
     private void beginGameProgress() {
@@ -698,16 +555,6 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                     () -> {
                         if (round == completedRound) endGame();
                     });
-        }
-    }
-
-    private void applyVariantWorldRules() {
-        for (String name :
-                new String[] {
-                    WorldManager.BINGO_OVERWORLD, WorldManager.BINGO_NETHER, WorldManager.BINGO_END
-                }) {
-            World variantWorld = Bukkit.getWorld(name);
-            if (variantWorld != null) BingoWorldRules.applyVariant(variantWorld, activeVariant);
         }
     }
 
@@ -972,7 +819,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                 && (stage == GameStageEnum.PREPARATION
                         || stage == GameStageEnum.COUNTDOWN
                         || stage == GameStageEnum.PROGRESS)) {
-            if (!prepareParticipant(player)) return;
+            if (!placementFlow.prepareParticipant(player)) return;
             refreshVitals(player);
             var id = player.getUniqueId();
             Location last = lastQuitLocations.remove(id);
@@ -986,11 +833,11 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                             if (player.teleport(last)) {
                                 player.setFallDistance(0f);
                                 player.setFireTicks(0);
-                            } else scatter(List.of(player), false);
+                            } else placementFlow.scatter(List.of(player), false);
                             done.run();
                         },
                         1L);
-            } else scatter(List.of(player), false);
+            } else placementFlow.scatter(List.of(player), false);
             return;
         }
         // Loading, introduction and results are owned by ParticipantRecovery. During the
@@ -1036,7 +883,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
      * #ensureKitAndCard} (respawn) and {@link #refreshVitals} (reconnect) so effects survive every
      * kind of mid-round drop.
      */
-    private void ensurePermanentEffects(Player player) {
+    void ensurePermanentEffects(Player player) {
         if (permanentEffects.isEmpty() || player == null) return;
         BingoPermanentEffects.ensure(player, permanentEffects);
     }

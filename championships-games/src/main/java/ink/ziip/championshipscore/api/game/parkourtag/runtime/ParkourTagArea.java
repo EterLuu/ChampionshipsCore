@@ -54,15 +54,23 @@ import java.util.logging.Level;
  * two-team run.
  */
 public class ParkourTagArea extends BasePairedGameInstance {
+    ink.ziip.championshipscore.api.game.instance.RoundTasks phaseTasks() {
+        return roundTasks();
+    }
+
+    final Map<UUID, RoundTasks.Handle> temporaryChaserGlowTasks = new HashMap<>();
+    private ParkourTagGlows glows;
+
+    private ParkourTagGlows glows() {
+        if (glows == null) glows = new ParkourTagGlows(this, plugin);
+        return glows;
+    }
 
     @Getter private final int copyIndex;
-    private ParkourTagMatch match;
+    ParkourTagMatch match;
     private ChampionshipTeam matchWinner;
 
-    /** Chasers currently revealed by an Ender Eye; each entry owns its expiry task. */
-    private final Map<UUID, RoundTasks.Handle> temporaryChaserGlowTasks = new HashMap<>();
-
-    private boolean parkourTagGlowsActive;
+    boolean parkourTagGlowsActive;
 
     public ParkourTagArea(CorePlugin plugin, ParkourTagConfig parkourTagConfig) {
         this(plugin, parkourTagConfig, 0, true);
@@ -181,7 +189,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
 
     @Override
     public void resetArea() {
-        clearParkourTagGlows();
+        glows().clearParkourTagGlows();
         cleanDroppedItems();
         match = null;
         matchWinner = null;
@@ -189,7 +197,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
 
     @Override
     public void dispose() {
-        clearParkourTagGlows();
+        glows().clearParkourTagGlows();
         super.dispose();
     }
 
@@ -373,7 +381,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
                 && match.getRightAreaChaser() != null
                 && match.getLeftAreaChaser() != null) calculatePoints(match);
 
-        clearParkourTagGlows();
+        glows().clearParkourTagGlows();
         recovery().clearInventories();
 
         beginPostGameSettlement();
@@ -510,158 +518,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
      * instance.
      */
     private void syncAllParkourTagGlows() {
-        ParkourTagMatch current = match;
-        if (current == null || !parkourTagGlowsActive) return;
-
-        Set<Player> allViewers = allGlowViewers(current);
-        Set<Player> rightViewers = rightAreaGlowViewers(current);
-        Set<Player> leftViewers = leftAreaGlowViewers(current);
-
-        for (Player target : current.getRightAreaEscapees()) {
-            syncGlowTarget(target, allViewers, rightViewers);
-        }
-        for (Player target : current.getLeftAreaEscapees()) {
-            syncGlowTarget(target, allViewers, leftViewers);
-        }
-
-        Player rightChaser = current.getRightAreaChaserPlayer();
-        if (rightChaser != null) {
-            syncGlowTarget(
-                    rightChaser,
-                    allViewers,
-                    temporaryChaserGlowTasks.containsKey(rightChaser.getUniqueId())
-                            ? rightViewers
-                            : Set.of());
-        }
-        Player leftChaser = current.getLeftAreaChaserPlayer();
-        if (leftChaser != null) {
-            syncGlowTarget(
-                    leftChaser,
-                    allViewers,
-                    temporaryChaserGlowTasks.containsKey(leftChaser.getUniqueId())
-                            ? leftViewers
-                            : Set.of());
-        }
-    }
-
-    private void syncGlowForViewer(@NotNull Player viewer) {
-        ParkourTagMatch current = match;
-        if (current == null || !parkourTagGlowsActive) return;
-
-        boolean spectator = isSpectator(viewer);
-        boolean rightViewer = spectator || isRightAreaPlayer(current, viewer);
-        boolean leftViewer = spectator || isLeftAreaPlayer(current, viewer);
-
-        for (Player target : current.getRightAreaEscapees()) {
-            setViewerGlow(target, viewer, rightViewer);
-        }
-        for (Player target : current.getLeftAreaEscapees()) {
-            setViewerGlow(target, viewer, leftViewer);
-        }
-        Player rightChaser = current.getRightAreaChaserPlayer();
-        if (rightChaser != null) {
-            setViewerGlow(
-                    rightChaser,
-                    viewer,
-                    rightViewer && temporaryChaserGlowTasks.containsKey(rightChaser.getUniqueId()));
-        }
-        Player leftChaser = current.getLeftAreaChaserPlayer();
-        if (leftChaser != null) {
-            setViewerGlow(
-                    leftChaser,
-                    viewer,
-                    leftViewer && temporaryChaserGlowTasks.containsKey(leftChaser.getUniqueId()));
-        }
-    }
-
-    private void syncGlowTarget(
-            @NotNull Player target,
-            @NotNull Set<Player> allViewers,
-            @NotNull Set<Player> allowedViewers) {
-        for (Player viewer : allViewers) {
-            setViewerGlow(target, viewer, allowedViewers.contains(viewer));
-        }
-    }
-
-    private void setViewerGlow(@NotNull Player target, @NotNull Player viewer, boolean glowing) {
-        if (glowing) plugin.getGlowingEntities().setGlowing(target, viewer);
-        else plugin.getGlowingEntities().unsetGlowing(target, viewer);
-    }
-
-    private Set<Player> rightAreaGlowViewers(@NotNull ParkourTagMatch current) {
-        Set<Player> viewers = new LinkedHashSet<>(getOnlineSpectators());
-        Player chaser = current.getRightAreaChaserPlayer();
-        if (chaser != null) viewers.add(chaser);
-        viewers.addAll(current.getRightAreaEscapees());
-        return viewers;
-    }
-
-    private Set<Player> leftAreaGlowViewers(@NotNull ParkourTagMatch current) {
-        Set<Player> viewers = new LinkedHashSet<>(getOnlineSpectators());
-        Player chaser = current.getLeftAreaChaserPlayer();
-        if (chaser != null) viewers.add(chaser);
-        viewers.addAll(current.getLeftAreaEscapees());
-        return viewers;
-    }
-
-    private Set<Player> allGlowViewers(@NotNull ParkourTagMatch current) {
-        Set<Player> viewers = rightAreaGlowViewers(current);
-        viewers.addAll(leftAreaGlowViewers(current));
-        return viewers;
-    }
-
-    private boolean isRightAreaPlayer(@NotNull ParkourTagMatch current, @NotNull Player player) {
-        return player.getUniqueId().equals(current.getRightAreaChaser())
-                || current.getRightAreaEscapees().contains(player);
-    }
-
-    private boolean isLeftAreaPlayer(@NotNull ParkourTagMatch current, @NotNull Player player) {
-        return player.getUniqueId().equals(current.getLeftAreaChaser())
-                || current.getLeftAreaEscapees().contains(player);
-    }
-
-    private void revealChaser(@NotNull Player chaser) {
-        UUID uuid = chaser.getUniqueId();
-        RoundTasks.Handle previous = temporaryChaserGlowTasks.remove(uuid);
-        if (previous != null) previous.cancel();
-
-        RoundTasks.Handle task =
-                roundTasks()
-                        .later(
-                                GameStageEnum.PROGRESS,
-                                60L,
-                                () -> {
-                                    temporaryChaserGlowTasks.remove(uuid);
-                                    syncAllParkourTagGlows();
-                                });
-        temporaryChaserGlowTasks.put(uuid, task);
-        syncAllParkourTagGlows();
-    }
-
-    private void clearParkourTagGlows() {
-        parkourTagGlowsActive = false;
-        for (RoundTasks.Handle task : temporaryChaserGlowTasks.values()) task.cancel();
-        temporaryChaserGlowTasks.clear();
-
-        ParkourTagMatch current = match;
-        if (current == null) return;
-        Set<Player> viewers = allGlowViewers(current);
-        Set<Player> targets = new LinkedHashSet<>();
-        targets.addAll(current.getRightAreaEscapees());
-        targets.addAll(current.getLeftAreaEscapees());
-        Player rightChaser = current.getRightAreaChaserPlayer();
-        Player leftChaser = current.getLeftAreaChaserPlayer();
-        if (rightChaser != null) targets.add(rightChaser);
-        if (leftChaser != null) targets.add(leftChaser);
-        for (Player target : targets) {
-            clearGlowTarget(target, viewers);
-        }
-    }
-
-    private void clearGlowTarget(@NotNull Player target, @NotNull Collection<Player> viewers) {
-        for (Player viewer : viewers) {
-            plugin.getGlowingEntities().unsetGlowing(target, viewer);
-        }
+        glows().syncAllParkourTagGlows();
     }
 
     // ── handler-facing logic (routed to the player's match) ──────────────────────────────────────
@@ -785,7 +642,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
                         escapee.getLocation(), Sound.ENTITY_ENDER_EYE_LAUNCH, 0.8F, 1.15F);
             }
         }
-        if (chaser != null) revealChaser(chaser);
+        if (chaser != null) glows().revealChaser(chaser);
     }
 
     /** Resolves player-vs-player damage. Returns true if the event should be cancelled. */
@@ -827,9 +684,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
                     0,
                     35,
                     10);
-            plugin.getGameManager()
-                    .getSpectatorManager()
-                    .scheduleParticipantSpectator(victim, this, getSpectatorSpawnLocation(), false);
+            recoveryMechanic().deferElimination(victim, getSpectatorSpawnLocation(), false);
             assailant.playSound(assailant, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1, 1F);
             addPlayerPoints(assailant.getUniqueId(), 6);
 
@@ -953,7 +808,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
 
         // Remove the departing entity id immediately; Bukkit may reuse it before this round is
         // reset.
-        if (match != null) clearGlowTarget(player, allGlowViewers(match));
+        if (match != null) glows().clearGlowTarget(player, glows().allGlowViewers(match));
 
         if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
         if (!isChaser(player)) {
@@ -1014,9 +869,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
-        plugin.getGameManager()
-                .getSpectatorManager()
-                .scheduleParticipantSpectator(player, this, getSpectatorSpawnLocation(), false);
+        recoveryMechanic().deferElimination(player, getSpectatorSpawnLocation(), false);
     }
 
     @Override
@@ -1029,7 +882,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
                         () -> {
                             if (player.isOnline()
                                     && Bukkit.getPlayer(player.getUniqueId()) == player
-                                    && isSpectator(player)) syncGlowForViewer(player);
+                                    && isSpectator(player)) glows().syncGlowForViewer(player);
                         });
     }
 
@@ -1078,9 +931,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
-        plugin.getGameManager()
-                .getSpectatorManager()
-                .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
+        recoveryMechanic().eliminate(player, getSpectatorSpawnLocation());
     }
 
     @Override

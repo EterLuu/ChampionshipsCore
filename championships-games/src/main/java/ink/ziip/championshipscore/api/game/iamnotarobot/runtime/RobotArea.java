@@ -47,9 +47,18 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 public final class RobotArea extends BaseMultiTeamGameInstance {
+    private RobotSliderControls sliderControls;
+
+    private RobotSliderControls sliderControls() {
+        if (sliderControls == null) sliderControls = new RobotSliderControls(this);
+        return sliderControls;
+    }
+
+    final RobotSampling sampling = new RobotSampling(this);
+
     private static final String MESSAGE_PREFIX = "robot.";
 
-    private record Lane(
+    record Lane(
             Vector origin,
             Vector entryOrigin,
             ChampionshipTeam team,
@@ -87,8 +96,8 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
 
     private final Map<UUID, DigAttempt> digs = new HashMap<>();
     private final List<Lane> lanes = new ArrayList<>();
-    private final Map<UUID, Room> announcedRooms = new HashMap<>();
-    private final List<Integer> sliderTimes = new ArrayList<>();
+    final Map<UUID, Room> announcedRooms = new HashMap<>();
+    final List<Integer> sliderTimes = new ArrayList<>();
     private final List<Long> jointTimes = new ArrayList<>();
     private final SliderMaps maps;
     private SliderMaps.Edition edition;
@@ -334,7 +343,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                                     world, origin, joints, maps.jointWork, props, this::elapsed));
             lanes.add(lane);
             lane.joint.bind(
-                    () -> liveJoint(lane),
+                    () -> sampling.liveJoint(lane),
                     () -> lane.members.stream().anyMatch(this::activeInWorld),
                     p -> jointPlayer(lane, p),
                     () -> ejectJoint(lane),
@@ -348,8 +357,8 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                     },
                     pass -> jointPassed(lane, pass),
                     () -> {
-                        if (liveJoint(lane) && lane.run.completeJoint(elapsed())) {
-                            removeJointTools(lane);
+                        if (sampling.liveJoint(lane) && lane.run.completeJoint(elapsed())) {
+                            sampling.removeJointTools(lane);
                             opened(lane, Room.JOINT);
                         }
                     });
@@ -438,12 +447,12 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                                         remaining,
                                         getGameConfig().getTimer());
                             }
-                            for (var lane : lanes) sample(lane, tick);
+                            for (var lane : lanes) sampling.sample(lane, tick);
                             if (lanes.stream().allMatch(l -> l.run.finished())) endGame();
                         });
     }
 
-    private int elapsed() {
+    int elapsed() {
         return Bukkit.getCurrentTick() - startTick;
     }
 
@@ -455,23 +464,23 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         return !isDisposed() && getGameStageEnum() == GameStageEnum.PROGRESS;
     }
 
-    private Lane lane(UUID id) {
+    Lane lane(UUID id) {
         for (var lane : lanes) if (lane.members.contains(id)) return lane;
         return null;
     }
 
-    private boolean admitted(Player p) {
+    boolean admitted(Player p) {
         return isCurrentParticipantConnection(captureGameGeneration(), p)
                 && isGameplayParticipant(p)
                 && p.isOnline()
                 && !p.isDead();
     }
 
-    private boolean inWorld(Player p) {
+    boolean inWorld(Player p) {
         return p.getWorld().getName().equals(getWorldName());
     }
 
-    private List<UUID> requiredMembers(Lane lane) {
+    List<UUID> requiredMembers(Lane lane) {
         return lane.members.stream()
                 .filter(gamePlayers::contains)
                 .filter(id -> lane.run.room() != Room.SLIDER || activeInWorld(id))
@@ -483,230 +492,8 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                 .toList();
     }
 
-    private int required(Lane lane) {
+    int required(Lane lane) {
         return requiredMembers(lane).size();
-    }
-
-    /** Every present member met the quota and no holder is still finishing a round. */
-    private boolean sliderCleared(Lane lane) {
-        if (lane.sliders.stream().allMatch(st -> st.state.complete())) return true;
-        var needed = requiredMembers(lane);
-        return !needed.isEmpty()
-                && needed.stream()
-                        .map(lane.assignment::track)
-                        .allMatch(
-                                hall ->
-                                        hall != null
-                                                && lane.sliders
-                                                        .get(hall.ordinal())
-                                                        .state
-                                                        .complete())
-                && lane.sliders.stream().allMatch(st -> st.state.holder() == null);
-    }
-
-    private void sample(Lane lane, int tick) {
-        var run = lane.run;
-        if (!liveLane(lane) || run.finished()) return;
-        if (run.room() == Room.ENTRY) {
-            sampleEntry(lane, tick);
-            return;
-        }
-        if (!run.begun()) {
-            sampleEntrance(lane, tick);
-            if (!run.begun() || !liveLane(lane)) return;
-        }
-        if (run.room() == Room.JOINT && liveJoint(lane)) {
-            boolean present = lane.members.stream().anyMatch(this::activeInWorld);
-            if (!present && lane.joint.state.phase() != Phase.DORMANT && !lane.joint.suspended()) {
-                lane.joint.suspend();
-                removeJointTools(lane);
-            } else if (present) {
-                if (lane.joint.suspended()) lane.joint.open();
-                lane.joint.tick(tick);
-            }
-        }
-        if (liveSlider(lane)) {
-            for (var station : lane.sliders) {
-                station.maintain(tick);
-                UUID id = station.state.holder();
-                Player holder = id == null ? null : Bukkit.getPlayer(id);
-                if (id != null
-                        && (holder == null
-                                || !admitted(holder)
-                                || !inWorld(holder)
-                                || station.column(holder) < 0)) {
-                    station.leave(id, holder);
-                    holder = null;
-                }
-                station.tick(tick, holder, id != null && run.sliderDone(id));
-            }
-            if (sliderCleared(lane) && run.completeSlider(tick)) {
-                opened(lane, Room.SLIDER);
-                return;
-            }
-        }
-        int atFinish = 0;
-        for (int i = 0; i < lane.members.size(); i++) {
-            int slot = lane.slots[i];
-            UUID id = lane.members.get(i);
-            var p = Bukkit.getPlayer(id);
-            if (p == null || !admitted(p) || !inWorld(p)) {
-                if (p != null) {
-                    lane.joint.tools.remove(p);
-                    lane.props.recover(p, RobotProps.Kind.WAREHOUSE_PICK);
-                    leaveStations(lane, p);
-                }
-                continue;
-            }
-            Vector position = p.getLocation().toVector().subtract(lane.origin);
-            Room room = run.room();
-            int z = position.getBlockZ();
-            if (room != Room.JOINT || z < JointPlaza.MIN_Z) lane.joint.tools.remove(p);
-            if (room != Room.WAREHOUSE || z < WarehouseRoom.MIN_Z || z > WarehouseRoom.END_Z)
-                lane.props.recover(p, RobotProps.Kind.WAREHOUSE_PICK);
-            if (!room.allows(slot, position, true)) {
-                restoreLane(p);
-                continue;
-            }
-            switch (room) {
-                case WAREHOUSE -> {
-                    if (run.onEntryTrack(slot) || tick % 20 < 2) {
-                        run.enterPuzzleRooms(slot);
-                        equipMiner(lane, p, slot);
-                    }
-                }
-                case SLIDER -> sampleSlider(lane, p, position, tick);
-                case JOINT -> {
-                    if (jointPlayer(lane, p)) {
-                        lane.joint.tools.give(p);
-                        ejectJointPlayer(lane, p);
-                    }
-                }
-                case SPRINT -> {
-                    if (position.getBlockZ() >= VerificationCourse.FINISH) atFinish++;
-                }
-            }
-        }
-        int needed = required(lane);
-        if (run.room() == Room.WAREHOUSE
-                && lane.warehouse.sample()
-                && run.completeWarehouse(tick)) {
-            lane.warehouse.finish(lane.members);
-            opened(lane, Room.WAREHOUSE);
-        } else if (run.crossFinish(needed > 0 && atFinish == needed, tick)) {
-            String elapsed = seconds(tick);
-            audience().message(text("finish", lane.team.getColoredName(), elapsed));
-            for (Player player : presentMembers(lane)) {
-                player.playSound(
-                        player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9F, 1.1F);
-                Location loc = player.getLocation();
-                if (loc.getWorld() != null) {
-                    loc.getWorld()
-                            .spawnParticle(
-                                    Particle.FIREWORK,
-                                    loc.clone().add(0, 1, 0),
-                                    28,
-                                    0.5,
-                                    0.6,
-                                    0.5,
-                                    0.12);
-                }
-                player.showTitle(
-                        Title.title(
-                                LegacyText.component(
-                                        MessageConfig.codeText("objective.robot-finish-title")),
-                                LegacyText.component(
-                                        MessageConfig.codeText(
-                                                "objective.robot-finish-sub", elapsed))));
-            }
-        }
-    }
-
-    private List<Player> presentMembers(Lane lane) {
-        return lane.members.stream()
-                .map(Bukkit::getPlayer)
-                .filter(Objects::nonNull)
-                .filter(this::admitted)
-                .filter(this::inWorld)
-                .toList();
-    }
-
-    private void sampleEntrance(Lane lane, int tick) {
-        Room room = lane.run.room();
-        if (room == Room.SLIDER) for (var station : lane.sliders) station.maintain(tick);
-        var present = presentMembers(lane);
-        if (present.isEmpty()) return;
-        var missing = new ArrayList<Player>();
-        for (Player p : present) {
-            int slot = lane.slotOf(p.getUniqueId());
-            if (slot < 0) continue;
-            Vector position = p.getLocation().toVector().subtract(lane.origin);
-            if (room.entered(slot, position, p.getBoundingBox().getMinZ() - lane.origin.getZ())) {
-                lane.run.enterPuzzleRooms(slot);
-                continue;
-            }
-            missing.add(p);
-            if (!room.allows(slot, position, false)) restoreLane(p);
-        }
-        if (!missing.isEmpty()) {
-            if (tick % 20 < 2) {
-                String names =
-                        String.join(
-                                text("wait-separator"),
-                                missing.stream().map(Player::getName).toList());
-                for (Player p : present) {
-                    String message =
-                            missing.contains(p)
-                                    ? text("approach-" + key(room))
-                                    : text("wait-members", names);
-                    p.sendActionBar(LegacyText.component(message));
-                }
-            }
-            return;
-        }
-        Room previous = room.previous();
-        for (Player p : present) {
-            if (VerificationCourse.gateOccupied(
-                    previous,
-                    p.getBoundingBox()
-                            .shift(-lane.origin.getX(), -lane.origin.getY(), -lane.origin.getZ())))
-                return;
-        }
-        if (previous == Room.SLIDER) for (var station : lane.sliders) station.finishRetirement();
-        gate(lane, previous, false);
-        if (!lane.run.begin()) return;
-        switch (room) {
-            case WAREHOUSE -> {
-                lane.warehouse.open();
-                for (Player p : present) {
-                    int slot = lane.slotOf(p.getUniqueId());
-                    equipMiner(lane, p, slot);
-                    announceWarehouseRole(p, slot);
-                }
-                sendUnoccupiedConsoleClues(lane, present);
-            }
-            case SLIDER -> {
-                assignSliders(lane, present);
-                for (var station : lane.sliders)
-                    station.open(
-                            () -> liveSlider(lane),
-                            p ->
-                                    admitted(p)
-                                            && inWorld(p)
-                                            && lane.assignment.track(p.getUniqueId())
-                                                    == station.hall
-                                            && station.column(p) >= 0);
-            }
-            case JOINT -> lane.joint.open();
-        }
-    }
-
-    private void announceWarehouseRole(Player p, int slot) {
-        String key =
-                slot == 0
-                        ? "ux-p2.robot-warehouse-material"
-                        : slot == 3 ? "ux-p2.robot-warehouse-count" : "ux-p2.robot-warehouse-miner";
-        p.sendActionBar(LegacyText.component(MessageConfig.codeText(key)));
     }
 
     boolean isWarehouseBlock(Player p, Block block) {
@@ -717,126 +504,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         return type == Material.CHEST || type == Material.TRAPPED_CHEST || type == Material.BARREL;
     }
 
-    private void sendUnoccupiedConsoleClues(Lane lane, Collection<Player> recipients) {
-        for (int consoleSlot : new int[] {0, 3}) {
-            if (lane.hasSlot(consoleSlot)) continue;
-            Component clue = lane.warehouse.consoleClue(consoleSlot);
-            for (Player p : recipients) {
-                if (p != null && admitted(p)) p.sendMessage(clue);
-            }
-        }
-    }
-
-    private void equipMiner(Lane lane, Player p, int slot) {
-        if (WarehouseRoom.miner(slot) && warehousePlayer(lane, p)) lane.warehouse.equip(p);
-    }
-
-    private void assignSliders(Lane lane, List<Player> present) {
-        // Claim in roster order before announcing, so both halves of a pair see each other.
-        for (Player p : present) {
-            if (lane.assignment.track(p.getUniqueId()) == null) {
-                var assigned = lane.assignment.claim(p.getUniqueId());
-                lane.sliders.get(assigned.ordinal()).assign(p.getName());
-                var partner = SliderAssignment.partner(assigned);
-                UUID partnerId = lane.assignment.owner(partner);
-                if (partnerId != null && announcedRooms.get(partnerId) == Room.SLIDER) {
-                    Player teammate = Bukkit.getPlayer(partnerId);
-                    if (teammate != null && admitted(teammate) && inWorld(teammate))
-                        tell(
-                                teammate,
-                                "slider-partner",
-                                partner.name(),
-                                p.getName(),
-                                assigned.name());
-                }
-            }
-        }
-        for (Player p : present) {
-            if (announcedRooms.put(p.getUniqueId(), Room.SLIDER) == Room.SLIDER) continue;
-            var hall = lane.assignment.track(p.getUniqueId());
-            var station = lane.sliders.get(hall.ordinal());
-            p.showTitle(
-                    Title.title(
-                            LegacyText.component(text("slider")),
-                            LegacyText.component(
-                                    text(
-                                            "slider-assigned",
-                                            station.color(),
-                                            hall.name(),
-                                            text("slider-place-" + key(hall))))));
-            var partner = SliderAssignment.partner(hall);
-            String name = lane.sliders.get(partner.ordinal()).ownerName();
-            if (name == null) tell(p, "slider-no-partner", hall.name(), partner.name());
-            else tell(p, "slider-partner", hall.name(), name, partner.name());
-        }
-    }
-
-    private void sampleSlider(Lane lane, Player p, Vector position, int tick) {
-        if (!liveSlider(lane)) return;
-        var id = p.getUniqueId();
-        if (announcedRooms.get(id) != Room.SLIDER) assignSliders(lane, presentMembers(lane));
-        var assigned = lane.assignment.track(id);
-        if (assigned == null) return;
-        int x = position.getBlockX(), y = position.getBlockY(), z = position.getBlockZ();
-        boolean done = lane.run.sliderDone(id);
-        if (!done && tick % 20 < 2 && assigned.holdingColumn(x, y, z) < 0)
-            p.sendActionBar(
-                    LegacyText.component(
-                            text(
-                                    "slider-guide",
-                                    assigned.name(),
-                                    text("slider-place-" + key(assigned)),
-                                    text("slider-line-" + key(assigned)))));
-        var hall = SliderHall.station(x, y, z);
-        if (hall != null)
-            lane.sliders.get(hall.ordinal()).sample(p, tick, required(lane) == 1, done, assigned);
-    }
-
-    private void sampleEntry(Lane lane, int tick) {
-        for (int i = 0; i < lane.members.size(); i++) {
-            int slot = lane.slots[i];
-            Player player = Bukkit.getPlayer(lane.members.get(i));
-            if (player == null || !admitted(player) || !inWorld(player)) continue;
-            Vector position = player.getLocation().toVector().subtract(lane.entryOrigin);
-            int x = position.getBlockX(), y = position.getBlockY(), z = position.getBlockZ();
-            EntryTrack track = EntryTrack.forSlot(slot);
-            if (!track.contains(x, y, z)) {
-                resetToCheckpoint(player, lane, slot);
-            } else if (!lane.run.arrived(slot)) {
-                int reached = track.checkpointAt(x, y, z);
-                if (reached > 0 && lane.run.reachCheckpoint(slot, reached)) {
-                    player.playSound(
-                            player.getLocation(),
-                            Sound.BLOCK_NOTE_BLOCK_CHIME,
-                            SoundCategory.PLAYERS,
-                            0.8f,
-                            1.0f + 0.15f * reached);
-                    tell(player, "checkpoint");
-                }
-                if (track.atFinish(x, y, z) && lane.run.arrive(slot, tick)) {
-                    player.playSound(
-                            player.getLocation(),
-                            Sound.ENTITY_PLAYER_LEVELUP,
-                            SoundCategory.PLAYERS,
-                            0.6f,
-                            1.25f);
-                    teamMessage(
-                            lane,
-                            text(
-                                    "arrival",
-                                    player.getName(),
-                                    lane.run.arrivalCount(),
-                                    lane.members.size()));
-                    if (lane.run.room() == Room.WAREHOUSE) {
-                        opened(lane, Room.ENTRY);
-                        return;
-                    }
-                }
-            }
-        }
-    }
-
-    private boolean warehousePlayer(Lane lane, Player p) {
+    boolean warehousePlayer(Lane lane, Player p) {
         return liveLane(lane)
                 && lane.run.room() == Room.WAREHOUSE
                 && lane.run.begun()
@@ -923,7 +591,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                 && getGameStageEnum() != GameStageEnum.END;
     }
 
-    private boolean liveLane(Lane lane) {
+    boolean liveLane(Lane lane) {
         return lane != null
                 && running()
                 && !expired(elapsed())
@@ -931,12 +599,8 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                 && lanes.contains(lane);
     }
 
-    private boolean liveJoint(Lane lane) {
-        return liveLane(lane) && lane.run.room() == Room.JOINT && lane.run.begun();
-    }
-
-    private boolean jointPlayer(Lane lane, Player p) {
-        return liveJoint(lane)
+    boolean jointPlayer(Lane lane, Player p) {
+        return sampling.liveJoint(lane)
                 && admitted(p)
                 && inWorld(p)
                 && lane.members.contains(p.getUniqueId());
@@ -970,14 +634,14 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     }
 
     private void ejectJoint(Lane lane) {
-        if (!liveJoint(lane)) return;
+        if (!sampling.liveJoint(lane)) return;
         for (UUID id : lane.members) {
             Player p = Bukkit.getPlayer(id);
             if (p != null && jointPlayer(lane, p)) ejectJointPlayer(lane, p);
         }
     }
 
-    private void ejectJointPlayer(Lane lane, Player p) {
+    void ejectJointPlayer(Lane lane, Player p) {
         Phase phase = lane.joint.state.phase();
         if (!jointPlayer(lane, p) || (phase != Phase.CARVING && phase != Phase.TESTING)) return;
         var box = p.getBoundingBox();
@@ -991,13 +655,6 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                 box.getMaxZ() - o.getZ())) {
             teleportRelative(p, o, JointPlaza.ejectTarget(p.getX() - o.getX()));
             p.sendActionBar(LegacyText.component(text("joint-eject")));
-        }
-    }
-
-    private void removeJointTools(Lane lane) {
-        for (UUID id : lane.members) {
-            Player p = Bukkit.getPlayer(id);
-            if (p != null) lane.joint.tools.remove(p);
         }
     }
 
@@ -1016,7 +673,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             else lane.props.stripForeign(player);
         } else if (lane != null) {
             lane.joint.operatorLeft(player.getUniqueId());
-            leaveStations(lane, player);
+            sampling.leaveStations(lane, player);
             lane.joint.tools.remove(player);
             lane.warehouse.clearPlayer(player);
         }
@@ -1045,12 +702,12 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                         rank));
     }
 
-    private boolean activeInWorld(UUID id) {
+    boolean activeInWorld(UUID id) {
         Player p = Bukkit.getPlayer(id);
         return p != null && admitted(p) && inWorld(p);
     }
 
-    private void opened(Lane lane, Room cleared) {
+    void opened(Lane lane, Room cleared) {
         gate(lane, cleared, true);
         if (cleared == Room.SLIDER) retireSliderHall(lane);
         if (cleared == Room.JOINT) lane.joint.retire();
@@ -1077,11 +734,11 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             player.showTitle(Title.title(LegacyText.component(text(key(room))), Component.empty()));
     }
 
-    private static String seconds(int ticks) {
+    static String seconds(int ticks) {
         return String.format(Locale.ROOT, "%.2f", ticks / 20.0);
     }
 
-    private void teamMessage(Lane lane, String message) {
+    void teamMessage(Lane lane, String message) {
         for (UUID id : lane.members) {
             Player p = Bukkit.getPlayer(id);
             if (p != null && gamePlayers.contains(id)) p.sendMessage(LegacyText.component(message));
@@ -1091,7 +748,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     void jointChunkUnloading(Chunk chunk) {
         if (!chunk.getWorld().getName().equals(getWorldName())) return;
         for (Lane lane : lanes) {
-            if (!liveJoint(lane)) continue;
+            if (!sampling.liveJoint(lane)) continue;
             int x = chunk.getX() - (lane.origin.getBlockX() >> 4);
             int z = chunk.getZ() - (lane.origin.getBlockZ() >> 4);
             if (JointPlaza.chunkInBounds(x, z)) lane.joint.suspend();
@@ -1129,65 +786,11 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         if (world != null) EntryTrack.setStartGate(world, lane.entryOrigin, open);
     }
 
-    private boolean liveSlider(Lane lane) {
-        return liveLane(lane) && lane.run.room() == Room.SLIDER && lane.run.begun();
-    }
-
     void releaseHandle(Player p) {
-        var lane = lane(p.getUniqueId());
-        if (!liveSlider(lane) || !admitted(p) || !inWorld(p)) return;
-        for (var station : lane.sliders) {
-            if (!p.getUniqueId().equals(station.state.holder())) continue;
-            if (station.column(p) < 0) {
-                station.leave(p.getUniqueId(), p);
-                return;
-            }
-            int tick = elapsed();
-            if (!station.submit(p, tick)) return;
-            var opposite = SliderAssignment.partner(station.hall);
-            var partner =
-                    lane.assignment.owner(opposite) == null
-                            ? null
-                            : lane.sliders.get(opposite.ordinal());
-            if (partner != null) confirmSlider(lane, partner, station, tick);
-            confirmSlider(lane, station, partner, tick);
-            return;
-        }
+        sliderControls().releaseHandle(p);
     }
 
-    private void confirmSlider(Lane lane, SliderStation station, SliderStation partner, int tick) {
-        if (!station.confirm(partner, tick)) return;
-        int duration = station.state.solveDuration();
-        int total = sliderTimes.size();
-        String rank =
-                total == 0
-                        ? text("slider-first")
-                        : text(
-                                "slider-percent",
-                                100L
-                                        * sliderTimes.stream().filter(t -> t > duration).count()
-                                        / total);
-        sliderTimes.add(duration);
-        var owner = lane.assignment.owner(station.hall);
-        int personal = lane.run.passSlider(owner);
-        if (lane.run.sliderDone(owner)) station.updateNameplate(true);
-        teamMessage(
-                lane,
-                text(
-                        "slider-result",
-                        station.ownerName(),
-                        station.hall.name(),
-                        station.state.round(),
-                        String.format(Locale.ROOT, "%.1f", duration / 20.0),
-                        rank,
-                        personal));
-    }
-
-    private void leaveStations(Lane lane, Player p) {
-        for (var station : lane.sliders) station.leave(p.getUniqueId(), p);
-    }
-
-    private void gate(Lane lane, Room room, boolean open) {
+    void gate(Lane lane, Room room, boolean open) {
         World world = Bukkit.getWorld(getWorldName());
         if (world == null) return;
         VerificationCourse.setGate(world, lane.origin, room, open);
@@ -1198,7 +801,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         return lane == null ? "—" : text(lane.run.finished() ? "done" : key(lane.run.room()));
     }
 
-    private static String key(Enum<?> value) {
+    static String key(Enum<?> value) {
         return value.name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 
@@ -1206,7 +809,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         return MessageConfig.codeText(MESSAGE_PREFIX + key, args);
     }
 
-    private static void tell(Player p, String key, Object... args) {
+    static void tell(Player p, String key, Object... args) {
         p.sendMessage(LegacyText.component(text(key, args)));
     }
 
@@ -1220,7 +823,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                         : track.checkpointSpawn(lane.run.checkpoint(slot)));
     }
 
-    private void resetToCheckpoint(Player player, Lane lane, int slot) {
+    void resetToCheckpoint(Player player, Lane lane, int slot) {
         restoreEntryPosition(player, lane, slot);
         player.playSound(
                 player.getLocation(),
@@ -1230,10 +833,10 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                 0.9f);
     }
 
-    private void restoreLane(Player p) {
+    void restoreLane(Player p) {
         var lane = lane(p.getUniqueId());
         if (lane == null || !admitted(p)) return;
-        leaveStations(lane, p);
+        sampling.leaveStations(lane, p);
         lane.joint.tools.remove(p);
         p.setGameMode(GameMode.ADVENTURE);
         int slot = lane.slotOf(p.getUniqueId());
@@ -1250,8 +853,8 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             teleportRelative(p, lane.origin, spawn);
             if (room == Room.WAREHOUSE) {
                 lane.run.enterPuzzleRooms(slot);
-                equipMiner(lane, p, slot);
-                if (lane.run.begun()) sendUnoccupiedConsoleClues(lane, List.of(p));
+                sampling.equipMiner(lane, p, slot);
+                if (lane.run.begun()) sampling.sendUnoccupiedConsoleClues(lane, List.of(p));
             } else if (jointPlayer(lane, p)) lane.joint.tools.give(p);
         }
         if (lane.run.finished()) tell(p, "done");
@@ -1286,7 +889,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         announcedRooms.remove(p.getUniqueId(), Room.SLIDER);
         digs.remove(p.getUniqueId());
         if (lane != null) {
-            leaveStations(lane, p);
+            sampling.leaveStations(lane, p);
             lane.joint.tools.remove(p);
             lane.warehouse.clearPlayer(p);
             lane.joint.operatorLeft(p.getUniqueId());
@@ -1295,7 +898,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                             .filter(id -> !id.equals(p.getUniqueId()))
                             .noneMatch(this::activeInWorld)) {
                 lane.joint.suspend();
-                removeJointTools(lane);
+                sampling.removeJointTools(lane);
             }
         }
         timerBar.remove(p);
@@ -1312,7 +915,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         if (lane != null) {
             lane.joint.operatorLeft(p.getUniqueId());
             lane.props.died(p, event.getDrops(), event.getKeepInventory());
-            leaveStations(lane, p);
+            sampling.leaveStations(lane, p);
         }
         scheduleParticipantRespawn(
                 p,
@@ -1333,7 +936,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         for (var lane : lanes) {
             retireSliderHall(lane);
             lane.joint.interrupt();
-            removeJointTools(lane);
+            sampling.removeJointTools(lane);
             lane.warehouse.finish(lane.members);
             stripLane(lane);
         }
@@ -1369,7 +972,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         edition = null;
         for (var lane : lanes) {
             lane.joint.interrupt();
-            removeJointTools(lane);
+            sampling.removeJointTools(lane);
             lane.warehouse.reset(lane.members);
             stripLane(lane);
             resetLaneBlocks(lane);

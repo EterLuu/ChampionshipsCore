@@ -42,6 +42,7 @@ def check(root: Path) -> tuple[int, list[str]]:
         "area",
         "arena",
         "config",
+        "framework",
         "instance",
         "manager",
         "presence",

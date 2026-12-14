@@ -1,0 +1,362 @@
+package ink.ziip.championshipscore.api.game.frostbiteconquest.runtime;
+
+import ink.ziip.championshipscore.api.game.frostbiteconquest.model.ConquestRound;
+import ink.ziip.championshipscore.api.game.frostbiteconquest.model.ConquestRound.State;
+import ink.ziip.championshipscore.api.game.model.*;
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.shared.presentation.DurationText;
+
+import org.bukkit.*;
+import org.bukkit.entity.Player;
+import org.bukkit.event.player.*;
+
+import java.util.*;
+
+final class ConquestObjectives {
+    private final ConquestArea area;
+
+    ConquestObjectives(ConquestArea area) {
+        this.area = area;
+    }
+
+    void createMarkers() {
+        for (int i = 0; i < area.objectives.size(); i++) {
+            Location center =
+                    area.objectives.get(i).clone().add(i == 12 ? 4 : 0, i == 12 ? 1.8 : 3.8, 0);
+            org.bukkit.entity.TextDisplay label =
+                    center.getWorld()
+                            .spawn(
+                                    center,
+                                    org.bukkit.entity.TextDisplay.class,
+                                    d -> {
+                                        d.setPersistent(false);
+                                        d.setBillboard(org.bukkit.entity.Display.Billboard.CENTER);
+                                        d.setSeeThrough(false);
+                                    });
+            area.markers.put(i, label);
+            if (area.round.open(i, area.tick))
+                area.works.showBeacon(i, area.objectives.get(i), null);
+        }
+    }
+
+    boolean onSite(Location pos, int site) {
+        var center = area.objectives.get(site);
+        return Math.abs(pos.getY() - center.getY()) <= 2
+                && ConquestArea.horizontal(pos, center) <= Math.pow(ConquestRound.radius(site), 2);
+    }
+
+    ConquestArea.Phase phase() {
+        if (area.round.overtime()) return ConquestArea.Phase.OVERTIME;
+        if (area.tick >= ConquestRound.FAST) return ConquestArea.Phase.FAST;
+        if (area.tick >= ConquestRound.CORE) return ConquestArea.Phase.CENTRAL;
+        if (area.tick >= ConquestRound.SEAL) return ConquestArea.Phase.INNER;
+        return ConquestArea.Phase.OUTER;
+    }
+
+    private int phaseSeconds() {
+        return (phase().endTick - area.tick + 19) / 20;
+    }
+
+    private int nextEventSeconds() {
+        return Math.min(area.getTimer(), phaseSeconds());
+    }
+
+    private String nextEventName() {
+        return area.getTimer() < phaseSeconds()
+                ? MessageConfig.codeText("conquest.next-end")
+                : MessageConfig.codeText(phase().next);
+    }
+
+    String nextEventLine() {
+        return area.inProgress()
+                ? nextEventName() + " " + DurationText.minutesSeconds(nextEventSeconds())
+                : "—";
+    }
+
+    void updateActions(ConquestArea.Phase phase, boolean started, Map<Integer, String> previous) {
+        String action = "";
+        if (started && phase.chat != null) {
+            area.audience().message(MessageConfig.codeText(phase.chat));
+            action = MessageConfig.codeText(phase.action);
+            area.audience().title(MessageConfig.codeText(phase.boss), action);
+            Sound phaseSound =
+                    phase == ConquestArea.Phase.FAST || phase == ConquestArea.Phase.OVERTIME
+                            ? Sound.EVENT_RAID_HORN
+                            : Sound.BLOCK_BEACON_ACTIVATE;
+            float phasePitch = phase == ConquestArea.Phase.OVERTIME ? 1.2f : 1.0f;
+            area.audience().participantSound(phaseSound, 0.7f, phasePitch);
+        } else {
+            int seconds = nextEventSeconds();
+            if (seconds >= 1 && seconds <= 10) {
+                action = MessageConfig.codeText("conquest.countdown", nextEventName(), seconds);
+                area.audience()
+                        .participantSound(
+                                seconds <= 3
+                                        ? Sound.BLOCK_NOTE_BLOCK_PLING
+                                        : Sound.BLOCK_NOTE_BLOCK_HAT,
+                                0.35f,
+                                seconds <= 3 ? 1.3f : 1.0f);
+            }
+        }
+        for (UUID id : area.getGamePlayers()) {
+            Player player = Bukkit.getPlayer(id);
+            if (player == null || !area.eligible(player)) continue;
+            var seat = area.round.seat(id);
+            String personal = area.playerSiteActions.getOrDefault(id, "");
+            String capture =
+                    personal.isEmpty() ? area.captureActions.getOrDefault(seat.team, "") : personal;
+            if (seat.cooling()
+                    || !action.isEmpty()
+                    || !capture.isEmpty()
+                    || previous.containsKey(seat.team)) sendStatus(player, seat, action, capture);
+        }
+        if (!action.isEmpty()) area.audience().spectatorActionBar(action);
+    }
+
+    void sendStatus(Player player, ConquestRound.Seat seat, String phase, String capture) {
+        String status =
+                seat.cooling()
+                        ? MessageConfig.codeText(
+                                seat.state() == State.FROZEN
+                                        ? "conquest.frozen-countdown"
+                                        : "conquest.border-countdown",
+                                String.format(
+                                        Locale.ROOT, "%.1f", seat.coldRemaining(area.tick) / 20.0))
+                        : phase;
+        if (!capture.isEmpty())
+            status = status.isEmpty() ? capture : status + " &#bababa• " + capture;
+        player.sendActionBar(LegacyText.component(status));
+    }
+
+    String siteName(int site) {
+        if (site < 8) return MessageConfig.codeText("conquest.outer-site", site + 1);
+        if (site < 12) return MessageConfig.codeText("conquest.inner-site", site - 7);
+        return MessageConfig.codeText("conquest.core");
+    }
+
+    void scoreObjectives() {
+        Map<Integer, StringJoiner> captured = new HashMap<>();
+        Map<UUID, String> personalActions = new HashMap<>();
+        int[][] counts = new int[13][area.teams.size()];
+        List<List<Player>> siteOccupants = new ArrayList<>(13);
+        for (int i = 0; i < 13; i++) siteOccupants.add(new ArrayList<>());
+        for (UUID id : area.getGamePlayers()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p == null || !area.eligible(p) || !area.round.seat(id).canCapture(area.tick))
+                continue;
+            Location pos = p.getLocation();
+            for (int site = 0; site < 13; site++) {
+                if (area.round.open(site, area.tick) && onSite(pos, site)) {
+                    counts[site][area.round.seat(id).team]++;
+                    siteOccupants.get(site).add(p);
+                }
+            }
+        }
+        for (int site = 0; site < 13; site++) {
+            if (!area.round.open(site, area.tick)) {
+                if (area.pointLabels[site] != null && area.markers.containsKey(site))
+                    area.markers.get(site).text(null);
+                area.works.closeBeacon(site);
+                area.floorPlan.flag(site, null, null);
+                area.pointLabels[site] = null;
+                area.previousOwners[site] = -1;
+                continue;
+            }
+            var control = area.round.capture(site, counts[site], area.tick);
+            int ownerTeam = control.team();
+            var owner = ownerTeam < 0 ? null : area.teams.get(ownerTeam);
+            int prevOwner = area.previousOwners[site];
+            area.previousOwners[site] = ownerTeam;
+            area.floorPlan.flag(site, area.objectives.get(site), owner);
+            area.works.showBeacon(site, area.objectives.get(site), owner);
+            String name = siteName(site);
+            String rateUnit =
+                    "+"
+                            + control.rate()
+                            + (site < 12 && area.tick >= ConquestRound.CORE && area.teams.size() > 8
+                                    ? "/2s"
+                                    : "/s");
+            Location center = area.objectives.get(site);
+            int totalOnSite = Arrays.stream(counts[site]).sum();
+            // Ownership transition feedback (capture / flip / lost)
+            if (ownerTeam != prevOwner) {
+                if (ownerTeam >= 0) {
+                    teamSound(ownerTeam, Sound.BLOCK_BEACON_POWER_SELECT, 0.8f, 1.25f);
+                    teamSound(ownerTeam, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.7f, 1.5f);
+                    teamMessage(
+                            ownerTeam,
+                            MessageConfig.codeText("conquest.site-captured", name, rateUnit));
+                    Color dustColor = teamParticleColor(owner);
+                    center.getWorld()
+                            .spawnParticle(
+                                    Particle.DUST,
+                                    center.clone().add(0, 1.5, 0),
+                                    35,
+                                    1.2,
+                                    1.0,
+                                    1.2,
+                                    0,
+                                    new Particle.DustOptions(dustColor, 1.4f));
+                    center.getWorld()
+                            .spawnParticle(
+                                    Particle.FIREWORK,
+                                    center.clone().add(0, 2.0, 0),
+                                    18,
+                                    .6,
+                                    .6,
+                                    .6,
+                                    .08);
+                }
+                if (prevOwner >= 0) {
+                    teamSound(prevOwner, Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.75f);
+                    String lostMsg =
+                            owner != null
+                                    ? MessageConfig.codeText(
+                                            "conquest.site-lost", name, owner.getColoredName())
+                                    : MessageConfig.codeText("conquest.site-contested-lost", name);
+                    teamMessage(prevOwner, lostMsg);
+                }
+            }
+            if (owner != null) {
+                captured.computeIfAbsent(ownerTeam, ignored -> new StringJoiner("、"))
+                        .add(name + " (" + rateUnit + ")");
+            }
+            // Per-occupant real-time feedback (score tick, contested, outnumbered)
+            for (Player occupant : siteOccupants.get(site)) {
+                int occupantTeam = area.round.seat(occupant.getUniqueId()).team;
+                if (ownerTeam == occupantTeam) {
+                    float pitch = site == 12 ? 1.8f : site >= 8 ? 1.55f : 1.35f;
+                    occupant.playSound(
+                            occupant.getLocation(),
+                            Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
+                            0.22f,
+                            pitch);
+                } else if (ownerTeam < 0 && totalOnSite > 0) {
+                    occupant.playSound(
+                            occupant.getLocation(), Sound.BLOCK_NOTE_BLOCK_SNARE, 0.28f, 0.95f);
+                    personalActions.put(
+                            occupant.getUniqueId(),
+                            MessageConfig.codeText("conquest.site-contesting-action", name));
+                } else if (owner != null) {
+                    personalActions.put(
+                            occupant.getUniqueId(),
+                            MessageConfig.codeText(
+                                    "conquest.site-outnumbered-action",
+                                    name,
+                                    owner.getColoredName()));
+                }
+            }
+            String state =
+                    ownerTeam < 0
+                            ? totalOnSite == 0
+                                    ? MessageConfig.codeText("conquest.vacant")
+                                    : MessageConfig.codeText("conquest.contested")
+                            : area.teams.get(ownerTeam).getName() + " " + rateUnit;
+            String label = name + " " + state;
+            if (!label.equals(area.pointLabels[site]) && area.markers.containsKey(site))
+                area.markers.get(site).text(LegacyText.component("&#24abff" + label));
+            area.pointLabels[site] = label;
+            center.getWorld()
+                    .spawnParticle(
+                            Particle.END_ROD, center.clone().add(0, 2.5, 0), 3, .3, .6, .3, 0);
+            Color ringColor =
+                    owner != null
+                            ? teamParticleColor(owner)
+                            : totalOnSite > 0
+                                    ? Color.fromRGB(0xFF, 0xB8, 0x30)
+                                    : Color.fromRGB(0x9E, 0xD8, 0xFF);
+            spawnSiteRing(center, ConquestRound.radius(site), ringColor);
+        }
+        area.playerSiteActions = personalActions;
+        Map<Integer, String> actions = new HashMap<>();
+        captured.forEach(
+                (team, names) ->
+                        actions.put(
+                                team,
+                                MessageConfig.codeText("conquest.capturing", names.toString())));
+        area.captureActions = actions;
+    }
+
+    private void spawnSiteRing(Location center, double radius, Color color) {
+        var world = center.getWorld();
+        if (world == null) return;
+        var dust = new Particle.DustOptions(color, 1.1f);
+        int points = 16;
+        for (int i = 0; i < points; i++) {
+            double angle = (2.0 * Math.PI * i) / points;
+            world.spawnParticle(
+                    Particle.DUST,
+                    center.getX() + radius * Math.cos(angle),
+                    center.getY() + 0.35,
+                    center.getZ() + radius * Math.sin(angle),
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    dust);
+        }
+    }
+
+    private Color teamParticleColor(ChampionshipTeam team) {
+        if (team == null || team.getColorName() == null) return Color.WHITE;
+        return switch (team.getColorName().toUpperCase(Locale.ROOT)) {
+            case "RED" -> Color.fromRGB(0xFF, 0x55, 0x55);
+            case "ORANGE" -> Color.fromRGB(0xFF, 0x88, 0x20);
+            case "YELLOW" -> Color.fromRGB(0xFF, 0xF5, 0x66);
+            case "LIME" -> Color.fromRGB(0x55, 0xFF, 0x55);
+            case "GREEN" -> Color.fromRGB(0x31, 0xE0, 0x61);
+            case "CYAN", "AQUA" -> Color.fromRGB(0x24, 0xAB, 0xFF);
+            case "LIGHT_BLUE" -> Color.fromRGB(0x5E, 0xE7, 0xFF);
+            case "BLUE" -> Color.fromRGB(0x45, 0x7B, 0xFF);
+            case "PURPLE" -> Color.fromRGB(0x8A, 0x70, 0xFF);
+            case "MAGENTA", "PINK" -> Color.fromRGB(0xFF, 0x77, 0xD4);
+            default -> Color.WHITE;
+        };
+    }
+
+    private void teamSound(int teamIndex, Sound sound, float volume, float pitch) {
+        if (teamIndex < 0 || teamIndex >= area.members.size()) return;
+        for (UUID id : area.members.get(teamIndex)) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null && p.isOnline()) p.playSound(p.getLocation(), sound, volume, pitch);
+        }
+    }
+
+    private void teamMessage(int teamIndex, String message) {
+        if (teamIndex < 0 || teamIndex >= area.members.size()) return;
+        var component = LegacyText.component(message);
+        for (UUID id : area.members.get(teamIndex)) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null && p.isOnline()) p.sendMessage(component);
+        }
+    }
+
+    void updateRanking() {
+        var ranked =
+                java.util.stream.IntStream.range(0, area.teams.size())
+                        .boxed()
+                        .sorted(Comparator.comparingInt(area.round::score).reversed())
+                        .toList();
+        List<String> rows = new ArrayList<>();
+        int rank = 0, lastScore = -1;
+        for (int i = 0; i < ranked.size(); i++) {
+            int team = ranked.get(i), score = area.round.score(team);
+            if (score != lastScore) rank = i + 1;
+            lastScore = score;
+            String entry =
+                    MessageConfig.codeText(
+                            "conquest.rank-entry",
+                            rank,
+                            area.teams.get(team).getColoredName(),
+                            score);
+            // A vanilla sidebar has 15 visible rows. Pair entries when all 16 teams play.
+            if (ranked.size() > 15 && i % 2 == 1)
+                rows.set(rows.size() - 1, rows.getLast() + "    " + entry);
+            else rows.add(entry);
+        }
+        area.rankingRows = List.copyOf(rows);
+    }
+}

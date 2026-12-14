@@ -225,6 +225,20 @@ final class RemoteBingoMatch {
                                                                             "coreSettlement",
                                                                             "true")
                                                                     : Map.<String, String>of();
+                                            if (manifest.runMode().test()
+                                                    && instance.getGameConfig() != null) {
+                                                attributes =
+                                                        Map.of(
+                                                                "testMap",
+                                                                java.util.Objects.toString(
+                                                                        instance.getGameConfig()
+                                                                                .getAreaName(),
+                                                                        "bingo"),
+                                                                "testRound",
+                                                                Integer.toString(
+                                                                        instance.getExecutionContext()
+                                                                                .roundNumber()));
+                                            }
                                             var prepare =
                                                     MatchMessages.command(
                                                             manifest.matchId(),

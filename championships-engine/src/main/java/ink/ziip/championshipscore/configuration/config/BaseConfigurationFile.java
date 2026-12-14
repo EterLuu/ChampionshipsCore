@@ -277,6 +277,10 @@ public abstract class BaseConfigurationFile {
     }
 
     public void loadFromConfiguration(@NotNull YamlConfiguration document) {
+        publishValues(readValues(document));
+    }
+
+    protected final Map<Field, Object> readValues(YamlConfiguration document) {
         var values = new LinkedHashMap<Field, Object>();
         for (Field field : getConfigFields()) {
             ConfigOption option = field.getAnnotation(ConfigOption.class);
@@ -322,7 +326,10 @@ public abstract class BaseConfigurationFile {
                         "Cannot load " + getFileName() + " at " + option.path(), exception);
             }
         }
-        // Convert and check the whole document before publishing any annotated value.
+        return values;
+    }
+
+    private void publishValues(Map<Field, Object> values) {
         for (var entry : values.entrySet()) {
             try {
                 entry.getKey().set(this, entry.getValue());

@@ -7,6 +7,8 @@ import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
 import ink.ziip.championshipscore.api.gui.MenuId;
 import ink.ziip.championshipscore.configuration.config.message.GuiConfig;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
+import ink.ziip.championshipscore.platform.bukkit.gui.GuiMenu;
+import ink.ziip.championshipscore.platform.bukkit.gui.MenuLayoutView;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -43,7 +45,76 @@ public final class DailyGameMenu {
     public void open(@NotNull Player player) {
         MenuHolder holder = new MenuHolder(player.getUniqueId());
         GuiConfig.MenuSpec menu = GuiConfig.menu(MENU_PATH, INVENTORY_SIZE, "", defaultGameSlots());
-        Inventory inventory = Bukkit.createInventory(holder, menu.size(), menu.title());
+        var layout = holder.layout;
+        var builder = GuiMenu.builder(menu.title(), menu.size() / 9);
+        builder.onClick(layout.control("close"), e -> player.closeInventory())
+                .onClick(
+                        layout.control("refresh"),
+                        e -> {
+                            refresh(holder);
+                            clickSound(player, 1.1F);
+                        })
+                .onClick(
+                        layout.control("party"),
+                        e -> {
+                            daily.display().openPartyMenu(player);
+                            clickSound(player, 1.1F);
+                        })
+                .onClick(
+                        layout.control("statistics"),
+                        e -> {
+                            daily.display().openStatsMenu(player);
+                            clickSound(player, 1.15F);
+                        })
+                .onClick(
+                        layout.control("back"),
+                        e -> {
+                            daily.display().openMenu(player);
+                            clickSound(player, 1F);
+                        })
+                .onClick(
+                        layout.control("leaderboard"),
+                        e -> {
+                            daily.display().openLeaderboard(player);
+                            clickSound(player, 1.2F);
+                        })
+                .onClick(
+                        layout.control("leave"),
+                        e -> {
+                            if (daily.isQueued(holder.viewer)
+                                    || daily.session(holder.viewer) != null) {
+                                daily.leavePlay(holder.viewer);
+                                refresh(holder);
+                                clickSound(player, 0.8F);
+                            }
+                        });
+        for (String control : List.of("previous", "next")) {
+            int slot = layout.control(control);
+            builder.onClick(
+                    slot,
+                    e -> {
+                        if (holder.navigate(slot)) {
+                            refresh(holder);
+                            clickSound(player, 1.1F);
+                        }
+                    });
+        }
+        java.util.function.Consumer<Integer> card =
+                slot ->
+                        builder.onClick(
+                                slot,
+                                event -> {
+                                    GameTypeEnum game = holder.gamesBySlot.get(slot);
+                                    if (game == null) return;
+                                    if (event.isRightClick()
+                                            && game == GameTypeEnum.Bingo
+                                            && daily.reopenBingoVote(player)) return;
+                                    if (daily.selectGame(player, game)) clickSound(player, 1.2F);
+                                });
+        layout.content().forEach(card);
+        layout.arrangements().values().forEach(slots -> slots.forEach(card));
+        holder.buttons = builder.build();
+        Inventory inventory = holder.buttons.create(player, holder);
         holder.inventory = inventory;
         refresh(holder);
         player.openInventory(inventory);
@@ -54,61 +125,6 @@ public final class DailyGameMenu {
             Inventory top = player.getOpenInventory().getTopInventory();
             if (top.getHolder() instanceof MenuHolder holder) refresh(holder);
         }
-    }
-
-    void click(@NotNull Player player, int slot, @NotNull MenuHolder holder) {
-        if (!holder.viewer.equals(player.getUniqueId())) {
-            player.closeInventory();
-            return;
-        }
-        if (slot == holder.layout.control("close")) {
-            player.closeInventory();
-            return;
-        }
-        if (slot == holder.layout.control("refresh")) {
-            refresh(holder);
-            clickSound(player, 1.1F);
-            return;
-        }
-        if (slot == holder.layout.control("party")) {
-            daily.display().openPartyMenu(player);
-            clickSound(player, 1.1F);
-            return;
-        }
-        if (slot == holder.layout.control("statistics")) {
-            daily.display().openStatsMenu(player);
-            clickSound(player, 1.15F);
-            return;
-        }
-        if (slot == holder.layout.control("back")) {
-            daily.display().openMenu(player);
-            clickSound(player, 1F);
-            return;
-        }
-        if (slot == holder.layout.control("leaderboard")) {
-            daily.display().openLeaderboard(player);
-            clickSound(player, 1.2F);
-            return;
-        }
-        if (slot == holder.layout.control("leave")
-                && (daily.isQueued(player.getUniqueId())
-                        || daily.session(player.getUniqueId()) != null)) {
-            daily.leavePlay(player.getUniqueId());
-            refresh(holder);
-            clickSound(player, 0.8F);
-            return;
-        }
-        if (holder.navigate(slot)) {
-            refresh(holder);
-            clickSound(player, 1.1F);
-            return;
-        }
-        GameTypeEnum game = holder.gamesBySlot.get(slot);
-        if (game != null && daily.selectGame(player, game)) clickSound(player, 1.2F);
-    }
-
-    boolean isBingoSlot(@NotNull MenuHolder holder, int slot) {
-        return holder.gamesBySlot.get(slot) == GameTypeEnum.Bingo;
     }
 
     private void refresh(@NotNull MenuHolder holder) {
@@ -260,7 +276,13 @@ public final class DailyGameMenu {
         return List.of(10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25);
     }
 
-    static final class MenuHolder extends DailyMenuPage {
+    static final class MenuHolder extends DailyMenuPage implements MenuLayoutView {
+        private GuiMenu buttons;
+
+        public GuiMenu guiMenu() {
+            return buttons;
+        }
+
         private MenuHolder(UUID viewer) {
             super(
                     viewer,

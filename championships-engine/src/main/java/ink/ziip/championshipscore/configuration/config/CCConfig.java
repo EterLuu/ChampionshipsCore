@@ -2,8 +2,8 @@ package ink.ziip.championshipscore.configuration.config;
 
 import ink.ziip.championshipscore.CorePlugin;
 import ink.ziip.championshipscore.api.game.model.GameTypeEnum;
-import ink.ziip.championshipscore.api.player.identity.PlayerUuidSource;
 import ink.ziip.championshipscore.configuration.ConfigOption;
+import ink.ziip.championshipscore.configuration.location.ConfiguredLocation;
 
 import lombok.Getter;
 
@@ -11,7 +11,10 @@ import org.bukkit.Location;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Getter
 public class CCConfig extends BaseConfigurationFile {
@@ -39,7 +42,10 @@ public class CCConfig extends BaseConfigurationFile {
 
     /** Returns the configured registration names used by the formal event schedulers. */
     public @NotNull List<String> formalEventMaps(@NotNull GameTypeEnum game) {
-        return formalEventMaps(configuration, game);
+        var revision = active.get();
+        return revision == null
+                ? formalEventMaps(configuration, game)
+                : revision.gameplay().formalMaps().getOrDefault(game, List.of());
     }
 
     static @NotNull List<String> formalEventMaps(
@@ -55,14 +61,6 @@ public class CCConfig extends BaseConfigurationFile {
             if (!configured.isEmpty()) return configured;
         }
         return List.of();
-    }
-
-    @Override
-    protected void loadCustomFileOptions() {
-        PlayerUuidSource source = PlayerUuidSource.parse(IDENTITY_MODE);
-        source.validateConfiguration(IDENTITY_PROFILE_API_BASE_URL);
-        WEIGHTED_SCORE_ROUND_MULTIPLIERS =
-                validateRoundMultipliers(WEIGHTED_SCORE_ROUND_MULTIPLIERS);
     }
 
     static @NotNull List<Double> validateRoundMultipliers(List<Double> configured) {
@@ -120,18 +118,118 @@ public class CCConfig extends BaseConfigurationFile {
     @ConfigOption(path = "daily.enabled-games")
     public static List<String> DAILY_ENABLED_GAMES;
 
-    private volatile java.util.Map<GameTypeEnum, DailyGameSettings> dailyGames = java.util.Map.of();
+    @Getter(lombok.AccessLevel.NONE)
+    private final AtomicReference<CoreConfigSnapshot> active = new AtomicReference<>();
+
+    public CoreConfigSnapshot snapshot() {
+        return java.util.Objects.requireNonNull(active.get(), "Core configuration has not loaded");
+    }
 
     public DailyGameSettings dailyGame(GameTypeEnum game) {
         return java.util.Objects.requireNonNull(
-                dailyGames.get(game), "Missing daily settings for " + game);
+                snapshot().gameplay().dailyGames().get(game), "Missing daily settings for " + game);
     }
 
     @Override
-    public void loadFromConfiguration(@NotNull YamlConfiguration document) {
-        var settings = DailyGameSettings.read(document, bundledDefaults());
-        super.loadFromConfiguration(document);
-        dailyGames = settings;
+    public synchronized void loadFromConfiguration(@NotNull YamlConfiguration document) {
+        if (loadingDefaults) return;
+        var values = new HashMap<String, Object>();
+        readValues(document)
+                .forEach(
+                        (field, value) ->
+                                values.put(field.getAnnotation(ConfigOption.class).path(), value));
+        var formal = new EnumMap<GameTypeEnum, List<String>>(GameTypeEnum.class);
+        for (var game : GameTypeEnum.values()) formal.put(game, formalEventMaps(document, game));
+        var defaults = bundledDefaults();
+        var lobby =
+                ConfiguredLocation.read(
+                        (document.isSet("lobby.location") || defaults == null ? document : defaults)
+                                .get("lobby.location"));
+        var next =
+                CoreConfigSnapshot.from(
+                        values, lobby, DailyGameSettings.read(document, defaults), formal);
+        // Legacy fields remain available to existing consumers. Snapshot readers see one revision.
+        DATABASE_TYPE = next.database().type();
+        DATABASE_SQLITE_FILE = next.database().sqliteFile();
+        DATABASE_SCHEMA = next.database().schema();
+        DATABASE_SSL_MODE = next.database().sslMode();
+        DATABASE_SSL_ROOT_CERT = next.database().sslRootCert();
+        DATABASE_CONNECT_TIMEOUT_SECONDS = next.database().connectTimeoutSeconds();
+        DATABASE_SOCKET_TIMEOUT_SECONDS = next.database().socketTimeoutSeconds();
+        DATABASE_ADDRESS = next.database().address();
+        DATABASE_PORT = next.database().port();
+        DATABASE_NAME = next.database().name();
+        DATABASE_USERNAME = next.database().username();
+        DATABASE_PASSWORD = next.database().password();
+        DATABASE_TLS = next.database().tls();
+        DATABASE_POOL_SIZE = next.database().poolSize();
+        REDIS_ENABLED = next.redis().enabled();
+        REDIS_INSTANCE_ID = next.redis().instanceId();
+        REDIS_URI = next.redis().uri();
+        REDIS_NAMESPACE = next.redis().namespace();
+        REDIS_CONSUMER_GROUP_PREFIX = next.redis().consumerGroupPrefix();
+        REDIS_STREAM_MAX_LENGTH = next.redis().streamMaxLength();
+        REDIS_BLOCK_TIMEOUT_MILLIS = next.redis().blockTimeoutMillis();
+        REDIS_RECLAIM_IDLE_MILLIS = next.redis().reclaimIdleMillis();
+        REDIS_MAX_DELIVERIES = next.redis().maxDeliveries();
+        REDIS_RECONCILIATION_SECONDS = next.redis().reconciliationSeconds();
+        WEB_LEADERBOARD_SYNC_ENABLED_GAMES = next.webSync().enabledGames();
+        WEB_LEADERBOARD_SYNC_ENABLED = next.webSync().enabled();
+        WEB_LEADERBOARD_SYNC_BASE_URL = next.webSync().baseUrl();
+        WEB_LEADERBOARD_SYNC_KEY_ID = next.webSync().keyId();
+        WEB_LEADERBOARD_SYNC_HMAC_SECRET = next.webSync().hmacSecret();
+        WEB_LEADERBOARD_SYNC_ALLOW_INSECURE_PRIVATE_HTTP =
+                next.webSync().allowInsecurePrivateHttp();
+        WEB_LEADERBOARD_SYNC_INTERVAL_SECONDS = next.webSync().intervalSeconds();
+        WEB_LEADERBOARD_SYNC_CONNECT_TIMEOUT_SECONDS = next.webSync().connectTimeoutSeconds();
+        WEB_LEADERBOARD_SYNC_REQUEST_TIMEOUT_SECONDS = next.webSync().requestTimeoutSeconds();
+        LAZY_ARENA_LOADING = next.worldVirtualization().lazyArenaLoading();
+        IDLE_UNLOAD_SECONDS = next.worldVirtualization().idleUnloadSeconds();
+        EPHEMERAL_COW_CLONING = next.worldVirtualization().ephemeralCowCloning();
+        IDENTITY_MODE = next.identity().mode();
+        IDENTITY_PROFILE_API_BASE_URL = next.identity().profileApiBaseUrl();
+        IDENTITY_CONNECT_TIMEOUT_SECONDS = next.identity().connectTimeoutSeconds();
+        IDENTITY_REQUEST_TIMEOUT_SECONDS = next.identity().requestTimeoutSeconds();
+        TEST_ENABLED = next.test().enabled();
+        TEST_AUTH_SERVER_ID = next.test().authServerId();
+        TEST_AUTH_HMAC_SECRET = next.test().authHmacSecret();
+        TEST_IDENTITY_BASE_URL = next.test().identityBaseUrl();
+        TEST_IDENTITY_KEY_ID = next.test().identityKeyId();
+        TEST_IDENTITY_HMAC_SECRET = next.test().identityHmacSecret();
+        TEST_IDENTITY_ALLOW_INSECURE_PRIVATE_HTTP = next.test().identityAllowInsecurePrivateHttp();
+        TEST_IDENTITY_CONNECT_TIMEOUT_SECONDS = next.test().identityConnectTimeoutSeconds();
+        TEST_IDENTITY_REQUEST_TIMEOUT_SECONDS = next.test().identityRequestTimeoutSeconds();
+        BINGO_EXECUTION_MODE = next.bingo().executionMode();
+        BINGO_WORKER_ID = next.bingo().workerId();
+        BINGO_WORKER_SERVER = next.bingo().workerServer();
+        BINGO_PROXY_CHANNEL = next.bingo().proxyChannel();
+        BINGO_READY_TIMEOUT_SECONDS = next.bingo().readyTimeoutSeconds();
+        BINGO_ARRIVAL_TIMEOUT_SECONDS = next.bingo().arrivalTimeoutSeconds();
+        BINGO_HEARTBEAT_TIMEOUT_SECONDS = next.bingo().heartbeatTimeoutSeconds();
+        ENABLED_GAMES = next.gameplay().enabledGames();
+        MODE = next.gameplay().mode();
+        DAILY_ENABLED_GAMES = next.gameplay().dailyEnabledGames();
+        MAX_PLAYERS = next.gameplay().maxPlayers();
+        WHITELIST = next.gameplay().whitelist();
+        WEIGHTED_SCORE = next.gameplay().weightedScore();
+        WEIGHTED_SCORE_ROUND_MULTIPLIERS = next.gameplay().weightedScoreRoundMultipliers();
+        STRICT_SPECTATOR_RULE = next.gameplay().strictSpectatorRule();
+        CHAT_REFUGEE = next.gameplay().chatRefugee();
+        CHAT_PLAYER = next.gameplay().chatPlayer();
+        CHAT_SPECTATOR = next.gameplay().chatSpectator();
+        CHAT_DAILY = next.gameplay().chatDaily();
+        TEAM_MAX_MEMBERS = next.gameplay().teamMaxMembers();
+        TEAM_MAX_EVENT_ROSTER_MEMBERS = next.gameplay().teamMaxEventRosterMembers();
+        LOBBY_LOCATION = (Location) values.get("lobby.location");
+        PARKOUR_TAG_MAX_CHASER_TIMES = next.gameplay().parkourTagMaxChaserTimes();
+        active.set(next);
+    }
+
+    @Override
+    public boolean saveOptions() {
+        if (!super.saveOptions()) return false;
+        loadFromConfiguration(configuration);
+        return true;
     }
 
     // Optional cc-web DAILY leaderboard cache publisher.

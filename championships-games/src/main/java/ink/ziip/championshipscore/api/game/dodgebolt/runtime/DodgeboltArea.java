@@ -29,10 +29,7 @@ import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
@@ -43,23 +40,35 @@ import java.util.logging.Level;
 
 /** One complete, non-scoring best-of-five Dodgebolt final. */
 public final class DodgeboltArea extends BasePairedGameInstance implements FinaleGameAdapter {
-    private static final int WINS_TO_CHAMPION = 3;
-    private static final int PROJECTILE_MAX_TICKS = 240;
+    private final DodgeboltArrows arrows = new DodgeboltArrows(this);
 
-    private final NamespacedKey tokenKey;
-    private final NamespacedKey tokenSideKey;
-    private final Map<UUID, Flight> flights = new HashMap<>();
-    private final Map<UUID, DodgeboltSide> droppedTokens = new HashMap<>();
-    private final Map<UUID, List<ItemStack>> stowedTokens = new HashMap<>();
-    private DodgeboltRoster roster = DodgeboltRoster.empty();
+    private static final int WINS_TO_CHAMPION = 3;
+
+    final NamespacedKey tokenKey;
+    final NamespacedKey tokenSideKey;
+    final Map<UUID, Flight> flights = new HashMap<>();
+    final Map<UUID, DodgeboltSide> droppedTokens = new HashMap<>();
+    final Map<UUID, List<ItemStack>> stowedTokens = new HashMap<>();
+    DodgeboltRoster roster = DodgeboltRoster.empty();
     private final Map<UUID, Location> pauseLocations = new HashMap<>();
+
+    void monitorArrows(long delay, Runnable task) {
+        eachGameTick(delay, task);
+    }
+
     private final DodgeboltPlatform platform = new DodgeboltPlatform(this, this::roundTasks);
 
     @Getter private int roundNumber;
+
+    @Override
+    protected int telemetryRound() {
+        return Math.max(super.telemetryRound(), roundNumber);
+    }
+
     @Getter private int rightWins;
     @Getter private int leftWins;
     @Getter private int shotsThisRound;
-    @Getter private boolean paused;
+    @Getter boolean paused;
     @Getter private @Nullable ChampionshipTeam champion;
 
     private ChampionshipTeam firstRoundArrowTeam;
@@ -141,7 +150,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
         resetParticipants();
         setParticipantMode(GameMode.SURVIVAL);
         teleportTeamsToRoundSpawns();
-        giveBowsToAlivePlayers();
+        arrows.giveBowsToAlivePlayers();
         startFinalCountdown(
                 countdownSeconds,
                 DodgeboltMessages.DODGEBOLT_GAME_START_SOON_TITLE,
@@ -162,13 +171,13 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
         if (roundNumber == 1) {
             DodgeboltSide side = sideOf(firstRoundArrowTeam);
             if (side == null) side = DodgeboltSide.RIGHT;
-            spawnArrowToken(side);
-            spawnArrowToken(side);
+            arrows.spawnArrowToken(side);
+            arrows.spawnArrowToken(side);
         } else {
-            spawnArrowToken(DodgeboltSide.RIGHT);
-            spawnArrowToken(DodgeboltSide.LEFT);
+            arrows.spawnArrowToken(DodgeboltSide.RIGHT);
+            arrows.spawnArrowToken(DodgeboltSide.LEFT);
         }
-        startFlightMonitor();
+        arrows.startFlightMonitor();
         updateScoreBar();
     }
 
@@ -177,25 +186,11 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     }
 
     public boolean isTokenArrow(@Nullable ItemStack stack) {
-        if (stack == null || stack.getType() != Material.ARROW || !stack.hasItemMeta())
-            return false;
-        return stack.getItemMeta()
-                .getPersistentDataContainer()
-                .has(tokenKey, PersistentDataType.STRING);
+        return arrows.isTokenArrow(stack);
     }
 
     public @Nullable DodgeboltSide tokenSide(@Nullable ItemStack stack) {
-        if (!isTokenArrow(stack)) return null;
-        String value =
-                stack.getItemMeta()
-                        .getPersistentDataContainer()
-                        .get(tokenSideKey, PersistentDataType.STRING);
-        if (value == null) return null;
-        try {
-            return DodgeboltSide.valueOf(value);
-        } catch (IllegalArgumentException ignored) {
-            return null;
-        }
+        return arrows.tokenSide(stack);
     }
 
     /** Ground ownership belongs to this round. The shared item tags only describe held arrows. */
@@ -225,11 +220,10 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     }
 
     public boolean canShoot(@NotNull Player player) {
-        DodgeboltSide side = sideOf(player);
-        return canShootFromArea(player, side) && hasTokenArrow(player, side);
+        return arrows.canShoot(player);
     }
 
-    private boolean canShootFromArea(@NotNull Player player, @Nullable DodgeboltSide side) {
+    boolean canShootFromArea(@NotNull Player player, @Nullable DodgeboltSide side) {
         return side != null
                 && getGameStageEnum() == GameStageEnum.PROGRESS
                 && !paused
@@ -239,8 +233,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     }
 
     public boolean canShoot(@NotNull Player player, @Nullable ItemStack consumedArrow) {
-        DodgeboltSide side = sideOf(player);
-        return canShootFromArea(player, side) && tokenSide(consumedArrow) == side;
+        return arrows.canShoot(player, consumedArrow);
     }
 
     public void registerShot(@NotNull Player shooter, @NotNull Entity projectile) {
@@ -268,7 +261,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
             laterInGame(
                     1L,
                     () -> {
-                        if (!roundWon()) spawnArrowToken(flight.destination);
+                        if (!roundWon()) arrows.spawnArrowToken(flight.destination);
                     });
         }
     }
@@ -279,7 +272,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
                 || !isGameplayParticipant(player)
                 || !roster.eliminate(player.getUniqueId())) return false;
         DodgeboltSide side = sideOf(player);
-        preserveHeldTokens(player, side);
+        arrows.preserveHeldTokens(player, side);
         player.playHurtAnimation(0F);
         Location deathLoc = player.getLocation();
         if (deathLoc != null && deathLoc.getWorld() != null) {
@@ -313,7 +306,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
                 0,
                 35,
                 10);
-        player.getInventory().clear();
+        kits().clear(player);
         teleportToSpectatorArea(player);
         audience()
                 .message(
@@ -472,6 +465,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
         // The inter-round wait is folded into the final countdown: restart-delay seconds plus
         // the normal pre-round countdown, all spent frozen on the restored round spawns.
         roundNumber++;
+        publishTestState();
         int countdownSeconds = Math.max(1, getGameConfig().getRoundRestartDelay()) + 5;
         prepareRound(countdownSeconds);
     }
@@ -516,155 +510,13 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
         logGame(level, event, details);
     }
 
-    private void spawnArrowToken(DodgeboltSide side) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
-        String configured = arrowSpawn(side);
-        if (configured == null || configured.isBlank()) return;
-        Location location = LocationConfig.readLocation(configured);
-        if (location.getWorld() == null) return;
-        ItemStack stack = new ItemStack(Material.ARROW);
-        ItemMeta meta = stack.getItemMeta();
-        meta.getPersistentDataContainer()
-                .set(tokenKey, PersistentDataType.STRING, UUID.randomUUID().toString());
-        meta.getPersistentDataContainer().set(tokenSideKey, PersistentDataType.STRING, side.name());
-        meta.displayName(
-                LegacyText.component(MessageConfig.codeText("dodgebolt-area.spawn-arrow-token-1")));
-        stack.setItemMeta(meta);
-        Item item = location.getWorld().dropItem(location, stack);
-        item.setPickupDelay(0);
-        item.setUnlimitedLifetime(true);
-        item.setVelocity(new Vector());
-        item.setPersistent(false);
-        item.setGlowing(true);
-        droppedTokens.put(item.getUniqueId(), side);
-        ChampionshipTeam receiving =
-                side == DodgeboltSide.RIGHT ? rightChampionshipTeam : leftChampionshipTeam;
-        if (receiving != null) {
-            for (Player receiver : receiving.getOnlinePlayers()) {
-                receiver.playSound(
-                        receiver.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.55F, 1.35F);
-            }
-        }
-    }
-
-    private void preserveHeldTokens(Player player, @Nullable DodgeboltSide side) {
-        int count = countTokenArrows(player);
-        stowedTokens.remove(player.getUniqueId());
-        if (side == null) return;
-        for (int i = 0; i < count; i++) spawnArrowToken(side);
-    }
-
-    private void giveBowsToAlivePlayers() {
-        for (UUID uuid : roster.alive()) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player == null) continue;
-            ItemStack bow = new ItemStack(Material.BOW);
-            ItemMeta meta = bow.getItemMeta();
-            meta.setUnbreakable(true);
-            meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE);
-            meta.displayName(
-                    LegacyText.component(
-                            MessageConfig.codeText("dodgebolt-area.give-bows-to-alive-players-1")));
-            bow.setItemMeta(meta);
-            player.getInventory().setItem(0, bow);
-            player.getInventory().setHeldItemSlot(0);
-        }
-    }
-
-    private boolean hasTokenArrow(@NotNull Player player, @Nullable DodgeboltSide side) {
-        if (side == null) return false;
-        for (ItemStack stack : player.getInventory().getContents()) {
-            if (tokenSide(stack) == side) return true;
-        }
-        return false;
-    }
-
     /** Keeps a live arrow unavailable outside the permitted shooting strip without deleting it. */
     public void updateArrowAccess(@NotNull Player player, @NotNull Location location) {
-        DodgeboltSide side = sideOf(player);
-        if (side == null
-                || getGameStageEnum() != GameStageEnum.PROGRESS
-                || paused
-                || !isGameplayParticipant(player)
-                || !isAlive(player)) return;
-        if (contains(shootArea(side), location)) {
-            restoreStowedTokens(player);
-        } else {
-            stashTokenArrows(player);
-        }
-    }
-
-    private void stashTokenArrows(@NotNull Player player) {
-        List<ItemStack> stored = null;
-        for (int slot = 0; slot < player.getInventory().getSize(); slot++) {
-            ItemStack stack = player.getInventory().getItem(slot);
-            if (!isTokenArrow(stack)) continue;
-            if (stored == null) {
-                stored =
-                        stowedTokens.computeIfAbsent(
-                                player.getUniqueId(), ignored -> new ArrayList<>());
-            }
-            stored.add(stack.clone());
-            player.getInventory().setItem(slot, null);
-        }
-        if (stored != null && !stored.isEmpty()) {
-            CoreMessages.sendActionBar(
-                    player, MessageConfig.codeText("ux-p3.dodgebolt-arrow-stashed"));
-        }
-    }
-
-    private void restoreStowedTokens(@NotNull Player player) {
-        List<ItemStack> stored = stowedTokens.remove(player.getUniqueId());
-        if (stored == null || stored.isEmpty()) return;
-        List<ItemStack> remaining = new ArrayList<>();
-        for (ItemStack stack : stored) {
-            remaining.addAll(player.getInventory().addItem(stack.clone()).values());
-        }
-        if (!remaining.isEmpty()) stowedTokens.put(player.getUniqueId(), remaining);
-        CoreMessages.sendActionBar(
-                player, MessageConfig.codeText("ux-p3.dodgebolt-arrow-restored"));
+        arrows.updateArrowAccess(player, location);
     }
 
     public String cantShootReason(@NotNull Player player) {
-        if (paused) return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-paused");
-        List<ItemStack> stowed = stowedTokens.get(player.getUniqueId());
-        if (stowed != null && !stowed.isEmpty())
-            return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-stowed");
-        DodgeboltSide side = sideOf(player);
-        if (side != null && !contains(shootArea(side), player.getLocation()))
-            return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-stowed");
-        if (!hasTokenArrow(player, side))
-            return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-no-arrow");
-        return DodgeboltMessages.DODGEBOLT_CANT_SHOOT;
-    }
-
-    private int countTokenArrows(@NotNull Player player) {
-        int count = 0;
-        for (ItemStack stack : player.getInventory().getContents()) {
-            if (isTokenArrow(stack)) count += stack.getAmount();
-        }
-        for (ItemStack stack : stowedTokens.getOrDefault(player.getUniqueId(), List.of())) {
-            count += stack.getAmount();
-        }
-        return count;
-    }
-
-    private void startFlightMonitor() {
-        eachGameTick(
-                1L,
-                () -> {
-                    if (paused || getGameStageEnum() != GameStageEnum.PROGRESS) return;
-                    for (Flight flight : new ArrayList<>(flights.values())) {
-                        flight.ticks++;
-                        Arrow arrow = flight.arrow;
-                        if (!arrow.isValid()
-                                || arrow.isDead()
-                                || flight.ticks > PROJECTILE_MAX_TICKS
-                                || notInArea(arrow.getLocation())) {
-                            resolveProjectile(arrow, null);
-                        }
-                    }
-                });
+        return arrows.cantShootReason(player);
     }
 
     private void cleanupRoundEntities() {
@@ -763,9 +615,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     }
 
     public void teleportToSpectatorArea(@NotNull Player player) {
-        plugin.getGameManager()
-                .getSpectatorManager()
-                .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
+        recoveryMechanic().eliminate(player, getSpectatorSpawnLocation());
     }
 
     @Override
@@ -789,7 +639,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
                 : box(getGameConfig().getLeftAreaPos1(), getGameConfig().getLeftAreaPos2());
     }
 
-    private BoundingBox shootArea(DodgeboltSide side) {
+    BoundingBox shootArea(DodgeboltSide side) {
         return side == DodgeboltSide.RIGHT
                 ? box(getGameConfig().getRightShootPos1(), getGameConfig().getRightShootPos2())
                 : box(getGameConfig().getLeftShootPos1(), getGameConfig().getLeftShootPos2());
@@ -800,7 +650,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
                 Vector.getMinimum(a, b), Vector.getMaximum(a, b).add(new Vector(1, 1, 1)));
     }
 
-    private static boolean contains(BoundingBox box, Location location) {
+    static boolean contains(BoundingBox box, Location location) {
         return location.getWorld() != null && box.contains(location.toVector());
     }
 
@@ -826,12 +676,6 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
 
     private ChampionshipTeam teamOf(DodgeboltSide side) {
         return side == DodgeboltSide.RIGHT ? rightChampionshipTeam : leftChampionshipTeam;
-    }
-
-    private String arrowSpawn(DodgeboltSide side) {
-        return side == DodgeboltSide.RIGHT
-                ? getGameConfig().getRightArrowSpawnPoint()
-                : getGameConfig().getLeftArrowSpawnPoint();
     }
 
     private List<Player> participants() {
@@ -918,7 +762,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
                             : GameMode.ADVENTURE);
             return;
         }
-        player.getInventory().clear();
+        kits().clear(player);
         recovery().teleportToLobby(player);
         player.setGameMode(GameMode.ADVENTURE);
     }
@@ -986,10 +830,10 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
         preloadMap();
     }
 
-    private static final class Flight {
-        private final Arrow arrow;
+    static final class Flight {
+        final Arrow arrow;
         private final DodgeboltSide destination;
-        private int ticks;
+        int ticks;
         private Vector savedVelocity;
 
         private Flight(Arrow arrow, DodgeboltSide destination) {

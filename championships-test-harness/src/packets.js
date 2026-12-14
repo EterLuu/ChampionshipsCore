@@ -128,7 +128,35 @@ function clickWindow(client, window, slot, button = 0) {
   });
 }
 
+const TELEMETRY_CHANNEL = 'cc:test_telemetry';
+const decoder = new TextDecoder('utf-8', { fatal: true });
+
+function registerTelemetry(client) {
+  return write(client, 'custom_payload', {
+    channel: 'minecraft:register', data: Buffer.from(TELEMETRY_CHANNEL),
+  });
+}
+
+function telemetryFrame(packet) {
+  if (packet?.channel !== TELEMETRY_CHANNEL || !(packet.data instanceof Uint8Array)
+      || packet.data.byteLength > 32766) return null;
+  try {
+    const { v, source, game, map, phase, round, role, ts } = JSON.parse(decoder.decode(packet.data));
+    if (v !== 1 || !['core', 'bingo'].includes(source)
+        || typeof game !== 'string' || !game.trim() || typeof map !== 'string'
+        || !['WAITING', 'VOTING', 'PREPARATION', 'COUNTDOWN', 'PROGRESS', 'END'].includes(phase)
+        || !['PLAYER', 'SPECTATOR'].includes(role) || !Number.isSafeInteger(round) || round < 1
+        || !Number.isSafeInteger(ts) || ts < 0) return null;
+    return { v, source, game, map, phase, round, role, ts };
+  } catch {
+    return null;
+  }
+}
+
 module.exports = {
+  registerTelemetry,
+  telemetryFrame,
+  TELEMETRY_CHANNEL,
   write,
   movementFlags,
   position,

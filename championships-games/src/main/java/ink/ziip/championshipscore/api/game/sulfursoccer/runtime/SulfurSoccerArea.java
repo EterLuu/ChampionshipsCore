@@ -19,7 +19,6 @@ import ink.ziip.championshipscore.configuration.config.message.ScheduleMessageCo
 import ink.ziip.championshipscore.configuration.config.message.SulfurSoccerMessages;
 import ink.ziip.championshipscore.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 
 import org.bukkit.*;
 import org.bukkit.command.CommandSender;
@@ -40,28 +39,42 @@ import java.util.logging.Level;
 
 /** A timed first-to-N finale, using native cube physics and alternating penalties on a tie. */
 public final class SulfurSoccerArea extends BasePairedGameInstance implements FinaleGameAdapter {
+    private SulfurScoreDisplay scoreDisplay;
+
+    private SulfurScoreDisplay scoreDisplay() {
+        if (scoreDisplay == null) scoreDisplay = new SulfurScoreDisplay(this, timerBar);
+        return scoreDisplay;
+    }
+
+    private SulfurShootout penalties;
+
+    private SulfurShootout penalties() {
+        if (penalties == null) penalties = new SulfurShootout(this);
+        return penalties;
+    }
+
     static final int WARMUP_SECONDS = 180;
     static final int PEARL_COOLDOWN_TICKS = 160;
     private final NamespacedKey ballKey;
-    private final Map<UUID, Location> spawns = new LinkedHashMap<>();
+    final Map<UUID, Location> spawns = new LinkedHashMap<>();
     private final Map<UUID, Integer> pearlReadyTicks = new HashMap<>();
     private final Map<UUID, EnderPearl> pearls = new HashMap<>();
-    private SulfurSoccerMatch match;
-    private SulfurSoccerShootout shootout;
-    private SulfurSoccerPenaltyLayout rightPenalty;
-    private SulfurSoccerPenaltyLayout leftPenalty;
-    private final SulfurSoccerPenaltyBarrier penaltyBarrier = new SulfurSoccerPenaltyBarrier();
-    private int keeperSlot = 1;
-    private SulfurCube ball;
-    private Vector previousBallCenter;
+    SulfurSoccerMatch match;
+    SulfurSoccerShootout shootout;
+    SulfurSoccerPenaltyLayout rightPenalty;
+    SulfurSoccerPenaltyLayout leftPenalty;
+    final SulfurSoccerPenaltyBarrier penaltyBarrier = new SulfurSoccerPenaltyBarrier();
+    int keeperSlot = 1;
+    SulfurCube ball;
+    Vector previousBallCenter;
     private BoundingBox field;
-    private BoundingBox rightGoal;
-    private BoundingBox leftGoal;
-    private boolean paused;
-    private boolean manuallyPaused;
+    BoundingBox rightGoal;
+    BoundingBox leftGoal;
+    boolean paused;
+    boolean manuallyPaused;
     private Location pausedBallLocation;
     private Vector pausedBallVelocity;
-    private int ticks;
+    int ticks;
     private ChampionshipTeam champion;
     private boolean openingKickoff;
     private double pitchFloorY;
@@ -140,41 +153,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
     }
 
     public String getStateText() {
-        if (getGameStageEnum() == GameStageEnum.END)
-            return state(
-                    SulfurSoccerMessages.SULFUR_SOCCER_STATE_END,
-                    MessageConfig.codeText("sulfur-soccer-area.get-state-text-1"));
-        if (paused)
-            return state(
-                    SulfurSoccerMessages.SULFUR_SOCCER_STATE_PAUSED,
-                    MessageConfig.codeText("sulfur-soccer-area.get-state-text-2"));
-        if (isWarmingUp())
-            return scoreText(
-                    state(
-                                    SulfurSoccerMessages.SULFUR_SOCCER_STATE_WARMUP,
-                                    MessageConfig.codeText("sulfur-soccer-area.get-state-text-3"))
-                            .replace("%time%", warmupTime()));
-        if (isShootout()) {
-            String phase =
-                    shootout.preparing()
-                            ? MessageConfig.codeText("sulfur-soccer-area.get-state-text-6")
-                            : shootout.struck()
-                                    ? MessageConfig.codeText("sulfur-soccer-area.get-state-text-5")
-                                    : MessageConfig.codeText("sulfur-soccer-area.get-state-text-4");
-            return penaltyText(
-                            state(
-                                    SulfurSoccerMessages.SULFUR_SOCCER_STATE_SHOOTOUT,
-                                    MessageConfig.codeText("sulfur-soccer-area.get-state-text-7")))
-                    .replace("%phase%", phase);
-        }
-        return scoreText(
-                state(
-                        SulfurSoccerMessages.SULFUR_SOCCER_STATE_REGULATION,
-                        MessageConfig.codeText("sulfur-soccer-area.get-state-text-8")));
-    }
-
-    private static String state(String configured, String fallback) {
-        return configured == null ? fallback : configured;
+        return scoreDisplay().getStateText();
     }
 
     /** Force a valid finalist to win when a referee must settle the finale. */
@@ -323,8 +302,8 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
                     SulfurSoccerPenaltyLayout.resolve(field, rightGoal, leftGoal, pitchFloorY);
             leftPenalty =
                     SulfurSoccerPenaltyLayout.resolve(field, leftGoal, rightGoal, pitchFloorY);
-            validatePenaltySpace(world, rightPenalty);
-            validatePenaltySpace(world, leftPenalty);
+            penalties().validatePenaltySpace(world, rightPenalty);
+            penalties().validatePenaltySpace(world, leftPenalty);
         } catch (IllegalArgumentException failure) {
             logGame(
                     Level.WARNING,
@@ -435,7 +414,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
         for (UUID player : team.getMembers()) spawns.put(player, points.get(index++).clone());
     }
 
-    private List<Player> players() {
+    List<Player> players() {
         return getParticipantUniqueIds().stream()
                 .map(Bukkit::getPlayer)
                 .filter(Objects::nonNull)
@@ -495,11 +474,11 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
         updateScore();
     }
 
-    private void spawnBall() {
+    void spawnBall() {
         spawnBall(getGameConfig().bind(getGameConfig().getBallSpawnPoint()));
     }
 
-    private void spawnBall(Location spawn) {
+    void spawnBall(Location spawn) {
         removeBall();
         ball =
                 spawn.getWorld()
@@ -561,6 +540,11 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
         return !isShootout() && canKick(player);
     }
 
+    void startShootoutClock() {
+        transitionTo(GameStageEnum.PROGRESS);
+        eachGameTick(1L, this::tick);
+    }
+
     private void tick() {
         ticks++;
         if (match == null
@@ -574,11 +558,11 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
             if (match.winner() != null) {
                 audience().message(scoreText(SulfurSoccerMessages.SULFUR_SOCCER_TIME_UP));
                 finishWithWinner(match.winner());
-            } else beginShootout();
+            } else penalties().beginShootout();
             return;
         }
         if (isShootout()) {
-            tickShootout();
+            penalties().tickShootout();
             return;
         }
         if (!isPlayPhase() || !match.playing()) {
@@ -645,7 +629,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
         }
     }
 
-    private boolean everyoneOnline() {
+    boolean everyoneOnline() {
         // Keep the reconnect pause behavior after a successful start.
         return rightChampionshipTeam != null
                 && leftChampionshipTeam != null
@@ -655,217 +639,24 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
                         == leftChampionshipTeam.getMembers().size();
     }
 
-    private void finishWithWinner(SulfurSoccerSide winner) {
+    void finishWithWinner(SulfurSoccerSide winner) {
         champion = winner == SulfurSoccerSide.RIGHT ? rightChampionshipTeam : leftChampionshipTeam;
         endGame();
     }
 
-    private static void validatePenaltySpace(World world, SulfurSoccerPenaltyLayout layout) {
-        for (Vector point : List.of(layout.ball(), layout.shooter(), layout.keeper())) {
-            for (int y = point.getBlockY(); y <= point.getBlockY() + 1; y++)
-                if (!world.getBlockAt(point.getBlockX(), y, point.getBlockZ()).isPassable())
-                    throw new IllegalArgumentException(
-                            MessageConfig.codeText("sulfur-soccer-area.validate-penalty-space-1"));
-        }
-        for (int slot = 0; slot < 3; slot++)
-            for (Vector point : layout.paneBlocks(slot))
-                if (!world.getBlockAt(point.getBlockX(), point.getBlockY(), point.getBlockZ())
-                        .getType()
-                        .isAir())
-                    throw new IllegalArgumentException(
-                            MessageConfig.codeText("sulfur-soccer-area.validate-penalty-space-2"));
-    }
-
-    private SulfurSoccerPenaltyLayout penaltyLayout() {
-        return shootout.shootingSide() == SulfurSoccerSide.RIGHT ? leftPenalty : rightPenalty;
-    }
-
-    private void beginShootout() {
-        // The spawn map preserves the official player order, including the fourth keeper spawn.
-        List<UUID> right =
-                spawns.keySet().stream()
-                        .filter(rightChampionshipTeam.getMembers()::contains)
-                        .toList();
-        List<UUID> left =
-                spawns.keySet().stream()
-                        .filter(leftChampionshipTeam.getMembers()::contains)
-                        .toList();
-        shootout = new SulfurSoccerShootout(right, left);
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) {
-            transitionTo(GameStageEnum.PROGRESS);
-            eachGameTick(1L, this::tick);
-        }
-        audience().message(scoreText(SulfurSoccerMessages.SULFUR_SOCCER_SHOOTOUT_START));
-        preparePenalty();
-    }
-
-    private void preparePenalty() {
-        removeBall();
-        penaltyBarrier.clear();
-        keeperSlot = 1;
-        for (Player player : players()) restorePlayer(player);
-        SulfurSoccerPenaltyLayout layout = penaltyLayout();
-        penaltyBarrier.select(Bukkit.getWorld(getWorldName()), layout, keeperSlot);
-        spawnBall(layout.ball().toLocation(Bukkit.getWorld(getWorldName())));
-        // An unstruck cube stays still throughout preparation and aiming.
-        ball.setGravity(false);
-        audience().message(penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_TURN));
-        Player shooter = Bukkit.getPlayer(shootout.shooter());
-        if (shooter != null && shooter.isOnline()) {
-            shooter.sendTitle(
-                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.translateColorCodes(
-                            MessageConfig.codeText("ux-p2.soccer-shooter-title")),
-                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.translateColorCodes(
-                            MessageConfig.codeText("ux-p2.soccer-shooter-sub")),
-                    0,
-                    40,
-                    10);
-        }
-        Player keeper = Bukkit.getPlayer(shootout.keeper());
-        if (keeper != null && keeper.isOnline()) {
-            keeper.sendTitle(
-                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.translateColorCodes(
-                            MessageConfig.codeText("ux-p2.soccer-keeper-title")),
-                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.translateColorCodes(
-                            MessageConfig.codeText("ux-p2.soccer-keeper-sub")),
-                    0,
-                    40,
-                    10);
-        }
-        updateScore();
-    }
-
-    private void tickShootout() {
-        if (paused) {
-            holdPausedBall();
-            return;
-        }
-        if (ball == null || !ball.isValid() || ball.isDead()) {
-            finishPenalty(false);
-            return;
-        }
-        if (!shootout.struck()) {
-            ball.teleport(penaltyLayout().ball().toLocation(ball.getWorld()));
-            ball.setVelocity(new Vector());
-            previousBallCenter = ball.getBoundingBox().getCenter();
-        } else {
-            ball.setGravity(true);
-            BoundingBox bounds = ball.getBoundingBox();
-            Vector center = bounds.getCenter();
-            BoundingBox target =
-                    shootout.shootingSide() == SulfurSoccerSide.RIGHT ? leftGoal : rightGoal;
-            double goalEntry = SulfurSoccerGeometry.entry(target, previousBallCenter, center);
-            double blockEntry = penaltyBarrier.entry(previousBallCenter, center, bounds);
-            previousBallCenter = center;
-            if (Double.isFinite(blockEntry) && blockEntry <= goalEntry) {
-                finishPenalty(false);
-                return;
-            }
-            if (Double.isFinite(goalEntry)) {
-                finishPenalty(true);
-                return;
-            }
-            if (notInArea(ball.getLocation())) {
-                finishPenalty(false);
-                return;
-            }
-        }
-        boolean wasPreparing = shootout.preparing();
-        if (shootout.tick()) finishPenalty(false);
-        else {
-            if (wasPreparing && !shootout.preparing()) {
-                audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.85F, 1.5F);
-                Player shooter = Bukkit.getPlayer(shootout.shooter());
-                if (shooter != null && shooter.isOnline()) {
-                    CoreMessages.sendActionBar(
-                            shooter, MessageConfig.codeText("ux-p2.soccer-aim-open"));
-                }
-                updateScore();
-            } else if (ticks % 20 == 0) updateScore();
-        }
-    }
-
-    private void finishPenalty(boolean scored) {
-        String result =
-                penaltyText(
-                        scored
-                                ? SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_GOAL
-                                : SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_MISS);
-        shootout.finishAttempt(scored);
-        audience().message(result);
-        audience().message(penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE));
-        audience()
-                .title(
-                        MessageConfig.codeText(
-                                scored
-                                        ? "objective.penalty-goal-title"
-                                        : "objective.penalty-miss-title"),
-                        "");
-        audience()
-                .participantSound(
-                        scored ? Sound.ENTITY_PLAYER_LEVELUP : Sound.BLOCK_NOTE_BLOCK_BASS,
-                        0.9F,
-                        scored ? 1.25F : 0.75F);
-        if (ball != null && ball.isValid() && ball.getWorld() != null) {
-            ball.getWorld()
-                    .spawnParticle(
-                            scored ? Particle.FIREWORK : Particle.SMOKE,
-                            ball.getLocation().add(0, 0.5, 0),
-                            scored ? 30 : 18,
-                            0.5,
-                            0.5,
-                            0.5,
-                            scored ? 0.12 : 0.04);
-        }
-        if (shootout.winner() != null) finishWithWinner(shootout.winner());
-        else preparePenalty();
-    }
-
     public boolean selectPenaltyDirection(Player player, int slot) {
-        if (!isShootout()
-                || shootout.winner() != null
-                || paused
-                || slot < 0
-                || slot > 2
-                || !shootout.keeper().equals(player.getUniqueId())) return false;
-        if (keeperSlot != slot) {
-            keeperSlot = slot;
-            penaltyBarrier.select(Bukkit.getWorld(getWorldName()), penaltyLayout(), slot);
-            refreshKeeperItems(player);
-            player.playSound(
-                    player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, 0.9F + slot * 0.15F);
-        }
-        return true;
+        return penalties().selectPenaltyDirection(player, slot);
     }
 
     public boolean isShootoutPreparingShooter(Player player) {
-        return isShootout()
-                && !paused
-                && shootout.preparing()
-                && shootout.shooter().equals(player.getUniqueId());
+        return penalties().isShootoutPreparingShooter(player);
     }
 
     public Location penaltyMoveDestination(Player player, Location from, Location to) {
-        if (!isShootout()) return to;
-        Location anchor;
-        SulfurSoccerPenaltyLayout layout = penaltyLayout();
-        if (shootout.shooter().equals(player.getUniqueId())) {
-            if (to.getWorld() != null
-                    && getWorldName().equals(to.getWorld().getName())
-                    && layout.allowsShooter(to)) return to;
-            anchor = from.clone();
-        } else {
-            anchor =
-                    shootout.keeper().equals(player.getUniqueId())
-                            ? layout.keeperLocation(Bukkit.getWorld(getWorldName()))
-                            : getSpectatorSpawnLocation();
-        }
-        anchor.setYaw(to.getYaw());
-        anchor.setPitch(to.getPitch());
-        return anchor;
+        return penalties().penaltyMoveDestination(player, from, to);
     }
 
-    private void holdPausedBall() {
+    void holdPausedBall() {
         if (ball != null && pausedBallLocation != null) {
             ball.teleport(pausedBallLocation);
             ball.setVelocity(new Vector());
@@ -903,85 +694,19 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
         updateScore();
     }
 
-    private String scoreText(String message) {
-        return message.replace(
-                        "%right%",
-                        rightChampionshipTeam == null
-                                ? "-"
-                                : rightChampionshipTeam.getColoredName())
-                .replace(
-                        "%left%",
-                        leftChampionshipTeam == null ? "-" : leftChampionshipTeam.getColoredName())
-                .replace("%right_goals%", String.valueOf(getRightGoals()))
-                .replace("%left_goals%", String.valueOf(getLeftGoals()))
-                .replace("%time%", regulationTime())
-                .replace("%target%", String.valueOf(getGameConfig().getGoalsToWin()));
+    String scoreText(String message) {
+        return scoreDisplay().scoreText(message);
     }
 
-    private String penaltyText(String message) {
-        Player shooter = Bukkit.getPlayer(shootout.shooter()),
-                keeper = Bukkit.getPlayer(shootout.keeper());
-        return scoreText(message)
-                .replace("%round%", String.valueOf(shootout.round()))
-                .replace("%shooter%", shooter == null ? "-" : shooter.getName())
-                .replace("%keeper%", keeper == null ? "-" : keeper.getName())
-                .replace(
-                        "%right_penalties%", String.valueOf(shootout.goals(SulfurSoccerSide.RIGHT)))
-                .replace("%left_penalties%", String.valueOf(shootout.goals(SulfurSoccerSide.LEFT)))
-                .replace("%seconds%", String.valueOf(shootout.secondsRemaining()));
+    String penaltyText(String message) {
+        return scoreDisplay().penaltyText(message);
     }
 
-    private void updateScore() {
-        if (isShootout() && !paused) {
-            String bar =
-                    penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE)
-                            + MessageConfig.codeText("sulfur-soccer-area.penalty-separator")
-                            + getStateText();
-            audience().actionBar(bar);
-            if (Bukkit.getServer() != null) {
-                timerBar.show(
-                        bar,
-                        Math.max(0, shootout.secondsRemaining()),
-                        shootout.phaseDurationSeconds());
-            }
-            return;
-        }
-        String text =
-                paused
-                        ? (!everyoneOnline()
-                                ? MessageConfig.codeText("ux-p2.soccer-paused-offline")
-                                : manuallyPaused
-                                        ? MessageConfig.codeText("ux-p2.soccer-paused-referee")
-                                        : SulfurSoccerMessages.SULFUR_SOCCER_PAUSED)
-                        : isWarmingUp()
-                                ? SulfurSoccerMessages.SULFUR_SOCCER_WARMUP_TIME.replace(
-                                        "%time%", warmupTime())
-                                : SulfurSoccerMessages.SULFUR_SOCCER_SCORE;
-        String rendered = scoreText(text);
-        audience().actionBar(rendered);
-        if (Bukkit.getServer() == null) return;
-        if (isWarmingUp()) {
-            timerBar.show(
-                    MessageConfig.codeText(
-                            "sulfur-soccer-area.warmup-bossbar",
-                            gameTypeEnum.toString(),
-                            getStateText()),
-                    Math.max(0, match.warmupSeconds()),
-                    WARMUP_SECONDS);
-        } else if (getGameStageEnum() == GameStageEnum.PROGRESS) {
-            timerBar.show(
-                    rendered,
-                    Math.max(0, match.regulationSeconds()),
-                    SulfurSoccerMatch.REGULATION_SECONDS);
-        }
+    void updateScore() {
+        scoreDisplay().updateScore();
     }
 
-    private String warmupTime() {
-        int seconds = match.warmupSeconds();
-        return String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60);
-    }
-
-    private String regulationTime() {
+    String regulationTime() {
         int seconds =
                 match == null ? SulfurSoccerMatch.REGULATION_SECONDS : match.regulationSeconds();
         return String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60);
@@ -1066,9 +791,12 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
         Location spawn =
                 isShootout()
                         ? shootout.shooter().equals(player.getUniqueId())
-                                ? penaltyLayout().shooterLocation(Bukkit.getWorld(getWorldName()))
+                                ? penalties()
+                                        .penaltyLayout()
+                                        .shooterLocation(Bukkit.getWorld(getWorldName()))
                                 : shootout.keeper().equals(player.getUniqueId())
-                                        ? penaltyLayout()
+                                        ? penalties()
+                                                .penaltyLayout()
                                                 .keeperLocation(Bukkit.getWorld(getWorldName()))
                                         : getSpectatorSpawnLocation()
                         : spawns.get(player.getUniqueId());
@@ -1077,10 +805,10 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
         player.setFallDistance(0);
     }
 
-    private void restorePlayer(Player player) {
+    void restorePlayer(Player player) {
         player.setGameMode(GameMode.ADVENTURE);
         player.setCollidable(!isShootout());
-        player.getInventory().clear();
+        kits().clear(player);
         player.setHealth(20);
         player.setFoodLevel(20);
         player.setFireTicks(0);
@@ -1094,7 +822,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
         teleportParticipant(player);
     }
 
-    private void refreshKeeperItems(Player player) {
+    void refreshKeeperItems(Player player) {
         String[] names = {
             MessageConfig.codeText("sulfur-soccer-area.restore-player-1"),
             MessageConfig.codeText("sulfur-soccer-area.restore-player-2"),
@@ -1166,7 +894,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
                 });
     }
 
-    private void removeBall() {
+    void removeBall() {
         if (ball != null) ball.remove();
         ball = null;
         previousBallCenter = null;
@@ -1267,23 +995,9 @@ public final class SulfurSoccerArea extends BasePairedGameInstance implements Fi
             ChampionshipTeam higherSeed,
             boolean tied,
             boolean forcePartialRoster) {
-        CoreMessages.sendAdminSuccess(
-                requester,
-                MessageTemplate.render(
-                        SulfurSoccerMessages.SULFUR_SOCCER_SCHEDULED,
-                        Map.of(
-                                "%right%",
-                                right.getColoredName(),
-                                "%left%",
-                                left.getColoredName(),
-                                "%map%",
-                                area)));
-        CoreMessages.sendMessageToAllPlayers(
-                MessageTemplate.render(
-                        SulfurSoccerMessages.SULFUR_SOCCER_FINALISTS,
-                        Map.of(
-                                "%right%",
-                                right.getColoredName(), "%left%", left.getColoredName())));
+        scoreDisplay()
+                .announceFinalists(
+                        requester, area, right, left, higherSeed, tied, forcePartialRoster);
     }
 
     @Override

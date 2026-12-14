@@ -99,7 +99,7 @@ public final class ConquestHandler extends BaseListener {
 
     @EventHandler
     public void drop(PlayerDropItemEvent e) {
-        if (area.inventoryLocked(e.getPlayer())) e.setCancelled(true);
+        if (area.dropLocked(e.getPlayer())) e.setCancelled(true);
     }
 
     @EventHandler

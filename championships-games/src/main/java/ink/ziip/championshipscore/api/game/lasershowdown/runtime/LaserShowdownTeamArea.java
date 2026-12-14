@@ -3,17 +3,14 @@ package ink.ziip.championshipscore.api.game.lasershowdown.runtime;
 import ink.ziip.championshipscore.CorePlugin;
 import ink.ziip.championshipscore.api.daily.DailyCombatStats;
 import ink.ziip.championshipscore.api.daily.LaserShowdownStats;
+import ink.ziip.championshipscore.api.game.framework.KitAndEquipmentTrait;
 import ink.ziip.championshipscore.api.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.api.game.laser.mechanics.LaserGunMechanics;
-import ink.ziip.championshipscore.api.game.laser.mechanics.LaserShotEngine;
 import ink.ziip.championshipscore.api.game.laser.model.LaserGun;
-import ink.ziip.championshipscore.api.game.laser.presentation.LaserBeam;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserCombatMessages;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserEquipmentItems;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserGunItems;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserGunMenu;
-import ink.ziip.championshipscore.api.game.laser.presentation.LaserImpact;
-import ink.ziip.championshipscore.api.game.laser.presentation.LaserKillFeedback;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserNameTags;
 import ink.ziip.championshipscore.api.game.laser.presentation.LaserZoom;
 import ink.ziip.championshipscore.api.game.laser.runtime.LaserChoices;
@@ -29,7 +26,6 @@ import ink.ziip.championshipscore.api.game.start.ArenaSelection;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.configuration.config.message.LaserShowdownMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
-import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 import ink.ziip.championshipscore.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
@@ -50,20 +46,27 @@ import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements DailyCombatStats {
+    private ShowdownCombat combat;
+
+    private ShowdownCombat combat() {
+        if (combat == null) combat = new ShowdownCombat(this, plugin);
+        return combat;
+    }
+
     static final int DAILY_DURATION_SECONDS = 900;
     static final int DAILY_KILL_TARGET = 40;
     private final List<List<Location>> areaLocations = new ArrayList<>();
-    private LaserWeaponState weapons = new LaserWeaponState();
+    LaserWeaponState weapons = new LaserWeaponState();
     private LaserChoices choices;
-    private final LaserSpawnSelector spawnSelector = new LaserSpawnSelector();
+    final LaserSpawnSelector spawnSelector = new LaserSpawnSelector();
     private volatile List<String> teamRank = List.of();
-    private LaserArenaAssignments assignments = new LaserArenaAssignments();
-    private LaserShowdownScores scores = new LaserShowdownScores();
-    private int laserTick;
+    LaserArenaAssignments assignments = new LaserArenaAssignments();
+    LaserShowdownScores scores = new LaserShowdownScores();
+    int laserTick;
     private LaserZoom zoom;
     private LaserNameTags nameTags;
     private boolean firstRoundGunSelectionWindow;
-    private final NamespacedKey laserItemKey;
+    final NamespacedKey laserItemKey;
     private static final int GUN_SELECTOR_SLOT = 8;
     private static final int AMMO_SLOT = 4;
     private static final String GUN_SELECTOR_TYPE = "gun-selector";
@@ -147,7 +150,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
                 .noneMatch(arena -> config.contains(location, arena));
     }
 
-    private List<Player> players() {
+    List<Player> players() {
         return gamePlayers.stream().map(Bukkit::getPlayer).filter(Objects::nonNull).toList();
     }
 
@@ -358,9 +361,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
                         if (state != null
                                 && state == assignments.player(id)
                                 && state.respawnAt() != null) {
-                            plugin.getGameManager()
-                                    .getSpectatorManager()
-                                    .enterParticipantSpectator(player, this);
+                            recoveryMechanic().eliminate(player, null);
                             LaserCombatMessages.showDeathBeat(
                                     player,
                                     null,
@@ -485,11 +486,9 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         Integer deadline = state.respawnAt();
         if (deadline != null) {
             if (deadline > laserTick) {
-                player.getInventory().clear();
+                kits().clear(player);
                 player.setLevel(0);
-                plugin.getGameManager()
-                        .getSpectatorManager()
-                        .enterParticipantSpectator(player, this);
+                recoveryMechanic().eliminate(player, null);
             } else respawnPlayer(player);
             return;
         }
@@ -552,7 +551,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
 
     private ink.ziip.championshipscore.util.glow.TimedPlayerGlow respawnGlow;
 
-    private boolean sameArena(Player first, Player second) {
+    boolean sameArena(Player first, Player second) {
         return assignments.together(first.getUniqueId(), second.getUniqueId());
     }
 
@@ -622,10 +621,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
 
         ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(player);
         if (championshipTeam != null) {
-            playerInventory.setHelmet(championshipTeam.getHelmet().clone());
-            playerInventory.setChestplate(null);
-            playerInventory.setLeggings(null);
-            playerInventory.setBoots(null);
+            kits().armor(player, championshipTeam, KitAndEquipmentTrait.Armor.HELMET);
         }
         double initHp = assignments.player(player.getUniqueId()).health();
         player.setLevel((int) Math.ceil(initHp));
@@ -661,10 +657,10 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
             if (LaserGunMechanics.automatic(gun)
                     && player.isHandRaised()
                     && player.getActiveItemHand() == EquipmentSlot.HAND
-                    && !weapons.reloading(id)) fireGun(player, gun);
+                    && !weapons.reloading(id)) combat().fireGun(player, gun);
             if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
             if (weapons.reloading(id) && weapons.reloadRemaining(id, laserTick) == 0)
-                completeReload(player);
+                combat().completeReload(player);
             if (gun != null) {
                 syncAmmoItem(player, gun);
                 if (weapons.reloading(id) && laserTick % 10 == 0) showReload(player, gun);
@@ -683,7 +679,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         }
     }
 
-    private void clearLaserEffects(Player player) {
+    void clearLaserEffects(Player player) {
         if (respawnGlow != null) respawnGlow.clearPlayer(player.getUniqueId());
         weapons.cancelReload(player.getUniqueId());
         endAiming(player);
@@ -692,7 +688,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         for (LaserGun gun : LaserGun.values()) player.setCooldown(gun.material(), 0);
     }
 
-    private void syncMovementEffects(Player player, LaserGun gun) {
+    void syncMovementEffects(Player player, LaserGun gun) {
         UUID id = player.getUniqueId();
         ItemStack held = player.getInventory().getItemInMainHand();
         ItemStack offHand = player.getInventory().getItemInOffHand();
@@ -713,12 +709,12 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         return LaserGunItems.type(stack, laserItemKey);
     }
 
-    private LaserGun gun(String type) {
+    LaserGun gun(String type) {
         if (type == null) return null;
         return LaserGun.fromId(type);
     }
 
-    private LaserGun gun(ItemStack stack) {
+    LaserGun gun(ItemStack stack) {
         String type = type(stack);
         if (type != null) {
             LaserGun parsed = gun(type);
@@ -789,7 +785,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
             player.getInventory().setItem(GUN_SELECTOR_SLOT, null);
     }
 
-    private void lockGunSelection(Player player) {
+    void lockGunSelection(Player player) {
         LaserWeaponSelection life = currentLife(player.getUniqueId());
         if (life == null) return;
         life.lock();
@@ -797,7 +793,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         LaserGunMenu.closeOpen(this, player);
     }
 
-    private void finishLife(UUID player) {
+    void finishLife(UUID player) {
         if (respawnGlow != null) respawnGlow.clearPlayer(player);
         LaserWeaponSelection life = currentLife(player);
         if (life == null) return;
@@ -844,7 +840,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         zoom.setAiming(player, true);
     }
 
-    private boolean aiming(Player player) {
+    boolean aiming(Player player) {
         var state = assignments.player(player.getUniqueId());
         return state != null && state.aiming(Bukkit.getCurrentTick());
     }
@@ -857,13 +853,13 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     void fireFromLeftClick(Player player) {
         if (!active(player)) return;
         LaserGun gun = gun(player.getInventory().getItemInMainHand());
-        if (gun == LaserGun.SNIPER) fireGun(player, gun);
+        if (gun == LaserGun.SNIPER) combat().fireGun(player, gun);
     }
 
     void fireFromRightClick(Player player) {
         if (!active(player)) return;
         LaserGun gun = gun(player.getInventory().getItemInMainHand());
-        if (gun != null && gun != LaserGun.SNIPER) fireGun(player, gun);
+        if (gun != null && gun != LaserGun.SNIPER) combat().fireGun(player, gun);
     }
 
     void reloadFromSwap(Player player) {
@@ -877,7 +873,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
             showReloadStarted(player, gun);
     }
 
-    private void showReloadStarted(Player player, LaserGun gun) {
+    void showReloadStarted(Player player, LaserGun gun) {
         endAiming(player);
         World world = player.getWorld();
         if (world != null)
@@ -885,7 +881,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         showReload(player, gun);
     }
 
-    private void showReload(Player player, LaserGun gun) {
+    void showReload(Player player, LaserGun gun) {
         endAiming(player);
         int remaining = weapons.reloadRemaining(player.getUniqueId(), laserTick);
         player.setCooldown(gun.material(), remaining);
@@ -907,7 +903,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         }
     }
 
-    private void cancelReloadIfNotHolding(Player player) {
+    void cancelReloadIfNotHolding(Player player) {
         LaserGun gun = weapons.reloadGun(player.getUniqueId());
         if (gun != null && gun != gun(player.getInventory().getItemInMainHand()))
             cancelReload(player);
@@ -925,7 +921,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         return state != null && state.alive();
     }
 
-    private boolean active(Player player) {
+    boolean active(Player player) {
         return getGameStageEnum() == GameStageEnum.PROGRESS
                 && isGameplayParticipant(player)
                 && alive(player)
@@ -947,193 +943,14 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         syncAmmoItem(player, gun);
     }
 
-    private void syncAmmoItem(Player player, LaserGun gun) {
+    void syncAmmoItem(Player player, LaserGun gun) {
         LaserGunItems.syncAmmo(
                 player, laserItemKey, AMMO_SLOT, weapons.ammo(player.getUniqueId(), gun));
     }
 
-    private void fireGun(Player shooter, LaserGun weapon) {
-        if (weapon == null || !active(shooter)) return;
-        UUID id = shooter.getUniqueId();
-        cancelReloadIfNotHolding(shooter);
-        if (weapons.reloading(id) && weapons.reloadRemaining(id, laserTick) == 0)
-            completeReload(shooter);
-        boolean scopedShot = aiming(shooter);
-        boolean wasReloading = weapons.reloading(id);
-        LaserWeaponState.FireResult result = weapons.shoot(id, weapon, laserTick, active(shooter));
-        if (result == LaserWeaponState.FireResult.RELOADING) {
-            if (!wasReloading) showReloadStarted(shooter, weapon);
-            else showReload(shooter, weapon);
-            return;
-        }
-        if (result != LaserWeaponState.FireResult.FIRED) return;
-        lockGunSelection(shooter);
-        syncAmmoItem(shooter, weapon);
-        if (!wasReloading && weapons.reloading(id)) showReloadStarted(shooter, weapon);
-        else {
-            LaserGunItems.showCombatStatus(
-                    shooter,
-                    weapon,
-                    weapons.ammo(id, weapon),
-                    0,
-                    assignments.player(id).protection(laserTick));
-        }
-        Set<Player> candidates = new LinkedHashSet<>();
-        for (Player viewer : players()) if (sameArena(shooter, viewer)) candidates.add(viewer);
-        for (UUID uuid : getSpectatorUniqueIds()) {
-            Player viewer = Bukkit.getPlayer(uuid);
-            if (viewer != null) candidates.add(viewer);
-        }
-        Location eye = shooter.getEyeLocation();
-        List<Player> viewers =
-                LaserBeam.viewers(
-                        eye.getWorld(), eye, eye.getDirection(), weapon.range(), candidates);
-        LaserWeaponState shootingWeapons = weapons;
-        long generation = captureGameGeneration();
-        LaserShotEngine.fire(
-                shooter,
-                weapon,
-                weapons.burstShot(id),
-                scopedShot,
-                new LaserShotEngine.Context() {
-                    @Override
-                    public boolean current() {
-                        return weapons == shootingWeapons
-                                && captureGameGeneration() == generation
-                                && active(shooter);
-                    }
-
-                    @Override
-                    public boolean collidable(Entity entity) {
-                        return entity instanceof Player player
-                                && active(player)
-                                && sameArena(shooter, player);
-                    }
-
-                    @Override
-                    public boolean enemy(Player player) {
-                        return LaserShowdownTeamArea.this.enemy(shooter, player);
-                    }
-
-                    @Override
-                    public void beam(World world, Location eye, Vector direction, double distance) {
-                        LaserBeam.draw(world, eye, direction, distance, viewers);
-                    }
-
-                    @Override
-                    public void pelletHit(Player player, LaserGun.HitRegion region) {
-                        if (assignments.player(player.getUniqueId()).protection(laserTick) == 0)
-                            recordEnemyHit(id, region);
-                    }
-
-                    @Override
-                    public void damage(
-                            Player player, double amount, LaserGun.HitRegion region, Vector point) {
-                        if (applyLaserHit(shooter, player, amount, weapon, region))
-                            LaserImpact.draw(eye.getWorld(), point, viewers);
-                    }
-                });
-    }
-
-    private boolean enemy(Player attacker, Player victim) {
-        if (!active(attacker) || !active(victim) || !sameArena(attacker, victim)) return false;
-        ChampionshipTeam attackerTeam = plugin.getTeamManager().getTeamByPlayer(attacker);
-        ChampionshipTeam victimTeam = plugin.getTeamManager().getTeamByPlayer(victim);
-        return attackerTeam != null && victimTeam != null && !attackerTeam.equals(victimTeam);
-    }
-
-    private void recordEnemyHit(UUID attacker, LaserGun.HitRegion region) {
-        scores.hit(attacker, region == LaserGun.HitRegion.HEAD);
-    }
-
-    private boolean applyLaserHit(
-            Player attacker,
-            Player victim,
-            double damage,
-            LaserGun weapon,
-            LaserGun.HitRegion region) {
-        if (!enemy(attacker, victim)) return false;
-        ChampionshipTeam attackerTeam = plugin.getTeamManager().getTeamByPlayer(attacker);
-        UUID victimId = victim.getUniqueId();
-        var victimState = assignments.player(victimId);
-        if (victimState.protection(laserTick) > 0) return false;
-        double health = victimState.takeHit(laserTick, damage);
-        syncMovementEffects(victim, gun(victim.getInventory().getItemInMainHand()));
-        lockGunSelection(victim);
-        if (health > 0) {
-            victim.setLevel((int) Math.ceil(health));
-            victim.setExp((float) Math.clamp(health / 100.0, 0.0, 1.0));
-            victim.playHurtAnimation(0F);
-            victim.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, 0.7F, 1.0F);
-            return true;
-        }
-        victim.playHurtAnimation(0F);
-        Location deathLoc = victim.getLocation();
-        if (deathLoc != null && deathLoc.getWorld() != null) {
-            deathLoc.getWorld().playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.7F, 1.0F);
-            if (region == LaserGun.HitRegion.HEAD) {
-                victim.playSound(deathLoc, Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.7F, 0.95F);
-            }
-            deathLoc.getWorld()
-                    .spawnParticle(
-                            Particle.CLOUD,
-                            deathLoc.clone().add(0, 1, 0),
-                            10,
-                            0.3,
-                            0.45,
-                            0.3,
-                            0.03);
-        }
-        spawnSelector.died(victimId, victim.getLocation());
-        finishLife(victimId);
-        clearLaserEffects(victim);
-        victimState.die(laserTick);
-        victim.getInventory().clear();
-        victim.setLevel(0);
-        victim.setExp(0F);
-        plugin.getGameManager().getSpectatorManager().enterParticipantSpectator(victim, this);
-        if (victimState.respawnAt() != null) {
-            LaserCombatMessages.showDeathBeat(
-                    victim,
-                    CoreMessages.formatPlayerName(plugin, attacker),
-                    region == LaserGun.HitRegion.HEAD,
-                    Math.max(1, victimState.respawnAt() - laserTick));
-        }
-        ChampionshipTeam killerTeam = attackerTeam;
-        if (killerTeam != null)
-            LaserKillFeedback.burst(
-                    victim,
-                    TeamColors.fromHex(killerTeam.getColorCode()),
-                    laserItemKey,
-                    region == LaserGun.HitRegion.HEAD);
-        int kills = scores.elimination(attacker.getUniqueId(), killerTeam);
-        addPlayerPoints(attacker.getUniqueId(), 4);
-        long feedbackGeneration = captureGameGeneration();
-        UUID attackerId = attacker.getUniqueId();
-        LaserKillFeedback.play(
-                attacker,
-                kills,
-                plugin,
-                () -> isKillFeedbackCurrent(feedbackGeneration, attackerId));
-        audience()
-                .message(
-                        LaserCombatMessages.elimination(
-                                gameTypeEnum.toString(),
-                                region,
-                                CoreMessages.formatPlayerName(plugin, attacker),
-                                CoreMessages.formatPlayerName(plugin, victim),
-                                LaserGunItems.gunName(weapon)));
-        if (reachedKillTarget(kills, getTeamScore(attackerTeam))) endGame();
-        return true;
-    }
-
     /** The decisive kill's four notes may finish in settlement, but never in a later run. */
     boolean isKillFeedbackCurrent(long generation, UUID player) {
-        GameStageEnum stage = getGameStageEnum();
-        return captureGameGeneration() == generation
-                && !isDisposed()
-                && (stage == GameStageEnum.PROGRESS || stage == GameStageEnum.END)
-                && gamePlayers.contains(player);
+        return combat().isKillFeedbackCurrent(generation, player);
     }
 
     int matchDurationSeconds() {
@@ -1143,24 +960,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     boolean reachedKillTarget(int individualKills, int teamKills) {
-        return getRunMode() == GameRunMode.DAILY
-                ? individualKills >= DAILY_KILL_TARGET
-                : teamKills >= 100;
-    }
-
-    private void completeReload(Player player) {
-        UUID id = player.getUniqueId();
-        LaserGun gun = weapons.reloadGun(id);
-        if (!active(player)
-                || gun == null
-                || gun != gun(player.getInventory().getItemInMainHand())
-                || !weapons.completeReload(id, gun, laserTick)) return;
-        player.setCooldown(gun.material(), 0);
-        syncAmmoItem(player, gun);
-        World world = player.getWorld();
-        if (world != null)
-            world.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.9F, 1.05F);
-        LaserCombatMessages.showReloadComplete(player, gun);
+        return combat().reachedKillTarget(individualKills, teamKills);
     }
 
     private void hideNameTags() {

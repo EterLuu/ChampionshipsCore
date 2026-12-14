@@ -29,6 +29,7 @@ public final class LegacyText {
      * Translates preferred {@code &#RRGGBB}, legacy {@code #RRGGBB}, and ordinary ampersand codes.
      */
     public static String translateColorCodes(String message) {
+        if (RichMessageFormat.rich(message)) return message;
         message = expandHexColors(message, EXPLICIT_HEX_COLOR);
         message = expandHexColors(message, LEGACY_HEX_COLOR);
         char[] chars = message.toCharArray();
@@ -43,6 +44,10 @@ public final class LegacyText {
 
     /** Converts configured legacy text into an Adventure component. */
     public static Component component(String text) {
+        return RichMessageFormat.component(text);
+    }
+
+    static Component legacyComponent(String text) {
         if (text == null || text.isEmpty()) return Component.empty();
         return SECTION_SERIALIZER.deserialize(translateColorCodes(text));
     }

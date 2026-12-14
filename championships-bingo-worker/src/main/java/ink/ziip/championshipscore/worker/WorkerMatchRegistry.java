@@ -170,6 +170,7 @@ final class WorkerMatchRegistry {
                         worldReset == null ? () -> {} : worldReset::request,
                         journal,
                         this::activeSession);
+        if (manifest.runMode().test()) next.configureTelemetry(command.attributes());
         next.awaitCoreSettlement("true".equals(command.attributes().get("coreSettlement")));
         return next;
     }

@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.game.instance;
 import ink.ziip.championshipscore.CorePlugin;
 import ink.ziip.championshipscore.api.BaseListener;
 import ink.ziip.championshipscore.api.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.api.game.framework.*;
 import ink.ziip.championshipscore.api.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.api.game.model.GameRunMode;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
@@ -21,6 +22,7 @@ import ink.ziip.championshipscore.api.game.start.GameFlow;
 import ink.ziip.championshipscore.api.player.ChampionshipPlayer;
 import ink.ziip.championshipscore.api.player.PlayerManager;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.api.test.TestTelemetryPublisher;
 import ink.ziip.championshipscore.configuration.config.CCConfig;
 import ink.ziip.championshipscore.configuration.config.message.GameMessages;
 import ink.ziip.championshipscore.configuration.config.message.MessageConfig;
@@ -98,6 +100,78 @@ public abstract class BaseGameInstance
     protected BaseGameConfig gameConfig;
 
     private volatile GameStageEnum gameStageEnum;
+    private PhaseGraph<GameStageEnum> graph;
+    private RoundCountdownTrait countdown;
+    private SpatialTriggerTrait spatial;
+    private KitAndEquipmentTrait equipmentKit;
+    private RespawnAndSpectateTrait respawns;
+
+    final RoundCountdownTrait countdown() {
+        phases();
+        return countdown;
+    }
+
+    protected final SpatialTriggerTrait triggers() {
+        if (spatial == null) spatial = new SpatialTriggerTrait();
+        return spatial;
+    }
+
+    protected final KitAndEquipmentTrait kits() {
+        if (equipmentKit == null) equipmentKit = new KitAndEquipmentTrait();
+        return equipmentKit;
+    }
+
+    public final RespawnAndSpectateTrait recoveryMechanic() {
+        if (respawns == null) respawns = new RespawnAndSpectateTrait(this, plugin);
+        return respawns;
+    }
+
+    final PhaseGraph<GameStageEnum> phases() {
+        if (graph == null) {
+            countdown = new RoundCountdownTrait();
+            graph =
+                    new PhaseGraph<GameStageEnum>(GameStageEnum::allows)
+                            .attach(countdown)
+                            .attach(triggers())
+                            .attach(kits())
+                            .attach(recoveryMechanic());
+            for (var stage : GameStageEnum.values()) {
+                graph.phase(
+                        stage,
+                        () -> {
+                            gameStageEnum = stage;
+                            if (stage == GameStageEnum.PROGRESS) run.started = true;
+                            if (run != null) graph.onCleanup(run::cancelPhase);
+                        },
+                        () -> run.preparation.tick(stage),
+                        () -> {});
+            }
+        }
+        // A restored arena can already have a stage and scheduled work before attachment.
+        if (graph.current() != gameStageEnum && !disposed) {
+            graph.reset();
+            graph.transitionTo(gameStageEnum);
+        }
+        return graph;
+    }
+
+    protected int telemetryRound() {
+        return getExecutionContext().roundNumber();
+    }
+
+    public final void publishTestState(Player player) {
+        if (Boolean.TRUE.equals(CCConfig.TEST_ENABLED) && isTestRun())
+            TestTelemetryPublisher.publish(plugin, this, player, telemetryRound());
+    }
+
+    protected final void publishTestState() {
+        if (!Boolean.TRUE.equals(CCConfig.TEST_ENABLED)
+                || plugin == null
+                || !isTestRun()
+                || plugin.getTestSessionManager() == null) return;
+        for (var id : audience().viewers()) publishTestState(plugin.getServer().getPlayer(id));
+    }
+
     protected GameTypeEnum gameTypeEnum;
 
     public BaseGameInstance(
@@ -123,6 +197,7 @@ public abstract class BaseGameInstance
 
         this.gameStageEnum = GameStageEnum.END;
         this.plugin = plugin;
+
         this.scheduler = plugin.getServer().getScheduler();
         this.gameTypeEnum = gameTypeEnum;
 
@@ -221,6 +296,7 @@ public abstract class BaseGameInstance
         invalidateParticipantCallbacks();
         arenaSelection = ArenaSelection.all();
         disposed = true;
+        if (graph != null) graph.dispose();
         unbindEvents();
         GameRun closing = run;
         boolean retry = closing.beginRestoreRetry();
@@ -417,7 +493,9 @@ public abstract class BaseGameInstance
     public final void applyExecutionContext(@NotNull GameExecutionContext context) {
         if (getRunMode() != context.runMode())
             throw new IllegalArgumentException("Run mode mismatch");
+        boolean newRound = run.context.roundNumber() != context.roundNumber();
         run.context = context;
+        if (newRound) publishTestState();
     }
 
     public final GameRun currentRun() {
@@ -449,6 +527,7 @@ public abstract class BaseGameInstance
             throw new IllegalStateException("Cannot admit an active or disposed slot");
         GameRun previous = run;
         previous.retire();
+        if (graph != null) graph.reset();
         run = new GameRun(this, mode);
         if (!previous.settlement.releasing()) {
             previous.finish(RunResult.ABORTED);
@@ -489,9 +568,7 @@ public abstract class BaseGameInstance
             if (!previous.allows(next))
                 throw new IllegalStateException(
                         "Invalid stage transition " + previous.name() + " -> " + next.name());
-            run.cancelPhase();
-            if (next == GameStageEnum.PROGRESS) run.started = true;
-            gameStageEnum = next;
+            phases().transitionTo(next);
             if (next == GameStageEnum.WAITING) unbindEvents();
             else if ((next == GameStageEnum.LOADING || next == GameStageEnum.PREPARATION)
                     && !disposed
@@ -501,6 +578,7 @@ public abstract class BaseGameInstance
                 if (router != null) router.bind(this, gameInstanceHandler, gameHandler);
             }
         }
+        publishTestState();
         if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidateAll();
         if (next == GameStageEnum.PREPARATION && plugin.getGameManager() != null)
             plugin.getGameManager().getSpectatorManager().routes().focusOn(this);
@@ -981,14 +1059,7 @@ public abstract class BaseGameInstance
 
     /** Respawn can synchronously invoke listeners, so validate ownership again before recovery. */
     public final BukkitTask scheduleParticipantRespawn(Player player, Runnable afterRespawn) {
-        long generation = captureGameGeneration();
-        return scheduleParticipantRecovery(
-                player,
-                () -> {
-                    player.spigot().respawn();
-                    if (isCurrentParticipantConnection(generation, player)) afterRespawn.run();
-                },
-                1L);
+        return recoveryMechanic().respawn(player, 1L, afterRespawn);
     }
 
     /** Delayed gameplay also rechecks the shared spectator admission rule before changing state. */
@@ -1003,6 +1074,7 @@ public abstract class BaseGameInstance
     }
 
     protected final void invalidateParticipantCallbacks() {
+        if (graph != null) graph.reset();
         run.cancelPhase();
         cancelParticipantCallbacks();
         startGeneration++;
@@ -1296,7 +1368,7 @@ public abstract class BaseGameInstance
                 || pos1 == null
                 || pos2 == null
                 || !location.getWorld().getName().equals(areaWorld.getName())
-                || !location.toVector().isInAABB(pos1, pos2);
+                || !triggers().inside(location, pos1, pos2);
     }
 
     /**
