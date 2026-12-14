@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.worker;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
 import ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
@@ -46,6 +47,7 @@ import java.util.logging.Level;
 /** One isolated match coordinator. It never reads Bukkit state while holding its state lock. */
 final class WorkerMatchSession {
     private final Plugin plugin;
+    private final MovementAuthority movement;
     private final WorkerConfig config;
     private final MatchManifest manifest;
     private final WorkerEvents events;
@@ -98,6 +100,7 @@ final class WorkerMatchSession {
 
     WorkerMatchSession(
             Plugin plugin,
+            MovementAuthority movement,
             WorkerConfig config,
             MatchManifest manifest,
             DurableEventOutbox events,
@@ -107,6 +110,7 @@ final class WorkerMatchSession {
             WorkerMatchJournal journal,
             java.util.function.Supplier<WorkerMatchSession> active) {
         this.plugin = plugin;
+        this.movement = movement;
         this.config = config;
         this.manifest = manifest;
         var validated = WorkerManifestValidation.validate(manifest);
@@ -792,6 +796,7 @@ final class WorkerMatchSession {
         PlayerStateService.resetVitals(player);
         if (!BingoStarterKitService.hasKit(player)) {
             WorkerStarterKit.give(
+                    movement,
                     player,
                     team,
                     manifest.runtimeRules().presentation(),

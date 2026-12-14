@@ -2,6 +2,9 @@ package ink.ziip.championshipscore.platform.bukkit.bingo;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.destroystokyo.paper.event.player.PlayerElytraBoostEvent;
+
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.protocol.BingoEventTrigger;
 
 import org.bukkit.Material;
@@ -20,8 +23,10 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 class BingoObjectiveListenerTest {
+    private final MovementAuthority movement = new MovementAuthority();
     private final Player participant = entity(Player.class);
     private final List<String> signals = new ArrayList<>();
 
@@ -34,6 +39,7 @@ class BingoObjectiveListenerTest {
                                 if (method.isDefault())
                                     return InvocationHandler.invokeDefault(self, method, args);
                                 return switch (method.getName()) {
+                                    case "movementAuthority" -> movement;
                                     case "observes" -> participant == args[0];
                                     case "signal" -> {
                                         signals.add(
@@ -77,6 +83,21 @@ class BingoObjectiveListenerTest {
         assertEquals(List.of("shoot_firework_crossbow:"), signals);
     }
 
+    @Test
+    void rocketBoostOnlyGrantsFlightToAnObservedParticipant() {
+        var rocket = item(Material.FIREWORK_ROCKET);
+        var firework = entity(Firework.class);
+        var other = entity(Player.class);
+        listener.onElytraBoost(
+                new PlayerElytraBoostEvent(other, rocket, firework, EquipmentSlot.HAND));
+        listener.onElytraBoost(
+                new PlayerElytraBoostEvent(participant, rocket, firework, EquipmentSlot.HAND));
+        assertFalse(movement.isExempt(other.getUniqueId(), MovementAuthority.ExemptionKind.ELYTRA));
+        assertTrue(
+                movement.isExempt(
+                        participant.getUniqueId(), MovementAuthority.ExemptionKind.ELYTRA));
+    }
+
     private void shoot(Player player, Material material, Entity entity) {
         listener.onEventShoot(
                 new EntityShootBowEvent(
@@ -93,11 +114,13 @@ class BingoObjectiveListenerTest {
     }
 
     private static <T> T entity(Class<T> type) {
+        UUID id = UUID.randomUUID();
         return type.cast(
                 Proxy.newProxyInstance(
                         type.getClassLoader(),
                         new Class<?>[] {type},
                         (p, m, a) -> {
+                            if (m.getName().equals("getUniqueId")) return id;
                             throw new AssertionError(m.getName());
                         }));
     }

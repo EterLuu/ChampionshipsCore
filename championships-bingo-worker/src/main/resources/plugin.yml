@@ -8,6 +8,7 @@ description: Dedicated Folia execution worker for ChampionshipsCore Bingo matche
 depend:
   - packetevents
 softdepend:
+  - Vulcan
   - PlaceholderAPI
 commands:
   cc:

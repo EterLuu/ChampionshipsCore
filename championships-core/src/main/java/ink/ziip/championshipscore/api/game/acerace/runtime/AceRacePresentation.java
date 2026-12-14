@@ -349,9 +349,7 @@ final class AceRacePresentation {
         // This repairs the local player's state if it began the spin while already overlapping
         // another client
         // entity.
-        player.setRiptiding(false);
-        player.setRiptiding(true);
-        player.setVelocity(velocity);
+        plugin.getMovementAuthority().triggerRiptideBoost(player, velocity, 20);
     }
 
     /** Delegates the directional decision to the UUID-backed global lifecycle manager. */

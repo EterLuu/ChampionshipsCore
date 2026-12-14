@@ -330,7 +330,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
             if (tick % 5 == 0) {
                 var frozen = round.freezeState(id);
                 if (frozen != null) {
-                    p.setVelocity(new Vector());
+                    plugin.getMovementAuthority().setVelocity(p, new Vector(), 5);
                     p.setFreezeTicks(130);
                     p.sendActionBar(
                             LegacyText.component(
@@ -560,7 +560,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         if (selected == null)
             throw new IllegalStateException(MessageConfig.codeText("frostbite-area.spawn-1"));
         teleport(p, selected.clone());
-        p.setVelocity(new Vector());
+        plugin.getMovementAuthority().setVelocity(p, new Vector(), 5);
         p.setFallDistance(0);
         p.setHealth(20);
         p.setFoodLevel(20);
@@ -713,7 +713,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                         255,
                         true,
                         false));
-        victim.setVelocity(new Vector());
+        plugin.getMovementAuthority().setVelocity(victim, new Vector(), 5);
         victim.setFreezeTicks(130);
         victim.getWorld()
                 .spawnParticle(

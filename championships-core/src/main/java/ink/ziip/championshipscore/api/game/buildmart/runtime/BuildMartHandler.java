@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.api.game.buildmart.runtime;
 
+import com.destroystokyo.paper.event.player.PlayerElytraBoostEvent;
+
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.BaseListener;
 import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
@@ -215,6 +217,14 @@ public class BuildMartHandler extends BaseListener {
         return false;
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onElytraBoost(PlayerElytraBoostEvent event) {
+        Player player = event.getPlayer();
+        if (running() && buildMartArea.isGameplayParticipant(player)) {
+            plugin.getMovementAuthority().grantTemporaryFlightExemption(player, 50);
+        }
+    }
+
     private void applyFlight(Player player, BuildMartConfig config, Location to) {
         if (buildMartArea.isManagedSpectator(player) || player.getGameMode() == GameMode.CREATIVE)
             return;
@@ -225,6 +235,7 @@ public class BuildMartHandler extends BaseListener {
                 player.setAllowFlight(false);
             }
         } else if (!player.getAllowFlight()) {
+            plugin.getMovementAuthority().grantTemporaryFlightExemption(player, 20);
             player.setAllowFlight(true);
         }
     }

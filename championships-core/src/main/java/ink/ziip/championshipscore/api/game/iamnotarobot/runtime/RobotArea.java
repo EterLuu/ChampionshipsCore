@@ -1258,7 +1258,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
 
     private void teleportRelative(Player player, Vector origin, Vector offset) {
         player.teleport(origin.clone().add(offset).toLocation(Bukkit.getWorld(getWorldName())));
-        player.setVelocity(new Vector(0, 0, 0));
+        plugin.getMovementAuthority().setVelocity(player, new Vector(0, 0, 0), 5);
         player.setFallDistance(0);
     }
 

@@ -457,7 +457,7 @@ final class BasinTools {
                     if (away.lengthSquared() > 16 || isJailed(p)) continue;
                     away.setY(0);
                     if (away.lengthSquared() > 0.01) away.normalize().multiply(0.9);
-                    p.setVelocity(away.setY(0.85));
+                    area.movement().applyImpulse(p, away.setY(0.85), 20);
                 }
             }
             default ->

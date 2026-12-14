@@ -510,7 +510,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance {
                 || player.getGameMode() != GameMode.ADVENTURE
                 || !alive(player)) return;
         teleportPlayerToSpawnLocation(player);
-        player.setVelocity(new Vector());
+        plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
         player.setFallDistance(0);
     }
 

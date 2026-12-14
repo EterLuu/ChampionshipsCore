@@ -1069,7 +1069,7 @@ public final class SulfurSoccerArea extends BasePairedGameInstance {
                                         : getSpectatorSpawnLocation()
                         : spawns.get(player.getUniqueId());
         if (spawn != null) player.teleport(spawn);
-        player.setVelocity(new Vector());
+        plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
         player.setFallDistance(0);
     }
 

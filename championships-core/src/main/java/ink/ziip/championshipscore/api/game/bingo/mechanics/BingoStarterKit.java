@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.api.game.bingo.task.TaskData;
 import ink.ziip.championshipscore.api.game.bingo.util.MessageService;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 
 import org.bukkit.entity.Player;
@@ -19,18 +20,20 @@ import java.util.Set;
 public final class BingoStarterKit {
     private BingoStarterKit() {}
 
-    public static void give(Player player, ChampionshipTeam team) {
-        give(player, team, ink.ziip.championshipscore.protocol.BingoRemix.NONE);
+    public static void give(MovementAuthority movement, Player player, ChampionshipTeam team) {
+        give(movement, player, team, ink.ziip.championshipscore.protocol.BingoRemix.NONE);
     }
 
     public static void give(
+            MovementAuthority movement,
             Player player,
             ChampionshipTeam team,
             ink.ziip.championshipscore.protocol.BingoRemix remix) {
-        give(player, team, remix, false);
+        give(movement, player, team, remix, false);
     }
 
     public static void give(
+            MovementAuthority movement,
             Player player,
             ChampionshipTeam team,
             ink.ziip.championshipscore.protocol.BingoRemix remix,
@@ -38,6 +41,7 @@ public final class BingoStarterKit {
         if (player != null && team != null) {
             MessageService messages = MessageService.global();
             BingoStarterKitService.give(
+                    movement,
                     player,
                     TeamColors.fromHex(team.getColorCode()),
                     messages.component("compass.item_name", team.getName()),

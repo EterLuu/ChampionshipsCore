@@ -218,7 +218,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                     if (player == null || plugin.getGameManager().getBasePlayerArea(uuid) != this)
                         continue;
                     if (isGameplayParticipant(player)) {
-                        player.setVelocity(new Vector());
+                        plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
                         player.setFallDistance(0F);
                         player.teleport(waiting);
                     } else if (isManagedSpectator(player))
@@ -747,7 +747,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                         stops.protectOnFloor(uuid);
                     if (fallen) {
                         player.setFallDistance(0F);
-                        player.setVelocity(new Vector());
+                        plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
                     }
                     math.recover(uuid, player.getLocation());
                     fallChecks.remove(uuid);
@@ -811,7 +811,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                         35,
                         10);
                 stops.restoreInventory(player);
-                player.setVelocity(new Vector());
+                plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
                 plugin.getGameManager()
                         .getSpectatorManager()
                         .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
@@ -988,7 +988,7 @@ public final class RiptideRushArea extends BaseMultiTeamGameInstance {
                 Player player = Bukkit.getPlayer(uuid);
                 if (player != null) {
                     disableSpawnCollision(player);
-                    player.setVelocity(new Vector());
+                    plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
                     player.setFallDistance(0F);
                     player.teleport(location);
                 }

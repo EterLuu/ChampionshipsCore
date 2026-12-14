@@ -435,7 +435,7 @@ final class PurpleRope {
             Location exit = ropeRelease.clone();
             exit.setDirection(p.getLocation().getDirection());
             p.teleport(exit);
-            p.setVelocity(new Vector(-0.55, 0.38, 0));
+            area.movement().applyImpulse(p, new Vector(-0.55, 0.38, 0), 10);
             p.setFallDistance(0);
             tugResetTick = -1;
             whipStartTick = now;
@@ -462,6 +462,7 @@ final class PurpleRope {
         if (toward.lengthSquared() <= 0.04) return;
         Location next = current.clone().add(toward.normalize().multiply(PULL_STEP));
         if (anchor != null && anchor.isValid() && anchor.getPassengers().contains(p)) {
+            area.movement().notifyServerTeleport(p, 10);
             anchor.teleport(next, TeleportFlag.EntityState.RETAIN_PASSENGERS);
         } else {
             next.setDirection(p.getLocation().getDirection());

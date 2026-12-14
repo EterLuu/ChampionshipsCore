@@ -354,7 +354,11 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                     PlayerStateService.resetExperience(player);
                     PlayerStateService.resetVitals(player);
                     BingoStarterKit.give(
-                            player, team, activeVariant.remix(), getRunMode() == GameRunMode.DAILY);
+                            plugin.getMovementAuthority(),
+                            player,
+                            team,
+                            activeVariant.remix(),
+                            getRunMode() == GameRunMode.DAILY);
                     round.ensureLayoutBaselines(player);
                     ensureCardFor(player);
                     ensurePermanentEffects(player);
@@ -990,7 +994,8 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         if (team == null) return;
         if (!BingoStarterKit.hasKit(player)) {
             boolean dailyRun = getRunMode() == GameRunMode.DAILY;
-            BingoStarterKit.give(player, team, activeVariant.remix(), dailyRun);
+            BingoStarterKit.give(
+                    plugin.getMovementAuthority(), player, team, activeVariant.remix(), dailyRun);
         }
         ensureCardFor(player);
         // Death clears potion effects in vanilla; restore the permanent ones on respawn.

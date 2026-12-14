@@ -1,5 +1,8 @@
 package ink.ziip.championshipscore.platform.bukkit.bingo;
 
+import com.destroystokyo.paper.event.player.PlayerElytraBoostEvent;
+
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.protocol.BingoEventTrigger;
 
 import io.papermc.paper.event.entity.EntityCompostItemEvent;
@@ -50,6 +53,14 @@ import org.bukkit.potion.PotionType;
  */
 public interface BingoObjectiveListener extends Listener {
     boolean observes(Player player);
+
+    MovementAuthority movementAuthority();
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    default void onElytraBoost(PlayerElytraBoostEvent event) {
+        Player player = event.getPlayer();
+        if (observes(player)) movementAuthority().grantTemporaryFlightExemption(player, 40);
+    }
 
     BingoBlockActions blockActions();
 

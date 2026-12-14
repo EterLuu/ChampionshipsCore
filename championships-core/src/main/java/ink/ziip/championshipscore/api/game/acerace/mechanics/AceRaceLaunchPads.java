@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.api.game.acerace.mechanics;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.configuration.config.message.AceRaceMessages;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.presentation.text.CoreMessages;
 
 import org.bukkit.Bukkit;
@@ -73,6 +74,7 @@ public final class AceRaceLaunchPads implements AutoCloseable {
     private static final double MIN_LAUNCH_VERTICAL_MULTIPLIER = 0.9D;
     private static final double MAX_LAUNCH_VERTICAL_MULTIPLIER = 1.2D;
 
+    private final MovementAuthority movement;
     private final Access access;
     private Run active;
     private boolean closed;
@@ -82,6 +84,7 @@ public final class AceRaceLaunchPads implements AutoCloseable {
             Predicate<Player> participant,
             Consumer<UUID> releaseContact) {
         this(
+                plugin.getMovementAuthority(),
                 new Access() {
                     @Override
                     public boolean eligible(Player player) {
@@ -137,7 +140,8 @@ public final class AceRaceLaunchPads implements AutoCloseable {
                 });
     }
 
-    AceRaceLaunchPads(Access access) {
+    AceRaceLaunchPads(MovementAuthority movement, Access access) {
+        this.movement = movement;
         this.access = access;
     }
 
@@ -260,8 +264,10 @@ public final class AceRaceLaunchPads implements AutoCloseable {
         run.flights.put(player.getUniqueId(), flight);
         // Replace old momentum; the budget anchors to the client's observed impulse, not send time.
         try {
-            player.setVelocity(
-                    new Vector(direction.getX() * speed, lift, direction.getZ() * speed));
+            movement.launch(
+                    player,
+                    new Vector(direction.getX() * speed, lift, direction.getZ() * speed),
+                    LAUNCH_ENFORCEMENT_TICKS);
         } catch (RuntimeException | Error failure) {
             if (active == run && run.flights.remove(player.getUniqueId(), flight)) {
                 access.releaseContact(player.getUniqueId());
@@ -392,7 +398,7 @@ public final class AceRaceLaunchPads implements AutoCloseable {
      * Per-launch flight budget: measured horizontal travel checked against the intended grounded
      * curve.
      */
-    private static final class LaunchEnforcement {
+    private final class LaunchEnforcement {
         private final Player player;
         private final double horizontalVelocity;
         private Location lastSample;
@@ -468,8 +474,10 @@ public final class AceRaceLaunchPads implements AutoCloseable {
         private void applyHorizontalSpeed(
                 @NotNull Player player, double stepX, double stepZ, double step, double target) {
             if (step <= target || step < 0.0001D) return;
-            player.setVelocity(
-                    rescaleHorizontalVelocity(player.getVelocity(), stepX, stepZ, step, target));
+            movement.setVelocity(
+                    player,
+                    rescaleHorizontalVelocity(player.getVelocity(), stepX, stepZ, step, target),
+                    5);
         }
     }
 }

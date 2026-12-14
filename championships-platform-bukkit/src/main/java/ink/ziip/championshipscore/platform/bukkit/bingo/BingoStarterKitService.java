@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.platform.bukkit.bingo;
 
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.protocol.BingoRemix;
 
 import io.papermc.paper.registry.RegistryAccess;
@@ -42,20 +43,26 @@ public final class BingoStarterKitService {
     private BingoStarterKitService() {}
 
     public static void give(
-            Player player, Color teamColor, Component compassName, List<Component> compassLore) {
-        give(player, teamColor, compassName, compassLore, BingoRemix.NONE, false);
+            MovementAuthority movement,
+            Player player,
+            Color teamColor,
+            Component compassName,
+            List<Component> compassLore) {
+        give(movement, player, teamColor, compassName, compassLore, BingoRemix.NONE, false);
     }
 
     public static void give(
+            MovementAuthority movement,
             Player player,
             Color teamColor,
             Component compassName,
             List<Component> compassLore,
             BingoRemix remix) {
-        give(player, teamColor, compassName, compassLore, remix, false);
+        give(movement, player, teamColor, compassName, compassLore, remix, false);
     }
 
     public static void give(
+            MovementAuthority movement,
             Player player,
             Color teamColor,
             Component compassName,
@@ -70,7 +77,7 @@ public final class BingoStarterKitService {
             inventory.setHelmet(unbreakable(new ItemStack(Material.NETHERITE_HELMET)));
             inventory.setLeggings(unbreakable(new ItemStack(Material.NETHERITE_LEGGINGS)));
             inventory.setBoots(unbreakable(new ItemStack(Material.NETHERITE_BOOTS)));
-            inventory.setChestplate(unbreakable(new ItemStack(Material.ELYTRA)));
+            equipElytra(movement, player, inventory);
             kit =
                     List.of(
                             tool(Material.NETHERITE_PICKAXE, daily),
@@ -98,7 +105,7 @@ public final class BingoStarterKitService {
             inventory.setHelmet(protective(leather(Material.LEATHER_HELMET, color)));
             inventory.setLeggings(protective(leather(Material.LEATHER_LEGGINGS, color)));
             inventory.setBoots(protectiveBoots(leather(Material.LEATHER_BOOTS, color)));
-            inventory.setChestplate(unbreakable(new ItemStack(Material.ELYTRA)));
+            equipElytra(movement, player, inventory);
             if (daily) {
                 kit =
                         List.of(
@@ -117,6 +124,12 @@ public final class BingoStarterKitService {
         for (ItemStack overflow : inventory.addItem(compass(compassName, compassLore)).values()) {
             player.getWorld().dropItem(player.getLocation(), overflow);
         }
+    }
+
+    private static void equipElytra(
+            MovementAuthority movement, Player player, PlayerInventory inventory) {
+        movement.grantTemporaryFlightExemption(player, 20);
+        inventory.setChestplate(unbreakable(new ItemStack(Material.ELYTRA)));
     }
 
     public static boolean hasKit(Player player) {

@@ -350,7 +350,10 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         restoreMaterialZones(world);
         var current =
                 new BuildMartResources(
-                        world, getGameConfig(), zone -> restoreMaterialZone(world, zone));
+                        plugin.getMovementAuthority(),
+                        world,
+                        getGameConfig(),
+                        zone -> restoreMaterialZone(world, zone));
         resources = current;
         eachGameTick(1L, () -> current.tick(gamePlayers, this::isManagedSpectator));
         roundClock()
@@ -413,6 +416,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         if (player == null) return;
         PlayerInventory inventory = player.getInventory();
         inventory.clear();
+        plugin.getMovementAuthority().grantTemporaryFlightExemption(player, 20);
         inventory.setChestplate(unbreakable(new ItemStack(Material.ELYTRA)));
         inventory.setItemInOffHand(map(183));
         inventory.setItem(0, efficientFortunePickaxe());

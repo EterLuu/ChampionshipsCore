@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.api.game.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartJumpPads;
 import ink.ziip.championshipscore.api.game.buildmart.mechanics.BuildMartMaterialRefillScheduler;
 import ink.ziip.championshipscore.api.game.buildmart.model.BuildMartMaterialZone;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -19,6 +20,7 @@ final class BuildMartResources {
     private final BuildMartJumpPads pads;
 
     BuildMartResources(
+            MovementAuthority movement,
             World world,
             BuildMartConfig config,
             java.util.function.Consumer<BuildMartMaterialZone> refill) {
@@ -26,7 +28,7 @@ final class BuildMartResources {
         zones = List.copyOf(config.getMaterialZones());
         refills = new BuildMartMaterialRefillScheduler(refill);
         var layout = config.getJumpPads();
-        pads = layout.isEmpty() ? null : new BuildMartJumpPads(world, layout);
+        pads = layout.isEmpty() ? null : new BuildMartJumpPads(movement, world, layout);
     }
 
     void harvest(org.bukkit.block.Block block) {

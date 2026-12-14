@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.worker;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlayerProgressChecks;
@@ -34,6 +35,7 @@ import java.util.function.Supplier;
 /** Worker command dispatcher with match/epoch fencing and a single active-world ownership slot. */
 final class WorkerMatchRegistry {
     private final Plugin plugin;
+    private final MovementAuthority movement;
     private final WorkerConfig config;
     private final DurableEventOutbox events;
     private final WorkerReturnRouter returnRouter;
@@ -50,8 +52,13 @@ final class WorkerMatchRegistry {
     private boolean latestDaily;
     private final WorkerMatchJournal journal;
 
+    MovementAuthority movementAuthority() {
+        return movement;
+    }
+
     WorkerMatchRegistry(
             Plugin plugin,
+            MovementAuthority movement,
             WorkerConfig config,
             DurableEventOutbox events,
             PluginMessagePlayerRouter router,
@@ -59,6 +66,7 @@ final class WorkerMatchRegistry {
             WorkerWorldController worlds,
             WorkerMatchJournal journal) {
         this.plugin = plugin;
+        this.movement = movement;
         this.config = config;
         this.events = events;
         this.worlds = worlds;
@@ -154,6 +162,7 @@ final class WorkerMatchRegistry {
         var next =
                 new WorkerMatchSession(
                         plugin,
+                        movement,
                         config,
                         manifest,
                         events,

@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.worker;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPortalRouter;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.redis.RedisMatchConsumer;
@@ -20,6 +21,7 @@ import java.util.logging.Level;
 /** Dedicated Folia execution plugin. ChampionshipsCore remains the authoritative control plane. */
 public final class BingoWorkerPlugin extends JavaPlugin {
     private WorkerConfig workerConfig;
+    private MovementAuthority movementAuthority;
     private RedisMatchTransport transport;
     private DurableEventOutbox outbox;
     private RedisMatchConsumer consumer;
@@ -51,6 +53,8 @@ public final class BingoWorkerPlugin extends JavaPlugin {
             return;
         }
 
+        movementAuthority = new MovementAuthority();
+        movementAuthority.register(this);
         scheduler = new PlatformScheduler(this);
         // Folia invokes plugin enablement from the server thread, which is not the
         // global region thread. World creation and game-rule changes must run there.
@@ -85,6 +89,7 @@ public final class BingoWorkerPlugin extends JavaPlugin {
             registry =
                     new WorkerMatchRegistry(
                             this,
+                            movementAuthority,
                             workerConfig,
                             outbox,
                             router,
@@ -288,6 +293,7 @@ public final class BingoWorkerPlugin extends JavaPlugin {
                 }
             }
         }
+        if (movementAuthority != null) movementAuthority.close();
         if (playerPackets != null) playerPackets.close();
         playerPackets = null;
         if (placeholder != null) placeholder.unregister();

@@ -17,6 +17,7 @@ import ink.ziip.championshipscore.api.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.api.game.model.GameStageEnum;
 import ink.ziip.championshipscore.api.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 
 import org.bukkit.*;
 import org.bukkit.entity.Player;
@@ -236,6 +237,7 @@ class LaserShowdownRecoveryTest {
                                                 default -> throw new AssertionError(m.getName());
                                             }));
             var plugin = allocate(ChampionshipsCore.class);
+            set(plugin, "movementAuthority", new MovementAuthority());
             set(plugin, "loaded", true);
             var manager = allocate(GameManager.class);
             set(plugin, "gameManager", manager);

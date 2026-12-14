@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.api.game.laser.presentation;
 
 import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.event.EventManager;
 import com.github.retrooper.packetevents.event.PacketListenerAbstract;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
@@ -11,6 +12,10 @@ import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 
 import java.util.Set;
@@ -18,16 +23,28 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Client FOV presentation only; never changes movement attributes or item-use state. */
-public final class LaserZoom extends PacketListenerAbstract implements AutoCloseable {
+public final class LaserZoom extends PacketListenerAbstract implements Listener, AutoCloseable {
     private static final float FOV_DENOMINATOR_MULTIPLIER = 20.0F;
     private final Set<UUID> aiming = ConcurrentHashMap.newKeySet();
     private final PlatformScheduler scheduler;
+    private final EventManager events;
     private volatile boolean closed;
 
     public LaserZoom(Plugin plugin) {
-        super(PacketListenerPriority.HIGH);
+        this(plugin, PacketEvents.getAPI().getEventManager());
+    }
+
+    LaserZoom(Plugin plugin, EventManager events) {
+        super(PacketListenerPriority.HIGHEST);
         scheduler = new PlatformScheduler(plugin);
-        PacketEvents.getAPI().getEventManager().registerListener(this);
+        this.events = events;
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        events.registerListener(this);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        aiming.remove(event.getPlayer().getUniqueId());
     }
 
     @Override
@@ -61,7 +78,8 @@ public final class LaserZoom extends PacketListenerAbstract implements AutoClose
     public void close() {
         if (closed) return;
         closed = true;
-        PacketEvents.getAPI().getEventManager().unregisterListener(this);
+        HandlerList.unregisterAll(this);
+        events.unregisterListener(this);
         Set<UUID> restore = Set.copyOf(aiming);
         aiming.clear();
         for (UUID id : restore) {

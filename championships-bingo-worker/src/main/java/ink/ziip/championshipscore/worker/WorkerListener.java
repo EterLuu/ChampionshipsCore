@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveListener;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.text.ChatMessageText;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
@@ -178,6 +179,11 @@ final class WorkerListener implements BingoObjectiveListener {
         if (registry.clearsInventoryOnDeath(player)) event.getDrops().clear();
         String cause = BingoEventSignals.resolveDeathCause(player);
         if (cause != null) signal(player, BingoEventTrigger.DIE, cause);
+    }
+
+    @Override
+    public MovementAuthority movementAuthority() {
+        return registry.movementAuthority();
     }
 
     @Override
