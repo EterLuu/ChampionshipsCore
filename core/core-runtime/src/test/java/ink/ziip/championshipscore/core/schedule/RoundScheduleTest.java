@@ -7,7 +7,6 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.config.message.ScheduleMessageConfig;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
@@ -299,7 +298,11 @@ class RoundScheduleTest {
         }
 
         private final RoundPresentation view =
-                new RoundPresentation(game -> 0) {
+                new RoundPresentation(
+                        game -> 0,
+                        () -> {
+                            throw new AssertionError();
+                        }) {
                     @Override
                     void countdown(GameTypeEnum g, int round, int seconds) {}
                 };
@@ -349,7 +352,6 @@ class RoundScheduleTest {
     private static final class PreparationFixture implements AutoCloseable {
         final Field serverField = field(Bukkit.class, "server");
         final Object previousServer = serverField.get(null);
-        final List<String> previousMessage = ScheduleMessageConfig.NEXT_ROUND_SOON;
         final TestPlugin plugin;
         final AsyncGame game;
         final Preparing schedule;
@@ -384,7 +386,6 @@ class RoundScheduleTest {
             set(game, "admission", game.recording());
             set(plugin, "gameManager", game);
             set(plugin, "scheduleManager", new Owner(plugin));
-            ScheduleMessageConfig.NEXT_ROUND_SOON = List.of("Next round");
             schedule = new Preparing(plugin);
             set(
                     schedule,
@@ -404,7 +405,6 @@ class RoundScheduleTest {
 
         @Override
         public void close() throws Exception {
-            ScheduleMessageConfig.NEXT_ROUND_SOON = previousMessage;
             serverField.set(null, previousServer);
         }
     }

@@ -32,8 +32,6 @@ class PluginLayoutMigratorTest {
                         "gui.yml",
                         "message.yml",
                         "scoreboards.yml",
-                        "rules.yml",
-                        "schedule-message.yml",
                         "bingo/cards/default.yml",
                         "buildmart/blueprints/order.ccbp",
                         "iamnotarobot/slider-maps.yml",
@@ -61,8 +59,6 @@ class PluginLayoutMigratorTest {
                         paths.guiFile(),
                         paths.messageFile(),
                         paths.scoreboardsFile(),
-                        paths.rulesFile(),
-                        paths.scheduleMessageFile(),
                         paths.bingoDir().resolve("cards/default.yml"),
                         paths.buildMartBlueprintsDir().resolve("order.ccbp"),
                         paths.robotSliderMapsFile(),
@@ -111,12 +107,18 @@ class PluginLayoutMigratorTest {
                         """);
         PluginLayoutMigrator.migrate(root);
         var yaml = YamlConfiguration.loadConfiguration(config.toFile());
-        assertEquals(26, yaml.getInt("dont-edit-this.version"));
+        assertEquals(27, yaml.getInt("dont-edit-this.version"));
         assertEquals(123, yaml.getInt("operator"));
         assertEquals("championships.db", yaml.getString("database.sqlite-file"));
-        assertEquals(List.of("FrostbiteFrenzy", "Bingo"), yaml.getStringList("enabled-games"));
-        assertEquals(List.of("custom"), yaml.getStringList("formal-events.FrostbiteFrenzy.maps"));
-        assertFalse(yaml.contains("formal-events.frostbite-showdown"));
+        var games =
+                GamesConfig.parse(
+                        YamlConfiguration.loadConfiguration(
+                                root.resolve("config/games.yml").toFile()));
+        assertEquals(
+                List.of("Bingo", "FrostbiteFrenzy"),
+                games.names(GamesConfigSnapshot.GameEntry::enabled));
+        assertEquals(List.of("custom"), games.entry(GameTypeEnum.FrostbiteFrenzy).formalMaps());
+        assertFalse(yaml.contains("formal-events"));
         var migrated = Files.readString(config);
         PluginLayoutMigrator.migrate(root);
         assertEquals(migrated, Files.readString(config));
@@ -211,5 +213,147 @@ class PluginLayoutMigratorTest {
                                     .getString(key),
                     upgraded.getString(key));
         }
+    }
+
+    @Test
+    void movesOnlyDerivedBlueprintsAndPreservesExistingCache() throws Exception {
+        file("games/buildmart/blueprints/tower.yml");
+        var paired = file("games/buildmart/blueprints/tower.ccbp");
+        var standalone = file("games/buildmart/blueprints/single.ccbp");
+        var cached = root.resolve("state/cache/buildmart-blueprints/tower.ccbp");
+        PluginLayoutMigrator.migrate(root);
+        assertTrue(Files.isRegularFile(standalone));
+        assertFalse(Files.exists(paired));
+        assertEquals("games/buildmart/blueprints/tower.ccbp", Files.readString(cached));
+        Files.writeString(paired, "stale");
+        PluginLayoutMigrator.migrate(root);
+        assertFalse(Files.exists(paired));
+        assertEquals("games/buildmart/blueprints/tower.ccbp", Files.readString(cached));
+    }
+
+    @Test
+    void v26SeparatesSettingsAndPreservesBingoCustomizations() throws Exception {
+        var config =
+                Files.writeString(
+                        root.resolve("config.yml"),
+                        """
+                        dont-edit-this: {version: 26}
+                        enabled-games: [Bingo, AceRace]
+                        leaderboard-sync: {enabled-games: [AceRace], key-id: custom}
+                        formal-events:
+                          frostbite-showdown: {maps: [old]}
+                          FrostbiteFrenzy: {maps: []}
+                          Bingo: {maps: [island]}
+                        daily:
+                          enabled-games: [Bingo]
+                          games:
+                            Bingo: {min-players: 3, countdown-seconds: 49}
+                        parkourtag: {max-chaser-times: 7}
+                        chat:
+                          player: '§x§1§2§3§4§5§6hello§r'
+                          daily: '§cdaily'
+                          spectator: '§bspectator'
+                          refugee: '§arefugee'
+                        """);
+        var old =
+                Files.writeString(
+                        file("games/bingo/config.yml"),
+                        """
+                        dont-edit-this: {version: 3}
+                        locale: en_US
+                        prefix: '[Custom]'
+                        cards: {selected: ocean, tierlist: my-list, difficulty-weights: [1,2,3,4,5]}
+                        filters: {exclude: [tedious], caps: {kill: 3}, blocked-materials: [STONE]}
+                        remix: {chance: 0.05}
+                        daily-vote: {genesis-seconds: 30, genesis-options: 9, seconds: 20}
+                        """);
+        PluginLayoutMigrator.migrate(root);
+        var yaml = YamlConfiguration.loadConfiguration(config.toFile());
+        assertEquals(27, yaml.getInt("dont-edit-this.version"));
+        assertEquals("custom", yaml.getString("leaderboard-sync.key-id"));
+        assertEquals("&#123456hello&r", yaml.getString("chat.player"));
+        assertFalse(Files.readString(config).contains("§"));
+        for (var path :
+                List.of(
+                        "daily",
+                        "enabled-games",
+                        "leaderboard-sync.enabled-games",
+                        "formal-events",
+                        "parkourtag")) assertFalse(yaml.contains(path));
+        assertFalse(Files.exists(old));
+        var target = root.resolve("config/games.yml");
+        var games = GamesConfig.parse(YamlConfiguration.loadConfiguration(target.toFile()));
+        assertEquals(List.of("island"), games.entry(GameTypeEnum.Bingo).formalMaps());
+        assertEquals(List.of(), games.entry(GameTypeEnum.FrostbiteFrenzy).formalMaps());
+        assertEquals(7, games.parkourTag().rules().maxChaserTimes());
+        assertEquals(
+                List.of("Bingo", "AceRace"), games.names(GamesConfigSnapshot.GameEntry::enabled));
+        assertEquals(List.of("Bingo"), games.names(GamesConfigSnapshot.GameEntry::dailyEnabled));
+        assertEquals(
+                List.of("AceRace"), games.names(GamesConfigSnapshot.GameEntry::leaderboardSync));
+        assertEquals(3, games.entry(GameTypeEnum.Bingo).daily().rules().minPlayers());
+        var rules = games.bingo().rules();
+        assertEquals(5D, rules.remix().chance());
+        assertEquals("en_US", rules.locale());
+        assertEquals("[Custom]", rules.prefix());
+        assertEquals("my-list", rules.cards().tierlist());
+        assertEquals(List.of(1, 2, 3, 4, 5), rules.cards().difficultyWeights());
+        assertEquals(List.of("STONE"), rules.filters().blockedMaterials());
+        assertEquals(3, rules.filters().caps().get("kill"));
+        assertEquals(20, rules.dailyVote().seconds());
+        Files.writeString(old, "locale: zh_CN");
+        PluginLayoutMigrator.migrate(root);
+        assertFalse(Files.exists(old));
+        games = GamesConfig.parse(YamlConfiguration.loadConfiguration(target.toFile()));
+        assertEquals("zh_CN", games.bingo().rules().locale());
+        assertEquals("ocean", games.bingo().rules().cards().selected());
+        assertEquals(7, games.parkourTag().rules().maxChaserTimes());
+    }
+
+    @Test
+    void invalidBingoDoesNotDeleteOrAdvanceSourceFiles() throws Exception {
+        var config = Files.writeString(root.resolve("config.yml"), "dont-edit-this: {version: 26}");
+        var bingo =
+                Files.writeString(
+                        file("games/bingo/config.yml"), "cards: {difficulty-weights: [0,0,0,0,0]}");
+        assertThrows(IllegalArgumentException.class, () -> PluginLayoutMigrator.migrate(root));
+        assertTrue(Files.exists(bingo));
+        assertFalse(Files.exists(root.resolve("config/games.yml")));
+        assertEquals("dont-edit-this: {version: 26}", Files.readString(config));
+    }
+
+    @Test
+    void unifiesCommandRulesAndHyphenatedAnnouncementsExactlyOnce() throws Exception {
+        Files.writeString(
+                file("rules.yml"),
+                """
+                dont-edit-this: {version: 1}
+                titles: {goal: 自定义}
+                riptide: {goal: [冲向终点]}
+                """);
+        Files.writeString(
+                file("schedule-message.yml"),
+                """
+                dont-edit-this: {version: 15}
+                next-round-soon: ['━', '准备', '━']
+                riptide-rush: ['&#696969━━', '&#ff6b26激流', '━━']
+                parkour-tag-points: ['&#ff6b26计分']
+                """);
+        PluginLayoutMigrator.migrate(root);
+        var file = root.resolve("config/rules.yml");
+        var yaml = YamlConfiguration.loadConfiguration(file.toFile());
+        assertEquals(2, yaml.getInt("dont-edit-this.version"));
+        assertEquals("自定义", yaml.getString("titles.goal"));
+        assertEquals(List.of("冲向终点"), yaml.getStringList("games.RiptideRush.goal"));
+        assertEquals(
+                List.of("&#ff6b26激流"),
+                yaml.getStringList("games.RiptideRush.announcement.introduction"));
+        assertEquals(
+                List.of("&#ff6b26计分"), yaml.getStringList("games.ParkourTag.announcement.points"));
+        assertEquals(List.of("准备"), yaml.getStringList("schedule.next-round-soon"));
+        assertFalse(Files.exists(root.resolve("config/schedule-message.yml")));
+        var before = Files.readString(file);
+        PluginLayoutMigrator.migrate(root);
+        assertEquals(before, Files.readString(file));
     }
 }

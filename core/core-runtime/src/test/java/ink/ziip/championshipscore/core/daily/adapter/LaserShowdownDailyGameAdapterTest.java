@@ -37,11 +37,11 @@ class LaserShowdownDailyGameAdapterTest {
 
     @Test
     void defaultsEnableGameAndProvideAllMenuStatesAndStatisticLabels() throws Exception {
-        var config = BundledYaml.load("config.yml");
-        assertTrue(config.getStringList("daily.enabled-games").contains("LaserShowdown"));
-        assertEquals(2, config.getInt("daily.games.LaserShowdown.min-players"));
-        assertEquals(16, config.getInt("daily.games.LaserShowdown.max-players"));
-        assertEquals(16, config.getInt("daily.games.LaserShowdown.teams"));
+        var config = BundledYaml.load("games.yml");
+        assertTrue(config.getBoolean("games.LaserShowdown.daily.enabled"));
+        assertEquals(2, config.getInt("games.LaserShowdown.daily.min-players"));
+        assertEquals(16, config.getInt("games.LaserShowdown.daily.max-players"));
+        assertEquals(16, config.getInt("games.LaserShowdown.daily.teams"));
         var gui = BundledYaml.load("gui.yml");
         String card = "daily.menus.game-selection-screen.items.games.laser-showdown";
         assertNotNull(Material.getMaterial(gui.getString(card + ".material")));

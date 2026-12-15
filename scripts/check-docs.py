@@ -385,19 +385,21 @@ def check_game_names():
     resources = Path(ROOT, "core/core-runtime/src/main/resources")
     names = parse_game_names((resources / "message.yml").read_text(encoding="utf-8"))
     rules = (resources / "rules.yml").read_text(encoding="utf-8")
-    games = re.findall(r"^([a-z0-9-]+):\s*$", rules, re.MULTILINE)
-    games = [key for key in games if key not in {"titles", "dont-edit-this"}]
+    catalog = rules.partition("\ngames:\n")[2]
+    games = re.findall(r"^  ([A-Z][A-Za-z0-9]+):\s*$", catalog, re.MULTILINE)
     row = re.compile(r"\| \[([^\]]+)\]\(#[^)]+\) \| `([^`]+)` \| `([^`]+)` \|")
     problems = []
     documented = set()
+    tokens = set()
     for line in games_doc.read_text(encoding="utf-8").splitlines():
         match = row.fullmatch(line)
         if not match:
             continue
         display, token, config = match.groups()
-        if token in documented:
+        if token in tokens:
             problems.append(f"docs/02-games/01-games.md: duplicate game {token}")
-        documented.add(token)
+        tokens.add(token)
+        documented.add(config)
         expected = names.get(config.lower(), names.get(token))
         if expected is None:
             problems.append(f"docs/02-games/01-games.md: {config} has no game display name")

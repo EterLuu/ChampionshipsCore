@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.core.schedule;
 
-import static ink.ziip.championshipscore.core.config.message.ScheduleMessageConfig.*;
-
+import ink.ziip.championshipscore.core.config.manager.GameIntroductions;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
@@ -17,44 +16,22 @@ import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Player;
 
 import java.util.*;
+import java.util.function.Supplier;
 
 class RoundPresentation {
     private final java.util.function.ToIntFunction<GameTypeEnum> roundCount;
 
-    RoundPresentation(java.util.function.ToIntFunction<GameTypeEnum> roundCount) {
+    private final Supplier<GameIntroductions> introductions;
+
+    RoundPresentation(
+            java.util.function.ToIntFunction<GameTypeEnum> roundCount,
+            Supplier<GameIntroductions> introductions) {
+        this.introductions = introductions;
         this.roundCount = roundCount;
     }
 
     static final int COUNTDOWN_SECONDS = 10;
     private final Map<GameTypeEnum, BossBar> bars = new EnumMap<>(GameTypeEnum.class);
-
-    /** Read at announcement time so a configuration reload cannot leave stale text behind. */
-    record Announcement(List<String> introduction, List<String> points) {
-        static Announcement forGame(GameTypeEnum game) {
-            return switch (game) {
-                case Bingo -> new Announcement(BINGO, BINGO_POINTS);
-                case ParkourTag -> new Announcement(PARKOUR_TAG, PARKOUR_TAG_POINTS);
-                case BattleBox -> new Announcement(BATTLE_BOX, BATTLE_BOX_POINTS);
-                case TNTRun -> new Announcement(TNT_RUN, TNT_RUN_POINTS);
-                case LaserShowdown -> new Announcement(LASER_SHOWDOWN, LASER_SHOWDOWN_POINTS);
-                case SkyWars -> new Announcement(SKY_WARS, SKY_WARS_POINTS);
-                case SkyBlockle -> new Announcement(SKY_BLOCKLE, SKY_BLOCKLE_POINTS);
-                case TGTTOS -> new Announcement(TGTTOS, TGTTOS_POINTS);
-                case ParkourWarrior -> new Announcement(PARKOUR_WARRIOR, PARKOUR_WARRIOR_POINTS);
-                case HotyCodyDusky -> new Announcement(HOTY_CODY_DUSKY, HOTY_CODY_DUSKY_POINTS);
-                case BuildMart -> new Announcement(BUILD_MART, BUILD_MART_POINTS);
-                case AceRace -> new Announcement(ACE_RACE, ACE_RACE_POINTS);
-                case RiptideRush -> new Announcement(RIPTIDE_RUSH, RIPTIDE_RUSH_POINTS);
-                case FrostbiteFrenzy -> new Announcement(FROSTBITE, FROSTBITE_POINTS);
-                case FrostbiteConquest -> new Announcement(CONQUEST, CONQUEST_POINTS);
-                case LaserBox -> new Announcement(LASER_BOX, LASER_BOX_POINTS);
-                case CraftingFeast -> new Announcement(CRAFTING_FEAST, CRAFTING_FEAST_POINTS);
-                case IAmNotARobot -> new Announcement(ROBOT, ROBOT_POINTS);
-                case Dodgebolt, DragonEggCarnival, SulfurSoccer ->
-                        throw new IllegalArgumentException("Finales have no schedule countdown");
-            };
-        }
-    }
 
     /** Announces the actual pairings, including rounds generated from the latest standings. */
     void announce(GameTypeEnum game, int round, List<TwoVTwoVector> pairs) {
@@ -84,11 +61,11 @@ class RoundPresentation {
             CoreMessages.sendMessageToAllPlayers(
                     CoreMessages.getMessage(
                             round == 1
-                                    ? Announcement.forGame(gameType).introduction()
-                                    : NEXT_ROUND_SOON));
+                                    ? introductions.get().scheduleIntroduction(gameType)
+                                    : introductions.get().nextRoundSoon()));
         if (round == 1 && seconds == 5)
             CoreMessages.sendMessageToAllPlayers(
-                    CoreMessages.getMessage(Announcement.forGame(gameType).points()));
+                    CoreMessages.getMessage(introductions.get().schedulePoints(gameType)));
     }
 
     /** Ordinary rounds and finales share clocks but have different announcement policies. */

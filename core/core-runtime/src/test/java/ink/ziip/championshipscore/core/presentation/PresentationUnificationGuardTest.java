@@ -46,7 +46,6 @@ class PresentationUnificationGuardTest {
                 List.of(
                         "message.yml",
                         "scoreboards.yml",
-                        "schedule-message.yml",
                         "rules.yml",
                         "bingo/lang/zh_CN.yml",
                         "bingo/lang/en_US.yml")) {
@@ -114,7 +113,8 @@ class PresentationUnificationGuardTest {
     void rulesAndScheduleMessagesStayWithinSingleLineChatWidth() throws Exception {
         YamlConfiguration rules = yaml("rules.yml");
         for (GameTypeEnum game : GameTypeEnum.values()) {
-            ConfigurationSection section = rules.getConfigurationSection(game.commandName());
+            ConfigurationSection section =
+                    rules.getConfigurationSection("games." + game.configurationName());
             assertNotNull(section, "Missing rules.yml section " + game.commandName());
             for (String key : List.of("goal", "play", "score", "tips")) {
                 List<String> lines = section.getStringList(key);
@@ -128,26 +128,22 @@ class PresentationUnificationGuardTest {
             }
         }
 
-        YamlConfiguration schedule = yaml("schedule-message.yml");
-        for (String key : schedule.getKeys(false)) {
-            if ("dont-edit-this".equals(key)) continue;
-            List<String> lines = schedule.getStringList(key);
-            assertFalse(lines.isEmpty(), "Empty schedule-message entry: " + key);
-            if (!"next-round-soon".equals(key)) {
-                assertTrue(
-                        lines.stream().anyMatch(l -> l.contains("&#ff6b26")),
-                        "Missing orange highlight (&#ff6b26) in schedule-message." + key);
-            }
-            for (String line : lines) {
-                int width = ChatLineWidth.estimatePixels(line);
-                assertTrue(
-                        width <= ChatLineWidth.SAFE_SINGLE_LINE_PIXELS,
-                        "schedule-message." + key + " wraps (" + width + "px): " + line);
+        var schedule =
+                ink.ziip.championshipscore.core.config.manager.GameIntroductions.parse(rules);
+        for (var game : GameTypeEnum.values()) {
+            for (var lines :
+                    List.of(schedule.scheduleIntroduction(game), schedule.schedulePoints(game))) {
+                assertTrue(lines.stream().anyMatch(l -> l.contains("&#ff6b26")), game.name());
+                for (String line : lines.subList(1, lines.size() - 1)) {
+                    assertFalse(line.contains("━"));
+                    assertTrue(
+                            ChatLineWidth.estimatePixels(line)
+                                    <= ChatLineWidth.SAFE_SINGLE_LINE_PIXELS,
+                            line);
+                }
             }
         }
-        assertFalse(schedule.getStringList("dodgebolt").isEmpty());
-        assertFalse(schedule.getStringList("sulfur-soccer").isEmpty());
-        assertTrue(schedule.getStringList("frostbite-conquest").size() >= 4);
+        assertTrue(schedule.scheduleIntroduction(GameTypeEnum.FrostbiteConquest).size() >= 4);
     }
 
     @Test
@@ -218,11 +214,7 @@ class PresentationUnificationGuardTest {
         // Verify zero legacy &0-&f color codes in primary player-facing resources.
         var legacyColor = java.util.regex.Pattern.compile("&[0-9a-fA-F]");
         for (String resource :
-                List.of(
-                        "scoreboards.yml",
-                        "schedule-message.yml",
-                        "message.yml",
-                        "bingo/lang/zh_CN.yml")) {
+                List.of("scoreboards.yml", "rules.yml", "message.yml", "bingo/lang/zh_CN.yml")) {
             String raw = readResource(resource);
             assertFalse(
                     legacyColor.matcher(raw).find(),

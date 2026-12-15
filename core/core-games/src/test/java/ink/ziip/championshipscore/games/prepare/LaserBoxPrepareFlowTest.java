@@ -8,6 +8,7 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
@@ -177,9 +178,9 @@ class LaserBoxPrepareFlowTest {
                 YamlConfiguration.loadConfiguration(
                         directory.resolve("laserbox/map-a.yml").toFile());
         assertEquals(3, saved.getInt("copy-count"));
-        assertEquals(new Vector(70, 20, -40), saved.getVector("copy-layout.origin"));
-        assertEquals(new Vector(176, 0, 0), saved.getVector("copy-layout.step"));
-        assertEquals(new Vector(33, 11, 33), saved.getVector("copy-layout.size"));
+        assertEquals(new Vector(70, 20, -40), VectorConfig.read(saved.get("copy-layout.origin")));
+        assertEquals(new Vector(176, 0, 0), VectorConfig.read(saved.get("copy-layout.step")));
+        assertEquals(new Vector(33, 11, 33), VectorConfig.read(saved.get("copy-layout.size")));
 
         config.setRightSpawnPoint(new Location(world, 72.5, 22, -38.5));
         config.setLeftSpawnPoint(new Location(world, 98.5, 22, -12.5));

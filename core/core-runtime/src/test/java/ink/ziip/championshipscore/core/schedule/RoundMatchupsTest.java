@@ -6,11 +6,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.manager.GameIntroductions;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
-import ink.ziip.championshipscore.core.config.message.ScheduleMessageConfig;
 import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.support.BundledYaml;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,31 +22,21 @@ import java.util.List;
 class RoundMatchupsTest {
     @Test
     void everyOrdinaryScheduleUsesItsCurrentMessagesAfterReload() throws Exception {
-        var config =
-                new ScheduleMessageConfig(
-                        allocate(ink.ziip.championshipscore.support.TestPlugin.class));
-        org.bukkit.configuration.file.YamlConfiguration yaml;
-        try (var reader =
-                new java.io.InputStreamReader(
-                        getClass().getResourceAsStream("/schedule-message.yml"),
-                        java.nio.charset.StandardCharsets.UTF_8)) {
-            yaml = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(reader);
-        }
-        config.loadFromConfiguration(yaml);
+        var yaml = BundledYaml.load("rules.yml");
+        var config = GameIntroductions.parse(yaml);
         for (var game : FormalScheduleRegistry.supportedGames()) {
-            var messages = RoundPresentation.Announcement.forGame(game);
-            assertNotNull(messages.introduction(), game.name());
-            assertNotNull(messages.points(), game.name());
+            assertFalse(config.scheduleIntroduction(game).isEmpty());
+            assertFalse(config.schedulePoints(game).isEmpty());
         }
-        yaml.set("sky-blockle", List.of("edited"));
-        yaml.set("sky-blockle-points", List.of());
-        config.loadFromConfiguration(yaml);
+        yaml.set("games.SkyBlockle.announcement.introduction", List.of("&#ff6b26edited"));
+        var next = GameIntroductions.parse(yaml);
+        assertEquals("&#ff6b26edited", next.scheduleIntroduction(GameTypeEnum.SkyBlockle).get(1));
         assertEquals(
-                new RoundPresentation.Announcement(List.of("edited"), List.of()),
-                RoundPresentation.Announcement.forGame(GameTypeEnum.SkyBlockle));
+                config.scheduleIntroduction(GameTypeEnum.SkyWars),
+                next.scheduleIntroduction(GameTypeEnum.SkyWars));
         assertNotEquals(
-                List.of("edited"),
-                RoundPresentation.Announcement.forGame(GameTypeEnum.SkyWars).introduction());
+                config.scheduleIntroduction(GameTypeEnum.SkyBlockle),
+                next.scheduleIntroduction(GameTypeEnum.SkyBlockle));
     }
 
     @Test
@@ -58,7 +49,6 @@ class RoundMatchupsTest {
         GameMessages.GAME_ROUND_PREPARATION_ACTION_BAR = "%game% %round% %time%";
         var server = field(org.bukkit.Bukkit.class, "server");
         var previous = server.get(null);
-        ScheduleMessageConfig.BATTLE_BOX = List.of("battle-box");
         var clears = new java.util.ArrayList<String>();
         var created = new java.util.ArrayList<String>();
         java.util.function.Function<String, org.bukkit.boss.BossBar> makeBar =
@@ -89,7 +79,10 @@ class RoundMatchupsTest {
                                         }
                                         default -> throw new AssertionError(m);
                                     }));
-            var view = new RoundPresentation(game -> 0);
+            var view =
+                    new RoundPresentation(
+                            game -> 0,
+                            () -> GameIntroductions.parse(BundledYaml.load("rules.yml")));
             view.countdown(GameTypeEnum.BattleBox, 1, 10);
             view.countdown(GameTypeEnum.ParkourTag, 1, 9);
             view.countdown(GameTypeEnum.BattleBox, 1, 8);

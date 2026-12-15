@@ -1,0 +1,439 @@
+dont-edit-this:
+  version: 1
+# Empty formal-maps selects registered maps. Use /cc map rename to update registrations.
+games:
+  Bingo:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: true
+    daily:
+      enabled: true
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 900
+      card-width: 5
+      prepare-time: 10
+      locale: zh_CN
+      cards:
+        selected: default
+        difficulty-weights: [3, 5, 2, 1, 0]
+      filters:
+        blocked-materials: []
+        blocked-entities: []
+        blocked-advancements: []
+      daily-vote:
+        seconds: 15
+        genesis-seconds: 15
+        genesis-options: 3
+      remix:
+        enabled: true
+        # Percentage from 0 to 100.
+        chance: 15
+    scoring:
+      points-per-rank: [60, 50, 40, 30, 20, 10]
+      line-bonus: 50
+      line-bonus-major-count: 4
+      line-bonus-minor: 25
+  ParkourTag:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 60
+      max-chaser-times: 4
+    scoring:
+      survive-bonus: 20
+      survival-interval-seconds: 10
+      survival-step-points: 2
+      faster-capture-team-bonus: 30
+      tag-kill: 6
+      catch-base-points: 60
+  BattleBox:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 60
+    scoring:
+      win: 40
+      draw: 15
+      kill: 15
+  TNTRun:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 180
+      tnt-rain-duration-seconds: 10
+    scoring:
+      survival-step: 4
+      placement-bonuses: [100, 70, 30]
+  LaserShowdown:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: true
+      min-players: 2
+      max-players: 16
+      team-size: 1
+      teams: 16
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 300
+      daily-timer: 900
+    scoring:
+      kill: 4
+      team-rank-first: 60
+      team-rank-decrement: 5
+      team-rank-minimum: 10
+  SkyWars:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 240
+    scoring:
+      kill: 40
+      survive: 50
+      player-elimination-survival: 8
+      team-elimination-survival: 4
+  SkyBlockle:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 600
+    scoring:
+      kill: 40
+      survive: 50
+      player-elimination-survival: 8
+      team-elimination-survival: 4
+  TGTTOS:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 90
+    scoring:
+      individual-base: 64
+      top-bonus-base: 80
+      top-bonus-decrement: 5
+      top-bonus-places: 15
+      team-bonus-base: 24
+      team-bonus-decrement: 6
+      team-bonus-places: 3
+  ParkourWarrior:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: true
+    daily:
+      enabled: true
+      min-players: 1
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      # Runtime copies share the same physical course and are isolated by player visibility.
+      concurrent-instances: 2
+    rules:
+      default-timer: 600
+      sudden-death-seconds: 30
+    scoring:
+      2star: 2
+      3star: 5
+      4star: 10
+      5star: 15
+      gradient: 5
+      final-multipliers:
+        easy: 0.15
+        normal: 0.35
+        hard: 0.8
+  HotyCodyDusky:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 240
+    scoring:
+      round-survive: 10
+      wave-survive: 15
+      ranking-bonuses: [25, 20, 15]
+  BuildMart:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 720
+      golden-source-stars: 2
+    scoring:
+      golden-score-stars: 7
+      points-per-star-early: 10
+      points-per-star-mid: 15
+      points-per-star-late: 20
+      mid-stage-minute: 5
+      late-stage-minute: 10
+      ranking-bonuses: [25, 15, 5]
+  AceRace:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: true
+    daily:
+      enabled: true
+      min-players: 1
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      # Runtime copies share the same physical track and are isolated by player visibility.
+      concurrent-instances: 2
+    rules:
+      default-timer: 600
+      default-laps: 3
+      post-first-finish-seconds: 90
+    scoring:
+      first-place: 500
+      placement-decrement: 10
+      minimum-finish: 80
+      bonuses: [320, 260, 200, 140, 80, 35]
+  RiptideRush:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 300
+      dodge-ticks: 180
+    scoring:
+      elimination-step: 4
+      placement-bonuses: [100, 70, 30]
+  FrostbiteFrenzy:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 180
+      freeze-seconds: 5
+      heat-seconds: 3
+      item-respawn-seconds: 30
+    scoring:
+      kill: 6
+      rank-points-per-player: [60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10]
+  FrostbiteConquest:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      round-limit-seconds: 300
+      overtime-seconds: 30
+      seal-seconds: 120
+      core-seconds: 180
+      fast-seconds: 210
+    scoring:
+      capture-point-multiplier: 1.0
+  LaserBox:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 90
+      shield-hits: 1
+      initial-side-score: 50
+    scoring:
+      win: 40
+      draw: 15
+      kill: 15
+  CraftingFeast:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 30
+      concurrent-instances: 1
+    rules:
+      default-service-seconds: 480
+      tutorial-seconds: 180
+    scoring:
+      default-vip-bonus-percent: 50
+      default-delivery-bonus-percent: 25
+      order-point-multiplier: 1.0
+  IAmNotARobot:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 360
+      slider-passes: 3
+    scoring:
+      stage-first-points: 100
+      stage-decrement: 10
+      stage-minimum: 10
+      sprint-multiplier: 2
+  Dodgebolt:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 180
+      wins-to-champion: 3
+    scoring:
+      champion-team-points: 0
+  DragonEggCarnival:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: true
+    daily:
+      enabled: true
+      min-players: 2
+      max-players: 8
+      team-size: 4
+      teams: 2
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-round-timer: 120
+      advancements-to-win: 2
+      crystal-pearls-per-player: 2
+    scoring:
+      round-win-team-points: 1
+  SulfurSoccer:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      regulation-seconds: 720
+      warmup-seconds: 180
+      default-goals-to-win: 5
+      shootout-attempts: 4
+    scoring:
+      champion-team-points: 0

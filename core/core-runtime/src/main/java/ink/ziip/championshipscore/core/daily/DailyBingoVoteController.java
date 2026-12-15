@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.daily;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.GamesConfigSnapshot.BingoRules;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.bingo.BingoRuleText;
 import ink.ziip.championshipscore.core.presentation.bingo.MessageService;
@@ -77,6 +78,7 @@ final class DailyBingoVoteController {
     private BingoMode selectedMode;
     private BingoDifficulty selectedDifficulty;
     private int selectedWinLines = 1;
+    private BingoRules voteRules;
 
     DailyBingoVoteController(RuntimePlugin plugin, DailyManager daily) {
         this.plugin = plugin;
@@ -86,6 +88,7 @@ final class DailyBingoVoteController {
     synchronized CompletableFuture<BingoVariantRules> begin(List<ChampionshipTeam> matchTeams) {
         if (result != null && !result.isDone()) return CompletableFuture.completedFuture(null);
         reset();
+        voteRules = plugin.getConfigurationManager().getGamesConfig().snapshot().bingo().rules();
         teams = List.copyOf(matchTeams);
         teams.forEach(team -> voters.addAll(team.getMembers()));
         result = new CompletableFuture<>();
@@ -211,8 +214,8 @@ final class DailyBingoVoteController {
         CompletableFuture<BingoVariantRules> currentVote = result;
         secondsLeft =
                 next == Phase.GENESIS
-                        ? plugin.getGameManager().bingo().dailyGenesisSeconds()
-                        : plugin.getGameManager().bingo().dailyVoteSeconds();
+                        ? voteRules.dailyVote().genesisSeconds()
+                        : voteRules.dailyVote().seconds();
         phaseDuration = secondsLeft;
         MessageService messages = MessageService.global();
         int phaseSeconds = secondsLeft;
@@ -325,9 +328,9 @@ final class DailyBingoVoteController {
     private void complete(int winLines) {
         selectedWinLines = winLines;
         BingoRemix remix = BingoRemix.NONE;
-        var manager = plugin.getGameManager().bingo();
-        if (manager.dailyRemixEnabled()
-                && ThreadLocalRandom.current().nextDouble() < manager.dailyRemixChance()) {
+        var remixSettings = voteRules.remix();
+        if (remixSettings.enabled()
+                && ThreadLocalRandom.current().nextDouble() < remixSettings.probability()) {
             remix = BingoRemix.random();
         }
         if (remix != BingoRemix.NONE) {
@@ -388,7 +391,10 @@ final class DailyBingoVoteController {
                     voter,
                     List.copyOf(
                             source.subList(
-                                    0, Math.min(manager.dailyGenesisOptions(), source.size()))));
+                                    0,
+                                    Math.min(
+                                            voteRules.dailyVote().genesisOptions(),
+                                            source.size()))));
         }
     }
 
@@ -552,6 +558,7 @@ final class DailyBingoVoteController {
         genesisPicks.clear();
         teams = List.of();
         phase = null;
+        voteRules = null;
         secondsLeft = 0;
         phaseDuration = 0;
         selectedMode = null;

@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.core.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -13,11 +14,13 @@ import lombok.RequiredArgsConstructor;
 import org.bukkit.Location;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
+import java.lang.reflect.ParameterizedType;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -172,6 +175,7 @@ public abstract class BaseConfigurationFile {
         return saveOptions(true);
     }
 
+    @SuppressWarnings("unchecked")
     protected final boolean saveOptions(boolean replace) {
         try {
             saveCustomOptions();
@@ -181,8 +185,18 @@ public abstract class BaseConfigurationFile {
                 if (field.getType() == ConfiguredLocation.class) {
                     LocationConfig.writeCoordinates(
                             configuration, option.path(), (ConfiguredLocation) field.get(this));
+                } else if (field.getType() == Vector.class) {
+                    VectorConfig.write(configuration, option.path(), (Vector) field.get(this));
+                } else if (field.getGenericType() instanceof ParameterizedType type
+                        && type.getRawType() == List.class
+                        && type.getActualTypeArguments()[0] == Vector.class) {
+                    VectorConfig.writeList(
+                            configuration, option.path(), (List<Vector>) field.get(this));
                 } else {
-                    configuration.set(option.path(), field.get(this));
+                    Object value = field.get(this);
+                    if (value instanceof String text && translatesLegacyColors(option.path()))
+                        value = configuredText(option.path(), text);
+                    configuration.set(option.path(), value);
                 }
             }
 
@@ -204,11 +218,19 @@ public abstract class BaseConfigurationFile {
         }
     }
 
+    private String configuredText(String path, String text) {
+        // Preserve the operator's spelling (including hex case) when the display text is unchanged.
+        if (configuration.get(path) instanceof String raw
+                && !raw.contains("§")
+                && LegacyText.translateColorCodes(raw).equals(text)) return raw;
+        return LegacyText.untranslateColorCodes(text);
+    }
+
     /** Save custom options for sub classes */
     protected void saveCustomOptions() {}
 
     /** Writes a complete configuration beside the target before replacing it. */
-    private void saveAtomically(@NotNull YamlConfiguration document, boolean replace)
+    final void saveAtomically(@NotNull YamlConfiguration document, boolean replace)
             throws IOException {
         Path target = configurationPath;
         Path parent = target.toAbsolutePath().getParent();

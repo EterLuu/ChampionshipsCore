@@ -1,0 +1,496 @@
+package ink.ziip.championshipscore.core.config;
+
+import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.GamesConfigSnapshot.*;
+import ink.ziip.championshipscore.core.daily.DailyGameRegistry;
+import ink.ziip.championshipscore.core.daily.DailyRules;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.*;
+
+/** Per-game defaults, scheduling and queue settings. Map-specific options stay in map files. */
+public final class GamesConfig extends BaseConfigurationFile {
+    private final CCConfig owner;
+    private volatile GamesConfigSnapshot revision;
+
+    public GamesConfig(RuntimePlugin plugin) {
+        this(plugin, null);
+    }
+
+    GamesConfig(RuntimePlugin plugin, CCConfig owner) {
+        super(plugin);
+        this.owner = owner;
+    }
+
+    @Override
+    public String getFileName() {
+        return PluginPaths.RELATIVE.gamesFile().toString();
+    }
+
+    @Override
+    public String getResourceName() {
+        return "games.yml";
+    }
+
+    @Override
+    public int getLatestVersion() {
+        return 1;
+    }
+
+    private static class Defaults {
+        static final GamesConfigSnapshot INSTANCE =
+                parse(PluginLayoutMigrator.bundled("games.yml"));
+    }
+
+    public GamesConfigSnapshot snapshot() {
+        if (owner != null && owner.loaded()) return owner.snapshot().games();
+        return revision == null ? Defaults.INSTANCE : revision;
+    }
+
+    @Override
+    public void loadFromConfiguration(@NotNull YamlConfiguration document) {
+        if (loadingDefaults) return;
+        var candidate = parse(document);
+        if (owner != null && owner.loaded()) owner.updateGames(candidate);
+        configuration = document;
+        revision = candidate;
+    }
+
+    /** Validate and persist a detached document before exposing it to live readers. */
+    public void replace(YamlConfiguration document) throws java.io.IOException {
+        if (configurationPath == null)
+            throw new java.io.IOException("Games configuration is not initialized");
+        var next = parse(document);
+        if (owner != null && owner.loaded()) owner.persistGames(document, next);
+        else saveAtomically(document, true);
+        configuration = document;
+        revision = next;
+    }
+
+    void adopt(GamesConfig candidate) {
+        configuration = candidate.configuration;
+        configurationPath = candidate.configurationPath;
+        revision = candidate.snapshot();
+    }
+
+    public static String formalMapsPath(GameTypeEnum game) {
+        return "games." + game.configurationName() + ".formal-maps";
+    }
+
+    public static GamesConfigSnapshot parse(YamlConfiguration yaml) {
+        if (!Integer.valueOf(1).equals(yaml.get("dont-edit-this.version")))
+            throw new IllegalArgumentException("games.yml requires version 1");
+        var games = yaml.getConfigurationSection("games");
+        if (games == null) throw new IllegalArgumentException("Missing games");
+        var unknown = new LinkedHashSet<>(games.getKeys(false));
+        var entries = new EnumMap<GameTypeEnum, GameEntry>(GameTypeEnum.class);
+        for (var game : GameTypeEnum.values()) {
+            if (!unknown.remove(game.configurationName())
+                    || !games.isConfigurationSection(game.configurationName()))
+                throw new IllegalArgumentException("Missing games." + game.configurationName());
+            entries.put(game, new Reader(yaml, game).entry(game));
+        }
+        if (!unknown.isEmpty()) throw new IllegalArgumentException("Unknown games " + unknown);
+        return new GamesConfigSnapshot(
+                entries,
+                readBingo(new Reader(yaml, GameTypeEnum.Bingo)),
+                readParkourTag(new Reader(yaml, GameTypeEnum.ParkourTag)),
+                readBattleBox(new Reader(yaml, GameTypeEnum.BattleBox)),
+                readTNTRun(new Reader(yaml, GameTypeEnum.TNTRun)),
+                readLaserShowdown(new Reader(yaml, GameTypeEnum.LaserShowdown)),
+                readSkyWars(new Reader(yaml, GameTypeEnum.SkyWars)),
+                readSkyBlockle(new Reader(yaml, GameTypeEnum.SkyBlockle)),
+                readTGTTOS(new Reader(yaml, GameTypeEnum.TGTTOS)),
+                readParkourWarrior(new Reader(yaml, GameTypeEnum.ParkourWarrior)),
+                readHotyCodyDusky(new Reader(yaml, GameTypeEnum.HotyCodyDusky)),
+                readBuildMart(new Reader(yaml, GameTypeEnum.BuildMart)),
+                readAceRace(new Reader(yaml, GameTypeEnum.AceRace)),
+                readRiptideRush(new Reader(yaml, GameTypeEnum.RiptideRush)),
+                readFrostbiteFrenzy(new Reader(yaml, GameTypeEnum.FrostbiteFrenzy)),
+                readFrostbiteConquest(new Reader(yaml, GameTypeEnum.FrostbiteConquest)),
+                readLaserBox(new Reader(yaml, GameTypeEnum.LaserBox)),
+                readCraftingFeast(new Reader(yaml, GameTypeEnum.CraftingFeast)),
+                readIAmNotARobot(new Reader(yaml, GameTypeEnum.IAmNotARobot)),
+                readDodgebolt(new Reader(yaml, GameTypeEnum.Dodgebolt)),
+                readDragonEggCarnival(new Reader(yaml, GameTypeEnum.DragonEggCarnival)),
+                readSulfurSoccer(new Reader(yaml, GameTypeEnum.SulfurSoccer)));
+    }
+
+    private static Bingo readBingo(Reader r) {
+        return new Bingo(
+                new BingoRules(
+                        r.positive("rules.default-timer"),
+                        r.positive("rules.card-width"),
+                        r.positive("rules.prepare-time"),
+                        r.text("rules.locale"),
+                        r.optionalText("rules.prefix", ""),
+                        r.cards(),
+                        r.filters(),
+                        r.dailyVote(),
+                        r.remix()),
+                new BingoScoring(
+                        r.points("scoring.points-per-rank"),
+                        r.nonNegative("scoring.line-bonus"),
+                        r.nonNegative("scoring.line-bonus-major-count"),
+                        r.nonNegative("scoring.line-bonus-minor")));
+    }
+
+    private static ParkourTag readParkourTag(Reader r) {
+        return new ParkourTag(
+                new ParkourTagRules(
+                        r.positive("rules.default-timer"), r.positive("rules.max-chaser-times")),
+                new ParkourTagScoring(
+                        r.nonNegative("scoring.survive-bonus"),
+                        r.positive("scoring.survival-interval-seconds"),
+                        r.nonNegative("scoring.survival-step-points"),
+                        r.nonNegative("scoring.faster-capture-team-bonus"),
+                        r.nonNegative("scoring.tag-kill"),
+                        r.nonNegative("scoring.catch-base-points")));
+    }
+
+    private static BattleBox readBattleBox(Reader r) {
+        return new BattleBox(
+                new BattleBoxRules(r.positive("rules.default-timer")),
+                new BattleBoxScoring(
+                        r.nonNegative("scoring.win"),
+                        r.nonNegative("scoring.draw"),
+                        r.nonNegative("scoring.kill")));
+    }
+
+    private static TNTRun readTNTRun(Reader r) {
+        return new TNTRun(
+                new TNTRunRules(
+                        r.positive("rules.default-timer"),
+                        r.positive("rules.tnt-rain-duration-seconds")),
+                new TNTRunScoring(
+                        r.nonNegative("scoring.survival-step"),
+                        r.points("scoring.placement-bonuses")));
+    }
+
+    private static LaserShowdown readLaserShowdown(Reader r) {
+        return new LaserShowdown(
+                new LaserShowdownRules(
+                        r.positive("rules.default-timer"), r.positive("rules.daily-timer")),
+                new LaserShowdownScoring(
+                        r.nonNegative("scoring.kill"),
+                        r.nonNegative("scoring.team-rank-first"),
+                        r.nonNegative("scoring.team-rank-decrement"),
+                        r.nonNegative("scoring.team-rank-minimum")));
+    }
+
+    private static SkyWars readSkyWars(Reader r) {
+        return new SkyWars(
+                new SkyWarsRules(r.positive("rules.default-timer")),
+                new SkyWarsScoring(
+                        r.nonNegative("scoring.kill"),
+                        r.nonNegative("scoring.survive"),
+                        r.nonNegative("scoring.player-elimination-survival"),
+                        r.nonNegative("scoring.team-elimination-survival")));
+    }
+
+    private static SkyBlockle readSkyBlockle(Reader r) {
+        return new SkyBlockle(
+                new SkyBlockleRules(r.positive("rules.default-timer")),
+                new SkyBlockleScoring(
+                        r.nonNegative("scoring.kill"),
+                        r.nonNegative("scoring.survive"),
+                        r.nonNegative("scoring.player-elimination-survival"),
+                        r.nonNegative("scoring.team-elimination-survival")));
+    }
+
+    private static TGTTOS readTGTTOS(Reader r) {
+        return new TGTTOS(
+                new TGTTOSRules(r.positive("rules.default-timer")),
+                new TGTTOSScoring(
+                        r.nonNegative("scoring.individual-base"),
+                        r.nonNegative("scoring.top-bonus-base"),
+                        r.nonNegative("scoring.top-bonus-decrement"),
+                        r.nonNegative("scoring.top-bonus-places"),
+                        r.nonNegative("scoring.team-bonus-base"),
+                        r.nonNegative("scoring.team-bonus-decrement"),
+                        r.nonNegative("scoring.team-bonus-places")));
+    }
+
+    private static ParkourWarrior readParkourWarrior(Reader r) {
+        return new ParkourWarrior(
+                new ParkourWarriorRules(
+                        r.positive("rules.default-timer"),
+                        r.positive("rules.sudden-death-seconds")),
+                new ParkourWarriorScoring(
+                        r.nonNegative("scoring.2star"),
+                        r.nonNegative("scoring.3star"),
+                        r.nonNegative("scoring.4star"),
+                        r.nonNegative("scoring.5star"),
+                        r.nonNegative("scoring.gradient"),
+                        new FinalMultipliers(
+                                r.decimal("scoring.final-multipliers.easy"),
+                                r.decimal("scoring.final-multipliers.normal"),
+                                r.decimal("scoring.final-multipliers.hard"))));
+    }
+
+    private static HotyCodyDusky readHotyCodyDusky(Reader r) {
+        return new HotyCodyDusky(
+                new HotyCodyDuskyRules(r.positive("rules.default-timer")),
+                new HotyCodyDuskyScoring(
+                        r.nonNegative("scoring.round-survive"),
+                        r.nonNegative("scoring.wave-survive"),
+                        r.points("scoring.ranking-bonuses")));
+    }
+
+    private static BuildMart readBuildMart(Reader r) {
+        return new BuildMart(
+                new BuildMartRules(
+                        r.positive("rules.default-timer"), r.positive("rules.golden-source-stars")),
+                new BuildMartScoring(
+                        r.nonNegative("scoring.golden-score-stars"),
+                        r.nonNegative("scoring.points-per-star-early"),
+                        r.nonNegative("scoring.points-per-star-mid"),
+                        r.nonNegative("scoring.points-per-star-late"),
+                        r.positive("scoring.mid-stage-minute"),
+                        r.positive("scoring.late-stage-minute"),
+                        r.points("scoring.ranking-bonuses")));
+    }
+
+    private static AceRace readAceRace(Reader r) {
+        return new AceRace(
+                new AceRaceRules(
+                        r.positive("rules.default-timer"),
+                        r.positive("rules.default-laps"),
+                        r.positive("rules.post-first-finish-seconds")),
+                new AceRaceScoring(
+                        r.nonNegative("scoring.first-place"),
+                        r.nonNegative("scoring.placement-decrement"),
+                        r.nonNegative("scoring.minimum-finish"),
+                        r.points("scoring.bonuses")));
+    }
+
+    private static RiptideRush readRiptideRush(Reader r) {
+        return new RiptideRush(
+                new RiptideRushRules(
+                        r.positive("rules.default-timer"), r.positive("rules.dodge-ticks")),
+                new RiptideRushScoring(
+                        r.nonNegative("scoring.elimination-step"),
+                        r.points("scoring.placement-bonuses")));
+    }
+
+    private static FrostbiteFrenzy readFrostbiteFrenzy(Reader r) {
+        return new FrostbiteFrenzy(
+                new FrostbiteFrenzyRules(
+                        r.positive("rules.default-timer"),
+                        r.positive("rules.freeze-seconds"),
+                        r.positive("rules.heat-seconds"),
+                        r.positive("rules.item-respawn-seconds")),
+                new FrostbiteFrenzyScoring(
+                        r.nonNegative("scoring.kill"), r.points("scoring.rank-points-per-player")));
+    }
+
+    private static FrostbiteConquest readFrostbiteConquest(Reader r) {
+        return new FrostbiteConquest(
+                new FrostbiteConquestRules(
+                        r.positive("rules.round-limit-seconds"),
+                        r.positive("rules.overtime-seconds"),
+                        r.positive("rules.seal-seconds"),
+                        r.positive("rules.core-seconds"),
+                        r.positive("rules.fast-seconds")),
+                new FrostbiteConquestScoring(r.decimal("scoring.capture-point-multiplier")));
+    }
+
+    private static LaserBox readLaserBox(Reader r) {
+        return new LaserBox(
+                new LaserBoxRules(
+                        r.positive("rules.default-timer"),
+                        r.positive("rules.shield-hits"),
+                        r.positive("rules.initial-side-score")),
+                new LaserBoxScoring(
+                        r.nonNegative("scoring.win"),
+                        r.nonNegative("scoring.draw"),
+                        r.nonNegative("scoring.kill")));
+    }
+
+    private static CraftingFeast readCraftingFeast(Reader r) {
+        return new CraftingFeast(
+                new CraftingFeastRules(
+                        r.positive("rules.default-service-seconds"),
+                        r.positive("rules.tutorial-seconds")),
+                new CraftingFeastScoring(
+                        r.nonNegative("scoring.default-vip-bonus-percent"),
+                        r.nonNegative("scoring.default-delivery-bonus-percent"),
+                        r.decimal("scoring.order-point-multiplier")));
+    }
+
+    private static IAmNotARobot readIAmNotARobot(Reader r) {
+        return new IAmNotARobot(
+                new IAmNotARobotRules(
+                        r.positive("rules.default-timer"), r.positive("rules.slider-passes")),
+                new IAmNotARobotScoring(
+                        r.nonNegative("scoring.stage-first-points"),
+                        r.nonNegative("scoring.stage-decrement"),
+                        r.nonNegative("scoring.stage-minimum"),
+                        r.nonNegative("scoring.sprint-multiplier")));
+    }
+
+    private static Dodgebolt readDodgebolt(Reader r) {
+        return new Dodgebolt(
+                new DodgeboltRules(
+                        r.positive("rules.default-timer"), r.positive("rules.wins-to-champion")),
+                new DodgeboltScoring(r.nonNegative("scoring.champion-team-points")));
+    }
+
+    private static DragonEggCarnival readDragonEggCarnival(Reader r) {
+        return new DragonEggCarnival(
+                new DragonEggCarnivalRules(
+                        r.positive("rules.default-round-timer"),
+                        r.positive("rules.advancements-to-win"),
+                        r.positive("rules.crystal-pearls-per-player")),
+                new DragonEggCarnivalScoring(r.nonNegative("scoring.round-win-team-points")));
+    }
+
+    private static SulfurSoccer readSulfurSoccer(Reader r) {
+        return new SulfurSoccer(
+                new SulfurSoccerRules(
+                        r.positive("rules.regulation-seconds"),
+                        r.positive("rules.warmup-seconds"),
+                        r.positive("rules.default-goals-to-win"),
+                        r.positive("rules.shootout-attempts")),
+                new SulfurSoccerScoring(r.nonNegative("scoring.champion-team-points")));
+    }
+
+    private record Reader(YamlConfiguration yaml, String prefix) {
+        Reader(YamlConfiguration yaml, GameTypeEnum game) {
+            this(yaml, "games." + game.configurationName() + ".");
+        }
+
+        IllegalArgumentException invalid(String key) {
+            return new IllegalArgumentException("Invalid or missing " + prefix + key);
+        }
+
+        Object raw(String key) {
+            return yaml.get(prefix + key);
+        }
+
+        boolean flag(String key) {
+            if (raw(key) instanceof Boolean b) return b;
+            throw invalid(key);
+        }
+
+        String text(String key) {
+            if (raw(key) instanceof String s && !s.isBlank()) return s;
+            throw invalid(key);
+        }
+
+        String optionalText(String key, String fallback) {
+            if (raw(key) == null) return fallback;
+            if (raw(key) instanceof String s) return s;
+            throw invalid(key);
+        }
+
+        int positive(String key) {
+            return integer(key, 1);
+        }
+
+        int nonNegative(String key) {
+            return integer(key, 0);
+        }
+
+        int integer(String key, int min) {
+            if (raw(key) instanceof Integer i && i >= min) return i;
+            throw invalid(key);
+        }
+
+        double decimal(String key) {
+            if (raw(key) instanceof Number n
+                    && Double.isFinite(n.doubleValue())
+                    && n.doubleValue() >= 0) return n.doubleValue();
+            throw invalid(key);
+        }
+
+        List<String> strings(String key) {
+            if (!(raw(key) instanceof List<?> list)) throw invalid(key);
+            return list.stream()
+                    .map(
+                            item -> {
+                                if (item instanceof String s && !s.isBlank()) return s.strip();
+                                throw invalid(key);
+                            })
+                    .toList();
+        }
+
+        List<Integer> points(String key) {
+            if (!(raw(key) instanceof List<?> list) || list.isEmpty()) throw invalid(key);
+            return list.stream()
+                    .map(
+                            item -> {
+                                if (item instanceof Integer i && i >= 0) return i;
+                                throw invalid(key);
+                            })
+                    .toList();
+        }
+
+        GameEntry entry(GameTypeEnum game) {
+            boolean enabled = flag("daily.enabled");
+            if (enabled && !DailyGameRegistry.supportedGames().contains(game))
+                throw invalid("daily.enabled");
+            int min = positive("daily.min-players"),
+                    max = positive("daily.max-players"),
+                    size = positive("daily.team-size"),
+                    teams = positive("daily.teams");
+            if (min > max || max > (long) size * teams) throw invalid("daily.max-players");
+            if (game == GameTypeEnum.LaserShowdown
+                    && (min < 2 || max > 16 || size != 1 || teams > 16)) throw invalid("daily");
+            var rules =
+                    new DailyRules(min, max, size, teams, integer("daily.countdown-seconds", 3));
+            return new GameEntry(
+                    flag("enabled"),
+                    strings("formal-maps"),
+                    flag("leaderboard-sync"),
+                    enabled,
+                    new DailyGameSettings(rules, positive("daily.concurrent-instances")));
+        }
+
+        Cards cards() {
+            String key = "rules.cards.difficulty-weights";
+            var weights = points(key);
+            long sum = weights.stream().mapToLong(Integer::longValue).sum();
+            if (weights.size() != 5 || sum == 0 || sum > Integer.MAX_VALUE) throw invalid(key);
+            return new Cards(
+                    text("rules.cards.selected"),
+                    optionalText("rules.cards.tierlist", "default"),
+                    weights);
+        }
+
+        Filters filters() {
+            var caps = new LinkedHashMap<String, Integer>();
+            String key = "rules.filters.caps";
+            if (raw(key) != null) {
+                var section = yaml.getConfigurationSection(prefix + key);
+                if (section == null) throw invalid(key);
+                for (String tag : section.getKeys(false))
+                    caps.put(tag.toLowerCase(Locale.ROOT), nonNegative(key + "." + tag));
+            }
+            return new Filters(
+                    strings("rules.filters.blocked-materials"),
+                    strings("rules.filters.blocked-entities"),
+                    strings("rules.filters.blocked-advancements"),
+                    raw("rules.filters.exclude") == null
+                            ? List.of()
+                            : strings("rules.filters.exclude"),
+                    caps);
+        }
+
+        DailyVote dailyVote() {
+            return new DailyVote(
+                    integer("rules.daily-vote.seconds", 5),
+                    integer("rules.daily-vote.genesis-seconds", 5),
+                    positive("rules.daily-vote.genesis-options"));
+        }
+
+        Remix remix() {
+            double chance = decimal("rules.remix.chance");
+            if (chance > 100) throw invalid("rules.remix.chance");
+            return new Remix(flag("rules.remix.enabled"), chance);
+        }
+    }
+}

@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.bingo.task.pool;
 
+import ink.ziip.championshipscore.core.config.GamesConfigSnapshot.Filters;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.bingo.task.EventSubject;
@@ -12,6 +13,8 @@ import org.bukkit.entity.EntityType;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * An ordered, serialisable list of {@link PoolEntrySpec} — the configurable representation of the
@@ -28,6 +31,59 @@ public final class TaskPoolSpec {
 
     public List<PoolEntrySpec> entries() {
         return entries;
+    }
+
+    /** Apply global exclusions before resolving either local or remote objectives. */
+    public TaskPoolSpec filtered(Filters filters) {
+        var materials = identifiers(filters.blockedMaterials());
+        var entities = identifiers(filters.blockedEntities());
+        var advancements = identifiers(filters.blockedAdvancements());
+        if (materials.isEmpty() && entities.isEmpty() && advancements.isEmpty()) return this;
+        return new TaskPoolSpec(
+                entries.stream()
+                        .filter(entry -> allowed(entry, materials, entities, advancements))
+                        .toList());
+    }
+
+    private static boolean allowed(
+            PoolEntrySpec entry,
+            Set<String> materials,
+            Set<String> entities,
+            Set<String> advancements) {
+        String key = identifier(entry.key());
+        return switch (entry.kind()) {
+            case ITEM, MINE, CRAFT -> !materials.contains(key);
+            case KILL -> !entities.contains(key);
+            case ADVANCEMENT -> !advancements.contains(key);
+            case ONE_OF, ALL_OF ->
+                    !materials.contains(key)
+                            && entry.members().stream()
+                                    .map(TaskPoolSpec::identifier)
+                                    .noneMatch(materials::contains);
+            case EVENT -> {
+                String param = key.substring(key.indexOf(':') + 1);
+                yield !materials.contains(param)
+                        && !entities.contains(param)
+                        && entry.members().stream()
+                                .map(TaskPoolSpec::identifier)
+                                .noneMatch(
+                                        member ->
+                                                materials.contains(member)
+                                                        || entities.contains(member));
+            }
+            case STAT, POTION -> true;
+        };
+    }
+
+    private static String identifier(String key) {
+        String name = key.toLowerCase(Locale.ROOT);
+        return name.startsWith("minecraft:") ? name.substring("minecraft:".length()) : name;
+    }
+
+    private static Set<String> identifiers(List<String> ids) {
+        return ids.stream()
+                .map(TaskPoolSpec::identifier)
+                .collect(java.util.stream.Collectors.toSet());
     }
 
     public boolean isEmpty() {

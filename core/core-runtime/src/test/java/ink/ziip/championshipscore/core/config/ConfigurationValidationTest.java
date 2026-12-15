@@ -76,17 +76,15 @@ class ConfigurationValidationTest {
 
     @Test
     void emptyFormalMapListsUseRegisteredMapSelectionWithoutAPresetName() {
-        var document = new YamlConfiguration();
-        for (var game : ink.ziip.championshipscore.spi.game.GameTypeEnum.values()) {
-            assertEquals(List.of(), CCConfig.formalEventMaps(document, game));
-            document.set("formal-events." + game.name() + ".maps", List.of());
-            assertEquals(List.of(), CCConfig.formalEventMaps(document, game));
-        }
-        document.set("formal-events.Bingo.maps", List.of(" custom ", "", "second"));
+        var document = ink.ziip.championshipscore.support.BundledYaml.load("games.yml");
+        var catalog = GamesConfig.parse(document);
+        for (var entry : catalog.entries().values()) assertEquals(List.of(), entry.formalMaps());
+        document.set("games.Bingo.formal-maps", List.of(" custom ", "second"));
         assertEquals(
                 List.of("custom", "second"),
-                CCConfig.formalEventMaps(
-                        document, ink.ziip.championshipscore.spi.game.GameTypeEnum.Bingo));
+                GamesConfig.parse(document)
+                        .entry(ink.ziip.championshipscore.spi.game.GameTypeEnum.Bingo)
+                        .formalMaps());
     }
 
     @Test

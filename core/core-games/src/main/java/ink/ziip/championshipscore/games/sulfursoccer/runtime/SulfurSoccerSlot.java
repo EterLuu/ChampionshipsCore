@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.games.sulfursoccer.runtime;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.config.message.ScheduleMessageConfig;
 import ink.ziip.championshipscore.core.config.message.SulfurSoccerMessages;
 import ink.ziip.championshipscore.core.finale.FinaleArena;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
@@ -38,12 +37,16 @@ public final class SulfurSoccerSlot extends ArenaSlot<SulfurSoccerConfig> implem
 
     @Override
     public List<String> finaleIntroduction() {
-        return ScheduleMessageConfig.SULFUR_SOCCER;
+        return plugin.getConfigurationManager()
+                .getGameIntroductions()
+                .scheduleIntroduction(getGameTypeEnum());
     }
 
     @Override
     public List<String> finaleRules() {
-        return ScheduleMessageConfig.SULFUR_SOCCER_POINTS;
+        return plugin.getConfigurationManager()
+                .getGameIntroductions()
+                .schedulePoints(getGameTypeEnum());
     }
 
     @Override

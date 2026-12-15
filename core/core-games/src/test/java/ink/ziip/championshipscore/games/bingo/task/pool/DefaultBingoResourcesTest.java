@@ -30,9 +30,54 @@ import java.util.stream.Collectors;
 class DefaultBingoResourcesTest {
     @Test
     void configUsesSharedVersionHeader() throws Exception {
-        var config = resourceYaml("/bingo/config.yml");
-        assertEquals(3, config.getInt("dont-edit-this.version"));
+        var config = resourceYaml("/games.yml");
+        assertEquals("default", config.getString("games.Bingo.rules.cards.selected"));
+        assertEquals(1, config.getInt("dont-edit-this.version"));
         assertFalse(config.contains("config-version"));
+    }
+
+    @Test
+    void globalFiltersApplyBeforeLocalAndRemoteSampling() throws Exception {
+        var yaml = resourceYaml("/games.yml");
+        String path = "games.Bingo.rules.filters.";
+        yaml.set(path + "blocked-materials", List.of("minecraft:stone"));
+        yaml.set(path + "blocked-entities", List.of("ZOMBIE"));
+        yaml.set(path + "blocked-advancements", List.of("story/smelt_iron"));
+        var filters =
+                ink.ziip.championshipscore.core.config.GamesConfig.parse(yaml)
+                        .bingo()
+                        .rules()
+                        .filters();
+        var allowed =
+                new PoolEntrySpec(
+                        PoolEntrySpec.Kind.ITEM, "COAL", 1, Difficulty.MEDIUM, null, null);
+        var pool =
+                new TaskPoolSpec(
+                        List.of(
+                                allowed,
+                                new PoolEntrySpec(
+                                        PoolEntrySpec.Kind.MINE,
+                                        "STONE",
+                                        1,
+                                        Difficulty.MEDIUM,
+                                        null,
+                                        null),
+                                new PoolEntrySpec(
+                                        PoolEntrySpec.Kind.KILL,
+                                        "zombie",
+                                        1,
+                                        Difficulty.MEDIUM,
+                                        null,
+                                        null),
+                                new PoolEntrySpec(
+                                        PoolEntrySpec.Kind.ADVANCEMENT,
+                                        "minecraft:story/smelt_iron",
+                                        1,
+                                        Difficulty.MEDIUM,
+                                        null,
+                                        null)));
+        assertEquals(List.of(allowed), pool.filtered(filters).entries());
+        assertEquals(4, pool.entries().size());
     }
 
     private static final Map<String, Difficulty> EXPECTED_SMITHING_TEMPLATE_DIFFICULTIES =

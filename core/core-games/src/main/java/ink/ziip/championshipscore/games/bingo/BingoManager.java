@@ -2,8 +2,8 @@ package ink.ziip.championshipscore.games.bingo;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.GamesConfigSnapshot.BingoRules;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.bingo.BingoArenaProvider;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
@@ -35,15 +35,12 @@ import ink.ziip.championshipscore.spi.game.bingo.BingoStartRequest;
 
 import org.bukkit.Bukkit;
 import org.bukkit.World;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
-import java.io.InputStream;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -56,8 +53,8 @@ import java.util.logging.Level;
 /**
  * Owns the bingo areas and the one-time bingo subsystem init: localisation, the card pool / tier
  * list / tag filters, the map-render image atlas, and the global GUI + portal listeners. Per-area
- * configs live in {@code games/bingo/areas/*.yml}; the rest of the bingo data (config.yml, lang,
- * cards, tags, tierlists) lives directly under {@code games/bingo/}.
+ * configs live in {@code games/bingo/areas/*.yml}; the rest of the bingo data (lang, cards, tags,
+ * tierlists) lives directly under {@code games/bingo/}.
  */
 public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoConfig>>
         implements BingoArenaProvider {
@@ -82,8 +79,11 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
             DailyVoteSettings votes) {}
 
     private final BingoExecutionMode configuredExecutionMode;
-    private volatile DailyVoteSettings dailyVoteSettings =
-            DailyVoteSettings.from(new YamlConfiguration());
+    private volatile DailyVoteSettings dailyVoteSettings;
+
+    private BingoRules globalRules() {
+        return plugin.getConfigurationManager().getGamesConfig().snapshot().bingo().rules();
+    }
 
     public BingoManager(RuntimePlugin championshipsCore) {
         super(championshipsCore);
@@ -97,16 +97,11 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
         taskGenerator = null;
         File bingoDir = plugin.paths().bingoDir().toFile();
         bingoDir.mkdirs();
-        YamlConfiguration config = loadGlobalConfig(bingoDir);
-        if (config == null) return;
+        var config = globalRules();
         dailyVoteSettings = DailyVoteSettings.from(config);
 
         // Localisation must exist before any area renders task names.
-        messageService =
-                new MessageService(
-                        plugin,
-                        config.getString("prefix", ""),
-                        config.getString("locale", "zh_CN"));
+        messageService = new MessageService(plugin, config.prefix(), config.locale());
 
         boolean remote = remoteExecutionConfigured();
         if (!remote) {
@@ -150,12 +145,8 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
         MessageService service = messageService;
         return CompletableFuture.supplyAsync(
                         () -> {
-                            YamlConfiguration config =
-                                    loadGlobalConfig(plugin.paths().bingoDir().toFile());
-                            if (config == null) return null;
-                            service.reload(
-                                    config.getString("prefix", ""),
-                                    config.getString("locale", "zh_CN"));
+                            var config = globalRules();
+                            service.reload(config.prefix(), config.locale());
                             return readContent(config);
                         },
                         command -> Bukkit.getScheduler().runTaskAsynchronously(plugin, command))
@@ -182,11 +173,11 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
                         });
     }
 
-    private Content readContent(@NotNull YamlConfiguration config) {
-        var tiers = TierlistLoader.load(plugin, config.getString("cards.tierlist", "default"));
-        var filters = TagFilterLoader.load(plugin, config);
-        String selected = config.getString("cards.selected", "default");
-        TaskPoolSpec spec = TaskPoolLoader.load(plugin, selected);
+    private Content readContent(@NotNull BingoRules config) {
+        var tiers = TierlistLoader.load(plugin, config.cards().tierlist());
+        var filters = TagFilterLoader.load(plugin, config.filters());
+        TaskPoolSpec spec =
+                TaskPoolLoader.load(plugin, config.cards().selected()).filtered(config.filters());
         if (remoteExecutionConfigured()) {
             int total = spec.entries().size();
             spec = RemoteBingoContent.filter(spec);
@@ -205,7 +196,7 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
                 spec,
                 tiers,
                 filters,
-                readDifficultyWeights(config),
+                config.cards().difficultyWeights().stream().mapToInt(Integer::intValue).toArray(),
                 DailyVoteSettings.from(config));
     }
 
@@ -292,59 +283,6 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
                 (name, file) -> {
                     areas.put(name, createSlot(new BingoConfig(plugin, name)));
                 });
-    }
-
-    private @Nullable YamlConfiguration loadGlobalConfig(File bingoDir) {
-        File configFile = new File(bingoDir, "config.yml");
-        if (!configFile.exists()) {
-            try (InputStream in = plugin.getResource("bingo/config.yml")) {
-                if (in != null) Files.copy(in, configFile.toPath());
-            } catch (Exception e) {
-                plugin.getLogger()
-                        .warning(
-                                LogText.formatModuleLog(
-                                        "Bingo",
-                                        MessageConfig.codeText(
-                                                "bingo-manager.load-global-config-1"),
-                                        MessageConfig.codeText(
-                                                "bingo-manager.load-global-config-2",
-                                                e.getMessage())));
-            }
-        }
-        if (!configFile.isFile()) return null;
-        try {
-            YamlConfiguration config = new YamlConfiguration();
-            config.load(configFile);
-            BaseConfigurationFile.validateVersion(
-                    config.getInt("dont-edit-this.version", config.getInt("config-version", -1)),
-                    3,
-                    "games/bingo/config.yml");
-            return config;
-        } catch (Exception failure) {
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            LogText.formatModuleLog(
-                                    "Bingo",
-                                    MessageConfig.codeText("bingo-manager.load-global-config-1"),
-                                    MessageConfig.codeText("bingo-manager.load-global-config-3")),
-                            failure);
-            return null;
-        }
-    }
-
-    /**
-     * Reads {@code cards.difficulty-weights} (EASY,MEDIUM,ADVANCED,HARD,VERY_HARD) from the bingo
-     * config, defaulting to {@code [3,5,2,1,0]} (3:5:2:1 with VERY_HARD excluded).
-     */
-    private int[] readDifficultyWeights(YamlConfiguration config) {
-        List<Integer> list = config.getIntegerList("cards.difficulty-weights");
-        if (list == null || list.isEmpty()) {
-            return new int[] {3, 5, 2, 1, 0};
-        }
-        int[] weights = new int[list.size()];
-        for (int i = 0; i < list.size(); i++) weights[i] = list.get(i);
-        return weights;
     }
 
     private void registerGlobal(Listener listener) {

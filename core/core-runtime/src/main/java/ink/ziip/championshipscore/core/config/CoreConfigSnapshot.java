@@ -18,7 +18,8 @@ public record CoreConfigSnapshot(
         IdentityConfig identity,
         TestConfig test,
         BingoConfig bingo,
-        GameplayConfig gameplay) {
+        GameplayConfig gameplay,
+        GamesConfigSnapshot games) {
     public record DatabaseConfig(
             String type,
             String sqliteFile,
@@ -158,10 +159,15 @@ public record CoreConfigSnapshot(
 
     @SuppressWarnings("unchecked")
     static CoreConfigSnapshot from(
-            Map<String, Object> values,
-            ConfiguredLocation lobby,
-            Map<GameTypeEnum, DailyGameSettings> dailyGames,
-            Map<GameTypeEnum, List<String>> formalMaps) {
+            Map<String, Object> values, ConfiguredLocation lobby, GamesConfigSnapshot games) {
+        var dailyGames = new java.util.EnumMap<GameTypeEnum, DailyGameSettings>(GameTypeEnum.class);
+        var formalMaps = new java.util.EnumMap<GameTypeEnum, List<String>>(GameTypeEnum.class);
+        games.entries()
+                .forEach(
+                        (game, entry) -> {
+                            dailyGames.put(game, entry.daily());
+                            formalMaps.put(game, entry.formalMaps());
+                        });
         return new CoreConfigSnapshot(
                 new DatabaseConfig(
                         (String) values.get("database.type"),
@@ -190,7 +196,7 @@ public record CoreConfigSnapshot(
                         (int) values.get("redis.max-deliveries"),
                         (long) values.get("redis.reconciliation-seconds")),
                 new WebSyncConfig(
-                        (List<String>) values.get("leaderboard-sync.enabled-games"),
+                        games.names(GamesConfigSnapshot.GameEntry::leaderboardSync),
                         (Boolean) values.get("leaderboard-sync.enabled"),
                         (String) values.get("leaderboard-sync.base-url"),
                         (String) values.get("leaderboard-sync.key-id"),
@@ -227,9 +233,9 @@ public record CoreConfigSnapshot(
                         (int) values.get("bingo.arrival-timeout-seconds"),
                         (int) values.get("bingo.heartbeat-timeout-seconds")),
                 new GameplayConfig(
-                        (List<String>) values.get("enabled-games"),
+                        games.names(GamesConfigSnapshot.GameEntry::enabled),
                         (String) values.get("mode"),
-                        (List<String>) values.get("daily.enabled-games"),
+                        games.names(GamesConfigSnapshot.GameEntry::dailyEnabled),
                         (int) values.get("max-players"),
                         (List<String>) values.get("whitelist"),
                         (Boolean) values.get("weighted-score.enabled"),
@@ -242,8 +248,9 @@ public record CoreConfigSnapshot(
                         (int) values.get("team.max-members"),
                         (int) values.get("team.max-event-roster-members"),
                         lobby,
-                        (Integer) values.get("parkourtag.max-chaser-times"),
+                        games.parkourTag().rules().maxChaserTimes(),
                         dailyGames,
-                        formalMaps));
+                        formalMaps),
+                games);
     }
 }

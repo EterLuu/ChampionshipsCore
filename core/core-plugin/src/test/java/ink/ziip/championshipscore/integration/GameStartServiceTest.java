@@ -322,8 +322,11 @@ class GameStartServiceTest {
                             ScheduleManager.EventAction.STARTED,
                             schedule.startOrStopFormalEvent(args));
                     config.set(
-                            "formal-events." + game.configurationName() + ".maps",
-                            List.of("other"));
+                            "games." + game.configurationName() + ".formal-maps", List.of("other"));
+                    f.plugin
+                            .getConfigurationManager()
+                            .getGamesConfig()
+                            .loadFromConfiguration(config);
                     var expected =
                             GameStartRules.topology(game) == GameStartRules.Topology.PAIRED_COPIES
                                     ? 1
@@ -391,9 +394,9 @@ class GameStartServiceTest {
     private static YamlConfiguration mapPool(
             ChampionshipsCore plugin, GameTypeEnum game, List<String> pool) throws Exception {
         var config = new ConfigurationManager(plugin);
-        var document = new YamlConfiguration();
-        document.set("formal-events." + game.configurationName() + ".maps", pool);
-        set(config.getCCConfig(), "configuration", document);
+        var document = ink.ziip.championshipscore.support.BundledYaml.load("games.yml");
+        document.set("games." + game.configurationName() + ".formal-maps", pool);
+        config.getGamesConfig().loadFromConfiguration(document);
         set(plugin, "configurationManager", config);
         return document;
     }
@@ -551,8 +554,12 @@ class GameStartServiceTest {
                     var schedule = new RecordingSchedule(f.plugin, game);
                     set(f.plugin, "scheduleManager", schedule);
                     var config =
-                            f.plugin.getConfigurationManager().getCCConfig().getConfiguration();
-                    config.set("formal-events.HotyCodyDusky.maps", List.of("codusk_basin"));
+                            f.plugin.getConfigurationManager().getGamesConfig().getConfiguration();
+                    config.set("games.HotyCodyDusky.formal-maps", List.of("codusk_basin"));
+                    f.plugin
+                            .getConfigurationManager()
+                            .getGamesConfig()
+                            .loadFromConfiguration(config);
                     var arguments =
                             GameStartArguments.parse(
                                     new String[] {game.commandName(), "Chosen", "#2", "team-1"},
@@ -571,7 +578,11 @@ class GameStartServiceTest {
                                     .toCompletableFuture()
                                     .join()
                                     .started());
-                    config.set("formal-events.HotyCodyDusky.maps", List.of());
+                    config.set("games.HotyCodyDusky.formal-maps", List.of());
+                    f.plugin
+                            .getConfigurationManager()
+                            .getGamesConfig()
+                            .loadFromConfiguration(config);
                     assertTrue(FormalEventMapResolver.maps(f.plugin, game).isEmpty());
                 });
     }
@@ -1016,9 +1027,9 @@ class GameStartServiceTest {
                 }
                 case HotyCodyDusky -> {
                     var configs = new ConfigurationManager(plugin);
-                    var document = new YamlConfiguration();
-                    document.set("formal-events.HotyCodyDusky.maps", List.of("chosen"));
-                    set(configs.getCCConfig(), "configuration", document);
+                    var document = ink.ziip.championshipscore.support.BundledYaml.load("games.yml");
+                    document.set("games.HotyCodyDusky.formal-maps", List.of("chosen"));
+                    configs.getGamesConfig().loadFromConfiguration(document);
                     set(plugin, "configurationManager", configs);
 
                     var c = new HotyCodyDuskyConfig(plugin, "Chosen");

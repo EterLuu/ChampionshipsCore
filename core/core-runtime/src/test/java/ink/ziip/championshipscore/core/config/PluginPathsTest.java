@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.BundledYaml;
 
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -21,8 +20,14 @@ class PluginPathsTest {
         assertEquals(root.resolve("config/gui.yml"), p.guiFile());
         assertEquals(root.resolve("config/rules.yml"), p.rulesFile());
         assertEquals(root.resolve("config/message.yml"), p.messageFile());
-        assertEquals(root.resolve("config/schedule-message.yml"), p.scheduleMessageFile());
+        assertEquals(root.resolve("config/games.yml"), p.gamesFile());
         assertEquals(root.resolve("config/scoreboards.yml"), p.scoreboardsFile());
+        assertEquals(
+                root.resolve("state/cache/buildmart-blueprints"), p.buildMartBlueprintCacheDir());
+        assertEquals(Path.of("config/games.yml"), PluginPaths.RELATIVE.gamesFile());
+        assertEquals(
+                Path.of("state/cache/buildmart-blueprints"),
+                PluginPaths.RELATIVE.buildMartBlueprintCacheDir());
         assertEquals(root.resolve("games/bingo/areas"), p.bingoAreasDir());
         assertEquals(root.resolve("games/buildmart/blueprints"), p.buildMartBlueprintsDir());
         assertEquals(root.resolve("games/iamnotarobot/structures"), p.robotStructuresDir());
@@ -47,23 +52,20 @@ class PluginPathsTest {
     @Test
     void defaultsUseCanonicalNamesAndUnifiedHeaders() throws Exception {
         var config = BundledYaml.load("config.yml");
-        assertEquals(26, config.getInt("dont-edit-this.version"));
+        assertEquals(27, config.getInt("dont-edit-this.version"));
         assertEquals("state/championships.db", config.getString("database.sqlite-file"));
-        var names = Arrays.stream(GameTypeEnum.values()).map(Enum::name).toList();
-        assertEquals(
-                Set.copyOf(names), config.getConfigurationSection("formal-events").getKeys(false));
-        assertEquals(Set.copyOf(names), Set.copyOf(config.getStringList("enabled-games")));
-        for (var resource : List.of("scoreboards.yml", "rules.yml"))
-            assertEquals(1, BundledYaml.load(resource).getInt("dont-edit-this.version"));
-    }
-
-    @Test
-    void emptyCanonicalListTakesPrecedenceOverLegacy() {
-        var doc = new YamlConfiguration();
-        var game = GameTypeEnum.FrostbiteFrenzy;
-        doc.set("formal-events.frostbite-showdown.maps", List.of("old"));
-        assertEquals(List.of("old"), CCConfig.formalEventMaps(doc, game));
-        doc.set("formal-events.FrostbiteFrenzy.maps", List.of());
-        assertEquals(List.of(), CCConfig.formalEventMaps(doc, game));
+        for (String path :
+                List.of(
+                        "formal-events",
+                        "daily",
+                        "leaderboard-sync.enabled-games",
+                        "parkourtag",
+                        "enabled-games")) assertFalse(config.contains(path));
+        var games = GamesConfig.parse(BundledYaml.load("games.yml"));
+        assertEquals(Set.of(GameTypeEnum.values()), games.entries().keySet());
+        assertTrue(
+                games.entries().values().stream().allMatch(GamesConfigSnapshot.GameEntry::enabled));
+        assertEquals(1, BundledYaml.load("scoreboards.yml").getInt("dont-edit-this.version"));
+        assertEquals(2, BundledYaml.load("rules.yml").getInt("dont-edit-this.version"));
     }
 }

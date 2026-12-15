@@ -24,9 +24,33 @@ public final class GameIntroductions {
             Pattern.compile("(?i)[§\\p{Cntrl}]|&[0-9a-fklmnorx#]|#[a-f0-9]{6}|[━═]|==");
     private final Map<GameTypeEnum, List<List<String>>> entries;
 
-    private GameIntroductions(Map<GameTypeEnum, List<List<String>>> entries, List<String> titles) {
+    private final Map<GameTypeEnum, List<String>> introductions;
+    private final Map<GameTypeEnum, List<String>> points;
+    private final List<String> nextRoundSoon;
+
+    private GameIntroductions(
+            Map<GameTypeEnum, List<List<String>>> entries,
+            List<String> titles,
+            Map<GameTypeEnum, List<String>> introductions,
+            Map<GameTypeEnum, List<String>> points,
+            List<String> nextRoundSoon) {
         this.titles = List.copyOf(titles);
         this.entries = Map.copyOf(entries);
+        this.introductions = Map.copyOf(introductions);
+        this.points = Map.copyOf(points);
+        this.nextRoundSoon = nextRoundSoon;
+    }
+
+    public List<String> scheduleIntroduction(GameTypeEnum game) {
+        return introductions.get(game);
+    }
+
+    public List<String> schedulePoints(GameTypeEnum game) {
+        return points.get(game);
+    }
+
+    public List<String> nextRoundSoon() {
+        return nextRoundSoon;
     }
 
     static GameIntroductions load(RuntimePlugin plugin)
@@ -38,23 +62,47 @@ public final class GameIntroductions {
         return parse(yaml);
     }
 
-    static GameIntroductions parse(YamlConfiguration yaml) {
+    public static GameIntroductions parse(YamlConfiguration yaml) {
+        if (!Integer.valueOf(2).equals(yaml.get("dont-edit-this.version"))
+                || !yaml.getKeys(false)
+                        .equals(Set.of("dont-edit-this", "titles", "schedule", "games")))
+            throw new IllegalArgumentException(
+                    "Expected rules.yml version 2 with titles, schedule and games");
+        var schedule = yaml.getConfigurationSection("schedule");
+        if (schedule == null
+                || !schedule.getKeys(false).equals(Set.of("border", "next-round-soon"))
+                || !(schedule.get("border") instanceof String border)
+                || border.isBlank()
+                || border.codePoints().anyMatch(Character::isISOControl))
+            throw new IllegalArgumentException(
+                    "Invalid schedule.border or schedule.next-round-soon");
+        var next = framed(yaml, "schedule.next-round-soon", border, false);
         var entries = new EnumMap<GameTypeEnum, List<List<String>>>(GameTypeEnum.class);
-        var unknown = new LinkedHashSet<>(yaml.getKeys(false));
+        var introductions = new EnumMap<GameTypeEnum, List<String>>(GameTypeEnum.class);
+        var points = new EnumMap<GameTypeEnum, List<String>>(GameTypeEnum.class);
+        var games = yaml.getConfigurationSection("games");
+        if (games == null) throw new IllegalArgumentException("Missing games");
+        var unknown = new LinkedHashSet<>(games.getKeys(false));
         var header = yaml.getConfigurationSection("titles");
-        unknown.remove("titles");
-        if (unknown.remove("dont-edit-this"))
-            BaseConfigurationFile.validateVersion(
-                    yaml.getInt("dont-edit-this.version", -1), 1, "config/rules.yml");
         if (header == null || !header.getKeys(false).equals(Set.copyOf(KEYS)))
             throw new IllegalArgumentException("titles requires " + KEYS);
         var titles = KEYS.stream().map(key -> plain(header.get(key), "titles." + key, 10)).toList();
         for (var game : GameTypeEnum.values()) {
-            String token = game.commandName();
+            String token = game.configurationName();
             unknown.remove(token);
-            var section = yaml.getConfigurationSection(token);
-            if (section == null || !section.getKeys(false).equals(Set.copyOf(KEYS)))
-                throw new IllegalArgumentException(token + " requires " + KEYS);
+            var section = games.getConfigurationSection(token);
+            if (section == null
+                    || !section.getKeys(false)
+                            .equals(Set.of("goal", "play", "score", "tips", "announcement")))
+                throw new IllegalArgumentException(
+                        token + " requires " + KEYS + " and announcement");
+            var announcement = section.getConfigurationSection("announcement");
+            if (announcement == null
+                    || !announcement.getKeys(false).equals(Set.of("introduction", "points")))
+                throw new IllegalArgumentException(token + " requires introduction and points");
+            String path = "games." + token + ".announcement.";
+            introductions.put(game, framed(yaml, path + "introduction", border, true));
+            points.put(game, framed(yaml, path + "points", border, true));
             var pages = new ArrayList<List<String>>();
             for (String key : KEYS) {
                 var lines = section.getList(key);
@@ -82,7 +130,33 @@ public final class GameIntroductions {
             entries.put(game, List.copyOf(pages));
         }
         if (!unknown.isEmpty()) throw new IllegalArgumentException("Unknown games " + unknown);
-        return new GameIntroductions(entries, titles);
+        return new GameIntroductions(entries, titles, introductions, points, next);
+    }
+
+    private static List<String> framed(
+            YamlConfiguration yaml, String path, String border, boolean requireHighlight) {
+        var raw = yaml.getList(path);
+        if (raw == null || raw.isEmpty())
+            throw new IllegalArgumentException("Missing lines for " + path);
+        var lines = new ArrayList<String>();
+        lines.add(border);
+        boolean highlighted = false;
+        for (var item : raw) {
+            if (!(item instanceof String line)
+                    || ChatLineWidth.stripColors(line).isBlank()
+                    || line.contains("━")
+                    || line.contains("═")
+                    || line.codePoints().anyMatch(Character::isISOControl)
+                    || ChatLineWidth.estimatePixels(line) > ChatLineWidth.SAFE_SINGLE_LINE_PIXELS)
+                throw new IllegalArgumentException(
+                        "Invalid single chat line in " + path + " at " + lines.size());
+            highlighted |= line.toLowerCase(Locale.ROOT).contains("&#ff6b26");
+            lines.add(line);
+        }
+        if (requireHighlight && !highlighted)
+            throw new IllegalArgumentException("Missing &#ff6b26 in " + path);
+        lines.add(border);
+        return List.copyOf(lines);
     }
 
     private static String plain(Object value, String path, int limit) {

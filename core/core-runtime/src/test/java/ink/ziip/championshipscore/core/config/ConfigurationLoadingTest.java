@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.Location;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.util.Vector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,7 +19,9 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 @ExtendWith(ConfigurationStateExtension.class)
@@ -40,7 +43,7 @@ class ConfigurationLoadingTest {
                         "test.auth.hmac-secret", raw,
                         "test.identity.hmac-secret", raw);
         settings.forEach(yaml::set);
-        yaml.set("chat.player", "&cPlayer");
+        yaml.set("chat.player", "&cPlayer &#ff6b26color&r");
         yaml.save(config.configurationPath.toFile());
         config.configuration =
                 YamlConfiguration.loadConfiguration(config.configurationPath.toFile());
@@ -50,12 +53,61 @@ class ConfigurationLoadingTest {
         assertEquals(raw, CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET);
         assertEquals(raw, CCConfig.TEST_AUTH_HMAC_SECRET);
         assertEquals(raw, CCConfig.TEST_IDENTITY_HMAC_SECRET);
-        assertEquals("§cPlayer", CCConfig.CHAT_PLAYER);
+        assertEquals("§cPlayer §x§f§f§6§b§2§6color§r", CCConfig.CHAT_PLAYER);
         CCConfig.MODE = "DAILY";
         assertTrue(config.saveOptions());
         var saved = YamlConfiguration.loadConfiguration(config.configurationPath.toFile());
         assertEquals("DAILY", saved.getString("mode"));
+        assertFalse(Files.readString(config.configurationPath).contains("§"));
+        assertEquals("&cPlayer &#ff6b26color&r", saved.getString("chat.player"));
+        for (String key : List.of("daily", "refugee", "spectator"))
+            assertEquals("%s &#696969» &#ededed%s", saved.getString("chat." + key));
+        assertFalse(saved.contains("enabled-games"));
+        assertFalse(saved.contains("daily"));
         settings.forEach((path, value) -> assertEquals(value, saved.getString(path), path));
+    }
+
+    private static final class Vectors extends Globals {
+        @ConfigOption(path = "position")
+        Vector position;
+
+        @ConfigOption(path = "positions")
+        List<Vector> positions;
+
+        Vectors(TestPlugin plugin) {
+            super(plugin);
+        }
+    }
+
+    @Test
+    void vectorOptionsReadMixedListsAndSaveOnlyPlainCoordinates(@TempDir Path root)
+            throws Exception {
+        var config = new Vectors(plugin());
+        var doc = new YamlConfiguration();
+        var v = new Vector(1.25, 2, 3);
+        doc.set("position", v);
+        doc.set(
+                "positions",
+                List.of(
+                        v,
+                        Map.of("x", 1, "y", 2, "z", 3),
+                        Map.of("==", "Vector", "x", 1, "y", 2, "z", 3),
+                        "1:2:3"));
+        config.configuration = doc;
+        config.configurationPath = root.resolve("vectors.yml");
+        config.loadFileOptions();
+        assertNotSame(v, config.position);
+        assertNotSame(v, config.positions.getFirst());
+        var block = new Vector(1, 2, 3);
+        assertEquals(List.of(v, block, block, block), config.positions);
+        assertTrue(config.saveOptions());
+        assertFalse(Files.readString(config.configurationPath).contains("=="));
+        var saved = YamlConfiguration.loadConfiguration(config.configurationPath.toFile());
+        assertEquals(2, saved.get("position.y"));
+        var copy = new Vectors(plugin());
+        copy.loadFromConfiguration(saved);
+        assertEquals(v, copy.position);
+        assertEquals(config.positions, copy.positions);
     }
 
     @Test

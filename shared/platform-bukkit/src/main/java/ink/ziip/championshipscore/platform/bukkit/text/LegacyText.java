@@ -42,6 +42,17 @@ public final class LegacyText {
         return new String(chars);
     }
 
+    private static final Pattern SECTION_HEX = Pattern.compile("(?i)§x((?:§[0-9a-f]){6})");
+    private static final Pattern SECTION_CODE = Pattern.compile("(?i)§([0-9a-fk-or])");
+
+    public static String untranslateColorCodes(String text) {
+        String compact =
+                SECTION_HEX
+                        .matcher(text)
+                        .replaceAll(match -> "&#" + match.group(1).replace("§", ""));
+        return SECTION_CODE.matcher(compact).replaceAll("&$1");
+    }
+
     /** Converts configured legacy text into an Adventure component. */
     public static Component component(String text) {
         return RichMessageFormat.component(text);

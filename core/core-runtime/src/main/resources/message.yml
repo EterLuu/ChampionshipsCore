@@ -977,7 +977,7 @@ buildmart-blueprint:
   audit-warning: "审查提醒：%warning%&#ededed"
 schedule-finale:
   game-not-registered: 该游戏未注册为合法决赛游戏。
-  game-disabled: "&#fff566%game%&#ededed未在 enabled-games 中启用。"
+  game-disabled: "&#fff566%game%&#ededed未在 config/games.yml 中启用。"
   partial-roster-unsupported: 该决赛游戏不支持 --force 在线子阵容。
   emergency-stopped: "已通过重复 start 紧急停止正式决赛：&#fff566%game%&#ededed。"
   other-running: 已有其他正式决赛正在准备或进行。
@@ -1850,9 +1850,6 @@ code-text:
     load-3: "世界加载失败，游戏未注册"
     reload-content-configuration-2: "内容"
     reload-content-configuration-3: "Bingo 内容配置重载失败"
-    load-global-config-1: "配置"
-    load-global-config-2: "无法写出 games/bingo/config.yml | %arg1%"
-    load-global-config-3: "无法解析 games/bingo/config.yml"
   bingo-permanent-effects:
     parse-2: "配置"
   bingo-area:
@@ -2241,7 +2238,7 @@ code-text:
     invalid-definition: "地图定义加载失败 | 文件=%arg1%"
     startup-summary: "启用=%arg1% 停用=%arg2% | 就绪地图=%arg3% 草稿或待配置=%arg4% | 挂载=%arg5% 已加载场地世界=%arg6% | 耗时=%arg7%ms"
     get-enabled-games-1: "配置"
-    get-enabled-games-2: "enabled-games 包含未知游戏=%arg1%，已忽略"
+    get-enabled-games-2: "config/games.yml 包含未知游戏=%arg1%，已忽略"
     stop-game-instance-1: "管理员停止"
     stop-game-instance-2: "正常结算入口异常"
     validate-start-teams-1: "参赛队伍为空或重复"

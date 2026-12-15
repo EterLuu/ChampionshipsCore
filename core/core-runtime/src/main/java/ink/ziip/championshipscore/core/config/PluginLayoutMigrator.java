@@ -2,9 +2,11 @@ package ink.ziip.championshipscore.core.config;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
+import ink.ziip.championshipscore.core.config.manager.GameIntroductions;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.world.template.MapTemplateStore;
 import ink.ziip.championshipscore.core.world.template.TemplateAssets;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
 import ink.ziip.championshipscore.spi.world.TemplateConsumptionMode;
@@ -29,7 +31,7 @@ public final class PluginLayoutMigrator {
                         paths.guiFile(),
                         paths.messageFile(),
                         paths.rulesFile(),
-                        paths.scheduleMessageFile(),
+                        paths.configDir().resolve(LEGACY_SCHEDULE),
                         paths.scoreboardsFile(),
                         paths.pointWalFile(),
                         paths.redisInstanceIdFile(),
@@ -71,7 +73,9 @@ public final class PluginLayoutMigrator {
         }
         for (String name : List.of("test", "riptiderush", "buildmart", "iamnotarobot"))
             removeEmpty(root.resolve(name));
+        relocateBlueprints(paths);
         upgradeMain(paths);
+        upgradeRules(paths);
         if (directory(paths.configDir())) upgradeMessages(paths.messageFile());
         retireProjections(paths);
     }
@@ -116,9 +120,7 @@ public final class PluginLayoutMigrator {
 
     private static void move(Path from, Path to) throws IOException {
         if (Files.isSymbolicLink(from) || Files.notExists(from, NOFOLLOW_LINKS)) return;
-        for (Path p = to; p != null; p = p.getParent()) {
-            if (Files.isSymbolicLink(p)) return;
-        }
+        if (linked(to)) return;
         if (directory(from)) {
             if (Files.exists(to, NOFOLLOW_LINKS) && !directory(to)) return;
             try (var children = Files.newDirectoryStream(from)) {
@@ -150,14 +152,12 @@ public final class PluginLayoutMigrator {
      */
     private static void upgradeMain(PluginPaths paths) throws IOException {
         Path file = paths.configFile();
-        if (!Files.isRegularFile(file, NOFOLLOW_LINKS)) return;
-        var yaml = new YamlConfiguration();
-        try {
-            yaml.load(file.toFile());
-        } catch (InvalidConfigurationException e) {
-            throw new IOException("Invalid config.yml", e);
-        }
-        if (yaml.getInt("dont-edit-this.version") != 25) return;
+        var yaml = Files.isRegularFile(file, NOFOLLOW_LINKS) ? read(file) : new YamlConfiguration();
+        if (yaml.getInt(VERSION) == 25) upgradeV25(paths, yaml);
+        upgradeGames(paths, yaml);
+    }
+
+    private static void upgradeV25(PluginPaths paths, YamlConfiguration yaml) {
         for (var game : List.of(GameTypeEnum.FrostbiteConquest, GameTypeEnum.FrostbiteFrenzy)) {
             String old = "formal-events." + game.commandName(),
                     next = "formal-events." + game.configurationName();
@@ -185,17 +185,220 @@ public final class PluginLayoutMigrator {
                             : PluginPaths.RELATIVE.sqliteFile().toString());
         }
         yaml.set("dont-edit-this.version", 26);
-        saveUpgrade(file, yaml);
     }
 
-    private static void upgradeMessages(Path file) throws IOException {
-        if (!Files.isRegularFile(file, NOFOLLOW_LINKS)) return;
+    private static final String LEGACY_SCHEDULE = "schedule-message.yml";
+    private static final String VERSION = "dont-edit-this.version";
+
+    static YamlConfiguration bundled(String name) {
+        try (var stream = PluginLayoutMigrator.class.getResourceAsStream("/" + name)) {
+            if (stream == null) throw new IOException("Missing " + name);
+            var yaml = new YamlConfiguration();
+            yaml.loadFromString(
+                    new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            return yaml;
+        } catch (IOException | InvalidConfigurationException e) {
+            throw new IllegalStateException("Invalid bundled " + name, e);
+        }
+    }
+
+    private static YamlConfiguration read(Path file) throws IOException {
         var yaml = new YamlConfiguration();
         try {
             yaml.load(file.toFile());
         } catch (InvalidConfigurationException e) {
-            throw new IOException("Invalid message.yml", e);
+            throw new IOException("Invalid " + file, e);
         }
+        return yaml;
+    }
+
+    private static boolean linked(Path file) {
+        for (Path p = file; p != null; p = p.getParent()) if (Files.isSymbolicLink(p)) return true;
+        return false;
+    }
+
+    private static void relocateBlueprints(PluginPaths paths) throws IOException {
+        var dir = paths.buildMartBlueprintsDir();
+        var cache = paths.buildMartBlueprintCacheDir();
+        if (!directory(dir) || linked(dir) || linked(cache)) return;
+        try (var entries = Files.newDirectoryStream(dir, "*.ccbp")) {
+            for (var binary : entries) {
+                String name = binary.getFileName().toString();
+                if (!Files.isRegularFile(binary, NOFOLLOW_LINKS)
+                        || !Files.isRegularFile(
+                                dir.resolve(name.substring(0, name.length() - 5) + ".yml"),
+                                NOFOLLOW_LINKS)) continue;
+                var target = cache.resolve(name);
+                if (Files.isRegularFile(target, NOFOLLOW_LINKS)) Files.delete(binary);
+                else move(binary, target);
+            }
+        }
+    }
+
+    private static void upgradeGames(PluginPaths paths, YamlConfiguration root) throws IOException {
+        var file = paths.configFile();
+        var target = paths.gamesFile();
+        var bingo = paths.bingoDir().resolve("config.yml");
+        int version = root.getInt(VERSION, 27);
+        boolean legacyBingo = !linked(bingo) && Files.isRegularFile(bingo, NOFOLLOW_LINKS);
+        if (version != 26 && !(version == 27 && legacyBingo)) return;
+        if (linked(target))
+            throw new IOException("Cannot migrate games through symbolic link " + target);
+        boolean seed = Files.notExists(target, NOFOLLOW_LINKS);
+        var games = seed ? bundled("games.yml") : read(target);
+        if (seed && version == 26) copyGameOptions(root, games);
+        if (legacyBingo) {
+            var old = read(bingo);
+            String prefix = "games.Bingo.rules.";
+            for (String key :
+                    List.of("locale", "prefix", "cards", "filters", "daily-vote", "remix"))
+                overlay(old, key, games, prefix + key);
+            // The retired file used probabilities in [0,1]. The catalog uses percentages.
+            if (old.get("remix.chance") instanceof Number chance && chance.doubleValue() <= 1) {
+                games.set(
+                        prefix + "remix.chance",
+                        java.math.BigDecimal.valueOf(chance.doubleValue())
+                                .movePointRight(2)
+                                .doubleValue());
+            }
+        }
+        GamesConfig.parse(games);
+        if (seed || legacyBingo) saveUpgrade(target, games);
+        if (legacyBingo) Files.delete(bingo);
+        if (version == 26) {
+            for (String key :
+                    List.of("chat.player", "chat.refugee", "chat.spectator", "chat.daily")) {
+                if (root.get(key) instanceof String text)
+                    root.set(key, LegacyText.untranslateColorCodes(text));
+            }
+            for (String key :
+                    List.of(
+                            "enabled-games",
+                            "formal-events",
+                            "daily",
+                            "leaderboard-sync.enabled-games",
+                            "parkourtag")) root.set(key, null);
+            root.set(VERSION, 27);
+            saveUpgrade(file, root);
+        }
+    }
+
+    private static void overlay(
+            YamlConfiguration source, String from, YamlConfiguration target, String to) {
+        var section = source.getConfigurationSection(from);
+        if (section == null) {
+            if (source.isSet(from)) target.set(to, source.get(from));
+            return;
+        }
+        if (!target.isConfigurationSection(to)) target.createSection(to);
+        for (String key : section.getKeys(false))
+            overlay(source, from + "." + key, target, to + "." + key);
+    }
+
+    private static void copyGameOptions(YamlConfiguration root, YamlConfiguration games)
+            throws IOException {
+        for (var pair :
+                java.util.Map.of(
+                                "enabled-games",
+                                "enabled",
+                                "daily.enabled-games",
+                                "daily.enabled",
+                                "leaderboard-sync.enabled-games",
+                                "leaderboard-sync")
+                        .entrySet()) {
+            if (!root.contains(pair.getKey())) continue;
+            var names = root.getList(pair.getKey());
+            if (names == null) throw new IOException("Expected list at " + pair.getKey());
+            var enabled = java.util.EnumSet.noneOf(GameTypeEnum.class);
+            for (Object name : names) {
+                var game = name instanceof String s ? GameTypeEnum.fromCommand(s.trim()) : null;
+                if (game == null)
+                    throw new IOException("Unknown game in " + pair.getKey() + ": " + name);
+                enabled.add(game);
+            }
+            for (var game : GameTypeEnum.values())
+                games.set(
+                        "games." + game.configurationName() + "." + pair.getValue(),
+                        enabled.contains(game));
+        }
+        for (var game : GameTypeEnum.values()) {
+            String name = game.configurationName();
+            String formal = "formal-events." + name + ".maps";
+            if (!root.contains(formal)) formal = "formal-events." + game.commandName() + ".maps";
+            overlay(root, formal, games, GamesConfig.formalMapsPath(game));
+            String daily = "daily.games." + name;
+            if (!root.contains(daily)) daily = "daily.games." + game.commandName();
+            overlay(root, daily, games, "games." + name + ".daily");
+        }
+        overlay(
+                root,
+                "parkourtag.max-chaser-times",
+                games,
+                "games.ParkourTag.rules.max-chaser-times");
+    }
+
+    private static void upgradeRules(PluginPaths paths) throws IOException {
+        var file = paths.rulesFile();
+        var schedule = paths.configDir().resolve(LEGACY_SCHEDULE);
+        if (linked(file) || linked(schedule)) return;
+        boolean hasSchedule = Files.isRegularFile(schedule, NOFOLLOW_LINKS);
+        var old = Files.isRegularFile(file, NOFOLLOW_LINKS) ? read(file) : null;
+        if (old == null && !hasSchedule) return;
+        int version = old == null ? 1 : old.getInt(VERSION, 1);
+        if (version == 2 && !hasSchedule) return;
+        if (version != 1 && version != 2)
+            throw new IOException("Unsupported rules.yml version " + version);
+        var rules = version == 2 ? old : bundled("rules.yml");
+        if (old != null && version == 1) {
+            overlay(old, "titles", rules, "titles");
+            for (String key : old.getKeys(false)) {
+                if (key.equals("titles") || key.equals("dont-edit-this")) continue;
+                var game = GameTypeEnum.fromCommand(key);
+                if (game == null) throw new IOException("Unknown game in rules.yml: " + key);
+                overlay(old, key, rules, "games." + game.configurationName());
+            }
+        }
+        if (hasSchedule) {
+            var messages = read(schedule);
+            for (String key : messages.getKeys(false)) {
+                if (key.equals("dont-edit-this") || key.equals("config-version")) continue;
+                String path = "schedule.next-round-soon";
+                if (!key.equals("next-round-soon")) {
+                    boolean points = key.endsWith("-points");
+                    var game =
+                            GameTypeEnum.fromCommand(
+                                    points ? key.substring(0, key.length() - 7) : key);
+                    if (game == null) throw new IOException("Unknown announcement " + key);
+                    path =
+                            "games."
+                                    + game.configurationName()
+                                    + ".announcement."
+                                    + (points ? "points" : "introduction");
+                }
+                var lines = messages.getList(key);
+                if (lines == null) throw new IOException("Expected list for " + key);
+                var inner = new java.util.ArrayList<>(lines);
+                if (!inner.isEmpty() && inner.getFirst() instanceof String first && isBorder(first))
+                    inner.removeFirst();
+                if (!inner.isEmpty() && inner.getLast() instanceof String last && isBorder(last))
+                    inner.removeLast();
+                rules.set(path, inner);
+            }
+        }
+        GameIntroductions.parse(rules);
+        saveUpgrade(file, rules);
+        if (hasSchedule) Files.delete(schedule);
+    }
+
+    private static boolean isBorder(String text) {
+        return ink.ziip.championshipscore.shared.presentation.ChatLineWidth.stripColors(text)
+                .strip()
+                .matches("━+");
+    }
+
+    private static void upgradeMessages(Path file) throws IOException {
+        if (!Files.isRegularFile(file, NOFOLLOW_LINKS)) return;
+        var yaml = read(file);
         if (yaml.getInt("dont-edit-this.version") != 75) return;
         // A duplicate in v75 shadowed the restaurant announcement with Robot's default.
         String key = "code-text.crafting-feast.start-preparation";
@@ -206,6 +409,7 @@ public final class PluginLayoutMigrator {
     }
 
     private static void saveUpgrade(Path file, YamlConfiguration yaml) throws IOException {
+        Files.createDirectories(file.getParent());
         Path temp = Files.createTempFile(file.getParent(), ".config-", ".tmp");
         try {
             yaml.save(temp.toFile());
