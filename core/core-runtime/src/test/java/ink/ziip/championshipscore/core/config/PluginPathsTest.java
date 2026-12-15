@@ -65,7 +65,7 @@ class PluginPathsTest {
         assertEquals(Set.of(GameTypeEnum.values()), games.entries().keySet());
         assertTrue(
                 games.entries().values().stream().allMatch(GamesConfigSnapshot.GameEntry::enabled));
-        assertEquals(1, BundledYaml.load("scoreboards.yml").getInt("dont-edit-this.version"));
+        assertEquals(2, BundledYaml.load("scoreboards.yml").getInt("dont-edit-this.version"));
         assertEquals(2, BundledYaml.load("rules.yml").getInt("dont-edit-this.version"));
     }
 }

@@ -4,7 +4,7 @@
 
 ## 蓝图有效性
 
-按[蓝图缓存格式](../04-development/05-world-templates-and-virtualization.md#离线提取与蓝图缓存)核对 YAML 与 `.ccbp` 的名称、星级、坐标和方块状态。分别测试无缓存、缓存过期、缓存损坏和仅有二进制蓝图的情况。
+按[蓝图缓存格式](../04-development/05-world-templates-and-virtualization.md#离线提取与蓝图缓存)核对 `games/buildmart/blueprints/*.yml` 与 `state/cache/buildmart-blueprints/*.ccbp` 的名称、星级、坐标和方块状态。分别测试无缓存、缓存过期、缓存损坏和仅有二进制蓝图的情况。
 
 - 方块列表必须可解析，BlockData 有效，坐标唯一且位于允许的 7×7×7 范围。
 - 蓝图不能为空；错误应包含文件名及条目位置，不通过跳过坏行缩小目标数。

@@ -25,6 +25,8 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import unquote
 
+from game_catalog import configuration_names
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(ROOT, "docs")
 
@@ -115,6 +117,7 @@ RETIRED_IDENTIFIERS = {
     "BaseGameInstanceManager",
     "GameInstanceHandler",
     "RemoteBingoInstance",
+    "ScheduleMessageConfig",
 }
 
 # Identifiers that come from dependencies or other repositories.
@@ -380,15 +383,62 @@ def parse_game_names(message_yml):
     return dict(re.findall(r"^  ([a-z0-9-]+): (.+)$", section[1], re.MULTILINE))
 
 
+def check_catalog(name: str, text: str, version: int, expected: set[str]) -> list[str]:
+    """Scan the bundled block mappings directly so duplicate keys cannot be overwritten."""
+    problems = []
+    sections = {}
+    current = None
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.partition("#")[0].rstrip()
+        if not line:
+            continue
+        if not line.startswith(" "):
+            current = line.removesuffix(":").strip("'\"")
+            if current in sections:
+                problems.append(f"{name}:{number}: duplicate section {current}")
+            sections[current] = []
+        elif current and re.match(r"^  \S", line):
+            sections[current].append(line.strip())
+    if sections.get("dont-edit-this") != [f"version: {version}"]:
+        problems.append(f"{name}: expected dont-edit-this.version {version}")
+    seen = set()
+    for entry in sections.get("games", []):
+        key = entry.partition(":")[0].strip().strip("'\"")
+        if key in seen:
+            problems.append(f"{name}: duplicate game {key}")
+        seen.add(key)
+    if missing := expected - seen:
+        problems.append(f"{name}: missing games {sorted(missing)}")
+    if unknown := seen - expected:
+        problems.append(f"{name}: unknown games {sorted(unknown)}")
+    return problems
+
+
+def check_retired_config(documents):
+    pattern = re.compile(
+        r"config/schedule-message\.yml|games/bingo/config\.yml|\bScheduleMessageConfig\b"
+    )
+    return [
+        f"{os.path.relpath(path, ROOT)}:{number}: retired configuration -> {match[0]}"
+        for path, text in documents
+        for number, line in enumerate(text.splitlines(), 1)
+        if (match := pattern.search(line))
+    ]
+
+
 def check_game_names():
     games_doc = Path(DOCS, "02-games", "01-games.md")
     resources = Path(ROOT, "core/core-runtime/src/main/resources")
     names = parse_game_names((resources / "message.yml").read_text(encoding="utf-8"))
-    rules = (resources / "rules.yml").read_text(encoding="utf-8")
-    catalog = rules.partition("\ngames:\n")[2]
-    games = re.findall(r"^  ([A-Z][A-Za-z0-9]+):\s*$", catalog, re.MULTILINE)
+    games = configuration_names(Path(ROOT))
     row = re.compile(r"\| \[([^\]]+)\]\(#[^)]+\) \| `([^`]+)` \| `([^`]+)` \|")
     problems = []
+    if len(games) != 21:
+        problems.append(f"GameTypeEnum: expected 21 games, found {len(games)}")
+    for name, version in (("games.yml", 1), ("rules.yml", 2)):
+        problems.extend(
+            check_catalog(name, (resources / name).read_text(encoding="utf-8"), version, games)
+        )
     documented = set()
     tokens = set()
     for line in games_doc.read_text(encoding="utf-8").splitlines():
@@ -408,10 +458,10 @@ def check_game_names():
                 f"docs/02-games/01-games.md: {config} display name '{display}' "
                 f"!= message.yml '{expected}'"
             )
-    if not games or len(games) != len(set(games)):
-        problems.append("rules.yml: missing or duplicate game keys")
     if difference := set(games) ^ documented:
-        problems.append(f"docs/02-games/01-games.md differs from rules.yml: {sorted(difference)}")
+        problems.append(
+            f"docs/02-games/01-games.md differs from GameTypeEnum: {sorted(difference)}"
+        )
     readme = Path(ROOT, "README.md").read_text(encoding="utf-8")
     count = re.search(r"(\d+) 个游戏项目", readme)
     if not count or int(count[1]) != len(games):
@@ -435,6 +485,7 @@ def main():
     problems += check_tables(documents)
     problems += check_paths(documents)
     problems += check_retired_identifiers(documents)
+    problems += check_retired_config(documents)
     problems += check_identifiers(documents, java_classes)
     problems += check_config_keys(documents, blob)
     problems += check_game_names()

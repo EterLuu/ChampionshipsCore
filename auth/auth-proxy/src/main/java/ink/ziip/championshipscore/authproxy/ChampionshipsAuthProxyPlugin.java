@@ -57,7 +57,7 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
                             config.getBoolean("api.allow-insecure-private-http"),
                             Duration.ofSeconds(config.getLong("api.connect-timeout-seconds", 3)),
                             Duration.ofSeconds(config.getLong("api.request-timeout-seconds", 5)));
-            notBoundMessage = config.getString("messages.not-bound");
+            notBoundMessage = config.getString("messages.unbound");
             banPresentation = BanPresentation.from(config::getString, "messages.banned");
             revokedMessage = config.getString("messages.revoked");
             unavailableMessage = config.getString("messages.unavailable");
@@ -220,6 +220,7 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
 
     static Configuration loadConfiguration(File file, InputStream defaults) throws IOException {
         if (defaults == null) throw new IllegalStateException("Missing bundled config.yml");
+        AuthProxyConfig.migrateIfNeeded(file.toPath());
         var provider = ConfigurationProvider.getProvider(YamlConfiguration.class);
         return provider.load(file, provider.load(defaults));
     }

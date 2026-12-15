@@ -7,7 +7,7 @@ public final class TNTRunSidebar {
     private TNTRunSidebar() {}
 
     public static void contribute(TNTRunSession session, SidebarContribution sidebar) {
-        sidebar.put("tntrun.alive-players", Integer.toString(session.getSurvivedPlayerNums()));
+        sidebar.put("tntrun.alive", Integer.toString(session.getSurvivedPlayerNums()));
         sidebar.put("tntrun.rain-countdown", Integer.toString(rainCountdown(session)));
     }
 

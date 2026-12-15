@@ -13,12 +13,12 @@ public final class BuildMartSidebar {
                         ? null
                         : session.teamStateOf(sidebar.viewerTeam());
         sidebar.put(
-                "buildmart.completed-builds",
+                "buildmart.completed",
                 state == null
                         ? ScoreMessages.PLACEHOLDER_NONE
                         : Integer.toString(state.getCompletedCount()));
         sidebar.put(
-                "buildmart.total-stars",
+                "buildmart.stars",
                 state == null
                         ? ScoreMessages.PLACEHOLDER_NONE
                         : Integer.toString(state.getTotalStars()));

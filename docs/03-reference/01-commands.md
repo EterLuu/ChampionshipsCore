@@ -54,7 +54,7 @@
 
 `/cc vote <配置名称>` 使用 [游戏指南](../02-games/01-games.md) 的“配置名称”一列中的值，匹配不区分大小写；`DragonEggCarnival`、`Dodgebolt` 与 `SulfurSoccer` 不参与投票。
 
-观战命令使用启用游戏的配置名称，Tab 补全会自动隐藏 `enabled-games` 中未启用的游戏。
+观战命令使用启用游戏的配置名称，Tab 补全会自动隐藏 `config/games.yml` 中 `games.<PascalCase>.enabled` 为 `false` 的游戏。
 
 `/cc play`、`/cc party`、`/cc daily` 的匹配、小队、统计与排行榜详见 [自由游玩模式](../02-games/04-daily-mode.md)。`/cc play leave` 只适用于自由游玩，不能退出正式赛事或手动开设的对局。比赛观众可以使用独立的 `/cc spectate leave` 结束观战，该命令不允许参赛者退赛。
 
@@ -152,7 +152,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 
 `all` 放在队伍位置表示全选队伍。`--arena all` 选中空区会报错。烫手鳕鱼按每盆至少两人收缩追逐范围。`SpectateMenu` 只提供活动分区的传送入口。合成盛宴和人机验证按队序各占一间餐厅或一条赛道。
 
-普通正式赛按实际轮次预检并保留名册与运行副本，省略参数时使用配置的地图安排和注册队伍。正式决赛默认选总榜前二。管理员不会仅因发出指令就加入参赛名册，观众自行选择比赛。完整示例与分区语义见 [比赛启动指南](../02-games/02-game-start.md)。
+普通正式赛按实际轮次预检并保留名册与运行副本，省略参数时使用 `games.<PascalCase>.formal-maps` 的地图安排和注册队伍。正式决赛默认选总榜前二。管理员不会仅因发出指令就加入参赛名册，观众自行选择比赛。完整示例与分区语义见 [比赛启动指南](../02-games/02-game-start.md)。
 
 ### 管理员命令
 

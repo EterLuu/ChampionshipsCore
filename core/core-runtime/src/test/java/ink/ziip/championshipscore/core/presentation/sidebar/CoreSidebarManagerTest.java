@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.integration.papi.ChampionshipPlaceholder;
+import ink.ziip.championshipscore.core.integration.papi.SchedulePlaceholder;
+import ink.ziip.championshipscore.core.rank.RankManager;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.SharedSidebar;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestPairedArena;
@@ -28,6 +31,78 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 class CoreSidebarManagerTest {
+    @Test
+    void nativeLobbyAgreesWithExternalExpansionsForRankedAndUnrankedPlayers() throws Exception {
+        var plugin = allocate(TestPlugin.class);
+        var ranks = allocate(LobbyRanks.class);
+        set(plugin, "rankManager", ranks);
+        var sidebar = new CoreSidebarManager(plugin);
+        var schedule = new SchedulePlaceholder(plugin);
+        var championship = new ChampionshipPlaceholder(plugin);
+        var id = UUID.randomUUID();
+        var viewer =
+                proxy(
+                        org.bukkit.OfflinePlayer.class,
+                        (p, m, a) -> m.getName().equals("getUniqueId") ? id : null);
+        for (int rank : List.of(3, 0, Integer.MAX_VALUE)) {
+            ranks.rank = rank;
+            assertEquals(
+                    java.util.Map.of(
+                            "lobby.round-total", schedule.onRequest(viewer, "round_total"),
+                            "lobby.round-max", schedule.onRequest(viewer, "round_max"),
+                            "lobby.round-weight", schedule.onRequest(viewer, "round_points"),
+                            "lobby.player-points", championship.onRequest(viewer, "player_points"),
+                            "lobby.player-rank", championship.onRequest(viewer, "player_rank"),
+                            "lobby.team-points",
+                                    championship.onRequest(viewer, "player_team_points"),
+                            "lobby.team-rank", championship.onRequest(viewer, "player_team_rank")),
+                    sidebar.lobbyValues(id));
+        }
+    }
+
+    private static final class LobbyRanks extends RankManager {
+        private int rank;
+
+        LobbyRanks() {
+            super(null);
+        }
+
+        @Override
+        public int getRound() {
+            return 3;
+        }
+
+        @Override
+        public int getTotalEventRounds() {
+            return 6;
+        }
+
+        @Override
+        public double getPointMultiple(int round) {
+            return round * 0.5;
+        }
+
+        @Override
+        public double getPlayerPoints(UUID id) {
+            return 12.35;
+        }
+
+        @Override
+        public double getPlayerTeamPoints(UUID id) {
+            return 1234;
+        }
+
+        @Override
+        public int getPlayerRank(UUID id) {
+            return rank;
+        }
+
+        @Override
+        public int getPlayerTeamRank(UUID id) {
+            return rank == 3 ? 1 : rank;
+        }
+    }
+
     @ParameterizedTest
     @EnumSource(GameTypeEnum.class)
     void eliminatedRosterMemberUsesTheSpectatorViewUntilRestored(GameTypeEnum game)

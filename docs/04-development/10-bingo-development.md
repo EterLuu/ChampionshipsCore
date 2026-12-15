@@ -38,16 +38,16 @@ LOCAL 的卡片菜单、卡片物品、指南针和传送门由 `BingoManager` �
 | `DAILY` | 排队、投票和奇遇，核对必到选手 | 用难度权重及日常时长，独立日常战绩 |
 | `TEST`、`TEST_EVENT` | 显式启用测试入口，按测试身份、会话、代次和轮次准入 | 可指定难度与奇遇，使用难度权重和地图秒数，积分隔离 |
 
-游戏说明放在 `config/rules.yml` 的 `bingo` 下，保持目标、玩法、计分、提示四节。地图只配空间与参数。远端由 `BingoManifestFactory` 冻结清单。本地直接执行回合计划。需要介绍时预留 45 秒，缺少介绍点使用世界出生点。介绍与准备时钟内不能提前发可用题卡或装备。
+游戏说明放在 `config/rules.yml` v2 的 `games.Bingo` 下，含目标、玩法、计分、提示与 `announcement` 公告。地图只配空间与参数。远端由 `BingoManifestFactory` 冻结清单。本地直接执行回合计划。需要介绍时预留 45 秒，缺少介绍点使用世界出生点。介绍与准备时钟内不能提前发可用题卡或装备。
 
-- `games/bingo/areas/<地图>.yml` 的 `timer` 默认 720 秒，`prepare-time` 默认 10 秒。准备后执行安置，成功后开始 5 秒最终倒计时。进入比赛后有 180 秒 PvP 保护。准备阶段中止须撤销时钟、散落和迟到回调。
+- `games/bingo/areas/<地图>.yml` 的 `timer` 留空时取 `config/games.yml` 的 `games.Bingo.rules.default-timer`（默认 900 秒），同级 `prepare-time` 默认 10 秒。准备后执行安置，成功后开始 5 秒最终倒计时。进入比赛后有 180 秒 PvP 保护。准备阶段中止须撤销时钟、散落和迟到回调。
 - 本地普通局 `scatter-jitter` 为零时按圆盘采样，正值按环形采样，`scatter-radius` 以方块计。`scatter-max-tries` 在 LOCAL 限制每人候选次数，在 Worker 限制每队加载的候选区块数。所有搜索阶段共用额度。DAILY 固定半径 180、抖动 32、尝试 40 次、无常驻药水。普通地图效果使用 `permanent-effects`。
 - 本地散落等待上限 1200 tick。Worker 搜索队伍出生点和全队安置各有 1200 tick 无进展保护。测试连接的入场放置单独限制 10 秒。`WorkerPreparation` 搜索期间重连者先恢复等待状态，不能把整批地形搜索算进一次重连。所有队伍出生点就绪、全局线程受理结果后，重新读取本轮在线连接，再发放装备、执行安置和最终倒计时。
 - `WorkerScatterPlan` 在 16,000 格边长的世界内保留 3,000 格边缘，候选整块落在两轴的 [-5000, 4999]。单队从全区采样。多队先按方格间距分配区域，本区预算取总额度的一半向下取整，至少 1、至多 8。前半段优先首选区，后半段使用扩展区。余下次数优先到其他区域寻找，全程跳过已试区块。
 - 16 队时，任意两队的候选区块最近点至少相距 1,024 格，且使用不同的 512×512 分区。更密的网格取 1,024 和中心间距一半向下取整的较小值。本区查找期间先保留整块扩展区，选定后只保留落点区块。换区需在异步加载前取得预留，不能与其他队仍在搜索的范围重叠。
 - `WorkerTeamScatterService` 每队至多发起一个请求，全局最多四个。`SafeScatterService.findSafeLocationInChunk` 在所属区域线程检查单个区块内最多 256 列。地形不合适时队伍排到队尾，加载错误直接终止。额度耗尽、取消或超时都不能把未安置的队伍送到公共出生点。所有队伍确定位置后才开始安置，同队共用落点。
 - `WorkerTeamScatterService` 只合并同一个实体的在途传送。两个 `Player` 即使按 UUID 相等，也可能属于不同连接。区块加载完成、提交传送及回调时核对当前场次、阶段、连接与角色。操作结束清除实体引用。失效连接不能登记已安置，也不能用它的失败中止比赛。当前连接的真实传送失败仍须阻止开赛。
-- `DailyBingoVoteController` 统一掌握当前投票和资格。模式、难度、线数共用 `daily-vote.seconds`，创世单独使用 `genesis-seconds` 与 `genesis-options`。操作必须属于当前投票、页面和连接。奇遇按 `remix.enabled` 和 `remix.chance` 抽取。`dailyDurationSeconds()` 取难度基础时间，改变卡片的奇遇加 10 分钟，合作固定 60 分钟。
+- `DailyBingoVoteController` 统一掌握当前投票和资格。模式、难度、线数共用 `daily-vote.seconds`，创世单独使用 `genesis-seconds` 与 `genesis-options`。操作必须属于当前投票、页面和连接。奇遇由 `games.Bingo.rules.remix.enabled` 控制，`remix.chance` 按 0 到 100 的百分比填写。`dailyDurationSeconds()` 取难度基础时间，改变卡片的奇遇加 10 分钟，合作固定 60 分钟。
 
 ## 卡池与生成
 
@@ -57,7 +57,7 @@ LOCAL 的卡片菜单、卡片物品、指南针和传送门由 `BingoManager` �
 
 ### 添加一项已有类型的题目
 
-1. 在 `games/bingo/config.yml` 的 `cards.selected` 选择 `games/bingo/cards/<名称>.yml` 的文件名主体。核对加载日志中的实际文件、总数和排除数。名称错误可能回到默认池。调试时给测试池使用独立名称。
+1. 在 `config/games.yml` 的 `games.Bingo.rules.cards.selected` 选择 `games/bingo/cards/<名称>.yml` 的文件名主体。核对加载日志中的实际文件、总数和排除数。名称错误可能回到默认池。调试时给测试池使用独立名称。
 2. 在 `categories` 下按瓶颈归组，或在 `singletons` 下按类型放独立条目。一个分类每张卡最多抽一项。组内多个候选共用抽取机会。通配模式使用 `*`、`?`，以星号开头的 YAML 标量要加引号。
 3. 按稳定的 `objectiveId` 填写 `games/bingo/tierlists/<名称>.yml` 的 `tiers`。`cards.tierlist` 指向该表，匹配时覆盖内联难度。未匹配沿用条目难度，未声明时为 `MEDIUM`。`games/bingo/tags/<标签>.yml` 的 `values` 使用相同 ID 模式。`filters.exclude` 排除，`filters.caps` 限制每张卡的数量。维度标签如 `dim:the_end` 自动生成。
 4. 检查开局装备排除、维度、注册表、难度和同一主体去重之后的容量。要覆盖支持的所有尺寸、会换题的奇遇和个人卡。过滤后凑不齐整卡就拒绝生成，不能用无关物品补格。`REMOTE` 在通配展开后对照共同内容基线，创建清单和 Worker 编译时再验证。
@@ -219,8 +219,8 @@ Redis Streams 至少投递一次。处理成功后 `XACK`，失联的待确认�
 | `games/bingo/lang/zh_CN.yml` 和 `games/bingo/lang/en_US.yml` | v7 的 `card.win_hint` 使用 `points`、`domination`、`speedrun`、`quantity`、`coop` 五个子键。两种连线模式的 `{0}` 为所需线数。同步调整 `mode` 下的说明和所有难度模板，核对 `dont-edit-this.version` |
 | 同一语言文件中的 `card_difficulty.<档名>.lore` | `{0}` 至 `{4}` 依次显示题目五档权重，`{5}` 显示基础分钟。使用 `BingoRuleText.difficultyLore`，不要在语言里写死比例或时长 |
 | `config/gui.yml` | v64 的 `games.bingo.menus.card.items.info.lore` 使用 `%win-hint%`。保留现有标题、布局、继承和自定义颜色 |
-| `config/schedule-message.yml` | v15 的 `bingo-points` 描述单格名次和每位成员的连线奖励，移除额外全卡奖励的说法 |
-| `config/rules.yml`、地图与自定义卡池 | 核对运营规则与实际分值及局长。按键合并，保留已发布地图、坐标、权重和卡池选择 |
+| `config/rules.yml` | v2 的 `games.Bingo.announcement.points` 描述单格名次和每位成员的连线奖励，移除额外全卡奖励的说法 |
+| `config/games.yml`、地图与自定义卡池 | 核对运营规则与实际分值及局长。按键合并，保留已发布地图、坐标、权重和卡池选择 |
 
 `BingoRuleText.winHint` 在 Core 渲染本局提示，协议中的 `card.win_hint` 仍是一段已确定的字符串。协议 12 的任务必须带 `display.text-version=1`、名称、说明行数和各行内容。`WorkerTaskDisplay` 一次解析，地图、菜单和完成消息复用。不能按注册名猜标题或另存 Worker 翻译。任务文本的严格校验与其他独立展示模板的缺省规则分别维护，见[跨服任务与卡片资源](09-presentation-resources.md#跨服任务与卡片资源)。
 

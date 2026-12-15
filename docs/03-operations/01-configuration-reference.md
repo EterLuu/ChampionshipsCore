@@ -1,0 +1,57 @@
+# 配置参考
+
+下表路径相对于 `plugins/ChampionshipsCore/`。各文件用独立的 `dont-edit-this.version` 记录结构版本。编辑前先按用途找到文件，保留现有版本头和无关的自定义值。
+
+| 要做的事 | 文件 | 版本与入口 |
+| --- | --- | --- |
+| 切换大厅模式、连接数据库、Redis 或远端 Worker | `config.yml` | v27，`mode`、`database`、`redis`、`bingo` |
+| 开放游戏、指定正式赛地图、调计分和日常队列 | `config/games.yml` | v1，`games.<PascalCase>` |
+| 改赛前介绍、下轮提示和计分公告 | `config/rules.yml` | v2，`titles`、`schedule`、`games` |
+| 改大厅、地图编辑、地图状态和游戏侧栏 | `config/scoreboards.yml` | v2，`settings`、`style`、`values`、`presentation`、`boards` |
+| 改菜单和通用文案 | `config/gui.yml`、`config/message.yml` | 分别为 v64 和 v76 |
+| 调场地空间、点位和机关 | 各图 `map.yml` 或 `games/bingo/areas/<地图>.yml` | v1，按[地图编辑流程](../02-games/03-map-editing.md)保存 |
+
+## 服务器和游戏
+
+主配置还保留身份、队伍限制、大厅位置、聊天、轮次倍率、榜单连接、测试准入和世界虚拟化。逐项开关、地图池与玩法参数集中在 [games.yml 默认资源](../../core/core-runtime/src/main/resources/games.yml)。21 个游戏必须各有一项，键名与 [游戏指南](../02-games/01-games.md)第三列一致。例如激流勇进的配置名为 `RiptideRush`，命令为 `riptide`，模板目录为 `riptiderush`。
+
+| 每个游戏下的键 | 用法 |
+| --- | --- |
+| `enabled` | 控制该游戏是否启用 |
+| `formal-maps` | 按注册名列出正式赛地图顺序，空列表通常取登记地图。烫手鳕鱼须先配置地图池 |
+| `leaderboard-sync` | 选择日常榜单同步项目，连接与总开关在主配置 |
+| `daily` | 控制日常开放、人数、队伍容量、倒计时与并发，须有对应适配器 |
+| `rules` | 存放游戏参数及默认时长。跑酷追击的追击次数上限为 `games.ParkourTag.rules.max-chaser-times` |
+| `scoring` | 存放玩法分值与计分系数。正式赛轮次倍率另由赛事或主配置提供 |
+
+Bingo 的卡池选择、难度权重、筛选、语言、投票和奇遇参数已并入 `games.Bingo.rules`，名次与连线分归 `games.Bingo.scoring`。例如把 `games.Bingo.rules.cards.selected` 设为 `default` 会选取 `games/bingo/cards/default.yml`。实际卡片、语言、标签、难度表与地图仍在 `games/bingo/`。本地或远端执行由主配置的 `bingo.execution-mode` 选择。
+
+## 介绍、公告和侧栏
+
+[rules.yml 默认资源](../../core/core-runtime/src/main/resources/rules.yml)的 `titles` 定义四节标题。`games.<PascalCase>` 下的 `goal`、`play`、`score`、`tips` 是纯文本说明。`announcement.introduction` 与 `announcement.points` 是两组带色公告。下轮提示由 `schedule.next-round-soon` 提供，`schedule.border` 统一添加边框。计分说明应与实际分值一同更新，详见[介绍格式](../04-development/06-game-integration.md#游戏介绍的统一格式)。
+
+[scoreboards.yml 默认资源](../../core/core-runtime/src/main/resources/scoreboards.yml)的大厅和全部 21 个游戏只使用原生 `{...}` 字段。赛事大厅按查看者读取积分与排名，游戏按当前会话填值。每板最多 15 行。自定义地图覆盖写在 `boards.games.<PascalCase>.maps.<地图>`。Core 默认启用 `settings.papi-fallback: true`，供自定义模板中的外部表达式使用。现有 PlaceholderAPI 扩展继续供其他插件调用。远程 Bingo 由 Worker 按开局时收到的模板与本场数据渲染。字段见[侧栏记分板](../02-games/05-presentation.md#侧栏记分板)。
+
+## 地图与蓝图
+
+21 个游戏的内置默认资源均为 `<game_slug>/map.yml`。按玩法使用 `bounds.min`、`bounds.max`、`spawns.spectator`、`spawns.introduction`、`spawns.introduction-game-mode` 和 `replication.*`。向量仅有 `{x, y, z}`，禁止 Bukkit 类型标记。只有 TGTTOS 使用 `countdown-block-disappearance`。
+
+20 个本地游戏只在模板草稿和新发布版保存局部坐标，已发布版保持只读。Bingo 从独立的地图目录登记。BuildMart 作者维护 `games/buildmart/blueprints/*.yml`，程序把同名编译缓存写入 `state/cache/buildmart-blueprints/*.ccbp`。请保留只有二进制文件的旧蓝图。详见[地图模板与世界虚拟化](../04-development/05-world-templates-and-virtualization.md)。
+
+## 配套插件
+
+三个插件在各自服务器的 `plugins/` 下读取独立文件。默认头均为 `dont-edit-this.version: 1`。启动时先读取磁盘原文，缺少版本才迁移，已有不支持的版本会拒绝加载。迁移通过同目录临时文件原子替换，已是 v1 的文件不会重复迁移。
+
+| 文件 | 本机配置 |
+| --- | --- |
+| `ChampionshipsAuthBridge/config.yml` | 资料同步、Bot 策略、准入归属、首次同步前策略和转发凭据验证 |
+| `ChampionshipsAuthProxy/config.yml` | 代理准入、Bot 策略、离线缓存、后端路由和转发凭据签发 |
+| `ChampionshipsBingoWorker/config.yml` | Worker 身份、Redis、返回路由、世界槽、种子筛选、测试和转发凭据验证 |
+
+两端认证消息共用 `messages.unbound`、`messages.banned`、`messages.revoked`、`messages.maintenance`、`messages.unavailable`。Bridge 另有 `messages.uuid-mismatch` 和 `messages.username-updated`。封禁日期及缺省值归 `ban-presentation`，后端转发拒绝文案归 `forwarding-ticket.rejected-message`。接口地址和密钥按[认证部署](../01-getting-started/01-auth-deployment.md)配置。Worker 不另设游戏规则和侧栏文件。
+
+## 升级核对
+
+1. 在隔离目录保存旧配置副本，核对服务器版本、游戏名、地图池和对应资产。不要先手工提高版本。
+2. Core 启动时由 `PluginLayoutMigrator` 在服务装配前迁移。旧游戏开关、追击次数和 Bingo 参数并入游戏目录配置，旧赛程简报并入规则文件。侧栏 v1 只转换 `boards` 内已知字段，保留自定义文字、样式、指定地图名的表达式和第三方变量。通过模板校验才原子写入。
+3. 逐项对照自定义值，核对 21 个游戏键、地图版本、侧栏标题与队伍视角。认证与 Worker 配置应核对地址、密钥和超时，避免将密钥写入日志。再次启动确认迁移没有重复改写。

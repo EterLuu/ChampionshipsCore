@@ -21,9 +21,11 @@ mvn -B -ntp -pl auth/auth-bridge,auth/auth-proxy -am clean package
 
 ## 配置
 
-两端生成配置都包含以下字段。示例域名和密钥需要替换；此片段合并到生成文件中，保留各插件其他字段：
+`ChampionshipsAuthBridge/config.yml` 和 `ChampionshipsAuthProxy/config.yml` 均为 v1。首次启动会在读取默认值前迁移无版本头的旧文件并原子替换。显式版本必须是整数 1。下面是两端共用的片段，填写各自的地址、客户端名和密钥，保留其他设置。
 
 ```yaml
+dont-edit-this:
+  version: 1
 api:
   base-url: https://identity.example.com
   key-id: example-client
@@ -39,7 +41,9 @@ api:
 
 Bridge 使用 writer key，Proxy 使用独立 reader key。HTTPS 可用于远程接口；非回环 HTTP 只有明确启用 `allow-insecure-private-http` 才被接受。替换生成的 `messages.*` 中账号绑定地址与提示文案，避免沿用模板中的示例或部署地址。
 
-AuthBridge 的 `access.admission-owner`：
+两端统一使用 `messages.unbound`、`messages.banned`、`messages.revoked`、`messages.maintenance` 和 `messages.unavailable`。Bridge 另有 `messages.uuid-mismatch` 和 `messages.username-updated`。封禁缺省文案、时间格式与时区归 `ban-presentation`，后端转发拒绝文案归 `forwarding-ticket.rejected-message`。迁移保留自定义文本和密钥，升级后核对[配置参考](../03-operations/01-configuration-reference.md#配套插件)。
+
+Bridge 的 `access` 只管理 `fail-closed-before-first-sync` 和 `admission-owner`。后者有两个选项。
 
 | 值 | 适用场景 |
 | --- | --- |

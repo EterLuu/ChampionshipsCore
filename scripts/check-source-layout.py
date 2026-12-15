@@ -7,6 +7,8 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+from game_catalog import bundled_maps
+
 # Unicode Script=Han, including radicals, compatibility forms and supplementary ideographs.
 HAN = re.compile(
     r"[\u2e80-\u2e99\u2e9b-\u2ef3\u2f00-\u2fd5\u3005\u3007\u3021-\u3029"
@@ -54,6 +56,32 @@ def test_template_world_keys() -> None:
         assert template_world_keys(Path(path), sample) == [1, 2, 3, 4]
         assert not template_world_keys(Path(path), "# world: old\nworld-built: true\nx: 1")
     assert not template_world_keys(Path("bingo/map.yml"), sample)
+
+
+VECTOR_MARKER = re.compile(
+    r"""(?:^|[\s{,])['"]?==['"]?\s*:\s*['"]?(?:org\.bukkit\.util\.)?Vector\b"""
+)
+
+
+def resource_errors(relative: Path, text: str, game_resource: bool) -> list[str]:
+    errors = []
+    if relative.name == "schedule-message.yml" or relative.parts[-2:] == ("bingo", "config.yml"):
+        errors.append("retired resource, use games.yml or rules.yml")
+    if game_resource and relative.name in {"area.yml", "template.yml"}:
+        errors.append("bundled game defaults must use <game_slug>/map.yml")
+    if VECTOR_MARKER.search(text):
+        errors.append("Vector must be a raw coordinate section")
+    return errors
+
+
+def test_resource_errors() -> None:
+    for retired in ("schedule-message.yml", "config/schedule-message.yml", "bingo/config.yml"):
+        assert resource_errors(Path(retired), "", False)
+    for legacy in ("area.yml", "template.yml"):
+        assert resource_errors(Path("bingo", legacy), "", True)
+    for marker in ("==: Vector", "p: {'==': 'Vector'}", "- ==: org.bukkit.util.Vector"):
+        assert resource_errors(Path("config.yml"), marker, False)
+    assert not resource_errors(Path("bingo/map.yml"), "pos: {x: 1, y: 2, z: 3}", True)
 
 
 def java_files(module: Path):
@@ -111,6 +139,8 @@ def check(root: Path) -> tuple[int, list[str]]:
             source = module / "src" / kind / "java"
             text = file.read_text(encoding="utf-8")
             relative = file.relative_to(root)
+            if file.name == "ScheduleMessageConfig.java":
+                errors.append(f"{relative}: retired schedule configuration, use GameIntroductions")
             if RETIRED_GAME_TYPES.fullmatch(file.stem) or (
                 name in CORE_MODULES and RETIRED_GAME_TYPES.search(text)
             ):
@@ -230,10 +260,20 @@ def check(root: Path) -> tuple[int, list[str]]:
             if owners - {module}:
                 errors.append(f"{namespace}: orphaned tests in {module}, owned by {sorted(owners)}")
     resources = root / "core/core-games/src/main/resources"
+    expected = bundled_maps(root)
+    actual = {file.relative_to(resources) for file in resources.rglob("map.yml")}
+    for missing in sorted(expected - actual):
+        errors.append(f"{missing}: missing bundled game map")
+    for extra in sorted(actual - expected):
+        errors.append(f"{extra}: unknown game directory, expected <game_slug>/map.yml")
     for file in sorted(
         file for module in modules for file in module.glob("src/main/resources/**/*.yml")
     ):
         text = file.read_text(encoding="utf-8")
+        for problem in resource_errors(
+            file.relative_to(root), text, file.is_relative_to(resources)
+        ):
+            errors.append(f"{file.relative_to(root)}: {problem}")
         if file.is_relative_to(resources):
             for line in template_world_keys(file.relative_to(resources), text):
                 errors.append(
@@ -247,13 +287,12 @@ def check(root: Path) -> tuple[int, list[str]]:
             errors.append(f"{file.relative_to(root)}: game introductions belong in rules.yml")
         if re.search(r"^\s*==:\s*['\"]?org\.bukkit\.Location", text, re.MULTILINE):
             errors.append(f"{file.relative_to(root)}: Location must be a raw coordinate section")
-        if re.search(r"""(?:^|[\s{,])['"]?==['"]?\s*:\s*['"]?Vector\b""", text, re.MULTILINE):
-            errors.append(f"{file.relative_to(root)}: Vector must be a raw coordinate section")
     return count, errors
 
 
 def main() -> int:
     test_template_world_keys()
+    test_resource_errors()
     count, errors = check(Path(__file__).resolve().parents[1])
     for error in errors:
         print(error, file=sys.stderr)

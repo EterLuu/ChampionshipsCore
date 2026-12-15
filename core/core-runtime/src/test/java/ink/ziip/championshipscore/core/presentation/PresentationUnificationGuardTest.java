@@ -150,12 +150,19 @@ class PresentationUnificationGuardTest {
     void brandingUsesBrightOrangeGradientAndSidebarsAreUniform() throws Exception {
         var url = PresentationUnificationGuardTest.class.getResource("/scoreboards.yml");
         assertNotNull(url);
+        var bundled = yaml("scoreboards.yml");
+        assertEquals(2, bundled.get("dont-edit-this.version"));
+        assertTrue(bundled.getBoolean("settings.papi-fallback"));
+        assertFalse(Pattern.compile("%[^%\\s]+%").matcher(readResource("scoreboards.yml")).find());
+        assertEquals(
+                GameTypeEnum.values().length,
+                bundled.getConfigurationSection("boards.games").getKeys(false).size());
         SidebarConfiguration config = SidebarConfiguration.load(new File(url.toURI()));
         assertTrue(config.lobby().title().contains("联") && config.lobby().title().contains("赛"));
         assertTrue(config.lobby().title().contains("&#ffb830"));
         assertTrue(
                 config.lobby().lines().stream()
-                        .anyMatch(line -> line.contains("%schedule_round_max%")));
+                        .anyMatch(line -> line.contains("{lobby.round-max}")));
 
         String topSeparator = config.lobby().lines().getFirst();
         for (GameTypeEnum game : GameTypeEnum.values()) {
@@ -205,8 +212,16 @@ class PresentationUnificationGuardTest {
 
         var pwLines = String.join("\n", config.game(GameTypeEnum.ParkourWarrior).base().lines());
         for (var key :
-                List.of("completed", "main", "3rd", "4th", "5th", "sub1", "sub2", "sub3", "sub4"))
-            assertTrue(pwLines.contains("{parkourwarrior." + key + "}"), key);
+                List.of(
+                        "main-total",
+                        "star2",
+                        "star3",
+                        "star4",
+                        "star5",
+                        "sub1",
+                        "sub2",
+                        "sub3",
+                        "sub4")) assertTrue(pwLines.contains("{parkourwarrior." + key + "}"), key);
         var raceLines = String.join("\n", config.game(GameTypeEnum.AceRace).base().lines());
         for (var key : List.of("position", "lap", "checkpoint", "lap-times", "finished"))
             assertTrue(raceLines.contains("{acerace." + key + "}"), key);

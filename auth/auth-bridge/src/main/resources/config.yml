@@ -1,3 +1,5 @@
+dont-edit-this:
+  version: 1
 # Optional full profile endpoint prefix. Empty uses the official Mojang service.
 mojang-profile-base-url: ""
 api:
@@ -18,25 +20,26 @@ access:
   # PROXY: AuthProxy rejects external logins; BRIDGE: this plugin owns backend admission.
   admission-owner: PROXY
   fail-closed-before-first-sync: true
-  unbound-message: |-
+messages:
+  unbound: |-
     &#ff6b26你还没有获得服务器准入资格，请加入 QQ 群 785674678 申请获取准入资格。
-  banned-message: |-
+  banned: |-
     &#ff6b26你已被服务器封禁。
-  maintenance-message: |-
+  maintenance: |-
     &#696969&m--------------------------------
     &#ff6b26&l暂时无法连接
     &#ededed
     &#ededed服务器正在维护账号资料
     &#bababa请稍后重新连接；维护期间请不要重复尝试登录。
     &#696969&m--------------------------------
-  unavailable-message: |-
+  unavailable: |-
     &#696969&m--------------------------------
     &#ff6b26&l暂时无法连接
     &#ededed
     &#ededed账号服务暂时不可用
     &#bababa请稍后重新连接；如果问题持续，请联系管理员。
     &#696969&m--------------------------------
-  uuid-mismatch-message: |-
+  uuid-mismatch: |-
     &#696969&m--------------------------------
     &#ff6b26&l身份验证失败
     &#ededed
@@ -44,7 +47,6 @@ access:
     &#bababa请通过指定代理重新连接，不要使用直连地址。
     &#bababa如果仍然无法进入，请联系管理员。
     &#696969&m--------------------------------
-messages:
   username-updated: |-
     &#696969&m--------------------------------
     &#ff6b26&l账号信息已更新
@@ -53,7 +55,7 @@ messages:
     &#ededed新玩家名：&#fff566%new%
     &#bababa请重新连接服务器以继续游戏。
     &#696969&m--------------------------------
-  access-revoked: |-
+  revoked: |-
     &#696969&m--------------------------------
     &#ff6b26&l无法继续游戏
     &#ededed

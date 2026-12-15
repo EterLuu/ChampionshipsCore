@@ -3,6 +3,8 @@ package ink.ziip.championshipscore.core.presentation.sidebar;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 
+import org.bukkit.entity.Player;
+
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
@@ -12,7 +14,7 @@ public final class SidebarContribution {
     private final SidebarConfiguration config;
     private final SidebarConfiguration.GameTemplate template;
     private final Map<String, String> values;
-    private final UUID viewer;
+    private final Player player;
     private final ChampionshipTeam viewerTeam;
     private final boolean spectator;
     private final List<String> lines;
@@ -23,7 +25,7 @@ public final class SidebarContribution {
             SidebarConfiguration config,
             SidebarConfiguration.GameTemplate template,
             Map<String, String> values,
-            UUID viewer,
+            Player player,
             ChampionshipTeam viewerTeam,
             boolean spectator,
             List<String> lines,
@@ -32,7 +34,7 @@ public final class SidebarContribution {
         this.config = config;
         this.template = template;
         this.values = values;
-        this.viewer = viewer;
+        this.player = player;
         this.viewerTeam = viewerTeam;
         this.spectator = spectator;
         this.templateLines = templateLines;
@@ -47,7 +49,12 @@ public final class SidebarContribution {
     }
 
     public UUID viewer() {
-        return viewer;
+        return player.getUniqueId();
+    }
+
+    /** Current connection, valid only during this synchronous render. */
+    public Player player() {
+        return player;
     }
 
     public ChampionshipTeam viewerTeam() {
@@ -69,7 +76,7 @@ public final class SidebarContribution {
     public void holders(List<UUID> holders, Function<UUID, String> displayName) {
         slots.put(
                 "{hoty.holders}",
-                CoreSidebarManager.holderRows(holders, viewer, templateLines, displayName));
+                CoreSidebarManager.holderRows(holders, viewer(), templateLines, displayName));
     }
 
     public void matchup(ChampionshipTeam right, ChampionshipTeam left) {

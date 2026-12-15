@@ -33,7 +33,7 @@ TNT飞跃保存 0 号赛道模板时同时记录选区边界。模板选区决�
 
 ## 人机验证地图版本
 
-当前地图版本为 20。加载时先校验配置，版本缺失或不符的地图会被跳过。原文件保留，不能用同名新建覆盖。仍使用 v1 至 v19 地图的服务器应先在支持旧地图迁移的版本完成升级，确认地图结构和实际赛道均已更新，再使用当前版本。直接修改版本号会遗漏场地结构变更。
+人机验证与其他游戏共用 `map.yml` v1。旧版的结构版本和实际赛道建设进度要分别核对。兼容转换不会重建世界，已发布版只在内存转换。先在草稿核查主场地、`replication.count` 与各赛道，再校验并发布新版本。不要只改版本号。
 
 请通过地图编辑器新建草稿，进入自动创建的专用空世界。只有创建时明确登记过的草稿才允许从模板建造第一个场地（副本 0）。缺少建场记录的旧文件不会触发自动建场。开始建场后，编辑器只能确认原世界。此后只编辑副本 0，调整赛道数量时只会清理或生成其他副本。
 
@@ -43,9 +43,9 @@ TNT飞跃保存 0 号赛道模板时同时记录选区边界。模板选区决�
 
 ## 赛前规则介绍
 
-正式赛程可以在比赛准备前安排介绍，手动 `game start` 跳过该阶段。`config/rules.yml` 按游戏命令标识组织，所有地图共用本游戏的介绍。编辑文案请遵循[游戏介绍的统一格式](../04-development/06-game-integration.md#游戏介绍的统一格式)。地图只配置参观点 `introduction-spawn-point`、参观模式及玩法专属的交互教学选项。参观点留空时使用观战出生点。交互教学启用后沿用玩法的教学流程。
+正式赛程可以在比赛准备前安排介绍，手动 `game start` 跳过该阶段。`config/rules.yml` v2 按 `games.<PascalCase>` 组织，所有地图共用本游戏的介绍。编辑文案请遵循[游戏介绍的统一格式](../04-development/06-game-integration.md#游戏介绍的统一格式)。地图只配置参观点 `spawns.introduction`、参观模式 `spawns.introduction-game-mode`及玩法专属的交互教学选项。参观点留空时使用观战出生点。交互教学启用后沿用玩法的教学流程。
 
-每个游戏按 `goal`、`play`、`score`、`tips` 的顺序播报。每节填写 1 至 4 行纯文本，每行最多 32 个字符。全局 `titles` 控制四个标题，每个最多 10 个字符。系统统一添加游戏名、页码、颜色和项目符号。修改后用 `/cc admin reload --confirm` 重新加载。缺少游戏、未知键、超长行或内嵌配色会拒绝本次配置更新。已有的播报和远端比赛使用启动时取得的内容。
+每个游戏按 `goal`、`play`、`score`、`tips` 的顺序播报。每节填写 1 至 4 行纯文本，每行最多 30 个 Unicode 码点且须符合聊天单行宽度。全局 `titles` 控制四个标题，每个最多 10 个字符。系统统一添加游戏名、页码、颜色和项目符号。修改后用 `/cc admin reload --confirm` 重新加载。缺少游戏、未知键、超长行或内嵌配色会拒绝本次配置更新。已有的播报和远端比赛使用启动时取得的内容。
 
 空岛两项游戏使用不同的地图目录和正式赛地图列表。`shrink-time` 按剩余时间从高到低列出收缩阶段，每项依次填写开始秒数、结束秒数、目标半径和目标上界高度，用英文冒号分隔并加引号。初始上下限必须包含可玩的地形。下界按上界到中心高度的剩余比例同步收拢。两段之间保持边界不动。
 
@@ -67,7 +67,7 @@ Riptide 的关卡配置和试玩见 [关卡指南](06-riptide-stage-mechanics.md
 /cc map blueprint preview <蓝图名|all> [地图] [页码]
 ```
 
-插件会忽略空气，把方块保存为相对选区最小角的偏移并立即重载蓝图库。蓝图长、宽、高均不能超过 7 格，文件位于 `games/buildmart/blueprints/<名称>.yml`；目录为空时会写出三个示例蓝图。同名 `.ccbp` 文件是[二进制蓝图缓存](../04-development/05-world-templates-and-virtualization.md#离线提取与蓝图缓存)。
+插件会忽略空气，把方块保存为相对选区最小角的偏移并立即重载蓝图库。蓝图长、宽、高均不能超过 7 格，文件位于 `games/buildmart/blueprints/<名称>.yml`；目录为空时会写出三个示例蓝图。`state/cache/buildmart-blueprints/<名称>.ccbp` 是[二进制蓝图缓存](../04-development/05-world-templates-and-virtualization.md#离线提取与蓝图缓存)。
 
 蓝图不应包含只用于展示的整片地形底板；船底、篮底、表盘、站台、舞池、主体台基及植物必需的局部基质属于建筑结构，应保留。材料、支撑与判定审查方法见 [BuildMart 蓝图检查指南](../05-validation/04-buildmart-blueprint-validation.md)。
 
@@ -95,10 +95,10 @@ Riptide 的关卡配置和试玩见 [关卡指南](06-riptide-stage-mechanics.md
 
 ```text
 config.yml
-config/                         # gui.yml、message.yml、rules.yml、schedule-message.yml、scoreboards.yml
+config/                         # games.yml、gui.yml、message.yml、rules.yml、scoreboards.yml
 games/
-  bingo/                        # config.yml、areas/、cards/、lang/、tags/、tierlists/
-  buildmart/blueprints/         # 跨地图共享的订单蓝图
+  bingo/                        # areas/、cards/、lang/、tags/、tierlists/
+  buildmart/blueprints/         # 跨地图共享的 YAML 蓝图
   iamnotarobot/                 # slider-maps.yml、structures/verification*.nbt
   riptiderush/introduction.yml  # 教学场地参数
 templates/<游戏目录名>/<地图>/
@@ -106,10 +106,13 @@ templates/<游戏目录名>/<地图>/
   draft/                        # 新建时只有 map.yml，保存后包含世界及相关资产
   revisions/rev_<N>/            # 不可变的 world/、map.yml、assets/ 和 revision.yml
 state/                          # 积分 WAL、Redis 实例 ID、默认 SQLite 库和按需生成的文件
+  cache/buildmart-blueprints/   # 同名 .ccbp 编译缓存
 logs/                           # championshipscore.log 和 archive/
 ```
 
-地图列表按模板目录名登记，跳过以下划线开头的系统模板。启动优先加载当前发布版的 `map.yml` 与同版 `assets/`，尚未发布时使用草稿。向导优先恢复草稿，在 `state/.edit-*` 编辑配置和资产。请通过向导发布和回滚，勿直接编辑历史版本。未发布草稿不能开赛。
+21 个游戏的内置资源均为 `<game_slug>/map.yml` v1。按玩法使用 `bounds.min`、`bounds.max`、`spawns.spectator`、介绍点与 `replication.*`。向量直接写成 `{x, y, z}`。仅 TGTTOS 配置 `countdown-block-disappearance`。Bingo 单独在 `games/bingo/areas/` 登记。
+
+其余 20 个游戏按模板目录名登记，跳过以下划线开头的系统模板。启动优先加载当前发布版的 `map.yml` 与同版 `assets/`，尚未发布时使用草稿。向导优先恢复草稿，在 `state/.edit-*` 编辑配置和资产。请通过向导发布和回滚，勿直接编辑历史版本。未发布草稿不能开赛。
 
 首次发布前，`draft/map.yml` 的 `prepare.revision` 为 `0`。编辑 `rev_1` 并保存草稿时，该值与 `draft/draft-meta.yml` 的 `based-on-revision` 均为 `1`。发布为 `rev_2` 后，`revisions/rev_2/map.yml` 的 `prepare.revision` 和 `manifest.yml` 的 `current-revision` 均为 `2`。
 

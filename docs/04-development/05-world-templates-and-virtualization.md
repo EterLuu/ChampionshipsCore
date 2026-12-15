@@ -23,6 +23,10 @@ templates/<game-slug>/<map>/
 
 `publishRevision` 与 `rollbackRevision` 在同一存储对象上串行执行。发布先暂存世界、配置、资产与版本元数据，再切换清单并激活。激活失败恢复清单。回滚读取版本元数据并交换当前版与上一版，保留独立草稿。清理时保护仍被引用的版本。
 
+## 地图配置结构
+
+21 项游戏统一提供 `<game_slug>/map.yml` v1。结构版本 `dont-edit-this.version` 与上文的发布序号独立。地图只记录适用的空间与机制参数。按需读取 `bounds.{min,max}`、`spawns.{spectator,introduction,introduction-game-mode}`、`replication.{count,origin,step,size}`，向量只含 `{x, y, z}`。只有 TGTTOS 保留 `countdown-block-disappearance`。游戏默认值、正式地图池与计分由 `config/games.yml` 提供。介绍与公告按游戏读 `config/rules.yml`。
+
 ## 模板局部坐标
 
 `templates/` 内草稿与每版 `map.yml` 只保存 `{x, y, z, yaw, pitch}` 或 `x:y:z:yaw:pitch`。禁止 `world-name`、`world`、`world_key` 及字符串中的世界名前缀。BuildMart 的 `assets/material-manifest.yml` 保留地图名和材料统计，省略世界名。激流教学场地的出生点也使用局部坐标。配置中显式世界只用于 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml`。玩家 PDC 返回点另存完整世界标识。
@@ -87,7 +91,7 @@ templates/<game-slug>/<map>/
 1. 由该游戏的 `ArenaSlotManager` 同时保留原名和目标名，分离原运行实例，再等待 DAILY 与积分写入队列。两个名称按忽略大小写的规则锁定，期间无法新建、编辑、删除或开赛。其他地图仍可使用。
 2. `PendingPointTransactionStore.renameWithRollback` 记录本次迁移的事务 ID 与原始值，落盘改名帧。补偿时只替换仍待写的这些 ID 并压实日志，禁止按目标名反向全量改写，以免移动目标名已有的历史行。通过 `MapTemplateStore.renameTemplate(oldId, newId)` 将 `templates/<游戏>/<旧名>` 原子移动到 `templates/<游戏>/<新名>`，更新清单身份并立即登记逆操作。目标目录已存在时拒绝覆盖。草稿及所有历史版本随目录迁移，历史文件保持原样。载入旧快照时沿用当前登记名。Bingo 不使用本地模板。
 3. 本地地图的配置与资产随模板一起移动。草稿更新 `name` 并保留回滚所需的原始内容。发布版依据注册名和版本元数据恢复当前名称。Bingo 单独移动 `games/bingo/areas/<地图>.yml` 并更新 `name`。
-4. `FormalEventMapRename` 更新 `formal-events.<游戏>.maps`，再由游戏管理器重建目标运行实例。以上步骤均记录逆操作，期间不占用数据库连接。
+4. `FormalEventMapRename` 更新 `config/games.yml` 的 `games.<PascalCase>.formal-maps`，再由游戏管理器重建目标运行实例。以上步骤均记录逆操作，期间不占用数据库连接。
 5. 在后台开启 `MapRecordRenameTransaction`，迁移 `player_points.area`、`daily_match_results.map`、`daily_player_records.map`、`daily_map_player_stats.map` 以及跑路战士的 `daily_pkw_records.map`。同时更新 `cc_maps` 并立即提交，事务中不等待主线程。已有地图保留原 `mapId`，旧地图在首次登记、日常结算或改名时取得标识。提交后开放新注册并刷新记录、排行榜和菜单。
 
 提交前失败时按执行顺序的逆序撤销改动，只移除本次注册的实例。恢复原文件遇到同名文件会停止并记录错误，保留现有数据。已提交的改名不会因刷新菜单或缓存失败而回滚。`DailyStatsManager.reloadFromDatabase()` 在后台队列中重读事务提交后的数据，完成后统一发布快照。不能用改名前的内存表重算并覆盖数据库。读失败时保留上一份完整展示，后续成功更新要包含已提交的历史行。
@@ -107,4 +111,4 @@ java -cp "$CLASSPATH" ink.ziip.championshipscore.core.world.template.MapTemplate
 
 迁移工具先按旧配置的 `world-name` 定位来源，再将局部坐标与同版资产写到新模板。详见[部署与迁移](../03-operations/01-deployment-and-migration.md)。核对来源、边界、排除区、区域数量和教学世界。共享世界按本图边界向外提取 16 个区块，另向外 2 个区块划保护区。邻图内部与提取区相交且不碰保护区时才排除。缺失来源、地形或边界须先处理。去掉 `--dry-run` 执行写入，`--skip-existing` 跳过已有发布版或草稿。
 
-匹配赛建的共享蓝图在 `games/buildmart/blueprints/`。`BuildMartBlueprint` 优先读取不早于 YAML 的同名 `.ccbp` 缓存，也支持独立二进制文件。`BinaryBlueprintCodec` 以 `CCBP001` 开头，GZIP 负载依次保存方块状态调色板、方块数、相对坐标与调色板索引、名称和星级。相对坐标使用 ZigZag 和 VarInt。修改解析或缓存策略时核对[蓝图验证](../05-validation/04-buildmart-blueprint-validation.md)。
+匹配赛建的源蓝图保存在 `games/buildmart/blueprints/*.yml`，编译缓存保存在 `state/cache/buildmart-blueprints/*.ccbp`。迁移仅搬走有同名 YAML 的缓存，保留独立二进制源文件。`BuildMartBlueprint` 优先读取不早于 YAML 的同名 `.ccbp` 缓存，也支持独立二进制文件。`BinaryBlueprintCodec` 以 `CCBP001` 开头，GZIP 负载依次保存方块状态调色板、方块数、相对坐标与调色板索引、名称和星级。相对坐标使用 ZigZag 和 VarInt。修改解析或缓存策略时核对[蓝图验证](../05-validation/04-buildmart-blueprint-validation.md)。

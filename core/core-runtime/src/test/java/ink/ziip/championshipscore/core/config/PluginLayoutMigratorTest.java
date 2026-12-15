@@ -45,6 +45,7 @@ class PluginLayoutMigratorTest {
                         "pending-point-transactions.wal");
         for (var name : entries) file(name);
         Files.writeString(root.resolve("message.yml"), "custom: true");
+        Files.writeString(root.resolve("scoreboards.yml"), "custom: true");
 
         var unknown = file("iamnotarobot/notes.nbt");
         var existing = file("config/gui.yml");
@@ -72,7 +73,8 @@ class PluginLayoutMigratorTest {
                         paths.pointWalFile());
         for (int i = 1; i < entries.size(); i++) {
             assertEquals(
-                    i == 1 ? "custom: true" : entries.get(i), Files.readString(targets.get(i)));
+                    i == 1 || i == 2 ? "custom: true" : entries.get(i),
+                    Files.readString(targets.get(i)));
             assertFalse(Files.exists(root.resolve(entries.get(i))));
         }
     }
@@ -355,6 +357,65 @@ class PluginLayoutMigratorTest {
         var before = Files.readString(file);
         PluginLayoutMigrator.migrate(root);
         assertEquals(before, Files.readString(file));
+    }
+
+    @Test
+    void upgradesBothSidebarHeadersAndOnlyKnownBoardTokens() throws Exception {
+        var path = file("config/scoreboards.yml");
+        for (String header : List.of("dont-edit-this.version", "version")) {
+            var yaml = PluginLayoutMigrator.bundled("scoreboards.yml");
+            yaml.set("dont-edit-this", null);
+            yaml.set(header, 1);
+            yaml.set("settings.papi-fallback", false);
+            yaml.set("style.footer", "%cc_player_points%");
+            yaml.set("boards.lobby.title", "My %schedule_round_total%/%schedule_round_max%");
+            yaml.set(
+                    "boards.lobby.lines", List.of("%cc_player_points% %other_custom%", "", "100%"));
+            var map = "boards.games.ParkourWarrior.maps.custom.";
+            yaml.set(map + "title", "%parkourwarrior_player_total_main_checkpoints_[areaName]%");
+            yaml.set(
+                    map + "lines",
+                    List.of(
+                            "{parkourwarrior.main}"
+                                + " %parkourwarrior_player_progress_sub_checkpoint_[areaName]_sub3%",
+                            "%parkourwarrior_player_main_checkpoints_fixed%"));
+            yaml.save(path.toFile());
+            PluginLayoutMigrator.migrate(root);
+            var result = YamlConfiguration.loadConfiguration(path.toFile());
+            assertEquals(2, result.get("dont-edit-this.version"));
+            assertFalse(result.contains("version"));
+            assertEquals("%cc_player_points%", result.getString("style.footer"));
+            var parsed =
+                    ink.ziip.championshipscore.core.presentation.sidebar.SidebarConfiguration.load(
+                            path.toFile());
+            assertFalse(parsed.papiFallback());
+            assertEquals("My {lobby.round-total}/{lobby.round-max}", parsed.lobby().title());
+            assertEquals(
+                    List.of("{lobby.player-points} %other_custom%", "", "100%"),
+                    parsed.lobby().lines());
+            var override = parsed.game(GameTypeEnum.ParkourWarrior).templateFor("custom");
+            assertEquals("{parkourwarrior.main-total}", override.title());
+            assertEquals(
+                    List.of(
+                            "{parkourwarrior.star2} {parkourwarrior.sub3}",
+                            "%parkourwarrior_player_main_checkpoints_fixed%"),
+                    override.lines());
+            var content = Files.readString(path);
+            PluginLayoutMigrator.migrate(root);
+            assertEquals(content, Files.readString(path));
+        }
+    }
+
+    @Test
+    void invalidSidebarIsNeverReplaced() throws Exception {
+        var path = file("config/scoreboards.yml");
+        var yaml = PluginLayoutMigrator.bundled("scoreboards.yml");
+        yaml.set("dont-edit-this.version", 1);
+        yaml.set("boards.lobby.lines", List.of());
+        yaml.save(path.toFile());
+        var content = Files.readString(path);
+        assertThrows(IllegalArgumentException.class, () -> PluginLayoutMigrator.migrate(root));
+        assertEquals(content, Files.readString(path));
     }
 
     @Test

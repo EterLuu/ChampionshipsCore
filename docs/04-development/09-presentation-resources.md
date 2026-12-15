@@ -6,14 +6,13 @@
 
 | 运行文件 | 版本 | 主要内容 |
 | --- | --- | --- |
-| `config.yml` | 26 | 模式、游戏、连接和世界策略 |
+| `config.yml` | 27 | 模式、连接和世界策略 |
+| `config/games.yml` | 1 | 21 项游戏开关、地图池、榜单、日常、玩法和计分 |
 | `config/message.yml` | 76 | 消息、日志与机制提示 |
 | `config/gui.yml` | 64 | 窗口布局、控件和状态 |
-| `config/schedule-message.yml` | 15 | 赛程和计分简报 |
-| `config/scoreboards.yml` | 1 | 侧栏模板与刷新间隔 |
-| `config/rules.yml` | 1 | 21 项游戏介绍 |
-| `games/bingo/config.yml` | 3 | 题库与筛选 |
-| `games/riptiderush/introduction.yml` | 1 | 教学参数，内置资源为 `core/core-games/src/main/resources/riptiderush/introduction/arena.yml` |
+| `config/scoreboards.yml` | 2 | 侧栏模板与刷新间隔 |
+| `config/rules.yml` | 2 | 21 项游戏介绍、赛程和计分简报 |
+| `games/riptiderush/introduction.yml` | 1 | 教学参数，内置资源为 `core/core-games/src/main/resources/riptiderush/introduction.yml` |
 
 `MessageConfig` 用 `@ConfigSections` 声明各 `*Messages` 字段组，`ConfigurationFields` 统一校验路径与类型。拒绝重复路径、分组实例字段和 final 配置字段。分组不独立读盘或重载。主配置先构造 `CoreConfigSnapshot`，校验成功再发布。保留运营自定义值，区分缺键、空串和空列表。`MessageConfig.codeText` 读取 `code-text`，动态参数只替换一次。
 
@@ -25,7 +24,7 @@
 
 `CoreSidebarManager` 为本次查看者创建 `SidebarContribution`，通过 `SidebarContributor` 接口调用 `ArenaSlot.contributeSidebar`。场地转交当前活动的 `MatchSession`，具体会话调用 `<Game>Sidebar.contribute(this, sidebar)`。例如 `TNTRunSidebar` 提供存活人数和降雨倒计时，`BattleBoxSidebar` 用 `matchup` 提供对阵。贡献器只读当前局，切场、重连或关闭后不得沿用上一帧的会话引用。
 
-21 个游戏的本地展示都采用原生贡献和 `config/scoreboards.yml` 模板。既有 PlaceholderAPI（PAPI）扩展继续供外部插件调用，新增模板字段不会自动注册同名扩展。远程 Bingo 在 Worker 由 `WorkerSidebar` 按清单和本局状态组帧。可用前缀见[积分与展示](../02-games/05-presentation.md)。
+赛事大厅的 `{lobby.*}` 从排名服务读取。大厅与全部 21 个游戏的默认模板只含原生字段。`PluginLayoutMigrator` 将 v1 的 `boards` 中已知表达式转换为 v2 字段，校验成功后原子保存。`settings.papi-fallback` 允许自定义模板继续调用第三方变量。既有 PlaceholderAPI（PAPI）扩展继续供外部插件调用，新增模板字段不会自动注册同名扩展。远程 Bingo 在 Worker 由 `WorkerSidebar` 按清单和本局状态组帧。可用前缀见[积分与展示](../02-games/05-presentation.md)。
 
 ## 声明式菜单
 
@@ -170,7 +169,7 @@ Bingo 队友传送使用同一个玩家列表窗口，配置入口为 `games.bin
 
 结果播报使用固定 `Locale.ROOT` 构造模式/难度语言键，不依赖服务器系统语言。随机模式抽取后仍保留其随机来源，使用既有 `vote.result_random` 模板播报实际抽中的模式。
 
-投票窗口绑定原控制器、本次 `CompletableFuture`、当前 Player 连接和正在查看的背包，旧阶段、旧连接、旧控制器与旧投票不能投票、翻页或关闭新窗口。计时任务同时绑定原投票和阶段。取消与完成先关闭所属窗口、释放旧状态，再完成 future，避免完成回调启动的新投票被旧清理覆盖。日常投票与 Remix 配置通过不可变 `DailyVoteSettings` 一次替换。启动和内容重载共用解析。`games/bingo/config.yml` 的 `daily-vote.seconds` 是三个普通阶段共享倒计时，`genesis-seconds` 与 `genesis-options` 决定创世时长和抽样数，抽样仍来自已筛选的任务池。候选数不受 GUI 一页容量限制。BossBar 以本阶段开始时保存的真实时长计算进度，不能复用普通投票时长计算创世进度。
+投票窗口绑定原控制器、本次 `CompletableFuture`、当前 Player 连接和正在查看的背包，旧阶段、旧连接、旧控制器与旧投票不能投票、翻页或关闭新窗口。计时任务同时绑定原投票和阶段。取消与完成先关闭所属窗口、释放旧状态，再完成 future，避免完成回调启动的新投票被旧清理覆盖。日常投票与 Remix 配置通过不可变 `DailyVoteSettings` 一次替换。启动和内容重载共用解析。`config/games.yml` 的 `games.Bingo.rules.daily-vote.seconds` 是三个普通阶段共享倒计时，`genesis-seconds` 与 `genesis-options` 决定创世时长和抽样数，抽样仍来自已筛选的任务池。候选数不受 GUI 一页容量限制。BossBar 以本阶段开始时保存的真实时长计算进度，不能复用普通投票时长计算创世进度。
 
 ## 跨服任务与卡片资源
 

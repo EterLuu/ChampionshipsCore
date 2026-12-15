@@ -15,6 +15,22 @@ import java.util.List;
 
 class SidebarConfigurationTest {
     @Test
+    void requiresV2ButAllowsExternalFallbackInCustomBoards() throws Exception {
+        var yaml =
+                org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
+                        new File(requireResource().toURI()));
+        yaml.set("boards.lobby.lines", List.of("{lobby.round-weight} %external_custom%"));
+        var config = SidebarConfiguration.parse(yaml);
+        assertTrue(config.papiFallback());
+        assertEquals(List.of("{lobby.round-weight} %external_custom%"), config.lobby().lines());
+        for (Object version : List.of(0, 1, 3, "2", 2.5)) {
+            yaml.set("dont-edit-this.version", version);
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalArgumentException.class, () -> SidebarConfiguration.parse(yaml));
+        }
+    }
+
+    @Test
     void missingDailyBoardUsesBundledContentWithRuntimeStyles(
             @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
         var document =

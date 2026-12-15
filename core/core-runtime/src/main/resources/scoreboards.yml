@@ -1,7 +1,7 @@
 # ChampionshipsCore owns every sidebar shown by the event server and remote Bingo worker.
 # Unified modern Hex palette (&#RRGGBB only; no § or bare #RRGGBB). Max 15 rendered lines.
 dont-edit-this:
-  version: 1
+  version: 2
 
 settings:
   enabled: true
@@ -115,16 +115,16 @@ boards:
     title: '{style.title}'
     lines:
       - '{style.separator}'
-      - '&#bababa赛程轮次：&#ff6b26%schedule_round_total%&#bababa/%schedule_round_max%'
-      - '&#bababa下轮加权：&#fff566%schedule_round_points%x'
+      - '&#bababa赛程轮次：&#ff6b26{lobby.round-total}&#bababa/{lobby.round-max}'
+      - '&#bababa下轮加权：&#fff566{lobby.round-weight}x'
       - ''
       - '&#bababa所属队伍：{viewer.team}'
       - ''
-      - '&#bababa个人积分：&#ff6b26%cc_player_points%'
-      - '&#bababa个人排名：&#24abff#%cc_player_rank%'
+      - '&#bababa个人积分：&#ff6b26{lobby.player-points}'
+      - '&#bababa个人排名：&#24abff#{lobby.player-rank}'
       - ''
-      - '&#bababa团队积分：&#ff6b26%cc_player_team_points%'
-      - '&#bababa团队排名：&#8a70ff#%cc_player_team_rank%'
+      - '&#bababa团队积分：&#ff6b26{lobby.team-points}'
+      - '&#bababa团队排名：&#8a70ff#{lobby.team-rank}'
       - ''
       - '{style.footer}'
 
@@ -186,7 +186,7 @@ boards:
         - '&#bababa场地状态：{game.status}'
         - ''
         - '&#bababa对阵：{match.right} &#bababa对阵 {match.left}'
-        - '&#bababa所选套装：&#ff6b26%battlebox_player_kits_[areaName]%'
+        - '&#bababa所选套装：&#ff6b26{battlebox.kit}'
         - ''
         - '{style.footer}'
 
@@ -199,7 +199,7 @@ boards:
         - '&#bababa场地状态：{game.status}'
         - ''
         - '&#bababa对阵：{match.right} &#bababa对阵 {match.left}'
-        - '&#bababa本轮角色：&#ff6b26%parkourtag_player_role_[areaName]%'
+        - '&#bababa本轮角色：&#ff6b26{parkourtag.role}'
         - ''
         - '{style.footer}'
 
@@ -211,7 +211,7 @@ boards:
         - '{game.round-line}'
         - '&#bababa场地状态：{game.status}'
         - ''
-        - '&#bababa剩余存活：&#ff6b26{tntrun.alive-players}&#bababa人'
+        - '&#bababa剩余存活：&#ff6b26{tntrun.alive}&#bababa人'
         - ''
         - '{style.footer}'
 
@@ -223,9 +223,9 @@ boards:
         - '{game.round-line}'
         - '&#bababa场地状态：{game.status}'
         - ''
-        - '&#bababa边界距离：&#ff5555%skywars_player_border_distance_[areaName]%&#bababa格'
-        - '&#bababa存活队伍：&#ff6b26%skywars_area_survived_teams_[areaName]%&#bababa队'
-        - '&#bababa存活玩家：&#ff6b26%skywars_area_survived_players_[areaName]%&#bababa人'
+        - '&#bababa边界距离：&#ff5555{skyisland.border-distance}&#bababa格'
+        - '&#bababa存活队伍：&#ff6b26{skyisland.teams}&#bababa队'
+        - '&#bababa存活玩家：&#ff6b26{skyisland.alive}&#bababa人'
         - ''
         - '{style.footer}'
 
@@ -237,9 +237,9 @@ boards:
         - '{game.round-line}'
         - '&#bababa场地状态：{game.status}'
         - ''
-        - '&#bababa边界距离：&#ff5555%skyblockle_player_border_distance_[areaName]%&#bababa格'
-        - '&#bababa存活队伍：&#ff6b26%skyblockle_area_survived_teams_[areaName]%&#bababa队'
-        - '&#bababa存活玩家：&#ff6b26%skyblockle_area_survived_players_[areaName]%&#bababa人'
+        - '&#bababa边界距离：&#ff5555{skyisland.border-distance}&#bababa格'
+        - '&#bababa存活队伍：&#ff6b26{skyisland.teams}&#bababa队'
+        - '&#bababa存活玩家：&#ff6b26{skyisland.alive}&#bababa人'
         - ''
         - '{style.footer}'
 
@@ -267,11 +267,11 @@ boards:
         - '{style.separator}'
         - '&#bababa当前游戏：&#fff566&l{game.name}'
         - '{game.round-line}'
-        - '&#bababa本轮地图：&#ededed%tgttos_area_name_[areaName]%'
+        - '&#bababa本轮地图：&#ededed{game.map}'
         - '&#bababa场地状态：{game.status}'
         - ''
-        - '&#bababa已抵达终点：&#ff6b26%tgttos_area_player_arrived_[areaName]%'
-        - '&#bababa本队未抵达：&#ff6b26%tgttos_player_team_not_arrived_[areaName]%'
+        - '&#bababa已抵达终点：&#ff6b26{tgttos.arrived}'
+        - '&#bababa本队未抵达：&#ff6b26{tgttos.team-remaining}'
         - ''
         - '{style.footer}'
 
@@ -301,9 +301,9 @@ boards:
         - '&#bababa场地状态：{game.status}'
         - ''
         - '&#8a70ff达成关卡'
-        - '&#bababa主线：&#ff6b265-{parkourwarrior.completed}'
+        - '&#bababa主线：&#ff6b265-{parkourwarrior.main-total}'
         - '&#bababa支线：&#ededed1-{parkourwarrior.sub1}/2-{parkourwarrior.sub2}/3-{parkourwarrior.sub3}/4-{parkourwarrior.sub4}'
-        - '&#bababa星级：&#ff6b262☆:{parkourwarrior.main} &#ededed3☆:{parkourwarrior.3rd} &#fff5664☆:{parkourwarrior.4th} &#ffd8665☆:{parkourwarrior.5th}'
+        - '&#bababa星级：&#ff6b262☆:{parkourwarrior.star2} &#ededed3☆:{parkourwarrior.star3} &#fff5664☆:{parkourwarrior.star4} &#ffd8665☆:{parkourwarrior.star5}'
         - ''
         - '{style.footer}'
 
@@ -314,8 +314,8 @@ boards:
         - '&#ffd866最终对决：&#fff566&l{game.name}'
         - '&#bababa场地状态：{game.status}'
         - ''
-        - '%decarnival_area_team_[areaName]% &#bababa: &#ff6b26%decarnival_area_team_wins_[areaName]%&#bababa/2'
-        - '%decarnival_area_rival_[areaName]% &#bababa: &#ff6b26%decarnival_area_rival_wins_[areaName]%&#bababa/2'
+        - '{decarnival.team} &#bababa: &#ff6b26{decarnival.team-wins}&#bababa/2'
+        - '{decarnival.rival} &#bababa: &#ff6b26{decarnival.rival-wins}&#bababa/2'
         - ''
         - '{style.footer}'
 
@@ -373,8 +373,8 @@ boards:
         - '{game.round-line}'
         - '&#bababa场地状态：{game.status}'
         - ''
-        - '&#bababa完成建筑：&#ff6b26{buildmart.completed-builds}'
-        - '&#bababa累计星数：&#ff6b26{buildmart.total-stars}'
+        - '&#bababa完成建筑：&#ff6b26{buildmart.completed}'
+        - '&#bababa累计星数：&#ff6b26{buildmart.stars}'
         - '&#ffd866黄金蓝图：&#fff566{buildmart.golden-blueprint}'
         - ''
         - '{style.footer}'
@@ -384,12 +384,12 @@ boards:
       lines:
         - '{style.separator}'
         - '&#ffd866最终对决：&#fff566&l{game.name}'
-        - '&#bababa当前局数：&#ff6b26%dodgebolt_area_round_[areaName]%&#bababa/5'
+        - '&#bababa当前局数：&#ff6b26{dodgebolt.round}&#bababa/5'
         - '&#bababa场地状态：{game.status}'
         - ''
-        - '%dodgebolt_area_right_team_[areaName]% &#bababa: &#ff6b26%dodgebolt_area_right_wins_[areaName]%&#bababa局 &#696969• &#fff566%dodgebolt_area_right_alive_[areaName]%&#bababa人'
-        - '%dodgebolt_area_left_team_[areaName]% &#bababa: &#ff6b26%dodgebolt_area_left_wins_[areaName]%&#bababa局 &#696969• &#fff566%dodgebolt_area_left_alive_[areaName]%&#bababa人'
-        - '&#bababa本场射箭：&#ededed%dodgebolt_area_shots_[areaName]%'
+        - '{dodgebolt.right-team} &#bababa: &#ff6b26{dodgebolt.right-wins}&#bababa局 &#696969• &#fff566{dodgebolt.right-alive}&#bababa人'
+        - '{dodgebolt.left-team} &#bababa: &#ff6b26{dodgebolt.left-wins}&#bababa局 &#696969• &#fff566{dodgebolt.left-alive}&#bababa人'
+        - '&#bababa本场射箭：&#ededed{dodgebolt.shots}'
         - ''
         - '{style.footer}'
 
