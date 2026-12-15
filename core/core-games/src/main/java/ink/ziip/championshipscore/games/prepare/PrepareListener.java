@@ -12,7 +12,7 @@ import ink.ziip.championshipscore.games.prepare.gui.CountdownBlockDisappearanceG
 import ink.ziip.championshipscore.games.prepare.gui.GameStudioHubGui;
 import ink.ziip.championshipscore.games.prepare.gui.ListStepGui;
 import ink.ziip.championshipscore.games.prepare.gui.RiptideCourseEditorGui;
-import ink.ziip.championshipscore.games.prepare.gui.StepMenuGui;
+import ink.ziip.championshipscore.games.prepare.gui.StudioInspectorGui;
 import ink.ziip.championshipscore.games.prepare.gui.TGTTOSAreaTypeGui;
 import ink.ziip.championshipscore.games.prepare.step.AceRaceRespawnPointListStep;
 import ink.ziip.championshipscore.games.registry.GameModule;
@@ -47,6 +47,27 @@ public class PrepareListener extends BaseListener {
     public PrepareListener(RuntimePlugin plugin, PrepareSessionManager manager) {
         super(plugin);
         this.manager = manager;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onSourcePlace(org.bukkit.event.block.BlockPlaceEvent event) {
+        sourceChanged(event.getPlayer(), event.getBlockPlaced());
+        if (event instanceof org.bukkit.event.block.BlockMultiPlaceEvent multi)
+            for (var state : multi.getReplacedBlockStates())
+                sourceChanged(event.getPlayer(), state.getBlock());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onSourceBreak(org.bukkit.event.block.BlockBreakEvent event) {
+        sourceChanged(event.getPlayer(), event.getBlock());
+    }
+
+    private void sourceChanged(Player player, org.bukkit.block.Block block) {
+        var session = manager.getSession(player);
+        if (session != null
+                && session.getTarget() instanceof TemplateEditorTarget target
+                && target.owns(block.getWorld()))
+            session.sourceChanged(block.getLocation().toVector());
     }
 
     @EventHandler
@@ -113,8 +134,8 @@ public class PrepareListener extends BaseListener {
             BuildMartMaterialZoneGui.handleClick(manager, event, player, h);
             return;
         }
-        if (holder instanceof StepMenuGui.Holder h) {
-            StepMenuGui.handleClick(manager, event, player, h);
+        if (holder instanceof StudioInspectorGui h) {
+            h.handleClick(manager, event, player);
             return;
         }
 

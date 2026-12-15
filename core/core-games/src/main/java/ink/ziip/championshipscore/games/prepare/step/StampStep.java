@@ -13,7 +13,6 @@ import ink.ziip.championshipscore.games.prepare.StepCaptureType;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -247,15 +246,6 @@ public class StampStep extends PrepareStep {
         copyCountWriter.accept(session.getTarget(), count);
         if (!session.getTarget().config().markPrepareWorldBuilt())
             return CoreMessages.formatAdminError(MapEditorMessages.MAP_EDITOR_SESSION_SAVE_FAILED);
-        Location dest = resolvedGrid.origin(0).toLocation(world);
-        Bukkit.getScheduler()
-                .runTask(
-                        session.getPlugin(),
-                        () -> {
-                            if (session.getPlugin()
-                                    .getPrepareSessionManager()
-                                    .currentConnection(player, session)) player.teleport(dest);
-                        });
         session.setStamped(true);
         return CoreMessages.formatAdminSuccess(
                 keepSourceCopy

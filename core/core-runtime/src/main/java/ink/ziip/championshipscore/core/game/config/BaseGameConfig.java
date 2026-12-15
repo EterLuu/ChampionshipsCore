@@ -94,6 +94,10 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
     @ConfigOption(path = "timer", nullable = true)
     private Integer timer;
 
+    public Integer timerOverride() {
+        return timer;
+    }
+
     public int getTimer() {
         if (timer != null) return timer;
         var games = games();

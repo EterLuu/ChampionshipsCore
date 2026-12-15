@@ -104,7 +104,7 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
                                     session.getPlugin(),
                                     world,
                                     previous.getCopyGrid(),
-                                    previous.getCopyCount(),
+                                    session.replication().previousCount(),
                                     previous.getCopySize());
                         }));
 

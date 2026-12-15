@@ -129,8 +129,15 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
     @ConfigOption(path = "replication.bounds")
     private List<Map<String, Object>> copyBounds = new ArrayList<>();
 
+    public boolean isPrebuilt() {
+        return copies == 1 || !copyBounds.isEmpty();
+    }
+
     public ArenaGrid getCopyGrid() {
         if (origins != null) return new ConfiguredArenaGrid(origins);
+        if (!copyBounds.isEmpty())
+            return new ConfiguredArenaGrid(
+                    getCopyBoxes().stream().map(BoundingBox::getMin).toList());
         Vector origin = copyLayoutOrigin;
         Vector step = copyLayoutStep;
         if (origin == null)
@@ -158,7 +165,7 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
     }
 
     public List<BoundingBox> getCopyBoxes() {
-        if (copies < 1 || copySize == null) return List.of();
+        if (copies < 1) return List.of();
         if (!copyBounds.isEmpty()) {
             if (copyBounds.size() != copies)
                 throw new IllegalArgumentException(
@@ -187,7 +194,14 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
                             })
                     .toList();
         }
-        return ArenaPreparer.copyBoxes(getCopyGrid(), copies, copySize);
+        if (copies == 1 && copySize == null && areaPos1 != null && areaPos2 != null)
+            return List.of(
+                    BoundingBox.of(
+                            Vector.getMinimum(areaPos1, areaPos2),
+                            Vector.getMaximum(areaPos1, areaPos2).add(new Vector(1, 1, 1))));
+        return copySize == null
+                ? List.of()
+                : ArenaPreparer.copyBoxes(getCopyGrid(), copies, copySize);
     }
 
     public Location getPlayerSpawnPoint() {
@@ -210,17 +224,18 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
     public void validateLayout() {
         if (copies < 1
                 || copies > 64
-                || copySize == null
-                || copySize.getX() < 1
-                || copySize.getY() < 1
-                || copySize.getZ() < 1
-                || !Double.isFinite(copySize.getX())
-                || !Double.isFinite(copySize.getY())
-                || !Double.isFinite(copySize.getZ())) {
+                || !isPrebuilt() && copySize == null
+                || copySize != null
+                        && (copySize.getX() < 1
+                                || copySize.getY() < 1
+                                || copySize.getZ() < 1
+                                || !Double.isFinite(copySize.getX())
+                                || !Double.isFinite(copySize.getY())
+                                || !Double.isFinite(copySize.getZ()))) {
             throw new IllegalArgumentException(
                     MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-1"));
         }
-        if (origins == null && copyLayoutOrigin == null && copyLayoutStep == null)
+        if (!isPrebuilt() && origins == null && copyLayoutOrigin == null && copyLayoutStep == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-2"));
         if (origins != null && origins.size() != copies)
@@ -233,6 +248,9 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
             throw new IllegalArgumentException(
                     MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-4"));
         var boxes = getCopyBoxes();
+        if (boxes.size() != copies)
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-1"));
         for (int i = 0; i < boxes.size(); i++) {
             var box = boxes.get(i);
             for (int j = 0; j < i; j++)
@@ -262,11 +280,10 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
             return false;
         }
         return super.isPrepareReady()
-                && isPrepareWorldBuilt()
+                && (isPrebuilt() || isPrepareWorldBuilt())
                 && copies > 0
-                && copySize != null
-                && areaPos1 != null
-                && areaPos2 != null
+                && (isPrebuilt() || copySize != null)
+                && (!copyBounds.isEmpty() || areaPos1 != null && areaPos2 != null)
                 && (copySpawn != null || spawnPoints.size() == copies)
                 && spectatorSpawnPoint != null;
     }

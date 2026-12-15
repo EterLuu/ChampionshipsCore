@@ -81,7 +81,7 @@ public class TNTRunPrepareFlow extends PrepareFlowDefinition {
                                     session.getPlugin(),
                                     world,
                                     previous.getCopyGrid(),
-                                    previous.getCopies(),
+                                    session.replication().previousCount(),
                                     previous.getCopySize());
                         }),
                 new StandAndRunStep(

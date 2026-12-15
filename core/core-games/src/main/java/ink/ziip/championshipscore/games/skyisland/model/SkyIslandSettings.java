@@ -13,12 +13,9 @@ public record SkyIslandSettings(
         int durationSeconds, @NotNull SkyIslandRules rules, @NotNull SkyIslandScoring scoring) {
     public static @NotNull SkyIslandSettings from(@NotNull SkyIslandConfig config) {
         Integer spawn = config.getSpawnHappyGhast();
-        if (config.getGame() == GameTypeEnum.SkyWars && spawn != null)
-            throw new IllegalArgumentException("SkyWars does not use time.spawn-happy-ghast");
-        if (config.getGame() == GameTypeEnum.SkyBlockle
-                && (spawn == null || spawn <= 0 || spawn > config.getTimer()))
-            throw new IllegalArgumentException(
-                    "SkyBlockle requires time.spawn-happy-ghast within the round");
+        if ((config.getGame() == GameTypeEnum.SkyBlockle && spawn == null)
+                || (spawn != null && (spawn <= 0 || spawn > config.getTimer())))
+            throw new IllegalArgumentException("time.spawn-happy-ghast must be within the round");
         return new SkyIslandSettings(
                 config.getTimer(),
                 new SkyIslandRules(

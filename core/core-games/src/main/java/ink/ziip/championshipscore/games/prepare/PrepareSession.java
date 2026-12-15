@@ -46,6 +46,63 @@ public class PrepareSession implements EditorSession<SetupTarget> {
     private final List<PrepareStep> steps;
     private StudioPointBrush pointBrush;
     private boolean stamped;
+    private boolean replicasOutdated;
+    private boolean visualizerEnabled;
+    private final StudioReplication replication;
+
+    public StudioReplication replication() {
+        return replication;
+    }
+
+    public boolean visualizerEnabled() {
+        return visualizerEnabled;
+    }
+
+    public void toggleVisualizer() {
+        visualizerEnabled = !visualizerEnabled;
+    }
+
+    public boolean replicasOutdated() {
+        return replication.generated() && (replicasOutdated || replication.needsSync());
+    }
+
+    public void sourceChanged(org.bukkit.util.Vector block) {
+        if (!replication.generated() || replicasOutdated) return;
+        var region = replication.source();
+        if (region != null && block.isInAABB(region.min(), region.max())) {
+            replication.invalidate();
+            markDirty();
+        }
+    }
+
+    public boolean applicable(PrepareStep step) {
+        if (step.key().startsWith("spawns_area")) return !replication.generated();
+        if (step.captureType() == StepCaptureType.STAMP) return replication.generated();
+        if (step.captureType() == StepCaptureType.SCHEMATIC)
+            return step("area_pos") == null && step("boundary") == null;
+        return true;
+    }
+
+    public String validationLabel(PrepareStep step) {
+        return switch (step.captureType()) {
+            case STAMP -> GuiConfig.text("map-editor.menus.step-list.labels.sync");
+            case SCHEMATIC ->
+                    replication.generated()
+                            ? GuiConfig.text("map-editor.menus.step-list.labels.source")
+                            : GuiConfig.text("map-editor.menus.step-list.labels.prebuilt-bounds");
+            default ->
+                    net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+                            .plainText()
+                            .serialize(step.displayName());
+        };
+    }
+
+    public boolean satisfied(PrepareStep step) {
+        if (step.captureType() == StepCaptureType.STAMP && replicasOutdated()) return false;
+        if (step.captureType() == StepCaptureType.SCHEMATIC) return replication.source() != null;
+        return step.isSet(this);
+    }
+
     private BuildMartBlueprintWorkshop blueprintWorkshop;
 
     public BuildMartBlueprintWorkshop getBlueprintWorkshop() {
@@ -70,6 +127,9 @@ public class PrepareSession implements EditorSession<SetupTarget> {
         this.steps = new ArrayList<>(flow.buildSteps(target));
         addCommonIntroductionSpawnStep();
         this.stamped = target.config().isPrepareWorldBuilt();
+        this.visualizerEnabled = sandbox();
+        this.replication = new StudioReplication(this);
+        this.replicasOutdated = replication.needsSync();
     }
 
     /** Every game shares the optional dedicated rule-introduction spawn from BaseGameConfig. */
@@ -208,18 +268,20 @@ public class PrepareSession implements EditorSession<SetupTarget> {
 
     public void setStamped(boolean stamped) {
         this.stamped = stamped;
+        if (stamped) replication.recordCount();
+        replicasOutdated = !stamped;
     }
 
     /** Total step count. */
     public int totalSteps() {
-        return steps.size();
+        return (int) steps.stream().filter(this::applicable).count();
     }
 
     /** Steps satisfied right now (including session-only state). */
     public int doneCount() {
         int n = 0;
         for (PrepareStep step : steps) {
-            if (step.isSet(this)) n++;
+            if (applicable(step) && satisfied(step)) n++;
         }
         return n;
     }

@@ -57,6 +57,8 @@ public class WeSelectionStep extends PrepareStep {
                     MapEditorMessages.MAP_EDITOR_STEP_SELECT_TWO_WORLDEDIT_ENDPOINTS);
         }
         setter.accept(session.getTarget(), selection);
+        if (key().equals("area_pos") || key().equals("boundary") || key().equals("hub"))
+            session.replication().invalidate();
         session.markDirty();
         return doneMessage;
     }

@@ -72,6 +72,17 @@ public final class AceRacePrepareFlow extends PrepareFlowDefinition {
                         CoreMessages.formatAdminSuccess(
                                 MapEditorMessages.MAP_EDITOR_STEP_SPECTATOR_SPAWN_POINT_SET)),
                 new AceRaceLineStep(true),
+                new StandAndRunStep(
+                        "start_spawn",
+                        LegacyText.component(
+                                GuiConfig.text("map-editor.menus.step-list.labels.start-spawn")),
+                        LegacyText.component(
+                                GuiConfig.text(
+                                        "map-editor.menus.step-list.labels.start-spawn-hint")),
+                        Material.LEATHER_BOOTS,
+                        t -> cfg(t).getStartSpawnPoint() != null,
+                        (t, l) -> cfg(t).setStartSpawnPoint(l),
+                        GuiConfig.text("map-editor.menus.step-list.labels.start-spawn-set")),
                 new AceRaceLineStep(false),
                 new AceRaceProgressPointListStep(),
                 new AceRaceRespawnPointListStep(),

@@ -64,6 +64,7 @@ public class PrepareSessionManager extends BaseManager
     private final Map<UUID, Snapshot> snapshots = new ConcurrentHashMap<>();
     private final Path sessionsDir;
     private PrepareListener listener;
+    private org.bukkit.scheduler.BukkitTask visualizer;
 
     public PrepareSessionManager(RuntimePlugin plugin) {
         super(plugin);
@@ -165,10 +166,29 @@ public class PrepareSessionManager extends BaseManager
         flows.put(GameTypeEnum.LaserBox, new LaserBoxPrepareFlow());
         listener = new PrepareListener(plugin, this);
         listener.register();
+        visualizer =
+                Bukkit.getScheduler()
+                        .runTaskTimer(
+                                plugin,
+                                () -> {
+                                    for (UUID id : mapLocks.values()) {
+                                        var session = sessionOf(id);
+                                        if (session == null || !session.visualizerEnabled())
+                                            continue;
+                                        var player = Bukkit.getPlayer(id);
+                                        if (player != null
+                                                && currentConnection(player, session)
+                                                && session.correctWorld(player))
+                                            StudioVisualizer.render(session, player);
+                                    }
+                                },
+                                1L,
+                                15L);
     }
 
     @Override
     public void unload() {
+        if (visualizer != null) visualizer.cancel();
 
         for (UUID id : new ArrayList<>(mapLocks.values())) {
             var session = sessionOf(id);
@@ -755,6 +775,12 @@ public class PrepareSessionManager extends BaseManager
             case "teleport" -> teleportToEditorLocation(player, session);
             case "steps" -> StepMenuGui.open(player, session);
             case "exit" -> exitSession(player);
+            case "rollback" -> {
+                if (!session.sandbox() || writes.busy(session.getTarget().config())) return;
+                finishSession(player, session, true, false);
+                if (getSession(player) == null)
+                    rollback(player, session.getGameType(), session.getAreaName());
+            }
             case "validate" -> validate(player, session, false);
             case "save-draft" -> save(player, session, PrepareWrites.Kind.DRAFT, true);
             case "discard-draft" ->
@@ -765,14 +791,36 @@ public class PrepareSessionManager extends BaseManager
         }
     }
 
+    boolean preparePublication(PrepareSession session, Player player) {
+        if (session.replicasOutdated()
+                && session.replication().source() != null
+                && !sync(player, session, true)) return false;
+        return validate(player, session, true);
+    }
+
+    public boolean sync(Player player, PrepareSession session, boolean automatic) {
+        if (!session.replication().generated() || writes.busy(session.getTarget().config()))
+            return false;
+        try {
+            StudioReplication.syncReplicas(session, player);
+            CoreMessages.sendAdminInfo(
+                    player,
+                    MessageConfig.codeText(
+                            automatic ? "template-editor.auto-sync" : "template-editor.synced",
+                            session.replication().physicalCount() - 1));
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            CoreMessages.sendAdminError(player, String.valueOf(failure.getMessage()));
+            return false;
+        }
+    }
+
     private void save(
             Player player, PrepareSession session, PrepareWrites.Kind kind, boolean stay) {
         boolean publish = kind == PrepareWrites.Kind.PUBLISH;
         var flow = session.getFlow();
         var target = session.getTarget();
-        if (publish) {
-            if (!validate(player, session, true)) return;
-        } else if (!flow.isInCorrectWorld(player, target)) {
+        if (!flow.isInCorrectWorld(player, target)) {
             CoreMessages.sendAdminError(
                     player,
                     MapEditorMessages.MAP_EDITOR_SESSION_GO_TO_WORLD.replace(
@@ -784,6 +832,7 @@ public class PrepareSessionManager extends BaseManager
                     player, MessageConfig.codeText("prepare-session-manager.map-busy"));
             return;
         }
+        if (publish && !preparePublication(session, player)) return;
         var request = writes.begin(target.config(), kind);
         if (request == null) {
             CoreMessages.sendAdminError(player, MapEditorMessages.MAP_EDITOR_SESSION_SAVE_FAILED);
@@ -954,7 +1003,7 @@ public class PrepareSessionManager extends BaseManager
         return gameType.name() + "\u0000" + mapName.toLowerCase(java.util.Locale.ROOT);
     }
 
-    private void refreshSidebar(@NotNull Player player) {
+    public void refreshSidebar(@NotNull Player player) {
         if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidate(player);
     }
 

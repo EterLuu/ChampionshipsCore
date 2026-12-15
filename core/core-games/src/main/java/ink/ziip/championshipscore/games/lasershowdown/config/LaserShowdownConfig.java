@@ -107,15 +107,34 @@ public class LaserShowdownConfig extends FourArenaConfig {
     }
 
     public void validate() {
-        validateCopies();
-        if (getTimer() < 1 || templateSpawns().isEmpty() || templateSpawns().size() > 128)
+        if (!isPrebuilt()) validateCopies();
+        if (getTimer() < 1
+                || getArenaMin() == null
+                || getArenaMax() == null
+                || !getArenaMin().isInAABB(getArenaMin(), getArenaMax()))
             throw new IllegalArgumentException(
                     MessageConfig.codeText("laser-showdown-config.invalid-spawns"));
-        for (String raw : templateSpawns()) {
-            ConfiguredLocation point = ConfiguredLocation.read(raw).acceptWorld(runtimeWorldName());
-            if (!new Vector(point.x(), point.y(), point.z()).isInAABB(getArenaMin(), getArenaMax()))
+        for (int i = 1; i <= (isPrebuilt() ? ARENA_COUNT : 1); i++) {
+            var points = ensurePlayerSpawnPoints().getStringList("area" + i);
+            if (points.isEmpty() || points.size() > 128)
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("laser-showdown-config.spawn-outside", raw));
+                        "area"
+                                + i
+                                + " · "
+                                + MessageConfig.codeText("laser-showdown-config.invalid-spawns"));
+            for (String raw : points) {
+                var point = ConfiguredLocation.read(raw);
+                if (point == null
+                        || !point.acceptWorld(runtimeWorldName())
+                                .toVector()
+                                .isInAABB(getArenaMin(), getArenaMax()))
+                    throw new IllegalArgumentException(
+                            "area"
+                                    + i
+                                    + " · "
+                                    + MessageConfig.codeText(
+                                            "laser-showdown-config.spawn-outside", raw));
+            }
         }
     }
 

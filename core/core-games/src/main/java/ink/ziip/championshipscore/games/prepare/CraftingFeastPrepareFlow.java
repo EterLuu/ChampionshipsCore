@@ -40,12 +40,25 @@ public final class CraftingFeastPrepareFlow extends PrepareFlowDefinition {
                         LegacyText.component(GuiConfig.text(root + "template.title")),
                         LegacyText.component(GuiConfig.line(root + "template.lore", 0))));
         steps.add(
-                new StampStep(
+                StampStep.adaptiveKeepingSource(
                         p -> config(target).restaurantSchematicFile(),
-                        config(target).grid(),
-                        (t, count) -> config(t).setRestaurants(count),
-                        (t, size) -> config(t).setCopySize(size),
-                        16));
+                        (t, size) -> {
+                            var c = config(t);
+                            c.setCopySize(size);
+                            if (c.getCopyStep() == null || c.getCopyStep().getX() <= size.getX())
+                                c.setCopyStep(
+                                        ink.ziip.championshipscore.core.game.arena
+                                                .ArenaLayoutPlanner.rowStep(size));
+                            return c.grid();
+                        },
+                        (t, count) -> config(t).setRestaurants(count)));
+        steps.add(
+                point(
+                        "order-board",
+                        target,
+                        Material.OAK_SIGN,
+                        CraftingFeastConfig::getOrderBoard,
+                        CraftingFeastConfig::setOrderBoard));
         steps.add(
                 point(
                         "spawn",

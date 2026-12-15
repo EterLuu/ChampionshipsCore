@@ -217,6 +217,37 @@ class RobotPrepareFlowTest {
         assertEquals(1, load().getLanes());
     }
 
+    @Test
+    void studioResizesOnlyClaimedLanesAndRefreshesTerrainOnPublish() throws Exception {
+        Files.createDirectories(plugin.paths().robotStructuresDir());
+        Files.createFile(plugin.paths().robotStructureFile(VerificationCourse.STRUCTURE));
+        config.setLanes(1);
+        assertTrue(config.markPrepareWorldBuilt());
+        edits.addFloors(0);
+        var editor = session(config);
+        editor.replication().changeCount(5);
+        editor.replication().changeCount(2);
+        assertEquals(1, load().lanesToClear());
+        var player =
+                proxy(Player.class, (p, m, a) -> m.getName().equals("getWorld") ? world : null);
+        String generated = MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATED;
+        try {
+            MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATED = "generated %count%";
+            StudioReplication.syncReplicas(editor, player);
+            assertEquals(List.of(VerificationCourse.VENUE_GRID.origin(1)), edits.writes);
+            assertFalse(editor.replicasOutdated());
+            editor.sourceChanged(ENTRY);
+            assertTrue(editor.replicasOutdated());
+            assertTrue(PrepareFixture.create().preparePublication(editor, player));
+            assertEquals(2, edits.snapshots);
+            assertTrue(
+                    edits.writes.stream()
+                            .allMatch(VerificationCourse.VENUE_GRID.origin(1)::equals));
+        } finally {
+            MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATED = generated;
+        }
+    }
+
     private String stamp(PrepareSession session, int count) {
         String failed = MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATE_FAILED;
         String generated = MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATED;

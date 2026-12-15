@@ -104,7 +104,7 @@ public final class FrostbiteConfig extends FourArenaConfig {
     public void validate() {
         Vector arenaMin = getArenaMin();
         Vector arenaMax = getArenaMax();
-        if (isTemplateCaptured() || hasCopyLayout()) validateCopies();
+        if (!isPrebuilt()) validateCopies();
         if (getTimer() < 30 || getTimer() > 600)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("frostbite-config.validate-1"));

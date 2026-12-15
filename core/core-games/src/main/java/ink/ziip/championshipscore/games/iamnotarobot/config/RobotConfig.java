@@ -81,7 +81,9 @@ public final class RobotConfig extends BaseGameConfig {
     }
 
     public int lanesToClear() {
-        return pendingLanes == null ? lanes : Math.max(lanes, pendingLanes);
+        // During Studio edits lanes is the desired count. Only the pending extent has
+        // actually been claimed, including any partially pasted copies.
+        return pendingLanes == null ? lanes : pendingLanes;
     }
 
     public boolean beginLaneReplication(int extent) {

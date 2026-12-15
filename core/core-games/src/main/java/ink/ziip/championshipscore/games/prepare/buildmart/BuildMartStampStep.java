@@ -74,7 +74,7 @@ final class BuildMartStampStep extends PrepareStep {
                     session.getPlugin(),
                     world,
                     previousGrid,
-                    config.getBaseCount() + 1,
+                    session.replication().previousCount(),
                     previousBaseSize);
             var grid = config.prepareBaseGrid(baseOrigin, baseSize);
             // Index 0 remains the editable source template. Indices 1..N are the bases players
@@ -89,7 +89,7 @@ final class BuildMartStampStep extends PrepareStep {
         if (!config.markPrepareWorldBuilt())
             return CoreMessages.formatAdminError(MapEditorMessages.MAP_EDITOR_SESSION_SAVE_FAILED);
         session.setStamped(true);
-        player.teleport(config.getBaseGrid().origin(0).toLocation(world));
+
         return CoreMessages.formatAdminSuccess(
                 MapEditorMessages.MAP_EDITOR_BUILD_BASE_GENERATED.replace(
                         "%count%", String.valueOf(count)));
