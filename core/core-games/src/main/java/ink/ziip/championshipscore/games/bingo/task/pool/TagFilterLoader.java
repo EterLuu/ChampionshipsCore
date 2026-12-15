@@ -1,10 +1,10 @@
 package ink.ziip.championshipscore.games.bingo.task.pool;
 
+import ink.ziip.championshipscore.core.config.GamesConfigSnapshot.Filters;
 import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -34,7 +34,7 @@ public final class TagFilterLoader {
 
     private TagFilterLoader() {}
 
-    public static TagFilters load(JavaPlugin plugin, YamlConfiguration config) {
+    public static TagFilters load(JavaPlugin plugin, Filters config) {
         ensureBundled(plugin);
 
         Map<String, List<String>> tagToIds = new LinkedHashMap<>();
@@ -64,15 +64,8 @@ public final class TagFilterLoader {
             }
         }
 
-        Set<String> excluded = new LinkedHashSet<>(config.getStringList("filters.exclude"));
-        Map<String, Integer> caps = new LinkedHashMap<>();
-        ConfigurationSection capSec = config.getConfigurationSection("filters.caps");
-        if (capSec != null) {
-            for (String key : capSec.getKeys(false)) {
-                int v = capSec.getInt(key, -1);
-                if (v >= 0) caps.put(key.toLowerCase(Locale.ROOT), v);
-            }
-        }
+        Set<String> excluded = new LinkedHashSet<>(config.exclude());
+        Map<String, Integer> caps = config.caps();
 
         TagFilters filters = TagFilters.build(tagToIds, excluded, caps);
         if (!tagToIds.isEmpty() || !excluded.isEmpty() || !caps.isEmpty()) {

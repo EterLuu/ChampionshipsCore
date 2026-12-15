@@ -149,7 +149,10 @@ public class ScheduleManager extends BaseManager {
     private EventUndo pendingUndo;
     private volatile CompletableFuture<?> pendingChange;
 
-    private final RoundPresentation presentation = new RoundPresentation(this::totalRounds);
+    private final RoundPresentation presentation =
+            new RoundPresentation(
+                    this::totalRounds,
+                    () -> plugin.getConfigurationManager().getGameIntroductions());
 
     RoundPresentation presentation() {
         return presentation;

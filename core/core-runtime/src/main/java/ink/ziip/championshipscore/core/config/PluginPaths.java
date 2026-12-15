@@ -56,8 +56,8 @@ public record PluginPaths(Path root) {
         return configDir().resolve("rules.yml");
     }
 
-    public Path scheduleMessageFile() {
-        return configDir().resolve("schedule-message.yml");
+    public Path gamesFile() {
+        return configDir().resolve("games.yml");
     }
 
     public Path scoreboardsFile() {
@@ -126,6 +126,10 @@ public record PluginPaths(Path root) {
 
     public Path worldRepairBackupsDir() {
         return stateDir().resolve("world-repair-backups");
+    }
+
+    public Path buildMartBlueprintCacheDir() {
+        return stateDir().resolve("cache/buildmart-blueprints");
     }
 
     public Path buildMartAuditsDir() {

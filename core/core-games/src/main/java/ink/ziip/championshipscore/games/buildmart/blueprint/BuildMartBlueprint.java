@@ -202,7 +202,13 @@ public class BuildMartBlueprint {
         if (file == null || !file.isFile()) return null;
         boolean binary = file.getName().endsWith(".ccbp");
         String id = file.getName().replaceFirst("(?i)[.](yml|ccbp)$", "");
-        File cache = binary ? file : new File(file.getParentFile(), id + ".ccbp");
+        File cache =
+                binary
+                        ? file
+                        : plugin.paths()
+                                .buildMartBlueprintCacheDir()
+                                .resolve(id + ".ccbp")
+                                .toFile();
         try {
             if (cache.isFile() && (binary || cache.lastModified() >= file.lastModified())) {
                 try {
@@ -229,6 +235,7 @@ public class BuildMartBlueprint {
             yaml.load(file);
             var result = fromYaml(id, yaml, BlueprintBlock::parse);
             try {
+                java.nio.file.Files.createDirectories(cache.toPath().getParent());
                 BinaryBlueprintCodec.write(cache.toPath(), result.binary());
             } catch (IOException ignored) {
                 /* A read-only YAML installation needs no cache. */

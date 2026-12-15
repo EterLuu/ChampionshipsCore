@@ -310,7 +310,7 @@ public final class MapRenameService {
     }
 
     private void registerTarget(RenameContext context, Deque<Rollback> undo) throws Exception {
-        var config = plugin.getConfigurationManager().getCCConfig();
+        var config = plugin.getConfigurationManager().getGamesConfig();
         var formal =
                 FormalEventMapRename.rename(
                         config, context.game(), context.oldName(), context.newName());

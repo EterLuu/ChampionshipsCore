@@ -10,7 +10,7 @@ import org.bukkit.Location;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.EnumMap;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -22,6 +22,7 @@ public class CCConfig extends BaseConfigurationFile {
 
     public CCConfig(RuntimePlugin plugin) {
         super(plugin);
+        gamesConfig = new GamesConfig(plugin, this);
     }
 
     @Override
@@ -34,38 +35,48 @@ public class CCConfig extends BaseConfigurationFile {
 
     @Override
     public int getLatestVersion() {
-        return 26;
+        return 27;
     }
 
     static final List<Double> DEFAULT_ROUND_MULTIPLIERS = List.of(1D, 1.2D, 1.2D, 1.5D, 1.5D, 1.8D);
 
-    /** Returns the configured registration names used by the formal event schedulers. */
-    public @NotNull List<String> formalEventMaps(@NotNull GameTypeEnum game) {
-        var revision = active.get();
-        return revision == null
-                ? formalEventMaps(configuration, game)
-                : revision.gameplay().formalMaps().getOrDefault(game, List.of());
-    }
+    private final GamesConfig gamesConfig;
 
-    public static String formalMapsPath(YamlConfiguration source, GameTypeEnum game) {
-        String path = "formal-events." + game.configurationName() + ".maps";
-        String legacy = "formal-events." + game.commandName() + ".maps";
-        return source != null && !source.contains(path) && source.contains(legacy) ? legacy : path;
-    }
+    @Getter(lombok.AccessLevel.NONE)
+    private GamesConfig stagedGames;
 
-    static @NotNull List<String> formalEventMaps(
-            @org.jetbrains.annotations.Nullable YamlConfiguration source,
-            @NotNull GameTypeEnum game) {
-        String path = formalMapsPath(source, game);
-        if (source != null && source.contains(path)) {
-            List<String> configured =
-                    source.getStringList(path).stream()
-                            .map(String::trim)
-                            .filter(name -> !name.isEmpty())
-                            .toList();
-            if (!configured.isEmpty()) return configured;
+    // Only the final, validated pair is published. A failed root load discards the staged catalog.
+    @Override
+    public synchronized boolean initializeConfigurationChecked(java.nio.file.Path folder) {
+        var candidate = new GamesConfig(plugin);
+        if (!candidate.initializeConfigurationChecked(folder)) return false;
+        stagedGames = candidate;
+        try {
+            if (!super.initializeConfigurationChecked(folder)) return false;
+            gamesConfig.adopt(candidate);
+            return true;
+        } finally {
+            stagedGames = null;
         }
-        return List.of();
+    }
+
+    boolean loaded() {
+        return active.get() != null;
+    }
+
+    synchronized void updateGames(GamesConfigSnapshot games) {
+        publish(readSnapshot(configuration, games));
+    }
+
+    synchronized void persistGames(YamlConfiguration document, GamesConfigSnapshot games)
+            throws IOException {
+        var next = readSnapshot(configuration, games);
+        gamesConfig.saveAtomically(document, true);
+        publish(next);
+    }
+
+    public @NotNull List<String> formalEventMaps(@NotNull GameTypeEnum game) {
+        return gamesConfig.snapshot().entry(game).formalMaps();
     }
 
     static @NotNull List<Double> validateRoundMultipliers(List<Double> configured) {
@@ -84,7 +95,6 @@ public class CCConfig extends BaseConfigurationFile {
     }
 
     // Games
-    @ConfigOption(path = "enabled-games")
     public static volatile List<String> ENABLED_GAMES;
 
     // Mode
@@ -120,7 +130,6 @@ public class CCConfig extends BaseConfigurationFile {
     public static volatile int TEST_IDENTITY_REQUEST_TIMEOUT_SECONDS = 15;
 
     // Daily public-play mode. Only games with a registered DailyGameAdapter are admitted.
-    @ConfigOption(path = "daily.enabled-games")
     public static volatile List<String> DAILY_ENABLED_GAMES;
 
     @Getter(lombok.AccessLevel.NONE)
@@ -144,21 +153,21 @@ public class CCConfig extends BaseConfigurationFile {
     @Override
     public synchronized void loadFromConfiguration(@NotNull YamlConfiguration document) {
         if (loadingDefaults) return;
-        publish(readSnapshot(document));
+        var next =
+                readSnapshot(
+                        document, (stagedGames == null ? gamesConfig : stagedGames).snapshot());
+        configuration = document;
+        publish(next);
     }
 
-    private CoreConfigSnapshot readSnapshot(YamlConfiguration document) {
+    private CoreConfigSnapshot readSnapshot(YamlConfiguration document, GamesConfigSnapshot games) {
         var values = new HashMap<String, Object>();
         readValues(document)
                 .forEach(
                         (field, value) ->
                                 values.put(field.getAnnotation(ConfigOption.class).path(), value));
-        var formal = new EnumMap<GameTypeEnum, List<String>>(GameTypeEnum.class);
-        for (var game : GameTypeEnum.values()) formal.put(game, formalEventMaps(document, game));
-        var defaults = bundledDefaults();
-        var lobby = (ConfiguredLocation) values.get("lobby.location");
         return CoreConfigSnapshot.from(
-                values, lobby, DailyGameSettings.read(document, defaults), formal);
+                values, (ConfiguredLocation) values.get("lobby.location"), games);
     }
 
     public void setMaxPlayers(int count) {
@@ -173,7 +182,7 @@ public class CCConfig extends BaseConfigurationFile {
         var previous = configuration.get(path);
         configuration.set(path, value);
         try {
-            var next = readSnapshot(configuration);
+            var next = readSnapshot(configuration, gamesConfig.snapshot());
             saveRuntimeConfiguration();
             publish(next);
         } catch (java.io.IOException | RuntimeException error) {
@@ -268,7 +277,6 @@ public class CCConfig extends BaseConfigurationFile {
     }
 
     // Optional cc-web DAILY leaderboard cache publisher.
-    @ConfigOption(path = "leaderboard-sync.enabled-games")
     public static volatile List<String> WEB_LEADERBOARD_SYNC_ENABLED_GAMES;
 
     @ConfigOption(path = "leaderboard-sync.enabled")
@@ -451,7 +459,6 @@ public class CCConfig extends BaseConfigurationFile {
     }
 
     // ParkourTag
-    @ConfigOption(path = "parkourtag.max-chaser-times")
     public static volatile Integer PARKOUR_TAG_MAX_CHASER_TIMES;
 
     // Remote Bingo execution

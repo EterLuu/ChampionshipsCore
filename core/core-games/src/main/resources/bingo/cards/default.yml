@@ -1,13 +1,13 @@
 # Championships Bingo default card pool.
 # Copy this file or add another .yml file in plugins/ChampionshipsCore/games/bingo/cards/ to create custom card pools.
-# Select the file stem with cards.selected in games/bingo/config.yml. Keep enough distinct eligible
+# Select the file stem with games.Bingo.rules.cards.selected in config/games.yml. Keep enough distinct eligible
 # objectives for every enabled card size after tier, category, tag and registry filtering.
 #
 # Categories group tasks by their main bottleneck. Only one member from a category can appear on a card.
 # Material/entity/stat patterns support * and ? and expand to matching enum names while keeping the same category.
 #
 # NOTE: this pool only describes WHAT to do. Difficulty is no longer stored here — it lives entirely in
-# the tier list (tierlists/<name>.yml, selected by config cards.tierlist), which ranks objectives by id.
+# the tier list (tierlists/<name>.yml, selected by games.Bingo.rules.cards.tierlist in config/games.yml), which ranks objectives by id.
 # Objectives missing from the active tier list fall back to MEDIUM.
 
 categories:

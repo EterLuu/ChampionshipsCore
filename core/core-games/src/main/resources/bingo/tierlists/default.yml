@@ -1,7 +1,7 @@
 # Championships Bingo 默认 tier list —— 由卡池迁移生成，是难度的唯一来源。
 # 卡池(cards/*.yml)只描述"做什么";难度全部在这里按目标 id 评级。
 # 目标 id:物品=材料名;mine:/craft:/kill:/stat:/advancement:/set:/all:/event: 前缀;支持 * ? 通配。
-# 用 config.yml 的 cards.tierlist 选择本文件。未被列出的目标回退为 MEDIUM。
+# 用 config/games.yml 的 games.Bingo.rules.cards.tierlist 选择本文件。未被列出的目标回退为 MEDIUM。
 
 tiers:
   EASY:

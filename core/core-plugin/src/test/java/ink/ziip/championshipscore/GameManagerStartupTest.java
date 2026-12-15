@@ -96,9 +96,17 @@ class GameManagerStartupTest {
             var config = new ConfigurationManager(plugin);
             var document = BundledYaml.load("config.yml");
             document.set("lobby.location.world", null);
-            document.set(
-                    "enabled-games",
-                    List.of("SkyWars", "frostbite-conquest", "BuildMart", "IAmNotARobot"));
+            var catalog = BundledYaml.load("games.yml");
+            var enabled =
+                    List.of(
+                            GameTypeEnum.SkyWars,
+                            GameTypeEnum.FrostbiteConquest,
+                            GameTypeEnum.BuildMart,
+                            GameTypeEnum.IAmNotARobot);
+            for (var game : GameTypeEnum.values())
+                catalog.set(
+                        "games." + game.configurationName() + ".enabled", enabled.contains(game));
+            config.getGamesConfig().loadFromConfiguration(catalog);
             document.set("world-virtualization.lazy-arena-loading", lazy);
             config.getCCConfig().loadFromConfiguration(document);
             set(plugin, "configurationManager", config);

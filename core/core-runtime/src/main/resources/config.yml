@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 26
+  version: 27
 mode: "CHAMPIONSHIP"
 # Explicit opt-in for unattended test sessions. It may be enabled on a production server that
 # deliberately runs production and debug traffic together; it does not create a sandbox or hide
@@ -19,109 +19,10 @@ test:
     connect-timeout-seconds: 5
     request-timeout-seconds: 15
 
-# Formal events and map registrations
-# Registration names used by formal event schedules; [] selects registered maps.
-# These are map identities, not physical world names.
-# Keep this section synchronized through /cc map rename; do not add map IDs in ScheduleManager code.
-formal-events:
-  IAmNotARobot:
-    maps: []
-  CraftingFeast:
-    maps: []
-  FrostbiteConquest:
-    maps: []
-  FrostbiteFrenzy:
-    maps: []
-  LaserBox:
-    maps: []
-  Bingo:
-    maps: []
-  ParkourTag:
-    maps: []
-  BattleBox:
-    maps: []
-  TNTRun:
-    maps: []
-  LaserShowdown:
-    maps: []
-  SkyWars:
-    maps: []
-  SkyBlockle:
-    maps: []
-  TGTTOS:
-    maps: []
-  DragonEggCarnival:
-    maps: []
-  ParkourWarrior:
-    maps: []
-  HotyCodyDusky:
-    # Formal starts, including explicit map selections, use only the listed maps.
-    maps: []
-  BuildMart:
-    maps: []
-  Dodgebolt:
-    maps: []
-  SulfurSoccer:
-    maps: []
-  AceRace:
-    maps: []
-  RiptideRush:
-    maps: []
-# DAILY opens the self-service game menu and queues. It does not disable /cc event or /cc game start.
-daily:
-  enabled-games:
-    - "LaserShowdown"
-    - "Bingo"
-    - "AceRace"
-    - "DragonEggCarnival"
-    - "ParkourWarrior"
-  games:
-    CraftingFeast:
-      min-players: 2
-      max-players: 16
-      team-size: 4
-      teams: 4
-      countdown-seconds: 30
-    LaserShowdown:
-      min-players: 2
-      max-players: 16
-      team-size: 1
-      teams: 16
-      countdown-seconds: 60
-    Bingo:
-      min-players: 2
-      max-players: 16
-      team-size: 4
-      teams: 4
-      countdown-seconds: 60
-    AceRace:
-      min-players: 1
-      max-players: 16
-      team-size: 4
-      teams: 4
-      countdown-seconds: 60
-      # Runtime copies share the same physical track and are isolated by player visibility.
-      concurrent-instances: 2
-    DragonEggCarnival:
-      min-players: 2
-      max-players: 8
-      team-size: 4
-      teams: 2
-      countdown-seconds: 60
-    ParkourWarrior:
-      min-players: 1
-      max-players: 16
-      team-size: 4
-      teams: 4
-      countdown-seconds: 60
-      # Runtime copies share the same physical course and are isolated by player visibility.
-      concurrent-instances: 2
 # enabled controls DAILY publication only. Event sync and champion uploads use
 # these HMAC credentials independently. Use an HTTPS base-url for split hosts.
 # Copied roster links supply a token only, never the network destination.
 leaderboard-sync:
-  # Match the deployed web catalog; unsupported games would reject the entire snapshot.
-  enabled-games: [Bingo, AceRace, DragonEggCarnival, ParkourWarrior]
   enabled: false
   base-url: "http://127.0.0.1:3000"
   key-id: "cc-core"
@@ -148,30 +49,6 @@ weighted-score:
   round-multipliers: [1.0, 1.2, 1.2, 1.5, 1.5, 1.8]
 strict-spectator-rule: false
 
-# All 21 registered games are enabled by default. Use [] to disable all games.
-# Use enum names here. Commands use aliases such as riptide and frostbite-showdown.
-enabled-games:
-  - "IAmNotARobot"
-  - "CraftingFeast"
-  - "Bingo"
-  - "ParkourTag"
-  - "BattleBox"
-  - "TNTRun"
-  - "LaserShowdown"
-  - "SkyWars"
-  - "SkyBlockle"
-  - "TGTTOS"
-  - "DragonEggCarnival"
-  - "ParkourWarrior"
-  - "HotyCodyDusky"
-  - "BuildMart"
-  - "Dodgebolt"
-  - "AceRace"
-  - "RiptideRush"
-  - "FrostbiteFrenzy"
-  - "FrostbiteConquest"
-  - "LaserBox"
-  - "SulfurSoccer"
 chat:
   # Player identity is rendered with the same [prefix] coloured-name contract as TAB.
   daily: "%s &#696969» &#ededed%s"
@@ -228,8 +105,6 @@ lobby:
     z: 0.0
     pitch: 0.0
     yaw: 0.0
-parkourtag:
-  max-chaser-times: 4
 bingo:
   # LOCAL keeps the current in-process game. REMOTE enables the dedicated Folia worker control plane.
   execution-mode: "LOCAL"

@@ -49,36 +49,6 @@ class MessageConfigTest {
 
     @ExtendWith(ConfigurationStateExtension.class)
     @Nested
-    class LaserBoxScheduleMessageConfigCases {
-        @Test
-        void loadsCurrentV14ScheduleMessagesAndPreservesExplicitValues() throws Exception {
-
-            var plugin = allocate(TestPlugin.class);
-            var config = new ScheduleMessageConfig(plugin);
-            YamlConfiguration yaml;
-            try (var reader =
-                    new InputStreamReader(
-                            getClass().getResourceAsStream("/schedule-message.yml"),
-                            StandardCharsets.UTF_8)) {
-                yaml = YamlConfiguration.loadConfiguration(reader);
-            }
-            assertEquals(15, yaml.getInt("dont-edit-this.version"));
-            assertEquals(15, config.getLatestVersion());
-            config.loadFromConfiguration(yaml);
-            var rules = List.copyOf(ScheduleMessageConfig.LASER_BOX);
-            var points = List.copyOf(ScheduleMessageConfig.LASER_BOX_POINTS);
-            assertFalse(rules.isEmpty());
-            assertFalse(points.isEmpty());
-            yaml.set("laser-box", List.of());
-            yaml.set("laser-box-points", List.of("custom points"));
-            config.loadFromConfiguration(yaml);
-            assertEquals(List.of(), ScheduleMessageConfig.LASER_BOX);
-            assertEquals(List.of("custom points"), ScheduleMessageConfig.LASER_BOX_POINTS);
-        }
-    }
-
-    @ExtendWith(ConfigurationStateExtension.class)
-    @Nested
     class PlayerTextFormatCases {
         @Test
         void currentDefaultsPreserveLegacyStylesAndReloadKeepsExplicitEmptyValues()

@@ -1,6 +1,9 @@
 package ink.ziip.championshipscore.core.config;
 
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
+
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.util.Vector;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.ParameterizedType;
@@ -40,6 +43,7 @@ public final class ConfigurationValueReader {
             return result;
         }
         if (!(declared instanceof Class<?> target)) return value;
+        if (target == Vector.class) return VectorConfig.read(value);
         if (value instanceof Number number) {
             try {
                 if (target == byte.class || target == Byte.class)

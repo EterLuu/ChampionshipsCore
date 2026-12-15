@@ -8,6 +8,7 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.config.FourArenaConfig;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
@@ -222,7 +223,7 @@ class FourArenaPrepareFlowTest {
         YamlConfiguration saved =
                 YamlConfiguration.loadConfiguration(
                         directory.resolve(config.getFolderName() + "map-a.yml").toFile());
-        assertEquals(new Vector(176, 0, 176), saved.getVector("copy-layout.step"));
+        assertEquals(new Vector(176, 0, 176), VectorConfig.read(saved.get("copy-layout.step")));
         assertTrue(saved.getBoolean("copy-layout.generated"));
         FourArenaConfig reloaded =
                 game == GameTypeEnum.FrostbiteFrenzy

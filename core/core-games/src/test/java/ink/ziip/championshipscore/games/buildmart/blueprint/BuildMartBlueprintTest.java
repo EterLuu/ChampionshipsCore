@@ -1,13 +1,19 @@
 package ink.ziip.championshipscore.games.buildmart.blueprint;
 
+import static ink.ziip.championshipscore.support.TestObjects.*;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ink.ziip.championshipscore.core.world.blueprint.BinaryBlueprintCodec;
 import ink.ziip.championshipscore.games.buildmart.reference.ReferenceBuilder;
+import ink.ziip.championshipscore.support.TestPlugin;
 
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -16,14 +22,62 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.type.Fence;
 import org.bukkit.block.data.type.Gate;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.nio.file.*;
 import java.util.List;
 import java.util.Map;
 
 class BuildMartBlueprintTest {
+    @Test
+    void yamlCompilesOnlyIntoStateCache(@TempDir Path root) throws Exception {
+        var plugin = allocate(TestPlugin.class);
+        set(plugin, "dataFolder", root.toFile());
+        set(plugin, "logger", java.util.logging.Logger.getAnonymousLogger());
+        var source =
+                Files.createDirectories(plugin.paths().buildMartBlueprintsDir())
+                        .resolve("house.yml");
+        Files.writeString(source, "name: House\nblocks: ['0,0,0=minecraft:stone']\n");
+        var server = field(Bukkit.class, "server");
+        var previous = server.get(null);
+        var type = field(Material.class, "blockType");
+        var original = type.get(Material.STONE);
+        var stone =
+                proxy(
+                        org.bukkit.block.BlockType.class,
+                        (p, m, a) -> {
+                            if (m.getName().equals("isAir")) return false;
+                            throw new AssertionError(m);
+                        });
+        type.set(
+                Material.STONE,
+                (java.util.function.Supplier<org.bukkit.block.BlockType>) () -> stone);
+        try {
+            server.set(
+                    null,
+                    proxy(
+                            Server.class,
+                            (p, m, a) -> {
+                                if (m.getName().equals("createBlockData"))
+                                    return plain(Material.STONE);
+                                throw new AssertionError(m);
+                            }));
+            var blueprint = BuildMartBlueprint.load(plugin, source.toFile());
+            assertEquals("House", blueprint.getDisplayName());
+            assertFalse(Files.exists(source.resolveSibling("house.ccbp")));
+            var cache = root.resolve("state/cache/buildmart-blueprints/house.ccbp");
+            assertEquals(blueprint.binary(), BinaryBlueprintCodec.read(cache));
+            assertEquals(
+                    blueprint.binary(), BuildMartBlueprint.load(plugin, source.toFile()).binary());
+        } finally {
+            type.set(Material.STONE, original);
+            server.set(null, previous);
+        }
+    }
+
     @Test
     void terrainMaterialsAreNeverInterchangeableInEitherDirection() {
         for (Material[] pair :

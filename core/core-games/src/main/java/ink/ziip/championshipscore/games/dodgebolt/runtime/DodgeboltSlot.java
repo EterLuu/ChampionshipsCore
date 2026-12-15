@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.games.dodgebolt.runtime;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.EventMessages;
-import ink.ziip.championshipscore.core.config.message.ScheduleMessageConfig;
 import ink.ziip.championshipscore.core.finale.FinaleArena;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
@@ -56,12 +55,16 @@ public final class DodgeboltSlot extends ArenaSlot<DodgeboltConfig> implements F
 
     @Override
     public List<String> finaleIntroduction() {
-        return ScheduleMessageConfig.DODGEBOLT;
+        return plugin.getConfigurationManager()
+                .getGameIntroductions()
+                .scheduleIntroduction(getGameTypeEnum());
     }
 
     @Override
     public List<String> finaleRules() {
-        return ScheduleMessageConfig.DODGEBOLT_POINTS;
+        return plugin.getConfigurationManager()
+                .getGameIntroductions()
+                .schedulePoints(getGameTypeEnum());
     }
 
     @Override

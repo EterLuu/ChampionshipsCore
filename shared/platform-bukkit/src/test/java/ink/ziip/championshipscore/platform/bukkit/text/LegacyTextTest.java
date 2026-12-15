@@ -12,6 +12,16 @@ import org.junit.jupiter.api.Test;
 
 class LegacyTextTest {
     @Test
+    void untranslatesCompleteHexAndOrdinaryCodesOnly() {
+        assertEquals(
+                "&#Ab12cD&Ltext&r &0 §z",
+                LegacyText.untranslateColorCodes("§x§A§b§1§2§c§D§Ltext§r §0 §z"));
+        String source = "&#ff6b26orange &r&bblue";
+        assertEquals(
+                source, LegacyText.untranslateColorCodes(LegacyText.translateColorCodes(source)));
+    }
+
+    @Test
     void translatesBothHexFormsAndOrdinaryCodes() {
         assertEquals(
                 "§x§f§f§6§b§2§6A §x§f§f§f§5§6§6B §fC",

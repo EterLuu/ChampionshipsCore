@@ -1,6 +1,6 @@
 # "tedious" tag — grindy / time-consuming objectives.
 #
-# This file only DEFINES the tag; it changes nothing until you reference it in config.yml:
+# To use the tag, add either setting under games.Bingo.rules in config/games.yml.
 #   filters:
 #     exclude: [tedious]      # never show these
 #   # or

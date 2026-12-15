@@ -21,13 +21,13 @@ class GameIntroductionsTest {
     }
 
     @Test
-    void versionHeaderIsOptionalButValidated() throws Exception {
+    void versionHeaderIsRequired() throws Exception {
         var yaml = document();
-        assertEquals(1, yaml.getInt("dont-edit-this.version"));
-        yaml.set("dont-edit-this.version", 2);
+        assertEquals(2, yaml.getInt("dont-edit-this.version"));
+        yaml.set("dont-edit-this.version", 1);
         assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(yaml));
         yaml.set("dont-edit-this", null);
-        assertDoesNotThrow(() -> GameIntroductions.parse(yaml));
+        assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(yaml));
     }
 
     @Test
@@ -53,13 +53,56 @@ class GameIntroductionsTest {
                                                         .startsWith(expectedPrefix)));
             }
         }
-        doc.set("skywars.goal", List.of("新版介绍"));
+        doc.set("games.SkyWars.goal", List.of("新版介绍"));
         assertFalse(rules.sections(GameTypeEnum.SkyWars).toString().contains("新版介绍"));
         assertFalse(rules.sections(GameTypeEnum.SkyWars).toString().contains("乐魂"));
         assertTrue(rules.sections(GameTypeEnum.SkyBlockle).toString().contains("乐魂"));
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> rules.sections(GameTypeEnum.Bingo).getFirst().clear());
+    }
+
+    @Test
+    void announcementsAreFramedOnceAndValidatedBeforePublication() throws Exception {
+        var doc = document();
+        var rules = GameIntroductions.parse(doc);
+        var border = doc.getString("schedule.border");
+        for (var game : GameTypeEnum.values()) {
+            for (var lines :
+                    List.of(
+                            rules.scheduleIntroduction(game),
+                            rules.schedulePoints(game),
+                            rules.nextRoundSoon())) {
+                assertEquals(border, lines.getFirst());
+                assertEquals(border, lines.getLast());
+                assertEquals(2, lines.stream().filter(border::equals).count());
+                assertThrows(UnsupportedOperationException.class, lines::clear);
+            }
+        }
+        for (String key :
+                List.of(
+                        "schedule.next-round-soon",
+                        "games.Bingo.announcement.introduction",
+                        "games.LaserBox.announcement.points")) {
+            var saved = doc.get(key);
+            for (Object bad :
+                    List.of(
+                            List.of(),
+                            List.of(42),
+                            List.of("&#ff6b26━"),
+                            List.of("&#ff6b26" + "宽".repeat(30)),
+                            List.of("&#ff6b26a\nb"))) {
+                doc.set(key, bad);
+                assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(doc));
+            }
+            if (key.startsWith("games.")) {
+                doc.set(key, List.of("no highlight"));
+                assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(doc));
+            }
+            doc.set(key, saved);
+        }
+        doc.set("schedule.border", " ");
+        assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(doc));
     }
 
     @Test
@@ -74,17 +117,17 @@ class GameIntroductionsTest {
                         List.of("&c红色"),
                         List.of("a\nb"),
                         "string")) {
-            doc.set("bingo.goal", malformed);
+            doc.set("games.Bingo.goal", malformed);
             assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(doc));
         }
-        doc.set("bingo.goal", List.of("有效文本"));
-        doc.set("bingo.extra", "bad");
+        doc.set("games.Bingo.goal", List.of("有效文本"));
+        doc.set("games.Bingo.extra", "bad");
         assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(doc));
-        doc.set("bingo.extra", null);
-        doc.set("unknown", true);
+        doc.set("games.Bingo.extra", null);
+        doc.set("games.unknown", true);
         assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(doc));
-        doc.set("unknown", null);
-        doc.set("skyblockle", null);
+        doc.set("games.unknown", null);
+        doc.set("games.SkyBlockle", null);
         assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(doc));
     }
 }
