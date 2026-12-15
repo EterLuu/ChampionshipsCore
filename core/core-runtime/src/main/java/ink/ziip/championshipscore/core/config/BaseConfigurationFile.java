@@ -84,12 +84,7 @@ public abstract class BaseConfigurationFile {
                 configuration.load(
                         (defaultsRoot == null ? file : saveDefaultConfigurationFile(defaultsRoot))
                                 .toFile());
-            validateVersion(
-                    configuration.get("dont-edit-this.version") instanceof Integer version
-                            ? version
-                            : -1,
-                    getLatestVersion(),
-                    getFileName());
+            checkDocumentVersion(configuration);
             beforeLoadFileOptions();
             loadFileOptions();
             return true;
@@ -129,6 +124,7 @@ public abstract class BaseConfigurationFile {
             YamlConfiguration restored = new YamlConfiguration();
             restored.options().indent(2);
             restored.loadFromString(snapshot);
+            checkDocumentVersion(restored);
             configuration = restored;
             beforeLoadFileOptions();
             loadFileOptions();
@@ -240,6 +236,7 @@ public abstract class BaseConfigurationFile {
                 Files.createTempFile(parent, target.getFileName().toString() + ".", ".tmp");
         boolean moved = false;
         try {
+            beforeSaveDocument(document);
             document.save(temporary.toFile());
             if (!replace) {
                 Files.move(temporary, target);
@@ -311,6 +308,10 @@ public abstract class BaseConfigurationFile {
         return false;
     }
 
+    protected boolean useBundledDefault(String path) {
+        return true;
+    }
+
     protected final Map<Field, Object> readValues(YamlConfiguration document) {
         var values = new LinkedHashMap<Field, Object>();
         for (Field field : getConfigFields()) {
@@ -319,7 +320,10 @@ public abstract class BaseConfigurationFile {
                 if (!initialFieldValues.containsKey(field))
                     initialFieldValues.put(field, field.get(this));
                 YamlConfiguration source = document;
-                if (!document.isSet(option.path()) && !loadingDefaults && bundledDefaults != null) {
+                if (!document.isSet(option.path())
+                        && !loadingDefaults
+                        && bundledDefaults != null
+                        && useBundledDefault(option.path())) {
                     source = bundledDefaults;
                 }
                 boolean persisted = source.isSet(option.path());
@@ -371,6 +375,18 @@ public abstract class BaseConfigurationFile {
                         "Cannot assign configuration: " + entry.getKey().getName(), exception);
             }
         }
+    }
+
+    protected void beforeSaveDocument(YamlConfiguration document) {}
+
+    protected void beforeValidateVersion(YamlConfiguration document) {}
+
+    private void checkDocumentVersion(YamlConfiguration document) {
+        beforeValidateVersion(document);
+        validateVersion(
+                document.get("dont-edit-this.version") instanceof Integer version ? version : -1,
+                getLatestVersion(),
+                getFileName());
     }
 
     protected void beforeLoadFileOptions() {}

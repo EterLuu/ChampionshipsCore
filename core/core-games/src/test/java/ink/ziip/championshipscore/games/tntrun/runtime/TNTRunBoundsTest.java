@@ -6,6 +6,7 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.games.tntrun.TNTRunManager;
@@ -168,10 +169,10 @@ class TNTRunBoundsTest {
             YamlConfiguration yaml = new YamlConfiguration();
             yaml.set("name", "test");
             yaml.set("timer", 180);
-            yaml.set("area-pos1", new Vector(-20, 80, -10));
-            yaml.set("area-pos2", new Vector(19, 119, 9));
+            VectorConfig.write(yaml, "bounds.min", new org.bukkit.util.Vector(-20, 80, -10));
+            VectorConfig.write(yaml, "bounds.max", new org.bukkit.util.Vector(19, 119, 9));
             ink.ziip.championshipscore.core.config.location.LocationConfig.write(
-                    yaml, "spectator-spawn-point", new Location(null, 0, 100, 0));
+                    yaml, "spawns.spectator", new Location(null, 0, 100, 0));
             yaml.set("spawn-points", List.of());
             yaml.set("prepare.published", true);
             yaml.set("prepare.dirty", false);

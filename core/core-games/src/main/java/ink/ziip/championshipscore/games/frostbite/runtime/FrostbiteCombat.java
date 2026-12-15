@@ -59,7 +59,13 @@ final class FrostbiteCombat {
                         attacker,
                         victim.getUniqueId(),
                         area.tick,
-                        area.slot().getGameConfig().getFreezeSeconds() * 20)) return false;
+                        area.slot()
+                                        .getGameConfig()
+                                        .games()
+                                        .frostbiteFrenzy()
+                                        .rules()
+                                        .freezeSeconds()
+                                * 20)) return false;
         boolean phoenix = area.abilities().has(victim, FrostbiteItem.PHOENIX);
         FrostbiteSession.Prop camp = area.abilities().camp(victim.getUniqueId());
         Location frozenAt = victim.getLocation().clone();

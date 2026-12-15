@@ -17,8 +17,8 @@ class SkyIslandConfigTest {
         var plugin = allocate(TestPlugin.class);
         for (var game : List.of(GameTypeEnum.SkyWars, GameTypeEnum.SkyBlockle)) {
             var config = new SkyIslandConfig(plugin, game, "renamed");
-            assertEquals(game.commandName() + "/renamed.yml", config.getFileName());
-            assertEquals(game.commandName() + "/area.yml", config.getResourceName());
+            assertEquals("games/" + game.commandName() + "/renamed.yml", config.getFileName());
+            assertEquals(game.commandName() + "/map.yml", config.getResourceName());
             config.setTimer(240);
             config.setTimeDisableHealthRegain(20);
             config.setBoundaryRadius(90);

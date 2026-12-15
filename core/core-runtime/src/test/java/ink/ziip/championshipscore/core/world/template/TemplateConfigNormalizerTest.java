@@ -2,8 +2,13 @@ package ink.ziip.championshipscore.core.world.template;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
 import java.util.Map;
@@ -75,7 +80,7 @@ class TemplateConfigNormalizerTest {
     }
 
     @Test
-    void ignoresVectorsMetadataOtherGrammarsAndNonFiniteValues() {
+    void convertsVectorsAndIgnoresMetadataOtherGrammarsAndNonFiniteValues() {
         var yaml = new YamlConfiguration();
         var vector = Map.of("==", "Vector", "x", 1, "y", 2, "z", 3, "world", "legacy");
         yaml.createSection("vector", vector);
@@ -103,6 +108,10 @@ class TemplateConfigNormalizerTest {
                         "old:1:2:Infinity:4:5",
                         "old:1:2:3:1e100:5",
                         "old:1:2:3:4:bad"));
+        assertTrue(TemplateConfigNormalizer.normalizeMapYaml(yaml));
+        var point = Map.of("x", 1, "y", 2, "z", 3);
+        assertEquals(point, yaml.getConfigurationSection("vector").getValues(false));
+        assertEquals(List.of(point), yaml.getList("vectors"));
         var before = yaml.saveToString();
         assertFalse(TemplateConfigNormalizer.normalizeMapYaml(yaml));
         assertEquals(before, yaml.saveToString());
@@ -119,5 +128,232 @@ class TemplateConfigNormalizerTest {
         assertEquals("shopping", yaml.getString("map"));
         assertEquals(42, yaml.getInt("totals.materials.minecraft:stone"));
         assertFalse(TemplateConfigNormalizer.normalizeBuildMartMaterialManifest(yaml));
+    }
+
+    private static final String VERSION = "dont-edit-this.version";
+
+    private static YamlConfiguration legacy(GameTypeEnum game, String contents) throws Exception {
+        var yaml = new YamlConfiguration();
+        yaml.loadFromString(contents);
+        yaml.set(VERSION, TemplateConfigNormalizer.legacyMaxVersion(game));
+        var original = yaml.saveToString();
+        assertTrue(TemplateConfigNormalizer.hasLegacyMapSchema(game, yaml));
+        var bounds = TemplateGeometry.bounds(game, yaml);
+        assertEquals(original, yaml.saveToString());
+        assertTrue(TemplateConfigNormalizer.normalizeMapYaml(game, yaml, null));
+        assertEquals(1, yaml.getInt(VERSION));
+        assertEquals(bounds, TemplateGeometry.bounds(game, yaml));
+        var result = yaml.saveToString();
+        assertFalse(TemplateConfigNormalizer.normalizeMapYaml(game, yaml, null));
+        assertFalse(TemplateConfigNormalizer.hasLegacyMapSchema(game, yaml));
+        assertEquals(result, yaml.saveToString());
+        return yaml;
+    }
+
+    @ParameterizedTest
+    @EnumSource(GameTypeEnum.class)
+    void migratesAllVenueTypesWithoutChangingGeometry(GameTypeEnum game) throws Exception {
+        String special =
+                switch (game) {
+                    case AceRace -> "points: {first-place: 92}";
+                    case BattleBox, ParkourTag ->
+                            "copy-count: 3\n"
+                                    + "copy-layout: {origin: {x: 4,y: 3,z: 2}}\n"
+                                    + "potion-spawn-points: ['old:2:4:6:0:0']";
+                    case Bingo ->
+                            "card-width: 3\n"
+                                    + "points-per-rank: [60]\n"
+                                    + "line-bonus: 18\n"
+                                    + "prepare-time: 21\n"
+                                    + "scatter-radius: 91";
+                    case BuildMart ->
+                            "base-count: 3\n"
+                                + "prepare-time: 2\n"
+                                + "copy-layout: {type: ROW, source-origin: {x: -1, y: 6, z: -3},"
+                                + " generated-origin: {x: 90, y: 6, z: 20}, base-size: {x: 4, y: 6,"
+                                + " z: 3}}";
+                    case CraftingFeast ->
+                            "restaurants: 3\n"
+                                    + "copy-origin: {x: 11,y: 10,z: 9}\n"
+                                    + "copy-step: {x: 64,y: 0,z: 0}";
+                    case IAmNotARobot -> "lanes: 3";
+                    case FrostbiteFrenzy ->
+                            "copy-spacing: 320\n"
+                                    + "freeze-seconds: 4\n"
+                                    + "points-per-kill: 12\n"
+                                    + "rank-points-per-player: [15]";
+                    case FrostbiteConquest -> "objectives: ['old:5:40:1:0:1']";
+                    case LaserBox ->
+                            "copy-count: 3\n"
+                                    + "potion-spawn-points: []\n"
+                                    + "scoring: {kill: 4}\n"
+                                    + "shield-hits: 6";
+                    case ParkourWarrior ->
+                            "sudden-death: 7\npoints: {2star: 14}\nfinal-points: {easy: 0.1}";
+                    case SkyWars, SkyBlockle -> "scoring: {kill: 18}";
+                    case TGTTOS ->
+                            "legacy-player-spawn-points: []\n"
+                                    + "legacy-chicken-spawn-points: []\n"
+                                    + "player-spawn-area-pos1: {x: 1, y: 2, z: 3}\n"
+                                    + "player-spawn-area-pos2: {x: 2, y: 3, z: 4}";
+                    case TNTRun, HotyCodyDusky ->
+                            "copies: 3\ncopy-size: {x: 2, y: 3, z: 4}\ncopy-spawn: 'old:0:1:2:3:4'";
+                    default -> "";
+                };
+        boolean arena =
+                game == GameTypeEnum.FrostbiteConquest || game == GameTypeEnum.FrostbiteFrenzy;
+        boolean fixed =
+                switch (game) {
+                    case Bingo, CraftingFeast, IAmNotARobot, RiptideRush -> false;
+                    default -> true;
+                };
+        var yaml =
+                legacy(
+                        game,
+                        "timer: 45\n"
+                                + (fixed || game == GameTypeEnum.Bingo
+                                        ? (arena
+                                                        ? "arena-min"
+                                                        : game == GameTypeEnum.BuildMart
+                                                                ? "hub-pos1"
+                                                                : "area-pos1")
+                                                + ": {x: 1, y: 3, z: 4}\n"
+                                                + (arena
+                                                        ? "arena-max"
+                                                        : game == GameTypeEnum.BuildMart
+                                                                ? "hub-pos2"
+                                                                : "area-pos2")
+                                                + ": {x: 9,y: 10,z: 11}\n"
+                                        : "")
+                                + (arena ? "spectator-spawn" : "spectator-spawn-point")
+                                + ": {world: old, x: 3, y: 40, z: 2}\n"
+                                + "introduction-game-mode: SPECTATOR\n"
+                                + "introduction-spawn-point: 'old:1:2:3:45:5'\n"
+                                + "countdown-block-disappearance: {mode: DIRECT}\n"
+                                + special);
+        assertEquals(45, yaml.getInt("timer"));
+        assertEquals(fixed, yaml.contains("bounds"));
+        if (fixed) {
+            assertEquals(1, yaml.getInt("bounds.min.x"));
+            assertEquals(11, yaml.getInt("bounds.max.z"));
+        }
+        assertEquals("SPECTATOR", yaml.getString("spawns.introduction-game-mode"));
+        assertEquals(
+                game == GameTypeEnum.Bingo ? "old:1:2:3:45:5" : "1:2:3:45:5",
+                yaml.getString("spawns.introduction"));
+        assertEquals(game == GameTypeEnum.Bingo, yaml.contains("spawns.spectator.world"));
+        assertEquals(game == GameTypeEnum.TGTTOS, yaml.contains("countdown-block-disappearance"));
+        for (String key :
+                List.of(
+                        "area-pos1",
+                        "area-pos2",
+                        "hub-pos1",
+                        "arena-min",
+                        "introduction-spawn-point",
+                        "spectator-spawn",
+                        "spectator-spawn-point",
+                        "copy-layout",
+                        "copy-count",
+                        "copy-size",
+                        "copies",
+                        "copy-origin",
+                        "base-count",
+                        "restaurants",
+                        "lanes",
+                        "prepare-time",
+                        "points",
+                        "scoring",
+                        "points-per-rank",
+                        "line-bonus",
+                        "card-width",
+                        "sudden-death",
+                        "final-points",
+                        "shield-hits",
+                        "freeze-seconds",
+                        "points-per-kill",
+                        "rank-points-per-player",
+                        "legacy-player-spawn-points")) assertFalse(yaml.contains(key), key);
+        switch (game) {
+            case BattleBox ->
+                    assertEquals(List.of("2:4:6:0:0"), yaml.getStringList("potion-spawn-points"));
+            case LaserBox -> assertFalse(yaml.contains("potion-spawn-points"));
+            case BuildMart -> {
+                assertEquals(90, yaml.getInt("replication.origin.x"));
+                assertEquals(4, yaml.getInt("replication.size.x"));
+                assertEquals(-1, yaml.getInt("replication.source-origin.x"));
+            }
+            case TGTTOS -> assertTrue(yaml.contains("legacy-chicken-spawn-points"));
+            case Bingo -> assertEquals(91, yaml.getInt("scatter-radius"));
+            case FrostbiteFrenzy -> {
+                assertEquals(320, yaml.getInt("replication.spacing"));
+                assertEquals(329, TemplateGeometry.bounds(game, yaml).maxX());
+            }
+            case TNTRun, HotyCodyDusky ->
+                    assertEquals("0:1:2:3:4", yaml.getString("replication.spawn"));
+            default -> {}
+        }
+        if (yaml.isSet("replication") && !arena) assertEquals(3, yaml.getInt("replication.count"));
+    }
+
+    @Test
+    void preservesPrebuiltSpawnsAndDerivesOnlyGeneratedCopies() throws Exception {
+        String spawns =
+                """
+                player-spawn-points:
+                  area1: ['arena:1:2:3:4:5']
+                  area2: ['arena:2:3:4:5:6']
+                  area3: ['arena:3:4:5:6:7']
+                  area4: ['arena:4:5:6:7:8']
+                """;
+        var prebuilt =
+                legacy(
+                        GameTypeEnum.LaserShowdown,
+                        spawns
+                                + "area-pos1: {x: 0, y: 50, z: -4}\n"
+                                + "area-pos2: {x: 11, y: 66, z: 4}");
+        assertEquals(
+                4, prebuilt.getConfigurationSection("player-spawn-points").getKeys(false).size());
+        assertEquals(-4, prebuilt.getInt("bounds.min.z"));
+        for (var game : List.of(GameTypeEnum.LaserShowdown, GameTypeEnum.FrostbiteFrenzy)) {
+            var generated =
+                    legacy(
+                            game,
+                            (game == GameTypeEnum.LaserShowdown ? spawns : "")
+                                    + """
+                                    copy-layout:
+                                      origin: {x: 0, y: 50, z: -4}
+                                      step: {x: 128, y: 0, z: 256}
+                                      size: {x: 12, y: 17, z: 9}
+                                      generated: true
+                                      template-captured: true
+                                    """);
+            assertTrue(generated.getBoolean("replication.generated"));
+            assertTrue(generated.getBoolean("replication.template-captured"));
+            assertFalse(generated.contains("player-spawn-points.area2"));
+            assertEquals(139, TemplateGeometry.bounds(game, generated).maxX());
+            assertEquals(260, TemplateGeometry.bounds(game, generated).maxZ());
+        }
+    }
+
+    @Test
+    void stripsSerializedVectorsInsideArbitraryImmutableContainers() {
+        var game = GameTypeEnum.HotyCodyDusky;
+        var yaml = new YamlConfiguration();
+        yaml.set(VERSION, 4);
+        yaml.set("scenery-template", "obsolete");
+        var point = Map.of("==", "Vector", "x", 1, "y", 2, "z", 3);
+        yaml.set("copy-layout.origins", List.of(point, new Vector(90, 1, 2)));
+        yaml.set("copy-bounds", List.of(Map.of("pos1", point, "pos2", new Vector(4, 5, 6))));
+        yaml.set("jump-pads", List.of(List.of(Map.of("nested", point))));
+        var before = TemplateGeometry.bounds(game, yaml);
+        assertEquals(90, before.maxX());
+        assertTrue(TemplateConfigNormalizer.normalizeMapYaml(game, yaml, null));
+        assertEquals(before, TemplateGeometry.bounds(game, yaml));
+        assertFalse(yaml.contains("scenery-template"));
+        assertFalse(yaml.saveToString().contains("=="));
+        assertEquals(
+                Map.of("x", 1, "y", 2, "z", 3),
+                yaml.getMapList("replication.bounds").getFirst().get("pos1"));
+        assertFalse(TemplateConfigNormalizer.normalizeMapYaml(game, yaml, null));
     }
 }

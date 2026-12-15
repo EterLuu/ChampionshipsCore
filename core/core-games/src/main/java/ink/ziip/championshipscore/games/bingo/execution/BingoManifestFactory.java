@@ -75,13 +75,14 @@ public final class BingoManifestFactory {
         variant = generated.variant();
         long cardSeed = plan.seed();
         var cardSize = generated.size();
+        var settings = config.games().bingo();
         BingoScoringRules scoring =
                 new BingoScoringRules(
                         cardSize.size,
-                        config.getPointsPerRank(),
-                        config.getLineBonus(),
-                        config.getLineBonusMajorCount(),
-                        config.getLineBonusMinor(),
+                        settings.scoring().pointsPerRank(),
+                        settings.scoring().lineBonus(),
+                        settings.scoring().lineBonusMajorCount(),
+                        settings.scoring().lineBonusMinor(),
                         variant);
         org.bukkit.Location spectatorSpawn = config.getSpectatorSpawnPoint();
         org.bukkit.Location introductionSpawn =

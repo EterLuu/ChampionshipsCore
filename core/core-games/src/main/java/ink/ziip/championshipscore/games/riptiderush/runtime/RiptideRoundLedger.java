@@ -1,5 +1,8 @@
 package ink.ziip.championshipscore.games.riptiderush.runtime;
 
+import ink.ziip.championshipscore.core.config.GamesConfig;
+import ink.ziip.championshipscore.core.config.GamesConfigSnapshot;
+
 import java.util.*;
 import java.util.function.Predicate;
 
@@ -7,6 +10,16 @@ import java.util.function.Predicate;
  * One round's actual starters and atomic elimination batches; no Bukkit or persistent team state.
  */
 final class RiptideRoundLedger {
+    private final GamesConfigSnapshot.RiptideRushScoring scoring;
+
+    RiptideRoundLedger() {
+        this(GamesConfig.defaults().riptideRush().scoring());
+    }
+
+    RiptideRoundLedger(GamesConfigSnapshot.RiptideRushScoring scoring) {
+        this.scoring = scoring;
+    }
+
     private final Set<UUID> alive = new LinkedHashSet<>();
     private final Set<UUID> pending = new LinkedHashSet<>();
     private final List<List<UUID>> groups = new ArrayList<>();
@@ -43,7 +56,7 @@ final class RiptideRoundLedger {
     /** All deaths since the last course tick share a rank and cannot score off one another. */
     Map<UUID, Integer> flush() {
         if (pending.isEmpty()) return Map.of();
-        int points = pending.size() * 4;
+        int points = pending.size() * scoring.eliminationStep();
         Map<UUID, Integer> awards = new LinkedHashMap<>();
         alive.forEach(player -> awards.put(player, points));
         groups.add(List.copyOf(pending));
@@ -54,7 +67,7 @@ final class RiptideRoundLedger {
     Map<UUID, Integer> placementBonuses() {
         if (!pending.isEmpty())
             throw new IllegalStateException("Flush eliminations before settlement");
-        return RiptideRushScoring.placementBonuses(alive, groups);
+        return RiptideRushScoring.placementBonuses(alive, groups, scoring.placementBonuses());
     }
 
     Collection<UUID> winners() {

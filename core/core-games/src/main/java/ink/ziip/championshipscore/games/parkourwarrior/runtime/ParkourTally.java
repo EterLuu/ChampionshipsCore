@@ -51,11 +51,12 @@ public record ParkourTally(
     }
 
     long points(ParkourWarriorConfig config) {
-        int gradient = config.getPointsGradient();
-        return (long) mainSections * config.getPoints2()
-                + tier(threeStar, config.getPoints3(), gradient)
-                + tier(fourStar, config.getPoints4(), gradient)
-                + tier(fiveStar, config.getPoints5(), gradient);
+        var scoring = config.games().parkourWarrior().scoring();
+        int gradient = scoring.gradient();
+        return (long) mainSections * scoring.stars2()
+                + tier(threeStar, scoring.stars3(), gradient)
+                + tier(fourStar, scoring.stars4(), gradient)
+                + tier(fiveStar, scoring.stars5(), gradient);
     }
 
     /** The n-th checkpoint of one difficulty pays base + (n-1)*gradient. */

@@ -64,8 +64,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     static final int PLATFORM_FLOOR_Y = 48;
     static final int PLATFORM_RADIUS = 2;
     static final int PLATFORM_AIR_HEIGHT = 3;
-    static final int ADVANCEMENTS_TO_WIN = 2;
-    static final int CRYSTAL_PEARLS_PER_PLAYER = 2;
+
     static final Set<String> VICTORY_ADVANCEMENTS =
             Set.of("end/kill_dragon", "end/dragon_egg", "end/enter_end_gateway");
 
@@ -225,7 +224,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     }
 
     private void beginGameProgress() {
-        timer = 0;
+        timer = config.getTimer();
         updateFightBossBar();
         roundTasks()
                 .repeat(
@@ -233,7 +232,13 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                         20L,
                         20L,
                         () -> {
-                            timer++;
+                            if (timer > 0 && --timer == 0 && rightTeamPoints != leftTeamPoints) {
+                                winRound(
+                                        rightTeamPoints > leftTeamPoints
+                                                ? rightTeam()
+                                                : leftTeam());
+                                return;
+                            }
                             updateFightBossBar();
                         });
     }
@@ -242,7 +247,8 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         timerBar.show(
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_ACTION_BAR_COUNT_DOWN.replace(
                         "%time%", CoreMessages.bossBarTime(timer)),
-                1D);
+                timer,
+                config.getTimer());
     }
 
     private void configureFightWorld() {
@@ -371,12 +377,16 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                         .replace("%advancement%", advancementDisplayName(advancementKey))
                         .replace("%count%", String.valueOf(completed.size())));
 
-        if (completed.size() >= ADVANCEMENTS_TO_WIN) {
-            winningTeam = team;
-            if (slot.getRunMode() == ink.ziip.championshipscore.spi.game.GameRunMode.DAILY)
-                slot.addPlayerPointsToAllTeamMembers(team, 1);
-            finishBout();
-        }
+        if (completed.size() >= config.games().dragonEggCarnival().rules().advancementsToWin()
+                || timer == 0 && rightTeamPoints != leftTeamPoints) winRound(team);
+    }
+
+    private void winRound(ChampionshipTeam team) {
+        winningTeam = team;
+        if (slot.getRunMode() == ink.ziip.championshipscore.spi.game.GameRunMode.DAILY)
+            slot.addPlayerPointsToAllTeamMembers(
+                    team, config.games().dragonEggCarnival().scoring().roundWinTeamPoints());
+        finishBout();
     }
 
     public void recordCrystalDestroyed(@NotNull Player player, @NotNull UUID crystalId) {
@@ -821,7 +831,9 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     private void syncCrystalRewards(@NotNull Player player, @NotNull ChampionshipTeam team) {
         int teamCount = teamCrystalCounts.getOrDefault(team, 0);
         int delivered = deliveredCrystalRewards.getOrDefault(player.getUniqueId(), 0);
-        int pearls = Math.max(0, teamCount - delivered) * CRYSTAL_PEARLS_PER_PLAYER;
+        int pearls =
+                Math.max(0, teamCount - delivered)
+                        * config.games().dragonEggCarnival().rules().crystalPearlsPerPlayer();
         while (pearls > 0) {
             int amount = Math.min(64, pearls);
             player.getInventory().addItem(stack(Material.ENDER_PEARL, amount));

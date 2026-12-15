@@ -25,12 +25,6 @@ public final class FeastTutorial {
     public static final int FAILURE_TICKET = 3;
     public static final int FAILURE_PATIENCE_SECONDS = 10;
 
-    /** The shared introduction owns the complete lesson deadline. */
-    public static final int DURATION_SECONDS = 180;
-
-    /** Normal lesson guests outwait the introduction; only the failure guest times out. */
-    public static final int PATIENCE_SECONDS = DURATION_SECONDS + 60;
-
     /** Two orders, a fixed arrival deadline and a generous wait at the window. */
     public static final FeastDelivery.Timing DELIVERY_TIMING =
             new FeastDelivery.Timing(1, 45, 1, 2, 60, 20);

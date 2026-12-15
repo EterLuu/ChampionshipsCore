@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.lasershowdown.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.config.GamesConfigSnapshot;
 import ink.ziip.championshipscore.core.daily.LaserShowdownStats;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 
@@ -82,13 +83,16 @@ final class LaserShowdownScores {
                 .toList();
     }
 
-    void awardRanks(Collection<ChampionshipTeam> roster, BiConsumer<UUID, Double> award) {
+    void awardRanks(
+            Collection<ChampionshipTeam> roster,
+            BiConsumer<UUID, Double> award,
+            GamesConfigSnapshot.LaserShowdownScoring scoring) {
         int previous = -1;
-        double reward = 65;
+        double reward = (double) scoring.teamRankFirst() + scoring.teamRankDecrement();
         for (var team : ranked(roster)) {
             int current = score(team);
             if (current != previous) {
-                reward = Math.max(10, reward - 5);
+                reward = Math.max(scoring.teamRankMinimum(), reward - scoring.teamRankDecrement());
                 previous = current;
             }
             for (var player : team.getMembers()) award.accept(player, reward);

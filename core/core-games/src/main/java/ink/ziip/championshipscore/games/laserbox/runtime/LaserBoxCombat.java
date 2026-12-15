@@ -285,7 +285,8 @@ final class LaserBoxCombat {
                     Math.max(1, area.round.respawnRemaining(id)));
         }
         if (killer != null && !introduction) {
-            area.addPlayerPoints(killer, area.slot().getGameConfig().getKillPoints());
+            area.addPlayerPoints(
+                    killer, area.slot().getGameConfig().games().laserBox().scoring().kill());
             Player player = Bukkit.getPlayer(killer);
             LaserBoxRound feedbackRound = area.round;
             long feedbackGeneration = area.slot().captureGameGeneration();

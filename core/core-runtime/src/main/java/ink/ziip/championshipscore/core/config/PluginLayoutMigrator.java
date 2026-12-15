@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.manager.GameIntroductions;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.world.template.MapTemplateStore;
 import ink.ziip.championshipscore.core.world.template.TemplateAssets;
+import ink.ziip.championshipscore.core.world.template.TemplateConfigNormalizer;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
@@ -78,6 +79,42 @@ public final class PluginLayoutMigrator {
         upgradeRules(paths);
         if (directory(paths.configDir())) upgradeMessages(paths.messageFile());
         retireProjections(paths);
+        upgradeMaps(paths);
+    }
+
+    private static void upgradeMaps(PluginPaths paths) throws IOException {
+        if (directory(paths.gamesDir())) {
+            if (directory(paths.bingoDir()) && directory(paths.bingoAreasDir())) {
+                try (var entries = Files.newDirectoryStream(paths.bingoAreasDir(), "*.yml")) {
+                    for (var file : entries) upgradeMap(file, GameTypeEnum.Bingo);
+                }
+            }
+            var introduction = paths.riptideIntroductionFile();
+            if (directory(introduction.getParent())) upgradeMap(introduction, null);
+        }
+        if (!directory(paths.templatesDir())) return;
+        var store = new MapTemplateStore(paths.root());
+        for (var game : GameTypeEnum.values()) {
+            if (!TemplateConsumptionMode.isTemplateManaged(game)) continue;
+            // Published revisions stay immutable. The editor upgrades them when creating a draft.
+            for (var name : store.listMaps(game))
+                upgradeMap(store.draftConfigFile(new MapTemplateId(game, name)), game);
+        }
+    }
+
+    private static void upgradeMap(Path file, GameTypeEnum game) throws IOException {
+        if (!Files.isRegularFile(file, NOFOLLOW_LINKS)) return;
+        var yaml = new YamlConfiguration();
+        try {
+            yaml.load(file.toFile());
+        } catch (InvalidConfigurationException invalid) {
+            // Leave malformed files untouched for the owning map loader to report.
+            return;
+        }
+        if (!(yaml.get("dont-edit-this.version") instanceof Integer version)
+                || version < 1
+                || version > TemplateConfigNormalizer.legacyMaxVersion(game)) return;
+        if (TemplateConfigNormalizer.normalizeMapYaml(game, yaml, null)) saveUpgrade(file, yaml);
     }
 
     /** Only remove verified, byte-identical projections of a complete published template. */

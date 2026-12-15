@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.games.hotycodydusky.mechanics;
 
+import ink.ziip.championshipscore.core.config.GamesConfig;
+
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -12,6 +14,18 @@ public final class HotyCodyDuskyScoring {
 
     public static Map<UUID, Integer> rankingBonuses(
             Map<UUID, Long> deathTimes, Collection<UUID> survivors, long endTime) {
+        return rankingBonuses(
+                deathTimes,
+                survivors,
+                endTime,
+                GamesConfig.defaults().hotyCodyDusky().scoring().rankingBonuses());
+    }
+
+    public static Map<UUID, Integer> rankingBonuses(
+            Map<UUID, Long> deathTimes,
+            Collection<UUID> survivors,
+            long endTime,
+            java.util.List<Integer> bonuses) {
         Map<UUID, Long> times = new HashMap<>(deathTimes);
         survivors.forEach(id -> times.put(id, endTime));
         Map<UUID, Integer> awards = new LinkedHashMap<>();
@@ -25,13 +39,7 @@ public final class HotyCodyDuskyScoring {
                 rank++;
                 previous = entry.getValue();
             }
-            int value =
-                    switch (rank) {
-                        case 1 -> 25;
-                        case 2 -> 20;
-                        case 3 -> 15;
-                        default -> 0;
-                    };
+            int value = rank <= bonuses.size() ? bonuses.get(rank - 1) : 0;
             if (value > 0) awards.put(entry.getKey(), value);
         }
         return Map.copyOf(awards);

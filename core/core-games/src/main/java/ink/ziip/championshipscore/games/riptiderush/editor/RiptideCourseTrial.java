@@ -444,9 +444,10 @@ public final class RiptideCourseTrial implements Listener {
                         stage.contentSeed(),
                         geometry.raftWidth(),
                         geometry.raftLength(),
-                        RiptideDifficulty.stage(step, geometry.totalSteps()));
+                        RiptideDifficulty.stage(step, geometry.totalSteps()),
+                        config.games().riptideRush().rules().dodgeTicks());
         dodgeEntities = new RiptideDodgeEntities(geometry, step);
-        dodgeTicks = RiptideDodgeRun.DURATION_TICKS;
+        dodgeTicks = dodgeRun.remainingTicks();
         player.resetTitle();
         player.sendTitle(
                 RiptideRushMessages.RIPTIDE_RUSH_DODGE_TITLE.replace(
@@ -468,7 +469,7 @@ public final class RiptideCourseTrial implements Listener {
                 return;
             }
         }
-        dodgeTicks = RiptideDodgeRun.DURATION_TICKS - dodgeRun.tickNumber();
+        dodgeTicks = dodgeRun.remainingTicks();
         if (dodgeRun.complete()) {
             clearDodge();
             departure.begin();

@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 2
+  version: 1
 name: area
 prepare:
   published: false
@@ -7,8 +7,15 @@ prepare:
   revision: 0
   published-at:
   world-built: false
-area-pos1:
-area-pos2:
+timer: null
+goals-to-win: null
+bounds:
+  min: null
+  max: null
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE
 right-area-pos1:
 right-area-pos2:
 left-area-pos1:
@@ -26,10 +33,7 @@ left-goal-pos2:
 right-spawn-points: []
 left-spawn-points: []
 ball-spawn-point:
-spectator-spawn-point:
-goals-to-win: 5
 kickoff-countdown: 5
-introduction-spawn-point:
 # Integer x:y:z coordinates of concrete accents; each match uses that side's team colour.
 right-team-color-blocks: []
 left-team-color-blocks: []

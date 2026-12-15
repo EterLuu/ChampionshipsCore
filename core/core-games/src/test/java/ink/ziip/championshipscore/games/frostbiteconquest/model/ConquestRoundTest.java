@@ -10,6 +10,11 @@ import java.util.*;
 import java.util.stream.IntStream;
 
 class ConquestRoundTest {
+    private static final int SEAL = 120 * 20,
+            CORE = 180 * 20,
+            FAST = 210 * 20,
+            LIMIT = 300 * 20,
+            OVERTIME = 30 * 20;
     private final List<List<UUID>> teams =
             IntStream.range(0, 16)
                     .mapToObj(i -> List.of(UUID.randomUUID(), UUID.randomUUID()))

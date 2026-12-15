@@ -43,7 +43,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     private static final int EVENT_WARNING_SECONDS = 10;
     private static final int ELYTRA_REMOVAL_SECONDS = 90;
     private static final int ELYTRA_WARNING_SECONDS = 30;
-    private static final int TNT_RAIN_DURATION_SECONDS = 10;
+
     private static final int[] TNT_RAIN_START_TIMES = {120, 60, 20};
     @Getter private final Map<UUID, Location> playerSpawnLocations = new ConcurrentHashMap<>();
     @Getter private final List<UUID> deathPlayer = new CopyOnWriteArrayList<>();
@@ -200,7 +200,9 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
                                 uuid));
             }
         }
-        if (offlinePlayers > 0) addPointsToAllSurvivePlayers(offlinePlayers * 4);
+        if (offlinePlayers > 0)
+            addPointsToAllSurvivePlayers(
+                    offlinePlayers * config.games().tntRun().scoring().survivalStep());
         int duration = config.getTimer();
         if (!roundClock()
                 .start(
@@ -365,7 +367,11 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
                         location ->
                                 getBlockUnderLocation(location, 0.8) != null
                                         || slot.notInArea(location));
-        rain.start(worldName, origins, bounds, TNT_RAIN_DURATION_SECONDS);
+        rain.start(
+                worldName,
+                origins,
+                bounds,
+                config.games().tntRun().rules().tntRainDurationSeconds());
     }
 
     private void cancelTerrainTasks() {
@@ -404,8 +410,10 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     private int activeTntRainSeconds() {
         for (int start : TNT_RAIN_START_TIMES) {
             if (remainingSeconds() <= start
-                    && remainingSeconds() > start - TNT_RAIN_DURATION_SECONDS)
-                return remainingSeconds() - (start - TNT_RAIN_DURATION_SECONDS);
+                    && remainingSeconds()
+                            > start - config.games().tntRun().rules().tntRainDurationSeconds())
+                return remainingSeconds()
+                        - (start - config.games().tntRun().rules().tntRainDurationSeconds());
         }
         return 0;
     }
@@ -482,28 +490,20 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     }
 
     protected void calculatePoints() {
+        var bonuses = config.games().tntRun().scoring().placementBonuses();
         int survivedPlayerNum = 0;
 
         for (UUID uuid : participants()) {
             if (!deathPlayer.contains(uuid)) {
-                addPlayerPoints(uuid, 100);
+                addPlayerPoints(uuid, bonuses.getFirst());
                 survivedPlayerNum++;
             }
         }
 
-        if (survivedPlayerNum == 0) {
-            if (!deathPlayer.isEmpty())
-                addPlayerPoints(deathPlayer.get(deathPlayer.size() - 1), 100);
-            if (deathPlayer.size() >= 2)
-                addPlayerPoints(deathPlayer.get(deathPlayer.size() - 2), 70);
-            if (deathPlayer.size() >= 3)
-                addPlayerPoints(deathPlayer.get(deathPlayer.size() - 3), 30);
-        } else if (survivedPlayerNum <= 3) {
-            if (!deathPlayer.isEmpty())
-                addPlayerPoints(deathPlayer.get(deathPlayer.size() - 1), 70);
-            if (deathPlayer.size() >= 2)
-                addPlayerPoints(deathPlayer.get(deathPlayer.size() - 2), 30);
-        }
+        if (survivedPlayerNum > bonuses.size()) return;
+        int rank = survivedPlayerNum == 0 ? 0 : 1;
+        for (int i = deathPlayer.size() - 1; i >= 0 && rank < bonuses.size(); i--)
+            addPlayerPoints(deathPlayer.get(i), bonuses.get(rank++));
     }
 
     public void addDeathPlayer(Player player) {
@@ -541,7 +541,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     private void addPointsToAllSurvivePlayers() {
         for (UUID uuid : participants()) {
             if (!deathPlayer.contains(uuid)) {
-                addPlayerPoints(uuid, 4);
+                addPlayerPoints(uuid, config.games().tntRun().scoring().survivalStep());
             }
         }
     }

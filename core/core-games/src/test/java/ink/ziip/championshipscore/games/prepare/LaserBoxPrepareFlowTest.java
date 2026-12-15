@@ -177,10 +177,10 @@ class LaserBoxPrepareFlowTest {
         YamlConfiguration saved =
                 YamlConfiguration.loadConfiguration(
                         directory.resolve("laserbox/map-a.yml").toFile());
-        assertEquals(3, saved.getInt("copy-count"));
-        assertEquals(new Vector(70, 20, -40), VectorConfig.read(saved.get("copy-layout.origin")));
-        assertEquals(new Vector(176, 0, 0), VectorConfig.read(saved.get("copy-layout.step")));
-        assertEquals(new Vector(33, 11, 33), VectorConfig.read(saved.get("copy-layout.size")));
+        assertEquals(3, saved.getInt("replication.count"));
+        assertEquals(new Vector(70, 20, -40), VectorConfig.read(saved.get("replication.origin")));
+        assertEquals(new Vector(176, 0, 0), VectorConfig.read(saved.get("replication.step")));
+        assertEquals(new Vector(33, 11, 33), VectorConfig.read(saved.get("replication.size")));
 
         config.setRightSpawnPoint(new Location(world, 72.5, 22, -38.5));
         config.setLeftSpawnPoint(new Location(world, 98.5, 22, -12.5));

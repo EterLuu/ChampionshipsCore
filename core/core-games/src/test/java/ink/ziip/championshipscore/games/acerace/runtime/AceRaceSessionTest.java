@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
@@ -44,8 +45,8 @@ class AceRaceSessionTest {
         config.bindConfiguredWorld("course");
         config.setStartSpawnPoint(new Location(world, 0, 65, 0));
         var gates = new YamlConfiguration();
-        gates.set("one.pos1", new Vector(-1, 65, 10));
-        gates.set("one.pos2", new Vector(1, 66, 10));
+        VectorConfig.write(gates, "one.pos1", new Vector(-1, 65, 10));
+        VectorConfig.write(gates, "one.pos2", new Vector(1, 66, 10));
         config.setProgressPoints(gates);
         config.setRespawnPoints(List.of("course:0:65:12:0:0"));
         set(plugin, "gameManager", allocate(GameManager.class));
@@ -54,8 +55,8 @@ class AceRaceSessionTest {
         assertEquals(
                 List.of(0, 12),
                 first.preloadLocations().stream().map(Location::getBlockZ).toList());
-        gates.set("one.pos1", new Vector(-1, 65, 20));
-        gates.set("one.pos2", new Vector(1, 66, 20));
+        VectorConfig.write(gates, "one.pos1", new Vector(-1, 65, 20));
+        VectorConfig.write(gates, "one.pos2", new Vector(1, 66, 20));
         config.setRespawnPoints(List.of("course:0:65:22:0:0"));
         assertEquals(
                 List.of(0, 22),

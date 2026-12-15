@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastOrderSequence;
 
 import org.bukkit.Material;
@@ -39,12 +40,12 @@ class CraftingFeastConfigTest {
         var yaml =
                 YamlConfiguration.loadConfiguration(
                         new InputStreamReader(
-                                getClass().getResourceAsStream("/craftingfeast/area.yml"),
+                                getClass().getResourceAsStream("/craftingfeast/map.yml"),
                                 StandardCharsets.UTF_8));
         set(config, "configuration", yaml);
         config.bindConfiguredWorld("feast");
-        yaml.set("copy-origin", new org.bukkit.util.Vector(0, 60, 0));
-        yaml.set("copy-size", new org.bukkit.util.Vector(32, 20, 32));
+        VectorConfig.write(yaml, "replication.origin", new org.bukkit.util.Vector(0, 60, 0));
+        VectorConfig.write(yaml, "replication.size", new org.bukkit.util.Vector(32, 20, 32));
         for (String key :
                 List.of(
                         "spawn",
@@ -52,8 +53,8 @@ class CraftingFeastConfigTest {
                         "aisle",
                         "order-counter",
                         "order-board",
-                        "spectator-spawn-point",
-                        "introduction-spawn-point")) {
+                        "spawns.spectator",
+                        "spawns.introduction")) {
             yaml.set(key, "2:64:2:90:0");
         }
         yaml.set("seats", List.of("3:64:4:0:0"));
@@ -102,7 +103,7 @@ class CraftingFeastConfigTest {
 
     @Test
     void bundledTemplateIsAnEmptyUnpublishedDraft() throws Exception {
-        try (var stream = getClass().getResourceAsStream("/craftingfeast/area.yml")) {
+        try (var stream = getClass().getResourceAsStream("/craftingfeast/map.yml")) {
             assertNotNull(stream);
             var yaml =
                     YamlConfiguration.loadConfiguration(

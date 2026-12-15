@@ -356,4 +356,59 @@ class PluginLayoutMigratorTest {
         PluginLayoutMigrator.migrate(root);
         assertEquals(before, Files.readString(file));
     }
+
+    @Test
+    void upgradesWritableGameDocumentsOnlyOnce() throws Exception {
+        var draft = file("templates/laserbox/square/draft/map.yml");
+        var area = file("games/bingo/areas/forest.yml");
+        var lesson = file("games/riptiderush/introduction.yml");
+        var invalid = file("templates/laserbox/invalid/draft/map.yml");
+        Files.writeString(
+                draft,
+                """
+                dont-edit-this: {version: 5}
+                name: square
+                copy-count: 7
+                scoring: {kill: 12}
+                potion-spawn-points: []
+                prepare: {revision: 9}
+                """);
+        Files.writeString(
+                area,
+                """
+                dont-edit-this: {version: 5}
+                spectator-spawn-point: {world: nether, x: 1, y: 2, z: 3}
+                line-bonus: 67
+                timer: 512
+                """);
+        Files.writeString(
+                lesson,
+                """
+                dont-edit-this: {version: 1}
+                world-name: old
+                spawn: {world: old, x: 1, y: 2, z: 3}
+                prototype-version: 4
+                """);
+        var rejected = "dont-edit-this: {version: 99}\ncopy-count: 7\n";
+        Files.writeString(invalid, rejected);
+        PluginLayoutMigrator.migrate(root);
+        var map = YamlConfiguration.loadConfiguration(draft.toFile());
+        assertEquals(1, map.getInt("dont-edit-this.version"));
+        assertEquals(7, map.getInt("replication.count"));
+        assertEquals(9, map.getInt("prepare.revision"));
+        assertFalse(map.contains("scoring"));
+        assertFalse(map.contains("potion-spawn-points"));
+        var bingo = YamlConfiguration.loadConfiguration(area.toFile());
+        assertEquals("nether", bingo.getString("spawns.spectator.world"));
+        assertEquals(512, bingo.getInt("timer"));
+        assertFalse(bingo.contains("line-bonus"));
+        assertFalse(Files.readString(lesson).contains("world"));
+        assertEquals(
+                4,
+                YamlConfiguration.loadConfiguration(lesson.toFile()).getInt("prototype-version"));
+        assertEquals(rejected, Files.readString(invalid));
+        var content = Files.readString(draft);
+        PluginLayoutMigrator.migrate(root);
+        assertEquals(content, Files.readString(draft));
+    }
 }

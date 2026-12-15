@@ -1,11 +1,13 @@
 package ink.ziip.championshipscore.core.world.template;
 
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.world.template.AnvilGridComposer.ChunkExclusionBox;
 import ink.ziip.championshipscore.core.world.template.MapTemplateManifest.Bounds;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.World;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.util.Vector;
 
@@ -22,36 +24,50 @@ public final class TemplateGeometry {
                 : World.Environment.NORMAL;
     }
 
-    public static Bounds bounds(GameTypeEnum game, YamlConfiguration yaml) {
+    public static Bounds bounds(GameTypeEnum game, YamlConfiguration source) {
+        // The offline splitter still needs the original world binding after measuring this map.
+        var yaml = new YamlConfiguration();
+        copySection(source, yaml);
+        TemplateConfigNormalizer.normalizeMapYaml(game, yaml, null);
         List<Vector> points = new ArrayList<>();
         for (String key : yaml.getKeys(true)) {
             if (key.endsWith("pos1")
                     || key.endsWith("pos2")
                     || key.endsWith("spawn-point")
-                    || key.equals("copy-spawn")) {
+                    || key.equals("bounds.min")
+                    || key.equals("bounds.max")
+                    || key.equals("spawns.spectator")
+                    || key.equals("spawns.introduction")
+                    || key.equals("replication.spawn")) {
                 Object value = yaml.get(key);
                 if (value != null) points.add(point(value));
             } else if (key.endsWith("spawn-points") || key.contains("spawn-points.")) {
                 for (Object value : yaml.getList(key, List.of())) points.add(point(value));
             }
         }
-        Object origin = yaml.get("copy-layout.origin");
-        Object step = yaml.get("copy-layout.step");
-        Object size = yaml.get("copy-size", yaml.get("copy-layout.size"));
-        int count = yaml.getInt("copies", yaml.getInt("copy-count", 1));
+        Object origin = yaml.get("replication.origin");
+        Object step = yaml.get("replication.step");
+        Object size = yaml.get("replication.size");
+        int count = yaml.getInt("replication.count", 1);
+        for (Object explicit : yaml.getList("replication.origins", List.of()))
+            addCopies(points, explicit, null, size, 1);
+        for (var box : yaml.getMapList("replication.bounds"))
+            for (String corner : List.of("min", "max", "pos1", "pos2"))
+                if (box.containsKey(corner)) points.add(point(box.get(corner)));
         if (game == GameTypeEnum.TNTRun && count > 0 && size != null) {
             if (origin == null) origin = legacyTntOrigin();
             if (step == null) step = legacyTntStep();
         }
         if (game == GameTypeEnum.BuildMart) {
-            size = yaml.get("copy-layout.base-size");
-            addCopies(points, yaml.get("copy-layout.source-origin"), null, size, 1);
-            origin = yaml.get("copy-layout.generated-origin");
-            count = yaml.getInt("base-count", 1);
+            addCopies(points, yaml.get("replication.source-origin"), null, size, 1);
         }
-        // The diagonal of a generated two-by-two layout spans one step on each axis.
-        if ((game == GameTypeEnum.FrostbiteFrenzy || game == GameTypeEnum.LaserShowdown)
-                && yaml.getBoolean("copy-layout.generated")) count = 2;
+        if (game == GameTypeEnum.FrostbiteFrenzy || game == GameTypeEnum.LaserShowdown) {
+            if (origin != null && step != null && size != null) count = 2;
+            else if (game == GameTypeEnum.FrostbiteFrenzy && yaml.isSet("bounds.max")) {
+                int spacing = yaml.getInt("replication.spacing", 256);
+                points.add(point(yaml.get("bounds.max")).add(new Vector(spacing, 0, spacing)));
+            }
+        }
         addCopies(points, origin, step, size, count);
         if (points.isEmpty()) return null;
         Vector min = points.getFirst(), max = min;
@@ -91,8 +107,18 @@ public final class TemplateGeometry {
         }
     }
 
+    private static void copySection(ConfigurationSection source, ConfigurationSection target) {
+        for (var entry : source.getValues(false).entrySet()) {
+            if (entry.getValue() instanceof ConfigurationSection child)
+                copySection(child, target.createSection(entry.getKey()));
+            else target.set(entry.getKey(), entry.getValue());
+        }
+    }
+
     private static Vector point(Object raw) {
-        return raw instanceof Vector v ? v.clone() : ConfiguredLocation.read(raw).toVector();
+        if (raw instanceof String text && text.split(":", -1).length >= 5)
+            return ConfiguredLocation.read(text).toVector();
+        return VectorConfig.read(raw);
     }
 
     static ChunkExclusionBox chunks(Bounds bounds, int margin) {

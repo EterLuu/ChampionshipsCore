@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -16,25 +17,30 @@ import org.bukkit.util.Vector;
 @Getter
 @Setter
 public class DragonEggCarnivalConfig extends BaseGameConfig {
-    private final String resourceName = "decarnival/area.yml";
-    private final String folderName = "decarnival/";
+    private final String resourceName = "decarnival/map.yml";
+    private final String folderName = "games/decarnival/";
 
     public DragonEggCarnivalConfig(RuntimePlugin championshipsCore, String areaName) {
         super(championshipsCore, areaName);
     }
 
     @Override
-    public int getLatestVersion() {
-        return 4;
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.DragonEggCarnival;
     }
 
-    @ConfigOption(path = "area-pos1")
+    @Override
+    public int getLatestVersion() {
+        return 1;
+    }
+
+    @ConfigOption(path = "bounds.min")
     private Vector areaPos1;
 
-    @ConfigOption(path = "area-pos2")
+    @ConfigOption(path = "bounds.max")
     private Vector areaPos2;
 
-    @ConfigOption(path = "spectator-spawn-point")
+    @ConfigOption(path = "spawns.spectator")
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {

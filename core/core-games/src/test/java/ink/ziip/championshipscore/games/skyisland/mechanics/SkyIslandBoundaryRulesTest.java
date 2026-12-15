@@ -12,7 +12,7 @@ import java.util.List;
 class SkyIslandBoundaryRulesTest {
     private SkyIslandBoundaryRules rules(String game, int seconds, boolean ghast) throws Exception {
         var yaml = new YamlConfiguration();
-        try (var in = getClass().getResourceAsStream("/" + game + "/area.yml")) {
+        try (var in = getClass().getResourceAsStream("/" + game + "/map.yml")) {
             yaml.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         assertEquals(seconds, yaml.getInt("timer"));

@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.buildmart.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
 import ink.ziip.championshipscore.core.game.arena.SourceAnchoredRowArenaGrid;
@@ -45,16 +46,21 @@ import java.util.UUID;
 @Getter
 @Setter
 public class BuildMartConfig extends BaseGameConfig {
-    private final String resourceName = "buildmart/areas/area.yml";
-    private final String folderName = "buildmart/areas/";
+    private final String resourceName = "buildmart/map.yml";
+    private final String folderName = "games/buildmart/";
 
     public BuildMartConfig(@NotNull RuntimePlugin plugin, String areaName) {
         super(plugin, areaName);
     }
 
     @Override
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.BuildMart;
+    }
+
+    @Override
     public int getLatestVersion() {
-        return 17;
+        return 1;
     }
 
     @Override
@@ -68,32 +74,29 @@ public class BuildMartConfig extends BaseGameConfig {
     }
 
     /** Bound by the prepare flow before publication; blank in a new draft template. */
-    /** Round duration in seconds. Default 15 minutes. */
-    @ConfigOption(path = "timer")
-    private int timer = 900;
 
     /** Number of playable team bases physically stamped into this map (copies 1..N). */
-    @ConfigOption(path = "base-count")
+    @ConfigOption(path = "replication.count")
     private int baseCount = 8;
 
     /** Build Mart team bases are placed in the configured row layout. */
-    @ConfigOption(path = "copy-layout.type")
+    @ConfigOption(path = "replication.type")
     private String copyLayoutType = "ROW";
 
-    @ConfigOption(path = "copy-layout.source-origin", nullable = true)
+    @ConfigOption(path = "replication.source-origin", nullable = true)
     private Vector baseSourceOrigin;
 
-    @ConfigOption(path = "copy-layout.generated-origin", nullable = true)
+    @ConfigOption(path = "replication.origin", nullable = true)
     private Vector copyLayoutGeneratedOrigin;
 
-    @ConfigOption(path = "copy-layout.step", nullable = true)
+    @ConfigOption(path = "replication.step", nullable = true)
     private Vector copyLayoutStep;
 
-    @ConfigOption(path = "copy-layout.base-size", nullable = true)
+    @ConfigOption(path = "replication.size", nullable = true)
     private Vector baseSchematicSize;
 
     public @NotNull ArenaGrid getBaseGrid() {
-        if (!isRowLayout()) throw new IllegalStateException("copy-layout.type must be ROW");
+        if (!isRowLayout()) throw new IllegalStateException("replication.type must be ROW");
         Vector source = baseSourceOrigin == null ? new Vector(0, 100, 0) : baseSourceOrigin.clone();
         Vector generated =
                 copyLayoutGeneratedOrigin == null ? source : copyLayoutGeneratedOrigin.clone();
@@ -169,7 +172,7 @@ public class BuildMartConfig extends BaseGameConfig {
         saveOptions();
     }
 
-    @ConfigOption(path = "spectator-spawn-point", nullable = true)
+    @ConfigOption(path = "spawns.spectator", nullable = true)
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {
@@ -181,10 +184,10 @@ public class BuildMartConfig extends BaseGameConfig {
     }
 
     /** Hub bounding box: inside it flight is disabled and block placement is blocked. */
-    @ConfigOption(path = "hub-pos1", nullable = true)
+    @ConfigOption(path = "bounds.min", nullable = true)
     private Vector hubPos1;
 
-    @ConfigOption(path = "hub-pos2", nullable = true)
+    @ConfigOption(path = "bounds.max", nullable = true)
     private Vector hubPos2;
 
     /** Landing point reached after entering a team-base portal. */
@@ -518,8 +521,8 @@ public class BuildMartConfig extends BaseGameConfig {
         for (BuildMartMaterialZone zone : sortMaterialZones(zones)) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("snapshot-id", zone.snapshotId().toString());
-            row.put("pos1", vectorMap(zone.pos1()));
-            row.put("pos2", vectorMap(zone.pos2()));
+            row.put("pos1", VectorConfig.toMap(zone.pos1()));
+            row.put("pos2", VectorConfig.toMap(zone.pos2()));
             rows.add(row);
         }
         Object previous = configuration.get("material-zones");
@@ -611,26 +614,11 @@ public class BuildMartConfig extends BaseGameConfig {
     }
 
     private static @Nullable Vector vector(Object value) {
-        if (value instanceof Vector vector) return vector.clone();
-        if (value instanceof ConfigurationSection section) {
-            Number x = number(section.get("x"));
-            Number y = number(section.get("y"));
-            Number z = number(section.get("z"));
-            return x == null || y == null || z == null
-                    ? null
-                    : new Vector(x.doubleValue(), y.doubleValue(), z.doubleValue());
+        try {
+            return VectorConfig.read(value);
+        } catch (IllegalArgumentException malformed) {
+            return null;
         }
-        if (!(value instanceof Map<?, ?> map)) return null;
-        Number x = number(map.get("x"));
-        Number y = number(map.get("y"));
-        Number z = number(map.get("z"));
-        return x == null || y == null || z == null
-                ? null
-                : new Vector(x.doubleValue(), y.doubleValue(), z.doubleValue());
-    }
-
-    private static @Nullable Number number(Object value) {
-        return value instanceof Number number ? number : null;
     }
 
     private static @Nullable UUID uuid(Object value) {
@@ -640,14 +628,6 @@ public class BuildMartConfig extends BaseGameConfig {
         } catch (IllegalArgumentException ignored) {
             return null;
         }
-    }
-
-    private static Map<String, Object> vectorMap(Vector vector) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put("x", vector.getX());
-        map.put("y", vector.getY());
-        map.put("z", vector.getZ());
-        return map;
     }
 
     @Override
@@ -677,8 +657,8 @@ public class BuildMartConfig extends BaseGameConfig {
         List<Map<String, Object>> rows = new ArrayList<>();
         for (JumpPadZone zone : jumpPads) {
             Map<String, Object> row = new LinkedHashMap<>();
-            row.put("pos1", vectorMap(zone.pos1()));
-            row.put("pos2", vectorMap(zone.pos2()));
+            row.put("pos1", VectorConfig.toMap(zone.pos1()));
+            row.put("pos2", VectorConfig.toMap(zone.pos2()));
             rows.add(row);
         }
         configuration.set("jump-pads", rows);
@@ -694,7 +674,7 @@ public class BuildMartConfig extends BaseGameConfig {
             if (center == null) continue;
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", island.id());
-            row.put("center", vectorMap(center));
+            row.put("center", VectorConfig.toMap(center));
             rows.add(row);
         }
         return rows;

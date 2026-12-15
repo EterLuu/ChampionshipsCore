@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -19,25 +20,63 @@ import java.util.List;
 @Getter
 @Setter
 public class TGTTOSConfig extends BaseGameConfig {
-    private final String resourceName = "tgttos/area.yml";
-    private final String folderName = "tgttos/";
+    private final String resourceName = "tgttos/map.yml";
+    private final String folderName = "games/tgttos/";
 
     public TGTTOSConfig(@NotNull RuntimePlugin plugin, String areaName) {
         super(plugin, areaName);
     }
 
     @Override
-    public int getLatestVersion() {
-        return 4;
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.TGTTOS;
     }
 
-    @ConfigOption(path = "timer")
-    private int timer;
+    @Override
+    public int getLatestVersion() {
+        return 1;
+    }
 
-    @ConfigOption(path = "area-pos1")
+    @ConfigOption(path = "countdown-block-disappearance.pos1", nullable = true)
+    private Vector countdownBlockDisappearancePos1;
+
+    @ConfigOption(path = "countdown-block-disappearance.pos2", nullable = true)
+    private Vector countdownBlockDisappearancePos2;
+
+    /** RANDOM, DOOR_EAST_WEST, DOOR_NORTH_SOUTH, DOOR_VERTICAL or DIRECT. */
+    @ConfigOption(path = "countdown-block-disappearance.mode", nullable = true)
+    private String countdownBlockDisappearanceMode = "RANDOM";
+
+    @Override
+    public Vector getCountdownBlockDisappearancePos1() {
+        return resolveRuntimeVector(countdownBlockDisappearancePos1);
+    }
+
+    @Override
+    public Vector getCountdownBlockDisappearancePos2() {
+        return resolveRuntimeVector(countdownBlockDisappearancePos2);
+    }
+
+    @Override
+    public void setCountdownBlockDisappearanceBounds(Vector first, Vector second) {
+        countdownBlockDisappearancePos1 = first == null ? null : first.clone();
+        countdownBlockDisappearancePos2 = second == null ? null : second.clone();
+    }
+
+    @Override
+    public String getCountdownBlockDisappearanceMode() {
+        return countdownBlockDisappearanceMode;
+    }
+
+    @Override
+    public void setCountdownBlockDisappearanceMode(String mode) {
+        countdownBlockDisappearanceMode = mode == null ? "RANDOM" : mode;
+    }
+
+    @ConfigOption(path = "bounds.min")
     private Vector areaPos1;
 
-    @ConfigOption(path = "area-pos2")
+    @ConfigOption(path = "bounds.max")
     private Vector areaPos2;
 
     @Override
@@ -48,7 +87,7 @@ public class TGTTOSConfig extends BaseGameConfig {
     @ConfigOption(path = "area-type")
     private String areaType;
 
-    @ConfigOption(path = "spectator-spawn-point")
+    @ConfigOption(path = "spawns.spectator")
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {

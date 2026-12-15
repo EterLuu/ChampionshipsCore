@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.event.EventScope;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.logging.LogText;
+import ink.ziip.championshipscore.core.world.template.TemplateConfigNormalizer;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -83,13 +84,15 @@ public final class LaserBoxIntroductionSession implements AutoCloseable {
         try {
             for (String mapName : store.listMaps(game)) {
                 var existing = manager == null ? null : manager.getMapConfig(mapName);
-                definitions.put(
-                        mapName,
-                        existing == null
-                                ? YamlConfiguration.loadConfiguration(
-                                        store.activeConfigFile(new MapTemplateId(game, mapName))
-                                                .toFile())
-                                : existing.getConfiguration());
+                if (existing != null) definitions.put(mapName, existing.getConfiguration());
+                else {
+                    var definition =
+                            YamlConfiguration.loadConfiguration(
+                                    store.activeConfigFile(new MapTemplateId(game, mapName))
+                                            .toFile());
+                    TemplateConfigNormalizer.normalizeMapYaml(game, definition, null);
+                    definitions.put(mapName, definition);
+                }
             }
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
@@ -121,7 +124,7 @@ public final class LaserBoxIntroductionSession implements AutoCloseable {
         List<Lane> candidate = readLanes(config, localWorld);
         if (candidate.size() < REQUIRED_LANES) return false;
         ConfiguredLocation configuredSpectator =
-                ConfiguredLocation.read(config.get("spectator-spawn-point"));
+                ConfiguredLocation.read(config.get("spawns.spectator"));
         Location spectator = toLocal(configuredSpectator, localWorld);
         if (spectator == null) return false;
         lanes = List.copyOf(candidate.subList(0, REQUIRED_LANES));

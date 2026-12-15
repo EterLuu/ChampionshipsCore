@@ -491,7 +491,11 @@ final class FeastRestaurant implements AutoCloseable {
         // The lesson shows what an order would earn but never writes to the points ledger.
         if (!area.running()) return;
         for (UUID member : team.getMembers())
-            area.addPlayerPoints(member, points / (double) team.getMembers().size());
+            area.addPlayerPoints(
+                    member,
+                    points
+                            * config.games().craftingFeast().scoring().orderPointMultiplier()
+                            / team.getMembers().size());
     }
 
     void teamActionBar(String text) {

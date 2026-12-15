@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.games.battlebox.geometry.BattleBoxLayout;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -22,33 +23,36 @@ import java.util.List;
 @Getter
 @Setter
 public class BattleBoxConfig extends BaseGameConfig {
-    private final String resourceName = "battlebox/area.yml";
-    private final String folderName = "battlebox/";
+    private final String resourceName = "battlebox/map.yml";
+    private final String folderName = "games/battlebox/";
 
     public BattleBoxConfig(RuntimePlugin championshipsCore, String areaName) {
         super(championshipsCore, areaName);
     }
 
     @Override
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.BattleBox;
+    }
+
+    @Override
     public int getLatestVersion() {
-        return 8;
+        return 1;
     }
 
     /** Bound by the prepare flow before publication; blank in a new draft template. */
-    @ConfigOption(path = "timer")
-    private int timer;
 
     /** Number of independently runnable instances stamped from copy 0 in this map. */
-    @ConfigOption(path = "copy-count")
+    @ConfigOption(path = "replication.count")
     private int copyCount = 8;
 
-    @ConfigOption(path = "copy-layout.origin", nullable = true)
+    @ConfigOption(path = "replication.origin", nullable = true)
     private Vector copyLayoutOrigin;
 
-    @ConfigOption(path = "copy-layout.step", nullable = true)
+    @ConfigOption(path = "replication.step", nullable = true)
     private Vector copyLayoutStep;
 
-    @ConfigOption(path = "copy-layout.size", nullable = true)
+    @ConfigOption(path = "replication.size", nullable = true)
     private Vector copySize;
 
     public @NotNull ArenaGrid getCopyGrid() {
@@ -111,7 +115,7 @@ public class BattleBoxConfig extends BaseGameConfig {
         this.leftPrepareSpot = captureLocation(value);
     }
 
-    @ConfigOption(path = "spectator-spawn-point")
+    @ConfigOption(path = "spawns.spectator")
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {
@@ -128,10 +132,10 @@ public class BattleBoxConfig extends BaseGameConfig {
     @ConfigOption(path = "wool-pos2")
     private Vector woolPos2;
 
-    @ConfigOption(path = "area-pos1")
+    @ConfigOption(path = "bounds.min")
     private Vector areaPos1;
 
-    @ConfigOption(path = "area-pos2")
+    @ConfigOption(path = "bounds.max")
     private Vector areaPos2;
 
     @ConfigOption(path = "potion-spawn-points")

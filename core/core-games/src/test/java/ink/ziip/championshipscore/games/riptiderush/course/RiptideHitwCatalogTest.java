@@ -289,7 +289,7 @@ class RiptideHitwCatalogTest {
         try (var reader =
                 new InputStreamReader(
                         Objects.requireNonNull(
-                                getClass().getResourceAsStream("/riptiderush/area.yml")),
+                                getClass().getResourceAsStream("/riptiderush/map.yml")),
                         StandardCharsets.UTF_8)) {
             defaults.load(reader);
         }

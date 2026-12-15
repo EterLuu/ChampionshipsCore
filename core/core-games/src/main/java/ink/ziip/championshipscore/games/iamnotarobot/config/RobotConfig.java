@@ -2,8 +2,10 @@ package ink.ziip.championshipscore.games.iamnotarobot.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -14,21 +16,23 @@ import org.bukkit.util.Vector;
 
 @Getter
 public final class RobotConfig extends BaseGameConfig {
-    private final String folderName = "iamnotarobot/areas/";
-    private final String resourceName = "iamnotarobot/area.yml";
+    private final String folderName = "games/iamnotarobot/";
+    private final String resourceName = "iamnotarobot/map.yml";
 
     @Setter
-    @ConfigOption(path = "lanes")
+    @ConfigOption(path = "replication.count")
     private int lanes;
-
-    @ConfigOption(path = "timer")
-    private int timer;
 
     public RobotConfig(RuntimePlugin plugin, String name) {
         super(plugin, name);
     }
 
-    public static final int MAP_VERSION = 20;
+    public static final int MAP_VERSION = 1;
+
+    @Override
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.IAmNotARobot;
+    }
 
     @Override
     public int getLatestVersion() {
@@ -50,6 +54,7 @@ public final class RobotConfig extends BaseGameConfig {
 
     @Override
     public Location getSpectatorSpawnPoint() {
+        if (spectatorSpawnPoint != null) return resolveLocation(spectatorSpawnPoint);
         var world = runtimeWorldName().isBlank() ? null : Bukkit.getWorld(runtimeWorldName());
         return world == null
                 ? null
@@ -136,7 +141,14 @@ public final class RobotConfig extends BaseGameConfig {
     public boolean validSettings() {
         return lanes >= 1
                 && lanes <= VerificationCourse.MAX_LANES
-                && timer > 0
-                && timer <= MAX_SECONDS;
+                && getTimer() > 0
+                && getTimer() <= MAX_SECONDS;
+    }
+
+    @ConfigOption(path = "spawns.spectator", nullable = true)
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public void setSpectatorSpawnPoint(Location value) {
+        spectatorSpawnPoint = captureLocation(value);
     }
 }

@@ -15,10 +15,12 @@ import ink.ziip.championshipscore.games.bingo.task.pool.TagFilters;
 import ink.ziip.championshipscore.games.bingo.task.pool.TaskPool;
 import ink.ziip.championshipscore.protocol.*;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
+import ink.ziip.championshipscore.support.BundledYaml;
 
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -44,7 +46,7 @@ class BingoRoundPlanTest {
                         Set.of(),
                         ignored -> false);
         var config = allocate(BingoConfig.class);
-        config.setCardWidth(3);
+        BundledYaml.settings(config, Map.of("Bingo.rules.card-width", 3));
         config.setTimer(720);
         var vote =
                 new BingoVariantRules(BingoMode.POINTS, BingoDifficulty.EASY, 1, BingoRemix.NONE);

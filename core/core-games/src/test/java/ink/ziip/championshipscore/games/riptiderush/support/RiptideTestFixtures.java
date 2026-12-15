@@ -81,7 +81,7 @@ public final class RiptideTestFixtures {
                 new InputStreamReader(
                         Objects.requireNonNull(
                                 RiptideTestFixtures.class.getResourceAsStream(
-                                        "/riptiderush/area.yml")),
+                                        "/riptiderush/map.yml")),
                         StandardCharsets.UTF_8)) {
             yaml.load(reader);
         }

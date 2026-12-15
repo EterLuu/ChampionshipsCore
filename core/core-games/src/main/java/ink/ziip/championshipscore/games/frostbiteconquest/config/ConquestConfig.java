@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -15,11 +16,11 @@ import java.util.List;
 
 @Getter
 public final class ConquestConfig extends BaseGameConfig {
-    private final String resourceName = "frostbite-conquest/area.yml";
-    private final String folderName = "frostbite-conquest/";
+    private final String resourceName = "frostbite-conquest/map.yml";
+    private final String folderName = "games/frostbite-conquest/";
 
     @Setter
-    @ConfigOption(path = "spectator-spawn", nullable = true)
+    @ConfigOption(path = "spawns.spectator", nullable = true)
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {
@@ -42,10 +43,10 @@ public final class ConquestConfig extends BaseGameConfig {
     @ConfigOption(path = "supply-points")
     private List<String> supplyPoints;
 
-    @ConfigOption(path = "arena-min", nullable = true)
+    @ConfigOption(path = "bounds.min", nullable = true)
     private Vector areaPos1;
 
-    @ConfigOption(path = "arena-max", nullable = true)
+    @ConfigOption(path = "bounds.max", nullable = true)
     private Vector areaPos2;
 
     public ConquestConfig(RuntimePlugin plugin, String name) {
@@ -70,6 +71,11 @@ public final class ConquestConfig extends BaseGameConfig {
         if (supplyPoints == null || supplyPoints.isEmpty())
             throw new IllegalArgumentException("Missing supply points");
         return locations(supplyPoints, supplyPoints.size());
+    }
+
+    @Override
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.FrostbiteConquest;
     }
 
     @Override

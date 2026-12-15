@@ -55,7 +55,16 @@ final class SulfurShootout {
                 area.spawns.keySet().stream()
                         .filter(area.leftTeam().getMembers()::contains)
                         .toList();
-        area.shootout = new SulfurSoccerShootout(right, left);
+        area.shootout =
+                new SulfurSoccerShootout(
+                        right,
+                        left,
+                        area.slot()
+                                .getGameConfig()
+                                .games()
+                                .sulfurSoccer()
+                                .rules()
+                                .shootoutAttempts());
         if (area.stage() != GameStageEnum.PROGRESS) {
             area.startShootoutClock();
         }

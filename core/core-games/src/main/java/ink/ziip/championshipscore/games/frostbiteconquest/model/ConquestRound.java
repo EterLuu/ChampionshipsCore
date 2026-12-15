@@ -1,16 +1,39 @@
 package ink.ziip.championshipscore.games.frostbiteconquest.model;
 
+import ink.ziip.championshipscore.core.config.GamesConfig;
+import ink.ziip.championshipscore.core.config.GamesConfigSnapshot;
+
 import java.util.*;
 import java.util.function.Consumer;
 
 /** The round clock uses elapsed server ticks, including at the last reinforcement boundary. */
 public final class ConquestRound {
-    public static final int SEAL = 120 * 20,
-            CORE = 180 * 20,
-            FAST = 210 * 20,
-            LIMIT = 300 * 20,
-            OVERTIME = 30 * 20;
+    public record Timing(int seal, int core, int fast, int limit, int overtime) {
+        public Timing(GamesConfigSnapshot.FrostbiteConquestRules rules, int seconds) {
+            this(
+                    rules.sealSeconds() * 20,
+                    rules.coreSeconds() * 20,
+                    rules.fastSeconds() * 20,
+                    seconds * 20,
+                    rules.overtimeSeconds() * 20);
+        }
 
+        public double borderRadius(double start, int tick) {
+            if (tick >= limit) return Math.min(10, start);
+            if (tick <= seal) return start;
+            int pivot = Math.clamp(fast, seal, limit);
+            double progress =
+                    (Math.clamp(tick - seal, 0, pivot - seal) + 2.0 * Math.max(0, tick - pivot))
+                            / (pivot - seal + 2.0 * (limit - pivot));
+            return start + (Math.min(10, start) - start) * progress;
+        }
+    }
+
+    private static final GamesConfigSnapshot.FrostbiteConquestRules DEFAULT_RULES =
+            GamesConfig.defaults().frostbiteConquest().rules();
+    private static final Timing DEFAULTS =
+            new Timing(DEFAULT_RULES, DEFAULT_RULES.roundLimitSeconds());
+    public final Timing timing;
     public static final int HYPOTHERMIA_TICKS = 100;
     private static final int RESPAWN_HEAT_TICKS = 80, THAW_HEAT_TICKS = 20;
 
@@ -76,6 +99,11 @@ public final class ConquestRound {
     private boolean overtime;
 
     public ConquestRound(List<List<UUID>> teams, List<Integer> teamIds) {
+        this(teams, teamIds, DEFAULTS);
+    }
+
+    public ConquestRound(List<List<UUID>> teams, List<Integer> teamIds, Timing timing) {
+        this.timing = timing;
         int n = teams.size();
         if (n < 2 || n > 16) throw new IllegalArgumentException("2–16 teams required");
         scores = new int[n];
@@ -118,7 +146,11 @@ public final class ConquestRound {
 
     public int remaining(int tick) {
         return Math.max(
-                0, (Math.min(finishAt, overtime ? LIMIT + OVERTIME : LIMIT) - tick + 19) / 20);
+                0,
+                (Math.min(finishAt, overtime ? timing.limit() + timing.overtime() : timing.limit())
+                                - tick
+                                + 19)
+                        / 20);
     }
 
     public void connect(UUID id, boolean online, int tick) {
@@ -127,7 +159,7 @@ public final class ConquestRound {
         if (!online) s.coldDeadline = 0;
         if (online && s.state == State.QUEUED) respawn(s, tick);
         if (!online && s.state != State.OUT && s.state != State.QUEUED) {
-            if (tick >= SEAL && s.finalReturnUsed) s.state = State.OUT;
+            if (tick >= timing.seal() && s.finalReturnUsed) s.state = State.OUT;
             else s.state = State.QUEUED;
         }
     }
@@ -178,11 +210,11 @@ public final class ConquestRound {
 
     private void respawn(Seat s, int tick) {
         s.coldDeadline = 0;
-        if (tick >= SEAL && s.finalReturnUsed) {
+        if (tick >= timing.seal() && s.finalReturnUsed) {
             s.state = State.OUT;
             return;
         }
-        if (tick >= SEAL) s.finalReturnUsed = true;
+        if (tick >= timing.seal()) s.finalReturnUsed = true;
         s.state = State.ACTIVE;
         s.returns++;
         s.itemHeatUntil = 0;
@@ -204,7 +236,7 @@ public final class ConquestRound {
             }
             if (s.connected && s.state != State.OUT) aliveTeams |= 1 << s.team;
         }
-        if (tick >= SEAL) {
+        if (tick >= timing.seal()) {
             int alive = Integer.bitCount(aliveTeams);
             if (alive <= 1) finishAt = Math.min(finishAt, tick + (alive == 0 ? 0 : 200));
             else finishAt = Integer.MAX_VALUE;
@@ -212,11 +244,7 @@ public final class ConquestRound {
     }
 
     public static double borderRadius(double start, int tick) {
-        double progress =
-                (Math.clamp(tick - SEAL, 0, FAST - SEAL)
-                                + 2.0 * Math.clamp(tick - FAST, 0, LIMIT - FAST))
-                        / ((FAST - SEAL) + 2.0 * (LIMIT - FAST));
-        return start + (Math.min(10, start) - start) * progress;
+        return DEFAULTS.borderRadius(start, tick);
     }
 
     public static int radius(int site) {
@@ -229,9 +257,9 @@ public final class ConquestRound {
     }
 
     public boolean open(int point, int tick) {
-        if (point < 8) return tick < SEAL && outer[point];
-        if (point == 12) return tick >= CORE;
-        return tick >= CORE ? sides[point - 8] : tick >= SEAL && halls[point - 8];
+        if (point < 8) return tick < timing.seal() && outer[point];
+        if (point == 12) return tick >= timing.core();
+        return tick >= timing.core() ? sides[point - 8] : tick >= timing.seal() && halls[point - 8];
     }
 
     public Control capture(int point, int[] counts, int tick) {
@@ -246,7 +274,7 @@ public final class ConquestRound {
         }
         int margin = Math.min(2, first - second);
         if (margin == 0 || !open(point, tick)) return new Control(-1, 0);
-        boolean side = tick >= CORE && point != 12;
+        boolean side = tick >= timing.core() && point != 12;
         int rate = side ? 1 : margin * (point == 12 ? 2 : 1);
         boolean halfRate = side && scores.length > 8;
         if (!halfRate || (tick / 20) % 2 == 0) scores[leader] += rate;
@@ -254,8 +282,8 @@ public final class ConquestRound {
     }
 
     public boolean finished(int tick) {
-        if (tick >= finishAt || tick >= LIMIT + OVERTIME) return true;
-        if (tick < LIMIT) return false;
+        if (tick >= finishAt || tick >= timing.limit() + timing.overtime()) return true;
+        if (tick < timing.limit()) return false;
         int best = Arrays.stream(scores).max().orElseThrow();
         if (Arrays.stream(scores).filter(s -> s == best).count() == 1) return true;
         overtime =

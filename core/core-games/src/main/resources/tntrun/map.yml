@@ -1,0 +1,37 @@
+dont-edit-this:
+  version: 1
+name: "area"
+prepare:
+  published: false
+  dirty: true
+  revision: 0
+  published-at:
+  world-built: false
+timer: null
+bounds:
+  min: null
+  max: null
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE
+replication:
+  origin: null
+  step: null
+  count: 0
+  size:
+  spawn:
+# Written from the saved arena.schem selection; there is no separate boundary selection step.
+# Prepared maps derive each copy's horizontal/top bounds from replication.size + the copy grid.
+# Absolute world Y: a participant is eliminated when their position is below this value.
+# Set in the map editor before publishing the map.
+elimination-y:
+# Prepare/template model: use /cc map edit TNTRun to capture one arena schematic,
+# set the elimination height, configure its copy layout and publish the map.
+# The saved selection minimum is copy 0's layout origin.
+# Copy 0 remains the hand-built source; stamping only creates
+# copies 1..N-1 in a row and records copies + replication.size below. Then stand in copy 0 and set
+# replication.spawn. copies = how many arena copies players are split across; replication.spawn = the spawn inside copy 0;
+# replication.size = one copy's block dimensions (auto-recorded, used to derive each copy's boundary box).
+# Optional explicit per-copy spawns. Leave empty when using replication.spawn + copies.
+spawn-points: [ ]

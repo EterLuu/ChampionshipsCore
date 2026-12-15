@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.config.FourArenaConfig;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -17,28 +18,10 @@ import java.util.*;
 @Getter
 @Setter
 public final class FrostbiteConfig extends FourArenaConfig {
-    private final String resourceName = "frostbite-showdown/area.yml";
-    private final String folderName = "frostbite-showdown/";
+    private final String resourceName = "frostbite-showdown/map.yml";
+    private final String folderName = "games/frostbite-showdown/";
 
-    @ConfigOption(path = "timer")
-    private int timer = 210;
-
-    @ConfigOption(path = "freeze-seconds")
-    private int freezeSeconds = 5;
-
-    @ConfigOption(path = "heat-seconds")
-    private int heatSeconds = 3;
-
-    @ConfigOption(path = "item-respawn-seconds")
-    private int itemRespawnSeconds = 30;
-
-    @ConfigOption(path = "points-per-kill")
-    private int pointsPerKill = 6;
-
-    @ConfigOption(path = "rank-points-per-player")
-    private List<Integer> rankPointsPerPlayer = List.of(60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10);
-
-    @ConfigOption(path = "copy-spacing")
+    @ConfigOption(path = "replication.spacing", nullable = true)
     private int copySpacing = 256;
 
     @ConfigOption(path = "spawn-points")
@@ -47,7 +30,7 @@ public final class FrostbiteConfig extends FourArenaConfig {
     @ConfigOption(path = "item-points")
     private List<String> itemPoints = List.of();
 
-    @ConfigOption(path = "spectator-spawn", nullable = true)
+    @ConfigOption(path = "spawns.spectator", nullable = true)
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {
@@ -63,8 +46,13 @@ public final class FrostbiteConfig extends FourArenaConfig {
     }
 
     @Override
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.FrostbiteFrenzy;
+    }
+
+    @Override
     public int getLatestVersion() {
-        return 2;
+        return 1;
     }
 
     @Override
@@ -117,24 +105,9 @@ public final class FrostbiteConfig extends FourArenaConfig {
         Vector arenaMin = getArenaMin();
         Vector arenaMax = getArenaMax();
         if (isTemplateCaptured() || hasCopyLayout()) validateCopies();
-        if (timer < 30
-                || timer > 600
-                || freezeSeconds < 1
-                || freezeSeconds > 15
-                || heatSeconds < 1
-                || heatSeconds > 10
-                || itemRespawnSeconds < 1
-                || itemRespawnSeconds > 60
-                || pointsPerKill < 0
-                || pointsPerKill > 1000)
+        if (getTimer() < 30 || getTimer() > 600)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("frostbite-config.validate-1"));
-        if (rankPointsPerPlayer == null
-                || rankPointsPerPlayer.size() > 16
-                || rankPointsPerPlayer.stream()
-                        .anyMatch(points -> points == null || points < 0 || points > 1000))
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText("frostbite-config.validate-2"));
         if (arenaMin == null
                 || arenaMax == null
                 || copySpacing < 64

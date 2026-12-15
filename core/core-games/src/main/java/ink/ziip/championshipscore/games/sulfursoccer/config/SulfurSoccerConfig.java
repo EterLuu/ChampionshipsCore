@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.games.sulfursoccer.geometry.SulfurSoccerGeometry;
 import ink.ziip.championshipscore.games.sulfursoccer.geometry.SulfurSoccerPenaltyLayout;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -24,13 +25,13 @@ import java.util.List;
 @Getter
 @Setter
 public final class SulfurSoccerConfig extends BaseGameConfig {
-    private final String resourceName = "sulfursoccer/area.yml";
-    private final String folderName = "sulfursoccer/";
+    private final String resourceName = "sulfursoccer/map.yml";
+    private final String folderName = "games/sulfursoccer/";
 
-    @ConfigOption(path = "area-pos1", nullable = true)
+    @ConfigOption(path = "bounds.min", nullable = true)
     private Vector areaPos1;
 
-    @ConfigOption(path = "area-pos2", nullable = true)
+    @ConfigOption(path = "bounds.max", nullable = true)
     private Vector areaPos2;
 
     @ConfigOption(path = "right-area-pos1", nullable = true)
@@ -80,7 +81,7 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
         this.ballSpawnPoint = captureLocation(value);
     }
 
-    @ConfigOption(path = "spectator-spawn-point", nullable = true)
+    @ConfigOption(path = "spawns.spectator", nullable = true)
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {
@@ -91,8 +92,12 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
         this.spectatorSpawnPoint = captureLocation(value);
     }
 
-    @ConfigOption(path = "goals-to-win")
-    private int goalsToWin = 5;
+    @ConfigOption(path = "goals-to-win", nullable = true)
+    private Integer goalsToWin;
+
+    public int getGoalsToWin() {
+        return goalsToWin == null ? games().sulfurSoccer().rules().defaultGoalsToWin() : goalsToWin;
+    }
 
     @ConfigOption(path = "kickoff-countdown")
     private int kickoffCountdown = 5;
@@ -102,8 +107,13 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
     }
 
     @Override
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.SulfurSoccer;
+    }
+
+    @Override
     public int getLatestVersion() {
-        return 2;
+        return 1;
     }
 
     public static Vector parseColorBlock(String raw) {
@@ -150,7 +160,7 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
     }
 
     public void validate() {
-        if (goalsToWin < 1 || kickoffCountdown < 1 || kickoffCountdown > 60)
+        if (getGoalsToWin() < 1 || kickoffCountdown < 1 || kickoffCountdown > 60)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("sulfur-soccer-config.validate-2"));
         BoundingBox field = SulfurSoccerGeometry.box(areaPos1, areaPos2);

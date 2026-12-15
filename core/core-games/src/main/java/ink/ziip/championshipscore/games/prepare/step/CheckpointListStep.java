@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.prepare.step;
 import static ink.ziip.championshipscore.games.parkourwarrior.config.ParkourCourseLoader.orderedKeys;
 
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.GuiText;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
@@ -75,8 +76,8 @@ public final class CheckpointListStep extends PrepareStep {
         checkpoint.set("name", key);
         checkpoint.set("type", "main");
         session.getTarget().config().writeCoordinate(checkpoint, "spawn", player.getLocation());
-        checkpoint.set("enter.pos1", selection[0]);
-        checkpoint.set("enter.pos2", selection[1]);
+        VectorConfig.write(checkpoint, "enter.pos1", selection[0]);
+        VectorConfig.write(checkpoint, "enter.pos2", selection[1]);
         checkpoint.createSection("sub-checkpoints");
         session.markDirty();
         return CoreMessages.formatAdminSuccess(
@@ -104,8 +105,8 @@ public final class CheckpointListStep extends PrepareStep {
                                     format(
                                             LocationConfig.readLocation(
                                                     checkpoint.getConfigurationSection("spawn"))),
-                            "pos1", format(checkpoint.getVector("enter.pos1")),
-                            "pos2", format(checkpoint.getVector("enter.pos2")));
+                            "pos1", format(VectorConfig.read(checkpoint.get("enter.pos1"))),
+                            "pos2", format(VectorConfig.read(checkpoint.get("enter.pos2"))));
             entries.add(
                     new ListEntry(
                             GuiConfig.text(
@@ -138,8 +139,8 @@ public final class CheckpointListStep extends PrepareStep {
         if (index < 0 || index >= keys.size()) return null;
         ConfigurationSection checkpoint = root.getConfigurationSection(keys.get(index));
         session.getTarget().config().writeCoordinate(checkpoint, "spawn", player.getLocation());
-        checkpoint.set("enter.pos1", selection[0]);
-        checkpoint.set("enter.pos2", selection[1]);
+        VectorConfig.write(checkpoint, "enter.pos1", selection[0]);
+        VectorConfig.write(checkpoint, "enter.pos2", selection[1]);
         session.markDirty();
         return CoreMessages.formatAdminSuccess(
                 MapEditorMessages.MAP_EDITOR_STEP_CHECKPOINT_UPDATED.replace(

@@ -179,7 +179,11 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                                                 Integer.toString(round.seats().get(id).arena() + 1))
                                         .replace(
                                                 "%freeze%",
-                                                Integer.toString(config.getFreezeSeconds()))));
+                                                Integer.toString(
+                                                        config.games()
+                                                                .frostbiteFrenzy()
+                                                                .rules()
+                                                                .freezeSeconds()))));
             }
             abilities().createPickups();
             audience.preparation(FrostbiteMessages.FROSTBITE_START_PREPARATION);
@@ -199,7 +203,14 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
     }
 
     private void begin() {
-        round.seats().keySet().forEach(id -> round.heat(id, config.getHeatSeconds() * 20));
+        round.seats()
+                .keySet()
+                .forEach(
+                        id ->
+                                round.heat(
+                                        id,
+                                        config.games().frostbiteFrenzy().rules().heatSeconds()
+                                                * 20));
         eachGameTick(1L, this::tickRound);
         roundClock()
                 .start(
@@ -426,7 +437,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
 
     private void awardKill(UUID killer, UUID victim) {
         if (killer == null) return;
-        addPlayerPoints(killer, config.getPointsPerKill());
+        addPlayerPoints(killer, config.games().frostbiteFrenzy().scoring().kill());
         Player victimPlayer = Bukkit.getPlayer(victim);
         String victimName =
                 victimPlayer == null
@@ -521,7 +532,10 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         p.setHealth(20);
         p.setFoodLevel(20);
         p.setGameMode(GameMode.ADVENTURE);
-        if (heat) round.heat(p.getUniqueId(), tick + config.getHeatSeconds() * 20);
+        if (heat)
+            round.heat(
+                    p.getUniqueId(),
+                    tick + config.games().frostbiteFrenzy().rules().heatSeconds() * 20);
         equipTeamArmor(p);
         updateHeatState(p);
     }
@@ -649,7 +663,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
             awardKill(killer, id);
         }
         stopRuntime();
-        round.rankingRewards(config.getRankPointsPerPlayer())
+        round.rankingRewards(config.games().frostbiteFrenzy().scoring().rankPointsPerPlayer())
                 .forEach(
                         (id, points) -> {
                             if (points > 0) addPlayerPoints(id, points);
@@ -750,7 +764,8 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
             awardKill(round.disconnect(id), id);
             // A frozen disconnect pays its death once. The normal protection deadline starts
             // now, so repeated reconnects cannot extend it or refresh existing heat.
-            if (frozen) round.heat(id, tick + config.getHeatSeconds() * 20);
+            if (frozen)
+                round.heat(id, tick + config.games().frostbiteFrenzy().rules().heatSeconds() * 20);
         } else {
             awardKill(round.leave(id), id);
         }

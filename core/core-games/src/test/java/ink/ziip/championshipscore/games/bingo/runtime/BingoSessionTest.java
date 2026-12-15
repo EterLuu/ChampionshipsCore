@@ -16,6 +16,7 @@ import ink.ziip.championshipscore.games.bingo.game.BingoRound;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlayerProgressChecks;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
+import ink.ziip.championshipscore.support.BundledYaml;
 import ink.ziip.championshipscore.support.TestObjects;
 import ink.ziip.championshipscore.support.TestPlugin;
 
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
+import java.util.Map;
 import java.util.function.Consumer;
 
 class BingoSessionTest {
@@ -49,7 +51,7 @@ class BingoSessionTest {
         var area = InstanceFixture.isolated(Preparing.class, slot);
         var config = allocate(BingoConfig.class);
         config.setPermanentEffects(List.of());
-        config.setPrepareTime(3);
+        BundledYaml.settings(config, Map.of("Bingo.rules.prepare-time", 3));
         config.setScatterRadius(6);
         config.setScatterMaxTries(32);
         InstanceFixture.configure(area, config);
@@ -97,7 +99,7 @@ class BingoSessionTest {
         set(next, "recovery", InstanceFixture.recordingRecovery(slot, () -> {}, () -> {}));
         set(next, "audience", field(area.getClass(), "audience").get(area));
         InstanceFixture.stage(slot, GameStageEnum.PREPARATION);
-        config.setPrepareTime(8);
+        BundledYaml.settings(config, Map.of("Bingo.rules.prepare-time", 8));
         next.prepareBout(0);
         stale.run();
         ticks.getLast().run();

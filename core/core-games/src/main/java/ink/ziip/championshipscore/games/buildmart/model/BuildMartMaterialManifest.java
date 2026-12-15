@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.buildmart.model;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.integration.worldedit.WorldEditManager;
 import ink.ziip.championshipscore.core.logging.LogText;
@@ -349,8 +350,8 @@ public final class BuildMartMaterialManifest {
         BuildMartMaterialZone zone = inventory.zone();
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("snapshot-id", zone.snapshotId().toString());
-        row.put("pos1", vectorMap(zone.pos1()));
-        row.put("pos2", vectorMap(zone.pos2()));
+        row.put("pos1", VectorConfig.toMap(zone.pos1()));
+        row.put("pos2", VectorConfig.toMap(zone.pos2()));
         row.put("volume", zone.volume());
         row.put("non-air-blocks", inventory.nonAirBlocks());
         row.put("snapshot-size", inventory.snapshotSize());
@@ -360,22 +361,12 @@ public final class BuildMartMaterialManifest {
         return row;
     }
 
-    private static Map<String, Object> vectorMap(@NotNull Vector vector) {
-        Map<String, Object> row = new LinkedHashMap<>();
-        row.put("x", vector.getX());
-        row.put("y", vector.getY());
-        row.put("z", vector.getZ());
-        return row;
-    }
-
     private static @Nullable Vector vector(Object value) {
-        if (!(value instanceof Map<?, ?> map)) return null;
-        Number x = number(map.get("x"));
-        Number y = number(map.get("y"));
-        Number z = number(map.get("z"));
-        return x == null || y == null || z == null
-                ? null
-                : new Vector(x.doubleValue(), y.doubleValue(), z.doubleValue());
+        try {
+            return VectorConfig.read(value);
+        } catch (IllegalArgumentException malformed) {
+            return null;
+        }
     }
 
     private static @Nullable Number number(Object value) {

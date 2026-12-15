@@ -12,6 +12,7 @@ public final class RiptideDodgeRun {
     public static final double COLLISION_WIDTH = RiptideDodgeSchedule.COLLISION_WIDTH;
 
     private final List<Spawn> spawns;
+    private final int duration;
     private int tick;
     private int nextSpawn;
 
@@ -24,7 +25,18 @@ public final class RiptideDodgeRun {
     }
 
     public RiptideDodgeRun(String variant, long seed, int width, int length, int stage) {
-        spawns = RiptideDodgeSchedule.generate(variant, seed, width, length, stage);
+        this(variant, seed, width, length, stage, DURATION_TICKS);
+    }
+
+    public RiptideDodgeRun(
+            String variant, long seed, int width, int length, int stage, int duration) {
+        if (duration < 1) throw new IllegalArgumentException("Positive dodge duration required");
+        this.duration = duration;
+        spawns = RiptideDodgeSchedule.generate(variant, seed, width, length, stage, duration);
+    }
+
+    public int remainingTicks() {
+        return duration - tick;
     }
 
     /** Uniform horizontal collision size, retaining each entity's native vertical box. */
@@ -60,7 +72,7 @@ public final class RiptideDodgeRun {
     }
 
     public boolean complete() {
-        return tick >= DURATION_TICKS;
+        return tick >= duration;
     }
 
     public int tickNumber() {

@@ -45,6 +45,17 @@ public final class GamesConfig extends BaseConfigurationFile {
                 parse(PluginLayoutMigrator.bundled("games.yml"));
     }
 
+    public static GamesConfigSnapshot defaults() {
+        return Defaults.INSTANCE;
+    }
+
+    public static GamesConfigSnapshot settings(RuntimePlugin plugin) {
+        var manager = plugin == null ? null : plugin.getConfigurationManager();
+        var games = manager == null ? null : manager.getGamesConfig();
+        var settings = games == null ? null : games.snapshot();
+        return settings == null ? defaults() : settings;
+    }
+
     public GamesConfigSnapshot snapshot() {
         if (owner != null && owner.loaded()) return owner.snapshot().games();
         return revision == null ? Defaults.INSTANCE : revision;

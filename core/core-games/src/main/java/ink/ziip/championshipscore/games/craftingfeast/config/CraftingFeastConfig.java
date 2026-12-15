@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.games.craftingfeast.model.FeastGuestProfile;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastPace;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastSupply;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -31,19 +32,16 @@ public final class CraftingFeastConfig extends BaseGameConfig {
      */
     public static final int MAX_QUEUE = 32;
 
-    public static final int LATEST_VERSION = 15;
+    public static final int LATEST_VERSION = 1;
 
-    private final String resourceName = "craftingfeast/area.yml";
-    private final String folderName = "craftingfeast/areas/";
+    private final String resourceName = "craftingfeast/map.yml";
+    private final String folderName = "games/craftingfeast/";
 
     /** Runs the interactive beginner lesson in each team's restaurant during the introduction. */
     @ConfigOption(path = "tutorial-enabled")
     private boolean tutorialEnabled = true;
 
-    @ConfigOption(path = "timer")
-    private int timer;
-
-    @ConfigOption(path = "restaurants")
+    @ConfigOption(path = "replication.count")
     private int restaurants;
 
     @ConfigOption(path = "arrival-seconds")
@@ -61,8 +59,14 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     @ConfigOption(path = "vip-patience-percent")
     private int vipPatiencePercent;
 
-    @ConfigOption(path = "vip-bonus-percent")
-    private int vipBonusPercent;
+    @ConfigOption(path = "vip-bonus-percent", nullable = true)
+    private Integer vipBonusPercent;
+
+    public int getVipBonusPercent() {
+        return vipBonusPercent == null
+                ? games().craftingFeast().scoring().defaultVipBonusPercent()
+                : vipBonusPercent;
+    }
 
     @ConfigOption(path = "arrival-start-percent")
     private int arrivalStartPercent;
@@ -82,13 +86,13 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     @ConfigOption(path = "vip-guests", nullable = true)
     private ConfigurationSection vipGuests;
 
-    @ConfigOption(path = "copy-origin", nullable = true)
+    @ConfigOption(path = "replication.origin", nullable = true)
     private Vector copyOrigin;
 
-    @ConfigOption(path = "copy-step", nullable = true)
+    @ConfigOption(path = "replication.step", nullable = true)
     private Vector copyStep;
 
-    @ConfigOption(path = "copy-size", nullable = true)
+    @ConfigOption(path = "replication.size", nullable = true)
     private Vector copySize;
 
     @ConfigOption(path = "spawn", nullable = true)
@@ -186,10 +190,16 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     @ConfigOption(path = "delivery-cooldown-seconds")
     private int deliveryCooldownSeconds;
 
-    @ConfigOption(path = "delivery-bonus-percent")
-    private int deliveryBonusPercent;
+    @ConfigOption(path = "delivery-bonus-percent", nullable = true)
+    private Integer deliveryBonusPercent;
 
-    @ConfigOption(path = "spectator-spawn-point", nullable = true)
+    public int getDeliveryBonusPercent() {
+        return deliveryBonusPercent == null
+                ? games().craftingFeast().scoring().defaultDeliveryBonusPercent()
+                : deliveryBonusPercent;
+    }
+
+    @ConfigOption(path = "spawns.spectator", nullable = true)
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {
@@ -220,6 +230,11 @@ public final class CraftingFeastConfig extends BaseGameConfig {
 
     public CraftingFeastConfig(RuntimePlugin plugin, String name) {
         super(plugin, name);
+    }
+
+    @Override
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.CraftingFeast;
     }
 
     @Override
@@ -427,7 +442,7 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                             key,
                             guest.getString("name", key),
                             entity,
-                            vip ? vipBonusPercent : guest.getInt("bonus-percent"),
+                            vip ? getVipBonusPercent() : guest.getInt("bonus-percent"),
                             orders == null ? List.of() : requests(orders)));
         }
         return List.copyOf(result);
@@ -443,7 +458,11 @@ public final class CraftingFeastConfig extends BaseGameConfig {
 
     public FeastPace pace() {
         return new FeastPace(
-                arrivalSeconds, arrivalStartPercent, arrivalPeakPercent, arrivalPeakSeconds, timer);
+                arrivalSeconds,
+                arrivalStartPercent,
+                arrivalPeakPercent,
+                arrivalPeakSeconds,
+                getTimer());
     }
 
     public void validateHeight(org.bukkit.World world) {
@@ -477,8 +496,8 @@ public final class CraftingFeastConfig extends BaseGameConfig {
             throw new IllegalArgumentException("Missing required Crafting Feast locations");
         int seatCount = seats == null ? 0 : seats.size();
         int queueCount = queue == null ? 0 : queue.size();
-        if (timer < 30
-                || timer > 3600
+        if (getTimer() < 30
+                || getTimer() > 3600
                 || restaurants < 1
                 || restaurants > 16
                 || arrivalSeconds < 5
@@ -489,8 +508,8 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                 || vipEvery > 100
                 || vipPatiencePercent < 30
                 || vipPatiencePercent > 100
-                || vipBonusPercent < 0
-                || vipBonusPercent > 300
+                || getVipBonusPercent() < 0
+                || getVipBonusPercent() > 300
                 || arrivalStartPercent < 20
                 || arrivalStartPercent > 400
                 || arrivalPeakPercent < arrivalStartPercent
@@ -541,8 +560,8 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                     || deliverySlots.size() > 9
                     || deliveryRoute == null
                     || deliveryRoute.size() < 2
-                    || deliveryBonusPercent < 0
-                    || deliveryBonusPercent > 300)
+                    || getDeliveryBonusPercent() < 0
+                    || getDeliveryBonusPercent() > 300)
                 throw new IllegalArgumentException("Invalid Crafting Feast delivery counter");
             deliveryTiming(); // throws on an invalid timeline
             blocks.addAll(points(deliverySlots));

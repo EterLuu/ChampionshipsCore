@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.games.tntrun.geometry.TNTRunLayout;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -25,25 +26,27 @@ import java.util.List;
 @Getter
 @Setter
 public class TNTRunConfig extends BaseGameConfig {
-    private final String resourceName = "tntrun/area.yml";
-    private final String folderName = "tntrun/";
+    private final String resourceName = "tntrun/map.yml";
+    private final String folderName = "games/tntrun/";
 
     public TNTRunConfig(RuntimePlugin championshipsCore, String areaName) {
         super(championshipsCore, areaName);
     }
 
     @Override
-    public int getLatestVersion() {
-        return 6;
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.TNTRun;
     }
 
-    @ConfigOption(path = "timer")
-    private int timer;
+    @Override
+    public int getLatestVersion() {
+        return 1;
+    }
 
-    @ConfigOption(path = "area-pos1")
+    @ConfigOption(path = "bounds.min")
     private Vector areaPos1;
 
-    @ConfigOption(path = "area-pos2")
+    @ConfigOption(path = "bounds.max")
     private Vector areaPos2;
 
     /**
@@ -52,7 +55,7 @@ public class TNTRunConfig extends BaseGameConfig {
     @ConfigOption(path = "elimination-y", nullable = true)
     private Double eliminationY;
 
-    @ConfigOption(path = "spectator-spawn-point")
+    @ConfigOption(path = "spawns.spectator")
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {
@@ -70,7 +73,7 @@ public class TNTRunConfig extends BaseGameConfig {
     /**
      * Copy-0 spawn point; every copy's spawn is this shifted by {@link TNTRunLayout#delta(int)}.
      */
-    @ConfigOption(path = "copy-spawn", nullable = true)
+    @ConfigOption(path = "replication.spawn", nullable = true)
     private ConfiguredLocation copySpawn;
 
     public Location getCopySpawn() {
@@ -82,17 +85,17 @@ public class TNTRunConfig extends BaseGameConfig {
     }
 
     /** Number of arena copies stamped by {@code prepare}; drives how many spawns are derived. */
-    @ConfigOption(path = "copies", nullable = true)
+    @ConfigOption(path = "replication.count", nullable = true)
     private int copies;
 
     /** Block dimensions of one copy (the schematic size), recorded by {@code prepare}. */
-    @ConfigOption(path = "copy-size", nullable = true)
+    @ConfigOption(path = "replication.size", nullable = true)
     private Vector copySize;
 
-    @ConfigOption(path = "copy-layout.origin", nullable = true)
+    @ConfigOption(path = "replication.origin", nullable = true)
     private Vector copyLayoutOrigin;
 
-    @ConfigOption(path = "copy-layout.step", nullable = true)
+    @ConfigOption(path = "replication.step", nullable = true)
     private Vector copyLayoutStep;
 
     public ArenaGrid getCopyGrid() {

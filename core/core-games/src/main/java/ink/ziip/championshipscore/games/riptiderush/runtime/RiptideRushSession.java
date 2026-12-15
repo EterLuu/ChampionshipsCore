@@ -51,7 +51,8 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
     final RiptideNotices notices = new RiptideNotices();
     private final Map<UUID, Location> playerSpawnLocations = new ConcurrentHashMap<>();
     final Set<UUID> raftShields = ConcurrentHashMap.newKeySet();
-    final RiptideRoundLedger roundLedger = new RiptideRoundLedger();
+    final RiptideRoundLedger roundLedger =
+            new RiptideRoundLedger(config.games().riptideRush().scoring());
 
     final String visibilityOwner = "riptiderush:" + UUID.randomUUID();
     final Map<UUID, RiptideFallCheck> fallChecks = new ConcurrentHashMap<>();

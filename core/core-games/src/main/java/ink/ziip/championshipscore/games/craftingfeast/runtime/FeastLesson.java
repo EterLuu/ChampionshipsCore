@@ -19,7 +19,7 @@ import java.util.logging.Level;
 /**
  * Drives the rule-introduction lesson of one Crafting Feast game: the restaurant clock and the
  * admission of every (re)connected cook into their own lesson kitchen. The shared introduction
- * keeps the 180 second timer, the recovery and the cancellation; this object only lives inside it.
+ * keeps the tutorial timer, the recovery and the cancellation; this object only lives inside it.
  */
 final class FeastLesson implements AutoCloseable {
     private final RuntimePlugin plugin;

@@ -9,7 +9,6 @@ import ink.ziip.championshipscore.core.game.venue.*;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes;
-import ink.ziip.championshipscore.games.craftingfeast.model.FeastTutorial;
 import ink.ziip.championshipscore.games.craftingfeast.runtime.CraftingFeastSession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -119,7 +118,7 @@ public final class CraftingFeastManager
             @Override
             protected int getIntroductionDurationSeconds() {
                 return getGameConfig().isTutorialEnabled()
-                        ? FeastTutorial.DURATION_SECONDS
+                        ? getGameConfig().games().craftingFeast().rules().tutorialSeconds()
                         : super.getIntroductionDurationSeconds();
             }
 

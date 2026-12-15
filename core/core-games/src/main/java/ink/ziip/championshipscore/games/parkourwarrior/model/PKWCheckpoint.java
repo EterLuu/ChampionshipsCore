@@ -24,9 +24,27 @@ public class PKWCheckpoint {
 
     public double getPointMultiplier(ParkourWarriorConfig parkourWarriorConfig) {
         return switch (finalCheckPointType) {
-            case easy -> parkourWarriorConfig.getFinalPointsEasy();
-            case normal -> parkourWarriorConfig.getFinalPointsNormal();
-            case hard -> parkourWarriorConfig.getFinalPointsHard();
+            case easy ->
+                    parkourWarriorConfig
+                            .games()
+                            .parkourWarrior()
+                            .scoring()
+                            .finalMultipliers()
+                            .easy();
+            case normal ->
+                    parkourWarriorConfig
+                            .games()
+                            .parkourWarrior()
+                            .scoring()
+                            .finalMultipliers()
+                            .normal();
+            case hard ->
+                    parkourWarriorConfig
+                            .games()
+                            .parkourWarrior()
+                            .scoring()
+                            .finalMultipliers()
+                            .hard();
             case none -> 0d;
             case null -> 0d;
         };

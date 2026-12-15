@@ -38,7 +38,12 @@ import java.util.logging.Level;
 public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> {
     private final DodgeboltArrows arrows = new DodgeboltArrows(this);
 
-    private static final int WINS_TO_CHAMPION = 3;
+    private int roundRemaining;
+
+    @Override
+    public int remainingSeconds() {
+        return stage() == GameStageEnum.PROGRESS ? roundRemaining : super.remainingSeconds();
+    }
 
     final NamespacedKey tokenKey;
     final NamespacedKey tokenSideKey;
@@ -157,6 +162,28 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
             arrows.spawnArrowToken(DodgeboltSide.RIGHT);
             arrows.spawnArrowToken(DodgeboltSide.LEFT);
         }
+        roundRemaining = config.getTimer();
+        roundTasks()
+                .repeat(
+                        GameStageEnum.PROGRESS,
+                        20L,
+                        20L,
+                        () -> {
+                            if (paused || roundRemaining <= 0) return;
+                            roundRemaining--;
+                            updateScoreBar();
+                            if (roundRemaining == 0) {
+                                int right = getAliveCount(DodgeboltSide.RIGHT),
+                                        left = getAliveCount(DodgeboltSide.LEFT);
+                                // A tie stays live until the normal elimination condition settles
+                                // it.
+                                if (right != left)
+                                    finishRound(
+                                            right > left
+                                                    ? DodgeboltSide.RIGHT
+                                                    : DodgeboltSide.LEFT);
+                            }
+                        });
         arrows.startFlightMonitor();
         updateScoreBar();
     }
@@ -394,8 +421,9 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
                 || side == null
                 || stage() == GameStageEnum.WAITING
                 || stage() == GameStageEnum.END) return false;
-        if (side == DodgeboltSide.RIGHT) rightWins = WINS_TO_CHAMPION;
-        else leftWins = WINS_TO_CHAMPION;
+        if (side == DodgeboltSide.RIGHT)
+            rightWins = config.games().dodgebolt().rules().winsToChampion();
+        else leftWins = config.games().dodgebolt().rules().winsToChampion();
         champion = team;
         settle();
         return true;
@@ -432,18 +460,26 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
     }
 
     private void showWinningScore() {
-        champion = rightWins >= WINS_TO_CHAMPION ? rightTeam() : leftTeam();
+        champion =
+                rightWins >= config.games().dodgebolt().rules().winsToChampion()
+                        ? rightTeam()
+                        : leftTeam();
         intermission();
         scheduleRoundTransition(this::settle, 60L);
     }
 
     private boolean won() {
-        return rightWins >= WINS_TO_CHAMPION || leftWins >= WINS_TO_CHAMPION;
+        return rightWins >= config.games().dodgebolt().rules().winsToChampion()
+                || leftWins >= config.games().dodgebolt().rules().winsToChampion();
     }
 
     @Override
     protected void beforeSettlement() {
         if (stage() == GameStageEnum.WAITING || stage() == GameStageEnum.END) return;
+        if (champion != null) {
+            int points = config.games().dodgebolt().scoring().championTeamPoints();
+            if (points > 0) slot.addPlayerPointsToAllTeamMembers(champion, points);
+        }
         cancelRoundTasks();
     }
 
@@ -534,7 +570,8 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
                                 "%right_alive%", String.valueOf(getAliveCount(DodgeboltSide.RIGHT)))
                         .replace("%left_alive%", String.valueOf(getAliveCount(DodgeboltSide.LEFT)))
                         .replace("%state%", state),
-                1D);
+                roundRemaining,
+                config.getTimer());
     }
 
     public @Nullable DodgeboltSide sideOf(@Nullable Player player) {

@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.games.iamnotarobot.model;
 
+import ink.ziip.championshipscore.core.config.GamesConfig;
+import ink.ziip.championshipscore.core.config.GamesConfigSnapshot;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.EntryTrack;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse.Room;
 
@@ -15,7 +17,7 @@ import java.util.UUID;
  */
 public final class VerificationRun {
     /** Every present member must personally pass this many Stage 2 slider rounds. */
-    public static final int SLIDER_PASSES = 3;
+    private final GamesConfigSnapshot.IAmNotARobot settings;
 
     private final EnumMap<Room, Integer> splits = new EnumMap<>(Room.class);
     private final Map<UUID, Integer> sliderPasses = new HashMap<>();
@@ -32,6 +34,11 @@ public final class VerificationRun {
     }
 
     public VerificationRun(int requiredArrivals) {
+        this(requiredArrivals, GamesConfig.defaults().iAmNotARobot());
+    }
+
+    public VerificationRun(int requiredArrivals, GamesConfigSnapshot.IAmNotARobot settings) {
+        this.settings = settings;
         this.requiredArrivals = Math.max(1, Math.min(EntryTrack.COUNT, requiredArrivals));
     }
 
@@ -109,13 +116,14 @@ public final class VerificationRun {
     }
 
     public boolean sliderDone(UUID player) {
-        return sliderPasses(player) >= SLIDER_PASSES;
+        return sliderPasses(player) >= settings.rules().sliderPasses();
     }
 
     /** Counts one personal slider pass while the hall is open and returns the new total. */
     public int passSlider(UUID player) {
         if (!begun || room != Room.SLIDER) return sliderPasses(player);
-        return sliderPasses.merge(player, 1, (a, b) -> Math.min(SLIDER_PASSES, a + b));
+        return sliderPasses.merge(
+                player, 1, (a, b) -> Math.min(settings.rules().sliderPasses(), a + b));
     }
 
     public boolean completeSlider(int tick) {
@@ -154,8 +162,15 @@ public final class VerificationRun {
                 Integer time = other.time(entry.getKey());
                 if (time != null && time < entry.getValue()) faster++;
             }
-            int roomPoints = Math.max(10, 100 - 10 * faster);
-            total += entry.getKey() == Room.SPRINT ? 2 * roomPoints : roomPoints;
+            int roomPoints =
+                    Math.max(
+                            settings.scoring().stageMinimum(),
+                            settings.scoring().stageFirstPoints()
+                                    - settings.scoring().stageDecrement() * faster);
+            total +=
+                    entry.getKey() == Room.SPRINT
+                            ? settings.scoring().sprintMultiplier() * roomPoints
+                            : roomPoints;
         }
         return total;
     }

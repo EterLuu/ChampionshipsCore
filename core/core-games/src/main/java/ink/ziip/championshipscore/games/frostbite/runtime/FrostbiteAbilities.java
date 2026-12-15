@@ -170,7 +170,13 @@ final class FrostbiteAbilities {
                 area.round.selfFreeze(
                         p.getUniqueId(),
                         area.tick,
-                        area.slot().getGameConfig().getFreezeSeconds() * 20);
+                        area.slot()
+                                        .getGameConfig()
+                                        .games()
+                                        .frostbiteFrenzy()
+                                        .rules()
+                                        .freezeSeconds()
+                                * 20);
                 area.clearCombat(p);
                 area.applyFrozenState(p);
             }
@@ -474,7 +480,13 @@ final class FrostbiteAbilities {
                 point.display()
                         .hideUntil(
                                 area.tick
-                                        + area.slot().getGameConfig().getItemRespawnSeconds() * 20);
+                                        + area.slot()
+                                                        .getGameConfig()
+                                                        .games()
+                                                        .frostbiteFrenzy()
+                                                        .rules()
+                                                        .itemRespawnSeconds()
+                                                * 20);
                 if (area.random.nextInt(15) == 0) give(p, FrostbiteItem.ICICLE);
                 else giveRandom(p, null);
                 return;

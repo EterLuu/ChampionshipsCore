@@ -126,12 +126,12 @@ final class SulfurScoreDisplay {
                             area.slot().getGameTypeEnum().toString(),
                             getStateText()),
                     Math.max(0, area.match.warmupSeconds()),
-                    SulfurSoccerSession.WARMUP_SECONDS);
+                    area.slot().getGameConfig().games().sulfurSoccer().rules().warmupSeconds());
         } else if (area.stage() == GameStageEnum.PROGRESS) {
             timerBar.show(
                     rendered,
                     Math.max(0, area.match.regulationSeconds()),
-                    SulfurSoccerMatch.REGULATION_SECONDS);
+                    area.slot().getGameConfig().getTimer());
         }
     }
 

@@ -18,25 +18,25 @@ import org.bukkit.util.Vector;
 public abstract class FourArenaConfig extends BaseGameConfig {
     public static final int ARENA_COUNT = 4;
 
-    @ConfigOption(path = "arena-min", nullable = true)
+    @ConfigOption(path = "bounds.min", nullable = true)
     private Vector arenaMin;
 
-    @ConfigOption(path = "arena-max", nullable = true)
+    @ConfigOption(path = "bounds.max", nullable = true)
     private Vector arenaMax;
 
-    @ConfigOption(path = "copy-layout.origin", nullable = true)
+    @ConfigOption(path = "replication.origin", nullable = true)
     private Vector copyLayoutOrigin;
 
-    @ConfigOption(path = "copy-layout.step", nullable = true)
+    @ConfigOption(path = "replication.step", nullable = true)
     private Vector copyLayoutStep;
 
-    @ConfigOption(path = "copy-layout.size", nullable = true)
+    @ConfigOption(path = "replication.size", nullable = true)
     private Vector copySize;
 
-    @ConfigOption(path = "copy-layout.generated", nullable = true)
+    @ConfigOption(path = "replication.generated", nullable = true)
     private boolean copiesGenerated;
 
-    @ConfigOption(path = "copy-layout.template-captured", nullable = true)
+    @ConfigOption(path = "replication.template-captured", nullable = true)
     private boolean templateCaptured;
 
     protected FourArenaConfig(RuntimePlugin plugin, String name) {

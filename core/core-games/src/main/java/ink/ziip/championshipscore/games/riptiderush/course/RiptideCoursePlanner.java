@@ -4,7 +4,6 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.games.riptiderush.editor.RiptideWorkshop;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideColorFloorRun;
-import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideDodgeRun;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideSideSweep;
 import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideDeparture;
 
@@ -672,7 +671,7 @@ public final class RiptideCoursePlanner {
                         case COLOR_FLOOR ->
                                 RiptideColorFloorRun.INTRO_TICKS
                                         + RiptideDifficulty.floorTicks(stoppedStep, g.totalSteps());
-                        case DODGE -> RiptideDodgeRun.DURATION_TICKS;
+                        case DODGE -> c.games().riptideRush().rules().dodgeTicks();
                         case SIDE_SWEEP ->
                                 RiptideSideSweep.totalTicks(
                                         g.halfWidth(),

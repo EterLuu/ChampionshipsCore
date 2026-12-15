@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 18
+  version: 1
 name: area
 prepare:
   published: false
@@ -7,16 +7,15 @@ prepare:
   revision: 0
   published-at:
   world-built: false
-countdown-block-disappearance:
-  pos1:
-  pos2:
-  mode: RANDOM
-timer: 900
-laps: 3
-# Ace Race的所有地图共用acerace世界；这里用WorldEdit选区隔离每条赛道。
-area-pos1:
-area-pos2:
-spectator-spawn-point:
+timer: null
+laps: null
+bounds:
+  min: null
+  max: null
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE
 start-spawn-point:
 start-line:
   pos1:
@@ -25,17 +24,6 @@ start-line:
 finish-line:
   pos1:
   pos2:
-points:
-  first-place: 500
-  placement-decrement: 10
-  minimum-finish: 80
-  bonuses:
-    first-place: 320
-    second-place: 260
-    third-place: 200
-    fourth-to-ninth: 140
-    tenth-to-fourteenth: 80
-    fifteenth-to-nineteenth: 35
 progress-points: {}
 respawn-points: []
 
@@ -50,4 +38,3 @@ respawn-points: []
 #三叉戟为激流I且不可破坏；鞘翅不可破坏。通过新的进度点时自动发放或收回。
 #红色带釉陶瓦：2格内获得速度X与海豚的恩惠（持续0.3秒）；进入水中移除速度III并维持基础速度I。
 #设置起点线时，当前位置同时作为起跑出生点；三类线均用WorldEdit选取水平直线。
-introduction-spawn-point:

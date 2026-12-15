@@ -1,6 +1,8 @@
 package ink.ziip.championshipscore.games.buildmart.blueprint;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.GamesConfig;
+import ink.ziip.championshipscore.core.config.GamesConfigSnapshot;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 
@@ -15,20 +17,18 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
-/**
- * The loaded set of blueprints split into the normal pool (1–5 star orders, drawn for the per-plot
- * auto-assignment) and the golden candidate pool (the 2-star subset, surfaced one at a time on the
- * golden timer). Two-star blueprints may occur in both candidate pools, but every pool contains at
- * most one entry per blueprint ID; callers can exclude the currently displayed golden ID when
- * drawing normal orders. A blueprint selected for the golden plot is still worth 7 stars.
- * Blueprints live in {@code games/buildmart/blueprints/*.yml}. Ratings outside 1–5 are skipped.
- */
+/** Normal blueprints are also eligible for the golden pool at the configured source rating. */
 public class BuildMartOrderPool {
     /** Configured difficulty used as the source pool for golden orders. */
-    public static final int GOLDEN_SOURCE_STARS = 2;
+    private final GamesConfigSnapshot.BuildMart settings;
 
-    /** Score value of a completed golden order, independent of its configured source difficulty. */
-    public static final int GOLDEN_SCORE_STARS = 7;
+    public BuildMartOrderPool() {
+        this(GamesConfig.defaults().buildMart());
+    }
+
+    private BuildMartOrderPool(GamesConfigSnapshot.BuildMart settings) {
+        this.settings = settings;
+    }
 
     public static final int MAX_NORMAL_STARS = 5;
 
@@ -46,7 +46,7 @@ public class BuildMartOrderPool {
      */
     public static BuildMartOrderPool load(RuntimePlugin plugin) {
         File blueprintsDir = plugin.paths().buildMartBlueprintsDir().toFile();
-        BuildMartOrderPool pool = new BuildMartOrderPool();
+        BuildMartOrderPool pool = new BuildMartOrderPool(GamesConfig.settings(plugin).buildMart());
         File[] files =
                 blueprintsDir.listFiles(
                         (d, n) ->
@@ -112,7 +112,7 @@ public class BuildMartOrderPool {
      * Publish one already parsed submission without rescanning files or mutating an active pool.
      */
     public BuildMartOrderPool withBlueprint(BuildMartBlueprint blueprint) {
-        BuildMartOrderPool updated = new BuildMartOrderPool();
+        BuildMartOrderPool updated = new BuildMartOrderPool(settings);
         for (BuildMartBlueprint existing : all) {
             if (!existing.getId().equals(blueprint.getId())) updated.add(existing);
         }
@@ -130,7 +130,7 @@ public class BuildMartOrderPool {
         all.add(blueprint);
         if (!isNormalRating(blueprint.getStars())) return;
         normal.add(blueprint);
-        if (isGoldenSourceRating(blueprint.getStars())) golden.add(blueprint);
+        if (blueprint.getStars() == settings.rules().goldenSourceStars()) golden.add(blueprint);
     }
 
     /**
@@ -168,8 +168,8 @@ public class BuildMartOrderPool {
     }
 
     /** Lower stars → higher weight, so common builds dominate the auto-assignment draws. */
-    private static int weight(BuildMartBlueprint blueprint) {
-        return Math.max(1, GOLDEN_SCORE_STARS - blueprint.getStars());
+    private int weight(BuildMartBlueprint blueprint) {
+        return Math.max(1, settings.scoring().goldenScoreStars() - blueprint.getStars());
     }
 
     /** A random golden blueprint, or {@code null} when none are configured. */
@@ -191,6 +191,6 @@ public class BuildMartOrderPool {
     }
 
     static boolean isGoldenSourceRating(int stars) {
-        return stars == GOLDEN_SOURCE_STARS;
+        return stars == GamesConfig.defaults().buildMart().rules().goldenSourceStars();
     }
 }

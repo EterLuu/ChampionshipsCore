@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.lasershowdown.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.core.config.message.LaserShowdownMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.DailyCombatStats;
@@ -53,7 +54,6 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         return combat;
     }
 
-    static final int DAILY_DURATION_SECONDS = 900;
     static final int DAILY_KILL_TARGET = 40;
     private List<List<Location>> areaLocations = List.of();
     LaserWeaponState weapons = new LaserWeaponState();
@@ -251,7 +251,12 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     }
 
     protected void calculatePoints() {
-        scores.awardRanks(teams(), this::addPlayerPoints);
+        scores.awardRanks(
+                teams(),
+                this::addPlayerPoints,
+                (config == null ? GamesConfig.settings(plugin) : config.games())
+                        .laserShowdown()
+                        .scoring());
     }
 
     @Override
@@ -898,7 +903,9 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     }
 
     int matchDurationSeconds() {
-        return slot.getRunMode() == GameRunMode.DAILY ? DAILY_DURATION_SECONDS : config.getTimer();
+        return slot.getRunMode() == GameRunMode.DAILY
+                ? config.games().laserShowdown().rules().dailyTimer()
+                : config.getTimer();
     }
 
     boolean reachedKillTarget(int individualKills, int teamKills) {

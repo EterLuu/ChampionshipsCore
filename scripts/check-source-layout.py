@@ -32,8 +32,7 @@ TEST_ANNOTATION = re.compile(
 
 def template_world_keys(relative: Path, text: str) -> list[int]:
     if relative.parts[0] == "bingo" or (
-        relative.name not in {"area.yml", "template.yml"}
-        and relative != Path("riptiderush/introduction/arena.yml")
+        relative.name != "map.yml" and relative != Path("riptiderush/introduction.yml")
     ):
         return []
     # Include inline mappings and list entries, as well as ordinary block mappings.
@@ -48,13 +47,13 @@ def template_world_keys(relative: Path, text: str) -> list[int]:
 def test_template_world_keys() -> None:
     sample = "world-name: arena\n  world: x\n- 'world_key': y\nspawn: {x: 1, \"world\": z}"
     for path in (
-        "laserbox/area.yml",
-        "hotycodydusky/template.yml",
-        "riptiderush/introduction/arena.yml",
+        "laserbox/map.yml",
+        "hotycodydusky/map.yml",
+        "riptiderush/introduction.yml",
     ):
         assert template_world_keys(Path(path), sample) == [1, 2, 3, 4]
         assert not template_world_keys(Path(path), "# world: old\nworld-built: true\nx: 1")
-    assert not template_world_keys(Path("bingo/areas/area.yml"), sample)
+    assert not template_world_keys(Path("bingo/map.yml"), sample)
 
 
 def java_files(module: Path):
@@ -242,12 +241,14 @@ def check(root: Path) -> tuple[int, list[str]]:
                 )
         if (
             file.is_relative_to(resources)
-            and (file.name in {"area.yml", "template.yml"} or file.parent.name == "areas")
+            and file.name == "map.yml"
             and re.search(r"""^['"]?rules['"]?\s*:""", text, re.MULTILINE)
         ):
             errors.append(f"{file.relative_to(root)}: game introductions belong in rules.yml")
         if re.search(r"^\s*==:\s*['\"]?org\.bukkit\.Location", text, re.MULTILINE):
             errors.append(f"{file.relative_to(root)}: Location must be a raw coordinate section")
+        if re.search(r"""(?:^|[\s{,])['"]?==['"]?\s*:\s*['"]?Vector\b""", text, re.MULTILINE):
+            errors.append(f"{file.relative_to(root)}: Vector must be a raw coordinate section")
     return count, errors
 
 

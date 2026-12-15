@@ -14,6 +14,7 @@ import ink.ziip.championshipscore.games.riptiderush.course.RiptideHitwCatalog;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideLevelTemplate;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideLevelType;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideStoppedAllocation;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -32,20 +33,22 @@ import java.util.Map;
 @Setter
 public class RiptideRushConfig extends BaseGameConfig {
     public static final int MAX_POOL_SIZE = 512;
-    private final String resourceName = "riptiderush/area.yml";
-    private final String folderName = "riptiderush/";
+    private final String resourceName = "riptiderush/map.yml";
+    private final String folderName = "games/riptiderush/";
 
     public RiptideRushConfig(RuntimePlugin plugin, String areaName) {
         super(plugin, areaName);
     }
 
     @Override
-    public int getLatestVersion() {
-        return 28;
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.RiptideRush;
     }
 
-    @ConfigOption(path = "timer")
-    private int timer;
+    @Override
+    public int getLatestVersion() {
+        return 1;
+    }
 
     @ConfigOption(path = "start-point", nullable = true)
     private ConfiguredLocation startPoint;
@@ -271,7 +274,6 @@ public class RiptideRushConfig extends BaseGameConfig {
 
     /** Use the same local course anchors for drafts, publication and runtime views. */
     public static void automaticLayout(YamlConfiguration yaml) {
-        yaml.set("timer", 330);
         LocationConfig.writeCoordinates(
                 yaml, "start-point", new ConfiguredLocation(null, .5, 80, -110.5, 0, 0));
         LocationConfig.writeCoordinates(
@@ -468,7 +470,7 @@ public class RiptideRushConfig extends BaseGameConfig {
                 || clearanceBlocks < 2
                 || clearanceBlocks > 64
                 || timeReserveSeconds < 0
-                || timeReserveSeconds >= timer)
+                || timeReserveSeconds >= getTimer())
             throw new IllegalArgumentException(
                     MessageConfig.codeText("riptide-rush-config.invalid-layout"));
     }
@@ -524,6 +526,7 @@ public class RiptideRushConfig extends BaseGameConfig {
 
     @Override
     public @Nullable Location getSpectatorSpawnPoint() {
+        if (spectatorSpawnPoint != null) return resolveLocation(spectatorSpawnPoint);
         try {
             RiptideCourseGeometry geometry = resolveGeometry();
             Location location = geometry.centerAt(geometry.totalSteps() / 2).add(0D, 10D, 0D);
@@ -542,5 +545,12 @@ public class RiptideRushConfig extends BaseGameConfig {
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
         return this.getStartPoint();
+    }
+
+    @ConfigOption(path = "spawns.spectator", nullable = true)
+    private ConfiguredLocation spectatorSpawnPoint;
+
+    public void setSpectatorSpawnPoint(Location value) {
+        spectatorSpawnPoint = captureLocation(value);
     }
 }

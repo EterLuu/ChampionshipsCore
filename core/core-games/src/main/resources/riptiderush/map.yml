@@ -1,7 +1,6 @@
 dont-edit-this:
-  version: 28
+  version: 1
 name: "default"
-timer: 330
 # Automatic: (.5,80,-110.5) to (.5,80,389.5), timer 330. Values are written when loaded/bound.
 start-point: null
 finish-point: null
@@ -71,9 +70,8 @@ prepare:
   revision: 0
   published-at: null
   world-built: false
-introduction-spawn-point: null
-introduction-game-mode: ADVENTURE
-countdown-block-disappearance:
-  pos1: null
-  pos2: null
-  mode: RANDOM
+timer: 330
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE

@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 6
+  version: 1
 name: area
 prepare:
   published: false
@@ -7,15 +7,15 @@ prepare:
   revision: 0
   published-at:
   world-built: false
-countdown-block-disappearance:
-  pos1:
-  pos2:
-  mode: RANDOM
 timer: 960
-area-pos1:
-area-pos2:
+bounds:
+  min: null
+  max: null
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE
 boundary-center-point:
-spectator-spawn-point:
 team-spawn-points: [ ]
 glass-cage: true
 #边界标准（对应16分钟赛制文档）：初始水平240、上下±50（以中心Y=76换算为绝对Y，
@@ -38,10 +38,3 @@ time:
   disable-health-regain: 20
   # Spawn 4 minutes after the start of the 16-minute round (12:00 remaining).
   spawn-happy-ghast: 720
-scoring:
-  kill: 40
-  survive: 50
-  player-elimination-survival: 8
-  team-elimination-survival: 4
-
-introduction-spawn-point:

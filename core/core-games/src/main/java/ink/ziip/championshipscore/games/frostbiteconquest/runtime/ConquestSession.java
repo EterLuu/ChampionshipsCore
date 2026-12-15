@@ -121,9 +121,14 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                         .toList();
         try {
             var teamIds = teams.stream().map(ChampionshipTeam::getId).toList();
-            round = new ConquestRound(members, teamIds);
+            round =
+                    new ConquestRound(
+                            members,
+                            teamIds,
+                            new ConquestRound.Timing(
+                                    config.games().frostbiteConquest().rules(), config.getTimer()));
             objectivesFlow.updateRanking();
-            supplies = new ConquestSupplies(plugin, supplyPads);
+            supplies = new ConquestSupplies(plugin, supplyPads, round.timing.fast());
             var core = objectives.get(12);
             works = new ConquestWorks(core);
             works.closePit();
@@ -469,7 +474,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     private void step() {
         tick++;
         removeDecoys(d -> tick >= d.expires() || !d.entity().isValid());
-        works.advance(tick - ConquestRound.CORE);
+        works.advance(tick - round.timing.core());
         if (!pendingRespawns.isEmpty()) {
             var it = pendingRespawns.entrySet().iterator();
             while (it.hasNext()) {
@@ -480,7 +485,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                 if (p != null && round.seat(entry.getKey()).state() == State.ACTIVE) spawn(p);
             }
         }
-        double radius = ConquestRound.borderRadius(openingRadius, tick);
+        double radius = round.timing.borderRadius(openingRadius, tick);
         List<UUID> losses = new ArrayList<>();
         for (UUID id : participants()) {
             if (pendingRespawns.containsKey(id)) continue;
@@ -495,8 +500,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             if (state == State.ACTIVE || state == State.FROZEN) {
                 Location loc = p.getLocation(), core = objectives.get(12);
                 boolean outside =
-                        tick >= ConquestRound.SEAL && horizontal(loc, core) > radius * radius;
-                if (tick >= ConquestRound.SEAL && tick % 10 == 0) showBoundary(p, core, radius);
+                        tick >= round.timing.seal() && horizontal(loc, core) > radius * radius;
+                if (tick >= round.timing.seal() && tick % 10 == 0) showBoundary(p, core, radius);
                 var seat = round.seat(id);
                 boolean cooling = seat.cooling();
                 round.updateExposure(id, outside, tick);
@@ -579,7 +584,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         Phase phase = objectivesFlow.phase();
         objectivesFlow.updateActions(
                 phase,
-                tick == phase.startTick && (phase != Phase.OVERTIME || !prior),
+                tick == phase.startTick(round.timing) && (phase != Phase.OVERTIME || !prior),
                 previousActions);
         showBossBar(phase);
     }
@@ -591,8 +596,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                         MessageConfig.codeText(phase.boss),
                         CoreMessages.bossBarTime(remainingSeconds())),
                 remainingSeconds(),
-                (round != null && round.overtime() ? ConquestRound.OVERTIME : ConquestRound.LIMIT)
-                        / 20);
+                (round.overtime() ? round.timing.overtime() : round.timing.limit()) / 20);
     }
 
     private void updateColdVisual(Player p, ConquestRound.Seat seat) {
@@ -655,41 +659,40 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     }
 
     enum Phase {
-        OUTER(0, ConquestRound.SEAL, "conquest.boss-outer", "conquest.next-seal", null, null),
-        INNER(
-                ConquestRound.SEAL,
-                ConquestRound.CORE,
-                "conquest.boss-inner",
-                "conquest.next-core",
-                "conquest.seal",
-                "conquest.phase-seal"),
+        OUTER("conquest.boss-outer", "conquest.next-seal", null, null),
+        INNER("conquest.boss-inner", "conquest.next-core", "conquest.seal", "conquest.phase-seal"),
         CENTRAL(
-                ConquestRound.CORE,
-                ConquestRound.FAST,
                 "conquest.boss-core",
                 "conquest.next-fast",
                 "conquest.core-open",
                 "conquest.phase-core"),
-        FAST(
-                ConquestRound.FAST,
-                ConquestRound.LIMIT,
-                "conquest.boss-fast",
-                "conquest.next-limit",
-                "conquest.fast",
-                "conquest.phase-fast"),
+        FAST("conquest.boss-fast", "conquest.next-limit", "conquest.fast", "conquest.phase-fast"),
         OVERTIME(
-                ConquestRound.LIMIT,
-                ConquestRound.LIMIT + ConquestRound.OVERTIME,
                 "conquest.boss-overtime",
                 "conquest.next-end",
                 "conquest.overtime",
                 "conquest.phase-overtime");
-        final int startTick, endTick;
+
+        int startTick(ConquestRound.Timing timing) {
+            return switch (this) {
+                case OUTER -> 0;
+                case INNER -> timing.seal();
+                case CENTRAL -> timing.core();
+                case FAST -> timing.fast();
+                case OVERTIME -> timing.limit();
+            };
+        }
+
+        int endTick(ConquestRound.Timing timing) {
+            return this == OVERTIME
+                    ? timing.limit() + timing.overtime()
+                    : Math.min(timing.limit(), values()[ordinal() + 1].startTick(timing));
+        }
+
         final String boss, next, chat, action;
 
-        Phase(int startTick, int endTick, String boss, String next, String chat, String action) {
-            this.startTick = startTick;
-            this.endTick = endTick;
+        Phase(String boss, String next, String chat, String action) {
+
             this.boss = boss;
             this.next = next;
             this.chat = chat;
@@ -757,7 +760,16 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         for (int t = 0; t < members.size(); t++) {
             var ids = members.get(t);
             int total = round.score(t);
-            for (UUID id : ids) if (total > 0) addPlayerPoints(id, (double) total / ids.size());
+            for (UUID id : ids)
+                if (total > 0)
+                    addPlayerPoints(
+                            id,
+                            total
+                                    * config.games()
+                                            .frostbiteConquest()
+                                            .scoring()
+                                            .capturePointMultiplier()
+                                    / ids.size());
         }
     }
 
@@ -871,7 +883,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     @Override
     public int remainingSeconds() {
-        return round == null ? 300 : round.remaining(tick);
+        return round == null ? config.getTimer() : round.remaining(tick);
     }
 
     @Override

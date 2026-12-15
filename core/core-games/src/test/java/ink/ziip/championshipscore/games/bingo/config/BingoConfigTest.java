@@ -5,18 +5,20 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.spi.game.GameRunMode;
+import ink.ziip.championshipscore.support.BundledYaml;
 
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 class BingoConfigTest {
     @Test
     void bothExecutorsFreezeTheSameStartSettingsForEachMode() throws Exception {
         var config = allocate(BingoConfig.class);
         var effects = new ArrayList<>(List.of("night_vision:1"));
-        config.setPrepareTime(12);
+        BundledYaml.settings(config, Map.of("Bingo.rules.prepare-time", 12));
         config.setScatterRadius(97);
         config.setScatterJitter(15);
         config.setScatterMaxTries(18);
@@ -34,7 +36,7 @@ class BingoConfigTest {
         }
         var frozen = config.startRules(GameRunMode.EVENT);
         effects.clear();
-        config.setPrepareTime(16);
+        BundledYaml.settings(config, Map.of("Bingo.rules.prepare-time", 16));
         assertEquals(List.of("night_vision:1"), frozen.permanentEffects());
         assertEquals(12, frozen.preparationSeconds());
     }
@@ -45,8 +47,8 @@ class BingoConfigTest {
         config.setPermanentEffects(List.of());
         config.setScatterMaxTries(16);
         config.setScatterRadius(128);
-        assertThrows(IllegalArgumentException.class, () -> config.startRules(GameRunMode.DAILY));
-        config.setPrepareTime(7);
+        assertEquals(10, config.startRules(GameRunMode.DAILY).preparationSeconds());
+        BundledYaml.settings(config, Map.of("Bingo.rules.prepare-time", 7));
         config.setScatterJitter(-1);
         assertThrows(IllegalArgumentException.class, () -> config.startRules(GameRunMode.GAME));
         config.setScatterJitter(0);

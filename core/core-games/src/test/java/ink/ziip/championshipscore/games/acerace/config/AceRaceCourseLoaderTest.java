@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.games.acerace.geometry.AceRaceRespawnBindings;
 import ink.ziip.championshipscore.games.acerace.mechanics.AceRaceEquipment;
 import ink.ziip.championshipscore.games.acerace.model.AceRaceCourse;
@@ -31,7 +32,7 @@ class AceRaceCourseLoaderTest {
             throws Exception {
         Fixture f = new Fixture();
         f.gate("later", 8, 80, "elytra");
-        f.root.createSection("invalid").set("pos1", new Vector());
+        VectorConfig.write(f.root.createSection("invalid"), "pos1", new Vector());
         f.root.set("scalar", "ignored");
         f.gate("earlier", 2, 20, "trident").set("fall-y", -10);
         f.gate("same-order", 2, 40, "dolphins_grace");
@@ -156,8 +157,8 @@ class AceRaceCourseLoaderTest {
         f.config.setRespawnPoints(List.of(f.position(22)));
         AceRaceCourse original = f.load();
         gate.set("equipment", "elytra");
-        gate.set("pos1", new Vector(-10, 70, 50));
-        gate.set("pos2", new Vector(10, 70, 50));
+        VectorConfig.write(gate, "pos1", new Vector(-10, 70, 50));
+        VectorConfig.write(gate, "pos2", new Vector(10, 70, 50));
         f.config.setRespawnPoints(List.of(f.position(52)));
         AceRaceCourse replacement = f.load();
         assertEquals(AceRaceEquipment.TRIDENT, original.progressPoints().getFirst().equipment());
@@ -213,8 +214,8 @@ class AceRaceCourseLoaderTest {
         ConfigurationSection gate(String key, int order, double z, String equipment) {
             ConfigurationSection section = root.createSection(key);
             section.set("order", order);
-            section.set("pos1", new Vector(-10, 70, z));
-            section.set("pos2", new Vector(10, 70, z));
+            VectorConfig.write(section, "pos1", new Vector(-10, 70, z));
+            VectorConfig.write(section, "pos2", new Vector(10, 70, z));
             section.set("equipment", equipment);
             return section;
         }

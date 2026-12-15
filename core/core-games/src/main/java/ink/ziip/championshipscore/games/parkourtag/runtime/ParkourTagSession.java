@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.games.parkourtag.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.ParkourTagMessages;
@@ -100,7 +99,9 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
         var rotation =
                 slot.roundHistory(
                         ParkourTagRotation.class,
-                        () -> new ParkourTagRotation(CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES));
+                        () ->
+                                new ParkourTagRotation(
+                                        config.games().parkourTag().rules().maxChaserTimes()));
         match = new ParkourTagMatch(copyIndex, rightTeam(), leftTeam(), geometry, rotation);
         matchWinner = null;
     }
@@ -357,6 +358,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
      * them.
      */
     private void calculatePoints(ParkourTagMatch match) {
+        var scoring = config.games().parkourTag().scoring();
         ChampionshipTeam right = match.getRight();
         ChampionshipTeam left = match.getLeft();
 
@@ -371,15 +373,21 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
         if (match.getLeftTeamSurviveTime() == -1) match.setLeftTeamSurviveTime(config.getTimer());
 
         if (rightTeamSurvivor > 0) {
-            addPlayerPointsToTeamEscapees(match, right, 20);
+            addPlayerPointsToTeamEscapees(match, right, scoring.surviveBonus());
         } else {
-            int points = 7 * (config.getTimer() - match.getRightTeamSurviveTime()) / 10;
+            int points =
+                    scoring.catchBasePoints()
+                            * (config.getTimer() - match.getRightTeamSurviveTime())
+                            / config.getTimer();
             addPlayerPoints(match.getLeftAreaChaser(), points);
         }
         if (leftTeamSurvivor > 0) {
-            addPlayerPointsToTeamEscapees(match, left, 20);
+            addPlayerPointsToTeamEscapees(match, left, scoring.surviveBonus());
         } else {
-            int points = 7 * (config.getTimer() - match.getLeftTeamSurviveTime()) / 10;
+            int points =
+                    scoring.catchBasePoints()
+                            * (config.getTimer() - match.getLeftTeamSurviveTime())
+                            / config.getTimer();
             addPlayerPoints(match.getRightAreaChaser(), points);
         }
 
@@ -389,15 +397,19 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
             match.getPlayerSurviveTimes().putIfAbsent(uuid, config.getTimer());
 
         for (Map.Entry<UUID, Integer> entry : match.getPlayerSurviveTimes().entrySet()) {
-            addPlayerPoints(entry.getKey(), entry.getValue() / 10 * 2);
+            addPlayerPoints(
+                    entry.getKey(),
+                    entry.getValue()
+                            / scoring.survivalIntervalSeconds()
+                            * scoring.survivalStepPoints());
         }
 
         if (match.getRightTeamSurviveTime() > match.getLeftTeamSurviveTime()) {
             matchWinner = right;
-            slot.addPlayerPointsToAllTeamMembers(right, 30);
+            slot.addPlayerPointsToAllTeamMembers(right, scoring.fasterCaptureTeamBonus());
         } else if (match.getRightTeamSurviveTime() < match.getLeftTeamSurviveTime()) {
             matchWinner = left;
-            slot.addPlayerPointsToAllTeamMembers(left, 30);
+            slot.addPlayerPointsToAllTeamMembers(left, scoring.fasterCaptureTeamBonus());
         } else {
             matchWinner = null;
         }
@@ -642,7 +654,8 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                     10);
             respawns.deferElimination(victim, spectatorSpawn(), false);
             assailant.playSound(assailant, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1, 1F);
-            addPlayerPoints(assailant.getUniqueId(), 6);
+            addPlayerPoints(
+                    assailant.getUniqueId(), config.games().parkourTag().scoring().tagKill());
 
             String message =
                     ParkourTagMessages.PARKOUR_TAG_CATCH_PLAYER

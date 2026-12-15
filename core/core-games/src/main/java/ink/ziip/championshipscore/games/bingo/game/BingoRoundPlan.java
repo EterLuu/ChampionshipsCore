@@ -39,6 +39,7 @@ public record BingoRoundPlan(long seed, int duration, BingoRound round) {
             BingoVariantRules requested,
             List<ChampionshipTeam> teams,
             long seed) {
+        var settings = config.games().bingo();
         var variant =
                 switch (mode) {
                     case DAILY, TEST, TEST_EVENT -> requested;
@@ -49,7 +50,7 @@ public record BingoRoundPlan(long seed, int duration, BingoRound round) {
                 switch (variant.remix()) {
                     case SPEEDRUN -> CardSize.X3;
                     case SCALE -> random.nextBoolean() ? CardSize.X3 : CardSize.X4;
-                    default -> CardSize.fromWidth(config.getCardWidth());
+                    default -> CardSize.fromWidth(settings.rules().cardWidth());
                 };
         Set<TaskData.TaskType> types =
                 Set.of(
@@ -98,10 +99,12 @@ public record BingoRoundPlan(long seed, int duration, BingoRound round) {
                 new BingoRound(
                         generation,
                         teams,
-                        config.pointsArray(),
-                        config.getLineBonus(),
-                        config.getLineBonusMajorCount(),
-                        config.getLineBonusMinor(),
+                        settings.scoring().pointsPerRank().stream()
+                                .mapToInt(Integer::intValue)
+                                .toArray(),
+                        settings.scoring().lineBonus(),
+                        settings.scoring().lineBonusMajorCount(),
+                        settings.scoring().lineBonusMinor(),
                         variant,
                         generator::generateCardTasks));
     }

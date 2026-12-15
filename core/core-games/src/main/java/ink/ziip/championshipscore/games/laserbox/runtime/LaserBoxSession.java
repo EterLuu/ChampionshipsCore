@@ -48,7 +48,6 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     private final LaserBoxCombat combat = new LaserBoxCombat(this, plugin);
 
     private static final int REVEAL_DURATION_TICKS = 70;
-    private static final int SHIELD_HITS = 1;
 
     final LaserBoxLoadout loadout;
     final NamespacedKey itemKey;
@@ -97,11 +96,11 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     }
 
     public int getRightProgress() {
-        return round == null ? LaserBoxRound.INITIAL_SCORE : round.right();
+        return round == null ? config.games().laserBox().rules().initialSideScore() : round.right();
     }
 
     public int getLeftProgress() {
-        return round == null ? LaserBoxRound.INITIAL_SCORE : round.left();
+        return round == null ? config.games().laserBox().rules().initialSideScore() : round.left();
     }
 
     public int getPlayerKills(UUID player) {
@@ -177,7 +176,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         LaserBoxIntroductionSession arena = lesson;
         introductionRun = arena == null ? null : arena.begin(this, bindings);
         if (introductionRun == null) return;
-        round = new LaserBoxRound();
+        round = new LaserBoxRound(config.games().laserBox().rules().initialSideScore());
         timer = slot.introductionSeconds();
         audience.title(
                 "&#fff566&l" + slot.getGameTypeEnum().toString(),
@@ -339,7 +338,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     private void begin() {
         bindings.progress(phaseEvents(GameStageEnum.PROGRESS));
         firstRoundGunSelectionWindow = false;
-        round = new LaserBoxRound();
+        round = new LaserBoxRound(config.games().laserBox().rules().initialSideScore());
         matchWinner = null;
         hideNameTags();
         timer = config.getTimer();
@@ -515,7 +514,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         String kind = loadout.type(stack);
         if ("shield".equals(kind)) {
             if (round.shield(player.getUniqueId()) > 0) return;
-            round.shield(player.getUniqueId(), SHIELD_HITS);
+            round.shield(player.getUniqueId(), config.games().laserBox().rules().shieldHits());
             player.setLevel((int) Math.ceil(round.health(player.getUniqueId())));
         } else {
             var leftover = player.getInventory().addItem(stack.clone()).get(0);
@@ -673,10 +672,13 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                         ? rightTeam()
                         : round.left() > round.right() ? leftTeam() : null;
         matchWinner = winner;
-        if (winner != null) slot.addPlayerPointsToAllTeamMembers(winner, config.getWinPoints());
+        if (winner != null)
+            slot.addPlayerPointsToAllTeamMembers(winner, config.games().laserBox().scoring().win());
         else {
-            slot.addPlayerPointsToAllTeamMembers(rightTeam(), config.getDrawPoints());
-            slot.addPlayerPointsToAllTeamMembers(leftTeam(), config.getDrawPoints());
+            slot.addPlayerPointsToAllTeamMembers(
+                    rightTeam(), config.games().laserBox().scoring().draw());
+            slot.addPlayerPointsToAllTeamMembers(
+                    leftTeam(), config.games().laserBox().scoring().draw());
         }
         resultMessage =
                 winner == null

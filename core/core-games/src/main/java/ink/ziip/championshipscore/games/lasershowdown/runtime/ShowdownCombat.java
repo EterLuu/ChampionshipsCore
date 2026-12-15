@@ -183,7 +183,9 @@ final class ShowdownCombat {
                     area.laserItemKey,
                     region == LaserGun.HitRegion.HEAD);
         int kills = area.scores.elimination(attacker.getUniqueId(), killerTeam);
-        area.addPlayerPoints(attacker.getUniqueId(), 4);
+        area.addPlayerPoints(
+                attacker.getUniqueId(),
+                area.slot().getGameConfig().games().laserShowdown().scoring().kill());
         long feedbackGeneration = area.slot().captureGameGeneration();
         UUID attackerId = attacker.getUniqueId();
         LaserKillFeedback.play(

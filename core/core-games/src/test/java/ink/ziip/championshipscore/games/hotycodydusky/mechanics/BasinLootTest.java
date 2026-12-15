@@ -38,12 +38,12 @@ class BasinLootTest {
 
     @Test
     void bundledTemplateIsAnEmptyDraftAndConfiguredOriginsTranslateItemSpawns() throws Exception {
-        try (var in = getClass().getResourceAsStream("/hotycodydusky/template.yml")) {
+        try (var in = getClass().getResourceAsStream("/hotycodydusky/map.yml")) {
             var yaml =
                     YamlConfiguration.loadConfiguration(
                             new InputStreamReader(
                                     Objects.requireNonNull(in), StandardCharsets.UTF_8));
-            assertEquals(4, yaml.getInt("dont-edit-this.version"));
+            assertEquals(1, yaml.getInt("dont-edit-this.version"));
             assertFalse(yaml.getBoolean("prepare.published"));
             assertTrue(yaml.getBoolean("prepare.dirty"));
             assertFalse(yaml.getBoolean("prepare.world-built"));
