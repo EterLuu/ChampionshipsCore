@@ -23,16 +23,11 @@ python3 scripts/check-docs.py
 
 `check-source-layout.py` 校验全部模块的生产 YAML，拒绝 Bukkit 向量类型标记、旧赛程与独立 Bingo 配置资源，以及旧赛程配置类。21 个内置地图默认值必须位于 `core/core-games/src/main/resources/<game_slug>/map.yml`，禁止恢复旧地图文件名。`game_catalog.py` 从 SPI 读取枚举及目录映射，供两项检查共用。
 
-`check-source-layout.py` 禁止恢复以下五个类型的源文件，也检查 Core 四个模块的生产和测试源码是否引用这些名称。
+`check-source-layout.py` 检查全部 Maven 模块的 Java 文件名及生产、测试源码。退役名单见[源码检查的 RETIRED_GAME_TYPES](check-source-layout.py)和[文档检查的 RETIRED_IDENTIFIERS](check-docs.py)。旧游戏实例层、固定槽位编辑栏、世界确认步骤和激流教学场地跳转步骤均不得恢复。新增玩法按[Map Studio 接入规则](../docs/04-development/06-game-integration.md#地图与副本)接入四页检查器，复用局部坐标和临时单槽画笔。
 
-```text
-BaseGameInstance  BaseMultiTeamGameInstance  BasePairedGameInstance
-BaseGameInstanceManager  GameInstanceHandler
-```
+`core/core-games` 生产包禁止以 `*Area.java`（含 `*TeamArea.java`）、`*Handler.java`、`*IntroductionArena.java` 结尾的文件及旧远端 Bingo 实例类。该模块和 `core/core-runtime` 的 `core/game/` 下，生产文件 `*Session.java`、`*Slot.java` 不得直接调用 `.runTask*(`。按任务寿命选用 `PhaseGraph`、`RoundTasks`、`SlotLifecycle` 或 `GameMapLifecycle`。
 
-`core/core-games` 生产包禁止以 `*Area.java`（含 `*TeamArea.java`）、`*Handler.java`、`*IntroductionArena.java` 结尾的文件及 RemoteBingoInstance.java。该模块和 `core/core-runtime` 的 `core/game/` 下，生产文件 `*Session.java`、`*Slot.java` 不得直接调用 `.runTask*(`。按任务寿命选用 `PhaseGraph`、`RoundTasks`、`SlotLifecycle` 或 `GameMapLifecycle`。
-
-`check-docs.py` 遍历仓库 Markdown（含根 README、本页和 `docs/`，排除 AGENTS.md 和生成目录）。行内代码中的上述五个类型、旧赛程配置类及 RemoteBingoInstance 无条件报错，包括带包名、泛型或成员访问的写法。按后缀查找同名 Java 文件的范围包括 `*Slot`、`*Sidebar`、`*Scope`、`*Events`、`*Area`（含 `*TeamArea`）、`*Handler` 和 `*IntroductionArena`。运行时仍有源码的 `GameManagerHandler`、`PlayerListener` 可正常引用。
+`check-docs.py` 遍历仓库 Markdown，包括根 README、AGENTS.md、本页和 `docs/`，跳过生成目录。退役类型在正文、行内代码与代码围栏均报错，包含限定名、泛型与成员引用。按后缀查找同名 Java 文件的范围包括 `*Slot`、`*Sidebar`、`*Scope`、`*Events`、`*Area`（含 `*TeamArea`）、`*Handler` 和 `*IntroductionArena`。运行时仍有源码的 `GameManagerHandler`、`PlayerListener` 可正常引用。
 
 `check-docs.py` 要求 `docs/` 下除索引本身外的每份 Markdown 都由 [docs/README.md](../docs/README.md) 直接链接。脚本校验本地文件、页内与跨文档标题链接。标题按 Markdown 的 `#` 至 `######` 形式识别，支持中文、编码后的链接和重复标题。按行核对 Markdown 表格列数，命令参数中的竖线需要用反斜线转义。代码围栏中的示例不参与标题、链接、表格与行内代码引用检查。脚本还检查文档引用的仓库路径、项目类型和配置键，核对[游戏指南](../docs/02-games/01-games.md)、内置资源 `games.yml` v1、`rules.yml` v2、`message.yml` 与 README 的游戏数量和显示名。两个游戏目录必须与 21 个配置名一一对应，缺失、重复、未知键和错误版本均会报错。旧赛程与独立 Bingo 配置路径在正文和示例中均禁止引用。
 

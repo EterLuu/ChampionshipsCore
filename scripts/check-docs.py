@@ -118,6 +118,9 @@ RETIRED_IDENTIFIERS = {
     "GameInstanceHandler",
     "RemoteBingoInstance",
     "ScheduleMessageConfig",
+    "PrepareModeInventory",
+    "ConfirmWorldStep",
+    "RiptideIntroductionArenaStep",
 }
 
 # Identifiers that come from dependencies or other repositories.
@@ -169,9 +172,7 @@ def walk_files(predicate):
 
 
 def markdown_files():
-    return [
-        p for p in walk_files(lambda n: n.endswith(".md")) if os.path.basename(p) != "AGENTS.md"
-    ]
+    return list(walk_files(lambda n: n.endswith(".md")))
 
 
 def load_text(paths):
@@ -343,9 +344,12 @@ def inline_identifiers(documents):
 
 
 def check_retired_identifiers(documents):
+    # Also reject plain prose, fenced examples and names adjacent to Chinese text.
     return [
-        f"{source}: retired type -> {name}"
-        for source, name in inline_identifiers(documents)
+        f"{os.path.relpath(path, ROOT)}:{number}: retired type -> {name}"
+        for path, text in documents
+        for number, line in enumerate(text.splitlines(), 1)
+        for name in CAMEL_RE.findall(line)
         if name in RETIRED_IDENTIFIERS
     ]
 
@@ -415,9 +419,7 @@ def check_catalog(name: str, text: str, version: int, expected: set[str]) -> lis
 
 
 def check_retired_config(documents):
-    pattern = re.compile(
-        r"config/schedule-message\.yml|games/bingo/config\.yml|\bScheduleMessageConfig\b"
-    )
+    pattern = re.compile(r"config/schedule-message\.yml|games/bingo/config\.yml")
     return [
         f"{os.path.relpath(path, ROOT)}:{number}: retired configuration -> {match[0]}"
         for path, text in documents

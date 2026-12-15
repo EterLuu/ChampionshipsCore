@@ -40,6 +40,7 @@ LOCAL 的卡片菜单、卡片物品、指南针和传送门由 `BingoManager` �
 
 游戏说明放在 `config/rules.yml` v2 的 `games.Bingo` 下，含目标、玩法、计分、提示与 `announcement` 公告。地图只配空间与参数。远端由 `BingoManifestFactory` 冻结清单。本地直接执行回合计划。需要介绍时预留 45 秒，缺少介绍点使用世界出生点。介绍与准备时钟内不能提前发可用题卡或装备。
 
+- [Map Studio](../02-games/03-map-editing.md#bingo-大厅配置) 在 `LOCAL` 与 `REMOTE` 均由 Core 的 `BingoEditorTarget` 在大厅隔离配置，保留注册对象身份。保存标记待发布，发布更新版本，放弃只撤销未写回的修改。无需加载三维度或创建模板。核对 `config/gui.yml` v65 和 `config/message.yml` v77 的编辑提示。
 - `games/bingo/areas/<地图>.yml` 的 `timer` 留空时取 `config/games.yml` 的 `games.Bingo.rules.default-timer`（默认 900 秒），同级 `prepare-time` 默认 10 秒。准备后执行安置，成功后开始 5 秒最终倒计时。进入比赛后有 180 秒 PvP 保护。准备阶段中止须撤销时钟、散落和迟到回调。
 - 本地普通局 `scatter-jitter` 为零时按圆盘采样，正值按环形采样，`scatter-radius` 以方块计。`scatter-max-tries` 在 LOCAL 限制每人候选次数，在 Worker 限制每队加载的候选区块数。所有搜索阶段共用额度。DAILY 固定半径 180、抖动 32、尝试 40 次、无常驻药水。普通地图效果使用 `permanent-effects`。
 - 本地散落等待上限 1200 tick。Worker 搜索队伍出生点和全队安置各有 1200 tick 无进展保护。测试连接的入场放置单独限制 10 秒。`WorkerPreparation` 搜索期间重连者先恢复等待状态，不能把整批地形搜索算进一次重连。所有队伍出生点就绪、全局线程受理结果后，重新读取本轮在线连接，再发放装备、执行安置和最终倒计时。
@@ -218,7 +219,7 @@ Redis Streams 至少投递一次。处理成功后 `XACK`，失联的待确认�
 | --- | --- |
 | `games/bingo/lang/zh_CN.yml` 和 `games/bingo/lang/en_US.yml` | v7 的 `card.win_hint` 使用 `points`、`domination`、`speedrun`、`quantity`、`coop` 五个子键。两种连线模式的 `{0}` 为所需线数。同步调整 `mode` 下的说明和所有难度模板，核对 `dont-edit-this.version` |
 | 同一语言文件中的 `card_difficulty.<档名>.lore` | `{0}` 至 `{4}` 依次显示题目五档权重，`{5}` 显示基础分钟。使用 `BingoRuleText.difficultyLore`，不要在语言里写死比例或时长 |
-| `config/gui.yml` | v64 的 `games.bingo.menus.card.items.info.lore` 使用 `%win-hint%`。保留现有标题、布局、继承和自定义颜色 |
+| `config/gui.yml` | v65 的 `games.bingo.menus.card.items.info.lore` 使用 `%win-hint%`。保留现有标题、布局、继承和自定义颜色 |
 | `config/rules.yml` | v2 的 `games.Bingo.announcement.points` 描述单格名次和每位成员的连线奖励，移除额外全卡奖励的说法 |
 | `config/games.yml`、地图与自定义卡池 | 核对运营规则与实际分值及局长。按键合并，保留已发布地图、坐标、权重和卡池选择 |
 

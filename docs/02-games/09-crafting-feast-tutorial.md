@@ -29,7 +29,7 @@
 
 ## 配置与实现
 
-在 `config/games.yml` 的 `games.CraftingFeast.rules.tutorial-seconds` 调整教学时长。通过向导编辑并发布 v1 地图，保留已发布版本。资源点、补给桶和工作站须通过[配方与现场校验](../04-development/06-game-integration.md#采集制作与教学)。
+在 `config/games.yml` 的 `games.CraftingFeast.rules.tutorial-seconds` 调整教学时长。在 [Map Studio](03-map-editing.md) 的“地图参数覆盖”调整本图教学开关，在“副本与场地拓扑”同步餐厅后校验并发布 v1 地图，保留已发布版本。资源点、补给桶和工作站须通过[配方与现场校验](../04-development/06-game-integration.md#采集制作与教学)。
 
 地图 `templates/craftingfeast/<地图>/revisions/rev_<N>/map.yml` 的 `tutorial-enabled` 默认 `true`；设为 `false` 使用聊天规则介绍。固定任务为面包、玻璃、烤马铃薯、铁锭，每份 1 个；前三者沿用地图菜单的名称、基础分和外观。点名铁锭和基岩的两张订单由教学单独发放。正式比赛中，铁锭也可用来回答修补铁傀儡的猜物题。地图须提供相应原料和工作站；启用外卖的教学地图须有至少两个出餐格。
 
