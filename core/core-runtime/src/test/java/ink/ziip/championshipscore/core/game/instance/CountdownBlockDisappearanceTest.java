@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -48,7 +49,7 @@ class CountdownBlockDisappearanceTest {
         BaseGameConfig config = mock(BaseGameConfig.class);
         when(config.getCountdownBlockDisappearanceMode()).thenReturn("DIRECT");
 
-        BaseGameInstance instance = mock(BaseGameInstance.class);
+        var instance = mock(ArenaSlot.class);
         when(instance.getGameConfig()).thenReturn(config);
         when(instance.getCountdownBlockDisappearanceBounds())
                 .thenReturn(new Vector[] {new Vector(10, 64, 20), new Vector(10, 64, 20)});
@@ -86,7 +87,7 @@ class CountdownBlockDisappearanceTest {
         var id = UUID.randomUUID();
         when(player.getUniqueId()).thenReturn(id);
         movement.grantTemporaryFlightExemption(player, 200);
-        var area = mock(BaseGameInstance.class);
+        var area = mock(ArenaSlot.class);
         ink.ziip.championshipscore.support.TestObjects.set(area, "plugin", plugin);
         new ParticipantRecovery(area).clearForTransfer(player);
         org.junit.jupiter.api.Assertions.assertFalse(

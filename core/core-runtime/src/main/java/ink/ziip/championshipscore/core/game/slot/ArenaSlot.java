@@ -32,8 +32,8 @@ import java.util.function.*;
  */
 public class ArenaSlot<C extends BaseGameConfig> extends SlotLifecycle<C> {
     private final int copyIndex;
-    private final SessionFactory<C> factory;
-    private final Function<C, VenueLayout> layout;
+    private final @Nullable SessionFactory<C> factory;
+    private final @Nullable Function<C, VenueLayout> layout;
     private volatile @Nullable MatchSession<C> activeSession;
 
     public ArenaSlot(
@@ -43,7 +43,7 @@ public class ArenaSlot<C extends BaseGameConfig> extends SlotLifecycle<C> {
             int copyIndex,
             Function<C, VenueLayout> layout,
             SessionFactory<C> factory) {
-        super(plugin, game, config, true, true);
+        super(plugin, game, config, true);
         if (copyIndex < 0) throw new IllegalArgumentException("Negative copy index");
         this.copyIndex = copyIndex;
         this.layout = Objects.requireNonNull(layout);
@@ -54,9 +54,9 @@ public class ArenaSlot<C extends BaseGameConfig> extends SlotLifecycle<C> {
         this(plugin, game, config, 0, SingleArenaVenue::from, factory);
     }
 
-    /** Legacy and remote handles are initialized by their managers. */
-    protected ArenaSlot(RuntimePlugin plugin, GameTypeEnum type, C config, boolean local) {
-        super(plugin, type, config, local, false);
+    /** Remote slots have no local world or session factory. Their driver supplies the venue. */
+    protected ArenaSlot(RuntimePlugin plugin, GameTypeEnum type, C config) {
+        super(plugin, type, config, false);
         copyIndex = 0;
         factory = null;
         layout = null;
@@ -164,29 +164,28 @@ public class ArenaSlot<C extends BaseGameConfig> extends SlotLifecycle<C> {
 
     /** Look up geometry against the current projection, never a previous match's world. */
     public VenueLayout venue() {
-        return layout == null
-                ? SingleArenaVenue.from(getGameConfig())
-                : layout.apply(getGameConfig());
+        if (layout == null) throw new IllegalStateException("Remote driver must supply its venue");
+        return layout.apply(getGameConfig());
     }
 
     @Override
     public SubArenaPolicy subArenaPolicy() {
-        return layout == null ? SubArenaPolicy.NONE : venue().subArenaPolicy();
+        return venue().subArenaPolicy();
     }
 
     @Override
     public int subArenaCount() {
-        return layout == null ? 1 : venue().subArenaCount();
+        return venue().subArenaCount();
     }
 
     @Override
     public List<Integer> playableSubArenaIndices() {
-        return layout == null ? super.playableSubArenaIndices() : venue().playableSubArenaIndices();
+        return venue().playableSubArenaIndices();
     }
 
     @Override
     public void validateSubArenas(List<Integer> selected, int teams) {
-        if (layout != null) venue().validateSubArenas(selected, teams);
+        venue().validateSubArenas(selected, teams);
     }
 
     public boolean tryStartGame(ChampionshipTeam right, ChampionshipTeam left) {
@@ -400,9 +399,6 @@ public class ArenaSlot<C extends BaseGameConfig> extends SlotLifecycle<C> {
     public void resetArea() {
         if (activeSession != null) activeSession.resetArena();
     }
-
-    @Override
-    protected void clearRoster() {}
 
     @Override
     public void handlePlayerJoin(Player player) {

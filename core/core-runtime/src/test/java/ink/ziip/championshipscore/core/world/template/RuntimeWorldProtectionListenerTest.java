@@ -5,9 +5,9 @@ import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.*;
@@ -88,7 +88,7 @@ class RuntimeWorldProtectionListenerTest {
     @Test
     void requiresLiveCompetitorInSameWorld() {
         when(world.getName()).thenReturn("inst_track");
-        var area = mock(BaseGameInstance.class);
+        var area = mock(ArenaSlot.class);
         var actors = mock(ActorPresenceRegistry.class);
         when(plugin.getGameManager().presence()).thenReturn(actors);
         when(actors.presenceOf(id))

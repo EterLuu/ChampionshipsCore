@@ -4,7 +4,10 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
@@ -102,9 +105,13 @@ class ParticipantHandoffTest {
         for (var area : List.of(first, second)) {
             set(area, "plugin", plugin);
             set(area, "gameTypeEnum", GameTypeEnum.RiptideRush);
-            set(area, "gamePlayers", new ArrayList<>(List.of(id)));
+            set(area, "gameConfig", org.mockito.Mockito.mock(BaseGameConfig.class));
             gameMode(area, GameRunMode.EVENT);
             area.applyExecutionContext(context);
+            var session =
+                    new MultiTeamMatchSession<>(
+                            InstanceFixture.request(area, List.of(), List.of(id)));
+            set(area, "activeSession", session);
         }
     }
 
@@ -201,7 +208,7 @@ class ParticipantHandoffTest {
         assertNull(spectators.areaOf(id));
     }
 
-    private void hold(BaseGameInstance area) throws Exception {
+    private void hold(ArenaSlot<?> area) throws Exception {
         var active = registry.claim(area, List.of(), List.of(id), false);
         installSession(area);
         registry.release(active, ParticipantRegistry.Exit.NEXT_ROUND);
@@ -209,7 +216,7 @@ class ParticipantHandoffTest {
     }
 
     @SuppressWarnings("unchecked")
-    private void installSession(BaseGameInstance area) throws Exception {
+    private void installSession(ArenaSlot<?> area) throws Exception {
         var type = Class.forName(SpectatorManager.class.getName() + "$SpectatorSession");
         var constructor =
                 type.getDeclaredConstructor(
@@ -239,7 +246,7 @@ class ParticipantHandoffTest {
                         });
     }
 
-    private void request(BaseGameInstance area, int x) {
+    private void request(ArenaSlot<?> area, int x) {
         spectators.teleportManaged(online, area, new Location(world, x, 65, 0), callbacks::add);
     }
 

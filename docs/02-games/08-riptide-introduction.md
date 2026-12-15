@@ -43,6 +43,6 @@
 
 ## 开发与验证
 
-`BaseGameInstance` 拥有介绍计时、重连、复活与取消流程。`RiptideIntroductionArena` 拥有教学世界与区块租约；`RiptideIntroductionLesson` 保存固定关卡计划及按正式默认速度、停顿时长推导的航程；`RiptideIntroductionRun` 使用正式生成器、显现、木筏、数学、踩色、躲避和节奏实现，逐 tick 检查连接、场地与统一资格。
+`ArenaSlot` 协调介绍计时、重连、复活与取消流程。`RiptideRushSession` 的 `RiptideIntroductionSession` 拥有教学世界与区块租约；`RiptideIntroductionLesson` 保存固定关卡计划及按正式默认速度、停顿时长推导的航程；`RiptideIntroductionRun` 使用正式生成器、显现、木筏、数学、踩色、躲避和节奏实现，逐 tick 检查连接、场地与统一资格。
 
 测试位于对应模块的 `src/test/java`，覆盖全程时序、完整七轮及两秒等待、五档船速、正式建筑来源、答题反应距离、完整净空和文案。原生验证覆盖建筑粘贴、遮挡恢复、完整航程、挑战结束及取消后的恢复。隔离验证不替代真人客户端的视觉和移动手感验收。

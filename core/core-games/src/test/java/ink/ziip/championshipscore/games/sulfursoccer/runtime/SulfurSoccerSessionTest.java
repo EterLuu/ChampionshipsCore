@@ -173,7 +173,7 @@ class SulfurSoccerSessionTest {
         }
 
         @Test
-        void kickoffCountdownUsesUnifiedBaseGameInstanceTemplates() throws Exception {
+        void kickoffCountdownUsesUnifiedArenaSlotTemplates() throws Exception {
             var titleMethod =
                     ink.ziip.championshipscore.core.game.instance.SlotLifecycle.class
                             .getDeclaredMethod("getFinalCountdownTitle", int.class);

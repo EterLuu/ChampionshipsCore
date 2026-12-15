@@ -4,7 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.RoundMap;
@@ -346,7 +346,7 @@ class ArenaSlotManagerTest {
         return area;
     }
 
-    private static final class Manager extends BaseGameInstanceManager<Area> {
+    private static final class Manager extends ArenaSlotManager<BaseGameConfig, Area> {
         private Manager(TestPlugin plugin) {
             super(plugin);
         }

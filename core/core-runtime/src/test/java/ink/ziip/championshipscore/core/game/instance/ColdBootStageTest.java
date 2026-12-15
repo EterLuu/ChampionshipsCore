@@ -5,6 +5,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestArena;
@@ -29,7 +30,7 @@ class ColdBootStageTest {
                     return false;
                 });
         set(plugin, "logger", logger);
-        BaseGameInstance area = allocate(TestArena.class);
+        ArenaSlot<?> area = allocate(TestArena.class);
         set(area, "plugin", plugin);
         set(area, "gameTypeEnum", GameTypeEnum.SkyWars);
         set(area, "gameStageEnum", GameStageEnum.END);

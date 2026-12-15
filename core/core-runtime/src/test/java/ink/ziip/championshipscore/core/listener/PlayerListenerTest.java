@@ -10,9 +10,9 @@ import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.player.PlayerManager;
 import ink.ziip.championshipscore.core.player.entry.PlayerIdentityMigrationResult;
 import ink.ziip.championshipscore.core.redis.RedisManager;
@@ -238,7 +238,7 @@ class PlayerListenerTest {
         }
 
         @Override
-        public BaseGameInstance getBasePlayerArea(UUID uuid) {
+        public ArenaSlot<?> getBasePlayerArea(UUID uuid) {
             return null;
         }
 

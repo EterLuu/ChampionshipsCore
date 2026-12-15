@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.support.TestPairedArena;
@@ -17,7 +18,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 class RoundClockTest {
-    private final BaseGameInstance area;
+    private final ArenaSlot<?> area;
     private final List<Runnable> ticks = new ArrayList<>();
     private final Set<Integer> cancelled = new HashSet<>();
     private boolean reject, immediate;
@@ -70,15 +71,15 @@ class RoundClockTest {
     @Test
     void queuedGameTasksCannotOutliveAdmissionOrConsumeNewTasks() throws Exception {
         var count = new AtomicInteger();
-        area.eachGameTick(1, count::incrementAndGet);
-        area.laterInGame(2, () -> fail("cancelled delay"));
+        area.roundTasks().repeat(GameStageEnum.PROGRESS, 1, 1, count::incrementAndGet);
+        area.roundTasks().later(GameStageEnum.PROGRESS, 2, () -> fail("cancelled delay"));
         ticks.getFirst().run();
         area.invalidateParticipantCallbacks();
         assertEquals(Set.of(0, 1), cancelled);
         set(area, "gameStageEnum", GameStageEnum.WAITING);
         area.prepareRunMode(GameRunMode.TEST);
         set(area, "gameStageEnum", GameStageEnum.PROGRESS);
-        area.laterInGame(2, count::incrementAndGet);
+        area.roundTasks().later(GameStageEnum.PROGRESS, 2, count::incrementAndGet);
         ticks.forEach(Runnable::run);
         ticks.forEach(Runnable::run);
         assertEquals(2, count.get());
@@ -87,14 +88,18 @@ class RoundClockTest {
     @Test
     void taskCancelsItselfDuringRegistrationAndFailureDoesNotRepeat() {
         immediate = true;
-        area.eachGameTick(0, area::invalidateParticipantCallbacks);
+        area.roundTasks()
+                .repeat(GameStageEnum.PROGRESS, 0, 1, area::invalidateParticipantCallbacks);
         assertEquals(Set.of(0), cancelled);
         immediate = false;
-        area.eachGameTick(
-                1,
-                () -> {
-                    throw new IllegalArgumentException();
-                });
+        area.roundTasks()
+                .repeat(
+                        GameStageEnum.PROGRESS,
+                        1,
+                        1,
+                        () -> {
+                            throw new IllegalArgumentException();
+                        });
         assertThrows(IllegalArgumentException.class, ticks.getLast()::run);
         ticks.getLast().run();
         assertEquals(Set.of(0, 1), cancelled);
@@ -133,7 +138,9 @@ class RoundClockTest {
                 IllegalArgumentException.class,
                 () -> area.roundTasks().repeat(GameStageEnum.PROGRESS, 1L, 0L, () -> fail()));
         reject = true;
-        assertThrows(IllegalStateException.class, () -> area.laterInGame(1L, () -> fail()));
+        assertThrows(
+                IllegalStateException.class,
+                () -> area.roundTasks().later(GameStageEnum.PROGRESS, 1L, () -> fail()));
         reject = false;
         area.invalidateParticipantCallbacks();
         assertTrue(cancelled.isEmpty());

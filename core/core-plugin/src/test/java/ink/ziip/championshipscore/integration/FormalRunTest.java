@@ -167,8 +167,6 @@ class FormalRunTest {
 
         public void resetParticipants() {}
 
-        public void setParticipantMode(GameMode m) {}
-
         CompletableFuture<Boolean> restore;
         RuntimeException resetFailure;
 
@@ -390,7 +388,7 @@ class FormalRunTest {
             assertEquals(1, sm.count);
             assertEquals(1, events.size());
             assertEquals(1, second.announcements);
-            assertSame(second, events.getFirst().getGameInstance());
+            assertSame(second, events.getFirst().getArenaSlot());
         } else {
             if (scenario == Scenario.PARTIAL_FAILURE) round.open(first, second);
             else round.open(second);

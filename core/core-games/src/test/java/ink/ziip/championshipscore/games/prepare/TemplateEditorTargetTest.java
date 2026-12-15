@@ -4,10 +4,9 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -61,10 +60,10 @@ class TemplateEditorTargetTest {
         live = new LaserBoxConfig(plugin, id.map());
 
         var manager =
-                new BaseGameInstanceManager<BaseGameInstance>(plugin) {
+                new ArenaSlotManager<LaserBoxConfig, ArenaSlot<LaserBoxConfig>>(plugin) {
                     public void load() {}
 
-                    protected BaseGameConfig registeredConfig(String name) {
+                    protected LaserBoxConfig registeredConfig(String name) {
                         return live;
                     }
 

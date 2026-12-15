@@ -4,20 +4,16 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.BaseListener;
-import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.support.TestArena;
 import ink.ziip.championshipscore.support.TestMapConfig;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
-import org.bukkit.entity.Player;
-import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
@@ -686,7 +682,7 @@ class GamePreparationTest {
         }
     }
 
-    private static final class Area extends BaseGameInstance {
+    private static final class Area extends TestArena {
         final List<List<String>> rules =
                 new ArrayList<>(List.of(List.of("one"), List.of("two"), List.of("three")));
 
@@ -705,7 +701,7 @@ class GamePreparationTest {
         Runnable startHook = () -> {}, stopHook = () -> {}, ruleHook = () -> {};
 
         Area(TestPlugin plugin, Config config) {
-            super(plugin, GameTypeEnum.ParkourTag, new BaseListener(plugin) {}, config);
+            super(plugin, GameTypeEnum.ParkourTag, config);
         }
 
         void nextGeneration() {
@@ -776,16 +772,6 @@ class GamePreparationTest {
         }
 
         @Override
-        public BaseGameConfig getGameConfig() {
-            return gameConfig;
-        }
-
-        @Override
-        public BaseListener getGameHandler() {
-            return gameHandler;
-        }
-
-        @Override
         public String getWorldName() {
             return "arena";
         }
@@ -813,20 +799,6 @@ class GamePreparationTest {
             return 0;
         }
 
-        @Override
-        public void endGame() {}
-
-        @Override
-        public void clearRoster() {}
-
-        @Override
-        public void resetArea() {}
-
-        @Override
-        public Collection<UUID> getParticipantUniqueIds() {
-            return List.of();
-        }
-
         int formalStarts;
         Runnable setupHook = () -> {};
 
@@ -841,25 +813,8 @@ class GamePreparationTest {
         }
 
         @Override
-        public void setParticipantMode(GameMode mode) {}
-
-        @Override
         public void teleportAllPlayers(Location location) {
             teleports++;
         }
-
-        @Override
-        public boolean notAreaPlayer(Player player) {
-            return true;
-        }
-
-        @Override
-        public void handlePlayerDeath(PlayerDeathEvent event) {}
-
-        @Override
-        public void handlePlayerQuit(PlayerQuitEvent event) {}
-
-        @Override
-        public void handlePlayerJoin(Player player) {}
     }
 }

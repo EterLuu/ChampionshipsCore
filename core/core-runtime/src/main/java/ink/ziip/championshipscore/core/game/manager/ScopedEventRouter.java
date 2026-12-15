@@ -1,11 +1,9 @@
 package ink.ziip.championshipscore.core.game.manager;
 
 import ink.ziip.championshipscore.core.game.event.EventScope;
-import ink.ziip.championshipscore.core.game.event.MatchProtectionTrait;
 import ink.ziip.championshipscore.core.game.instance.GameRun;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
-import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
@@ -49,16 +47,6 @@ public final class ScopedEventRouter implements Listener, AutoCloseable {
         this.actors = actors;
     }
 
-    public void bind(ArenaSlot<?> area, Listener... listeners) {
-        if (area.isDisposed() || area.getGameStageEnum() == GameStageEnum.WAITING) return;
-        var previous = active.get(area);
-        if (previous != null && previous.run == area.currentRun()) return;
-        var binding = binding(area.currentRun());
-        for (var listener : listeners)
-            if (listener != null)
-                listen(binding, null, listener, listener instanceof MatchProtectionTrait);
-    }
-
     private ActiveMatchBinding binding(GameRun run) {
         var area = run.area();
         if (!run.isCurrent()) throw new IllegalStateException("Expired game run");
@@ -92,11 +80,7 @@ public final class ScopedEventRouter implements Listener, AutoCloseable {
     }
 
     public void listen(EventScope scope, Object listener, boolean passive) {
-        listen(binding(scope.run()), scope, listener, passive);
-    }
-
-    private void listen(
-            ActiveMatchBinding binding, EventScope scope, Object listener, boolean passive) {
+        var binding = binding(scope.run());
         Listener target = listener instanceof Listener l ? l : new Target(listener);
         for (Handler handler :
                 definitions.computeIfAbsent(listener.getClass(), ScopedEventRouter::discover))
@@ -263,7 +247,7 @@ public final class ScopedEventRouter implements Listener, AutoCloseable {
         var handlers = binding.handlers.get(route);
         if (handlers == null) return;
         for (var registration : handlers) {
-            if (registration.scope != null && !registration.scope.active()) continue;
+            if (!registration.scope.active()) continue;
             // An earlier handler can eliminate the actor without replacing the run.
             if (!registration.passive
                     && (passiveOnly

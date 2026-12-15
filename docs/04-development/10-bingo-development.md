@@ -9,7 +9,7 @@
 | 卡池、难度、抽取 | Core 的 `games/bingo/task/pool`、`TaskGenerator`、`BingoRoundPlan` | 运营卡池、注册表、开局装备、投票、差异卡和换题 |
 | 模式或奇遇 | common 的 `BingoMode`、`BingoRemix`、`BingoVariantRules` 和引擎的 `BingoBoard` | 开局请求、两端执行、文案、判胜、重放、战绩 |
 | 新观察条件 | 平台模块的 `bingo` 包、Core 的 `BingoRound`、Worker 的 `WorkerObjectives` 和 `WorkerProgress` | 题目身份、资格、线程、基线、进度重置、热路径 |
-| 准备、散落、回场 | `BingoConfig.startRules`、`BingoArea`、`BingoArrivals`、`WorkerPreparation`、`WorkerArrivals` | `BingoStartRules`、重连、迟到回调、倒计时和超时 |
+| 准备、散落、回场 | `BingoConfig.startRules`、`BingoSession`、`BingoArrivals`、`WorkerPreparation`、`WorkerArrivals` | `BingoStartRules`、重连、迟到回调、倒计时和超时 |
 | 地图、窗口、消息 | `BingoTaskSpecMapper`、`FrozenBingoTaskText`、`WorkerTaskDisplay`、`BingoCardPainter`、`BingoCardMenu` | 两种语言、三种尺寸、选手与观众、原生图标及数量 |
 | 完成、积分和排名 | 引擎的 `BingoScoringEngine` 与 `BingoResult` | `RemoteBingoScoring`、`DailyStatsManager`、正式积分日志和两端展示 |
 | 跨服命令与恢复 | Core 的 `games/bingo/execution`、Worker 的 `WorkerCommands` 和 `WorkerMatchRegistry` | common 协议、Redis、数据库、Worker 文件与进程重启 |
@@ -17,6 +17,11 @@
 Core 的游戏根包只保留注册入口 `BingoManager`。数据库工作放在 Core 的 `database`，纯规则放在 `bingo/bingo-rules`，可共享的 Bukkit 行为放在 `shared/platform-bukkit`。Worker 不读 Core 的 SQL、卡池或现场语言文件。改动接口时一并改调用方、默认文件、实际配置、测试和文档。删除旧分支前检查当前部署文件和已持久化的消息身份。
 
 ## 开局和配置边界
+
+执行位置与下表的比赛模式分别选择。`config.yml` 的 `bingo.execution-mode` 按 `BingoExecutionMode` 配置。
+
+- `LOCAL` 由 Core 的 `BingoSlot` 为每次准入创建 `BingoSession`。`BingoVenue` 覆盖三个维度，整局共用名册、时钟、计分和事件作用域。会话结束后释放订阅和局内资源。
+- 远端集群（`REMOTE_CLUSTER`）的配置值为 **`REMOTE`**。不要把 `REMOTE_CLUSTER` 写入配置，未识别的值会回退到本地执行。Core 用 `RemoteBingoSlot` 和 `RemoteClusterVenue` 记录场次、代次、名册与结算归属，Worker 的 `WorkerMatchSession` 执行世界操作、玩家恢复和判题。Core 等待对应场次的 `RELEASED` 确认交还。
 
 `BingoStartRequest` 经 `BingoExecutionRouter` 选择本地或远端执行。`BingoManager` 异步读取内容，只允许当前加载代次和语言服务安装结果。主线程解析运行时注册项、生成配方索引并发布新题库。已经开局的种子、队伍、题面和参数保持不变。执行模式、目标 Worker 与代理路由通过重启切换。热重载禁用游戏时先撤销准入及当前比赛，回程、收件和遗留资源交还继续由 Core 进程管理。
 
@@ -101,7 +106,7 @@ singletons:
 
 - `count` 缺省为 1，显式值必须是 1 到 64 的整数。单次事件固定为 1。不要给固定条件加次数来模拟累计事件。`unique_collect`、`eat_all` 和 `visit_biomes` 的不同有效成员数必须够用。`all_collect` 至少有一个成员。集合图标也用于构成稳定 ID，同类题要避免 ID 冲突。
 - `TaskPoolLoader` 对拼写、次数和空集合告警，`TaskPoolSpec` 解析实际注册项，`EventTask` 校验已展开目标。`REMOTE` 抽取前还经过 `RemoteBingoContent` 和 `BingoContentCatalog`。非法条目会减少可选题数。既要验证还能生成整卡，也要核对期望的每一个 ID 都保留。只通过注册表检查无法证明玩家确实能触发该动作。
-- 在平台 `BingoObjectiveListener` 扩充共享事件。它通过 `BingoHandler` 和 `WorkerListener` 的现有注册与注销生效，普通观察用 `MONITOR` 和 `ignoreCancelled = true`。Core 的旁观门禁和 Worker 的会话校验仍生效。死亡恢复、物品掉落策略、地区访问和延后检查由所在服务负责。涉及装备、实体或方块时验证实际交互结果，禁止把无效操作当作完成。
+- 在平台 `BingoObjectiveListener` 扩充共享事件。本地由 `BingoSession.onOpen` 在 `EventScope` 注册 `BingoEvents`，远端由 `WorkerListener` 订阅，普通观察用 `MONITOR` 和 `ignoreCancelled = true`。Core 的旁观门禁和 Worker 的会话校验仍生效。死亡恢复、物品掉落策略、地区访问和延后检查由所在服务负责。涉及装备、实体或方块时验证实际交互结果，禁止把无效操作当作完成。
 - `BingoEventObjectiveRule` 按本次题面编译。`BingoRound.LayoutProgress` 按卡区分，`WorkerObjectives` 按清单区分。单次事件只匹配信号格，状态和累计题由 `BingoEventObjectiveEvaluator` 判定。计数更新只重查可轮询事件。换题保留 `BingoObjectiveProgressTracker` 的整场累计，暂停连续计时并重建题面索引、统计基线和短时方块动作。不要复用旧布局的回调。
 
 ## 新增题型或奇遇
@@ -126,7 +131,7 @@ singletons:
 - Core 的比赛调度、Worker 的全局阶段推进、实体操作、地区访问和异步 I/O 各自遵循[生命周期准则](07-match-lifecycle.md)。对玩家的背包、效果、统计、传送和 UI 操作使用当前实体线程。跨区只交付不可变快照。在锁中决定是否接受和分配序号，不等待 SQL、Redis、区块或另一实体回调。
 - 判定依次核对原场次、阶段、当前玩家连接、选手角色、真实游戏模式、题面和可尝试格。`WorkerProgress.Check` 捕获原连接、名册对象和观察目标。异步结果回来后重新验证，不能仅按同一 UUID 找新玩家。动态旁观按角色版本增删，受管旁观和原版旁观均无计分资格。模式与 Tab 见[旁观契约](03-spectator-visibility-contract.md)。
 - `BingoAdvancementBaselines` 只处理当前进度题。首次准备和换题只撤销新加入题目的已获条件，无关进度不变。相同目标在重连和连续布局间不重复撤销。统计使用本轮增量，持续穿戴或状态题只累计在线且有资格的时间，离线和失格切断计时区间。
-- `BingoStatistics` 统一统计目标与基线。普通矿石和深层变体分别只读，缺一项不丢另一项。`StatisticTask.threshold` 将行程题每单位 10 格换算成 1000 厘米。Core 的玩家移动经过 `GameManager` 路由至 `BingoHandler.handleRoutedPlayerMoveHigh`。禁止为每个场地再次注册 `PlayerMoveEvent`。移动按载具统计定位候选格，同一批同一统计至多读取一次，无关载具不扫描背包或其他题目。
+- `BingoStatistics` 统一统计目标与基线。普通矿石和深层变体分别只读，缺一项不丢另一项。`StatisticTask.threshold` 将行程题每单位 10 格换算成 1000 厘米。Core 的玩家移动由 `ScopedEventRouter` 按 `EventScope.onMove` 的 HIGH 订阅分发给 `BingoEvents.handleRoutedPlayerMoveHigh`。禁止为每个场地再次注册 `PlayerMoveEvent`。移动按载具统计定位候选格，同一批同一统计至多读取一次，无关载具不扫描背包或其他题目。
 - `BingoRidingTravel` 区分载具类别并保留往返、小数与垂直距离。与对应原版统计增量取较大值，不能相加或写回统计。取消移动和传送不计。`BingoBlockActions` 记录玩家、世界和方块，刷子只认同一目标的限时掉落。延迟检查篝火时复核原布局。
 - 两端把经过时间换算成 50 毫秒的比赛 tick。Worker 在会话锁内再次检查单调时钟，倒计时 UI 尚未刷新也不能越过截止时间。Core 重放拒绝 `observedGameTick >= durationSeconds * 20`。超时、主动中止、自然胜利和重复结束只能封存一个结果。
 - `WorkerResultDisplay` 允许当前局同一连接在结果展示时收到结算前已确认的完成聊天。短音效与动作栏限运行阶段，避免覆盖结算。中止、释放、换局、旧连接回调均丢弃。在同一实体线程先发胜利消息、结算动作栏与标题，随后在 `finally` 中进入正式赛等待保护或刷新终态侧栏。这样即使通知失败也能安排等待与展示。验收逐端核对最后一格、胜利提示、终态侧栏的相对顺序。`END` 阶段只有目标移除包时，不能算作收到了分数更新。

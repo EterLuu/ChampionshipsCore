@@ -52,11 +52,11 @@ docs/
 | 4.3 | [旁观、实体显隐与 Tab 契约](04-development/03-spectator-visibility-contract.md) | 角色、实体线程、模式包和行为资格 |
 | 4.4 | [玩家身份、登录链路与 UUID 契约](04-development/04-player-uuid-contract.md) | 代理准入、AuthMe、转发凭据与迁移 |
 | 4.5 | [地图模板、空间网格与世界虚拟化契约](04-development/05-world-templates-and-virtualization.md) | 发布与回滚、网格、租约、地图重命名和蓝图 |
-| 4.6 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | 21 项接入表、场地与会话、阶段事件、移动、规则介绍与 DAILY |
-| 4.7 | [比赛生命周期、阶段任务与并发准则](04-development/07-match-lifecycle.md) | 准入、路由、跨轮交接、停赛与撤销 |
+| 4.6 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | 21 项接入表、四个组合维度、动态分区、事件与侧栏 |
+| 4.7 | [比赛生命周期、阶段任务与并发准则](04-development/07-match-lifecycle.md) | 场地与会话生命周期、事件作用域、跨轮交接、停赛与撤销 |
 | 4.8 | [四方言数据库、积分 WAL 与交付准则](04-development/08-data-and-delivery.md) | 数据库迁移、积分重放、赛事同步与发布 |
 | 4.9 | [配置快照、MiniMessage、声明式 GUI 与展示资源](04-development/09-presentation-resources.md) | 配置版本、菜单、侧栏和跨服展示 |
-| 4.10 | [Bingo 共享引擎与 Folia Worker 开发准则](04-development/10-bingo-development.md) | 题库、判题、赛果、重放与世界交还 |
+| 4.10 | [Bingo 共享引擎与 Folia Worker 开发准则](04-development/10-bingo-development.md) | 本地会话与远端场次、题库、判题、赛果、重放与世界交还 |
 
 ## 5. 检查与验证（05-validation）
 

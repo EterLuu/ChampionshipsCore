@@ -5,7 +5,7 @@ import static ink.ziip.championshipscore.spi.world.TemplateConsumptionMode.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.games.buildmart.BuildMartManager;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
@@ -61,7 +61,7 @@ class TemplateModeWiringTest {
         }
         assertEquals(40, names.size());
         assertTrue(
-                Arrays.stream(BaseGameInstanceManager.class.getDeclaredMethods())
+                Arrays.stream(ArenaSlotManager.class.getDeclaredMethods())
                         .noneMatch(m -> m.getName().endsWith("SharedMapWorlds")));
         assertEquals("buildmart_area", BuildMartManager.worldNameFor("area"));
     }

@@ -7,7 +7,7 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorFixture;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorRouting;
@@ -155,14 +155,14 @@ class GameManagerSpectatorFocusTest {
         assertTrue(area.getSpectatorUniqueIds().isEmpty());
     }
 
-    private UUID hold(BaseGameInstance area) {
+    private UUID hold(ArenaSlot<?> area) {
         UUID id = UUID.randomUUID();
         fixture.put(id, area);
         routes.hold(area);
         return id;
     }
 
-    private BaseGameInstance area(GameTypeEnum game, GameStageEnum stage, GameRunMode mode)
+    private ArenaSlot<?> area(GameTypeEnum game, GameStageEnum stage, GameRunMode mode)
             throws Exception {
         var area = allocate(TestPairedArena.class);
         set(area, "gameTypeEnum", game);

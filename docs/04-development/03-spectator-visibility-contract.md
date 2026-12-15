@@ -27,7 +27,7 @@ Tab 必须对所有查看者保留全部在线玩家。禁止删除或取消列�
 
 定位栏仅在 HotyCodyDusky 的已登记地图世界启用，大厅、其他游戏和 Bingo Worker 保持关闭。定位标记只发送给同一烫手鳕鱼运行实例、同一物理分区和同一会话中的查看者；非本游戏的玩家没有定位受众。普通选手看不到旁观者标记，旁观者仍受定位场地范围约束。过滤不改动实体显隐或 Tab 名单，并保留原版潜行、隐身、头饰和发送/接收范围。
 
-`HotyCodyDuskyTeamArea.locatorArenaOf` 复用现有分配；外部旁观者按当前物理场地查询。`PlayerVisibilityManager` 从既有比赛归属、旁观和显隐策略计算受众。`ScopedLocatorBar` 只拥有连接、世界规则和定位包缓存，`GameManager` 通过 `LocatorBarProvider` 收集已登记的烫手鳕鱼实例及其世界；禁止把世界规则扩展到其他游戏或大厅。
+`HotyCodyDuskySession.locatorArenaOf` 复用现有分配；外部旁观者按当前物理场地查询。`PlayerVisibilityManager` 从既有比赛归属、旁观和显隐策略计算受众。`ScopedLocatorBar` 只拥有连接、世界规则和定位包缓存，`GameManager` 通过 `LocatorBarProvider` 收集已登记的烫手鳕鱼实例及其世界；禁止把世界规则扩展到其他游戏或大厅。
 
 Paper 过滤原生定位包并补发重新可见的静止目标。Folia 平台实现使用目标实体线程的不可变快照，在查看者实体线程检查当前连接、世界白名单和最新受众后发送；Bingo Worker 不注册此服务。退出、重连、复活、跨世界、重载、卸载和中途加载须移除旧标记，旧回调不得影响新连接或新服务。
 
@@ -69,7 +69,7 @@ Core 的 `GameManager` 持有 `ScopedEventRouter`。进入加载或准备阶段�
 
 事件拦截不能替代资格检查。直接调用入口和周期任务必须重新检查 `isGameplayParticipant` 或对应 Worker 资格，旁观者不能提交建筑、到达检查点/终点、触发跳板、采集补货、完成 Bingo 目标、参与数学/踩色/节奏/碰撞判定、承受游戏扣血或触发延迟攻击等玩法。只读 UI、正常状态展示和必要的释放/恢复工作可以继续。只有游戏恢复正常状态后才重新开放玩法。
 
-禁止在游戏 Handler、Area、GUI、Command 或其他辅助类里另存一套 hidden-player/旁观保护状态，或直接对玩家调用 `hidePlayer`、`showPlayer`、`hideEntity`、`showEntity` 实施旁路显隐。游戏应向统一管理器提交 UUID 策略；文本展示实体等游戏资产的显隐与玩家实体显隐须明确区分。允许的共享 helper 和网络缓存只能承担上述既定职责，不能成为第二个角色所有者。
+禁止在 `ArenaSlot`、`<Game>Session`、`EventScope` 回调、GUI、命令或其他辅助类里另存一套 hidden-player/旁观保护状态，或直接对玩家调用 `hidePlayer`、`showPlayer`、`hideEntity`、`showEntity` 实施旁路显隐。游戏应向统一管理器提交 UUID 策略；文本展示实体等游戏资产的显隐与玩家实体显隐须明确区分。允许的共享 helper 和网络缓存只能承担上述既定职责，不能成为第二个角色所有者。
 
 ## 生命周期与线程要求
 
@@ -93,7 +93,7 @@ Core 的 `GameManager` 持有 `ScopedEventRouter`。进入加载或准备阶段�
 
 先从仓库根目录运行 `python3 scripts/check-spectator-contract.py --strict`。静态检查覆盖调用边界，实际网络包、实体追踪和线程安全按[原生矩阵](../05-validation/02-spectator-visibility-validation.md)验证。
 
-1. 根据 `GameTypeEnum` 当前清单逐一检查全部游戏，不能只检查命名示例或 Git Diff。覆盖 Handler、直接入口、循环/延迟任务、GUI、命令、占位符、加入/退出、结束/中止及恢复调用方。
+1. 根据 `GameTypeEnum` 当前清单逐一检查全部游戏，不能只检查命名示例或 Git Diff。覆盖 `EventScope` 订阅、`MatchProtectionTrait` 被动保护、会话直接入口、循环/延迟任务、GUI、命令、占位符、加入/退出、结束/中止及恢复调用方。
 2. 共享变更同时检查 Core 与 Worker 的实现、默认资源、运行配置和测试。运行配置只做对应键的增量修改，保留颜色、占位符、坐标及其他自定义值；已兼容的另一侧必须说明依据。
 3. 测试至少覆盖旁观互见、旁观参赛者、队友/SELF/显式策略、跨会话、真实隐身、完整 Tab 与真实离线移除；覆盖自己与他人的模式包、进入/退出旁观后的元数据，以及上述生命周期和旧回调失效场景。
 4. 涉及发包、原生反射或 Folia 调度时，在受支持 Paper/Folia 版本上做相应原生验证；编译或纯策略测试不能单独证明实际网络呈现和线程正确性。保留四连接等验证场景的模式、Tab、实体标记、退出/重连和清理后证据，区分代码审查、隔离验证与生产验收。

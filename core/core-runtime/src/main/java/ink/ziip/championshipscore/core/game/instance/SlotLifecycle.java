@@ -46,7 +46,6 @@ import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
@@ -211,7 +210,7 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         return graph;
     }
 
-    protected void releaseSession() {}
+    protected abstract void releaseSession();
 
     protected final void detachGraph() {
         graph = null;
@@ -225,7 +224,7 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         return arenaSelection == null ? ArenaSelection.auto() : arenaSelection;
     }
 
-    /** Legacy listeners retain their helpers. A session always gets fresh resources. */
+    /** Create fresh helpers for each session before attaching its phase graph. */
     protected final void newSessionResources() {
         if (graph != null) graph.dispose();
         detachGraph();
@@ -258,15 +257,11 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     protected abstract ArenaSlot<C> slot();
 
     protected SlotLifecycle(
-            RuntimePlugin plugin,
-            GameTypeEnum gameTypeEnum,
-            C gameConfig,
-            boolean local,
-            boolean ready) {
+            RuntimePlugin plugin, GameTypeEnum gameTypeEnum, C gameConfig, boolean local) {
         this.playerManager = plugin.getPlayerManager();
 
-        this.gameStageEnum = ready ? GameStageEnum.WAITING : GameStageEnum.END;
-        initialized = ready;
+        this.gameStageEnum = local ? GameStageEnum.WAITING : GameStageEnum.END;
+        initialized = local;
         this.plugin = plugin;
 
         this.scheduler = plugin.getServer().getScheduler();
@@ -307,7 +302,6 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
             // No terrain or world-bound match state exists before the staging barrier.
             if (!awaitingWorlds) resetArea();
         } finally {
-            clearRoster();
             timerBar.clear();
             releaseSession();
         }
@@ -442,10 +436,6 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
 
     protected void resetParticipants() {
         recovery.resetParticipants();
-    }
-
-    protected void setParticipantMode(GameMode mode) {
-        recovery.setMode(mode);
     }
 
     public void addPlayerPoints(UUID uuid, double points) {
@@ -599,9 +589,6 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         }
     }
 
-    protected void bindLegacyHandlers(
-            ink.ziip.championshipscore.core.game.manager.ScopedEventRouter router) {}
-
     private void unbindEvents() {
         if (plugin != null && plugin.getGameManager() != null) {
             var router = plugin.getGameManager().getEventRouter();
@@ -662,10 +649,6 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         } finally {
             if (scheduled == null) match.close();
         }
-    }
-
-    protected final boolean beginLoading() {
-        return beginLoading(() -> {});
     }
 
     protected final boolean beginLoading(Runnable mountedConfigReady) {
@@ -747,11 +730,6 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
             if (next == GameStageEnum.WAITING) {
                 releaseWorlds();
                 unbindEvents();
-            } else if ((next == GameStageEnum.LOADING || next == GameStageEnum.PREPARATION)
-                    && !disposed
-                    && plugin.getGameManager() != null) {
-                var router = plugin.getGameManager().getEventRouter();
-                if (router != null) bindLegacyHandlers(router);
             }
         }
         publishTestState();
@@ -1059,9 +1037,7 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         run.preparation.countdown(seconds, gameTitle, null, onComplete);
     }
 
-    /**
-     * Optional block-disappearance selection for this instance, translated by replica subclasses.
-     */
+    /** Translate countdown blocks by the active paired venue offset. */
     protected Vector[] getCountdownBlockDisappearanceBounds() {
         if (!gameConfig.hasCountdownBlockDisappearance()) return null;
         var first = gameConfig.getCountdownBlockDisappearancePos1().clone();
@@ -1092,14 +1068,6 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
 
     protected final RoundTasks roundTasks() {
         return run.tasks;
-    }
-
-    protected final void eachGameTick(long delay, Runnable action) {
-        run.tasks.repeat(GameStageEnum.PROGRESS, delay, 1L, action);
-    }
-
-    protected final void laterInGame(long delay, Runnable action) {
-        run.tasks.later(GameStageEnum.PROGRESS, delay, action);
     }
 
     public void cancelFinalCountdown() {
@@ -1615,8 +1583,6 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
 
     public abstract void endGame();
 
-    protected abstract void clearRoster();
-
     public abstract void resetArea();
 
     public abstract C getGameConfig();
@@ -1662,12 +1628,6 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     }
 
     public abstract boolean notAreaPlayer(@NotNull Player player);
-
-    public void routePlayerMoveLow(PlayerMoveEvent event) {}
-
-    public void routePlayerMoveNormal(PlayerMoveEvent event) {}
-
-    public void routePlayerMoveHigh(PlayerMoveEvent event) {}
 
     public abstract void handlePlayerDeath(@NotNull PlayerDeathEvent event);
 

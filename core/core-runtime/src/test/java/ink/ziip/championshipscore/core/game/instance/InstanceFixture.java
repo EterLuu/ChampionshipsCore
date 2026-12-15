@@ -78,8 +78,6 @@ public final class InstanceFixture {
                 area,
                 "countdownBlockDisappearance",
                 new CountdownBlockDisappearance(area.plugin, area));
-        set(area, "gamePlayers", new ArrayList<>());
-        set(area, "gameTeams", new ArrayList<>());
     }
 
     public static void enablePairedReset(SlotLifecycle<?> area)

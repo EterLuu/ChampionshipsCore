@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
 
@@ -44,7 +44,7 @@ class DailyStartsTest {
         }
 
         @Override
-        public BaseGameInstance getActiveTeamInstance(ChampionshipTeam team) {
+        public ArenaSlot<?> getActiveTeamInstance(ChampionshipTeam team) {
             return null;
         }
     }
