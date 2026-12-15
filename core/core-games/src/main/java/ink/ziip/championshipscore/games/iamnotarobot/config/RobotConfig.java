@@ -17,9 +17,6 @@ public final class RobotConfig extends BaseGameConfig {
     private final String folderName = "iamnotarobot/areas/";
     private final String resourceName = "iamnotarobot/area.yml";
 
-    @ConfigOption(path = "world-name")
-    private String worldName;
-
     @Setter
     @ConfigOption(path = "lanes")
     private int lanes;
@@ -64,11 +61,7 @@ public final class RobotConfig extends BaseGameConfig {
 
     @Override
     public boolean isPrepareReady() {
-        return super.isPrepareReady()
-                && isLaneLayoutReady()
-                && validSettings()
-                && worldName != null
-                && !worldName.isBlank();
+        return super.isPrepareReady() && isLaneLayoutReady() && validSettings();
     }
 
     @ConfigOption(path = "prepare.master-initializing", nullable = true)

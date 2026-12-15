@@ -130,6 +130,11 @@ public class TGTTOSConfig extends BaseGameConfig {
         return resolveRuntimeVector(chickenSpawnAreaPos2);
     }
 
+    /** Editable local values. Never feed a projected list back into the template. */
+    public List<String> templateMonsterSpawnPoints() {
+        return monsterSpawnPoints;
+    }
+
     public List<String> getMonsterSpawnPoints() {
         return runtimePoints(monsterSpawnPoints);
     }

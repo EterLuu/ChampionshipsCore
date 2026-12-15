@@ -40,7 +40,7 @@ public final class RiptideEditorModel {
                         c.getMinimumOperand(),
                         c.getMaximumOperand(),
                         c.getMathPreviewBlocks(),
-                        c.getWorldName(),
+                        c.runtimeWorldName(),
                         c.getTimer(),
                         c.isAdaptiveLayout(),
                         c.getMinimumCourseLength(),

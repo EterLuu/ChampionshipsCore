@@ -33,7 +33,7 @@ public final class MapTemplateMigrator {
     private record Source(
             MapTemplateId id,
             String displayName,
-            Path config,
+            YamlConfiguration config,
             Path world,
             Bounds bounds,
             boolean published,
@@ -185,7 +185,7 @@ public final class MapTemplateMigrator {
                 new Source(
                         id,
                         yaml.getString("name", id.map()),
-                        file,
+                        yaml,
                         source,
                         bounds(game, yaml),
                         published,
@@ -252,11 +252,28 @@ public final class MapTemplateMigrator {
             var scan = regions(source);
             Path assets = stage.resolve("assets");
             TemplateAssets.capture(data, id, map.displayName(), assets);
+            Path output = null;
+            if (map.config() != null) {
+                output = stage.resolve("map.yml");
+                TemplateConfigNormalizer.normalizeMapYaml(map.config(), store.nextRevision(id));
+                map.config().save(output.toFile());
+            }
+            Path material = assets.resolve("material-manifest.yml");
+            if (id.game() == GameTypeEnum.BuildMart && Files.isRegularFile(material)) {
+                var index = new YamlConfiguration();
+                try {
+                    index.load(material.toFile());
+                } catch (org.bukkit.configuration.InvalidConfigurationException e) {
+                    throw new IOException("Invalid BuildMart material manifest", e);
+                }
+                if (TemplateConfigNormalizer.normalizeBuildMartMaterialManifest(index))
+                    index.save(material.toFile());
+            }
             var manifest =
                     store.publishRevision(
                             id,
                             source,
-                            map.config(),
+                            output,
                             assets,
                             map.config() == null
                                     ? TemplateConsumptionMode.NON_CONSUMABLE

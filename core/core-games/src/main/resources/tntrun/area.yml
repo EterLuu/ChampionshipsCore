@@ -1,7 +1,6 @@
 dont-edit-this:
   version: 6
 name: "area"
-world-name:
 prepare:
   published: false
   dirty: true

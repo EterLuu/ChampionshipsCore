@@ -119,7 +119,7 @@ final class ParkourTagChaserButtonStep extends PrepareStep {
             @NotNull ParkourTagConfig config, @NotNull Location source) {
         List<Block> blocks = new ArrayList<>();
         World world = source.getWorld();
-        if (world == null) world = Bukkit.getWorld(config.getWorldName());
+        if (world == null) world = Bukkit.getWorld(config.runtimeWorldName());
         if (world == null) return blocks;
         int count = Math.max(1, config.getCopyCount());
         for (int index = 0; index < count; index++) {

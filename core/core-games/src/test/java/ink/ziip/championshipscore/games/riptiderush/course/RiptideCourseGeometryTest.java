@@ -13,6 +13,25 @@ class RiptideCourseGeometryTest {
     private static final World WORLD = world("raft-test");
 
     @Test
+    void acceptsLocalGeometryButRejectsMixedOrDifferentWorlds() {
+        var start = new Location(null, 1.5, 65, 1.5);
+        var finish = new Location(null, 1.5, 65, 41.5);
+        assertNull(RiptideCourseGeometry.resolve(start, finish, 7, 9).centerAt(0).getWorld());
+        start.setWorld(WORLD);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RiptideCourseGeometry.resolve(start, finish, 7, 9));
+        finish.setWorld(world("other"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RiptideCourseGeometry.resolve(start, finish, 7, 9));
+        start.setWorld(null);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RiptideCourseGeometry.resolve(start, finish, 7, 9));
+    }
+
+    @Test
     void resolvesCardinalCourseAndMovingFootprint() {
         RiptideCourseGeometry geometry =
                 RiptideCourseGeometry.resolve(

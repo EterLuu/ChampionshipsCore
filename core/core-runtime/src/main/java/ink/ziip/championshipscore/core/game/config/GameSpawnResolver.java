@@ -29,13 +29,18 @@ public final class GameSpawnResolver {
 
     @Nullable
     public static Location firstSectionLocation(@Nullable ConfigurationSection section) {
+        return firstSectionLocation(null, section);
+    }
+
+    @Nullable
+    public static Location firstSectionLocation(
+            @Nullable BaseGameConfig config, @Nullable ConfigurationSection section) {
         if (section == null) return null;
         for (String key : section.getKeys(false)) {
             List<String> values = section.getStringList(key);
-            Location location = firstString(values);
+            Location location = firstString(config, values);
             if (location != null) return location;
-            String value = section.getString(key);
-            location = parse(value);
+            location = parse(config, section.get(key));
             if (location != null) return location;
         }
         return null;
@@ -52,11 +57,21 @@ public final class GameSpawnResolver {
     @SafeVarargs
     @Nullable
     public static Location firstString(@Nullable List<String>... lists) {
+        return firstString(null, lists);
+    }
+
+    /**
+     * Apply a view's world and offset only to raw lists. Projected lists use the overload above.
+     */
+    @SafeVarargs
+    @Nullable
+    public static Location firstString(
+            @Nullable BaseGameConfig config, @Nullable List<String>... lists) {
         if (lists == null) return null;
         for (List<String> list : lists) {
             if (list == null) continue;
             for (String value : list) {
-                Location location = parse(value);
+                Location location = parse(config, value);
                 if (location != null) return location;
             }
         }
@@ -64,10 +79,9 @@ public final class GameSpawnResolver {
     }
 
     @Nullable
-    private static Location parse(@Nullable String value) {
-        if (value == null || value.isBlank()) return null;
+    private static Location parse(@Nullable BaseGameConfig config, @Nullable Object value) {
         try {
-            return LocationConfig.readLocation(value);
+            return config == null ? LocationConfig.readLocation(value) : config.runtimePoint(value);
         } catch (RuntimeException ignored) {
             return null;
         }

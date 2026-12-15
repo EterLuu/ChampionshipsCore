@@ -107,7 +107,7 @@ public final class SkyIslandPrepareFlow extends SnapshotMapPrepareFlow {
     }
 
     private static List<String> list(SetupTarget target) {
-        List<String> list = cfg(target).getTeamSpawnPoints();
+        List<String> list = cfg(target).templateTeamSpawnPoints();
         return list == null ? new ArrayList<>() : new ArrayList<>(list);
     }
 }

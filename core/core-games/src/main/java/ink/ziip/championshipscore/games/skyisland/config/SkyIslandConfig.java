@@ -135,6 +135,11 @@ public class SkyIslandConfig extends BaseGameConfig {
         return resolveRuntimeVector(areaPos2);
     }
 
+    /** Editable local values. Never feed a projected list back into the template. */
+    public List<String> templateTeamSpawnPoints() {
+        return teamSpawnPoints;
+    }
+
     public List<String> getTeamSpawnPoints() {
         return runtimePoints(teamSpawnPoints);
     }

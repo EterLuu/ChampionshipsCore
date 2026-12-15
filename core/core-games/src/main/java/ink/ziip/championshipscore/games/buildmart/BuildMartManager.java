@@ -141,7 +141,6 @@ public class BuildMartManager
         if (areas.containsKey(name)) return false;
         BuildMartConfig config = new BuildMartConfig(plugin, name);
         config.initializeActiveTemplate(GameTypeEnum.BuildMart);
-        if (!worldName.equals(config.getConfiguredWorld())) return false;
         ArenaSlot<BuildMartConfig> area = createSlot(config);
         areas.put(name, area);
         return true;

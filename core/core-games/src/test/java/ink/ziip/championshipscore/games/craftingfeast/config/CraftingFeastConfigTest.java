@@ -41,7 +41,8 @@ class CraftingFeastConfigTest {
                         new InputStreamReader(
                                 getClass().getResourceAsStream("/craftingfeast/area.yml"),
                                 StandardCharsets.UTF_8));
-        yaml.set("world-name", "feast");
+        set(config, "configuration", yaml);
+        config.bindConfiguredWorld("feast");
         yaml.set("copy-origin", new org.bukkit.util.Vector(0, 60, 0));
         yaml.set("copy-size", new org.bukkit.util.Vector(32, 20, 32));
         for (String key :
@@ -53,9 +54,9 @@ class CraftingFeastConfigTest {
                         "order-board",
                         "spectator-spawn-point",
                         "introduction-spawn-point")) {
-            yaml.set(key, "feast:2:64:2:90:0");
+            yaml.set(key, "2:64:2:90:0");
         }
-        yaml.set("seats", List.of("feast:3:64:4:0:0"));
+        yaml.set("seats", List.of("3:64:4:0:0"));
         yaml.set("workstations.CRAFTING_TABLE", List.of("feast:5:64:4:0:0"));
         yaml.set("requests.bread.material", "BREAD");
         yaml.set("requests.bread.points", 15);
@@ -77,7 +78,7 @@ class CraftingFeastConfigTest {
             config.validate();
             config.setSeats(List.of("outside:3:64:4:0:0"));
             assertThrows(IllegalArgumentException.class, config::validate);
-            config.setSeats(List.of("feast:3:64:4:0:0"));
+            config.setSeats(List.of("3:64:4:0:0"));
         } finally {
             block.set(Material.CRAFTING_TABLE, oldBlock);
             item.set(Material.BREAD, oldItem);
@@ -109,7 +110,7 @@ class CraftingFeastConfigTest {
             var config = allocate(CraftingFeastConfig.class);
             assertEquals(CraftingFeastConfig.LATEST_VERSION, yaml.getInt("dont-edit-this.version"));
             assertEquals(CraftingFeastConfig.LATEST_VERSION, config.getLatestVersion());
-            assertEquals("", yaml.getString("world-name"));
+            assertFalse(yaml.contains("world-name"));
             assertFalse(yaml.getBoolean("prepare.published"));
             assertTrue(yaml.getBoolean("prepare.dirty"));
             assertFalse(yaml.getBoolean("prepare.world-built"));

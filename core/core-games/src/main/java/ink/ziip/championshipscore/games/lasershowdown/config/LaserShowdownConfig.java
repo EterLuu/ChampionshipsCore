@@ -10,7 +10,6 @@ import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import lombok.Getter;
 import lombok.Setter;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.util.Vector;
@@ -88,11 +87,9 @@ public class LaserShowdownConfig extends FourArenaConfig {
                     templateSpawns().stream()
                             .map(
                                     raw ->
-                                            ConfiguredLocation.read(raw)
-                                                    .requireWorld(getConfiguredWorld())
-                                                    .resolve(
-                                                            identifier ->
-                                                                    Bukkit.getWorld(
+                                            resolveRuntimeLocation(
+                                                            ConfiguredLocation.read(raw)
+                                                                    .acceptWorld(
                                                                             runtimeWorldName()))
                                                     .add(offset))
                             .toList());
@@ -118,8 +115,7 @@ public class LaserShowdownConfig extends FourArenaConfig {
             throw new IllegalArgumentException(
                     MessageConfig.codeText("laser-showdown-config.invalid-spawns"));
         for (String raw : templateSpawns()) {
-            ConfiguredLocation point =
-                    ConfiguredLocation.read(raw).requireWorld(getConfiguredWorld());
+            ConfiguredLocation point = ConfiguredLocation.read(raw).acceptWorld(runtimeWorldName());
             if (!new Vector(point.x(), point.y(), point.z()).isInAABB(getArenaMin(), getArenaMax()))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText("laser-showdown-config.spawn-outside", raw));
@@ -137,6 +133,6 @@ public class LaserShowdownConfig extends FourArenaConfig {
 
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
-        return GameSpawnResolver.firstSectionLocation(this.getPlayerSpawnPoints());
+        return GameSpawnResolver.firstSectionLocation(this, this.getPlayerSpawnPoints());
     }
 }

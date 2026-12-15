@@ -108,16 +108,15 @@ class RiptideRushConfigTest {
             yaml.set("world-name", world.getName());
             yaml.set("start-point.y", 80D);
             yaml.set("finish-point.y", 79.628D);
+            ink.ziip.championshipscore.support.TestObjects.set(c, "configuration", yaml);
             c.loadFromConfiguration(yaml);
             assertEquals(80D, c.getStartPoint().getY());
             assertEquals(80D, c.getFinishPoint().getY());
             assertNull(c.getStartPoint().getWorld());
             assertNull(c.getFinishPoint().getWorld());
-            assertTrue(
-                    assertThrows(IllegalArgumentException.class, c::resolveGeometry)
-                            .getMessage()
-                            .contains("地图世界尚未加载"));
-
+            assertNull(c.resolveGeometry().centerAt(0).getWorld());
+            assertFalse(yaml.contains("start-point.world"));
+            assertFalse(yaml.contains("finish-point.world"));
             loadedWorld.set(world);
             var geometry = c.resolveGeometry();
             assertSame(world, c.getStartPoint().getWorld());
@@ -127,7 +126,7 @@ class RiptideRushConfigTest {
             assertEquals(80D, geometry.centerAt(500).getY());
 
             loadedWorld.set(null);
-            assertThrows(IllegalArgumentException.class, c::resolveGeometry);
+            assertNull(c.resolveGeometry().centerAt(0).getWorld());
         }
 
         @Test
@@ -154,8 +153,8 @@ class RiptideRushConfigTest {
             assertEquals("my-new-map", c.getAreaName());
             assertEquals(4, c.getMathCount());
             assertEquals(pool, c.resolvePool());
-            assertNull(c.getStartPoint());
-            assertNull(c.getFinishPoint());
+            assertEquals(-110.5, c.getStartPoint().getZ());
+            assertEquals(389.5, c.getFinishPoint().getZ());
             assertEquals(330, c.getTimer());
         }
     }

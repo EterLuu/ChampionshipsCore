@@ -211,8 +211,9 @@ public final class RobotManager extends ArenaSlotManager<RobotConfig, ArenaSlot<
         var area = getArea(name);
         if (area == null) return false;
         var config = area.getGameConfig();
-        if (config.isWorldLocked() && !world.getName().equals(config.getConfiguredWorld()))
-            return false;
+        if (config.isWorldLocked()
+                && !config.runtimeWorldName().isBlank()
+                && !world.getName().equals(config.runtimeWorldName())) return false;
         return super.bindMapWorld(name, world);
     }
 

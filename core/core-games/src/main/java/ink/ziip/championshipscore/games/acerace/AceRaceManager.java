@@ -47,9 +47,9 @@ public class AceRaceManager extends ArenaSlotManager<AceRaceConfig, ArenaSlot<Ac
         config.initializeActiveTemplate(GameTypeEnum.AceRace);
         if (!loadConfiguredWorld(GameTypeEnum.AceRace, config)) return false;
         World world =
-                config.getConfiguredWorld().isBlank()
+                config.runtimeWorldName().isBlank()
                         ? null
-                        : plugin.getServer().getWorld(config.getConfiguredWorld());
+                        : plugin.getServer().getWorld(config.runtimeWorldName());
         if (world != null) world.setGameRule(GameRules.FALL_DAMAGE, false);
         createInstances(name, config);
         return true;

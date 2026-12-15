@@ -74,7 +74,7 @@ public final class CheckpointListStep extends PrepareStep {
         renumber(root, keys);
         checkpoint.set("name", key);
         checkpoint.set("type", "main");
-        LocationConfig.write(checkpoint, "spawn", player.getLocation());
+        session.getTarget().config().writeCoordinate(checkpoint, "spawn", player.getLocation());
         checkpoint.set("enter.pos1", selection[0]);
         checkpoint.set("enter.pos2", selection[1]);
         checkpoint.createSection("sub-checkpoints");
@@ -137,7 +137,7 @@ public final class CheckpointListStep extends PrepareStep {
         List<String> keys = orderedKeys(root);
         if (index < 0 || index >= keys.size()) return null;
         ConfigurationSection checkpoint = root.getConfigurationSection(keys.get(index));
-        LocationConfig.write(checkpoint, "spawn", player.getLocation());
+        session.getTarget().config().writeCoordinate(checkpoint, "spawn", player.getLocation());
         checkpoint.set("enter.pos1", selection[0]);
         checkpoint.set("enter.pos2", selection[1]);
         session.markDirty();

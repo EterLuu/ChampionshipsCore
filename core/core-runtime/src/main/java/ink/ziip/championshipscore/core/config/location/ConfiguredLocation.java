@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.core.config.location;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Function;
 
@@ -43,12 +44,20 @@ public record ConfiguredLocation(
         if (value instanceof String text) {
             // Split from the right so namespaced world keys retain their colon.
             String[] parts = text.split(":", -1);
-            if (parts.length != 6 && parts.length != 7) {
-                throw new IllegalArgumentException("Location requires world:x:y:z:yaw:pitch");
+            if (parts.length < 5 || parts.length > 7) {
+                throw new IllegalArgumentException("Location requires [world:]x:y:z:yaw:pitch");
             }
             int start = parts.length - 5;
-            String world = String.join(":", java.util.Arrays.copyOf(parts, start));
-            if (world.isBlank()) throw new IllegalArgumentException("Location requires a world");
+            for (int i = 0; i < start; i++) {
+                if (parts[i].isBlank())
+                    throw new IllegalArgumentException("Location requires a world");
+            }
+            String world =
+                    switch (start) {
+                        case 0 -> null;
+                        case 1 -> parts[0];
+                        default -> parts[0] + ":" + parts[1];
+                    };
             return new ConfiguredLocation(
                     world,
                     Double.parseDouble(parts[start]),
@@ -81,11 +90,29 @@ public record ConfiguredLocation(
         return this;
     }
 
+    public ConfiguredLocation withoutWorld() {
+        return world == null ? this : new ConfiguredLocation(null, x, y, z, yaw, pitch);
+    }
+
+    public ConfiguredLocation acceptWorld(@Nullable String expectedWorld) {
+        if (world != null && expectedWorld != null && !expectedWorld.isBlank())
+            requireWorld(expectedWorld);
+        return this;
+    }
+
+    public String asLocalString() {
+        return x + ":" + y + ":" + z + ":" + yaw + ":" + pitch;
+    }
+
+    public String asCoordinateString() {
+        return world == null ? asLocalString() : asString();
+    }
+
     public String asString() {
         if (world == null)
             throw new IllegalStateException(
                     "Location requires a world to write a coordinate string");
-        return world + ":" + x + ":" + y + ":" + z + ":" + yaw + ":" + pitch;
+        return world + ":" + asLocalString();
     }
 
     private static float rotation(ConfigurationSection section, String key) {

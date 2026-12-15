@@ -33,7 +33,7 @@ public final class AceRaceDraftCourse implements CourseEditor {
         course =
                 AceRaceCourseLoader.load(
                         config,
-                        config.getConfiguredWorld(),
+                        config.runtimeWorldName(),
                         -64,
                         (action, detail) ->
                                 session.getPlugin().getLogger().warning(action + " " + detail));
@@ -49,8 +49,7 @@ public final class AceRaceDraftCourse implements CourseEditor {
                 area,
                 viewer,
                 () -> {
-                    var world =
-                            session.getPlugin().getServer().getWorld(config.getConfiguredWorld());
+                    var world = session.getPlugin().getServer().getWorld(config.runtimeWorldName());
                     var markers =
                             course.respawns().stream()
                                     .map(

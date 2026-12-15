@@ -110,6 +110,7 @@ public final class DodgeboltConfig extends BaseGameConfig {
 
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
-        return GameSpawnResolver.firstString(this.getRightSpawnPoints(), this.getLeftSpawnPoints());
+        return GameSpawnResolver.firstString(
+                this, this.getRightSpawnPoints(), this.getLeftSpawnPoints());
     }
 }

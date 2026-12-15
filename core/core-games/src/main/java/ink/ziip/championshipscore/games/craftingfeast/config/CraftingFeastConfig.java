@@ -36,9 +36,6 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     private final String resourceName = "craftingfeast/area.yml";
     private final String folderName = "craftingfeast/areas/";
 
-    @ConfigOption(path = "world-name", nullable = true)
-    private String worldName = "";
-
     /** Runs the interactive beginner lesson in each team's restaurant during the introduction. */
     @ConfigOption(path = "tutorial-enabled")
     private boolean tutorialEnabled = true;
@@ -468,9 +465,7 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     }
 
     public void validate() {
-        if (worldName == null
-                || worldName.isBlank()
-                || copyOrigin == null
+        if (copyOrigin == null
                 || copyStep == null
                 || copySize == null
                 || spawn == null
@@ -571,9 +566,8 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                 throw new IllegalArgumentException("Unsupported workstation: " + material);
         for (ConfiguredLocation location : locations) {
             if (location == null
-                    || !worldName.equals(location.world())
                     || !org.bukkit.util.BoundingBox.of(copyOrigin, copyOrigin.clone().add(copySize))
-                            .contains(location.toVector()))
+                            .contains(location.acceptWorld(runtimeWorldName()).toVector()))
                 throw new IllegalArgumentException(
                         "Crafting Feast point outside restaurant: " + location);
         }

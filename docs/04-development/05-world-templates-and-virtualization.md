@@ -17,7 +17,17 @@ templates/<game-slug>/<map>/
 
 `MapTemplateStore` 统一解析路径。`manifest.yml` 记录 `current-revision`、`previous-revision`、环境、区域基准与 `consumption-mode`。配置和资产按同一版本读取。已发布时运行端只读该版，未发布的草稿可用于登记和编辑，不能开赛。禁止在根目录生成 `<game>/<map>.yml` 副本或就地修改历史版本。
 
+`revisions/rev_<N>/map.yml` 的 `prepare.revision` 始终等于目录编号 `<N>`。当前版的编号与 `manifest.yml` 的 `current-revision` 一致。离线迁移和编辑器发布均使用 `MapTemplateStore.nextRevision(id)` 分配的编号。首次迁移即使读到 CC 1.x 的计数值 `12`，也会在 `rev_1/map.yml` 写入 `1`。
+
+编辑工作副本以打开时的当前版为基准，首次发布前为 `0`。保存或导入草稿时，`draft/map.yml` 的 `prepare.revision` 与 `draft/draft-meta.yml` 的 `based-on-revision` 保持一致。
+
 `publishRevision` 与 `rollbackRevision` 在同一存储对象上串行执行。发布先暂存世界、配置、资产与版本元数据，再切换清单并激活。激活失败恢复清单。回滚读取版本元数据并交换当前版与上一版，保留独立草稿。清理时保护仍被引用的版本。
+
+## 模板局部坐标
+
+`templates/` 内草稿与每版 `map.yml` 只保存 `{x, y, z, yaw, pitch}` 或 `x:y:z:yaw:pitch`。禁止 `world-name`、`world`、`world_key` 及字符串中的世界名前缀。BuildMart 的 `assets/material-manifest.yml` 保留地图名和材料统计，省略世界名。激流教学场地的出生点也使用局部坐标。配置中显式世界只用于 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml`。玩家 PDC 返回点另存完整世界标识。
+
+`BaseGameConfig.runtimeView(world, dx, dz)` 为每个副本或网格单元创建独立视图。仅在解析时把 `(x, y, z)` 转为 `(x + dx, y, z + dz)`，保留朝向。`TemplateEditorTarget` 用 `bindActiveRuntimeWorld` 绑定编辑世界，偏移为零。读取旧版时 `TemplateConfigNormalizer` 只清理内存中的配置。导入、存草稿和发布时清理工作副本，历史版本保持原样。
 
 ## 消耗模式与世界租约
 
@@ -95,6 +105,6 @@ java -cp "$CLASSPATH" ink.ziip.championshipscore.core.world.template.MapTemplate
   --data-dir "$DATA_DIR" --dimensions-dir "$DIMENSIONS_DIR" --dry-run
 ```
 
-核对来源、边界、排除区、区域数量和教学世界。共享世界按本图边界向外提取 16 个区块，另向外 2 个区块划保护区。邻图内部与提取区相交且不碰保护区时才排除。缺失来源、地形或边界须先处理。去掉 `--dry-run` 执行写入，`--skip-existing` 跳过已有发布版或草稿。
+迁移工具先按旧配置的 `world-name` 定位来源，再将局部坐标与同版资产写到新模板。详见[部署与迁移](../03-operations/01-deployment-and-migration.md)。核对来源、边界、排除区、区域数量和教学世界。共享世界按本图边界向外提取 16 个区块，另向外 2 个区块划保护区。邻图内部与提取区相交且不碰保护区时才排除。缺失来源、地形或边界须先处理。去掉 `--dry-run` 执行写入，`--skip-existing` 跳过已有发布版或草稿。
 
 匹配赛建的共享蓝图在 `games/buildmart/blueprints/`。`BuildMartBlueprint` 优先读取不早于 YAML 的同名 `.ccbp` 缓存，也支持独立二进制文件。`BinaryBlueprintCodec` 以 `CCBP001` 开头，GZIP 负载依次保存方块状态调色板、方块数、相对坐标与调色板索引、名称和星级。相对坐标使用 ZigZag 和 VarInt。修改解析或缓存策略时核对[蓝图验证](../05-validation/04-buildmart-blueprint-validation.md)。

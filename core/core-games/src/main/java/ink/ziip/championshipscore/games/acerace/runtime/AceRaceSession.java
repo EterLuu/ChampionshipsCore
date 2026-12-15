@@ -89,7 +89,7 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
     private AceRaceCourse readCourse(int defaultFallY) {
         return AceRaceCourseLoader.load(
                 config,
-                config.getConfiguredWorld(),
+                config.runtimeWorldName(),
                 defaultFallY,
                 (action, detail) -> slot.log(java.util.logging.Level.WARNING, action, detail));
     }

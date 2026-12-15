@@ -336,11 +336,19 @@ public class PrepareSessionManager extends BaseManager
                     Path document = draft ? store.draftConfigFile(id) : store.activeConfigFile(id);
                     Path assets = draft ? store.draftAssetsDir(id) : store.activeAssetsDir(id);
                     var yaml = TemplateEditorTarget.read(document);
-                    TemplateEditorTarget.bind(yaml, id.editWorldName());
                     yaml.set("prepare.published", false);
                     yaml.set("prepare.dirty", true);
+                    TemplateConfigNormalizer.normalizeMapYaml(yaml, base);
                     Path file = stage.resolve("map.yml");
                     yaml.save(file.toFile());
+                    if (game == GameTypeEnum.BuildMart
+                            && Files.isRegularFile(assets.resolve("material-manifest.yml"))) {
+                        Path copy = stage.resolve("assets");
+                        TemplateAssets.copyAssets(assets, copy);
+                        TemplateEditorTarget.normalizeMaterialManifest(
+                                id, copy, manager.getMapConfig(map).getAreaName());
+                        assets = copy;
+                    }
                     store.saveDraft(
                             id, source, file, Files.isDirectory(assets) ? assets : null, base);
                 } finally {

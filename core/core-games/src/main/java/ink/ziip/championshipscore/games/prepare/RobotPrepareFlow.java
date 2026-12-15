@@ -79,7 +79,9 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
         if (lanes < 1 || lanes > VerificationCourse.MAX_LANES)
             throw new IOException(MessageConfig.codeText("robot.settings"));
 
-        if (world == null || !world.getName().equals(config.getConfiguredWorld()))
+        if (world == null
+                || (!config.runtimeWorldName().isBlank()
+                        && !world.getName().equals(config.runtimeWorldName())))
             throw new IOException(MessageConfig.codeText("robot.venue-state"));
         if (!config.isPrepareWorldBuilt()) {
             for (Vector floor : floors(0))
@@ -239,7 +241,7 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
         var errors = validateForDisplay(session);
         if (!errors.isEmpty()) return errors;
         var config = (RobotConfig) session.getTarget().config();
-        World world = Bukkit.getWorld(config.getConfiguredWorld());
+        World world = Bukkit.getWorld(config.runtimeWorldName());
         if (world == null) {
             errors.add(MessageConfig.codeText("robot.venue-state"));
             return errors;

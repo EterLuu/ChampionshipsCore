@@ -89,7 +89,7 @@ public final class ConquestConfig extends BaseGameConfig {
             throw new IllegalArgumentException(
                     "Expected " + expected + " map anchors in " + areaName);
         return values.stream()
-                .map(s -> ConfiguredLocation.read(s).requireWorld(getConfiguredWorld()))
+                .map(s -> ConfiguredLocation.read(s).acceptWorld(runtimeWorldName()))
                 .toList();
     }
 

@@ -129,7 +129,6 @@ public class TNTRunConfig extends BaseGameConfig {
     @Override
     public boolean isPrepareReady() {
         return super.isPrepareReady()
-                && !getConfiguredWorld().isBlank()
                 && isPrepareWorldBuilt()
                 && areaPos1 != null
                 && areaPos2 != null
@@ -184,7 +183,9 @@ public class TNTRunConfig extends BaseGameConfig {
             List<String> derived = new ArrayList<>();
             for (int i = 0; i < copies; i++) {
                 derived.add(
-                        runtimeCoordinates(copySpawn).offset(getCopyGrid().delta(i)).asString());
+                        runtimeCoordinates(copySpawn)
+                                .offset(getCopyGrid().delta(i))
+                                .asCoordinateString());
             }
             return derived;
         }

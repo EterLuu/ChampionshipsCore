@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.games.prepare.step;
 
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
@@ -12,7 +12,6 @@ import ink.ziip.championshipscore.games.prepare.StepCaptureType;
 
 import net.kyori.adventure.text.Component;
 
-import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -26,9 +25,8 @@ import java.util.function.Predicate;
 
 /**
  * A list of serialized locations (e.g. {@code escapee-spawn-points}). Add appends the player's
- * current location (via {@link LocationConfig#asString}); clear empties the list. Considered set
- * when the list is non-empty. Managed through a small sub-GUI ({@code ListStepGui}) rather than a
- * direct click.
+ * current location; clear empties the list. Considered set when the list is non-empty. Managed
+ * through a small sub-GUI ({@code ListStepGui}) rather than a direct click.
  */
 public class ListStep extends PrepareStep {
 
@@ -68,7 +66,10 @@ public class ListStep extends PrepareStep {
     public String listAdd(@NotNull PrepareSession session, @NotNull Player player) {
         adder.accept(
                 session.getTarget(),
-                LocationConfig.asString(TeleportPositions.centerOnBlock(player.getLocation())));
+                session.getTarget()
+                        .config()
+                        .serializeCoordinate(
+                                TeleportPositions.centerOnBlock(player.getLocation())));
         session.markDirty();
         return CoreMessages.formatAdminSuccess(
                 MapEditorMessages.MAP_EDITOR_STEP_POINT_ADDED_CURRENT.replace(
@@ -110,7 +111,10 @@ public class ListStep extends PrepareStep {
         if (index < 0 || index >= values.size()) return null;
         values.set(
                 index,
-                LocationConfig.asString(TeleportPositions.centerOnBlock(player.getLocation())));
+                session.getTarget()
+                        .config()
+                        .serializeCoordinate(
+                                TeleportPositions.centerOnBlock(player.getLocation())));
         setter.accept(session.getTarget(), values);
         session.markDirty();
         return CoreMessages.formatAdminSuccess(
@@ -157,15 +161,14 @@ public class ListStep extends PrepareStep {
 
     private static String formatLocation(String value) {
         try {
-            Location location = LocationConfig.readLocation(value);
-            String world = location.getWorld() == null ? "?" : location.getWorld().getName();
-            return world
-                    + " @ "
-                    + format(location.getX())
+            var location = ConfiguredLocation.read(value);
+            String prefix = location.world() == null ? "" : location.world() + " @ ";
+            return prefix
+                    + format(location.x())
                     + ", "
-                    + format(location.getY())
+                    + format(location.y())
                     + ", "
-                    + format(location.getZ());
+                    + format(location.z());
         } catch (Exception ignored) {
             return value;
         }

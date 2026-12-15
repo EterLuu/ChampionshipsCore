@@ -5,7 +5,6 @@ enabled: true
 # The prototype is built once per blueprint version. A lower prototype-version clears the whole
 # teaching footprint and rebuilds it; set it to 0 only when intentionally rebuilding.
 spawn:
-  world: riptide_introduction
   x: 0.5
   y: 80.0
   z: 0.5
