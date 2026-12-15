@@ -8,31 +8,61 @@
 
 | 枚举 | 命令 | 启动类型 | 内部分区 | 正式轮次 | DAILY 适配器 | 主要入口与注意事项 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `Bingo` | `bingo` | 多队 | 否 | 按序 | 有 | `BingoManager` 经执行路由启动，`RemoteBingoSlots` 管理一次性场地，轮间交接与世界释放按[Bingo 准则](10-bingo-development.md#远端提交与资源交还)执行 |
-| `ParkourTag` | `parkourtag` | 双队副本 | 否 | 配对 | 无 | `ParkourTagManager`，按参赛名册校验整场追击次数 |
-| `BattleBox` | `battlebox` | 双队副本 | 否 | 配对 | 无 | `BattleBoxManager`，每对队伍独占副本，整批预热 |
-| `TNTRun` | `tntrun` | 多队 | 是 | 首图三轮 | 无 | `TNTRunManager`，消失方块及边界只影响所选区 |
-| `LaserShowdown` | `lasershowdown` | 多队 | 是 | 首图三轮 | 有 | `LaserShowdownManager`，按编号分配席位，自动选择跳过空区 |
-| `SkyWars` | `skywars` | 多队 | 否 | 按序 | 无 | `SkyIslandManager`，独立注册乱斗规则与地图 |
-| `SkyBlockle` | `skyblockle` | 多队 | 否 | 按序 | 无 | `SkyIslandManager`，独立注册生存战规则与地图 |
-| `TGTTOS` | `tgttos` | 多队 | 否 | 按序 | 无 | `TGTTOSManager`，方块动画绑定本次地形快照 |
-| `DragonEggCarnival` | `dragoneggcarnival` | 决赛 | 否 | 决赛 | 有 | `DragonEggCarnivalManager`，DAILY 由两支临时队伍进入 |
-| `ParkourWarrior` | `parkourwarrior` | 多队 | 否 | 按序 | 有 | `ParkourWarriorManager`，同图可开多个独立副本，日常可单人 |
-| `HotyCodyDusky` | `hotycodydusky` | 多队 | 是 | 循环三轮 | 无 | `HotyCodyDuskyManager`，正式赛仅选配置池内的地图，各区独立传鱼 |
-| `BuildMart` | `buildmart` | 多队 | 否 | 按序 | 无 | `BuildMartManager`，区分地图材料资产与全局蓝图 |
-| `Dodgebolt` | `dodgebolt` | 决赛 | 否 | 决赛 | 无 | `DodgeboltManager`，强制到场例外限专用决赛入口 |
-| `AceRace` | `acerace` | 多队 | 否 | 按序 | 有 | `AceRaceManager`，同图各副本有独立进度、跳板及显隐，日常可单人 |
-| `RiptideRush` | `riptide` | 多队 | 否 | 循环三轮 | 无 | `RiptideRushManager`，预建的赛道仅由对应赛程和轮次接管 |
-| `FrostbiteFrenzy` | `frostbite-showdown` | 多队 | 是 | 循环三轮 | 无 | `FrostbiteManager`，四个物理区共用比赛结果 |
-| `FrostbiteConquest` | `frostbite-conquest` | 多队 | 否 | 循环三轮 | 无 | `ConquestManager`，每队最多四个登记席位 |
-| `LaserBox` | `laserbox` | 双队副本 | 否 | 配对 | 无 | `LaserBoxManager`，按赛程保留选择，换副本仍可读取 |
-| `SulfurSoccer` | `sulfursoccer` | 决赛 | 否 | 决赛 | 无 | `SulfurSoccerManager`，每队一至四人 |
-| `CraftingFeast` | `craftingfeast` | 多队 | 是 | 按序 | 有 | `CraftingFeastManager`，每队一间餐厅，首轮可有教学 |
-| `IAmNotARobot` | `iamnotarobot` | 多队 | 是 | 按序 | 无 | `RobotManager`，每队四席，每队一条赛道 |
+| `Bingo` | `bingo` | 多队 | 否 | 按序 | 有 | `BingoManager`、`BingoSession`。三维度共用题卡和计分，远端由执行路由分派 |
+| `ParkourTag` | `parkourtag` | 双队副本 | 否 | 配对 | 无 | `ParkourTagManager`、`ParkourTagSession`。每副本两条追击路线，核对整场追击次数 |
+| `BattleBox` | `battlebox` | 双队副本 | 否 | 配对 | 无 | `BattleBoxManager`、`BattleBoxSession`。每对独占平移副本，同批预热后放行 |
+| `TNTRun` | `tntrun` | 多队 | 是 | 首图三轮 | 无 | `TNTRunManager`、`TNTRunSession`。按启用塔楼轮转出生点，限制地板扫描与 TNT 雨 |
+| `LaserShowdown` | `lasershowdown` | 多队 | 是 | 首图三轮 | 有 | `LaserShowdownManager`、`LaserShowdownSession`。按出生池负载分席，日常随机一区 |
+| `SkyWars` | `skywars` | 多队 | 否 | 按序 | 无 | `SkyIslandManager`、`SkyIslandSession`。共用空岛实现，独立加载乱斗规则与地图池 |
+| `SkyBlockle` | `skyblockle` | 多队 | 否 | 按序 | 无 | `SkyIslandManager`、`SkyIslandSession`。独立加载生存战规则、坐骑与地图池 |
+| `TGTTOS` | `tgttos` | 多队 | 否 | 按序 | 无 | `TGTTOSManager`、`TGTTOSSession`。方块动画绑定本次地形快照 |
+| `DragonEggCarnival` | `dragoneggcarnival` | 决赛 | 否 | 决赛 | 有 | `DragonEggCarnivalManager`、`DragonEggCarnivalSession`。日常由两支临时队伍进入，准备阶段等待龙生成 |
+| `ParkourWarrior` | `parkourwarrior` | 多队 | 否 | 按序 | 有 | `ParkourWarriorManager`、`ParkourWarriorSession`。同图副本隔离路线进度，日常可单人 |
+| `HotyCodyDusky` | `hotycodydusky` | 多队 | 是 | 循环三轮 | 无 | `HotyCodyDuskyManager`、`HotyCodyDuskySession`。正式赛限配置池，分盆传鱼、全局计分 |
+| `BuildMart` | `buildmart` | 多队 | 否 | 按序 | 无 | `BuildMartManager`、`BuildMartSession`。按本局队数生成地块，共用材料区 |
+| `Dodgebolt` | `dodgebolt` | 决赛 | 否 | 决赛 | 无 | `DodgeboltManager`、`DodgeboltSession`。多局累计胜场，胜方展示后结算 |
+| `AceRace` | `acerace` | 多队 | 否 | 按序 | 有 | `AceRaceManager`、`AceRaceSession`。同图副本独立计圈、跳板和显隐，日常可单人 |
+| `RiptideRush` | `riptide` | 多队 | 否 | 循环三轮 | 无 | `RiptideRushManager`、`RiptideRushSession`。按赛程和轮次接管预建赛道，连续过段 |
+| `FrostbiteFrenzy` | `frostbite-showdown` | 多队 | 是 | 循环三轮 | 无 | `FrostbiteManager`、`FrostbiteSession`。按轮次交叉分席，各区共用结果 |
+| `FrostbiteConquest` | `frostbite-conquest` | 多队 | 否 | 循环三轮 | 无 | `ConquestManager`、`ConquestSession`。2 至 16 队，每队至多四个登记席位 |
+| `LaserBox` | `laserbox` | 双队副本 | 否 | 配对 | 无 | `LaserBoxManager`、`LaserBoxSession`。赛程内保留选择，换副本仍可读取 |
+| `SulfurSoccer` | `sulfursoccer` | 决赛 | 否 | 决赛 | 无 | `SulfurSoccerManager`、`SulfurSoccerSession`。每队一至四人，按冠军判定推进 |
+| `CraftingFeast` | `craftingfeast` | 多队 | 是 | 按序 | 有 | `CraftingFeastManager`、`CraftingFeastSession`。每队一间餐厅，首轮可用 `FeastLesson` 教学 |
+| `IAmNotARobot` | `iamnotarobot` | 多队 | 是 | 按序 | 无 | `RobotManager`、`RobotSession`。每队四席，按队序独占赛道 |
 
 “按序”使用本次选中的完整地图序列，每张图开一轮。“首图三轮”只用第一张。“循环三轮”按顺序重复至三轮，超出的地图不参与本次赛程。指定单图会相应地重复该图。配对使用首图，轮数为 `min(9, 队数 - 1)`，前半段向上取整用预排轮转，随后按成绩与交手记录排对阵。决赛由 `FinaleStart` 单独启动，局内分局按对应玩法处理。
 
 表内的 DAILY 表示已有程序入口。实际开放还要满足游戏开关、`daily.enabled-games`、模式、排队条件和可用场地，见[自由游玩](../02-games/04-daily-mode.md)。`FormalEventMapResolverTest` 对照枚举、命令、启动类型、分区、两图轮换和日常适配器检查此表。
+
+## 二十一项游戏场地与会话架构矩阵
+
+按 `GameTypeEnum` 顺序列出本地装配。场地列写实际构造的类型，含匿名覆写。布局列写会话使用的几何与分区策略。`BoutFlow` 只管一次准入内的推进，和上表的正式轮次分别选取。
+
+| 游戏枚举 | Manager 与 Slot | VenueLayout 与 SubArenaPolicy | BoutFlow | Session 与 Events | Sidebar 与展示 |
+| --- | --- | --- | --- | --- | --- |
+| `Bingo` | `BingoManager`、`BingoSlot`。远端 `RemoteBingoManager`、`RemoteBingoSlot` | `BingoVenue` 或远端 `RemoteClusterVenue` / `NONE` | `SingleBoutFlow`（仅本地） | `BingoSession`、`BingoEvents`。远端 `WorkerMatchSession`、`WorkerListener` | `BingoSidebar`，查看者任务。远端 `WorkerSidebar` |
+| `ParkourTag` | `ParkourTagManager`、`ArenaSlot` | `DualTrackPairedVenue` / `NONE` | `PairedDuelBoutFlow` | `ParkourTagSession`、`ParkourTagEvents` | `ParkourTagSidebar`，双方对阵 |
+| `BattleBox` | `BattleBoxManager`、`ArenaSlot` | `PairedCopyVenue` / `NONE` | `PairedDuelBoutFlow` | `BattleBoxSession`、`BattleBoxEvents` | `BattleBoxSidebar`，双方对阵 |
+| `TNTRun` | `TNTRunManager`、`ArenaSlot` | `PartitionedGridVenue` / `PARTITIONED_GRID` | `SingleBoutFlow` | `TNTRunSession`、`TNTRunEvents` | `TNTRunSidebar`，存活人数、降雨倒计时 |
+| `LaserShowdown` | `LaserShowdownManager`、`ArenaSlot` | `PartitionedGridVenue` / `PARTITIONED_GRID` | `SingleBoutFlow` | `LaserShowdownSession`、`LaserShowdownEvents` | `LaserShowdownSidebar`，击杀数 |
+| `SkyWars` | `SkyIslandManager`、`ArenaSlot` | `SingleArenaVenue` / `NONE` | `SingleBoutFlow` | `SkyIslandSession`、`SkyIslandEvents` | `SkyIslandSidebar`，存活人数与队数 |
+| `SkyBlockle` | `SkyIslandManager`、`ArenaSlot` | `SingleArenaVenue` / `NONE` | `SingleBoutFlow` | `SkyIslandSession`、`SkyIslandEvents` | `SkyIslandSidebar`，存活人数与队数 |
+| `TGTTOS` | `TGTTOSManager`、`ArenaSlot` | `SingleArenaVenue` / `NONE` | `SingleBoutFlow` | `TGTTOSSession`、`TGTTOSEvents` | `TGTTOSSidebar`，抵达人数 |
+| `DragonEggCarnival` | `DragonEggCarnivalManager`、`DragonEggCarnivalSlot` | `SingleArenaVenue` / `NONE` | `PairedDuelBoutFlow` | `DragonEggCarnivalSession`、`DragonEggCarnivalEvents` | `DragonEggCarnivalSidebar`，双方积分 |
+| `ParkourWarrior` | `ParkourWarriorManager`、`ArenaSlot` | `MultiplexedTrackVenue` / `NONE` | `SingleBoutFlow` | `ParkourWarriorSession`、`ParkourWarriorEvents` | `ParkourWarriorSidebar`，主线、支线 |
+| `HotyCodyDusky` | `HotyCodyDuskyManager`、`ArenaSlot` | `PartitionedGridVenue` / `PARTITIONED_GRID` | `SingleBoutFlow` | `HotyCodyDuskySession`、`HotyCodyDuskyEvents` | `HotyCodyDuskySidebar`，波次状态、持鱼者 |
+| `BuildMart` | `BuildMartManager`、`ArenaSlot` | `HubAndTeamPlotsVenue` / `NONE` | `SingleBoutFlow` | `BuildMartSession`、`BuildMartEvents` | `BuildMartSidebar`，星级、金色蓝图 |
+| `Dodgebolt` | `DodgeboltManager`、`DodgeboltSlot` | `SingleArenaVenue` / `NONE` | `MultiBoutMatchFlow` | `DodgeboltSession`、`DodgeboltEvents` | `DodgeboltSidebar`，局号、双方胜场 |
+| `AceRace` | `AceRaceManager`、`ArenaSlot` | `MultiplexedTrackVenue` / `NONE` | `SingleBoutFlow` | `AceRaceSession`、`AceRaceEvents` | `AceRaceSidebar`，圈速、检查点 |
+| `RiptideRush` | `RiptideRushManager`、`RiptideRushSlot` | `ProceduralCourseVenue` / `NONE` | `MultiBoutMatchFlow` | `RiptideRushSession`、`RiptideRushEvents`、`RiptideIntroductionSession` | `RiptideRushSidebar`，进度、存活、挑战 |
+| `FrostbiteFrenzy` | `FrostbiteManager`、`ArenaSlot` | `PartitionedGridVenue` / `PARTITIONED_GRID` | `SingleBoutFlow` | `FrostbiteSession`、`FrostbiteEvents` | `FrostbiteSidebar`，击杀、冻结状态 |
+| `FrostbiteConquest` | `ConquestManager`、`ArenaSlot` | `SingleArenaVenue` / `NONE` | `SingleBoutFlow` | `ConquestSession`、`ConquestEvents` | `ConquestSidebar`，分数、状态、轮号 |
+| `LaserBox` | `LaserBoxManager`、`ArenaSlot` | `PairedCopyVenue` / `NONE` | `PairedDuelBoutFlow` | `LaserBoxSession`、`LaserBoxEvents`、`LaserBoxIntroductionSession` | `LaserBoxSidebar`，双方进度、击杀 |
+| `SulfurSoccer` | `SulfurSoccerManager`、`SulfurSoccerSlot` | `SingleArenaVenue` / `NONE` | `MultiBoutMatchFlow` | `SulfurSoccerSession`、`SulfurSoccerEvents` | `SulfurSoccerSidebar`，进球数、目标和状态 |
+| `CraftingFeast` | `CraftingFeastManager`、`ArenaSlot` | `TeamLaneVenue` / `TEAM_LANE` | `SingleBoutFlow` | `CraftingFeastSession`、`CraftingFeastEvents`、`FeastLesson` | `CraftingFeastSidebar`，订单、评价、连击 |
+| `IAmNotARobot` | `RobotManager`、`ArenaSlot` | `TeamLaneVenue` / `TEAM_LANE` | `SingleBoutFlow` | `RobotSession`、`RobotEvents` | `RobotSidebar`，房间、剩余时间 |
+
+`BingoSlot` 在 LOCAL 模式运行 `BingoSession`。REMOTE 使用一次性的 `RemoteBingoSlot` 和 `MatchDriver.Remote`，Core 只跟踪名册、执行与结算，不创建本地会话、事件或赛制。远端由 `WorkerMatchSession` 管理玩法，`WorkerListener` 订阅事件，`WorkerEvents` 分配消息序号，`WorkerSidebar` 生成侧栏，见[资源交还](10-bingo-development.md#远端提交与资源交还)。两种空岛共用一套类，按枚举分别实例化。双队多分局仍保留 `PairedDuelBoutFlow` 的对手快照。
 
 ## 从注册到首局
 
@@ -50,55 +80,162 @@
 
 - `MatchDriver` 提供执行方式和远端停止、释放等操作。远程 Bingo 使用无本地监听器的构造入口，Core 只保留本次名册、执行上下文和结算。区块预热、地图还原和倒计时方块由实际运行世界的一端管理。
 - `GameTypeEnum` 记录副本与内部分区类型。`SubArenaCapable` 提供分区数量和校验，`CustomAdmissionRules` 补充开局检查和日常容量判断。决赛仍由 `FinaleGameRegistry` 认定，`FinaleGameAdapter` 处理公告、首轮种子、开局与管理操作。
-- `SidebarContributor` 为当前查看者填写模板值和多行内容。只使用通用字段的游戏沿用默认实现。游戏专用 PAPI 实现在各自的 `presentation/` 包中，原扩展类和标识保留。
+- `SidebarContributor` 为当前查看者填写模板值和多行内容。21 项本地玩法都委托专用侧栏贡献数据。游戏专用 PAPI 实现在各自的 `presentation/` 包中，原扩展类和标识保留。
 - `SpectateMenuDescriptor` 提供场地显示名和目的地，`LocatorBarProvider` 提供定位栏范围，`InteractiveArenaListener` 声明玩法是否接管配方书。编辑器的操作拦截、退出和卸载由 `PrepareFlowDefinition` 分发。
 
 ## 四个组合维度
 
-| 维度 | 接入点 | 生命周期与边界 |
+| 维度 | 选择依据 | 所有权 |
 | --- | --- | --- |
-| 场地身份 | `ArenaSlotManager<C, S>`、`ArenaSlot<C>` | 管理器注册地图与副本，场地保存配置、物理编号和当前局引用。服务之间传递场地，异步动作另行捕获原局 |
-| 本局玩法 | `MatchSession<C>` | `SessionFactory` 为本次准入创建 `<Game>Session`，保存队伍、参赛者、选区与玩法进度，释放后不复用 |
-| 空间布局 | `VenueLayout`、`SubArenaScalingPolicy` | 描述边界、落点、预热和可选分区。几何对象不持有计分、计时和旁观身份 |
-| 局内赛制 | `BoutFlow` | `SingleBoutFlow` 执行单局，`PairedDuelBoutFlow` 固定对手归属，`MultiBoutMatchFlow` 按胜负条件推进局内分局。正式赛跨轮推进仍归赛程 |
+| 场地 | 同一注册地图能否并发多局 | `ArenaSlotManager<C, S>` 按地图管理 `ArenaSlot<C>`。每个常驻副本保存配置、物理编号、布局工厂、`SessionFactory` 和至多一个活动会话 |
+| 会话 | 本局有哪些人、如何归属成绩 | `MatchSession<C>` 持有本局名册、实际分区和玩法进度。`MultiTeamMatchSession<C>` 面向多队，`PairedMatchSession<C>` 固定左右队与参赛者的对手。重开必须重新构造 |
+| 布局 | 哪些空间可用，按什么顺序分配 | `VenueLayout` 提供可用区、边界、落点和旁观位置。`SubArenaScalingPolicy` 在准入时解析选择。世界就绪后 `createVenue()` 可按名册或关卡计划生成几何 |
+| 赛制 | 何时结束本局或继续下一分局 | `SingleBoutFlow` 直接结算，`PairedDuelBoutFlow` 加入对手归属，`MultiBoutMatchFlow` 按终局条件推进。正式赛换图、配对和轮号归赛程 |
 
-本地布局按用途分为以下七类。专用子类沿用对应布局的契约。
+独立副本各有 `GameRun` 和会话，即便 `MultiplexedTrackVenue` 共用物理坐标也要隔离进度和显隐。多个分区可以同属一个场地。`DualTrackPairedVenue` 的两侧和 `HubAndTeamPlotsVenue` 的各队地块都没有独立的 `--arena` 选项。展示通过 `ArenaSlot.contributeSidebar` 转给活动会话，后者调用 `<Game>Sidebar` 读取当前查看者所需的值，不另存比赛状态。
 
-| 布局 | 用途与示例 |
-| --- | --- |
-| `SingleArenaVenue` | 单一边界和落点。本地 `BingoVenue` 将主世界、下界和末地纳入同一局 |
-| `PairedCopyVenue` | 两队独占平移后的副本。跑酷追击用 `DualTrackPairedVenue` 管理两侧边界 |
-| `MultiplexedTrackVenue` | 王牌竞速和跑路战士的独立副本共用物理赛道，隔离进度、方块视图及显隐 |
-| `PartitionedGridVenue` | TNT 飞跃等玩法在一局中选择多个物理区，空区保留原编号 |
-| `TeamLaneVenue` | 合成盛宴与人机验证按队序分配独占位置 |
-| `HubAndTeamPlotsVenue` | 建筑玩法共用中心区，按本局名册生成队伍地块 |
-| `ProceduralCourseVenue` | 激流勇进在世界就绪后按本局计划生成赛段 |
+## 阶段图、事件作用域与机制组合
 
-跨服执行使用 `RemoteClusterVenue`，Core 端没有可供本地预热的区域。事件与展示也按会话组合。用 `EventScope` 挂接玩法事件，用 `MatchProtectionTrait` 处理被动保护。`ArenaSlot.contributeSidebar` 将当前查看者的贡献请求转给活动会话，后者调用 `<Game>Sidebar`，例如 `TNTRunSidebar.contribute(this, sidebar)`。侧栏只读取本局状态，关闭后不保留会话引用。
+`PhaseGraph` 在所属线程上管理进入、逐刻、退出和清理。激活前用 `phase` 配置各阶段、用 `attach` 加入 `MechanicTrait`，阶段资源在 `onPhaseExit` 或 `onCleanup` 释放，重置和最终释放分别走 `onReset` 与 `onDispose`。异步回调用 `guard` 核对代次。使用 `RoundTasks` 或会话的 `eachGameTick`、`laterInGame` 调度，禁止在场地和会话直接调用 Bukkit 的 `runTask*`。
 
-## 阶段图与机制组合
+- `session.attach()` 先把 `MatchProtectionTrait` 挂到图上。它通过 `EventScope.protect` 保护旁观者、介绍、倒计时和赛后等待者，交互教学只能按需放行世界操作。
+- `onOpen()` 中用 `events.on` 注册单项回调，`events.listen` 发现事件对象的注解方法，`events.onMove` 按优先级接收有目标且位置变化的移动。`ScopedEventRouter` 复用 Bukkit 订阅，按玩家归属或世界分发。扫描、延迟动作和直接入口仍要核对 `isGameplayParticipant`。
+- `phaseEvents(stage)` 只允许在当前阶段创建子作用域，离开阶段关闭。父作用域关闭会递归撤销订阅，旧分发快照也失效。局内调用 `finishBout()`，由赛制决定是否结算，详见[场地阶段](07-match-lifecycle.md#场地阶段)。
 
-`PhaseGraph` 在单一所属线程驱动玩法阶段。激活前用 `phase` 声明进入、逐刻和退出动作，按需限制合法转换，用 `attach` 组合 `MechanicTrait`。机制用 `onPhaseEnter`、`onPhaseExit` 管理阶段资源，`onReset` 重置可复用状态，`onDispose` 释放最终资源。迟到回调用 `guard` 核对代次。场地准入、正式轮次与唯一终态仍归 [GameRun](07-match-lifecycle.md#场地阶段)。
+### 新游戏接入骨架
 
-`SessionFactory` 收到的 `SessionContext` 保留本轮名册和已解析的物理编号。世界就绪后才读取落点与边界。通过 `VenueLayout` 定义可用区、区块预热及旁观落点。网格使用 `PARTITIONED_GRID`，独占餐厅或赛道使用 `TEAM_LANE`，单区使用 `NONE`。`RoundMap` 只固定运行副本及原选择，各轮由 `GameAdmission` 重新解析 `AUTO`。
+示例假设已注册枚举 `Example`、地图配置和侧栏字段。每图一个副本，布局工厂传入 `SingleArenaVenue::from`，会话工厂使用示例会话的构造方法引用。下列类省略包名和导入，实际按职责分文件。
 
-在 `onOpen` 通过 `events.on` 或 `events.listen` 订阅整局事件。只在当前阶段生效的订阅用 `phaseEvents(stage)`，阶段退出自动关闭。所有本地场次都挂载 `MatchProtectionTrait`。移动用 `events.onMove` 指定优先级，过滤纯视角变化。调用 `finishBout()` 后由胜负条件决定进入下一次倒计时或结算。结算展示结束或中止后，场地解除对本局的引用。
+```java
+public final class ExampleManager extends ArenaSlotManager<ExampleConfig, ArenaSlot<ExampleConfig>> {
+    private static final GameTypeEnum GAME = GameTypeEnum.Example;
+
+    public ExampleManager(RuntimePlugin plugin) {
+        super(plugin);
+    }
+
+    @Override
+    public void load() {
+        loadTemplateDefinitions(GAME, this::loadMap);
+    }
+
+    private boolean loadMap(String name) {
+        if (areas.containsKey(name)) return false;
+        var config = new ExampleConfig(plugin, name);
+        config.initializeActiveTemplate(GAME);
+        if (!loadConfiguredWorld(GAME, config)) return false;
+        register(name, config);
+        return true;
+    }
+
+    @Override
+    protected boolean loadAreaAfterRename(String name, String world) {
+        return loadMap(name);
+    }
+
+    @Override
+    protected boolean createAreaDraft(String name, String world) {
+        if (areas.containsKey(name)) return false;
+        var config = new ExampleConfig(plugin, name);
+        if (!createTemplateDraft(GAME, config, world)) return false;
+        register(name, config);
+        return true;
+    }
+
+    private void register(String name, ExampleConfig config) {
+        config.setAreaName(name);
+        createMapInstances(
+                name, 1,
+                index -> new ArenaSlot<>(
+                        plugin, GAME, config, index,
+                        SingleArenaVenue::from, ExampleSession::new));
+    }
+}
+
+public final class ExampleSession extends MultiTeamMatchSession<ExampleConfig> {
+    public ExampleSession(SessionContext<ExampleConfig> request) {
+        super(request);
+    }
+
+    @Override protected void onOpen() { events.listen(new ExampleEvents(this)); }
+    @Override protected void onWorldsReady() { /* 此时才可读取已挂载的世界 */ }
+    @Override public void prepareArena() { /* 介绍前布置场地 */ }
+    @Override public void prepareBout(int index) { countdownToBout(index, 5); }
+
+    @Override
+    protected void onProgress(int index) {
+        laterInGame(1200L, this::finishBout);
+    }
+
+    @Override protected void beforeSettlement() { /* 补记本局得分 */ }
+    @Override public void onSettlementStarted() { /* 恢复参赛者状态 */ }
+    @Override protected void onClose() { /* 释放本局自有资源 */ }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        ExampleSidebar.contribute(this, sidebar);
+    }
+}
+
+record ExampleEvents(ExampleSession session) {
+    @EventHandler
+    public void onInteract(PlayerInteractEvent event) {
+        if (session.stage() != GameStageEnum.PROGRESS
+                || !session.isGameplayParticipant(event.getPlayer())) return;
+        // 校验本局交互目标后再更新进度。
+    }
+}
+
+public final class ExampleSidebar {
+    public static void contribute(ExampleSession session, SidebarContribution sidebar) {
+        sidebar.put("example.players", Integer.toString(session.participants().size()));
+    }
+}
+```
 
 物理位移统一经平台 `MovementAuthority` 执行。按动作选择 `setVelocity`、`launch`、`knockback` 或激流入口，速度、跳跃、传送及临时飞行按类型授予有限 tick 的豁免。`VulcanExemptionBridge` 只在软依赖 Vulcan 启用时接入事件。豁免只覆盖对应动作，发起动作前仍要核对原连接和游戏资格。
 
-## 地图与副本
+## 地图、副本与动态分区缩放
 
-`--arena auto|all|1,3` 的动态缩放只影响局内分区。省略时使用 `auto`。网格取前 `ceil(队数 × 可用区数 / 16)` 个可用区，结果限制在 1 到可用区数之间。四区可用时，五队开启前两区。激光乱斗自动跳过缺少出生点的区，`all` 则校验每个物理区，任一区不可用就拒绝。独占赛道按队序每队一条。`1,3` 保留指定顺序并转成索引 0、2，重复、越界或容量不足时拒绝开局。
+`RoundMap.copies` 固定独立副本，`RoundMap.arenas` 保留原始选区。预检和每轮实际准入都按本轮登记队数解析，最终编号进入 `SessionContext.activeSubArenas()`。同一场地内的区共用时钟、成绩、观赛归属和释放流程。
+
+| `ArenaSelection.Mode` | 输入 | 局内分区的解析 |
+| --- | --- | --- |
+| `AUTO` | 省略或 `--arena auto` | 网格按可用顺序取前 K 区，队道按队序分配 |
+| `ALL` | `--arena all` | 选择并校验全部物理区，任何空区都会使请求失败 |
+| `EXPLICIT` | `--arena 2,4` | 从 1 起，转成索引 1、3。保留输入顺序，拒绝空项、重复、越界、不可用区和容量不足 |
+
+`SubArenaSupport.resolve` 调用 `SubArenaScalingPolicy`，随后由场地的 `validateSubArenas` 核实选择。`NONE` 按一个区解析。`TEAM_LANE` 自动取 `0..teams-1`，实际生成不超过物理容量，少于队数时拒绝。显式列表按顺序一队一条。`PARTITIONED_GRID` 以可用区数 `playable` 计算 `K = clamp(ceilDiv(teams * playable, 16), 1, playable)`，零个可用区拒绝。稀疏布局保留原编号。
+
+| 本轮队数（四区可用） | K | 每队四人的分席示例 |
+| --- | --- | --- |
+| 1–4 | 1 | 4 队共 16 席 |
+| 5–8 | 2 | 8 队 `16+16` |
+| 9–12 | 3 | 12 队 `16+16+16` |
+| 13–16 | 4 | 16 队 `16+16+16+16` |
+
+表中队数仅用于计算，仍要满足各游戏准入条件。四种网格玩法分别处理同队拆分和跨队余数。
+
+- `LaserShowdown` 的 `LaserArenaAssignments` 在每队分配前打乱池顺序，再按已用席位升序稳定排序。先让队员各进不同区，用完一轮再循环，最终区间总人数差不超过 1。`AUTO` 跳过无出生点区，`ALL` 或显式选中空区时拒绝。`DAILY` 随机选一个可玩区。
+- `FrostbiteFrenzy` 先由 `FrostbiteSession` 按队伍 ID 排序，正式赛轮号减一，其他模式取 0。`FrostbiteRound` 按 UUID 确定队内序号。队、成员和轮次均从 0 起，`multiply` 是 GF(4) 乘法，`^` 是异或。K 为 1、2、4 时取 `(member ^ multiply(team % 4, round)) % K`。K 为 3 时取 `((member ^ multiply(team % 4, round)) + team) % K`，按队轮转多出的一席，再查选区列表取物理编号。12 支四人队在算法支持的四个轮次索引中均为 `16+16+16`，正式赛仍循环三轮。
+- `HotyCodyDusky` 在缩放后由 `CodyWave.allocate` 用 `StartAllocation.spread` 按 `(team + member) % K` 分盆。先限制盆数不超过人数的一半，若有盆不足两人，逐次缩短列表前缀重算，最少保留一盆。即使 `all` 也只把实际分到人的盆写入会话，保证有追逐对手。
+- `TNTRun` 的 `assignSpawns()` 沿启用塔楼轮流发放出生点。队间延续偏移，累计人数恰好整除塔数时额外轮转一塔，避免每队首席总在同一塔。
+
+### 运行时只使用活动区
+
+以会话最终的 `activeSubArenas` 为准。`preloadLocations()` 只提交活动区落点，`inside` 与玩家专用边界检查排除未启用区。拾取点、传鱼、地板、TNT 雨、陨石和流沙按各自玩法限制在活动区。`SpectateMenu` 从 `namedSpectatorLocations()`（激光乱斗）或 `spectatorArenaLocations()`（其余网格）读取目的地，不补齐未启用区。菜单过滤不限制观众自由飞行。
+
+### 地图与副本
 
 `ArenaSlotManager` 统一注册、查询、调整与释放副本。子类不得另建副本索引。模板模式、运行坐标、迁移与发布见[地图模板与世界虚拟化](05-world-templates-and-virtualization.md)。
 
 - 在管理器的 `load()` 中调用 `loadTemplateDefinitions` 发现并注册本地模板。只有 Bingo 使用 `loadMapDefinitions` 读取 `games/bingo/areas/` 的 YAML。初始世界恢复由 `GameMapLifecycle` 跟踪，启动流程通过 `GameManager.whenInitialMapsLoaded()` 异步等待。副本使用 `createMapInstances` 创建，已构造完整的一组实例用 `registerMapInstances` 发布。只有整组构造成功才注册。`getArea` 返回代表实例，`getMapInstances` 返回该图的副本，`getRuntimeInstances` 枚举所有常驻实例。
-- 调整数量沿用 `resizeMapInstances`。缩减时让活动副本完成自己的释放。删除、改名及卸载沿用基类的注销与 `onAreaDetached`，避免另存副本表、重复注销监听器或只清理代表实例。
-- `--arena` 输入从 1 起，`ArenaSelection` 内部从 0 起。`auto` 和 `all` 由启动类型解释。复制场地先按物理编号检查占用，自动分配取足够的空闲副本。内部分区在同一局内分配，各区共享计时、结果、旁观和清理。`SubArenaSupport` 校验实际数量与出生点，`StartAllocation` 提供公共分配算法。
+- 调整数量沿用 `resizeMapInstances`。缩减时让活动副本完成自己的释放。删除、改名及卸载沿用基类的注销与 `onAreaDetached`，逐个释放所属副本及仍附着的会话。
+- `--arena` 输入从 1 起，`ArenaSelection` 内部从 0 起。`auto` 和 `all` 由启动类型解释。复制场地先按物理编号检查占用，自动分配取足够的空闲副本。内部分区在同一局内分配，各区共享计时、结果、旁观和清理。`SubArenaSupport` 委托场地校验实际数量与出生点，`StartAllocation` 提供公共分配算法。
 - 使用 `MapSetupTarget` 操作定义。配置对象或注册实例已替换时，旧的保存、编辑预览和重载回调都失效。同名重建也要做对象身份检查。`PrepareWrites` 跟踪未完成写入。比赛准入检查已发布的配置，沙盒中的未发布修改不影响现有发布版。
 - 编辑检查玩家归属和地图锁。删除与改名还需检查全部副本、正式赛程已经选中的地图和启动中的任务。改名另外要求该游戏没有正在运行的正式赛，详见[地图改名契约](05-world-templates-and-virtualization.md#地图重命名契约)。加载或保存失败保留诊断和可恢复的数据，不能用默认地图覆盖未知版本。
 
-例子中同一张 `trial` 有两个王牌竞速副本。正式赛指定红队和第二个副本，蓝队手动自动选图可以使用第一个。若把游戏改成激光乱斗，`--arena 2,4` 表示一个运行实例内选两个分区，另一个队伍不能再以 `--arena 1` 抢同一个实例。
+例子中同一张 `trial` 有两个王牌竞速副本。正式赛指定红队和第二个副本，蓝队手动开局时用 `auto` 选图可取得第一个副本。若把游戏改成激光乱斗，`--arena 2,4` 表示一个运行实例内选两个分区，另一个队伍不能再以 `--arena 1` 抢同一个实例。
 
 ```text
 /cc event start acerace trial Red --arena 2
@@ -135,7 +272,7 @@ acerace:
 
 `FeastVanillaRecipes.validate` 在世界未挂载时按资源点、补给桶和工作站检查配方可达性。优先从 Paper 26.3 自带的 `data/minecraft/loot_table/blocks/` 读取方块掉落，计算普通工具多次采集可获得的材料。无内置表的环境使用回退规则。`validateMounted` 另查高度、实际资源方块、工作站及补给桶，再执行配方校验。
 
-`BuildMartResources` 按局管理材料区与跳板，采集只更新最后采集刻，空闲 400 tick 后补给一次。`RiptideNotices` 在侧墙到来前同时停止选手和观众的题目预览，清除到期护盾提示。数学进度按人保存，停船关卡按赛道计划驱动。人机验证遵守[地图版本](../02-games/03-map-editing.md#人机验证地图版本)，注册、提交失败或卸载时释放监听器和工作队列。
+`BuildMartResources` 按局管理材料区与跳板，采集只更新最后采集刻，空闲 400 tick 后补给一次。`RiptideNotices` 在侧墙到来前同时停止选手和观众的题目预览，清除到期护盾提示。数学进度按人保存，停船关卡按赛道计划驱动。人机验证遵守[地图版本](../02-games/03-map-editing.md#人机验证地图版本)，注册失败、提交失败或卸载时释放事件绑定和工作队列。
 
 ### 竞速与跑酷
 

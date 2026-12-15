@@ -20,8 +20,14 @@ Core 的游戏根包只保留注册入口 `BingoManager`。数据库工作放在
 
 执行位置与下表的比赛模式分别选择。`config.yml` 的 `bingo.execution-mode` 按 `BingoExecutionMode` 配置。
 
-- `LOCAL` 由 Core 的 `BingoSlot` 为每次准入创建 `BingoSession`。`BingoVenue` 覆盖三个维度，整局共用名册、时钟、计分和事件作用域。会话结束后释放订阅和局内资源。
-- 远端集群（`REMOTE_CLUSTER`）的配置值为 **`REMOTE`**。不要把 `REMOTE_CLUSTER` 写入配置，未识别的值会回退到本地执行。Core 用 `RemoteBingoSlot` 和 `RemoteClusterVenue` 记录场次、代次、名册与结算归属，Worker 的 `WorkerMatchSession` 执行世界操作、玩家恢复和判题。Core 等待对应场次的 `RELEASED` 确认交还。
+| 配置值 | Core 场地与执行 | 事件、展示与释放 |
+| --- | --- | --- |
+| `LOCAL` | `BingoManager` 注册 `BingoSlot`，用 `BingoVenue` 描述三个维度。每次准入新建 `BingoSession`，共用名册、时钟和计分 | `onOpen()` 通过 `EventScope` 注册 `BingoEvents`，`BingoSidebar` 读取本局任务。结束后关闭作用域并释放会话 |
+| `REMOTE` | `RemoteBingoManager` 创建一次性的 `RemoteBingoSlot`。`RemoteClusterVenue` 无本地几何或落点。Core 跟踪场次、代次、名册和结算，不创建本地 `BingoSession` | `WorkerMatchSession` 负责世界、恢复和判题，`WorkerListener` 接收玩法事件，`WorkerSidebar` 消费冻结模板。Core 等待本场 `RELEASED` |
+
+配置值使用 `REMOTE`，不要写内部标识 `REMOTE_CLUSTER`。未识别的值回退到本地执行。
+
+LOCAL 的卡片菜单、卡片物品、指南针和传送门由 `BingoManager` 按服务生命周期统一装卸。每局的 `BingoEvents` 随会话关闭，不能为每个地图副本重复注册全局入口。
 
 `BingoStartRequest` 经 `BingoExecutionRouter` 选择本地或远端执行。`BingoManager` 异步读取内容，只允许当前加载代次和语言服务安装结果。主线程解析运行时注册项、生成配方索引并发布新题库。已经开局的种子、队伍、题面和参数保持不变。执行模式、目标 Worker 与代理路由通过重启切换。热重载禁用游戏时先撤销准入及当前比赛，回程、收件和遗留资源交还继续由 Core 进程管理。
 

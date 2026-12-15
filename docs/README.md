@@ -48,26 +48,26 @@ docs/
 | 编号 | 文档 | 内容 |
 | --- | --- | --- |
 | 4.1 | [架构总览与开发指南](04-development/01-development.md) | 依赖方向、服务装配、数据目录和源码规范 |
-| 4.2 | [测试体系与验证层次](04-development/02-testing.md) | 模块归属、隔离数据库、协议客户端与原生服 |
-| 4.3 | [旁观、实体显隐与 Tab 契约](04-development/03-spectator-visibility-contract.md) | 角色、实体线程、模式包和行为资格 |
+| 4.2 | [测试体系与验证层次](04-development/02-testing.md) | [会话与分区测试](04-development/02-testing.md#场地会话与动态分区回归)、隔离数据库与原生服 |
+| 4.3 | [旁观、实体显隐与 Tab 契约](04-development/03-spectator-visibility-contract.md) | 角色、模式包、行为资格与[两项游戏的定位栏](04-development/03-spectator-visibility-contract.md#烫手鳕鱼与跑酷追击定位栏) |
 | 4.4 | [玩家身份、登录链路与 UUID 契约](04-development/04-player-uuid-contract.md) | 代理准入、AuthMe、转发凭据与迁移 |
 | 4.5 | [地图模板、空间网格与世界虚拟化契约](04-development/05-world-templates-and-virtualization.md) | 发布与回滚、网格、租约、地图重命名和蓝图 |
-| 4.6 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | 21 项接入表、四个组合维度、动态分区、事件与侧栏 |
-| 4.7 | [比赛生命周期、阶段任务与并发准则](04-development/07-match-lifecycle.md) | 场地与会话生命周期、事件作用域、跨轮交接、停赛与撤销 |
+| 4.6 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | [21 项架构矩阵](04-development/06-game-integration.md#二十一项游戏场地与会话架构矩阵)、[接入骨架](04-development/06-game-integration.md#新游戏接入骨架)与[动态分区](04-development/06-game-integration.md#地图副本与动态分区缩放) |
+| 4.7 | [比赛生命周期、阶段任务与并发准则](04-development/07-match-lifecycle.md) | [场地阶段](04-development/07-match-lifecycle.md#场地阶段)、事件作用域、结算、释放与跨轮交接 |
 | 4.8 | [四方言数据库、积分 WAL 与交付准则](04-development/08-data-and-delivery.md) | 数据库迁移、积分重放、赛事同步与发布 |
-| 4.9 | [配置快照、MiniMessage、声明式 GUI 与展示资源](04-development/09-presentation-resources.md) | 配置版本、菜单、侧栏和跨服展示 |
+| 4.9 | [配置快照、MiniMessage、声明式 GUI 与展示资源](04-development/09-presentation-resources.md) | 配置版本、菜单、原生侧栏、PAPI 和跨服展示 |
 | 4.10 | [Bingo 共享引擎与 Folia Worker 开发准则](04-development/10-bingo-development.md) | 本地会话与远端场次、题库、判题、赛果、重放与世界交还 |
 
 ## 5. 检查与验证（05-validation）
 
 | 编号 | 文档 | 内容 |
 | --- | --- | --- |
-| 5.1 | [比赛启动验证](05-validation/01-game-start-validation.md) | 全游戏启动、分区、占用与回滚 |
+| 5.1 | [比赛启动验证](05-validation/01-game-start-validation.md) | 全游戏启动、[动态分区与分席](05-validation/01-game-start-validation.md#动态分区与分席)、占用与回滚 |
 | 5.2 | [旁观验证](05-validation/02-spectator-visibility-validation.md) | 逐游戏资格、模式包、Tab、线程与生命周期 |
 | 5.3 | [Bingo 容量验证](05-validation/03-bingo-performance-validation.md) | 压力模型、指标与端到端验收 |
 | 5.4 | [BuildMart 蓝图验证](05-validation/04-buildmart-blueprint-validation.md) | 材料、完成判定、支撑与六面遮挡 |
 | 5.5 | [Riptide 编辑性能](05-validation/05-riptide-editor-performance.md) | 展示校验、完整规划、缓存与采样 |
-| 5.6 | [比赛生命周期隔离回归](05-validation/06-lifecycle-regression.md) | 五客户端并发、名单保护、轮间占用、重连与计分增量 |
+| 5.6 | [比赛生命周期隔离回归](05-validation/06-lifecycle-regression.md) | 五客户端并发、跨轮重连、计分增量、分区缩放与会话回收 |
 | 5.7 | [Bingo 回归与排障](05-validation/07-bingo-regression.md) | 固定卡、双端比赛、故障恢复、只读查询与空服验收 |
 
 ## 6. 无人测试（06-unattended-testing）

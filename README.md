@@ -15,7 +15,9 @@ ChampionshipsCore 是用于 Minecraft 团队锦标赛的 Paper 插件，统一�
 ## 主要功能
 
 - 21 个游戏项目，包含 Bingo、BuildMart、Crafting Feast、跑酷、团队对抗和最终决赛；完整列表见 [游戏指南](docs/02-games/01-games.md)。
-- CC 2.0 为 20 个本地游戏提供[版本化地图模板](docs/04-development/05-world-templates-and-virtualization.md)，编辑、发布与比赛世界隔离，多轮地图可在同一世界切换。
+- CC 2.0 将常驻 `ArenaSlot` 与每局新建的 `MatchSession` 组合，`EventScope` 随阶段或会话退出清理订阅。详见[游戏架构矩阵](docs/04-development/06-game-integration.md#二十一项游戏场地与会话架构矩阵)。
+- 队伍少于 16 支时，四种网格玩法默认按本轮队数和可用区数[自动缩放分区](docs/02-games/02-game-start.md#选图与场地编号)。四区可用时，8 队开两区，12 队开三区。
+- 20 个非 Bingo 游戏使用[版本化地图模板](docs/04-development/05-world-templates-and-virtualization.md)，编辑、发布与比赛世界隔离，多轮地图可在同一世界切换。
 - 队伍管理、投票、多轮赛程与排行榜。四种数据库共用积分预写日志和幂等重放机制。
 - 统一观战保护、玩家实体显隐、完整 Tab 列表和可配置侧栏。
 - `DAILY` 自由游玩：匹配队列、同行小队和独立战绩。

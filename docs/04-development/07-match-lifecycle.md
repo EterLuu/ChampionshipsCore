@@ -13,10 +13,12 @@
 | `EventStartSelection` | 一份正式计划 | `EventRoster` 保存队伍顺序及成员快照，`RoundMap` 保存每轮地图名、具体副本与原始分区选择 |
 | `GameAdmission` / `ParticipantRegistry` | 队伍与场次的准入凭据、名册和交接前快照 | 哪一次准入可以释放席位，回滚时要恢复哪一份暂留 |
 | `ActorPresenceRegistry` | 每个 UUID 当前唯一的角色和归属 | 排队的游戏、编辑会话、轮间暂留、参赛或旁观的场地 |
-| `ArenaSlot<C>` / `SlotLifecycle` | 可复用的地图副本 | 当前阶段、配置投影、世界租约、当前局与恢复 |
-| `MatchSession<C>` | 一次本地准入 | 队伍与参赛者、实际分区、布局、局内赛制和玩法状态 |
-| `EventScope` | 会话及其子作用域 | 本局事件订阅、阶段回调与被动保护，父作用域关闭时子作用域同步失效 |
-| `GameRun` | 一次准入 | 执行上下文、准备、时钟、阶段任务、成绩、结果与恢复完成信号 |
+| `ArenaSlot<C>` / `SlotLifecycle` | 常驻本地副本 | 物理身份、配置投影、世界租约、阶段迁移、`activeSession` 和恢复操作 |
+| `SessionContext<C>` | 一次准入的输入 | 场地、配置、执行上下文、队伍和玩家列表、已解析分区、介绍开关 |
+| `MatchSession<C>` | 一局本地玩法 | 可缩减的名册、布局、`BoutFlow`、玩法进度、事件与侧栏委托 |
+| `ScopedEventRouter` / `EventScope` | 服务级订阅与局内绑定 | 路由器按场地与世界索引当前局。会话作用域拥有玩法和 `MatchProtectionTrait` 订阅，阶段子作用域随阶段退出 |
+| `GameRun` | 一次准入的身份 | 准备、时钟、阶段任务、成绩、`GameSettlement`、唯一终态和独立的恢复信号 |
+| `RemoteBingoSlot` | 一次远程执行 | 场次、代次、名册与回执。实际玩法会话归 Worker |
 | `DailySession` / `TestSessionManager` | 日常场次或测试会话 | 选择、临时队、测试租约、失效与专属结算 |
 | `SpectatorManager` / `PlayerVisibilityManager` | Core 的观赛身份与玩家间实体显隐 | 游戏资格和观众状态、普通玩家可见范围、恢复时机 |
 
@@ -46,29 +48,39 @@
 
 ## 普通正式赛的推进条件
 
-下面用一场本地普通正式赛说明成功路径。赛程管理器判断何时推进，场地报告本局结果与恢复进度。实线汇合处需要来自同一赛程、同一轮的全部确认。任一确认失败，转入[停赛与撤销](#停赛与撤销)的失败处理。
+下面展示本地普通正式赛的成功路径，并标出可复用的分局分支。赛程管理器判断何时推进，场地报告本局结果与恢复进度。等待整轮结果和恢复时，必须收齐同一赛程、同一轮的全部确认。任一确认失败，转入[停赛与撤销](#停赛与撤销)的失败处理。
 
 ```mermaid
 flowchart TD
-    A[解析请求并预检实际轮次] --> B[保留队伍、玩家和各轮场地]
-    B --> C[首轮倒计时]
-    B --> D[异步计分登记]
-    C --> E[两项就绪后准入]
-    D --> E
-    E --> P[SubArenaScalingPolicy 按本轮队数解析分区]
-    P --> Q[ArenaSlot 取得世界租约并投影配置]
-    Q --> R[创建 MatchSession 和 EventScope，挂载被动保护]
-    R --> F[进入 LOADING，等待世界和区块就绪后准备开赛]
-    F --> G[逐局确认计分日志并报告结果]
-    G --> H[收齐本轮结果，完成赛后展示]
-    H --> X[解除场地绑定，关闭 MatchSession 与 EventScope]
-    X --> I[等待本轮全部 ArenaSlot 恢复成功]
-    I --> J{还有下一轮}
-    J -->|有| K[下一轮倒计时]
-    J -->|有| L[下一轮准备]
-    K --> E
-    L --> E
-    J -->|无| M[释放暂留和赛程占用，返回大厅]
+    A[保留名册与场地] --> B[首轮倒计时和计分登记均完成]
+    B --> C[ArenaSlot.tryStartGame]
+    C --> D[SubArenaSupport.resolve 和 validateSubArenas]
+    D --> E[beginLoading 取得租约并投影配置]
+    E --> F[SessionContext → SessionFactory.create]
+    F --> G[设置 activeSession → attach 被动保护]
+    G --> H[LOADING → onLoading → open → onOpen]
+    H --> I[世界就绪 → prepareMountedRun → worldsReady]
+    I --> J[onWorldsReady → createVenue → 预热落点]
+    J --> K[PREPARATION → prepareArena → 可选介绍]
+    K --> L[startFormalPreparation → prepare → flow.prepare]
+    L --> M[prepareBout 首局索引为 0]
+    M --> N[COUNTDOWN → PROGRESS]
+    N --> O{finishBout 是否终局}
+    O -->|分局重开| P[STOPPING → prepareBout 下一局]
+    P --> N
+    O -->|连续赛段| Q[维持 PROGRESS 并准备下一段]
+    Q --> O
+    O -->|是| R[settle → beforeSettlement → slot.settle]
+    R --> S[END → onSettlementStarted → 封存积分]
+    S --> T[需写分时等待 WAL 确认]
+    T --> U[publishResult → 结束事件 → 收齐本轮终态]
+    U --> V[展示结束 → onPostGameSettlement → 交接名册]
+    V --> W[resetArena → releaseSession → close]
+    W --> X[等待每个原局 restoration 成功]
+    X --> Y{还有下一轮}
+    Y -->|是| Z[下一轮倒计时和轮前准备均完成]
+    Z --> C
+    Y -->|否| AA[结束赛程并释放暂留]
 ```
 
 排查卡在开局或轮间的问题时，先定位最后完成的确认。首轮时钟归零后检查计分登记，后续轮时钟归零后检查玩法准备。赛后已经显示排名时，仍需检查每个原局的恢复结果。数据库的最终写入和排行榜刷新有独立的完成时点，见[正式积分与撤销](08-data-and-delivery.md#正式积分与撤销)。
@@ -78,7 +90,7 @@ flowchart TD
 1. `GameStartArguments` 处理引号、`auto`、`all`、明确队伍和 `--arena`。`GameStartService` 按名称或 `#ID` 解析。全选按队伍 ID 排序，明确选择保留输入顺序。拒绝重复队伍、重叠成员、空队、占用和正在修改的队伍。
 2. `GameStartRules` 校验人数及启动类型。普通局使用登记名册，队员离线不剔除。霜冻两项均为 2 至 16 队，纷争每队至多四人，人机验证每队恰好四人。决赛要求两队，常规双方全员在 Core 在线。仅躲避箭专用命令的显式强制模式允许各队至少一人在线，按实际获准的子名册登记。DAILY 和测试另有排队与席位就绪条件。
 3. 手动 `auto` 对注册名按忽略大小写的顺序寻找可用地图。明确名称只检查该图。正式赛由 `FormalEventMapResolver` 展开真正要运行的序列，对每个使用的地图做一次预检。无配置池时使用允许选择的已注册地图。只有未指定图且没有配置池的激光方盒会因某张图不可用而尝试下一张。烫手鳕鱼须在正式池中。
-4. `StartTargets` 检查完整物理编号、可用状态、预留与容量。自动分配跳过不可用项。指定项超出范围、已预留或忙碌时拒绝。`RoundMap.copies` 一定是解析后的具体编号，`arenas` 才是同一局内的分区。局内 `--arena auto` 在预检与每轮准入时都由 `SubArenaScalingPolicy` 按可用区和队数解析。`all` 和显式列表保留物理编号并校验容量。实际编号写入 `SessionContext`，见[分区算法](06-game-integration.md#地图与副本)。先前忙碌的小编号恢复后，正式赛仍按已接受的计划开局。
+4. `StartTargets` 检查完整物理编号、可用状态、预留与容量。自动分配跳过不可用项。指定项超出范围、已预留或忙碌时拒绝。`RoundMap.copies` 一定是解析后的具体编号，`arenas` 才是同一局内的分区。局内 `--arena auto` 在预检与每轮准入时都由 `SubArenaScalingPolicy` 按可用区和队数解析。`all` 和显式列表保留物理编号并校验容量。实际编号写入 `SessionContext`，见[分区算法](06-game-integration.md#地图副本与动态分区缩放)。先前忙碌的小编号恢复后，正式赛仍按已接受的计划开局。
 5. 普通赛程接受计划起就保护所选队伍、UUID、实际用图与副本。保留期涵盖首轮倒计时和轮间空档。此时查询具体参赛场地可能为空。使用 `hasParticipantAssignment` 判断玩家是否已被比赛占用，真正操作场地时查询当前实例与局次。其他队伍可用同图未保留的副本，编辑却要求整张图空闲。
 6. `FinaleStart` 取得新鲜排名，明确指定时先保留双方，自动选队后保留确认的双方。检查可用场地、在线情况和队伍状态。倒计时结束复核当前请求、原场地与选手，避免迟到查询接管新决赛。
 7. `GameAdmission.LocalStart` 在落地前复查注册实例、阶段、预留、准备资格和现有占用，应用模式、选择和上下文。真正接受后用实际参赛 UUID 向 `ParticipantRegistry` 登记，交接轮间暂留，更新旁观、显隐与展示，绑定正式或测试场次。失败要恢复原先的归属和本次预置选项。
@@ -100,7 +112,21 @@ flowchart TD
 | `STOPPING` | `COUNTDOWN`、`END` | 分局结束或全局结束 |
 | `END` | `LOADING`、`WAITING` | 结算、公布、释放与恢复 |
 
-`GamePreload` 绑定本次区块预热和批次开赛条件。重叠副本的区块票据由 `ArenaChunkPreloader` 引用计数，最后一个使用者释放。准备时由 `prepareArena()` 布置场地，当前准备仍有效才进入介绍。`GamePreparation` 持有当前局的介绍、选择时钟、准备进度和最终倒计时。介绍结束或跳过后由场地的 `startFormalPreparation()` 调用 `MatchSession.prepare()`，按赛制安排出生点与装备。选择结束可以只触发下一段选择，不能擅自提前进入 `PROGRESS`。准备失败走无成绩中止。
+### 从准入到开赛
+
+1. `ArenaSlot.tryStartGame` 先检查工厂、空闲状态、上下文、队伍与成员唯一性以及双队限制。`SubArenaSupport.resolve` 按本轮队数解析原选择，`validateSubArenas` 校验可玩性与容量。失败时尚未构造会话。
+2. `SlotLifecycle.beginLoading` 取得主世界和辅助租约，配置投影可用后执行构造回调。`newSessionResources()` 准备阶段图等资源，`SessionContext` 复制列表，`SessionFactory.create` 创建会话。核实场地、当前 `GameRun`、未关闭状态与双队类型后，依次执行 `activeSession = session`、`session.attach()`。此时 `MatchProtectionTrait` 经 `onAttach` 注册被动保护。
+3. 转入 `LOADING` 后，`startGamePreparationAfterPreload()` 先调用 `onLoading()` → `session.open()` → `onOpen()` 注册玩法。此时世界可能仍未挂载。若回调同步结束了本局，不能继续预热。
+4. `GamePreload.begin()` 等待 `worldReadiness()`，复核请求、原局和阶段。场地执行挂载及世界需求钩子，再经 `prepareMountedRun()` 调用 `session.worldsReady()`。先 `onWorldsReady()`，再用 `createVenue()` 固定本局几何。`ArenaChunkPreloader` 按 `session.preloadLocations()` 预热，重叠票据引用计数。整批启动还要等共同放行。
+5. `startGamePreparation()` 转入 `PREPARATION`，调用 `session.prepareArena()`。复核阶段和代次后进入可选介绍。`GamePreparation` 管理规则展示与跳过，实际介绍开始和停止时回调 `onIntroductionStarted()`、`onIntroductionStopped()`。交互教学可委托 `LaserBoxIntroductionSession`、`RiptideIntroductionSession` 或 `FeastLesson`，不另开一局。
+6. `startFormalPreparation()` → `session.prepare()` → `flow.prepare(session)` → `prepareBout(0)`。标准路径用 `countdownToBout(index, seconds)` 委托 `startFinalCountdown`，进入 `COUNTDOWN`，转到 `PROGRESS` 后调用 `onProgress(index)`。自定义准备可先选人、布置或传送，再传入自己的开赛回调。准备失败按无成绩中止处理。
+
+### 局内分局
+
+`finishBout()` 交给当前 `BoutFlow`。单局和普通双队对局在进行阶段直接结算。`MultiBoutMatchFlow` 校验当前会话、`PROGRESS` 和防重入标记，满足终局条件时默认 `settle()`，躲避箭先展示胜分。未结束时先递增索引，按构造策略推进。
+
+- 躲避箭、硫方足球调用 `intermission()` 进入 `STOPPING`，仍属原局才 `prepareBout(nextIndex)`，由玩法安排下一次倒计时。固定间隔构造方式则执行重置回调后调用 `countdownToBout`。
+- 激流勇进直接在 `PROGRESS` 内调用 `prepareBout(nextIndex)` 继续赛段，沿用同一时钟。两条路径都保留原会话，不重复准入或发布本局结束事件。
 
 `GameRun.hasStarted()` 表示本局是否曾进入 `PROGRESS`。局内回到倒计时不会清掉这项事实。判断紧急停赛是否需要结算时应使用它。
 
@@ -126,7 +152,7 @@ flowchart TD
 
 `ScopedEventRouter` 在场地激活时绑定 `GameRun`，按 `ActorPresenceRegistry` 的 UUID 索引 O(1) 定位玩家所属场次。无玩家的事件只遍历对应世界的活动绑定。每次分发核对当前局和绑定，等待、重置和释放时解绑。
 
-- `GameManagerHandler.onLobbyFall` 在 `LOWEST` 处理轮间暂留和大厅防坠。玩法通过 `EventScope.onMove` 按优先级订阅，过滤无目标或纯视角变动。`ScopedEventRouter` 对每种事件和优先级只注册一次，按局分发。每个处理器执行前复查作用域、当前绑定和玩家资格。淘汰后仍保留 `MatchProtectionTrait` 的被动保护。阶段专属回调用 `phaseEvents(stage)`，离开阶段即关闭。
+- `GameManagerHandler.onLobbyFall` 在 `LOWEST` 处理轮间暂留和大厅防坠。玩法通过 `EventScope.onMove` 按优先级订阅，过滤无目标或纯视角变动。`ScopedEventRouter` 对每种事件和优先级只注册一次，按局分发。每个处理器执行前复查作用域和当前绑定，主动玩法另查玩家资格。淘汰后仍保留 `MatchProtectionTrait` 的被动保护。阶段专属回调用 `phaseEvents(stage)`，离开阶段即关闭。
 - 先按本局、世界、阶段和资格排除无关事件。仅依赖方块变化时先比较方块坐标。竞速过线等连续运动保留必要的路径检测，不能按方块粗略去重。每 tick 的工作只遍历相关参与者，避免重复排队同一个延迟动作，局次切换清除去重状态。
 - 可复用的配方、键和不可变展示模板按所属配置周期缓存。物品和可变位置按需复制。排行榜定期刷新复用一份积分快照，禁止按队、成员或玩家循环访问数据库。`AsyncChatEvent`、异步预登录和各级异步回调只读取安全快照或并发结构。沿 `thenApply`、`thenCompose`、`whenComplete` 逐段确认实际执行线程。
 - 当前空岛边界通过 `SkyIslandBorder` 在服务器线程向玩家发送粒子。`TNTRunFloorTracker` 在服务器 tick 上用 `TNTRunBlockProbe` 检查已加载区块，不加载新区块。`TNTRunRain` 每批只保留一个异步采样任务和一个主线程跟踪任务。采样只读坐标与边界快照，主线程复核场地、代次与批次后生成实体，换批释放旧实体。改动上述热点的线程分工或频率前，按 64 人多轮或等规模正式赛负载比较每 tick 耗时、任务积压和玩法正确性。不能用小场景推断满员性能。
@@ -158,12 +184,17 @@ flowchart TD
 | `ABORTED` | 不推进该轮，释放本次赛程的剩余资源 |
 | `FAILED` | 拒绝推进，保留原因并执行清理 |
 
-1. 本地 `MatchSession.settle()` 在 `beforeSettlement()` 完成计分，核对当前局后向 `ArenaSlot.settle` 提交结果事件和 `publishResult` 回调。场地进入 `END` 并调用 `onSettlementStarted()`。完赛标题和榜单等提交确认后再发布，结束事件通过 `getArenaSlot()` 标识原场地。
-2. `RunScores` 保存开局名单与积分。`GameSettlement` 封存后，符合持久化条件的普通比赛等待计分预写日志确认。确认成功且本局仍在等待该次提交才公布结果、发结束事件并完成终态。拒绝时记录失败并释放，不把失败局当作已成功结算。远程结果由 Core 校验并提交后进入结束流程，不能重复本地提交。
+1. `MatchSession.settle()` 排除过期、重入和已在结算的请求。`beforeSettlement()` 在活跃状态下完成计分，复核后调用 `slot.settle(this, result(), this::publishResult)`。这里先构造结果事件。`GameSettlement.begin` 进入 `END` 并撤销参赛回调，场地再调用 `onSettlementStarted()` 和 `settleLocalGame`。
+2. `GameSettlement.submit` 封存 `RunScores`。需要写分且非决赛时进入 `JOURNALING`，等待整批积分 WAL 的 `FileChannel.force(true)` 完成 fsync。拒绝则标记 `FAILED` 并释放。确认后回到服务器线程复核原局、代次和阶段。无需持久化的局直接进入展示，远程 Bingo 走已持久化的结果路径。允许公布时先执行 `publishResult()`，再核对归属并派发 `SingleGameEndEvent`（队伍列表快照）或 `TeamGameEndEvent`（左右队）。两者通过 `getArenaSlot()` 返回场地。正常完成才报告 `FINISHED`，数据库提交另行确认。
 3. `RoundSchedule` 以 `GameRun` 为键收齐本批准入。批次确认结束后才能推进，空批、重复、迟到或失效的登记均不能冒充成功。配对胜负由 `PairedSchedule` 从各副本结果汇总。正式赛以外的测试轮有自己的失败策略，任一副本失败、中止或撤回都终止整轮。
 4. `EventRoundSettlement` 持有原局和代次。普通正式赛默认展示 200 tick，激流勇进有下一轮时跳过这段展示等待。逐一释放并等待全部副本恢复完成。任一失败或原局被替换，都不能推进。`RoundSchedule` 再核对赛程代次，进入下一轮或结束。同步抛错不能让其他副本无人清理。
 5. 轮间选手保留在场地世界并暂停普通移动，已有观众继续观赛。`ParticipantRegistry` 管理暂留与下一轮交接。结算中重连不能提前送回大厅。霜冻轮间清理临时实体和运行状态，空岛两项恢复地形快照。禁止轮间卸载仍有选手的世界。整场结束或中止时释放暂留、路由、时钟、计划与登记。
-6. `ArenaSlot.resetArea()` 将玩法清理交给 `MatchSession.resetArena()`。场地断开当前会话引用后调用 `close()`，关闭事件作用域、阶段图、时钟和计时条，并执行 `onClose()`。异步恢复交给 `GameMapLifecycle`，同步失败要报告。失败后先释放原玩家和临时队伍。重试只作用于仍归该恢复请求持有的空场地，不能对后来进入同一实例的新局再次执行旧清理。
+### 展示结束与会话释放
+
+1. 展示结束后 `GameSettlement.release` 进入 `RELEASING`，关闭展示任务，调用 `onPostGameSettlement(nextEventRound)`。这时仍可读取名册。`releaseRun` 随后释放或交接参与者，进入 `resetGame()`。
+2. 先解绑事件、使玩家回调失效、恢复默认选区并取消介绍与倒计时。已越过世界就绪阶段才由 `ArenaSlot.resetArea()` 调用 `session.resetArena()`。仍在等待挂载时跳过地形清理。无论重置是否抛错，都在 `finally` 清理计时条并调用 `releaseSession()`。
+3. `releaseSession()` 保存旧会话，依次执行 `activeSession = null`、`detachGraph()`、`previous.close()`。已脱离场地的会话经 `ResourceCleanup` 依次执行 `events::close`、`phases::dispose`、`clock::cancel`、`timerBar::clear`、`onClose()`。重复关闭无效。直接对仍属当前局的会话调用 `close()` 会请求中止和重置。释放后不得由菜单、任务或缓存继续持有旧会话。
+4. `GameMapLifecycle` 跟踪地图恢复操作，可能在重置时就已发起。`finishRelease` 换入空闲 `GameRun`，恢复操作完成后只释放仍匹配的世界租约。实际卸载受其他租约和跨轮保留约束。以原 `GameRun.restoration()` 判断恢复成功，不能用会话已关闭推断世界已卸载。失败重试只针对该次释放留下的空闲局，禁止重置后来启动的会话。
 
 ## 停赛与撤销
 
@@ -187,7 +218,7 @@ flowchart TD
 ## 热重载与卸载
 
 1. `/cc admin reload --confirm` 由 `AdminReloadSubCommand` 处理。编辑会话活动时拒绝，有测试会话时先等待清理，重叠请求不能同时执行。命令会停止赛程并处理活动场地，应在空闲时使用。配置读取失败时恢复原配置快照，已停止的比赛不会因此自动续赛。
-2. `GameManager.hotReload` 根据已加载和新启用的游戏生成增量计划。复用空闲场地、世界和监听器。允许重读的配置按对象身份只读一次，和活动副本共享时跳过提前重读。不能为应用一个配置键重建全部地图。
+2. `GameManager.hotReload` 根据已加载和新启用的游戏生成增量计划。复用空闲场地、世界和共享路由订阅。已关闭的会话及其事件绑定不复用。允许重读的配置按对象身份只读一次，和活动副本共享时跳过提前重读。不能为应用一个配置键重建全部地图。
 3. 活动场地中止并恢复，禁止正常发分或发布完赛事件。等待原场地的恢复与远程停止结果后再卸载停用项目。不能提前取消底层恢复。核对命令反馈的复用、重置、加载、卸载与失败项，不能将配置读取成功等同于全部资源切换完成。
 4. 数据库、Redis、远程执行模式、目标 Worker、代理通道，以及王牌竞速和跑路战士的日常并发副本数变化均需按重启提示处理。配置已读到不代表现有连接、代理或实例数量已更新。新增资源配置时明确能否热应用，补充对应的差异检查和测试。
 5. 检查每个 listener、循环任务、窗口、连接、消费端、线程池和缓存的创建、正常结束、退出、重载与卸载路径。注册必须幂等，替换前解除原注册，注册失败须报告。旧窗口关闭只释放该窗口的回调，断线、关闭和停用后不得继续强引用原玩家。重复重载后检查单次事件只处理一次，卸载后不再收到回调。
