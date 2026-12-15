@@ -22,14 +22,14 @@ import java.util.Map;
  */
 final class RemoteBingoScoring {
     private final RuntimePlugin plugin;
-    private final RemoteBingoInstance instance;
+    private final RemoteBingoSlot instance;
     private final MatchManifest manifest;
     private final BingoScoringEngine scoring;
     private final Map<Integer, ChampionshipTeam> teams;
     private final List<PointSubmission> awards = new ArrayList<>();
     private List<PointSubmission> sealed;
 
-    RemoteBingoScoring(RuntimePlugin plugin, RemoteBingoInstance instance, MatchManifest manifest) {
+    RemoteBingoScoring(RuntimePlugin plugin, RemoteBingoSlot instance, MatchManifest manifest) {
         this.plugin = plugin;
         this.instance = instance;
         this.manifest = manifest;

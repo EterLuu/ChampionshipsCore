@@ -7,7 +7,7 @@ import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.gui.PlayerListMenuConfig;
 import ink.ziip.championshipscore.games.bingo.game.BingoRound;
-import ink.ziip.championshipscore.games.bingo.runtime.BingoArea;
+import ink.ziip.championshipscore.games.bingo.runtime.BingoSession;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -37,9 +37,9 @@ public final class BingoCompassListener extends BaseListener {
         super(plugin);
     }
 
-    private BingoArea bingoAreaOf(Player player) {
+    private BingoSession bingoAreaOf(Player player) {
         var area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
-        return area instanceof BingoArea bingo ? bingo : null;
+        return area != null && area.activeSession() instanceof BingoSession bingo ? bingo : null;
     }
 
     @EventHandler
@@ -54,13 +54,13 @@ public final class BingoCompassListener extends BaseListener {
                 && event.getClickedBlock() != null
                 && event.getClickedBlock().getType().isInteractable()) return;
         Player player = event.getPlayer();
-        BingoArea area = bingoAreaOf(player);
+        BingoSession area = bingoAreaOf(player);
         if (area == null
                 || event.getItem() == null
                 || event.getItem().getType() != Material.COMPASS) return;
         var team = plugin.getTeamManager().getTeamByPlayer(player);
         BingoRound round = area.getRound();
-        long generation = area.captureGameGeneration();
+        long generation = area.slot().captureGameGeneration();
         if (!area.canUseTeammateCompass(player, team, round, generation)) return;
         event.setCancelled(true);
         openTeleportMenu(player, area, team, round, generation);
@@ -68,7 +68,7 @@ public final class BingoCompassListener extends BaseListener {
 
     private List<Player> teammates(
             Player viewer,
-            BingoArea area,
+            BingoSession area,
             ChampionshipTeam team,
             BingoRound round,
             long generation) {
@@ -83,7 +83,7 @@ public final class BingoCompassListener extends BaseListener {
 
     private void openTeleportMenu(
             Player player,
-            BingoArea area,
+            BingoSession area,
             ChampionshipTeam team,
             BingoRound round,
             long generation) {
@@ -141,7 +141,7 @@ public final class BingoCompassListener extends BaseListener {
         event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player player)
                 || event.getClickedInventory() != inventory) return;
-        BingoArea area = bingoAreaOf(player);
+        BingoSession area = bingoAreaOf(player);
         if (area != null && PlayerListMenu.owns(inventory, area))
             PlayerListMenu.click(player, inventory, event.getRawSlot());
     }
@@ -153,19 +153,19 @@ public final class BingoCompassListener extends BaseListener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onGameModeChange(PlayerGameModeChangeEvent event) {
-        BingoArea area = bingoAreaOf(event.getPlayer());
+        BingoSession area = bingoAreaOf(event.getPlayer());
         if (area != null) area.cancelTeammateTeleports(event.getPlayer().getUniqueId());
     }
 
     @EventHandler
     public void onDrop(PlayerDropItemEvent event) {
-        BingoArea area = bingoAreaOf(event.getPlayer());
+        BingoSession area = bingoAreaOf(event.getPlayer());
         if (area != null
                 && area.canUseTeammateCompass(
                         event.getPlayer(),
                         plugin.getTeamManager().getTeamByPlayer(event.getPlayer()),
                         area.getRound(),
-                        area.captureGameGeneration())
+                        area.slot().captureGameGeneration())
                 && event.getItemDrop().getItemStack().getType() == Material.COMPASS)
             event.setCancelled(true);
     }

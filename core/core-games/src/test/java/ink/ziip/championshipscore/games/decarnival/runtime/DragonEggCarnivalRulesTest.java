@@ -51,17 +51,17 @@ class DragonEggCarnivalRulesTest {
 
     @Test
     void platformsMirrorTheVanillaArrivalPlatform() {
-        assertEquals(100, DragonEggCarnivalArea.platformCenterX(true));
-        assertEquals(-100, DragonEggCarnivalArea.platformCenterX(false));
+        assertEquals(100, DragonEggCarnivalSession.platformCenterX(true));
+        assertEquals(-100, DragonEggCarnivalSession.platformCenterX(false));
     }
 
     @Test
     void victoryNeedsTwoOfTheThreeVanillaEndAdvancements() {
         // Advancement keys are matched against vanilla events; a typo silently prevents wins.
-        assertEquals(2, DragonEggCarnivalArea.ADVANCEMENTS_TO_WIN);
+        assertEquals(2, DragonEggCarnivalSession.ADVANCEMENTS_TO_WIN);
         assertEquals(
                 java.util.Set.of("end/kill_dragon", "end/dragon_egg", "end/enter_end_gateway"),
-                DragonEggCarnivalArea.VICTORY_ADVANCEMENTS);
+                DragonEggCarnivalSession.VICTORY_ADVANCEMENTS);
     }
 
     @ParameterizedTest(name = "damage {0} -> {1} of {2} crosses {3}")
@@ -70,6 +70,6 @@ class DragonEggCarnivalRulesTest {
             double before, double after, double maxHealth, int thresholds) {
         assertEquals(
                 thresholds,
-                DragonEggCarnivalArea.crossedDragonDamageThresholds(before, after, maxHealth));
+                DragonEggCarnivalSession.crossedDragonDamageThresholds(before, after, maxHealth));
     }
 }

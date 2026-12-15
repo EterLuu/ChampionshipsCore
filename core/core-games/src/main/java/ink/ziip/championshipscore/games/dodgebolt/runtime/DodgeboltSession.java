@@ -1,27 +1,24 @@
 package ink.ziip.championshipscore.games.dodgebolt.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.DodgeboltMessages;
-import ink.ziip.championshipscore.core.config.message.EventMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.config.message.ScheduleMessageConfig;
-import ink.ziip.championshipscore.core.finale.FinaleArena;
+import ink.ziip.championshipscore.core.game.flow.MultiBoutMatchFlow;
 import ink.ziip.championshipscore.core.game.instance.RoundTasks;
-import ink.ziip.championshipscore.core.game.instance.paired.BasePairedGameInstance;
+import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
+import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.dodgebolt.config.DodgeboltConfig;
 import ink.ziip.championshipscore.games.dodgebolt.model.DodgeboltSide;
+import ink.ziip.championshipscore.games.dodgebolt.presentation.DodgeboltSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 
 import org.bukkit.*;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
@@ -38,7 +35,7 @@ import java.util.*;
 import java.util.logging.Level;
 
 /** One complete, non-scoring best-of-five Dodgebolt final. */
-public final class DodgeboltArea extends BasePairedGameInstance implements FinaleArena {
+public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> {
     private final DodgeboltArrows arrows = new DodgeboltArrows(this);
 
     private static final int WINS_TO_CHAMPION = 3;
@@ -48,7 +45,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     final Map<UUID, Flight> flights = new HashMap<>();
     final Map<UUID, DodgeboltSide> droppedTokens = new HashMap<>();
     final Map<UUID, List<ItemStack>> stowedTokens = new HashMap<>();
-    DodgeboltRoster roster = DodgeboltRoster.empty();
+    DodgeboltRoster seats = DodgeboltRoster.empty();
     private final Map<UUID, Location> pauseLocations = new HashMap<>();
 
     void monitorArrows(long delay, Runnable task) {
@@ -58,11 +55,6 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     private final DodgeboltPlatform platform = new DodgeboltPlatform(this, this::roundTasks);
 
     @Getter private int roundNumber;
-
-    @Override
-    protected int telemetryRound() {
-        return Math.max(super.telemetryRound(), roundNumber);
-    }
 
     @Getter private int rightWins;
     @Getter private int leftWins;
@@ -74,58 +66,48 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     private final DodgeboltCelebration celebration = new DodgeboltCelebration();
     private RoundTasks.Handle roundTransitionTask;
 
-    public DodgeboltArea(
-            RuntimePlugin plugin, DodgeboltConfig config, boolean firstTime, String areaName) {
-        super(plugin, GameTypeEnum.Dodgebolt, new DodgeboltHandler(plugin), config);
+    public DodgeboltSession(SessionContext<DodgeboltConfig> request) {
+        super(
+                request,
+                new MultiBoutMatchFlow(
+                        s -> ((DodgeboltSession) s).won(),
+                        true,
+                        s -> ((DodgeboltSession) s).showWinningScore()));
         tokenKey = new NamespacedKey(plugin, "dodgebolt_arrow_token");
         tokenSideKey = new NamespacedKey(plugin, "dodgebolt_arrow_side");
-        getGameHandler().setArea(this);
-        config.setAreaName(areaName);
-        if (firstTime) {
-            transitionTo(GameStageEnum.WAITING);
+        seats =
+                DodgeboltRoster.select(
+                                rightTeam().getMembers(),
+                                leftTeam().getMembers(),
+                                Set.copyOf(request.participants()))
+                        .orElseThrow();
+        firstRoundArrowTeam = ((DodgeboltSlot) slot).takeSeed();
+    }
+
+    @Override
+    protected void onOpen() {
+        var bindings = new DodgeboltEvents(this);
+        events.listen(bindings);
+        events.onMove(org.bukkit.event.EventPriority.HIGH, bindings::handleRoutedPlayerMoveHigh);
+    }
+
+    @Override
+    public void prepareArena() {
+        platform.prepare(rightTeam(), leftTeam());
+    }
+
+    @Override
+    public void prepareBout(int index) {
+        roundNumber = index + 1;
+        if (index > 0) {
+            slot.publishTestState();
+            prepareRound(Math.max(1, config.getRoundRestartDelay()) + 5);
+            return;
         }
-    }
-
-    public void preloadMap() {
-        loadPublishedMapOrDraft(World.Environment.NORMAL);
-    }
-
-    public void setFirstRoundArrowTeam(@Nullable ChampionshipTeam team) {
-        firstRoundArrowTeam = team;
-    }
-
-    @Override
-    public boolean tryStartGame(ChampionshipTeam rightTeam, ChampionshipTeam leftTeam) {
-        return tryStartGame(rightTeam, leftTeam, Set.of());
-    }
-
-    public boolean tryStartGame(
-            ChampionshipTeam rightTeam, ChampionshipTeam leftTeam, Set<UUID> onlineSubset) {
-        if (getGameStageEnum() != GameStageEnum.WAITING
-                || rightTeam == null
-                || leftTeam == null
-                || rightTeam.equals(leftTeam)) return false;
-        var admitted =
-                DodgeboltRoster.select(rightTeam.getMembers(), leftTeam.getMembers(), onlineSubset);
-        if (admitted.isEmpty()) return false;
-        roster = admitted.get();
-        boolean started = super.tryStartGame(rightTeam, leftTeam);
-        if (!started) roster = DodgeboltRoster.empty();
-        return started;
-    }
-
-    @Override
-    protected void prepareArena() {
-        platform.prepare(rightChampionshipTeam, leftChampionshipTeam);
-    }
-
-    @Override
-    protected void startFormalPreparation() {
-        roundNumber = 1;
         champion = null;
         paused = false;
         restoreParticipantCollisions();
-        announceGamePreparation(DodgeboltMessages.DODGEBOLT_START_PREPARATION);
+        audience.preparation(DodgeboltMessages.DODGEBOLT_START_PREPARATION);
         prepareRound();
     }
 
@@ -137,17 +119,16 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
      * @param countdownSeconds seconds the final countdown runs before the round goes live.
      */
     private void prepareRound(int countdownSeconds) {
-        if (isDisposed()
-                || getGameStageEnum() == GameStageEnum.WAITING
-                || getGameStageEnum() == GameStageEnum.END) return;
+        if (slot.isDisposed() || stage() == GameStageEnum.WAITING || stage() == GameStageEnum.END)
+            return;
         cleanupRoundEntities();
         platform.startRound();
         shotsThisRound = 0;
-        roster.startRound();
+        seats.startRound();
 
         restoreParticipantCollisions();
-        resetParticipants();
-        setParticipantMode(GameMode.SURVIVAL);
+        recovery.resetParticipants();
+        recovery.setMode(GameMode.SURVIVAL);
         teleportTeamsToRoundSpawns();
         arrows.giveBowsToAlivePlayers();
         startFinalCountdown(
@@ -181,7 +162,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     }
 
     public boolean isAlive(@NotNull Player player) {
-        return roster.alive(player.getUniqueId());
+        return seats.alive(player.getUniqueId());
     }
 
     public boolean isTokenArrow(@Nullable ItemStack stack) {
@@ -199,7 +180,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     }
 
     boolean canPickUpToken(Player player, DodgeboltSide side) {
-        return getGameStageEnum() == GameStageEnum.PROGRESS
+        return stage() == GameStageEnum.PROGRESS
                 && !paused
                 && isGameplayParticipant(player)
                 && isAlive(player)
@@ -224,7 +205,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
 
     boolean canShootFromArea(@NotNull Player player, @Nullable DodgeboltSide side) {
         return side != null
-                && getGameStageEnum() == GameStageEnum.PROGRESS
+                && stage() == GameStageEnum.PROGRESS
                 && !paused
                 && isGameplayParticipant(player)
                 && isAlive(player)
@@ -256,7 +237,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
         if (hitPlayer != null && isAlive(hitPlayer) && sideOf(hitPlayer) == flight.destination) {
             eliminate(hitPlayer, true);
         }
-        if (getGameStageEnum() == GameStageEnum.PROGRESS && !roundWon()) {
+        if (stage() == GameStageEnum.PROGRESS && !roundWon()) {
             laterInGame(
                     1L,
                     () -> {
@@ -266,10 +247,10 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     }
 
     public boolean eliminate(@NotNull Player player, boolean arrowHit) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
+        if (stage() != GameStageEnum.PROGRESS
                 || paused
                 || !isGameplayParticipant(player)
-                || !roster.eliminate(player.getUniqueId())) return false;
+                || !seats.eliminate(player.getUniqueId())) return false;
         DodgeboltSide side = sideOf(player);
         arrows.preserveHeldTokens(player, side);
         player.playHurtAnimation(0F);
@@ -305,16 +286,14 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
                 0,
                 35,
                 10);
-        kits().clear(player);
+        kits.clear(player);
         teleportToSpectatorArea(player);
-        audience()
-                .message(
-                        (arrowHit
-                                        ? DodgeboltMessages.DODGEBOLT_HIT
-                                        : DodgeboltMessages.DODGEBOLT_ELIMINATED)
-                                .replace(
-                                        "%player%", CoreMessages.formatPlayerName(plugin, player)));
-        audience().participantSound(Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.9F, 1.2F);
+        audience.message(
+                (arrowHit
+                                ? DodgeboltMessages.DODGEBOLT_HIT
+                                : DodgeboltMessages.DODGEBOLT_ELIMINATED)
+                        .replace("%player%", CoreMessages.formatPlayerName(plugin, player)));
+        audience.participantSound(Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.9F, 1.2F);
 
         if (roundWon()) {
             finishRound(
@@ -322,7 +301,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
                             ? DodgeboltSide.RIGHT
                             : DodgeboltSide.LEFT);
         } else {
-            platform.elimination(roster.eliminations());
+            platform.elimination(seats.eliminations());
             updateScoreBar();
         }
         return true;
@@ -336,10 +315,10 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
 
     private boolean pauseMatch(
             @Nullable UUID disconnected, @Nullable Location disconnectedLocation) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || paused) return false;
+        if (stage() != GameStageEnum.PROGRESS || paused) return false;
         paused = true;
         pauseLocations.clear();
-        for (UUID uuid : roster.alive()) {
+        for (UUID uuid : seats.alive()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && player.isOnline())
                 pauseLocations.put(uuid, player.getLocation().clone());
@@ -355,7 +334,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
                 disconnected == null
                         ? MessageConfig.codeText("dodgebolt-area.pause-match-1")
                         : CoreMessages.formatPlayerName(plugin, disconnected);
-        audience().message(DodgeboltMessages.DODGEBOLT_PAUSED.replace("%player%", playerName));
+        audience.message(DodgeboltMessages.DODGEBOLT_PAUSED.replace("%player%", playerName));
         sendPauseTitle(disconnected);
         updateScoreBar();
         return true;
@@ -366,20 +345,18 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
                 disconnected == null
                         ? MessageConfig.codeText("dodgebolt-area.pause-match-1")
                         : CoreMessages.formatPlayerName(plugin, disconnected);
-        audience()
-                .title(
-                        DodgeboltMessages.DODGEBOLT_PAUSED_TITLE,
-                        DodgeboltMessages.DODGEBOLT_PAUSED_SUBTITLE.replace(
-                                "%player%", playerName));
+        audience.title(
+                DodgeboltMessages.DODGEBOLT_PAUSED_TITLE,
+                DodgeboltMessages.DODGEBOLT_PAUSED_SUBTITLE.replace("%player%", playerName));
     }
 
     public boolean resumeMatch() {
-        if (!paused || getGameStageEnum() != GameStageEnum.PROGRESS) return false;
-        for (UUID uuid : roster.alive()) {
+        if (!paused || stage() != GameStageEnum.PROGRESS) return false;
+        for (UUID uuid : seats.alive()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null || !player.isOnline()) return false;
         }
-        for (UUID uuid : roster.alive()) {
+        for (UUID uuid : seats.alive()) {
             Player player = Bukkit.getPlayer(uuid);
             Location location = pauseLocations.get(uuid);
             if (player != null && location != null) player.teleport(location);
@@ -391,122 +368,111 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
         }
         paused = false;
         pauseLocations.clear();
-        audience().message(DodgeboltMessages.DODGEBOLT_RESUMED);
-        audience()
-                .title(
-                        DodgeboltMessages.DODGEBOLT_RESUMED_TITLE,
-                        DodgeboltMessages.DODGEBOLT_RESUMED_SUBTITLE);
+        audience.message(DodgeboltMessages.DODGEBOLT_RESUMED);
+        audience.title(
+                DodgeboltMessages.DODGEBOLT_RESUMED_TITLE,
+                DodgeboltMessages.DODGEBOLT_RESUMED_SUBTITLE);
         updateScoreBar();
         return true;
     }
 
     public boolean restartCurrentRound() {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
-                && getGameStageEnum() != GameStageEnum.COUNTDOWN
-                && getGameStageEnum() != GameStageEnum.STOPPING) return false;
+        if (stage() != GameStageEnum.PROGRESS
+                && stage() != GameStageEnum.COUNTDOWN
+                && stage() != GameStageEnum.STOPPING) return false;
         cancelRoundTasks();
         paused = false;
-        transitionTo(GameStageEnum.STOPPING);
-        audience().message(DodgeboltMessages.DODGEBOLT_ROUND_RESTARTED);
+        intermission();
+        audience.message(DodgeboltMessages.DODGEBOLT_ROUND_RESTARTED);
         scheduleRoundTransition(() -> prepareRound(5), 20L);
         return true;
     }
 
     public boolean forceChampion(@NotNull ChampionshipTeam team) {
         DodgeboltSide side = sideOf(team);
-        if (side == null || getGameStageEnum() == GameStageEnum.WAITING) return false;
+        if (!current()
+                || side == null
+                || stage() == GameStageEnum.WAITING
+                || stage() == GameStageEnum.END) return false;
         if (side == DodgeboltSide.RIGHT) rightWins = WINS_TO_CHAMPION;
         else leftWins = WINS_TO_CHAMPION;
         champion = team;
-        finishMatch();
+        settle();
         return true;
     }
 
     public boolean stopMatch() {
-        if (getGameStageEnum() == GameStageEnum.WAITING) return false;
+        if (!current() || stage() == GameStageEnum.WAITING || stage() == GameStageEnum.END)
+            return false;
         champion = null;
-        finishMatch();
+        settle();
         return true;
     }
 
     private void finishRound(DodgeboltSide winner) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
-        transitionTo(GameStageEnum.STOPPING);
+        if (stage() != GameStageEnum.PROGRESS) return;
         cleanupRoundEntities();
         if (winner == DodgeboltSide.RIGHT) rightWins++;
         else leftWins++;
         ChampionshipTeam winningTeam = teamOf(winner);
-        audience()
-                .message(
-                        DodgeboltMessages.DODGEBOLT_ROUND_WIN
-                                .replace("%round%", String.valueOf(roundNumber))
-                                .replace(
-                                        "%team%",
-                                        winningTeam == null ? "-" : winningTeam.getColoredName())
-                                .replace("%right_wins%", String.valueOf(rightWins))
-                                .replace("%left_wins%", String.valueOf(leftWins)));
-        audience()
-                .title(
-                        DodgeboltMessages.DODGEBOLT_ROUND_WIN_TITLE,
-                        DodgeboltMessages.DODGEBOLT_ROUND_WIN_SUBTITLE
-                                .replace(
-                                        "%team%",
-                                        winningTeam == null ? "-" : winningTeam.getColoredName())
-                                .replace("%right_wins%", String.valueOf(rightWins))
-                                .replace("%left_wins%", String.valueOf(leftWins)));
+        audience.message(
+                DodgeboltMessages.DODGEBOLT_ROUND_WIN
+                        .replace("%round%", String.valueOf(roundNumber))
+                        .replace("%team%", winningTeam == null ? "-" : winningTeam.getColoredName())
+                        .replace("%right_wins%", String.valueOf(rightWins))
+                        .replace("%left_wins%", String.valueOf(leftWins)));
+        audience.title(
+                DodgeboltMessages.DODGEBOLT_ROUND_WIN_TITLE,
+                DodgeboltMessages.DODGEBOLT_ROUND_WIN_SUBTITLE
+                        .replace("%team%", winningTeam == null ? "-" : winningTeam.getColoredName())
+                        .replace("%right_wins%", String.valueOf(rightWins))
+                        .replace("%left_wins%", String.valueOf(leftWins)));
 
-        if (rightWins >= WINS_TO_CHAMPION || leftWins >= WINS_TO_CHAMPION) {
-            champion = rightWins >= WINS_TO_CHAMPION ? rightChampionshipTeam : leftChampionshipTeam;
-            scheduleRoundTransition(this::finishMatch, 60L);
-            return;
-        }
-
-        // The inter-round wait is folded into the final countdown: restart-delay seconds plus
-        // the normal pre-round countdown, all spent frozen on the restored round spawns.
-        roundNumber++;
-        publishTestState();
-        int countdownSeconds = Math.max(1, getGameConfig().getRoundRestartDelay()) + 5;
-        prepareRound(countdownSeconds);
+        finishBout();
     }
 
-    private void finishMatch() {
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
-        cancelRoundTasks();
-        beginPostGameSettlement();
-        ChampionshipTeam settledChampion = champion;
-        int finalRightWins = rightWins;
-        int finalLeftWins = leftWins;
-        boolean settled = isSettlementAllowed();
-        restoreParticipantCollisions();
-        setParticipantMode(GameMode.ADVENTURE);
-        resetParticipants();
+    private void showWinningScore() {
+        champion = rightWins >= WINS_TO_CHAMPION ? rightTeam() : leftTeam();
+        intermission();
+        scheduleRoundTransition(this::settle, 60L);
+    }
 
-        finishGameSettlement(
-                () -> {
-                    if (settled && settledChampion != null) {
-                        timerBar.clear();
-                        audience()
-                                .actionBar(
-                                        ink.ziip.championshipscore.core.config.message.GameMessages
-                                                .GAME_END_ACTION_BAR
-                                                .replace("%game%", gameTypeEnum.toString()));
-                        celebration.show(
-                                this, roundTasks(), settledChampion, finalRightWins, finalLeftWins);
-                    } else {
-                        if (settled) {
-                            CoreMessages.sendMessageToAllPlayers(
-                                    DodgeboltMessages.DODGEBOLT_STOPPED);
-                        }
-                        announceGameEnd(
-                                DodgeboltMessages.DODGEBOLT_GAME_END_TITLE,
-                                DodgeboltMessages.DODGEBOLT_GAME_END_SUBTITLE);
-                    }
-                });
+    private boolean won() {
+        return rightWins >= WINS_TO_CHAMPION || leftWins >= WINS_TO_CHAMPION;
+    }
+
+    @Override
+    protected void beforeSettlement() {
+        if (stage() == GameStageEnum.WAITING || stage() == GameStageEnum.END) return;
+        cancelRoundTasks();
+    }
+
+    @Override
+    public void onSettlementStarted() {
+
+        restoreParticipantCollisions();
+        recovery.setMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
+    }
+
+    @Override
+    protected void publishResult() {
+        if (champion != null) {
+            timerBar.clear();
+            audience.actionBar(
+                    ink.ziip.championshipscore.core.config.message.GameMessages.GAME_END_ACTION_BAR
+                            .replace("%game%", slot.getGameTypeEnum().toString()));
+            celebration.show(this, roundTasks(), champion, rightWins, leftWins);
+        } else {
+            CoreMessages.sendMessageToAllPlayers(DodgeboltMessages.DODGEBOLT_STOPPED);
+            audience.end(
+                    DodgeboltMessages.DODGEBOLT_GAME_END_TITLE,
+                    DodgeboltMessages.DODGEBOLT_GAME_END_SUBTITLE);
+        }
     }
 
     void logPlatform(Level level, String event, String details) {
-        logGame(level, event, details);
+        slot.log(level, event, details);
     }
 
     /** Keeps a live arrow unavailable outside the permitted shooting strip without deleting it. */
@@ -524,7 +490,7 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
         flights.clear();
         clearDroppedTokens();
         stowedTokens.clear();
-        for (Player player : participants()) {
+        for (Player player : onlineParticipants()) {
             player.getInventory().remove(Material.ARROW);
         }
     }
@@ -545,8 +511,8 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     private void cancelRoundTasks() {
         cancelTask(roundTransitionTask);
         roundTransitionTask = null;
-        cancelIntroduction();
-        cancelFinalCountdown();
+        slot.cancelIntroduction();
+        slot.cancelFinalCountdown();
         celebration.close();
         cleanupRoundEntities();
     }
@@ -560,15 +526,8 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
                 DodgeboltMessages.DODGEBOLT_SCORE_BAR
                         .replace("%round%", String.valueOf(roundNumber))
                         .replace(
-                                "%right%",
-                                rightChampionshipTeam == null
-                                        ? "-"
-                                        : rightChampionshipTeam.getColoredName())
-                        .replace(
-                                "%left%",
-                                leftChampionshipTeam == null
-                                        ? "-"
-                                        : leftChampionshipTeam.getColoredName())
+                                "%right%", rightTeam() == null ? "-" : rightTeam().getColoredName())
+                        .replace("%left%", leftTeam() == null ? "-" : leftTeam().getColoredName())
                         .replace("%right_wins%", String.valueOf(rightWins))
                         .replace("%left_wins%", String.valueOf(leftWins))
                         .replace(
@@ -579,13 +538,13 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     }
 
     public @Nullable DodgeboltSide sideOf(@Nullable Player player) {
-        return player == null ? null : roster.sideOf(player.getUniqueId());
+        return player == null ? null : seats.sideOf(player.getUniqueId());
     }
 
     public @Nullable DodgeboltSide sideOf(@Nullable ChampionshipTeam team) {
         if (team == null) return null;
-        if (team.equals(rightChampionshipTeam)) return DodgeboltSide.RIGHT;
-        if (team.equals(leftChampionshipTeam)) return DodgeboltSide.LEFT;
+        if (team.equals(rightTeam())) return DodgeboltSide.RIGHT;
+        if (team.equals(leftTeam())) return DodgeboltSide.LEFT;
         return null;
     }
 
@@ -594,11 +553,10 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
         return side != null && contains(sideArea(side), location);
     }
 
-    @Override
-    public boolean notInArea(@NotNull Location location) {
-        Vector areaPos1 = getGameConfig().getAreaPos1();
-        Vector areaPos2 = getGameConfig().getAreaPos2();
-        Location spectatorSpawn = getSpectatorSpawnLocation();
+    private boolean outside(@NotNull Location location) {
+        Vector areaPos1 = config.getAreaPos1();
+        Vector areaPos2 = config.getAreaPos2();
+        Location spectatorSpawn = spectatorSpawn();
         return areaPos1 == null
                 || areaPos2 == null
                 || location.getWorld() == null
@@ -610,18 +568,18 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
 
     /** A knocked-out finalist uses the common spectator identity and protection. */
     public boolean isEliminatedPlayer(@NotNull Player player) {
-        return roster.eliminated(player.getUniqueId());
+        return seats.eliminated(player.getUniqueId());
     }
 
     public void teleportToSpectatorArea(@NotNull Player player) {
-        recoveryMechanic().eliminate(player, getSpectatorSpawnLocation());
+        slot.recoveryMechanic().eliminate(player, spectatorSpawn());
     }
 
     @Override
-    public boolean isSpectatorLocationAllowed(@NotNull Location location) {
-        Vector pos1 = getGameConfig().getSpectatorAreaPos1();
-        Vector pos2 = getGameConfig().getSpectatorAreaPos2();
-        Location spectatorSpawn = getSpectatorSpawnLocation();
+    public boolean allowsSpectator(@NotNull Location location) {
+        Vector pos1 = config.getSpectatorAreaPos1();
+        Vector pos2 = config.getSpectatorAreaPos2();
+        Location spectatorSpawn = spectatorSpawn();
         return pos1 != null
                 && pos2 != null
                 && spectatorSpawn != null
@@ -629,19 +587,19 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
                 && spectatorSpawn.getWorld() != null
                 && location.getWorld().getName().equals(spectatorSpawn.getWorld().getName())
                 && contains(box(pos1, pos2), location)
-                && notInArea(location);
+                && slot.notInArea(location);
     }
 
     private BoundingBox sideArea(DodgeboltSide side) {
         return side == DodgeboltSide.RIGHT
-                ? box(getGameConfig().getRightAreaPos1(), getGameConfig().getRightAreaPos2())
-                : box(getGameConfig().getLeftAreaPos1(), getGameConfig().getLeftAreaPos2());
+                ? box(config.getRightAreaPos1(), config.getRightAreaPos2())
+                : box(config.getLeftAreaPos1(), config.getLeftAreaPos2());
     }
 
     BoundingBox shootArea(DodgeboltSide side) {
         return side == DodgeboltSide.RIGHT
-                ? box(getGameConfig().getRightShootPos1(), getGameConfig().getRightShootPos2())
-                : box(getGameConfig().getLeftShootPos1(), getGameConfig().getLeftShootPos2());
+                ? box(config.getRightShootPos1(), config.getRightShootPos2())
+                : box(config.getLeftShootPos1(), config.getLeftShootPos2());
     }
 
     private static BoundingBox box(Vector a, Vector b) {
@@ -654,15 +612,15 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     }
 
     private void restoreParticipantCollisions() {
-        for (Player player : participants()) player.setCollidable(true);
+        for (Player player : onlineParticipants()) player.setCollidable(true);
     }
 
     public int getAliveCount(@NotNull DodgeboltSide side) {
-        return roster.aliveCount(side);
+        return seats.aliveCount(side);
     }
 
     private @Nullable UUID firstOfflineAlivePlayer() {
-        for (UUID uuid : roster.alive()) {
+        for (UUID uuid : seats.alive()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null || !player.isOnline()) return uuid;
         }
@@ -674,57 +632,47 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     }
 
     private ChampionshipTeam teamOf(DodgeboltSide side) {
-        return side == DodgeboltSide.RIGHT ? rightChampionshipTeam : leftChampionshipTeam;
+        return side == DodgeboltSide.RIGHT ? rightTeam() : leftTeam();
     }
 
-    private List<Player> participants() {
-        return roster.ids().stream().map(Bukkit::getPlayer).filter(Objects::nonNull).toList();
+    private List<Player> onlineParticipants() {
+        return seats.ids().stream().map(Bukkit::getPlayer).filter(Objects::nonNull).toList();
     }
 
     private void teleportTeamsToRoundSpawns() {
-        teleportTeam(DodgeboltSide.RIGHT, getGameConfig().getRightSpawnPoints());
-        teleportTeam(DodgeboltSide.LEFT, getGameConfig().getLeftSpawnPoints());
+        teleportTeam(DodgeboltSide.RIGHT, config.getRightSpawnPoints());
+        teleportTeam(DodgeboltSide.LEFT, config.getLeftSpawnPoints());
     }
 
     private void teleportTeam(DodgeboltSide side, List<String> spawns) {
         if (spawns == null || spawns.isEmpty()) return;
         int index = 0;
-        for (Player player : participants()) {
+        for (Player player : onlineParticipants()) {
             if (sideOf(player) != side) continue;
             int spawnIndex = index++;
-            Location spawn = getGameConfig().runtimePoint(spawns.get(spawnIndex % spawns.size()));
+            Location spawn = config.runtimePoint(spawns.get(spawnIndex % spawns.size()));
             player.teleport(
                     TeleportPositions.getCollisionSafeTeleportLocation(
                             spawn, spawnIndex / spawns.size()));
         }
     }
 
-    @Override
-    public boolean notAreaPlayer(@NotNull Player player) {
-        return !roster.ids().contains(player.getUniqueId());
-    }
-
-    @Override
-    public Collection<UUID> getParticipantUniqueIds() {
-        return roster.ids();
-    }
-
     public void teleportParticipant(Player player) {
-        if (isIntroductionPhase() && getGameConfig().getIntroductionSpawnPoint() != null) {
-            player.teleport(getGameConfig().getIntroductionSpawnPoint());
+        if (slot.isIntroductionPhase() && config.getIntroductionSpawnPoint() != null) {
+            player.teleport(config.getIntroductionSpawnPoint());
             return;
         }
         DodgeboltSide side = sideOf(player);
         if (side == null) {
-            player.teleport(getSpectatorSpawnLocation());
+            player.teleport(spectatorSpawn());
             return;
         }
         List<String> spawns =
                 side == DodgeboltSide.RIGHT
-                        ? getGameConfig().getRightSpawnPoints()
-                        : getGameConfig().getLeftSpawnPoints();
+                        ? config.getRightSpawnPoints()
+                        : config.getLeftSpawnPoints();
         if (spawns != null && !spawns.isEmpty())
-            player.teleport(getGameConfig().runtimePoint(spawns.getFirst()));
+            player.teleport(config.runtimePoint(spawns.getFirst()));
     }
 
     private static void cancelTask(@Nullable RoundTasks.Handle task) {
@@ -733,14 +681,14 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
 
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
-        if (isAlive(event.getPlayer()) && getGameStageEnum() == GameStageEnum.PROGRESS)
+        if (isAlive(event.getPlayer()) && stage() == GameStageEnum.PROGRESS)
             pauseMatch(event.getPlayer());
     }
 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
-        if (notAreaPlayer(player)) return;
-        if (getGameStageEnum() == GameStageEnum.PROGRESS) {
+        if (slot.notAreaPlayer(player)) return;
+        if (stage() == GameStageEnum.PROGRESS) {
             if (isAlive(player)) {
                 Location saved = pauseLocations.get(player.getUniqueId());
                 if (saved != null) player.teleport(saved);
@@ -752,17 +700,14 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
             }
             return;
         }
-        if (getGameStageEnum() == GameStageEnum.PREPARATION
-                || getGameStageEnum() == GameStageEnum.COUNTDOWN) {
+        if (stage() == GameStageEnum.PREPARATION || stage() == GameStageEnum.COUNTDOWN) {
             teleportParticipant(player);
             player.setGameMode(
-                    getGameStageEnum() == GameStageEnum.COUNTDOWN
-                            ? GameMode.SURVIVAL
-                            : GameMode.ADVENTURE);
+                    stage() == GameStageEnum.COUNTDOWN ? GameMode.SURVIVAL : GameMode.ADVENTURE);
             return;
         }
-        kits().clear(player);
-        recovery().teleportToLobby(player);
+        kits.clear(player);
+        recovery.teleportToLobby(player);
         player.setGameMode(GameMode.ADVENTURE);
     }
 
@@ -772,9 +717,9 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
         event.getDrops().clear();
         event.setDroppedExp(0);
         Player player = event.getEntity();
-        if (getGameStageEnum() == GameStageEnum.PROGRESS && isAlive(player) && !paused)
+        if (stage() == GameStageEnum.PROGRESS && isAlive(player) && !paused)
             eliminate(player, false);
-        scheduleParticipantRespawn(
+        slot.scheduleParticipantRespawn(
                 player,
                 () -> {
                     teleportToSpectatorArea(player);
@@ -782,33 +727,17 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     }
 
     @Override
-    public Location getSpectatorSpawnLocation() {
-        return getGameConfig().getSpectatorSpawnPoint();
+    public Location spectatorSpawn() {
+        return config.getSpectatorSpawnPoint();
     }
 
     @Override
-    public DodgeboltConfig getGameConfig() {
-        return (DodgeboltConfig) gameConfig;
-    }
-
-    @Override
-    public DodgeboltHandler getGameHandler() {
-        return (DodgeboltHandler) gameHandler;
-    }
-
-    @Override
-    public void endGame() {
-        stopMatch();
-    }
-
-    @Override
-    public void dispose() {
+    protected void onClose() {
         clearDroppedTokens();
-        super.dispose();
     }
 
     @Override
-    public void resetArea() {
+    public void resetArena() {
         cancelRoundTasks();
         roundNumber = 0;
         rightWins = 0;
@@ -817,11 +746,11 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
         paused = false;
         champion = null;
         firstRoundArrowTeam = null;
-        roster = DodgeboltRoster.empty();
+        seats = DodgeboltRoster.empty();
         pauseLocations.clear();
         stowedTokens.clear();
         platform.close();
-        preloadMap();
+        slot.loadPublishedMapOrDraft(World.Environment.NORMAL);
     }
 
     static final class Flight {
@@ -837,71 +766,17 @@ public final class DodgeboltArea extends BasePairedGameInstance implements Final
     }
 
     @Override
-    public void announceFinalists(
-            CommandSender requester,
-            String area,
-            ChampionshipTeam right,
-            ChampionshipTeam left,
-            ChampionshipTeam higherSeed,
-            boolean tied,
-            boolean forcePartialRoster) {
-        if (tied)
-            CoreMessages.sendAdminInfo(requester, EventMessages.SCHEDULE_FINALE_DODGEBOLT_TIE_SEED);
-        CoreMessages.sendAdminSuccess(
-                requester,
-                (forcePartialRoster
-                                ? EventMessages.SCHEDULE_FINALE_DODGEBOLT_SCHEDULED_FORCED
-                                : EventMessages.SCHEDULE_FINALE_DODGEBOLT_SCHEDULED)
-                        .replace("%right%", right.getColoredName())
-                        .replace("%left%", left.getColoredName())
-                        .replace("%map%", area));
-        CoreMessages.sendMessageToAllPlayers(
-                MessageTemplate.render(
-                        EventMessages.SCHEDULE_FINALE_DODGEBOLT_ANNOUNCEMENT,
-                        Map.of(
-                                "%right%",
-                                right.getColoredName(),
-                                "%left%",
-                                left.getColoredName(),
-                                "%first%",
-                                higherSeed.getColoredName())));
+    public ChampionshipTeam getMatchWinner() {
+        return champion;
     }
 
     @Override
-    public List<String> finaleIntroduction() {
-        return ScheduleMessageConfig.DODGEBOLT;
+    public void contributeSidebar(SidebarContribution sidebar) {
+        DodgeboltSidebar.contribute(this, sidebar);
     }
 
     @Override
-    public List<String> finaleRules() {
-        return ScheduleMessageConfig.DODGEBOLT_POINTS;
-    }
-
-    @Override
-    public String finaleStartFailure(boolean forced) {
-        return forced
-                ? EventMessages.SCHEDULE_FINALE_DODGEBOLT_FORCED_START_FAILED
-                : EventMessages.SCHEDULE_FINALE_DODGEBOLT_START_FAILED;
-    }
-
-    @Override
-    public boolean requiresSeed() {
-        return true;
-    }
-
-    @Override
-    public void prepareSeed(ChampionshipTeam seed) {
-        setFirstRoundArrowTeam(seed);
-    }
-
-    @Override
-    public boolean startFinalists(
-            ChampionshipTeam right, ChampionshipTeam left, Set<UUID> partialRoster) {
-        return tryStartGame(right, left, partialRoster);
-    }
-
-    @Override
-    public boolean pauseMatch() {
-        return pauseMatch(null);
+    public boolean inside(Location location) {
+        return location != null && !outside(location);
     }
 }

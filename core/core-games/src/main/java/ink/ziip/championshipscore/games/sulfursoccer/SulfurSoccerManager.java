@@ -1,9 +1,10 @@
 package ink.ziip.championshipscore.games.sulfursoccer;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.games.sulfursoccer.config.SulfurSoccerConfig;
-import ink.ziip.championshipscore.games.sulfursoccer.runtime.SulfurSoccerArea;
+import ink.ziip.championshipscore.games.sulfursoccer.runtime.SulfurSoccerSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -12,7 +13,8 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.concurrent.CompletableFuture;
 
-public final class SulfurSoccerManager extends BaseGameInstanceManager<SulfurSoccerArea> {
+public final class SulfurSoccerManager
+        extends ArenaSlotManager<SulfurSoccerConfig, ArenaSlot<SulfurSoccerConfig>> {
     public SulfurSoccerManager(RuntimePlugin plugin) {
         super(plugin);
     }
@@ -24,9 +26,9 @@ public final class SulfurSoccerManager extends BaseGameInstanceManager<SulfurSoc
                 name -> {
                     var config = new SulfurSoccerConfig(plugin, name);
                     config.initializeActiveTemplate(GameTypeEnum.SulfurSoccer);
-                    SulfurSoccerArea area = new SulfurSoccerArea(plugin, config, false, name);
+                    ArenaSlot<SulfurSoccerConfig> area = createSlot(config, name);
                     areas.put(name, area);
-                    area.preloadMap();
+                    area.loadPublishedMapOrDraft(org.bukkit.World.Environment.NORMAL);
                 });
     }
 
@@ -35,7 +37,7 @@ public final class SulfurSoccerManager extends BaseGameInstanceManager<SulfurSoc
         if (areas.containsKey(name)) return false;
         SulfurSoccerConfig config = new SulfurSoccerConfig(plugin, name);
         if (!createTemplateDraft(GameTypeEnum.SulfurSoccer, config, "")) return false;
-        SulfurSoccerArea area = new SulfurSoccerArea(plugin, config, true, name);
+        ArenaSlot<SulfurSoccerConfig> area = createSlot(config, name);
         areas.put(name, area);
         return true;
     }
@@ -45,16 +47,21 @@ public final class SulfurSoccerManager extends BaseGameInstanceManager<SulfurSoc
         if (areas.containsKey(name)) return false;
         SulfurSoccerConfig config = new SulfurSoccerConfig(plugin, name);
         config.initializeActiveTemplate(GameTypeEnum.SulfurSoccer);
-        SulfurSoccerArea area = new SulfurSoccerArea(plugin, config, false, name);
+        ArenaSlot<SulfurSoccerConfig> area = createSlot(config, name);
         areas.put(name, area);
-        area.preloadMap();
+        area.loadPublishedMapOrDraft(org.bukkit.World.Environment.NORMAL);
         return true;
     }
 
     public CompletableFuture<Boolean> saveArea(String name) {
-        SulfurSoccerArea area = areas.get(name);
+        ArenaSlot<SulfurSoccerConfig> area = areas.get(name);
         return area == null || area.getGameStageEnum() != GameStageEnum.WAITING
                 ? CompletableFuture.completedFuture(false)
                 : area.saveMap(World.Environment.NORMAL);
+    }
+
+    private ArenaSlot<SulfurSoccerConfig> createSlot(SulfurSoccerConfig config, String name) {
+        config.setAreaName(name);
+        return new SulfurSoccerSlot(plugin, config);
     }
 }

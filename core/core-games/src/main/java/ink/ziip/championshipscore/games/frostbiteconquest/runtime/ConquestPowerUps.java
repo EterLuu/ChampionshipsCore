@@ -22,10 +22,10 @@ import org.bukkit.potion.PotionEffectType;
 import java.util.*;
 
 final class ConquestPowerUps {
-    private final ConquestArea area;
+    private final ConquestSession area;
     private final RuntimePlugin plugin;
 
-    ConquestPowerUps(ConquestArea area, RuntimePlugin plugin) {
+    ConquestPowerUps(ConquestSession area, RuntimePlugin plugin) {
         this.area = area;
         this.plugin = plugin;
     }
@@ -134,14 +134,14 @@ final class ConquestPowerUps {
         if (p != null && area.acting(p)) {
             if (projectile instanceof org.bukkit.entity.Firework) {
                 Location end = projectile.getLocation();
-                for (Player other : area.participants())
+                for (Player other : area.onlineParticipants())
                     if (area.team(other) == area.team(p)
                             && other.getLocation().distanceSquared(end) <= 25) area.thaw(other);
                 end.getWorld().spawnParticle(Particle.FIREWORK, end, 55, .7, .6, .7, .1);
             } else if (projectile instanceof org.bukkit.entity.Snowball) {
                 var end = projectile.getLocation();
                 end.getWorld().spawnParticle(Particle.SNOWFLAKE, end, 100, 2.5, .5, 2.5, .05);
-                for (var other : area.participants())
+                for (var other : area.onlineParticipants())
                     if (area.team(other) != area.team(p)
                             && other.getLocation().distanceSquared(end) <= 25) area.hit(p, other);
             } else if (target instanceof Player other && area.eligible(other)) {
@@ -154,7 +154,7 @@ final class ConquestPowerUps {
 
     private boolean phoenix(Player p) {
         int thawed = 0;
-        for (var other : area.participants()) {
+        for (var other : area.onlineParticipants()) {
             if (other != p
                     && area.team(p) == area.team(other)
                     && area.round.seat(other.getUniqueId()).state() == State.FROZEN
@@ -173,7 +173,8 @@ final class ConquestPowerUps {
         area.supplies.consume(p);
         area.round.lose(p.getUniqueId(), area.tick);
         boolean returning = area.round.seat(p.getUniqueId()).state() == State.ACTIVE;
-        area.audience()
+        area.slot()
+                .audience()
                 .message(
                         MessageConfig.codeText(
                                 "conquest.phoenix-sacrifice",
@@ -211,7 +212,7 @@ final class ConquestPowerUps {
             }
         if (nearest < 0) return false;
         int found = 0;
-        for (var other : area.participants())
+        for (var other : area.onlineParticipants())
             if (area.team(other) != area.team(p)
                     && area.objectivesFlow.onSite(other.getLocation(), nearest)) {
                 found++;
@@ -221,7 +222,7 @@ final class ConquestPowerUps {
             }
         String label = area.objectivesFlow.siteName(nearest);
         String report = MessageConfig.codeText("conquest.scout-report", label, found);
-        for (var other : area.participants())
+        for (var other : area.onlineParticipants())
             if (area.team(other) == area.team(p)) other.sendMessage(report);
         // An empty scan is still information.
         return true;
@@ -232,7 +233,7 @@ final class ConquestPowerUps {
         var model = PlayerDecoy.spawn(p, e -> PlayerDecoy.copyAppearance(p, e, name));
         area.decoys.put(
                 model.getUniqueId(),
-                new ConquestArea.Decoy(
+                new ConquestSession.Decoy(
                         model, p.getUniqueId(), area.tick + PlayerDecoy.LIFETIME_TICKS));
         return true;
     }

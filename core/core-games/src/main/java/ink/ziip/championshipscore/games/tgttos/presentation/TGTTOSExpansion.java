@@ -2,16 +2,18 @@ package ink.ziip.championshipscore.games.tgttos.presentation;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.papi.BaseGamePlaceholder;
 import ink.ziip.championshipscore.games.registry.GameModule;
-import ink.ziip.championshipscore.games.tgttos.runtime.TGTTOSTeamArea;
+import ink.ziip.championshipscore.games.tgttos.TGTTOSManager;
+import ink.ziip.championshipscore.games.tgttos.config.TGTTOSConfig;
+import ink.ziip.championshipscore.games.tgttos.runtime.TGTTOSSession;
 
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-public class TGTTOSExpansion extends BaseGamePlaceholder<TGTTOSTeamArea> {
+public class TGTTOSExpansion extends BaseGamePlaceholder<ArenaSlot<TGTTOSConfig>> {
     public TGTTOSExpansion(RuntimePlugin championshipsCore) {
         super(championshipsCore);
     }
@@ -22,7 +24,7 @@ public class TGTTOSExpansion extends BaseGamePlaceholder<TGTTOSTeamArea> {
     }
 
     @Override
-    protected BaseGameInstanceManager<TGTTOSTeamArea> getManager() {
+    protected TGTTOSManager getManager() {
         return plugin.getGameManager().manager(GameModule.TGTTOS);
     }
 
@@ -32,15 +34,15 @@ public class TGTTOSExpansion extends BaseGamePlaceholder<TGTTOSTeamArea> {
         /* Non-Player required placeholders */
 
         if (params.startsWith("area_name_")) {
-            TGTTOSTeamArea tgttosTeamArea = resolveArea(params, "area_name_", offlinePlayer);
-            if (tgttosTeamArea == null) {
+            var slot = resolveArea(params, "area_name_", offlinePlayer);
+            if (slot == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
-            return tgttosTeamArea.getGameConfig().getAreaName();
+            return slot.getGameConfig().getAreaName();
         }
         if (params.startsWith("area_player_arrived_")) {
-            TGTTOSTeamArea tgttosTeamArea =
-                    resolveArea(params, "area_player_arrived_", offlinePlayer);
+            TGTTOSSession tgttosTeamArea =
+                    live(resolveArea(params, "area_player_arrived_", offlinePlayer));
             if (tgttosTeamArea == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
@@ -54,9 +56,9 @@ public class TGTTOSExpansion extends BaseGamePlaceholder<TGTTOSTeamArea> {
         if (player == null) return ScoreMessages.PLACEHOLDER_NONE;
 
         if (params.startsWith("player_team_not_arrived_")) {
-            TGTTOSTeamArea tgttosTeamArea =
-                    resolveArea(params, "player_team_not_arrived_", offlinePlayer);
-            if (tgttosTeamArea == null || tgttosTeamArea.notAreaPlayer(player)) {
+            TGTTOSSession tgttosTeamArea =
+                    live(resolveArea(params, "player_team_not_arrived_", offlinePlayer));
+            if (tgttosTeamArea == null || tgttosTeamArea.slot().notAreaPlayer(player)) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
             return String.valueOf(tgttosTeamArea.getPlayerTeamNotArrived(player));
@@ -64,5 +66,9 @@ public class TGTTOSExpansion extends BaseGamePlaceholder<TGTTOSTeamArea> {
 
         // Placeholder is unknown by the Expansion
         return null;
+    }
+
+    private TGTTOSSession live(ArenaSlot<TGTTOSConfig> slot) {
+        return slot == null ? null : (TGTTOSSession) slot.activeSession();
     }
 }

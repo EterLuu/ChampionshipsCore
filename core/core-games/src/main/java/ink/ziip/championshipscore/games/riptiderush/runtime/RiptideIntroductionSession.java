@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.ArenaChunkPreloader;
+import ink.ziip.championshipscore.core.game.framework.PhaseGraph;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideIntroductionConfig;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGenerator;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
@@ -25,7 +26,7 @@ import java.util.Set;
 import java.util.logging.Level;
 
 /** Owns one fixed teaching world and its chunk leases, never a parallel game-instance registry. */
-public final class RiptideIntroductionArena implements AutoCloseable {
+public final class RiptideIntroductionSession implements AutoCloseable {
     /** Marks every non-persistent lesson entity so a restart can sweep leftovers. */
     static final String TAG = "cc_riptide_introduction";
 
@@ -34,7 +35,14 @@ public final class RiptideIntroductionArena implements AutoCloseable {
     private final Set<ArenaChunkPreloader.ChunkTicket> tickets = new HashSet<>();
     private final List<TextDisplay> labels = new ArrayList<>();
     private RiptideCourseGeometry geometry;
-    private RiptideRushArea owner;
+    private RiptideRushSession owner;
+
+    private enum Build {
+        LOADING,
+        READY
+    }
+
+    private final PhaseGraph<Build> phases = new PhaseGraph<>();
     private BukkitTask buildTask;
     private boolean closed;
     private boolean ready;
@@ -45,8 +53,11 @@ public final class RiptideIntroductionArena implements AutoCloseable {
         return initialized.copy();
     }
 
-    public RiptideIntroductionArena(RuntimePlugin plugin, RiptideIntroductionConfig lesson) {
+    public RiptideIntroductionSession(RuntimePlugin plugin, RiptideIntroductionConfig lesson) {
         this.plugin = plugin;
+        phases.phase(Build.LOADING, () -> {}, () -> {}, () -> {});
+        phases.phase(Build.READY, () -> {}, () -> {}, () -> {});
+        phases.transitionTo(Build.LOADING);
         config = lesson;
     }
 
@@ -110,28 +121,26 @@ public final class RiptideIntroductionArena implements AutoCloseable {
             var preload = ArenaChunkPreloader.preload(plugin, chunks, 0, tickets, () -> !closed);
             // The owner can cancel this wait even if an async chunk load never completes.
             buildTask =
-                    plugin.getServer()
-                            .getScheduler()
-                            .runTaskTimer(
-                                    plugin,
-                                    () -> {
-                                        if (closed || !plugin.isLoaded()) {
-                                            close();
-                                            return;
-                                        }
-                                        if (!preload.isDone()) return;
-                                        buildTask.cancel();
-                                        buildTask = null;
-                                        try {
-                                            preload.join();
-                                            if (mounted == null) build();
-                                            else finishBuild();
-                                        } catch (RuntimeException failure) {
-                                            fail(failure);
-                                        }
-                                    },
-                                    1L,
-                                    1L);
+                    phases.repeat(
+                            plugin,
+                            () -> {
+                                if (closed || !plugin.isLoaded()) {
+                                    close();
+                                    return;
+                                }
+                                if (!preload.isDone()) return;
+                                buildTask.cancel();
+                                buildTask = null;
+                                try {
+                                    preload.join();
+                                    if (mounted == null) build();
+                                    else finishBuild();
+                                } catch (RuntimeException failure) {
+                                    fail(failure);
+                                }
+                            },
+                            1L,
+                            1L);
         } catch (RuntimeException error) {
             fail(error);
         }
@@ -161,63 +170,58 @@ public final class RiptideIntroductionArena implements AutoCloseable {
         blocks.addAll(blueprint.entrySet());
         final int[] index = {0};
         buildTask =
-                plugin.getServer()
-                        .getScheduler()
-                        .runTaskTimer(
-                                plugin,
-                                () -> {
-                                    if (closed || !plugin.isLoaded()) {
-                                        close();
-                                        return;
+                phases.repeat(
+                        plugin,
+                        () -> {
+                            if (closed || !plugin.isLoaded()) {
+                                close();
+                                return;
+                            }
+                            try {
+                                for (int n = 0;
+                                        n < 1000 && index[0] < blocks.size();
+                                        n++, index[0]++) {
+                                    var entry = blocks.get(index[0]);
+                                    var cell = entry.getKey();
+                                    world().getBlockAt(
+                                                    geometry.blockX(cell.forward(), cell.lateral()),
+                                                    geometry.floorY() + cell.height(),
+                                                    geometry.blockZ(cell.forward(), cell.lateral()))
+                                            .setType(entry.getValue(), false);
+                                    if (entry.getValue() == Material.JUNGLE_LEAVES) {
+                                        var block =
+                                                world().getBlockAt(
+                                                                geometry.blockX(
+                                                                        cell.forward(),
+                                                                        cell.lateral()),
+                                                                geometry.floorY() + cell.height(),
+                                                                geometry.blockZ(
+                                                                        cell.forward(),
+                                                                        cell.lateral()));
+                                        var leaves =
+                                                (org.bukkit.block.data.type.Leaves)
+                                                        block.getBlockData();
+                                        leaves.setPersistent(true);
+                                        block.setBlockData(leaves, false);
                                     }
-                                    try {
-                                        for (int n = 0;
-                                                n < 1000 && index[0] < blocks.size();
-                                                n++, index[0]++) {
-                                            var entry = blocks.get(index[0]);
-                                            var cell = entry.getKey();
-                                            world().getBlockAt(
-                                                            geometry.blockX(
-                                                                    cell.forward(), cell.lateral()),
-                                                            geometry.floorY() + cell.height(),
-                                                            geometry.blockZ(
-                                                                    cell.forward(), cell.lateral()))
-                                                    .setType(entry.getValue(), false);
-                                            if (entry.getValue() == Material.JUNGLE_LEAVES) {
-                                                var block =
-                                                        world().getBlockAt(
-                                                                        geometry.blockX(
-                                                                                cell.forward(),
-                                                                                cell.lateral()),
-                                                                        geometry.floorY()
-                                                                                + cell.height(),
-                                                                        geometry.blockZ(
-                                                                                cell.forward(),
-                                                                                cell.lateral()));
-                                                var leaves =
-                                                        (org.bukkit.block.data.type.Leaves)
-                                                                block.getBlockData();
-                                                leaves.setPersistent(true);
-                                                block.setBlockData(leaves, false);
-                                            }
-                                        }
-                                        if (index[0] == blocks.size()) {
-                                            buildTask.cancel();
-                                            buildTask = null;
-                                            finishBuild();
-                                            world().save();
-                                            config.getConfiguration()
-                                                    .set(
-                                                            "prototype-version",
-                                                            RiptideIntroductionBlueprint.VERSION);
-                                            config.saveRuntimeConfiguration();
-                                        }
-                                    } catch (Exception error) {
-                                        fail(error);
-                                    }
-                                },
-                                1L,
-                                1L);
+                                }
+                                if (index[0] == blocks.size()) {
+                                    buildTask.cancel();
+                                    buildTask = null;
+                                    finishBuild();
+                                    world().save();
+                                    config.getConfiguration()
+                                            .set(
+                                                    "prototype-version",
+                                                    RiptideIntroductionBlueprint.VERSION);
+                                    config.saveRuntimeConfiguration();
+                                }
+                            } catch (Exception error) {
+                                fail(error);
+                            }
+                        },
+                        1L,
+                        1L);
     }
 
     private void finishBuild() {
@@ -273,6 +277,7 @@ public final class RiptideIntroductionArena implements AutoCloseable {
                 RiptideIntroductionLesson.plan(),
                 Material.OAK_PLANKS,
                 Material.STRIPPED_SPRUCE_LOG);
+        phases.transitionTo(Build.READY);
         ready = true;
         initialized.complete(null);
     }
@@ -291,13 +296,13 @@ public final class RiptideIntroductionArena implements AutoCloseable {
         return owner != null || buildTask != null;
     }
 
-    public boolean availableTo(RiptideRushArea area) {
+    public boolean availableTo(RiptideRushSession area) {
         return ready && !closed && (owner == null || owner == area);
     }
 
-    RiptideIntroductionRun begin(RiptideRushArea area) {
+    RiptideIntroductionRun begin(RiptideRushSession area) {
         if (!availableTo(area) || owner != null) return null;
-        Location start = area.getGameConfig().getStartPoint();
+        Location start = area.slot().getGameConfig().getStartPoint();
         prepareLighting(world(), start == null ? null : start.getWorld());
         var run = new RiptideIntroductionRun(plugin, area, this, geometry);
         owner = area;
@@ -313,11 +318,11 @@ public final class RiptideIntroductionArena implements AutoCloseable {
         teaching.setClearWeatherDuration(Integer.MAX_VALUE);
     }
 
-    boolean ownedBy(RiptideRushArea area) {
+    boolean ownedBy(RiptideRushSession area) {
         return !closed && owner == area;
     }
 
-    void release(RiptideRushArea area) {
+    void release(RiptideRushSession area) {
         if (owner == area) owner = null;
     }
 
@@ -353,9 +358,10 @@ public final class RiptideIntroductionArena implements AutoCloseable {
 
     @Override
     public void close() {
-        if (owner != null) owner.cancelIntroduction();
+        if (owner != null) owner.slot().cancelIntroduction();
         owner = null;
         closed = true;
+        phases.dispose();
         initialized.cancel(false);
         ready = false;
         if (buildTask != null) buildTask.cancel();

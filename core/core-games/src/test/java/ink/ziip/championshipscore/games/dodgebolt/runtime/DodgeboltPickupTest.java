@@ -5,6 +5,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.games.dodgebolt.config.DodgeboltConfig;
 import ink.ziip.championshipscore.games.dodgebolt.model.DodgeboltSide;
@@ -30,8 +31,8 @@ class DodgeboltPickupTest {
             token = UUID.randomUUID();
     private final List<UUID> removed = new ArrayList<>();
     private Object previous;
-    private DodgeboltArea owner, idle;
-    private DodgeboltHandler first, second;
+    private DodgeboltSession owner, idle;
+    private DodgeboltEvents first, second;
     private Item item;
     private Player player;
 
@@ -74,28 +75,28 @@ class DodgeboltPickupTest {
                                         }));
         var plugin = allocate(TestPlugin.class);
         set(plugin, "gameManager", allocate(GameManager.class));
-        owner = allocate(DodgeboltArea.class);
-        set(owner, "plugin", plugin);
-        set(owner, "gameStageEnum", GameStageEnum.PROGRESS);
+        owner = InstanceFixture.isolated(DodgeboltSession.class);
+        InstanceFixture.plugin(owner, plugin);
+        InstanceFixture.stage(owner.slot(), GameStageEnum.PROGRESS);
         var config = new DodgeboltConfig(plugin, "owner");
         config.setRightAreaPos1(new Vector(0, 0, 0));
         config.setRightAreaPos2(new Vector(2, 2, 2));
-        set(owner, "gameConfig", config);
+        InstanceFixture.configure(owner, config);
         var roster = DodgeboltRoster.select(Set.of(right), Set.of(left), Set.of()).orElseThrow();
         roster.startRound();
-        set(owner, "roster", roster);
+        set(owner, "seats", roster);
+        InstanceFixture.roster(owner, roster.ids());
         set(
                 owner,
-                "rightChampionshipTeam",
-                new ChampionshipTeam(1, "red", "red", "", Set.of(right), null) {});
+                "teams",
+                java.util.List.of(
+                        new ChampionshipTeam(1, "red", "red", "", Set.of(right), null) {}));
         set(owner, "droppedTokens", new HashMap<>(Map.of(token, DodgeboltSide.RIGHT)));
-        idle = allocate(DodgeboltArea.class);
-        set(idle, "gameStageEnum", GameStageEnum.WAITING);
+        idle = InstanceFixture.isolated(DodgeboltSession.class);
+        InstanceFixture.stage(idle.slot(), GameStageEnum.WAITING);
         set(idle, "droppedTokens", new HashMap<>());
-        first = new DodgeboltHandler(plugin);
-        first.setArea(owner);
-        second = new DodgeboltHandler(plugin);
-        second.setArea(idle);
+        first = new DodgeboltEvents(owner);
+        second = new DodgeboltEvents(idle);
     }
 
     @AfterEach
@@ -113,7 +114,7 @@ class DodgeboltPickupTest {
         assertFalse(event.isCancelled());
         assertEquals(DodgeboltSide.RIGHT, owner.droppedTokenSide(item));
         var annotation =
-                DodgeboltHandler.class
+                DodgeboltEvents.class
                         .getDeclaredMethod("onPickupComplete", EntityPickupItemEvent.class)
                         .getAnnotation(EventHandler.class);
         assertEquals(EventPriority.MONITOR, annotation.priority());

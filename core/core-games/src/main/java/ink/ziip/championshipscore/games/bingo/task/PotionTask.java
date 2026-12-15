@@ -116,7 +116,7 @@ public record PotionTask(Form form, String effect, int count, Dimension dimensio
     public TaskType getType() {
         // Rides the ITEM type: filtered/enabled alongside item-collection tasks, but completed via
         // its
-        // own potion-aware scan (see BingoArea/BingoRound), not the material-only item path.
+        // own potion-aware scan (see BingoSession/BingoRound), not the material-only item path.
         return TaskType.ITEM;
     }
 

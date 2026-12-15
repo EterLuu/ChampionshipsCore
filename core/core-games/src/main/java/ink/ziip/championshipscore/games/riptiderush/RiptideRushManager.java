@@ -2,14 +2,15 @@ package ink.ziip.championshipscore.games.riptiderush;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGenerator;
 import ink.ziip.championshipscore.games.riptiderush.editor.RiptideCourseTrial;
 import ink.ziip.championshipscore.games.riptiderush.editor.RiptideWorkshop;
-import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideIntroductionArena;
-import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideRushArea;
+import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideIntroductionSession;
+import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideRushSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
@@ -19,10 +20,11 @@ import lombok.Getter;
 import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
 
-public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRushArea> {
+public final class RiptideRushManager
+        extends ArenaSlotManager<RiptideRushConfig, ArenaSlot<RiptideRushConfig>> {
     private static final MapTemplateId INTRODUCTION =
             MapTemplateId.system(GameTypeEnum.RiptideRush, "_introduction");
-    @Getter private RiptideIntroductionArena introductionArena;
+    @Getter private RiptideIntroductionSession introductionArena;
     private World lessonWorld;
     private int lessonUsers;
 
@@ -61,7 +63,7 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
                                             return introductionArena.readiness();
                                         lessonWorld = mounted;
                                         introductionArena =
-                                                new RiptideIntroductionArena(plugin, lesson);
+                                                new RiptideIntroductionSession(plugin, lesson);
                                         introductionArena.bind(mounted);
                                         return introductionArena.readiness();
                                     });
@@ -116,15 +118,15 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
                 name -> {
                     RiptideRushConfig config = new RiptideRushConfig(plugin, name);
                     config.initializeActiveTemplate(GameTypeEnum.RiptideRush);
-                    RiptideRushArea area = new RiptideRushArea(plugin, config, false, name);
+                    ArenaSlot<RiptideRushConfig> area = createSlot(config, name);
                     areas.put(name, area);
-                    area.preloadMap();
+                    area.loadPublishedMapOrDraft(org.bukkit.World.Environment.NORMAL);
                 });
     }
 
     private boolean mountIntroduction() {
         if (introductionArena != null) introductionArena.close();
-        introductionArena = new RiptideIntroductionArena(plugin, lesson);
+        introductionArena = new RiptideIntroductionSession(plugin, lesson);
         introductionArena.load();
         return plugin.getServer().getWorld("riptide_introduction") != null;
     }
@@ -152,7 +154,7 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
         if (areas.containsKey(name)) return false;
         RiptideRushConfig config = new RiptideRushConfig(plugin, name);
         if (!createTemplateDraft(GameTypeEnum.RiptideRush, config, "")) return false;
-        areas.put(name, new RiptideRushArea(plugin, config, true, name));
+        areas.put(name, createSlot(config, name));
         return true;
     }
 
@@ -166,14 +168,14 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
         if (areas.containsKey(name)) return false;
         RiptideRushConfig config = new RiptideRushConfig(plugin, name);
         config.initializeActiveTemplate(GameTypeEnum.RiptideRush);
-        RiptideRushArea area = new RiptideRushArea(plugin, config, false, name);
+        ArenaSlot<RiptideRushConfig> area = createSlot(config, name);
         areas.put(name, area);
-        area.preloadMap();
+        area.loadPublishedMapOrDraft(org.bukkit.World.Environment.NORMAL);
         return true;
     }
 
     public java.util.concurrent.CompletableFuture<Boolean> saveArea(String name) {
-        RiptideRushArea area = areas.get(name);
+        ArenaSlot<RiptideRushConfig> area = areas.get(name);
         if (area == null || area.getGameStageEnum() != GameStageEnum.WAITING)
             return java.util.concurrent.CompletableFuture.completedFuture(false);
         return area.saveMap(World.Environment.NORMAL);
@@ -181,5 +183,10 @@ public final class RiptideRushManager extends BaseGameInstanceManager<RiptideRus
 
     public org.bukkit.Location introductionEditorSpawn() {
         return introductionArena == null ? null : introductionArena.editorSpawn();
+    }
+
+    private ArenaSlot<RiptideRushConfig> createSlot(RiptideRushConfig config, String name) {
+        config.setAreaName(name);
+        return new RiptideRushSlot(plugin, config);
     }
 }

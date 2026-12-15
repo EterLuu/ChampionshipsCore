@@ -1,16 +1,17 @@
 package ink.ziip.championshipscore.games.tgttos.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.TGTTOSMessages;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
+import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.tgttos.config.TGTTOSConfig;
+import ink.ziip.championshipscore.games.tgttos.presentation.TGTTOSSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 
@@ -30,7 +31,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
-public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
+public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
     private static final int ELYTRA_START_DOWNWARD_SAFE_BLOCKS = 3;
     private static final double GROUND_COLLISION_PROBE_DEPTH = 0.05D;
     @Getter private final List<BlockState> blockStates = new ArrayList<>();
@@ -42,17 +43,20 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     private final Map<ChampionshipTeam, Integer> teamArrivedPlayers = new ConcurrentHashMap<>();
     private int arrivedTeamNumbers = 0;
 
-    public TGTTOSTeamArea(RuntimePlugin plugin, TGTTOSConfig tgttosConfig) {
-        super(plugin, GameTypeEnum.TGTTOS, new TGTTOSHandler(plugin), tgttosConfig);
-
-        getGameHandler().setTgttosTeamArea(this);
-
-        transitionTo(GameStageEnum.WAITING);
+    public TGTTOSSession(SessionContext<TGTTOSConfig> request) {
+        super(request);
     }
 
     @Override
-    public void resetArea() {
-        cleanDroppedItems();
+    protected void onOpen() {
+        var bindings = new TGTTOSEvents(this);
+        events.listen(bindings);
+        events.onMove(org.bukkit.event.EventPriority.LOW, bindings::handleRoutedPlayerMoveLow);
+    }
+
+    @Override
+    public void resetArena() {
+        slot.cleanDroppedItems();
 
         arrivedPlayers.clear();
         elytraAirbornePlayers.clear();
@@ -60,7 +64,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
 
         arrivedTeamNumbers = 0;
 
-        if (!usesConsumableWorld())
+        if (!slot.usesConsumableWorld())
             for (BlockState blockState : blockStates) {
                 blockState.setType(Material.AIR);
                 blockState.update(true);
@@ -68,9 +72,9 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
 
         blockStates.clear();
 
-        World world = getSpectatorSpawnLocation().getWorld();
-        Vector pos1 = getGameConfig().getAreaPos1();
-        Vector pos2 = getGameConfig().getAreaPos2();
+        World world = spectatorSpawn().getWorld();
+        Vector pos1 = config.getAreaPos1();
+        Vector pos2 = config.getAreaPos2();
         BoundingBox boundingBox =
                 new BoundingBox(
                         pos1.getX(),
@@ -98,44 +102,45 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
      * Normal preparation: gather at the spectator spawn, runs after the rule-introduction phase.
      */
     @Override
-    protected void startFormalPreparation() {
-        setParticipantMode(GameMode.ADVENTURE);
-        announceGamePreparation(TGTTOSMessages.TGTTOS_START_PREPARATION);
+    public void prepareBout(int index) {
+        recovery.setMode(GameMode.ADVENTURE);
+        audience.preparation(TGTTOSMessages.TGTTOS_START_PREPARATION);
         startGameProgress();
     }
 
     protected void startGameProgress() {
         teleportAllPlayerToSpawnPoints();
 
-        resetParticipants();
+        recovery.resetParticipants();
 
-        if (getGameConfig().getAreaType().equals("BOAT")) {
-            setParticipantMode(GameMode.SURVIVAL);
+        if (config.getAreaType().equals("BOAT")) {
+            recovery.setMode(GameMode.SURVIVAL);
             giveBoatToAllPlayers();
         }
-        if (getGameConfig().getAreaType().equals("ROAD")) {
-            setParticipantMode(GameMode.SURVIVAL);
+        if (config.getAreaType().equals("ROAD")) {
+            recovery.setMode(GameMode.SURVIVAL);
             giveRoadToolsToAllPlayers();
         }
-        if (getGameConfig().getAreaType().equals("ELYTRA")) {
-            setParticipantMode(GameMode.ADVENTURE);
+        if (config.getAreaType().equals("ELYTRA")) {
+            recovery.setMode(GameMode.ADVENTURE);
             giveElytraToAllPlayers();
         }
-        if (getGameConfig().getAreaType().equals("NONE")) {
-            setParticipantMode(GameMode.ADVENTURE);
+        if (config.getAreaType().equals("NONE")) {
+            recovery.setMode(GameMode.ADVENTURE);
             giveTeamArmorToAllPlayers();
         }
 
         String modeHint =
-                switch (getGameConfig().getAreaType()) {
+                switch (config.getAreaType()) {
                     case "ELYTRA" -> MessageConfig.codeText("ux-p3.tgttos-mode-elytra");
                     case "ROAD" -> MessageConfig.codeText("ux-p3.tgttos-mode-road");
                     case "BOAT" -> MessageConfig.codeText("ux-p3.tgttos-mode-boat");
                     default -> MessageConfig.codeText("ux-p3.tgttos-mode-none");
                 };
-        audience().actionBar(modeHint);
+        audience.actionBar(modeHint);
 
         startFinalCountdown(
+                5,
                 TGTTOSMessages.TGTTOS_GAME_START_SOON_TITLE,
                 TGTTOSMessages.TGTTOS_GAME_START_TITLE,
                 TGTTOSMessages.TGTTOS_GAME_START_SUBTITLE,
@@ -147,44 +152,43 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         spawnMonsters();
         roundClock()
                 .start(
-                        getGameConfig().getTimer(),
+                        config.getTimer(),
                         seconds -> {
                             timerBar.show(
                                     TGTTOSMessages.TGTTOS_ACTION_BAR_COUNT_DOWN.replace(
                                             "%time%", CoreMessages.bossBarTime(seconds)),
                                     seconds,
-                                    getGameConfig().getTimer());
+                                    config.getTimer());
                         },
-                        this::endGame);
+                        this::finishBout);
     }
 
     @Override
-    public Location getSpectatorSpawnLocation() {
-        return gameConfig.getSpectatorSpawnPoint();
+    public Location spectatorSpawn() {
+        return config.getSpectatorSpawnPoint();
     }
 
     @Override
-    public void endGame() {
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
+    protected void beforeSettlement() {
+        if (stage() == GameStageEnum.WAITING || stage() == GameStageEnum.END) return;
 
         roundClock().cancel();
 
-        recovery().clearInventories();
+        recovery.clearInventories();
+    }
 
-        beginPostGameSettlement();
+    @Override
+    public void onSettlementStarted() {
 
-        setParticipantMode(GameMode.ADVENTURE);
+        recovery.setMode(GameMode.ADVENTURE);
 
-        resetParticipants();
+        recovery.resetParticipants();
+    }
 
-        finishGameSettlement(
-                () -> {
-                    announceGameEnd(
-                            TGTTOSMessages.TGTTOS_GAME_END_TITLE,
-                            TGTTOSMessages.TGTTOS_GAME_END_SUBTITLE);
-                    audience().message(getTeamPointsRank());
-                });
+    @Override
+    protected void publishResult() {
+        audience.end(TGTTOSMessages.TGTTOS_GAME_END_TITLE, TGTTOSMessages.TGTTOS_GAME_END_SUBTITLE);
+        audience.message(slot.getTeamPointsRank());
     }
 
     public void playerArrivedAtEndPoint(Player player) {
@@ -227,10 +231,9 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
                     35,
                     10);
 
-            audience()
-                    .message(
-                            TGTTOSMessages.TGTTOS_ARRIVED_AT_POINT.replace(
-                                    "%player%", CoreMessages.formatPlayerName(plugin, player)));
+            audience.message(
+                    TGTTOSMessages.TGTTOS_ARRIVED_AT_POINT.replace(
+                            "%player%", CoreMessages.formatPlayerName(plugin, player)));
         }
     }
 
@@ -240,11 +243,10 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         int finishedPlayerCount = teamArrivedPlayers.get(championshipTeam);
         if (finishedPlayerCount == championshipTeam.getMembers().size()) {
             if (arrivedTeamNumbers < 4) {
-                addPlayerPointsToAllTeamMembers(championshipTeam, 24 - 6 * arrivedTeamNumbers);
-                audience()
-                        .message(
-                                TGTTOSMessages.TGTTOS_TEAM_ARRIVED_AT_POINT.replace(
-                                        "%team%", championshipTeam.getColoredName()));
+                slot.addPlayerPointsToAllTeamMembers(championshipTeam, 24 - 6 * arrivedTeamNumbers);
+                audience.message(
+                        TGTTOSMessages.TGTTOS_TEAM_ARRIVED_AT_POINT.replace(
+                                "%team%", championshipTeam.getColoredName()));
             }
             arrivedTeamNumbers++;
         }
@@ -253,20 +255,20 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     @Override
     public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {
         Player player = event.getEntity();
-        if (notAreaPlayer(player)) {
+        if (slot.notAreaPlayer(player)) {
             return;
         }
 
-        if (getGameStageEnum() == GameStageEnum.PROGRESS
-                && getGameConfig().getAreaType().equals("ELYTRA")
+        if (stage() == GameStageEnum.PROGRESS
+                && config.getAreaType().equals("ELYTRA")
                 && !arrivedPlayers.contains(player.getUniqueId())) {
-            long generation = captureGameGeneration();
-            scheduleParticipantRecovery(
+            long generation = slot.captureGameGeneration();
+            slot.scheduleParticipantRecovery(
                     player,
                     () -> {
                         player.spigot().respawn();
-                        if (!isCurrentParticipantConnection(generation, player)) return;
-                        scheduleGameplayAction(
+                        if (!slot.isCurrentParticipantConnection(generation, player)) return;
+                        slot.scheduleGameplayAction(
                                 player,
                                 () ->
                                         resetElytraPlayerToStart(
@@ -280,15 +282,14 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
 
         plugin.getGameManager()
                 .getSpectatorManager()
-                .scheduleParticipantSpectator(
-                        event.getEntity(), this, getSpectatorSpawnLocation(), true);
+                .scheduleParticipantSpectator(event.getEntity(), slot, spectatorSpawn(), true);
     }
 
     /** Terra Swoop Force failures restart the flight from the configured launch area. */
     public void resetElytraPlayerToStart(@NotNull Player player, @NotNull String reason) {
         if (!isGameplayParticipant(player)
-                || getGameStageEnum() != GameStageEnum.PROGRESS
-                || !getGameConfig().getAreaType().equals("ELYTRA")
+                || stage() != GameStageEnum.PROGRESS
+                || !config.getAreaType().equals("ELYTRA")
                 || arrivedPlayers.contains(player.getUniqueId())) {
             return;
         }
@@ -301,10 +302,10 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         Location spawn =
                 randomSpawnLocation(
                         false,
-                        getGameConfig().getPlayerSpawnAreaPos1(),
-                        getGameConfig().getPlayerSpawnAreaPos2(),
-                        getGameConfig().getPlayerSpawnYaw(),
-                        getGameConfig().getPlayerSpawnPitch());
+                        config.getPlayerSpawnAreaPos1(),
+                        config.getPlayerSpawnAreaPos2(),
+                        config.getPlayerSpawnYaw(),
+                        config.getPlayerSpawnPitch());
         if (spawn != null) player.teleport(spawn);
         Location after = player.getLocation();
         if (after != null && after.getWorld() != null) {
@@ -323,9 +324,9 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
      * count as a flight landing.
      */
     public boolean updateElytraLandingState(@NotNull Player player) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || !getGameConfig().getAreaType().equals("ELYTRA")
-                || isManagedSpectator(player)
+        if (stage() != GameStageEnum.PROGRESS
+                || !config.getAreaType().equals("ELYTRA")
+                || slot.isManagedSpectator(player)
                 || arrivedPlayers.contains(player.getUniqueId())) {
             return false;
         }
@@ -347,11 +348,10 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
      */
     private boolean isElytraLandingSafe(@NotNull Location location) {
         if (location.getWorld() == null
-                || getSpectatorSpawnLocation().getWorld() == null
-                || !location.getWorld().equals(getSpectatorSpawnLocation().getWorld()))
-            return false;
-        Vector start1 = getGameConfig().getPlayerSpawnAreaPos1();
-        Vector start2 = getGameConfig().getPlayerSpawnAreaPos2();
+                || spectatorSpawn().getWorld() == null
+                || !location.getWorld().equals(spectatorSpawn().getWorld())) return false;
+        Vector start1 = config.getPlayerSpawnAreaPos1();
+        Vector start2 = config.getPlayerSpawnAreaPos2();
         int playerFeetY = location.getBlockY();
         if (start1 != null
                 && start2 != null
@@ -379,14 +379,13 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
      * protected.
      */
     public boolean isElytraFinishSafeLocation(@NotNull Location location) {
-        Vector finish1 = getGameConfig().getChickenSpawnAreaPos1();
-        Vector finish2 = getGameConfig().getChickenSpawnAreaPos2();
+        Vector finish1 = config.getChickenSpawnAreaPos1();
+        Vector finish2 = config.getChickenSpawnAreaPos2();
         if (finish1 == null
                 || finish2 == null
                 || location.getWorld() == null
-                || getSpectatorSpawnLocation().getWorld() == null
-                || !location.getWorld().equals(getSpectatorSpawnLocation().getWorld()))
-            return false;
+                || spectatorSpawn().getWorld() == null
+                || !location.getWorld().equals(spectatorSpawn().getWorld())) return false;
         double minX = Math.min(finish1.getX(), finish2.getX()) - 15D;
         double maxX = Math.max(finish1.getX(), finish2.getX()) + 16D;
         double minY = Math.min(finish1.getY(), finish2.getY()) - 15D;
@@ -410,33 +409,34 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
-        if (notAreaPlayer(player)) return;
-        GameStageEnum stage = getGameStageEnum();
+        if (slot.notAreaPlayer(player)) return;
+        GameStageEnum stage = stage();
         if (stage == GameStageEnum.PREPARATION) {
-            player.teleport(getPreparationTeleportLocation(getSpectatorSpawnLocation()));
-            scheduleParticipantRecovery(player, () -> player.setGameMode(GameMode.ADVENTURE), 1L);
+            player.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
+            slot.scheduleParticipantRecovery(
+                    player, () -> player.setGameMode(GameMode.ADVENTURE), 1L);
             return;
         }
         if (stage != GameStageEnum.COUNTDOWN && stage != GameStageEnum.PROGRESS) return;
         if (arrivedPlayers.contains(player.getUniqueId())) {
             plugin.getGameManager()
                     .getSpectatorManager()
-                    .scheduleParticipantSpectator(player, this, getSpectatorSpawnLocation(), false);
+                    .scheduleParticipantSpectator(player, slot, spectatorSpawn(), false);
             return;
         }
         Location rejoinSpawn =
                 randomSpawnLocation(
                         false,
-                        getGameConfig().getPlayerSpawnAreaPos1(),
-                        getGameConfig().getPlayerSpawnAreaPos2(),
-                        getGameConfig().getPlayerSpawnYaw(),
-                        getGameConfig().getPlayerSpawnPitch());
-        player.teleport(rejoinSpawn != null ? rejoinSpawn : getSpectatorSpawnLocation());
-        scheduleParticipantRecovery(
+                        config.getPlayerSpawnAreaPos1(),
+                        config.getPlayerSpawnAreaPos2(),
+                        config.getPlayerSpawnYaw(),
+                        config.getPlayerSpawnPitch());
+        player.teleport(rejoinSpawn != null ? rejoinSpawn : spectatorSpawn());
+        slot.scheduleParticipantRecovery(
                 player,
                 () -> {
                     if (arrivedPlayers.contains(player.getUniqueId())) return;
-                    switch (getGameConfig().getAreaType()) {
+                    switch (config.getAreaType()) {
                         case "BOAT" -> {
                             player.setGameMode(GameMode.SURVIVAL);
                             giveBoatToPlayer(player);
@@ -459,7 +459,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     }
 
     private void giveRoadToolsToAllPlayers() {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
             giveRoadToolToPlayer(player);
         }
@@ -508,7 +508,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     }
 
     private void giveBoatToAllPlayers() {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
                 giveBoatToPlayer(player);
@@ -526,7 +526,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     }
 
     private void giveElytraToAllPlayers() {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) giveElytraToPlayer(player);
         }
@@ -551,7 +551,7 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     }
 
     private void giveTeamArmorToAllPlayers() {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             giveTeamArmorToPlayer(Bukkit.getPlayer(uuid));
         }
     }
@@ -566,29 +566,29 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     }
 
     public void teleportPlayerToSpawnPoint(Player player) {
-        player.teleport(getSpectatorSpawnLocation());
+        player.teleport(spectatorSpawn());
     }
 
     private void teleportAllPlayerToSpawnPoints() {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
                 Location spawn =
                         randomSpawnLocation(
                                 false,
-                                getGameConfig().getPlayerSpawnAreaPos1(),
-                                getGameConfig().getPlayerSpawnAreaPos2(),
-                                getGameConfig().getPlayerSpawnYaw(),
-                                getGameConfig().getPlayerSpawnPitch());
+                                config.getPlayerSpawnAreaPos1(),
+                                config.getPlayerSpawnAreaPos2(),
+                                config.getPlayerSpawnYaw(),
+                                config.getPlayerSpawnPitch());
                 if (spawn != null) player.teleport(spawn);
             }
         }
     }
 
     private void spawnMonsters() {
-        World world = getSpectatorSpawnLocation().getWorld();
+        World world = spectatorSpawn().getWorld();
         if (world == null) return;
-        List<String> monsterSpawnPoints = getGameConfig().getMonsterSpawnPoints();
+        List<String> monsterSpawnPoints = config.getMonsterSpawnPoints();
         if (monsterSpawnPoints == null) return;
         for (String stringLocation : monsterSpawnPoints) {
             LivingEntity entity =
@@ -600,15 +600,15 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     }
 
     private void spawnChicken() {
-        World world = getSpectatorSpawnLocation().getWorld();
+        World world = spectatorSpawn().getWorld();
         if (world == null) return;
 
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             Location spawn =
                     randomSpawnLocation(
                             true,
-                            getGameConfig().getChickenSpawnAreaPos1(),
-                            getGameConfig().getChickenSpawnAreaPos2(),
+                            config.getChickenSpawnAreaPos1(),
+                            config.getChickenSpawnAreaPos2(),
                             0F,
                             0F);
             if (spawn == null) continue;
@@ -622,15 +622,15 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
         if (pos1 == null || pos2 == null) {
             var points =
                     chicken
-                            ? getGameConfig().getLegacyChickenSpawnPoints()
-                            : getGameConfig().getLegacyPlayerSpawnPoints();
+                            ? config.getLegacyChickenSpawnPoints()
+                            : config.getLegacyPlayerSpawnPoints();
             return points.isEmpty()
                     ? null
                     : LocationConfig.readLocation(
                             points.get(ThreadLocalRandom.current().nextInt(points.size())));
         }
         if (pos1.getBlockY() != pos2.getBlockY()) return null;
-        Location spectatorSpawn = getSpectatorSpawnLocation();
+        Location spectatorSpawn = spectatorSpawn();
         World world = spectatorSpawn == null ? null : spectatorSpawn.getWorld();
         if (world == null) return null;
 
@@ -681,17 +681,12 @@ public class TGTTOSTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public TGTTOSConfig getGameConfig() {
-        return (TGTTOSConfig) gameConfig;
+    public Collection<Location> preloadLocations() {
+        return config.roundPreloadLocations();
     }
 
     @Override
-    public TGTTOSHandler getGameHandler() {
-        return (TGTTOSHandler) gameHandler;
-    }
-
-    @Override
-    protected Collection<Location> getStartPreloadLocations() {
-        return getGameConfig().roundPreloadLocations();
+    public void contributeSidebar(SidebarContribution sidebar) {
+        TGTTOSSidebar.contribute(this, sidebar);
     }
 }

@@ -1,14 +1,16 @@
 package ink.ziip.championshipscore.games.skyisland;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.games.skyisland.config.SkyIslandConfig;
-import ink.ziip.championshipscore.games.skyisland.runtime.SkyIslandArea;
+import ink.ziip.championshipscore.games.skyisland.runtime.SkyIslandSession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
 
-public class SkyIslandManager extends BaseGameInstanceManager<SkyIslandArea> {
+public class SkyIslandManager
+        extends ArenaSlotManager<SkyIslandConfig, ArenaSlot<SkyIslandConfig>> {
     private final GameTypeEnum game;
 
     public SkyIslandManager(RuntimePlugin plugin, GameTypeEnum game) {
@@ -28,9 +30,10 @@ public class SkyIslandManager extends BaseGameInstanceManager<SkyIslandArea> {
     }
 
     private void register(SkyIslandConfig config, boolean draft) {
-        var area = new SkyIslandArea(plugin, config, draft);
+        config.setAreaName(config.getConfigName());
+        var area = new ArenaSlot<>(plugin, game, config, SkyIslandSession::new);
         areas.put(config.getConfigName(), area);
-        if (!draft) area.preloadMap();
+        if (!draft) area.loadPublishedMapOrDraft(org.bukkit.World.Environment.NORMAL);
     }
 
     @Override

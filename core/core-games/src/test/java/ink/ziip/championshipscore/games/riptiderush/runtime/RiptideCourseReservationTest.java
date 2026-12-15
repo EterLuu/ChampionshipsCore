@@ -102,17 +102,17 @@ class RiptideCourseReservationTest {
         }
     }
 
-    private static RiptideRushArea idleArea() throws Exception {
-        var area = allocate(RiptideRushArea.class);
+    private static RiptideRushSlot idleArea() throws Exception {
+        var area = allocate(RiptideRushSlot.class);
         set(area, "plugin", allocate(TestPlugin.class));
         set(area, "gameConfig", RiptideTestFixtures.config());
         set(area, "gameStageEnum", GameStageEnum.WAITING);
-        set(area, "courseTickets", new HashSet<>());
+
         return area;
     }
 
-    private static RiptideRushArea.CourseReservation reserve(
-            RiptideRushArea area, GameExecutionContext owner) throws Exception {
+    private static RiptideRushSlot.CourseReservation reserve(
+            RiptideRushSlot area, GameExecutionContext owner) throws Exception {
         var reservation = area.new CourseReservation(owner);
         set(area, "upcomingCourse", reservation);
         return reservation;
@@ -120,7 +120,7 @@ class RiptideCourseReservationTest {
 
     @SuppressWarnings("unchecked")
     private static CompletableFuture<Boolean> readiness(
-            RiptideRushArea.CourseReservation reservation) throws Exception {
+            RiptideRushSlot.CourseReservation reservation) throws Exception {
         return (CompletableFuture<Boolean>) field(reservation.getClass(), "ready").get(reservation);
     }
 }

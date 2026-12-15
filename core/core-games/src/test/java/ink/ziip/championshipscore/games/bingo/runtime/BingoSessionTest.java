@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
+import ink.ziip.championshipscore.core.game.instance.GameAudience;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
@@ -30,31 +32,32 @@ import org.junit.jupiter.api.Test;
 import java.util.*;
 import java.util.function.Consumer;
 
-class BingoAreaTest {
+class BingoSessionTest {
     @Test
     void ridingObservationUsesOnlyTheRoutedPlayerMoveHook() throws Exception {
         var move = org.bukkit.event.player.PlayerMoveEvent.class;
-        var hook = BingoHandler.class.getMethod("handleRoutedPlayerMoveHigh", move);
-        assertEquals(BingoHandler.class, hook.getDeclaringClass());
-        for (var method : BingoHandler.class.getDeclaredMethods())
+        var hook = BingoEvents.class.getMethod("handleRoutedPlayerMoveHigh", move);
+        assertEquals(BingoEvents.class, hook.getDeclaringClass());
+        for (var method : BingoEvents.class.getDeclaredMethods())
             if (Arrays.asList(method.getParameterTypes()).contains(move))
                 assertFalse(method.isAnnotationPresent(org.bukkit.event.EventHandler.class));
     }
 
     @Test
     void preparationOwnsTheConfiguredWaitAndRetiredTicksCannotScatterTheNextRun() throws Exception {
-        var area = allocate(Preparing.class);
+        var slot = allocate(TeachingSlot.class);
+        var area = InstanceFixture.isolated(Preparing.class, slot);
         var config = allocate(BingoConfig.class);
         config.setPermanentEffects(List.of());
         config.setPrepareTime(3);
         config.setScatterRadius(6);
         config.setScatterMaxTries(32);
-        set(area, "gameConfig", config);
-        set(area, "plugin", allocate(TestPlugin.class));
-        set(area, "gameStageEnum", GameStageEnum.PREPARATION);
+        InstanceFixture.configure(area, config);
+        InstanceFixture.plugin(area, allocate(TestPlugin.class));
+        InstanceFixture.stage(area.slot(), GameStageEnum.PREPARATION);
         var ticks = new ArrayList<Runnable>();
         set(
-                area,
+                area.slot(),
                 "scheduler",
                 proxy(
                         BukkitScheduler.class,
@@ -65,55 +68,61 @@ class BingoAreaTest {
                             ticks.add((Runnable) args[1]);
                             return proxy(BukkitTask.class, (task, action, params) -> null);
                         }));
-        area.shown = new ArrayList<>();
-        assertEquals(45, area.getIntroductionDurationSeconds());
-        area.startFormalPreparation();
-        assertEquals(List.of(3), area.shown);
+        var shown = new ArrayList<Integer>();
+        set(area, "recovery", InstanceFixture.recordingRecovery(slot, () -> {}, () -> {}));
+        set(
+                area,
+                "audience",
+                new GameAudience(slot) {
+                    @Override
+                    public void preparation(String message, String title, String subtitle) {}
+
+                    @Override
+                    public void preparationCountdown(int seconds) {
+                        shown.add(seconds);
+                    }
+                });
+
+        assertEquals(45, slot.introductionSeconds());
+        area.prepareBout(0);
+        assertEquals(List.of(3), shown);
         var stale = ticks.getFirst();
         stale.run();
         stale.run();
-        assertEquals(List.of(3, 2, 1), area.shown);
+        assertEquals(List.of(3, 2, 1), shown);
         assertNull(area.getRound());
-        set(area, "gameStageEnum", GameStageEnum.WAITING);
-        area.prepareRunMode(GameRunMode.GAME);
-        set(area, "gameStageEnum", GameStageEnum.PREPARATION);
+        InstanceFixture.stage(area.slot(), GameStageEnum.WAITING);
+        slot.prepareRunMode(GameRunMode.GAME);
+        var next = InstanceFixture.isolated(Preparing.class, slot);
+        set(next, "recovery", InstanceFixture.recordingRecovery(slot, () -> {}, () -> {}));
+        set(next, "audience", field(area.getClass(), "audience").get(area));
+        InstanceFixture.stage(slot, GameStageEnum.PREPARATION);
         config.setPrepareTime(8);
-        area.startFormalPreparation();
+        next.prepareBout(0);
         stale.run();
         ticks.getLast().run();
-        assertEquals(List.of(3, 2, 1, 8, 7), area.shown);
+        assertEquals(List.of(3, 2, 1, 8, 7), shown);
+        assertNull(next.getRound());
         assertNull(area.getRound());
     }
 
-    private static final class Preparing extends BingoArea {
-        List<Integer> shown;
-
-        private Preparing() {
+    private static final class TeachingSlot extends BingoSlot {
+        TeachingSlot() {
             super(null, null);
         }
 
         @Override
-        public Location getSpectatorSpawnLocation() {
-            return null;
-        }
-
-        @Override
         public void teleportAllPlayers(Location location) {}
+    }
 
-        @Override
-        protected void setParticipantMode(GameMode mode) {
-            assertEquals(GameMode.ADVENTURE, mode);
+    private static final class Preparing extends BingoSession {
+        Preparing() {
+            super(null);
         }
 
         @Override
-        protected void resetParticipants() {}
-
-        @Override
-        protected void announceGamePreparation(String message, String title, String subtitle) {}
-
-        @Override
-        protected void showPreparationCountdown(int seconds) {
-            shown.add(seconds);
+        public Location spectatorSpawn() {
+            return null;
         }
     }
 
@@ -126,9 +135,8 @@ class BingoAreaTest {
     @Test
     void preparationSuppressesOnlyOurOwnAdvancementMessages() throws Exception {
         try (var f = new Fixture()) {
-            var handler = allocate(BingoHandler.class);
-            handler.setBingoArea(f.area);
-            set(f.area, "gameStageEnum", GameStageEnum.PREPARATION);
+            var handler = new BingoEvents(f.area);
+            InstanceFixture.stage(f.area.slot(), GameStageEnum.PREPARATION);
             var advancement = proxy(org.bukkit.advancement.Advancement.class, (p, m, a) -> null);
             var message = net.kyori.adventure.text.Component.text("other arena");
             var id = UUID.randomUUID();
@@ -206,10 +214,10 @@ class BingoAreaTest {
                     switch (change) {
                         case "spectator" -> f.mode = GameMode.SPECTATOR;
                         case "disconnect" -> f.connected = false;
-                        case "new-generation" -> set(f.area, "startGeneration", 1L);
-                        case "reset" -> f.area.resetArea();
-                        case "disposed" -> set(f.area, "disposed", true);
-                        case "end" -> set(f.area, "gameStageEnum", GameStageEnum.END);
+                        case "new-generation" -> set(f.area.slot(), "startGeneration", 1L);
+                        case "reset" -> f.area.resetArena();
+                        case "disposed" -> set(f.area.slot(), "disposed", true);
+                        case "end" -> InstanceFixture.stage(f.area.slot(), GameStageEnum.END);
                     }
                     f.tasks.getFirst().run();
                     assertEquals(0, f.area.scans, change);
@@ -226,7 +234,7 @@ class BingoAreaTest {
             Object previous = TestObjects.field(Bukkit.class, "server").get(null);
             try {
                 UUID id = UUID.randomUUID();
-                var area = TestObjects.allocate(BingoArea.class);
+                var area = InstanceFixture.isolated(BingoSession.class);
                 var round = TestObjects.allocate(BingoRound.class);
                 var team = TestObjects.allocate(ChampionshipTeam.class);
                 var members = new HashSet<>(Set.of(id));
@@ -265,7 +273,7 @@ class BingoAreaTest {
                 TestObjects.set(plugin, "loaded", true);
                 var games = TestObjects.allocate(GameManager.class);
                 TestObjects.set(plugin, "gameManager", games);
-                new ParticipantFixture(games).claim(area, id);
+                new ParticipantFixture(games).claim(area.slot(), id);
                 var spectatorManager = new SpectatorManager(plugin, games);
                 TestObjects.set(spectatorManager, "loaded", true);
                 TestObjects.set(games, "spectatorManager", spectatorManager);
@@ -275,18 +283,18 @@ class BingoAreaTest {
                 TestObjects.set(teams, "transientTeamByPlayer", assigned);
                 TestObjects.set(
                         teams, "cachedTeams", new java.util.concurrent.ConcurrentHashMap<>());
-                TestObjects.set(area, "plugin", plugin);
-                TestObjects.set(area, "gamePlayers", List.of(id));
-                TestObjects.set(area, "gameStageEnum", GameStageEnum.PROGRESS);
+                InstanceFixture.plugin(area, plugin);
+                InstanceFixture.roster(area, List.of(id));
+                InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
                 TestObjects.set(area, "round", round);
-                long generation = area.captureGameGeneration();
+                long generation = area.slot().captureGameGeneration();
                 assertTrue(area.canUseTeammateCompass(player, team, round, generation));
                 mode[0] = GameMode.SPECTATOR;
                 assertFalse(area.canUseTeammateCompass(player, team, round, generation));
                 mode[0] = GameMode.SURVIVAL;
-                games.presence().participantSpectating(id, area, true);
+                games.presence().participantSpectating(id, area.slot(), true);
                 assertFalse(area.canUseTeammateCompass(player, team, round, generation));
-                games.presence().participantSpectating(id, area, false);
+                games.presence().participantSpectating(id, area.slot(), false);
                 for (String reason :
                         List.of(
                                 "round",
@@ -303,21 +311,21 @@ class BingoAreaTest {
                                 TestObjects.set(
                                         area, "round", TestObjects.allocate(BingoRound.class));
                         case "generation" ->
-                                TestObjects.set(area, "startGeneration", generation + 1);
+                                TestObjects.set(area.slot(), "startGeneration", generation + 1);
                         case "team" -> assigned.remove(id);
                         case "membership" -> members.remove(id);
                         case "dead" -> alive[0] = false;
                         case "reconnect" -> connected[0] = false;
                         case "world" -> worldName[0] = "lobby";
-                        case "end" -> TestObjects.set(area, "gameStageEnum", GameStageEnum.END);
-                        case "disposed" -> TestObjects.set(area, "disposed", true);
+                        case "end" -> InstanceFixture.stage(area.slot(), GameStageEnum.END);
+                        case "disposed" -> TestObjects.set(area.slot(), "disposed", true);
                     }
                     assertFalse(
                             area.canUseTeammateCompass(player, team, round, generation), reason);
                     TestObjects.set(area, "round", round);
-                    TestObjects.set(area, "startGeneration", generation);
-                    TestObjects.set(area, "gameStageEnum", GameStageEnum.PROGRESS);
-                    TestObjects.set(area, "disposed", false);
+                    TestObjects.set(area.slot(), "startGeneration", generation);
+                    InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
+                    TestObjects.set(area.slot(), "disposed", false);
                     assigned.put(id, team);
                     members.add(id);
                     alive[0] = true;
@@ -330,11 +338,11 @@ class BingoAreaTest {
         }
     }
 
-    private static final class Area extends BingoArea {
+    private static final class Area extends BingoSession {
         int scans;
 
         private Area() {
-            super(null, null);
+            super(null);
         }
 
         @Override
@@ -345,7 +353,7 @@ class BingoAreaTest {
 
     private static final class Fixture implements AutoCloseable {
         final Object oldServer = field(Bukkit.class, "server").get(null);
-        final Area area = allocate(Area.class);
+        final Area area = InstanceFixture.isolated(Area.class);
         final List<Runnable> tasks = new ArrayList<>();
         final UUID id = UUID.randomUUID();
         final Player player;
@@ -395,11 +403,11 @@ class BingoAreaTest {
             var manager = allocate(GameManager.class);
             set(plugin, "loaded", true);
             set(plugin, "gameManager", manager);
-            new ParticipantFixture(manager).claim(area, id);
+            new ParticipantFixture(manager).claim(area.slot(), id);
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
-            set(area, "plugin", plugin);
-            set(area, "gamePlayers", List.of(id));
-            set(area, "gameStageEnum", GameStageEnum.PROGRESS);
+            InstanceFixture.plugin(area, plugin);
+            InstanceFixture.roster(area, List.of(id));
+            InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
             set(area, "round", newRound());
             set(area, "cardViews", new BingoCardViews());
             set(area, "lastQuitLocations", new HashMap<>());

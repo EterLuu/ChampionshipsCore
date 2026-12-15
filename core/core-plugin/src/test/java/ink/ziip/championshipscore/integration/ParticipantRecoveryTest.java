@@ -9,7 +9,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
-import ink.ziip.championshipscore.games.dodgebolt.runtime.DodgeboltArea;
+import ink.ziip.championshipscore.games.dodgebolt.runtime.DodgeboltSession;
 
 import org.bukkit.*;
 import org.bukkit.entity.Player;
@@ -23,21 +23,23 @@ class ParticipantRecoveryTest {
     void forcedFinaleCannotClearOrChangeAnExcludedTeammate() throws Exception {
         var core = allocate(ChampionshipsCore.class);
         var games = allocate(GameManager.class);
-        var area = allocate(DodgeboltArea.class);
+        var session = InstanceFixture.isolated(DodgeboltSession.class);
+        var area = session.slot();
         set(core, "gameManager", games);
         set(area, "plugin", core);
         UUID admitted = UUID.randomUUID(), excluded = UUID.randomUUID();
         var team =
                 new ChampionshipTeam(
                         1, "red", "red", "#ff0000", Set.of(admitted, excluded), null) {};
-        set(area, "rightChampionshipTeam", team);
+        set(session, "teams", List.of(team));
         var opponent = UUID.randomUUID();
         set(
-                area,
-                "roster",
+                session,
+                "seats",
                 ink.ziip.championshipscore.games.dodgebolt.runtime.DodgeboltRoster.select(
                                 team.getMembers(), Set.of(opponent), Set.of(admitted, opponent))
                         .orElseThrow());
+        InstanceFixture.roster(session, Set.of(admitted, opponent));
         new ParticipantFixture(games).claim(area, admitted);
         var calls = new ArrayList<String>();
         var inventory =

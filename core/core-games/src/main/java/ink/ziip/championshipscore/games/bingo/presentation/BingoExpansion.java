@@ -4,10 +4,12 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.papi.BaseGamePlaceholder;
+import ink.ziip.championshipscore.games.bingo.BingoManager;
+import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.games.bingo.game.BingoRound;
-import ink.ziip.championshipscore.games.bingo.runtime.BingoArea;
+import ink.ziip.championshipscore.games.bingo.runtime.BingoSession;
 import ink.ziip.championshipscore.games.registry.GameModule;
 
 import org.bukkit.OfflinePlayer;
@@ -34,7 +36,7 @@ import java.util.List;
  * The {@code current_*} placeholders omit the area name and resolve to the requesting player's
  * current area; the {@code area_*} placeholders take an explicit area name with the same fallback.
  */
-public class BingoExpansion extends BaseGamePlaceholder<BingoArea> {
+public class BingoExpansion extends BaseGamePlaceholder<ArenaSlot<BingoConfig>> {
     public BingoExpansion(RuntimePlugin championshipsCore) {
         super(championshipsCore);
     }
@@ -45,7 +47,7 @@ public class BingoExpansion extends BaseGamePlaceholder<BingoArea> {
     }
 
     @Override
-    protected BaseGameInstanceManager<BingoArea> getManager() {
+    protected BingoManager getManager() {
         return plugin.getGameManager().manager(GameModule.BINGO);
     }
 
@@ -57,11 +59,11 @@ public class BingoExpansion extends BaseGamePlaceholder<BingoArea> {
         if (params.equals("current_time") || params.startsWith("current_time_")) {
             String areaName =
                     params.equals("current_time") ? "" : params.substring("current_time_".length());
-            BingoArea area = resolveAreaByName(areaName, offlinePlayer);
+            BingoSession area = live(resolveAreaByName(areaName, offlinePlayer));
             if (area == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
-            return areaTimer(area);
+            return areaTimer(area.slot());
         }
 
         /* Requesting player's team completed-task count */
@@ -70,7 +72,7 @@ public class BingoExpansion extends BaseGamePlaceholder<BingoArea> {
                     params.equals("current_tasks_team")
                             ? ""
                             : params.substring("current_tasks_team_".length());
-            BingoArea area = resolveAreaByName(areaName, offlinePlayer);
+            BingoSession area = live(resolveAreaByName(areaName, offlinePlayer));
             Player player = offlinePlayer == null ? null : offlinePlayer.getPlayer();
             if (area == null || player == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
@@ -85,16 +87,16 @@ public class BingoExpansion extends BaseGamePlaceholder<BingoArea> {
 
         /* Leaderboard: top four teams by score, one team per placeholder line. */
         if (params.startsWith("area_rank_1_")) {
-            return rankEntry(resolveArea(params, "area_rank_1_", offlinePlayer), 0);
+            return rankEntry(live(resolveArea(params, "area_rank_1_", offlinePlayer)), 0);
         }
         if (params.startsWith("area_rank_2_")) {
-            return rankEntry(resolveArea(params, "area_rank_2_", offlinePlayer), 1);
+            return rankEntry(live(resolveArea(params, "area_rank_2_", offlinePlayer)), 1);
         }
         if (params.startsWith("area_rank_3_")) {
-            return rankEntry(resolveArea(params, "area_rank_3_", offlinePlayer), 2);
+            return rankEntry(live(resolveArea(params, "area_rank_3_", offlinePlayer)), 2);
         }
         if (params.startsWith("area_rank_4_")) {
-            return rankEntry(resolveArea(params, "area_rank_4_", offlinePlayer), 3);
+            return rankEntry(live(resolveArea(params, "area_rank_4_", offlinePlayer)), 3);
         }
 
         // Placeholder is unknown by the Expansion
@@ -102,7 +104,7 @@ public class BingoExpansion extends BaseGamePlaceholder<BingoArea> {
     }
 
     /** Single leaderboard entry: {@code "name: score"} for the team at {@code index} (0-based). */
-    private String rankEntry(BingoArea area, int index) {
+    private String rankEntry(BingoSession area, int index) {
         if (area == null) {
             return ScoreMessages.PLACEHOLDER_NONE;
         }
@@ -117,5 +119,9 @@ public class BingoExpansion extends BaseGamePlaceholder<BingoArea> {
         ChampionshipTeam team = ranked.get(index);
         return MessageConfig.codeText(
                 "bingo-placeholder.rank-entry", team.getColoredName(), round.score(team));
+    }
+
+    private BingoSession live(ArenaSlot<BingoConfig> slot) {
+        return slot == null ? null : (BingoSession) slot.activeSession();
     }
 }

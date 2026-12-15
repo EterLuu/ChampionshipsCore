@@ -50,7 +50,7 @@ class SulfurSoccerMatchTest {
     @Test
     void threeMinuteWarmupNeverScoresAndEndsBeforeTheOfficialKickoff() {
         var match = new SulfurSoccerMatch(1);
-        match.startWarmup(SulfurSoccerArea.WARMUP_SECONDS);
+        match.startWarmup(SulfurSoccerSession.WARMUP_SECONDS);
         assertEquals(180, match.warmupSeconds());
         for (int tick = 0; tick < 3599; tick++) {
             assertTrue(match.playing());

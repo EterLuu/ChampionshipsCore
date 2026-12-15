@@ -10,17 +10,19 @@ import com.sk89q.worldedit.world.block.BaseBlock;
 import com.sk89q.worldedit.world.block.BlockTypes;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.SkyIslandMessages;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.player.ChampionshipPlayer;
+import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.skyisland.config.SkyIslandConfig;
 import ink.ziip.championshipscore.games.skyisland.geometry.SkyIslandMapGeometry;
 import ink.ziip.championshipscore.games.skyisland.mechanics.SkyIslandBoundaryRules;
 import ink.ziip.championshipscore.games.skyisland.model.SkyIslandSettings;
+import ink.ziip.championshipscore.games.skyisland.presentation.SkyIslandSidebar;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.*;
@@ -37,7 +39,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.*;
 import java.util.logging.Level;
 
-public class SkyIslandArea extends BaseMultiTeamGameInstance {
+public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
     private final Set<UUID> eliminatedPlayers = new LinkedHashSet<>();
     private boolean startersConfirmed;
     private final Map<ChampionshipTeam, Location> teamSpawnLocations = new HashMap<>();
@@ -57,7 +59,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     private SkyIslandArenaSnapshot eventSnapshot;
 
     @Override
-    public void resetArea() {
+    public void resetArena() {
         eliminatedPlayers.clear();
         startersConfirmed = false;
         teamSpawnLocations.clear();
@@ -66,11 +68,11 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
         border = null;
         lastTeamEndCheckScheduled = false;
 
-        if (usesConsumableWorld()) {
+        if (slot.usesConsumableWorld()) {
             mapGeometry = null;
             return;
         }
-        if (isRoundTransitionPending()) {
+        if (slot.isRoundTransitionPending()) {
             if (eventSnapshot == null)
                 throw new IllegalStateException("Missing sky island event arena snapshot");
             try {
@@ -81,7 +83,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
         } else {
             closeEventSnapshot();
-            preloadMap();
+            slot.loadPublishedMapOrDraft(World.Environment.NORMAL);
         }
     }
 
@@ -91,90 +93,70 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void dispose() {
+    protected void onClose() {
         closeEventSnapshot();
         mounts.clear();
-        super.dispose();
     }
 
     @Override
-    public Location getSpectatorSpawnLocation() {
+    public Location spectatorSpawn() {
         return mapGeometry().getSpectatorSpawn();
     }
 
-    public SkyIslandArea(RuntimePlugin plugin, SkyIslandConfig config, boolean firstTime) {
-        super(plugin, config.getGame(), new SkyIslandHandler(plugin), config);
-        getGameHandler().setArea(this);
-        config.setAreaName(config.getConfigName());
-        if (firstTime) {
-            transitionTo(GameStageEnum.WAITING);
-        }
-    }
-
-    /** Preloads a clean arena at startup and immediately after each completed game. */
-    public void preloadMap() {
-        // loadMap teleports retained spectators after recreating the world. Do not let that
-        // teleport
-        // resolve through a Location cached against the world instance which is about to be
-        // unloaded.
-        mapGeometry = null;
-        loadPublishedMapOrDraft(World.Environment.NORMAL)
-                .thenAccept(
-                        loaded -> {
-                            if (!loaded || plugin.getServer().getWorld(getWorldName()) == null)
-                                return;
-                            mapGeometry = getGameConfig().resolveMapGeometry();
-                        });
+    public SkyIslandSession(SessionContext<SkyIslandConfig> request) {
+        super(request);
     }
 
     @Override
-    public void onWorldMounted() {
-        mapGeometry = null;
+    protected void onOpen() {
+        var bindings = new SkyIslandEvents(this);
+        events.listen(bindings);
+        events.onMove(org.bukkit.event.EventPriority.LOW, bindings::handleRoutedPlayerMoveLow);
     }
 
     private SkyIslandSettings settings() {
-        return getGameConfig().getSettings();
+        return config.getSettings();
     }
 
     String message(String template) {
-        return template.replace("%game%", getGameTypeEnum().toString());
+        return template.replace("%game%", slot.getGameTypeEnum().toString());
     }
 
     private SkyIslandMapGeometry mapGeometry() {
         if (mapGeometry == null) {
-            mapGeometry = getGameConfig().resolveMapGeometry();
+            mapGeometry = config.resolveMapGeometry();
         }
         return mapGeometry;
     }
 
     @Override
-    protected void prepareArena() {
-        if (usesConsumableWorld()) return;
-        boolean needsRoundReset = isEventRun();
-        if (isFormalEventRun()) {
-            needsRoundReset = plugin.getScheduleManager().hasNextRound(getGameTypeEnum());
+    public void prepareArena() {
+        if (slot.usesConsumableWorld()) return;
+        boolean needsRoundReset = slot.isEventRun();
+        if (slot.isFormalEventRun()) {
+            needsRoundReset = plugin.getScheduleManager().hasNextRound(slot.getGameTypeEnum());
         }
         if (needsRoundReset && eventSnapshot == null)
             eventSnapshot = SkyIslandArenaSnapshot.capture(mapGeometry());
     }
 
     @Override
-    protected void startFormalPreparation() {
+    public void prepareBout(int index) {
 
-        setParticipantMode(GameMode.ADVENTURE);
+        recovery.setMode(GameMode.ADVENTURE);
 
         assignTeamSpawnPoints();
         teleportAllPlayersToAssignedTeamSpawns();
 
-        resetParticipants();
+        recovery.resetParticipants();
 
-        announceGamePreparation(message(SkyIslandMessages.START_PREPARATION));
+        audience.preparation(message(SkyIslandMessages.START_PREPARATION));
 
         startGameProgress();
     }
 
     protected void startGameProgress() {
-        setParticipantMode(GameMode.SURVIVAL);
+        recovery.setMode(GameMode.SURVIVAL);
         startFinalCountdown(
                 5,
                 message(SkyIslandMessages.GAME_START_SOON_TITLE),
@@ -188,23 +170,23 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
      * players cannot earn points from each other. No team elimination bonus is due before play.
      */
     private void beginGameProgress() {
-        if (startersConfirmed || getGameStageEnum() != GameStageEnum.PROGRESS) return;
+        if (startersConfirmed || stage() != GameStageEnum.PROGRESS) return;
         startersConfirmed = true;
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             if (isGameplayParticipant(uuid)) continue;
             eliminatedPlayers.add(uuid);
-            logGame(
+            slot.log(
                     Level.INFO,
                     MessageConfig.codeText("sky-island.start-game-progress-1"),
                     MessageConfig.codeText(
                             "sky-island.start-game-progress-2",
-                            playerManager.getPlayerName(uuid),
+                            plugin.getPlayerManager().getPlayerName(uuid),
                             uuid));
         }
         if (!eliminatedPlayers.isEmpty()) {
             awardSurvivors(
                     eliminatedPlayers.size() * settings().scoring().playerEliminationSurvival());
-            for (ChampionshipTeam team : gameTeams) {
+            for (ChampionshipTeam team : teams()) {
                 if (!Collections.disjoint(team.getMembers(), eliminatedPlayers))
                     checkTeamElimination(team, false);
             }
@@ -216,7 +198,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     void startLiveRound() {
-        resetParticipants();
+        recovery.resetParticipants();
         equipStarters();
 
         int duration = settings().durationSeconds();
@@ -235,25 +217,23 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                                     settings().rules().spawnHappyGhastAtRemainingSeconds();
                             if (spawnHappyGhastTime != null && seconds == spawnHappyGhastTime) {
                                 if (spawnTeamHappyGhasts() > 0) {
-                                    audience()
-                                            .message(
-                                                    message(SkyIslandMessages.HAPPY_GHAST_SPAWNED));
-                                    audience()
-                                            .actionBar(
-                                                    message(
-                                                            SkyIslandMessages
-                                                                    .HAPPY_GHAST_SPAWNED_ACTION_BAR));
-                                    audience().participantSound(Sound.BLOCK_BELL_USE, 1, 1.2F);
+                                    audience.message(
+                                            message(SkyIslandMessages.HAPPY_GHAST_SPAWNED));
+                                    audience.actionBar(
+                                            message(
+                                                    SkyIslandMessages
+                                                            .HAPPY_GHAST_SPAWNED_ACTION_BAR));
+                                    audience.participantSound(Sound.BLOCK_BELL_USE, 1, 1.2F);
                                 }
                             }
 
                             updateBorder();
-                            if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
+                            if (stage() != GameStageEnum.PROGRESS) return;
                             if (seconds
                                     == settings().rules().disableHealthRegainAtRemainingSeconds()) {
-                                audience().message(message(SkyIslandMessages.DEDUCT_FOOD_LEVEL));
-                                audience().actionBar(message(SkyIslandMessages.DEDUCT_FOOD_LEVEL));
-                                audience().participantSound(Sound.ENTITY_WITHER_SPAWN, 0.45F, 1.2F);
+                                audience.message(message(SkyIslandMessages.DEDUCT_FOOD_LEVEL));
+                                audience.actionBar(message(SkyIslandMessages.DEDUCT_FOOD_LEVEL));
+                                audience.participantSound(Sound.ENTITY_WITHER_SPAWN, 0.45F, 1.2F);
                             }
 
                             if (seconds
@@ -261,11 +241,12 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                                 damageAllPlayers();
                             }
                         },
-                        this::endGame);
+                        this::finishBout);
     }
 
     private String bossBarTitle() {
-        boolean drain = getTimer() <= settings().rules().disableHealthRegainAtRemainingSeconds();
+        boolean drain =
+                remainingSeconds() <= settings().rules().disableHealthRegainAtRemainingSeconds();
         String template =
                 border.remaining() > 0
                         ? (drain
@@ -273,24 +254,25 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                                 : SkyIslandMessages.BOSS_BAR_SHRINK)
                         : (drain ? SkyIslandMessages.BOSS_BAR_DRAIN : SkyIslandMessages.BOSS_BAR);
         return message(template)
-                .replace("%time%", CoreMessages.bossBarTime(getTimer()))
+                .replace("%time%", CoreMessages.bossBarTime(remainingSeconds()))
                 .replace("%shrink-time%", CoreMessages.bossBarTime(border.remaining()));
     }
 
     private void announceUpcomingTimedEvent() {
         var rules = settings().rules();
         Integer ghast = rules.spawnHappyGhastAtRemainingSeconds();
-        if (ghast != null && warn(getTimer() - ghast, SkyIslandMessages.HAPPY_GHAST_COUNT_DOWN))
+        if (ghast != null
+                && warn(remainingSeconds() - ghast, SkyIslandMessages.HAPPY_GHAST_COUNT_DOWN))
             return;
         if (!warn(border.untilNext(), SkyIslandMessages.BOARD_SHRINK_COUNT_DOWN))
             warn(
-                    getTimer() - rules.disableHealthRegainAtRemainingSeconds(),
+                    remainingSeconds() - rules.disableHealthRegainAtRemainingSeconds(),
                     SkyIslandMessages.HEALTH_DRAIN_COUNT_DOWN);
     }
 
     private boolean warn(int seconds, String template) {
         if (seconds <= 0 || seconds > 10) return false;
-        audience().actionBar(message(template).replace("%time%", String.valueOf(seconds)));
+        audience.actionBar(message(template).replace("%time%", String.valueOf(seconds)));
         return true;
     }
 
@@ -302,17 +284,14 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                             border.begins()
                                     ? SkyIslandMessages.BOARD_SHRINK
                                     : SkyIslandMessages.STOP_BOARD_SHRINK);
-            audience().message(announcement);
-            audience().actionBar(announcement);
-            audience()
-                    .participantSound(
-                            border.begins() ? Sound.BLOCK_ANVIL_USE : Sound.BLOCK_BELL_USE,
-                            1,
-                            1.2F);
+            audience.message(announcement);
+            audience.actionBar(announcement);
+            audience.participantSound(
+                    border.begins() ? Sound.BLOCK_ANVIL_USE : Sound.BLOCK_BELL_USE, 1, 1.2F);
         }
         var bounds = border.bounds();
         Location center = mapGeometry().getBoundaryCenter();
-        for (UUID uuid : List.copyOf(gamePlayers)) {
+        for (UUID uuid : List.copyOf(participants())) {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null || !isGameplayParticipant(player)) continue;
             Location location = player.getLocation();
@@ -322,7 +301,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
             ChampionshipPlayer participant = plugin.getPlayerManager().getPlayer(player);
             if (bounds.outside(distance, location.getY())) {
                 player.damage(1);
-                if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
+                if (stage() != GameStageEnum.PROGRESS) return;
                 if (!isGameplayParticipant(player)) continue;
                 participant.setRedScreen();
                 String borderHint =
@@ -338,29 +317,30 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void endGame() {
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
+    protected void beforeSettlement() {
+        if (stage() == GameStageEnum.WAITING || stage() == GameStageEnum.END) return;
         roundClock().cancel();
 
         mounts.clear();
         teamSpawnLocations.clear();
 
-        if (isSettlementAllowed()) calculatePoints();
+        calculatePoints();
+    }
 
-        beginPostGameSettlement();
+    @Override
+    public void onSettlementStarted() {
 
-        setParticipantMode(GameMode.ADVENTURE);
+        recovery.setMode(GameMode.ADVENTURE);
 
-        resetParticipants();
+        recovery.resetParticipants();
+    }
 
-        finishGameSettlement(
-                () -> {
-                    audience().message(getTeamPointsRank());
-                    announceGameEnd(
-                            message(SkyIslandMessages.GAME_END_TITLE),
-                            message(SkyIslandMessages.GAME_END_SUBTITLE));
-                });
+    @Override
+    protected void publishResult() {
+        audience.message(slot.getTeamPointsRank());
+        audience.end(
+                message(SkyIslandMessages.GAME_END_TITLE),
+                message(SkyIslandMessages.GAME_END_SUBTITLE));
     }
 
     protected void calculatePoints() {
@@ -369,14 +349,14 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
     private boolean hasSurvivor(ChampionshipTeam team) {
         for (UUID id : team.getMembers()) {
-            if (gamePlayers.contains(id) && !eliminated(id)) return true;
+            if (contains(id) && !eliminated(id)) return true;
         }
         return false;
     }
 
     private void checkTeamElimination(ChampionshipTeam championshipTeam, boolean awardBonus) {
         if (hasSurvivor(championshipTeam)) return;
-        logGame(
+        slot.log(
                 Level.INFO,
                 MessageConfig.codeText("sky-island.add-team-death-player-1"),
                 MessageConfig.codeText(
@@ -385,10 +365,9 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                         championshipTeam.getMembers().stream()
                                 .filter(eliminatedPlayers::contains)
                                 .count()));
-        audience()
-                .message(
-                        message(SkyIslandMessages.WHOLE_TEAM_WAS_KILLED)
-                                .replace("%team%", championshipTeam.getColoredName()));
+        audience.message(
+                message(SkyIslandMessages.WHOLE_TEAM_WAS_KILLED)
+                        .replace("%team%", championshipTeam.getColoredName()));
         killTeamHappyGhast(championshipTeam);
         if (awardBonus) awardSurvivors(settings().scoring().teamEliminationSurvival());
     }
@@ -408,7 +387,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     public int countSurvivingTeams() {
-        return (int) gameTeams.stream().filter(this::hasSurvivor).count();
+        return (int) teams().stream().filter(this::hasSurvivor).count();
     }
 
     /**
@@ -417,7 +396,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
      * recheck.
      */
     private void scheduleEndIfOneTeamRemains() {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
+        if (stage() != GameStageEnum.PROGRESS
                 || lastTeamEndCheckScheduled
                 || countSurvivingTeams() > 1) {
             return;
@@ -429,21 +408,21 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                 () -> {
                     lastTeamEndCheckScheduled = false;
                     if (countSurvivingTeams() <= 1) {
-                        logGame(
+                        slot.log(
                                 Level.INFO,
                                 MessageConfig.codeText(
                                         "sky-island.schedule-end-if-one-team-remains-1"),
                                 MessageConfig.codeText(
                                         "sky-island.schedule-end-if-one-team-remains-2",
                                         countSurvivingTeams()));
-                        endGame();
+                        finishBout();
                     }
                 });
     }
 
     private void awardSurvivors(int points) {
         if (!startersConfirmed || points == 0) return;
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             if (!eliminated(uuid)) {
                 addPlayerPoints(uuid, points);
             }
@@ -453,16 +432,16 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     @Override
     public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {
         Player player = event.getEntity();
-        if (notAreaPlayer(player)) {
+        if (slot.notAreaPlayer(player)) {
             return;
         }
 
-        if (getGameStageEnum() == GameStageEnum.PREPARATION) {
-            scheduleParticipantRespawn(
+        if (stage() == GameStageEnum.PREPARATION) {
+            slot.scheduleParticipantRespawn(
                     player,
                     () -> {
                         if (!isGameplayParticipant(player)) return;
-                        if (!recovery().beforeStart(event.getEntity())) {
+                        if (!recovery.beforeStart(event.getEntity())) {
                             teleportPlayerToAssignedTeamSpawn(event.getEntity());
                             event.getEntity().setGameMode(GameMode.ADVENTURE);
                         }
@@ -470,16 +449,15 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
             return;
         }
 
-        scheduleParticipantRespawn(
+        slot.scheduleParticipantRespawn(
                 player,
                 () -> {
                     plugin.getGameManager()
                             .getSpectatorManager()
-                            .enterParticipantSpectator(
-                                    event.getEntity(), this, getSpectatorSpawnLocation());
+                            .enterParticipantSpectator(event.getEntity(), slot, spectatorSpawn());
                 });
 
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (stage() != GameStageEnum.PROGRESS) {
             return;
         }
 
@@ -523,7 +501,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                                 .replace(
                                         "%killer%",
                                         CoreMessages.formatPlayerName(plugin, assailantUuid));
-                audience().message(message);
+                audience.message(message);
                 return;
             }
 
@@ -533,7 +511,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                                     "%killer%",
                                     CoreMessages.formatPlayerName(plugin, assailantUuid));
 
-            audience().message(message);
+            audience.message(message);
 
             addPlayerPoints(assailantUuid, settings().scoring().kill());
             Player killerPlayer = Bukkit.getPlayer(assailantUuid);
@@ -556,7 +534,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
             }
 
             message = message.replace("%player%", CoreMessages.formatPlayerName(plugin, player));
-            audience().message(message);
+            audience.message(message);
         }
     }
 
@@ -564,40 +542,37 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
         Player player = event.getPlayer();
 
-        if (notAreaPlayer(player)) {
+        if (slot.notAreaPlayer(player)) {
             return;
         }
 
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (stage() != GameStageEnum.PROGRESS) {
             return;
         }
 
         if (eliminated(player.getUniqueId())) return;
 
-        audience()
-                .message(
-                        message(SkyIslandMessages.PLAYER_LEAVE)
-                                .replace(
-                                        "%player%", CoreMessages.formatPlayerName(plugin, player)));
+        audience.message(
+                message(SkyIslandMessages.PLAYER_LEAVE)
+                        .replace("%player%", CoreMessages.formatPlayerName(plugin, player)));
         addDeathPlayer(player);
     }
 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
-        if (notAreaPlayer(player)) {
+        if (slot.notAreaPlayer(player)) {
             return;
         }
 
-        if (getGameStageEnum() == GameStageEnum.PREPARATION) {
-            if (!recovery().beforeStart(player)) {
+        if (stage() == GameStageEnum.PREPARATION) {
+            if (!recovery.beforeStart(player)) {
                 teleportPlayerToAssignedTeamSpawn(player);
                 player.setGameMode(GameMode.ADVENTURE);
             }
             return;
         }
 
-        if ((getGameStageEnum() == GameStageEnum.COUNTDOWN
-                        || getGameStageEnum() == GameStageEnum.PROGRESS)
+        if ((stage() == GameStageEnum.COUNTDOWN || stage() == GameStageEnum.PROGRESS)
                 && !eliminated(player.getUniqueId())) {
             ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
             Location spawn = team == null ? null : teamSpawnLocations.get(team);
@@ -607,14 +582,14 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                 return;
             }
         }
-        if (getGameStageEnum() == GameStageEnum.END) {
-            player.teleport(getSpectatorSpawnLocation());
+        if (stage() == GameStageEnum.END) {
+            player.teleport(spectatorSpawn());
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
         plugin.getGameManager()
                 .getSpectatorManager()
-                .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
+                .enterParticipantSpectator(player, slot, spectatorSpawn());
     }
 
     public int getPlayerBorderDistance(Player player) {
@@ -627,7 +602,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     public void spawnTomb(Player player, List<ItemStack> items) {
-        if (player == null || !gamePlayers.contains(player.getUniqueId())) {
+        if (player == null || !contains(player.getUniqueId())) {
             return;
         }
 
@@ -671,15 +646,16 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     public int getSurvivedPlayerNums() {
-        return (int) gamePlayers.stream().filter(id -> !eliminated(id)).count();
+        return (int) participants().stream().filter(id -> !eliminated(id)).count();
     }
 
     private void assignTeamSpawnPoints() {
         Iterator<String> spawnPointsI = mapGeometry().getTeamSpawns().iterator();
 
-        Collections.shuffle(gameTeams);
+        var order = new ArrayList<>(teams());
+        Collections.shuffle(order);
 
-        for (ChampionshipTeam championshipTeam : gameTeams) {
+        for (ChampionshipTeam championshipTeam : order) {
             if (!spawnPointsI.hasNext()) {
                 spawnPointsI = mapGeometry().getTeamSpawns().iterator();
             }
@@ -691,12 +667,12 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     private void teleportAllPlayersToAssignedTeamSpawns() {
-        for (ChampionshipTeam team : gameTeams) {
+        for (ChampionshipTeam team : teams()) {
             Location location = teamSpawnLocations.get(team);
             if (location == null) continue;
             List<Player> onlinePlayers =
                     team.getOnlinePlayers().stream()
-                            .filter(p -> gamePlayers.contains(p.getUniqueId()))
+                            .filter(p -> contains(p.getUniqueId()))
                             .toList();
             for (int i = 0; i < onlinePlayers.size(); i++) {
                 Player player = onlinePlayers.get(i);
@@ -711,8 +687,8 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     public void teleportPlayerToAssignedTeamSpawn(@NotNull Player player) {
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         Location assigned = team == null ? null : teamSpawnLocations.get(team);
-        Location fallback = assigned == null ? getSpectatorSpawnLocation() : assigned;
-        player.teleport(getPreparationTeleportLocation(fallback));
+        Location fallback = assigned == null ? spectatorSpawn() : assigned;
+        player.teleport(slot.getPreparationTeleportLocation(fallback));
     }
 
     private int spawnTeamHappyGhasts() {
@@ -726,7 +702,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
             Location baseLocation = entry.getValue();
             World world = baseLocation.getWorld();
             if (world == null) {
-                logGame(
+                slot.log(
                         Level.WARNING,
                         MessageConfig.codeText("sky-island.spawn-team-happy-ghasts-1"),
                         MessageConfig.codeText(
@@ -736,7 +712,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
             Material harness = team.coloredMaterial("HARNESS");
             if (harness == null) {
-                logGame(
+                slot.log(
                         Level.WARNING,
                         MessageConfig.codeText("sky-island.spawn-team-happy-ghasts-1"),
                         MessageConfig.codeText(
@@ -747,7 +723,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
             }
 
             if (!mounts.spawn(team, baseLocation, harness)) {
-                logGame(
+                slot.log(
                         Level.WARNING,
                         MessageConfig.codeText("sky-island.spawn-team-happy-ghasts-1"),
                         MessageConfig.codeText(
@@ -755,7 +731,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
                 continue;
             }
 
-            logGame(
+            slot.log(
                     Level.INFO,
                     MessageConfig.codeText("sky-island.spawn-team-happy-ghasts-1"),
                     MessageConfig.codeText(
@@ -774,8 +750,8 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
     public boolean canRideTeamHappyGhast(Player player, HappyGhast happyGhast) {
         UUID playerId = player.getUniqueId();
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || !gamePlayers.contains(playerId)
+        if (stage() != GameStageEnum.PROGRESS
+                || !isGameplayParticipant(player)
                 || eliminated(playerId)) {
             return false;
         }
@@ -786,7 +762,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
 
     private void killTeamHappyGhast(ChampionshipTeam team) {
         if (mounts.eliminate(team)) {
-            logGame(
+            slot.log(
                     Level.INFO,
                     MessageConfig.codeText("sky-island.spawn-team-happy-ghasts-1"),
                     MessageConfig.codeText("sky-island.kill-team-happy-ghast-1", team.getName()));
@@ -794,9 +770,10 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     private void damageAllPlayers() {
-        Collections.shuffle(gamePlayers);
+        var order = new ArrayList<>(participants());
+        Collections.shuffle(order);
 
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : order) {
             Player player = Bukkit.getPlayer(uuid);
 
             if (player == null || eliminated(uuid) || !isGameplayParticipant(player)) continue;
@@ -829,7 +806,7 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     private void equipStarters() {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && !eliminated(uuid) && isGameplayParticipant(player)) {
                 PlayerInventory inventory = player.getInventory();
@@ -842,17 +819,12 @@ public class SkyIslandArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public SkyIslandConfig getGameConfig() {
-        return (SkyIslandConfig) gameConfig;
+    public Collection<Location> preloadLocations() {
+        return config.roundPreloadLocations();
     }
 
     @Override
-    public SkyIslandHandler getGameHandler() {
-        return (SkyIslandHandler) gameHandler;
-    }
-
-    @Override
-    protected Collection<Location> getStartPreloadLocations() {
-        return getGameConfig().roundPreloadLocations();
+    public void contributeSidebar(SidebarContribution sidebar) {
+        SkyIslandSidebar.contribute(this, sidebar);
     }
 }

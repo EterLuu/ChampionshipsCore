@@ -1,11 +1,7 @@
 package ink.ziip.championshipscore.games.riptiderush.runtime;
 
-import ink.ziip.championshipscore.core.BaseListener;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGenerator;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-
-import lombok.Setter;
 
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
@@ -22,34 +18,33 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 
-@Setter
-public final class RiptideRushHandler extends BaseListener {
-    private RiptideRushArea area;
+public final class RiptideRushEvents {
+    private final RiptideRushSession session;
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onAcceptedMathMovement(PlayerMoveEvent event) {
-        if (area == null || event.getTo() == null || area.notAreaPlayer(event.getPlayer())) return;
-        area.recordMathMovement(event.getPlayer(), event.getFrom(), event.getTo());
+        if (event.getTo() == null || session.slot().notAreaPlayer(event.getPlayer())) return;
+        session.recordMathMovement(event.getPlayer(), event.getFrom(), event.getTo());
     }
 
-    RiptideRushHandler(RuntimePlugin plugin) {
-        super(plugin);
+    public RiptideRushEvents(RiptideRushSession session) {
+        this.session = session;
     }
 
-    @Override
     public void handleRoutedPlayerMoveLow(PlayerMoveEvent event) {
         Player player = event.getPlayer();
-        if (area.notAreaPlayer(player) || area.isIntroductionPhase() || event.getTo() == null)
-            return;
-        GameStageEnum stage = area.getGameStageEnum();
+        if (session.slot().notAreaPlayer(player)
+                || session.slot().isIntroductionPhase()
+                || event.getTo() == null) return;
+        GameStageEnum stage = session.stage();
         if (stage == GameStageEnum.PREPARATION
                 && RiptideCourseGenerator.isGenerating(player.getWorld())) return;
         if (stage == GameStageEnum.PREPARATION || stage == GameStageEnum.COUNTDOWN) {
-            if (area.notInArea(event.getTo())) area.teleportPlayerToSpawnPoint(player);
+            if (session.slot().notInArea(event.getTo())) session.teleportPlayerToSpawnPoint(player);
             return;
         }
         if (stage != GameStageEnum.PROGRESS) return;
-        if (area.isEliminated(player.getUniqueId())) return;
+        if (session.isEliminated(player.getUniqueId())) return;
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -87,27 +82,23 @@ public final class RiptideRushHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInventoryClick(InventoryClickEvent event) {
         if (event.getWhoClicked() instanceof Player player
-                && area != null
-                && area.isColorFloorParticipant(player)) event.setCancelled(true);
+                && session.isColorFloorParticipant(player)) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInventoryDrag(InventoryDragEvent event) {
         if (event.getWhoClicked() instanceof Player player
-                && area != null
-                && area.isColorFloorParticipant(player)) event.setCancelled(true);
+                && session.isColorFloorParticipant(player)) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onSwapHands(PlayerSwapHandItemsEvent event) {
-        if (area != null && area.isColorFloorParticipant(event.getPlayer()))
-            event.setCancelled(true);
+        if (session.isColorFloorParticipant(event.getPlayer())) event.setCancelled(true);
     }
 
     private boolean activeParticipant(Player player) {
-        return area != null
-                && !area.notAreaPlayer(player)
-                && area.getGameStageEnum() != GameStageEnum.WAITING
+        return !session.slot().notAreaPlayer(player)
+                && session.stage() != GameStageEnum.WAITING
                 && player.getGameMode() != GameMode.SPECTATOR;
     }
 }

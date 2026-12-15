@@ -22,7 +22,7 @@ final class DodgeboltCelebration implements AutoCloseable {
     private RoundTasks.Handle championFireworksTask;
 
     void show(
-            DodgeboltArea area,
+            DodgeboltSession area,
             RoundTasks tasks,
             ChampionshipTeam champion,
             int rightWins,
@@ -42,12 +42,12 @@ final class DodgeboltCelebration implements AutoCloseable {
     }
 
     private void launchChampionFireworks(
-            ChampionshipTeam team, DodgeboltArea area, RoundTasks tasks) {
+            ChampionshipTeam team, DodgeboltSession area, RoundTasks tasks) {
         if (championFireworksTask != null) championFireworksTask.cancel();
         championFireworksTask = null;
-        Location origin = area.getSpectatorSpawnLocation();
-        Vector areaMin = area.getGameConfig().getSpectatorAreaPos1();
-        Vector areaMax = area.getGameConfig().getSpectatorAreaPos2();
+        Location origin = area.spectatorSpawn();
+        Vector areaMin = area.slot().getGameConfig().getSpectatorAreaPos1();
+        Vector areaMax = area.slot().getGameConfig().getSpectatorAreaPos2();
         if (origin == null || origin.getWorld() == null || areaMin == null || areaMax == null)
             return;
         Color color;

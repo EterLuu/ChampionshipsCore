@@ -210,8 +210,7 @@ public final class RemoteBingoManager extends BaseManager
 
         UUID matchId = UUID.randomUUID();
         long epoch = 1L;
-        RemoteBingoInstance instance =
-                new RemoteBingoInstance(plugin, this, config, matchId, epoch);
+        RemoteBingoSlot instance = new RemoteBingoSlot(plugin, this, config, matchId, epoch);
         if (!plugin.getGameManager()
                 .remoteBingo()
                 .reserve(instance, request.runMode(), request.showIntroduction(), teams(request))) {
@@ -655,7 +654,7 @@ public final class RemoteBingoManager extends BaseManager
                         });
     }
 
-    void retainEventRound(RemoteBingoInstance instance) {
+    void retainEventRound(RemoteBingoSlot instance) {
         rounds.hold(
                 instance.getExecutionContext().ownerSessionId(),
                 instance.getExecutionContext().roundNumber(),
@@ -663,7 +662,7 @@ public final class RemoteBingoManager extends BaseManager
                 instance.epoch());
     }
 
-    public void releaseEventMatch(RemoteBingoInstance instance) {
+    public void releaseEventMatch(RemoteBingoSlot instance) {
         RemoteBingoMatch match = matches.get(instance.matchId());
         if (match == null
                 || match.instance() != instance
@@ -693,7 +692,7 @@ public final class RemoteBingoManager extends BaseManager
             releaseEventMatch(match.instance());
     }
 
-    public void routeReconnect(Player player, RemoteBingoInstance instance) {
+    public void routeReconnect(Player player, RemoteBingoSlot instance) {
         RemoteBingoMatch match = matches.get(instance.matchId());
         if (match == null
                 || match.instance() != instance
@@ -732,7 +731,7 @@ public final class RemoteBingoManager extends BaseManager
                                 && admission.getAsBoolean());
     }
 
-    public void addSpectator(Player player, RemoteBingoInstance instance) {
+    public void addSpectator(Player player, RemoteBingoSlot instance) {
         RemoteBingoMatch match = matches.get(instance.matchId());
         if (match == null || match.instance() != instance || match.state().terminal()) {
             plugin.getGameManager()
@@ -783,7 +782,7 @@ public final class RemoteBingoManager extends BaseManager
                         });
     }
 
-    public void removeSpectator(UUID playerId, RemoteBingoInstance instance) {
+    public void removeSpectator(UUID playerId, RemoteBingoSlot instance) {
         RemoteBingoMatch match = matches.get(instance.matchId());
         if (match == null || match.instance() != instance) return;
         match.removeSpectator(playerId)
@@ -798,7 +797,7 @@ public final class RemoteBingoManager extends BaseManager
                         });
     }
 
-    public void removeDailyPlayers(RemoteBingoInstance instance, Set<UUID> players) {
+    public void removeDailyPlayers(RemoteBingoSlot instance, Set<UUID> players) {
         RemoteBingoMatch match = matches.get(instance.matchId());
         if (match == null || players.isEmpty()) return;
         match.removeParticipants(players)
@@ -810,13 +809,13 @@ public final class RemoteBingoManager extends BaseManager
     }
 
     /** Returns true only after the worker has reported a heartbeat with no online participants. */
-    public boolean allRemoteParticipantsOffline(@NotNull RemoteBingoInstance instance) {
+    public boolean allRemoteParticipantsOffline(@NotNull RemoteBingoSlot instance) {
         RemoteBingoMatch match = matches.get(instance.matchId());
         return match != null && match.allRemoteParticipantsOffline();
     }
 
     /** Aborts a DAILY match after its complete roster exceeded Core's reconnect grace period. */
-    public void abortDailyDisconnected(@NotNull RemoteBingoInstance instance) {
+    public void abortDailyDisconnected(@NotNull RemoteBingoSlot instance) {
         RemoteBingoMatch match = matches.get(instance.matchId());
         if (match == null || match.instance() != instance || match.state().terminal()) {
             plugin.getGameManager().remoteBingo().abort(instance);

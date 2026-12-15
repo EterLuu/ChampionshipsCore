@@ -1,12 +1,12 @@
 package ink.ziip.championshipscore.games.frostbiteconquest.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.PlayerDecoy;
 import ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.frostbite.mechanics.FrostbiteFrozenEquipment;
@@ -17,6 +17,7 @@ import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound.State;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestSupply;
 import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestFloorPlan;
+import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -35,7 +36,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.*;
 import java.util.logging.Level;
 
-public final class ConquestArea extends BaseMultiTeamGameInstance {
+public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig> {
     private ConquestPowerUps powerUps;
 
     private ConquestPowerUps powerUps() {
@@ -69,7 +70,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     private static final int DEATH_RESPAWN_TICKS = 40;
 
     public int roundNumber() {
-        return isFormalEventRun()
+        return slot.isFormalEventRun()
                 ? Math.max(
                         1, plugin.getScheduleManager().roundNumber(GameTypeEnum.FrostbiteConquest))
                 : 1;
@@ -77,50 +78,20 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
 
     final Map<Integer, org.bukkit.entity.TextDisplay> markers = new HashMap<>();
 
-    public ConquestArea(RuntimePlugin plugin, ConquestConfig config, boolean draft, String name) {
-        super(plugin, GameTypeEnum.FrostbiteConquest, new ConquestHandler(plugin), config);
-        config.setAreaName(name);
-        getGameHandler().setArea(this);
-        if (draft) {
-            transitionTo(GameStageEnum.WAITING);
-        }
+    public ConquestSession(SessionContext<ConquestConfig> request) {
+        super(request);
     }
 
     @Override
-    public void onWorldMounted() {
-        spawns = List.of();
-        objectives = List.of();
-        supplyPads = List.of();
-    }
-
-    public void preloadMap() {
-        loadPublishedMapOrDraft(World.Environment.NORMAL);
-    }
-
-    private boolean rosterFits(List<ChampionshipTeam> teams) {
-        return teams != null
-                && teams.size() >= 2
-                && teams.size() <= 16
-                && teams.stream().allMatch(t -> t != null && t.getMembers().size() <= 4);
+    protected void onOpen() {
+        var bindings = new ConquestEvents(this);
+        events.listen(bindings);
+        events.onMove(org.bukkit.event.EventPriority.LOW, bindings::handleRoutedPlayerMoveLow);
     }
 
     @Override
-    public boolean tryStartGame(List<ChampionshipTeam> teams) {
-        return rosterFits(teams) && super.tryStartGame(teams);
-    }
-
-    @Override
-    public boolean tryStartGame(List<ChampionshipTeam> teams, List<UUID> players) {
-        return rosterFits(teams)
-                && players != null
-                && teams.stream()
-                        .noneMatch(team -> Collections.disjoint(team.getMembers(), players))
-                && super.tryStartGame(teams, players);
-    }
-
-    @Override
-    protected Collection<Location> getStartPreloadLocations() {
-        var c = getGameConfig();
+    public Collection<Location> preloadLocations() {
+        var c = config;
         spawns = new ArrayList<>(c.locations(c.getSpawnPoints(), 16));
         objectives = c.locations(c.getObjectives(), 13);
         var core = objectives.get(12);
@@ -131,23 +102,20 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         supplyPads = c.supplyLocations();
         all.addAll(supplyPads);
         all.addAll(objectives);
-        all.add(getSpectatorSpawnLocation());
+        all.add(spectatorSpawn());
         ConquestFloorPlan.Bounds.from(c, core).addPreloadLocations(core.getWorld(), all);
         return all;
     }
 
     @Override
-    protected void startFormalPreparation() {
-        teams =
-                gameTeams.stream()
-                        .sorted(Comparator.comparingInt(ChampionshipTeam::getId))
-                        .toList();
+    public void prepareBout(int index) {
+        teams = teams().stream().sorted(Comparator.comparingInt(ChampionshipTeam::getId)).toList();
         members =
                 teams.stream()
                         .map(
                                 t ->
                                         t.getMembers().stream()
-                                                .filter(gamePlayers::contains)
+                                                .filter(participants()::contains)
                                                 .sorted()
                                                 .toList())
                         .toList();
@@ -162,18 +130,18 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
             Arrays.fill(previousOwners, -1);
             pendingRespawns.clear();
             playerSiteActions = Map.of();
-            floorPlan.prepare(
-                    core, ConquestFloorPlan.Bounds.from(getGameConfig(), core), this::mapAllies);
+            floorPlan.prepare(core, ConquestFloorPlan.Bounds.from(config, core), this::mapAllies);
             tick = 0;
-            resetParticipants();
-            setParticipantMode(GameMode.ADVENTURE);
-            for (UUID id : gamePlayers) {
+            recovery.resetParticipants();
+            recovery.setMode(GameMode.ADVENTURE);
+            for (UUID id : participants()) {
                 Player p = Bukkit.getPlayer(id);
                 round.connect(id, p != null, 0);
                 if (p != null) spawn(p);
             }
-            announceGamePreparation(MessageConfig.codeText("conquest.start-preparation"));
+            audience.preparation(MessageConfig.codeText("conquest.start-preparation"));
             startFinalCountdown(
+                    5,
                     GameMessages.GAME_FROSTBITE_CONQUEST,
                     MessageConfig.codeText("conquest.start"),
                     MessageConfig.codeText("conquest.start-subtitle"),
@@ -198,14 +166,14 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
 
     private void equipment(Player p) {
         var team = teams.get(round.seat(p.getUniqueId()).team);
-        kits().equip(p, team, TEAM_KIT);
+        kits.equip(p, team, TEAM_KIT);
         p.getInventory().setHeldItemSlot(0);
         floorPlan.equip(p);
     }
 
     private void spawn(Player p) {
         pendingRespawns.remove(p.getUniqueId());
-        plugin.getGameManager().getSpectatorManager().resumeParticipant(p, this);
+        plugin.getGameManager().getSpectatorManager().resumeParticipant(p, slot);
         p.setGameMode(GameMode.ADVENTURE);
         if (!isGameplayParticipant(p)) return;
         var team = round.seat(p.getUniqueId()).team;
@@ -249,7 +217,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     }
 
     boolean inProgress() {
-        return round != null && getGameStageEnum() == GameStageEnum.PROGRESS;
+        return round != null && stage() == GameStageEnum.PROGRESS;
     }
 
     boolean dropLocked(Player p) {
@@ -263,14 +231,14 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     }
 
     boolean member(Player p) {
-        return round != null && !notAreaPlayer(p);
+        return round != null && !slot.notAreaPlayer(p);
     }
 
     boolean eligible(Player p) {
         return inProgress()
                 && member(p)
                 && isGameplayParticipant(p)
-                && p.getWorld().getName().equals(getWorldName());
+                && p.getWorld().getName().equals(slot.getWorldName());
     }
 
     boolean acting(Player p) {
@@ -391,8 +359,8 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         return round.seat(p.getUniqueId()).team;
     }
 
-    List<Player> participants() {
-        return gamePlayers.stream()
+    List<Player> onlineParticipants() {
+        return participants().stream()
                 .map(Bukkit::getPlayer)
                 .filter(Objects::nonNull)
                 .filter(this::eligible)
@@ -514,7 +482,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         }
         double radius = ConquestRound.borderRadius(openingRadius, tick);
         List<UUID> losses = new ArrayList<>();
-        for (UUID id : gamePlayers) {
+        for (UUID id : participants()) {
             if (pendingRespawns.containsKey(id)) continue;
             State state = round.seat(id).state();
             Player p = Bukkit.getPlayer(id);
@@ -533,7 +501,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
                 boolean cooling = seat.cooling();
                 round.updateExposure(id, outside, tick);
                 if (cooling && !seat.cooling()) p.setFreezeTicks(0);
-                if (triggers().below(loc, core.getY() - 4)) {
+                if (triggers.below(loc, core.getY() - 4)) {
                     round.lose(id, tick);
                     losses.add(id);
                 } else if (seat.cooling()) {
@@ -574,11 +542,10 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
             w.playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.65f, 0.95f);
             w.playSound(deathLoc, Sound.BLOCK_GLASS_BREAK, 0.55f, 0.75f);
             boolean returning = round.seat(id).state() == State.ACTIVE;
-            audience()
-                    .message(
-                            MessageConfig.codeText(
-                                    returning ? "conquest.downed-chat" : "conquest.eliminated-chat",
-                                    CoreMessages.formatPlayerName(plugin, p)));
+            audience.message(
+                    MessageConfig.codeText(
+                            returning ? "conquest.downed-chat" : "conquest.eliminated-chat",
+                            CoreMessages.formatPlayerName(plugin, p)));
             p.sendTitle(
                     LegacyText.translateColorCodes(
                             MessageConfig.codeText(
@@ -593,22 +560,20 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
                     10);
             Location core = objectives.get(12);
             Location spectateAt =
-                    triggers().below(deathLoc, core.getY() - 4)
-                            ? getSpectatorSpawnLocation()
-                            : deathLoc;
+                    triggers.below(deathLoc, core.getY() - 4) ? spectatorSpawn() : deathLoc;
             enterDeathBeatOrSpectate(p, spectateAt);
         }
         supplies.refresh(tick);
         if (tick % 4 == 0)
             supplies.collect(
-                    tick, participants().stream().filter(this::acting).toList(), this::team);
+                    tick, onlineParticipants().stream().filter(this::acting).toList(), this::team);
         if (tick % 20 != 0) return;
         var previousActions = captureActions;
         objectivesFlow.scoreObjectives();
         objectivesFlow.updateRanking();
         boolean prior = round.overtime();
         if (round.finished(tick)) {
-            endGame();
+            settle();
             return;
         }
         Phase phase = objectivesFlow.phase();
@@ -624,8 +589,8 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
                 MessageConfig.codeText(
                         "conquest.boss-clock",
                         MessageConfig.codeText(phase.boss),
-                        CoreMessages.bossBarTime(getTimer())),
-                getTimer(),
+                        CoreMessages.bossBarTime(remainingSeconds())),
+                remainingSeconds(),
                 (round != null && round.overtime() ? ConquestRound.OVERTIME : ConquestRound.LIMIT)
                         / 20);
     }
@@ -661,18 +626,18 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         clearScout(p.getUniqueId());
         clearSpeed(p);
         clearIce(p);
-        kits().clear(p);
-        Location target = deathLoc != null ? deathLoc : getSpectatorSpawnLocation();
+        kits.clear(p);
+        Location target = deathLoc != null ? deathLoc : spectatorSpawn();
         if (round.seat(p.getUniqueId()).state() == State.ACTIVE) {
-            recoveryMechanic().eliminate(p, target);
+            slot.recoveryMechanic().eliminate(p, target);
             pendingRespawns.put(p.getUniqueId(), tick + DEATH_RESPAWN_TICKS);
         } else {
-            recoveryMechanic().eliminate(p, target);
+            slot.recoveryMechanic().eliminate(p, target);
         }
     }
 
     private void spectate(Player p) {
-        enterDeathBeatOrSpectate(p, getSpectatorSpawnLocation());
+        enterDeathBeatOrSpectate(p, spectatorSpawn());
     }
 
     private void clearScout(UUID id) {
@@ -685,8 +650,8 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    protected void applySpectatorGameMode(@NotNull Player player) {
-        if (getGameStageEnum() != GameStageEnum.END && member(player)) floorPlan.equip(player);
+    public void showSpectatorOverlay(@NotNull Player player) {
+        if (stage() != GameStageEnum.END && member(player)) floorPlan.equip(player);
     }
 
     enum Phase {
@@ -780,33 +745,26 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public synchronized void endGame() {
-        if (getGameStageEnum() == GameStageEnum.END || getGameStageEnum() == GameStageEnum.WAITING)
-            return;
-        if (!inProgress()) {
-            clearArenaEffects();
-            beginPostGameSettlement();
-
-            completePostGame(false);
-            return;
-        }
+    protected void beforeSettlement() {
+        if (stage() == GameStageEnum.END || stage() == GameStageEnum.WAITING) return;
         clearArenaEffects();
-        beginPostGameSettlement();
-        setParticipantMode(GameMode.ADVENTURE);
-        resetParticipants();
-        if (isSettlementAllowed()) {
-            for (int t = 0; t < members.size(); t++) {
-                var ids = members.get(t);
-                int total = round.score(t);
-                for (UUID id : ids) if (total > 0) addPlayerPoints(id, (double) total / ids.size());
-            }
-        }
+    }
 
-        finishGameSettlement(
-                () -> {
-                    announceGameEnd(MessageConfig.codeText("conquest.title"), "");
-                    audience().message(getTeamPointsRank());
-                });
+    @Override
+    public void onSettlementStarted() {
+        recovery.setMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
+        for (int t = 0; t < members.size(); t++) {
+            var ids = members.get(t);
+            int total = round.score(t);
+            for (UUID id : ids) if (total > 0) addPlayerPoints(id, (double) total / ids.size());
+        }
+    }
+
+    @Override
+    protected void publishResult() {
+        audience.end(MessageConfig.codeText("conquest.title"), "");
+        audience.message(slot.getTeamPointsRank());
     }
 
     private void clearArenaEffects() {
@@ -817,7 +775,7 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         pendingRespawns.clear();
         Arrays.fill(previousOwners, -1);
         floorPlan.clearFlags();
-        for (UUID id : gamePlayers) {
+        for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
             if (player != null) {
                 floorPlan.remove(player);
@@ -843,21 +801,21 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void resetArea() {
+    public void resetArena() {
         clearArenaEffects();
         round = null;
         tick = 0;
         rankingRows = List.of();
         Arrays.fill(pointLabels, null);
-        if (!isRoundTransitionPending()) preloadMap();
+        if (!slot.isRoundTransitionPending())
+            slot.loadPublishedMapOrDraft(World.Environment.NORMAL);
     }
 
     @Override
-    public void dispose() {
+    protected void onClose() {
         clearArenaEffects();
         round = null;
         floorPlan.dispose();
-        super.dispose();
     }
 
     @Override
@@ -875,9 +833,9 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
         e.setRespawnLocation(
                 seat.state() == State.ACTIVE
                         ? spawns.get(round.start(seat.team))
-                        : getSpectatorSpawnLocation());
+                        : spectatorSpawn());
         Player p = e.getPlayer();
-        scheduleParticipantRecovery(
+        slot.scheduleParticipantRecovery(
                 p,
                 () -> {
                     if (!inProgress()) return;
@@ -904,41 +862,25 @@ public final class ConquestArea extends BaseMultiTeamGameInstance {
     @Override
     public void handlePlayerJoin(@NotNull Player p) {
         if (round == null
-                || !isCurrentParticipantConnection(captureGameGeneration(), p)
-                || getGameStageEnum() == GameStageEnum.END) return;
+                || !slot.isCurrentParticipantConnection(slot.captureGameGeneration(), p)
+                || stage() == GameStageEnum.END) return;
         round.connect(p.getUniqueId(), true, tick);
         if (round.seat(p.getUniqueId()).state() == State.ACTIVE) spawn(p);
         else spectate(p);
     }
 
     @Override
-    public int getTimer() {
+    public int remainingSeconds() {
         return round == null ? 300 : round.remaining(tick);
     }
 
     @Override
-    public Location getSpectatorSpawnLocation() {
-        return getGameConfig().getSpectatorSpawnPoint();
-    }
-
-    @Override
-    public ConquestHandler getGameHandler() {
-        return (ConquestHandler) gameHandler;
-    }
-
-    @Override
-    public ConquestConfig getGameConfig() {
-        return (ConquestConfig) gameConfig;
+    public Location spectatorSpawn() {
+        return config.getSpectatorSpawnPoint();
     }
 
     @Override
     public void contributeSidebar(SidebarContribution sidebar) {
-        var viewer = sidebar.viewer();
-        sidebar.put("conquest.score", teamScore(viewer));
-        sidebar.put("conquest.state", playerState(viewer));
-        sidebar.put("conquest.round", Integer.toString(roundNumber()));
-        sidebar.put("conquest.rounds", isFormalEventRun() ? "3" : "1");
-        sidebar.put("conquest.next", nextEventLine());
-        if (sidebar.hasSlot("{ranking}")) sidebar.ranking(rankedTeams(), this::scoreOf);
+        ConquestSidebar.contribute(this, sidebar);
     }
 }

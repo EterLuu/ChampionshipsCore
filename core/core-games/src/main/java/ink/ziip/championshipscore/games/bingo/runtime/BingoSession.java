@@ -1,12 +1,12 @@
 package ink.ziip.championshipscore.games.bingo.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.BingoMessages;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.world.WorldManager;
@@ -15,6 +15,7 @@ import ink.ziip.championshipscore.games.bingo.game.BingoRound;
 import ink.ziip.championshipscore.games.bingo.gui.CardMapItem;
 import ink.ziip.championshipscore.games.bingo.mechanics.BingoPermanentEffects;
 import ink.ziip.championshipscore.games.bingo.mechanics.BingoStarterKit;
+import ink.ziip.championshipscore.games.bingo.presentation.BingoSidebar;
 import ink.ziip.championshipscore.games.bingo.task.GameTask;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoFireworkSupply;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
@@ -33,7 +34,6 @@ import ink.ziip.championshipscore.protocol.BingoVariantRules;
 import ink.ziip.championshipscore.protocol.RemixSchedule;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 
@@ -63,7 +63,7 @@ import java.util.UUID;
 import java.util.logging.Level;
 
 /** Runs local Bingo in persistent dimensions. Placement must finish before the final countdown. */
-public class BingoArea extends BaseMultiTeamGameInstance {
+public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
     ink.ziip.championshipscore.core.game.instance.RoundTasks phaseTasks() {
         return roundTasks();
     }
@@ -72,14 +72,14 @@ public class BingoArea extends BaseMultiTeamGameInstance {
 
     @Getter @Nullable BingoRound round;
     private long roundStartNanos;
-    BingoVariantRules preparedVariant = BingoVariantRules.FIXED_POINTS;
+    final BingoVariantRules preparedVariant;
     BingoVariantRules activeVariant = BingoVariantRules.FIXED_POINTS;
     int activeDuration;
     BingoStartRules startRules;
 
     private BingoFireworkSupply fireworkSupply;
 
-    private boolean pvpEnabled;
+    private boolean pvpSuppressed;
 
     final BingoCardViews cardViews = new BingoCardViews();
 
@@ -98,24 +98,33 @@ public class BingoArea extends BaseMultiTeamGameInstance {
 
     List<PotionEffect> permanentEffects = List.of();
 
-    public BingoArea(RuntimePlugin plugin, BingoConfig bingoConfig) {
-        super(plugin, GameTypeEnum.Bingo, new BingoHandler(plugin), bingoConfig);
-
-        if (!bingoConfig.exists()) bingoConfig.initializeConfiguration(plugin.getFolder());
-
-        getGameHandler().setBingoArea(this);
-
-        transitionTo(GameStageEnum.WAITING);
+    public BingoSession(SessionContext<BingoConfig> request) {
+        super(request);
+        preparedVariant = ((BingoSlot) slot).takeVariant();
     }
 
     @Override
-    public void dispose() {
+    protected void onOpen() {
+        var bindings = new BingoEvents(this);
+        events.listen(bindings);
+        events.onMove(org.bukkit.event.EventPriority.HIGH, bindings::handleRoutedPlayerMoveHigh);
+    }
+
+    @Override
+    protected void onClose() {
+        restorePvP();
         if (respawnRecovery != null) respawnRecovery.close();
         if (progressChecks != null) progressChecks.close();
         if (teammateTeleports != null) teammateTeleports.close();
         cancelLocalTasks();
         releaseCardViews();
-        super.dispose();
+    }
+
+    private void restorePvP() {
+        if (pvpSuppressed && round != null) {
+            setBingoPvP(true);
+            pvpSuppressed = false;
+        }
     }
 
     private void cancelLocalTasks() {
@@ -138,16 +147,16 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void resetArea() {
+    public void resetArena() {
         cancelLocalTasks();
         releaseCardViews();
         startRules = null;
+        restorePvP();
         round = null;
         fireworkSupply = null;
-        pvpEnabled = false;
         lastQuitLocations.clear();
         permanentEffects = List.of();
-        preparedVariant = BingoVariantRules.FIXED_POINTS;
+
         activeVariant = BingoVariantRules.FIXED_POINTS;
         activeDuration = 0;
     }
@@ -156,11 +165,11 @@ public class BingoArea extends BaseMultiTeamGameInstance {
             Player player, ChampionshipTeam team, BingoRound expected, long generation) {
         return expected != null
                 && round == expected
-                && getGameStageEnum() == GameStageEnum.PROGRESS
+                && stage() == GameStageEnum.PROGRESS
                 && team != null
                 && team.getMembers().contains(player.getUniqueId())
                 && plugin.getTeamManager().getTeamByPlayer(player) == team
-                && isCurrentParticipantConnection(generation, player)
+                && slot.isCurrentParticipantConnection(generation, player)
                 && isGameplayParticipant(player)
                 && player.isOnline()
                 && !player.isDead()
@@ -197,7 +206,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                         candidate -> canUseTeammateCompass(candidate, team, expected, generation),
                         () ->
                                 round == expected
-                                        && getGameStageEnum() == GameStageEnum.PROGRESS
+                                        && stage() == GameStageEnum.PROGRESS
                                         && team.getMembers().contains(targetId)
                                         && plugin.getTeamManager().getTeamByPlayer(targetId)
                                                 == team,
@@ -218,36 +227,15 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                         });
     }
 
-    public void prepareVariantForNextStart(@NotNull BingoVariantRules variant) {
-        if (getGameStageEnum() != GameStageEnum.WAITING)
-            throw new IllegalStateException("Bingo variant can only be prepared while waiting");
-        preparedVariant = variant;
-    }
-
-    public void clearPreparedVariant() {
-        preparedVariant = BingoVariantRules.FIXED_POINTS;
-    }
-
     @Override
-    protected int getIntroductionDurationSeconds() {
-        return BingoConfig.INTRODUCTION_SECONDS;
-    }
+    public void prepareBout(int index) {
+        startRules = config.startRules(slot.getRunMode());
+        slot.teleportAllPlayers(spectatorSpawn());
+        recovery.setMode(GameMode.ADVENTURE);
 
-    @Override
-    protected Location resolveIntroductionSpawnPoint() {
-        Location location = super.resolveIntroductionSpawnPoint();
-        return location != null ? location : getSpectatorSpawnLocation();
-    }
+        recovery.resetParticipants();
 
-    @Override
-    protected void startFormalPreparation() {
-        startRules = getGameConfig().startRules(getRunMode());
-        teleportAllPlayers(getSpectatorSpawnLocation());
-        setParticipantMode(GameMode.ADVENTURE);
-
-        resetParticipants();
-
-        announceGamePreparation(
+        audience.preparation(
                 BingoMessages.BINGO_START_PREPARATION,
                 BingoMessages.BINGO_START_PREPARATION_TITLE,
                 BingoMessages.BINGO_START_PREPARATION_SUBTITLE);
@@ -257,17 +245,17 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                         startRules.preparationSeconds(),
                         remaining -> {
                             try {
-                                if (remaining > 0) showPreparationCountdown(remaining);
+                                if (remaining > 0) audience.preparationCountdown(remaining);
                                 else timerBar.clear();
                             } catch (RuntimeException failure) {
-                                failCurrentRun(failure);
+                                slot.failCurrentRun(failure);
                             }
                         },
                         () -> {
                             try {
                                 placementFlow.placeParticipants();
                             } catch (RuntimeException failure) {
-                                failCurrentRun(failure);
+                                slot.failCurrentRun(failure);
                             }
                         });
     }
@@ -288,24 +276,24 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     }
 
     void failPlacement(Throwable failure) {
-        failCurrentRun(failure);
+        slot.failCurrentRun(failure);
     }
 
     void missingWorld() {
-        logGame(
+        slot.log(
                 Level.WARNING,
                 MessageConfig.codeText("bingo-area.start-game-progress-1"),
-                MessageConfig.codeText("bingo-area.start-game-progress-2", getWorldName()));
-        failPlacement(new IllegalStateException("Bingo world unavailable: " + getWorldName()));
+                MessageConfig.codeText("bingo-area.start-game-progress-2", slot.getWorldName()));
+        failPlacement(new IllegalStateException("Bingo world unavailable: " + slot.getWorldName()));
     }
 
     private void beginGameProgress() {
         roundStartNanos = System.nanoTime();
         fireworkSupply = new BingoFireworkSupply();
 
-        // The world rule covers melee and projectiles. BingoHandler protects teammates throughout.
+        // The world rule covers melee and projectiles. BingoEvents protects teammates throughout.
         setBingoPvP(false);
-        pvpEnabled = false;
+        pvpSuppressed = true;
         if (!roundClock()
                 .start(
                         activeDuration,
@@ -316,13 +304,13 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                             int elapsed = Math.max(0, activeDuration - seconds);
                             int graceRemaining =
                                     Math.max(0, startRules.pvpGraceSeconds() - elapsed);
-                            if (!pvpEnabled && graceRemaining == 0 && seconds > 0) {
+                            if (pvpSuppressed && graceRemaining == 0 && seconds > 0) {
                                 setBingoPvP(true);
-                                pvpEnabled = true;
-                                audience().actionBar(BingoMessages.BINGO_PVP_STARTED);
+                                pvpSuppressed = false;
+                                audience.actionBar(BingoMessages.BINGO_PVP_STARTED);
                             }
                             String timerTitle =
-                                    pvpEnabled
+                                    !pvpSuppressed
                                             ? BingoMessages.BINGO_ACTION_BAR_COUNT_DOWN_PVP.replace(
                                                     "%time%", CoreMessages.bossBarTime(seconds))
                                             : BingoMessages.BINGO_ACTION_BAR_COUNT_DOWN_PROTECTION
@@ -334,20 +322,19 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                                             CoreMessages.bossBarTime(
                                                                     graceRemaining));
                             timerBar.show(timerTitle, seconds, activeDuration);
-                            if (!pvpEnabled && graceRemaining >= 1 && graceRemaining <= 10) {
-                                audience()
-                                        .actionBar(
-                                                BingoMessages.BINGO_PVP_START_COUNT_DOWN.replace(
-                                                        "%time%", String.valueOf(graceRemaining)));
+                            if (pvpSuppressed && graceRemaining >= 1 && graceRemaining <= 10) {
+                                audience.actionBar(
+                                        BingoMessages.BINGO_PVP_START_COUNT_DOWN.replace(
+                                                "%time%", String.valueOf(graceRemaining)));
                             }
                             if (seconds == 0) return;
 
                             boolean refillFireworks =
-                                    getRunMode()
+                                    slot.getRunMode()
                                                     != ink.ziip.championshipscore.spi.game
                                                             .GameRunMode.DAILY
                                             && fireworkSupply.shouldRefill(elapsed);
-                            for (UUID uuid : gamePlayers) {
+                            for (UUID uuid : participants()) {
                                 Player player = Bukkit.getPlayer(uuid);
                                 if (player == null || !canObserve(player)) {
                                     round.eventTracker().pauseElapsed(uuid);
@@ -360,7 +347,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                 checkPlayerProgress(player);
                             }
                         },
-                        this::endGame)) return;
+                        this::finishBout)) return;
         startTimedRemix();
     }
 
@@ -381,7 +368,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                         switch (activeVariant.remix()) {
                                             case BLIND -> "bingo-area.start-timed-remix-3";
                                             case VARIATION -> {
-                                                for (UUID uuid : gamePlayers) {
+                                                for (UUID uuid : participants()) {
                                                     Player player = Bukkit.getPlayer(uuid);
                                                     if (player != null
                                                             && isGameplayParticipant(player))
@@ -395,16 +382,16 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                                     throw new IllegalStateException(
                                                             "Unexpected remix");
                                         };
-                                audience().message(MessageConfig.codeText(key));
+                                audience.message(MessageConfig.codeText(key));
                             }
-                            if (change.end() != null) endGame();
+                            if (change.end() != null) settle();
                         });
     }
 
     boolean canObserve(Player player) {
         return player != null
                 && round != null
-                && getGameStageEnum() == GameStageEnum.PROGRESS
+                && stage() == GameStageEnum.PROGRESS
                 && Bukkit.getPlayer(player.getUniqueId()) == player
                 && isGameplayParticipant(player)
                 && (arrivals == null || !arrivals.pending(player.getUniqueId()));
@@ -415,7 +402,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         if (!canObserve(player)) return;
         BingoRound requestedRound = round;
         var layout = requestedRound.layoutProgress();
-        long generation = captureGameGeneration();
+        long generation = slot.captureGameGeneration();
         if (progressChecks == null) progressChecks = new PlayerProgressChecks(plugin);
         progressChecks.request(
                 player,
@@ -423,7 +410,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                 () ->
                         round == requestedRound
                                 && requestedRound.layoutProgress() == layout
-                                && isCurrentParticipantConnection(generation, player)
+                                && slot.isCurrentParticipantConnection(generation, player)
                                 && canObserve(player),
                 () -> checkPlayerProgress(player));
     }
@@ -507,14 +494,14 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         int lineDelta = completion.lineDelta();
         ChampionshipTeam team = completion.team();
         for (var award : completion.awards()) addPlayerPoints(award.playerId(), award.points());
-        if (team != null && getRunMode() == GameRunMode.DAILY) {
+        if (team != null && slot.getRunMode() == GameRunMode.DAILY) {
             List<ChampionshipTeam> progressed =
                     round.variant().remix() == BingoRemix.COOP ? round.teams() : List.of(team);
             for (ChampionshipTeam member : progressed)
                 plugin.getDailyManager()
                         .statsManager()
                         .recordBingoProgress(
-                                this,
+                                slot,
                                 member,
                                 round.countCompletedLines(member),
                                 round.completedCount(member),
@@ -536,8 +523,8 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                                 builder ->
                                         builder.matchLiteral("%task%")
                                                 .replacement(task.data.getName()));
-        Set<UUID> audienceIds = new HashSet<>(gamePlayers);
-        audienceIds.addAll(getSpectatorUniqueIds());
+        Set<UUID> audienceIds = new HashSet<>(participants());
+        audienceIds.addAll(slot.getSpectatorUniqueIds());
         for (UUID audienceId : audienceIds) {
             Player audience = Bukkit.getPlayer(audienceId);
             if (audience != null) audience.sendMessage(message);
@@ -553,7 +540,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
             laterInGame(
                     1L,
                     () -> {
-                        if (round == completedRound) endGame();
+                        if (round == completedRound) settle();
                     });
         }
     }
@@ -602,33 +589,27 @@ public class BingoArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public Location getSpectatorSpawnLocation() {
-        Location set = gameConfig.getSpectatorSpawnPoint();
+    public Location spectatorSpawn() {
+        Location set = config.getSpectatorSpawnPoint();
         if (set != null) return set;
         // Default to the bingo world spawn when no explicit spectator point is configured.
-        World world = Bukkit.getWorld(getWorldName());
+        World world = Bukkit.getWorld(slot.getWorldName());
         return world != null ? world.getSpawnLocation() : CCConfig.lobbyLocation();
     }
 
     /** Bingo spectators use normal item rendering so they can inspect every live team card. */
     @Override
-    protected void applySpectatorGameMode(@NotNull Player player) {
+    public void showSpectatorOverlay(@NotNull Player player) {
         ensureCardsForSpectator(player);
     }
 
     @Override
-    protected void clearSpectatorGameMode(@NotNull Player player) {
+    public void clearSpectatorOverlay(@NotNull Player player) {
         removeSpectatorCards(player);
     }
 
-    private static final int SPECTATOR_CARD_SLOT = 7;
+    static final int SPECTATOR_CARD_SLOT = 7;
 
-    @Override
-    public java.util.Set<Integer> spectatorToolSlots() {
-        return java.util.Set.of(SPECTATOR_CARD_SLOT);
-    }
-
-    @Override
     public boolean handleSpectatorTool(Player player, SpectatorControlAction action) {
         if (action.slot() != SPECTATOR_CARD_SLOT
                 || !CardMapItem.isCard(player.getInventory().getItem(action.slot()))) return false;
@@ -666,26 +647,26 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                 Bukkit.getWorld(
                         activeVariant.remix() == BingoRemix.NETHER
                                 ? WorldManager.BINGO_NETHER
-                                : getWorldName());
+                                : slot.getWorldName());
         return world != null ? world.getSpawnLocation() : null;
     }
 
     public void recoverRespawn(Player player, boolean death) {
-        long generation = captureGameGeneration();
-        if (!isCurrentParticipantConnection(generation, player) || !isGameplayParticipant(player))
-            return;
-        GameStageEnum stage = getGameStageEnum();
+        long generation = slot.captureGameGeneration();
+        if (!slot.isCurrentParticipantConnection(generation, player)
+                || !isGameplayParticipant(player)) return;
+        GameStageEnum stage = stage();
         if (stage != GameStageEnum.PREPARATION && stage != GameStageEnum.PROGRESS) return;
         if (respawnRecovery == null) respawnRecovery = new PlayerRespawnRecovery(plugin);
         java.util.function.BooleanSupplier current =
                 () ->
-                        isCurrentParticipantConnection(generation, player)
+                        slot.isCurrentParticipantConnection(generation, player)
                                 && isGameplayParticipant(player)
-                                && (getGameStageEnum() == GameStageEnum.PREPARATION
-                                        || getGameStageEnum() == GameStageEnum.PROGRESS);
+                                && (stage() == GameStageEnum.PREPARATION
+                                        || stage() == GameStageEnum.PROGRESS);
         Runnable restore =
                 () -> {
-                    if (getGameStageEnum() == GameStageEnum.PROGRESS) ensureKitAndCard(player);
+                    if (stage() == GameStageEnum.PROGRESS) ensureKitAndCard(player);
                 };
         java.util.function.Supplier<Location> destination =
                 () ->
@@ -708,32 +689,19 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         return WorldManager.isBingoWorld(world);
     }
 
-    /**
-     * Bingo spans the whole world, so there is no area bounding box. A spectator is "in area"
-     * anywhere in any bingo dimension (overworld/nether/end); only leaving the bingo worlds
-     * entirely counts as out of area (and would pull them back). Uses the unified {@link
-     * #isBingoWorld} so nether/end spectators aren't wrongly yanked back to the overworld spawn.
-     */
     @Override
-    public boolean notInArea(Location location) {
-        if (location == null || location.getWorld() == null) return false;
-        return !isBingoWorld(location.getWorld());
-    }
-
-    @Override
-    public void endGame() {
+    protected void beforeSettlement() {
         cancelLocalTasks();
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
+        if (stage() == GameStageEnum.WAITING || stage() == GameStageEnum.END) return;
 
-        setBingoPvP(true); // restore world PvP for between rounds / next round
+        restorePvP();
 
         // Resolve the winner and stamp the outcome so the card-map renderer paints the win overlay.
-        String winnerAnnouncement = null;
-        if (isSettlementAllowed() && round != null) {
+
+        if (round != null) {
             ChampionshipTeam winner = round.finish();
-            if (getRunMode() == GameRunMode.DAILY)
-                plugin.getDailyManager().statsManager().recordBingoWinner(this, winner);
+            if (slot.getRunMode() == GameRunMode.DAILY)
+                plugin.getDailyManager().statsManager().recordBingoWinner(slot, winner);
             if (winner != null) {
                 winnerAnnouncement =
                         BingoMessages.BINGO_GAME_WINNER
@@ -742,30 +710,28 @@ public class BingoArea extends BaseMultiTeamGameInstance {
             }
         }
 
-        recovery().clearInventories();
+        recovery.clearInventories();
+    }
 
-        beginPostGameSettlement();
+    @Override
+    public void onSettlementStarted() {
 
-        setParticipantMode(GameMode.ADVENTURE);
-        resetParticipants();
+        recovery.setMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
+    }
 
-        String finalWinnerAnnouncement = winnerAnnouncement;
-        finishGameSettlement(
-                () -> {
-                    if (finalWinnerAnnouncement != null)
-                        audience().message(finalWinnerAnnouncement);
-                    announceGameEnd(
-                            BingoMessages.BINGO_GAME_END_TITLE,
-                            BingoMessages.BINGO_GAME_END_SUBTITLE);
-                    audience().message(getTeamPointsRank());
-                });
+    @Override
+    protected void publishResult() {
+        if (winnerAnnouncement != null) audience.message(winnerAnnouncement);
+        audience.end(BingoMessages.BINGO_GAME_END_TITLE, BingoMessages.BINGO_GAME_END_SUBTITLE);
+        audience.message(slot.getTeamPointsRank());
     }
 
     @Override
     public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {
         Player player = event.getEntity();
         cancelTeammateTeleports(player.getUniqueId());
-        if (notAreaPlayer(player)) return;
+        if (slot.notAreaPlayer(player)) return;
         if (activeVariant.difficulty().clearsInventoryOnDeath()) event.getDrops().clear();
     }
 
@@ -794,26 +760,18 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         var current = Bukkit.getPlayer(player.getUniqueId());
         if (current != null && current != player) return;
         retireParticipant(player.getUniqueId(), player);
-        if (notAreaPlayer(player)) return;
+        if (slot.notAreaPlayer(player)) return;
         // Before live play, a new connection joins the placement batch instead.
-        if (getGameStageEnum() == GameStageEnum.PROGRESS && isBingoWorld(player.getWorld())) {
+        if (stage() == GameStageEnum.PROGRESS && isBingoWorld(player.getWorld())) {
             lastQuitLocations.put(player.getUniqueId(), player.getLocation());
         }
     }
 
-    /**
-     * Bingo spectators survive a disconnect and are restored on reconnect; endGame releases them.
-     */
-    @Override
-    public boolean keepSpectatorAcrossReconnect() {
-        return true;
-    }
-
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
-        if (notAreaPlayer(player)) return;
+        if (slot.notAreaPlayer(player)) return;
 
-        GameStageEnum stage = getGameStageEnum();
+        GameStageEnum stage = stage();
         if (arrivals != null
                 && round != null
                 && (stage == GameStageEnum.PREPARATION
@@ -826,7 +784,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
             if (last != null && last.getWorld() != null) {
                 var placement = arrivals;
                 var done = placement.placing(List.of(id));
-                scheduleGameplayAction(
+                slot.scheduleGameplayAction(
                         player,
                         () -> {
                             if (arrivals != placement) return;
@@ -844,10 +802,10 @@ public class BingoArea extends BaseMultiTeamGameInstance {
         // preparation timer the roster will be read again when placement begins.
         if (stage == GameStageEnum.PREPARATION
                 && arrivals == null
-                && isCurrentParticipantConnection(captureGameGeneration(), player)
+                && slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player)
                 && isGameplayParticipant(player)) {
             player.setGameMode(GameMode.ADVENTURE);
-            player.teleport(getSpectatorSpawnLocation());
+            player.teleport(spectatorSpawn());
         }
     }
 
@@ -858,13 +816,13 @@ public class BingoArea extends BaseMultiTeamGameInstance {
      * one place and the non-stacking tools can never duplicate.
      */
     public void ensureKitAndCard(Player player) {
-        if (player == null || notAreaPlayer(player)) return;
+        if (player == null || slot.notAreaPlayer(player)) return;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team == null) return;
         BingoStarterKitService.ensureKitAndCard(
                 player,
                 () -> {
-                    boolean dailyRun = getRunMode() == GameRunMode.DAILY;
+                    boolean dailyRun = slot.getRunMode() == GameRunMode.DAILY;
                     BingoStarterKit.give(
                             plugin.getMovementAuthority(),
                             player,
@@ -892,7 +850,7 @@ public class BingoArea extends BaseMultiTeamGameInstance {
      * Sets a participant to SURVIVAL with full vitals and no potion effects (used on reconnect).
      */
     private void refreshVitals(Player player) {
-        scheduleGameplayAction(
+        slot.scheduleGameplayAction(
                 player,
                 () -> {
                     player.setGameMode(GameMode.SURVIVAL);
@@ -906,45 +864,10 @@ public class BingoArea extends BaseMultiTeamGameInstance {
                 1L);
     }
 
-    @Override
-    public BingoConfig getGameConfig() {
-        return (BingoConfig) gameConfig;
-    }
-
-    @Override
-    public BingoHandler getGameHandler() {
-        return (BingoHandler) gameHandler;
-    }
-
-    @Override
-    public java.util.Set<String> eventWorlds() {
-        return java.util.Set.of(
-                getWorldName(),
-                ink.ziip.championshipscore.core.world.WorldManager.BINGO_NETHER,
-                ink.ziip.championshipscore.core.world.WorldManager.BINGO_END);
-    }
-
-    @Override
-    public String getWorldName() {
-        return "bingo";
-    }
+    private String winnerAnnouncement;
 
     @Override
     public void contributeSidebar(SidebarContribution sidebar) {
-        var current = getRound();
-        sidebar.put(
-                "viewer.tasks",
-                Integer.toString(
-                        current == null || sidebar.viewerTeam() == null
-                                ? 0
-                                : current.completedCount(sidebar.viewerTeam())));
-        if (!sidebar.hasSlot("{ranking}")) return;
-        if (current == null) sidebar.noRanking();
-        else
-            sidebar.ranking(
-                    current.rankedTeams(),
-                    current::score,
-                    current::completedCount,
-                    getRunMode() == GameRunMode.DAILY);
+        BingoSidebar.contribute(this, sidebar);
     }
 }

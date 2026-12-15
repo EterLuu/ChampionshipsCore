@@ -39,7 +39,7 @@ final class RemoteBingoMatch {
 
     private final RuntimePlugin plugin;
     private final MatchManifest manifest;
-    private final RemoteBingoInstance instance;
+    private final RemoteBingoSlot instance;
     private final RemoteBingoRounds.Handoff previousRound;
     private final MatchCommandPublisher commands;
     private final PlayerRoutingGateway router;
@@ -83,7 +83,7 @@ final class RemoteBingoMatch {
     RemoteBingoMatch(
             RuntimePlugin plugin,
             MatchManifest manifest,
-            RemoteBingoInstance instance,
+            RemoteBingoSlot instance,
             MatchCommandPublisher commands,
             PlayerRoutingGateway router,
             String workerServer,
@@ -114,7 +114,7 @@ final class RemoteBingoMatch {
         return manifest;
     }
 
-    RemoteBingoInstance instance() {
+    RemoteBingoSlot instance() {
         return instance;
     }
 

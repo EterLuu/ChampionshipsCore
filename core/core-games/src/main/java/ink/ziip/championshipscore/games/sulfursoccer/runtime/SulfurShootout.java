@@ -17,9 +17,9 @@ import org.bukkit.util.Vector;
 import java.util.*;
 
 final class SulfurShootout {
-    private final SulfurSoccerArea area;
+    private final SulfurSoccerSession area;
 
-    SulfurShootout(SulfurSoccerArea area) {
+    SulfurShootout(SulfurSoccerSession area) {
         this.area = area;
     }
 
@@ -49,17 +49,19 @@ final class SulfurShootout {
         // The spawn map preserves the official player order, including the fourth keeper spawn.
         List<UUID> right =
                 area.spawns.keySet().stream()
-                        .filter(area.getRightChampionshipTeam().getMembers()::contains)
+                        .filter(area.rightTeam().getMembers()::contains)
                         .toList();
         List<UUID> left =
                 area.spawns.keySet().stream()
-                        .filter(area.getLeftChampionshipTeam().getMembers()::contains)
+                        .filter(area.leftTeam().getMembers()::contains)
                         .toList();
         area.shootout = new SulfurSoccerShootout(right, left);
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (area.stage() != GameStageEnum.PROGRESS) {
             area.startShootoutClock();
         }
-        area.audience().message(area.scoreText(SulfurSoccerMessages.SULFUR_SOCCER_SHOOTOUT_START));
+        area.slot()
+                .audience()
+                .message(area.scoreText(SulfurSoccerMessages.SULFUR_SOCCER_SHOOTOUT_START));
         preparePenalty();
     }
 
@@ -69,11 +71,14 @@ final class SulfurShootout {
         area.keeperSlot = 1;
         for (Player player : area.players()) area.restorePlayer(player);
         SulfurSoccerPenaltyLayout layout = penaltyLayout();
-        area.penaltyBarrier.select(Bukkit.getWorld(area.getWorldName()), layout, area.keeperSlot);
-        area.spawnBall(layout.ball().toLocation(Bukkit.getWorld(area.getWorldName())));
+        area.penaltyBarrier.select(
+                Bukkit.getWorld(area.slot().getWorldName()), layout, area.keeperSlot);
+        area.spawnBall(layout.ball().toLocation(Bukkit.getWorld(area.slot().getWorldName())));
         // An unstruck cube stays still throughout preparation and aiming.
         area.ball.setGravity(false);
-        area.audience().message(area.penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_TURN));
+        area.slot()
+                .audience()
+                .message(area.penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_TURN));
         Player shooter = Bukkit.getPlayer(area.shootout.shooter());
         if (shooter != null && shooter.isOnline()) {
             shooter.sendTitle(
@@ -131,7 +136,7 @@ final class SulfurShootout {
                 finishPenalty(true);
                 return;
             }
-            if (area.notInArea(area.ball.getLocation())) {
+            if (area.slot().notInArea(area.ball.getLocation())) {
                 finishPenalty(false);
                 return;
             }
@@ -140,7 +145,7 @@ final class SulfurShootout {
         if (area.shootout.tick()) finishPenalty(false);
         else {
             if (wasPreparing && !area.shootout.preparing()) {
-                area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.85F, 1.5F);
+                area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.85F, 1.5F);
                 Player shooter = Bukkit.getPlayer(area.shootout.shooter());
                 if (shooter != null && shooter.isOnline()) {
                     CoreMessages.sendActionBar(
@@ -158,16 +163,20 @@ final class SulfurShootout {
                                 ? SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_GOAL
                                 : SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_MISS);
         area.shootout.finishAttempt(scored);
-        area.audience().message(result);
-        area.audience().message(area.penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE));
-        area.audience()
+        area.slot().audience().message(result);
+        area.slot()
+                .audience()
+                .message(area.penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE));
+        area.slot()
+                .audience()
                 .title(
                         MessageConfig.codeText(
                                 scored
                                         ? "objective.penalty-goal-title"
                                         : "objective.penalty-miss-title"),
                         "");
-        area.audience()
+        area.slot()
+                .audience()
                 .participantSound(
                         scored ? Sound.ENTITY_PLAYER_LEVELUP : Sound.BLOCK_NOTE_BLOCK_BASS,
                         0.9F,
@@ -197,7 +206,8 @@ final class SulfurShootout {
                 || !area.shootout.keeper().equals(player.getUniqueId())) return false;
         if (area.keeperSlot != slot) {
             area.keeperSlot = slot;
-            area.penaltyBarrier.select(Bukkit.getWorld(area.getWorldName()), penaltyLayout(), slot);
+            area.penaltyBarrier.select(
+                    Bukkit.getWorld(area.slot().getWorldName()), penaltyLayout(), slot);
             area.refreshKeeperItems(player);
             player.playSound(
                     player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, 0.9F + slot * 0.15F);
@@ -218,14 +228,14 @@ final class SulfurShootout {
         SulfurSoccerPenaltyLayout layout = penaltyLayout();
         if (area.shootout.shooter().equals(player.getUniqueId())) {
             if (to.getWorld() != null
-                    && area.getWorldName().equals(to.getWorld().getName())
+                    && area.slot().getWorldName().equals(to.getWorld().getName())
                     && layout.allowsShooter(to)) return to;
             anchor = from.clone();
         } else {
             anchor =
                     area.shootout.keeper().equals(player.getUniqueId())
-                            ? layout.keeperLocation(Bukkit.getWorld(area.getWorldName()))
-                            : area.getSpectatorSpawnLocation();
+                            ? layout.keeperLocation(Bukkit.getWorld(area.slot().getWorldName()))
+                            : area.spectatorSpawn();
         }
         anchor.setYaw(to.getYaw());
         anchor.setPitch(to.getPitch());

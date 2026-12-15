@@ -1,9 +1,10 @@
 package ink.ziip.championshipscore.games.dodgebolt;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.games.dodgebolt.config.DodgeboltConfig;
-import ink.ziip.championshipscore.games.dodgebolt.runtime.DodgeboltArea;
+import ink.ziip.championshipscore.games.dodgebolt.runtime.DodgeboltSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -12,7 +13,8 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.concurrent.CompletableFuture;
 
-public final class DodgeboltManager extends BaseGameInstanceManager<DodgeboltArea> {
+public final class DodgeboltManager
+        extends ArenaSlotManager<DodgeboltConfig, ArenaSlot<DodgeboltConfig>> {
     public DodgeboltManager(RuntimePlugin plugin) {
         super(plugin);
     }
@@ -24,16 +26,16 @@ public final class DodgeboltManager extends BaseGameInstanceManager<DodgeboltAre
                 name -> {
                     var config = new DodgeboltConfig(plugin, name);
                     config.initializeActiveTemplate(GameTypeEnum.Dodgebolt);
-                    DodgeboltArea area = new DodgeboltArea(plugin, config, false, name);
+                    ArenaSlot<DodgeboltConfig> area = createSlot(config, name);
                     areas.put(name, area);
-                    area.preloadMap();
+                    area.loadPublishedMapOrDraft(org.bukkit.World.Environment.NORMAL);
                 });
     }
 
     @Override
     public void unload() {
-        for (DodgeboltArea area : areas.values()) {
-            if (area.getGameStageEnum() != GameStageEnum.WAITING) area.stopMatch();
+        for (ArenaSlot<DodgeboltConfig> area : areas.values()) {
+            if (area.getGameStageEnum() != GameStageEnum.WAITING) area.endGame();
         }
         clearAreas();
     }
@@ -43,7 +45,7 @@ public final class DodgeboltManager extends BaseGameInstanceManager<DodgeboltAre
         if (areas.containsKey(name)) return false;
         DodgeboltConfig config = new DodgeboltConfig(plugin, name);
         if (!createTemplateDraft(GameTypeEnum.Dodgebolt, config, "")) return false;
-        DodgeboltArea area = new DodgeboltArea(plugin, config, true, name);
+        ArenaSlot<DodgeboltConfig> area = createSlot(config, name);
         areas.put(name, area);
         return true;
     }
@@ -53,16 +55,21 @@ public final class DodgeboltManager extends BaseGameInstanceManager<DodgeboltAre
         if (areas.containsKey(name)) return false;
         DodgeboltConfig config = new DodgeboltConfig(plugin, name);
         config.initializeActiveTemplate(GameTypeEnum.Dodgebolt);
-        DodgeboltArea area = new DodgeboltArea(plugin, config, false, name);
+        ArenaSlot<DodgeboltConfig> area = createSlot(config, name);
         areas.put(name, area);
-        area.preloadMap();
+        area.loadPublishedMapOrDraft(org.bukkit.World.Environment.NORMAL);
         return true;
     }
 
     public CompletableFuture<Boolean> saveArea(String name) {
-        DodgeboltArea area = areas.get(name);
+        ArenaSlot<DodgeboltConfig> area = areas.get(name);
         return area == null || area.getGameStageEnum() != GameStageEnum.WAITING
                 ? CompletableFuture.completedFuture(false)
                 : area.saveMap(World.Environment.NORMAL);
+    }
+
+    private ArenaSlot<DodgeboltConfig> createSlot(DodgeboltConfig config, String name) {
+        config.setAreaName(name);
+        return new DodgeboltSlot(plugin, config);
     }
 }

@@ -1,20 +1,17 @@
 package ink.ziip.championshipscore.games.decarnival.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.DragonEggCarnivalMessages;
-import ink.ziip.championshipscore.core.config.message.EventMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.config.message.ScheduleMessageConfig;
-import ink.ziip.championshipscore.core.finale.FinaleArena;
-import ink.ziip.championshipscore.core.game.instance.paired.BasePairedGameInstance;
+import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
+import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.util.Enchants;
 import ink.ziip.championshipscore.games.decarnival.config.DragonEggCarnivalConfig;
-import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
+import ink.ziip.championshipscore.games.decarnival.presentation.DragonEggCarnivalSidebar;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import io.papermc.paper.registry.keys.EnchantmentKeys;
 
@@ -31,7 +28,6 @@ import org.bukkit.World;
 import org.bukkit.advancement.Advancement;
 import org.bukkit.advancement.AdvancementProgress;
 import org.bukkit.boss.DragonBattle;
-import org.bukkit.command.CommandSender;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.EnderDragon;
@@ -62,7 +58,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
-public class DragonEggCarnivalArea extends BasePairedGameInstance implements FinaleArena {
+public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarnivalConfig> {
     static final int VANILLA_PLATFORM_X = 100;
     static final int MIRRORED_PLATFORM_X = -100;
     static final int PLATFORM_FLOOR_Y = 48;
@@ -91,7 +87,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
     @Getter private int leftTeamPoints;
     private ChampionshipTeam winningTeam;
 
-    private final DragonRespawns respawns = new DragonRespawns();
+    private final DragonRespawns dragonRespawns = new DragonRespawns();
     private final Set<UUID> kitIssued = new HashSet<>();
     private final Set<UUID> creditedCrystals = new HashSet<>();
     private final Map<ChampionshipTeam, Integer> teamCrystalCounts = new HashMap<>();
@@ -102,48 +98,36 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
     private final Map<ChampionshipTeam, Double> teamDragonDamage = new HashMap<>();
     private final Map<UUID, Double> playerDragonDamage = new HashMap<>();
 
-    public DragonEggCarnivalArea(
-            RuntimePlugin plugin,
-            DragonEggCarnivalConfig dragonEggCarnivalConfig,
-            boolean firstTime,
-            String areaName) {
-        super(
-                plugin,
-                GameTypeEnum.DragonEggCarnival,
-                new DragonEggCarnivalHandler(plugin),
-                dragonEggCarnivalConfig);
-        getGameHandler().setDragonEggCarnivalArea(this);
-        dragonEggCarnivalConfig.setAreaName(areaName);
-
-        if (firstTime) {
-            transitionTo(GameStageEnum.WAITING);
-        }
+    public DragonEggCarnivalSession(SessionContext<DragonEggCarnivalConfig> request) {
+        super(request);
     }
 
-    public void preloadMap() {
-        loadPublishedMapOrDraft(World.Environment.THE_END);
+    @Override
+    protected void onOpen() {
+        var bindings = new DragonEggCarnivalEvents(this);
+        events.listen(bindings);
+        events.onMove(org.bukkit.event.EventPriority.LOW, bindings::handleRoutedPlayerMoveLow);
     }
 
     /** Force a valid finalist to win when a referee must settle the finale. */
     public boolean forceChampion(@Nullable ChampionshipTeam team) {
         if (team == null
-                || getGameStageEnum() == GameStageEnum.WAITING
-                || getGameStageEnum() == GameStageEnum.END
-                || (!team.equals(rightChampionshipTeam) && !team.equals(leftChampionshipTeam)))
-            return false;
+                || stage() == GameStageEnum.WAITING
+                || stage() == GameStageEnum.END
+                || (!team.equals(rightTeam()) && !team.equals(leftTeam()))) return false;
         winningTeam = team;
-        endGame();
+        settle();
         return true;
     }
 
     @Override
-    public void resetArea() {
+    public void resetArena() {
         timer = 0;
         rightTeamPoints = 0;
         leftTeamPoints = 0;
         winningTeam = null;
         waitingForDragon = false;
-        respawns.clear();
+        dragonRespawns.clear();
         kitIssued.clear();
         creditedCrystals.clear();
         teamCrystalCounts.clear();
@@ -152,12 +136,12 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
         teamAdvancements.clear();
         teamDragonDamage.clear();
         playerDragonDamage.clear();
-        getGameHandler().resetMatchState();
-        preloadMap();
+
+        slot.loadPublishedMapOrDraft(World.Environment.THE_END);
     }
 
     @Override
-    protected Collection<Location> getStartPreloadLocations() {
+    public Collection<Location> preloadLocations() {
         World world = fightWorld();
         if (world == null) return List.of();
         return List.of(
@@ -167,30 +151,31 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
     }
 
     @Override
-    protected void prepareArena() {
+    public void prepareArena() {
         configureFightWorld();
         prepareBothSpawnPlatforms();
     }
 
     @Override
-    protected void startFormalPreparation() {
+    public void prepareBout(int index) {
         configureFightWorld();
         prepareBothSpawnPlatforms();
         ensureVanillaDragon();
-        resetParticipants();
-        setParticipantMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
+        recovery.setMode(GameMode.ADVENTURE);
         teleportTeamsToPlatforms();
-        announceGamePreparation(DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_START_PREPARATION);
+        audience.preparation(DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_START_PREPARATION);
         waitForDragonThenStartCountdown();
     }
 
     protected void startGameProgress() {
-        resetParticipants();
+        recovery.resetParticipants();
         revokeVictoryAdvancements();
         giveStartingKits();
-        setParticipantMode(GameMode.SURVIVAL);
-        addFinalTagToTeam(rightChampionshipTeam);
-        addFinalTagToTeam(leftChampionshipTeam);
+        recovery.setMode(GameMode.SURVIVAL);
+        tagged = true;
+        addFinalTagToTeam(rightTeam());
+        addFinalTagToTeam(leftTeam());
         startFightCountdown();
     }
 
@@ -232,6 +217,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
 
     private void startFightCountdown() {
         startFinalCountdown(
+                5,
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_START_SOON_TITLE,
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_START_TITLE,
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_START_SUBTITLE,
@@ -356,8 +342,8 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
     }
 
     public void recordAdvancement(@NotNull Player player, @NotNull String advancementKey) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || isManagedSpectator(player)
+        if (stage() != GameStageEnum.PROGRESS
+                || !isGameplayParticipant(player)
                 || !VICTORY_ADVANCEMENTS.contains(advancementKey)) return;
         ChampionshipTeam team = teamOf(player);
         if (team == null) return;
@@ -371,31 +357,30 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
                         .filter(entry -> !entry.getKey().equals(team))
                         .noneMatch(entry -> entry.getValue().contains(advancementKey));
         if (firstOfAdvancement
-                && getRunMode() == ink.ziip.championshipscore.spi.game.GameRunMode.DAILY) {
+                && slot.getRunMode() == ink.ziip.championshipscore.spi.game.GameRunMode.DAILY) {
             plugin.getDailyManager()
                     .statsManager()
-                    .recordDragonFirstAdvancement(this, team, advancementKey);
+                    .recordDragonFirstAdvancement(slot, team, advancementKey);
         }
 
         updateTeamProgress(team, completed.size());
-        audience().participantSound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9F, 1.05F);
-        audience()
-                .message(
-                        DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_ADVANCEMENT
-                                .replace("%team%", team.getColoredName())
-                                .replace("%advancement%", advancementDisplayName(advancementKey))
-                                .replace("%count%", String.valueOf(completed.size())));
+        audience.participantSound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9F, 1.05F);
+        audience.message(
+                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_ADVANCEMENT
+                        .replace("%team%", team.getColoredName())
+                        .replace("%advancement%", advancementDisplayName(advancementKey))
+                        .replace("%count%", String.valueOf(completed.size())));
 
         if (completed.size() >= ADVANCEMENTS_TO_WIN) {
             winningTeam = team;
-            if (getRunMode() == ink.ziip.championshipscore.spi.game.GameRunMode.DAILY)
-                addPlayerPointsToAllTeamMembers(team, 1);
-            endGame();
+            if (slot.getRunMode() == ink.ziip.championshipscore.spi.game.GameRunMode.DAILY)
+                slot.addPlayerPointsToAllTeamMembers(team, 1);
+            finishBout();
         }
     }
 
     public void recordCrystalDestroyed(@NotNull Player player, @NotNull UUID crystalId) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
+        if (stage() != GameStageEnum.PROGRESS
                 || !isGameplayParticipant(player)
                 || !creditedCrystals.add(crystalId)) return;
         ChampionshipTeam team = teamOf(player);
@@ -413,19 +398,19 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
             syncCrystalRewards(member, team);
             member.playSound(member.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.9F, 1.25F);
         }
-        audience().participantSound(Sound.ENTITY_GENERIC_EXPLODE, 0.55F, 1.3F);
+        audience.participantSound(Sound.ENTITY_GENERIC_EXPLODE, 0.55F, 1.3F);
 
-        audience()
-                .message(
-                        DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_CRYSTAL_REWARD
-                                .replace("%team%", team.getColoredName())
-                                .replace("%enchantment%", reward.displayName)
-                                .replace("%level%", String.valueOf(level)));
+        audience.message(
+                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_CRYSTAL_REWARD
+                        .replace("%team%", team.getColoredName())
+                        .replace("%enchantment%", reward.displayName)
+                        .replace("%level%", String.valueOf(level)));
     }
 
     public void recordDragonDamage(
             @NotNull Player player, double finalDamage, double dragonMaxHealth) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
+        if (stage() != GameStageEnum.PROGRESS
+                || !isGameplayParticipant(player)
                 || finalDamage <= 0D
                 || dragonMaxHealth <= 0D) return;
         ChampionshipTeam team = teamOf(player);
@@ -437,10 +422,10 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
         teamDragonDamage.put(team, after);
         double playerTotal =
                 playerDragonDamage.merge(player.getUniqueId(), finalDamage, Double::sum);
-        if (getRunMode() == ink.ziip.championshipscore.spi.game.GameRunMode.DAILY) {
+        if (slot.getRunMode() == ink.ziip.championshipscore.spi.game.GameRunMode.DAILY) {
             plugin.getDailyManager()
                     .statsManager()
-                    .recordDragonDamage(this, player.getUniqueId(), playerTotal);
+                    .recordDragonDamage(slot, player.getUniqueId(), playerTotal);
         }
         int crossed = crossedDragonDamageThresholds(before, after, dragonMaxHealth);
         if (crossed <= 0) {
@@ -461,11 +446,10 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
             rival.playSound(rival.getLocation(), Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.5F, 1.1F);
             CoreMessages.sendActionBar(rival, pressureHit);
         }
-        audience()
-                .message(
-                        DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_DRAGON_PRESSURE
-                                .replace("%team%", team.getColoredName())
-                                .replace("%rival%", opponent.getColoredName()));
+        audience.message(
+                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_DRAGON_PRESSURE
+                        .replace("%team%", team.getColoredName())
+                        .replace("%rival%", opponent.getColoredName()));
     }
 
     static int crossedDragonDamageThresholds(double before, double after, double maxHealth) {
@@ -496,35 +480,35 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
     @Override
     public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {
         Player player = event.getEntity();
-        if (notAreaPlayer(player)) return;
+        if (slot.notAreaPlayer(player)) return;
 
         event.setKeepInventory(true);
         event.setKeepLevel(true);
         event.getDrops().clear();
         event.setDroppedExp(0);
 
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) {
-            scheduleParticipantRespawn(
+        if (stage() != GameStageEnum.PROGRESS) {
+            slot.scheduleParticipantRespawn(
                     player,
                     () ->
-                            scheduleGameplayAction(
+                            slot.scheduleGameplayAction(
                                     player, () -> teleportPlayerToSpawnLocation(player), 1L));
             return;
         }
 
-        var cooldown = respawns.begin(player.getUniqueId(), System.currentTimeMillis());
+        var cooldown = dragonRespawns.begin(player.getUniqueId(), System.currentTimeMillis());
         scheduleRelease(cooldown);
-        scheduleParticipantRespawn(
+        slot.scheduleParticipantRespawn(
                 player,
                 () ->
-                        scheduleParticipantRecovery(
+                        slot.scheduleParticipantRecovery(
                                 player, () -> showCooldown(player, cooldown), 1L));
         announceDeath(player);
     }
 
     private void showCooldown(Player player, DragonRespawns.Cooldown cooldown) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || respawns.pending(player.getUniqueId()) != cooldown) return;
+        if (stage() != GameStageEnum.PROGRESS
+                || dragonRespawns.pending(player.getUniqueId()) != cooldown) return;
         int delaySeconds = cooldown.secondsLeft(System.currentTimeMillis());
         if (delaySeconds == 0) {
             releaseRespawn(cooldown);
@@ -532,13 +516,13 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
         }
         plugin.getGameManager()
                 .getSpectatorManager()
-                .enterParticipantSpectator(player, this, getCentralCooldownLocation());
+                .enterParticipantSpectator(player, slot, getCentralCooldownLocation());
         refreshCooldownActionBar(player, cooldown);
     }
 
     private void refreshCooldownActionBar(Player player, DragonRespawns.Cooldown cooldown) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || respawns.pending(player.getUniqueId()) != cooldown
+        if (stage() != GameStageEnum.PROGRESS
+                || dragonRespawns.pending(player.getUniqueId()) != cooldown
                 || !player.isOnline()) return;
         int delaySeconds = cooldown.secondsLeft(System.currentTimeMillis());
         if (delaySeconds <= 0) return;
@@ -557,8 +541,8 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
     }
 
     private void releaseRespawn(DragonRespawns.Cooldown cooldown) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || respawns.pending(cooldown.player()) != cooldown) return;
+        if (stage() != GameStageEnum.PROGRESS
+                || dragonRespawns.pending(cooldown.player()) != cooldown) return;
         long now = System.currentTimeMillis();
         if (cooldown.ticksLeft(now) > 0) {
             scheduleRelease(cooldown);
@@ -566,9 +550,9 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
         }
         Player player = Bukkit.getPlayer(cooldown.player());
         if (player == null
-                || !isCurrentParticipantConnection(captureGameGeneration(), player)
-                || !respawns.consume(cooldown, now)) return;
-        plugin.getGameManager().getSpectatorManager().resumeParticipant(player, this);
+                || !slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player)
+                || !dragonRespawns.consume(cooldown, now)) return;
+        plugin.getGameManager().getSpectatorManager().resumeParticipant(player, slot);
         teleportPlayerToTeamPlatform(player);
         player.setGameMode(GameMode.SURVIVAL);
         player.setFallDistance(0F);
@@ -607,26 +591,24 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
                             ? DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_PLAYER_DEATH_BY_VOID
                             : DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_PLAYER_DEATH;
         }
-        audience()
-                .message(
-                        message.replace("%player%", CoreMessages.formatPlayerName(plugin, player)));
+        audience.message(
+                message.replace("%player%", CoreMessages.formatPlayerName(plugin, player)));
     }
 
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        if (notAreaPlayer(player) || getGameStageEnum() != GameStageEnum.PROGRESS) return;
-        audience()
-                .message(
-                        DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_PLAYER_LEAVE.replace(
-                                "%player%", CoreMessages.formatPlayerName(plugin, player)));
+        if (slot.notAreaPlayer(player) || stage() != GameStageEnum.PROGRESS) return;
+        audience.message(
+                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_PLAYER_LEAVE.replace(
+                        "%player%", CoreMessages.formatPlayerName(plugin, player)));
     }
 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
-        if (notAreaPlayer(player)) return;
+        if (slot.notAreaPlayer(player)) return;
 
-        if (getGameStageEnum() == GameStageEnum.PROGRESS) {
+        if (stage() == GameStageEnum.PROGRESS) {
             ChampionshipTeam team = teamOf(player);
             if (team != null) {
                 if (!kitIssued.contains(player.getUniqueId())) {
@@ -635,7 +617,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
                 }
                 syncCrystalRewards(player, team);
             }
-            var cooldown = respawns.pending(player.getUniqueId());
+            var cooldown = dragonRespawns.pending(player.getUniqueId());
             if (cooldown != null) {
                 showCooldown(player, cooldown);
             } else {
@@ -645,9 +627,8 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
             return;
         }
 
-        if (getGameStageEnum() == GameStageEnum.PREPARATION
-                || getGameStageEnum() == GameStageEnum.COUNTDOWN) {
-            if ((getGameStageEnum() == GameStageEnum.COUNTDOWN || waitingForDragon)
+        if (stage() == GameStageEnum.PREPARATION || stage() == GameStageEnum.COUNTDOWN) {
+            if ((stage() == GameStageEnum.COUNTDOWN || waitingForDragon)
                     && !kitIssued.contains(player.getUniqueId())) {
                 ChampionshipTeam team = teamOf(player);
                 if (team != null) {
@@ -659,22 +640,22 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
             teleportPlayerToSpawnLocation(player);
             return;
         }
-        if (getGameStageEnum() == GameStageEnum.STOPPING
-                || getGameStageEnum() == GameStageEnum.WAITING
-                || getGameStageEnum() == GameStageEnum.END) {
+        if (stage() == GameStageEnum.STOPPING
+                || stage() == GameStageEnum.WAITING
+                || stage() == GameStageEnum.END) {
             player.getInventory().clear();
-            recovery().teleportToLobby(player);
+            recovery.teleportToLobby(player);
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
 
         plugin.getGameManager()
                 .getSpectatorManager()
-                .scheduleParticipantSpectator(player, this, getSpectatorSpawnLocation(), false);
+                .scheduleParticipantSpectator(player, slot, spectatorSpawn(), false);
     }
 
     public void replenishTeamConcrete(@NotNull Player player, @NotNull ItemStack placedStack) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
+        if (stage() != GameStageEnum.PROGRESS) return;
         ChampionshipTeam team = teamOf(player);
         if (team == null
                 || team.getConcrete() == null
@@ -683,17 +664,17 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
     }
 
     public void teleportPlayerToSpawnLocation(@NotNull Player player) {
-        if (isIntroductionPhase()) {
-            player.teleport(getPreparationTeleportLocation(getSpectatorSpawnLocation()));
+        if (slot.isIntroductionPhase()) {
+            player.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
             return;
         }
         if (teamOf(player) != null) {
             teleportPlayerToTeamPlatform(player);
-            scheduleGameplayAction(
+            slot.scheduleGameplayAction(
                     player,
                     () ->
                             player.setGameMode(
-                                    getGameStageEnum() == GameStageEnum.PREPARATION
+                                    stage() == GameStageEnum.PREPARATION
                                             ? GameMode.ADVENTURE
                                             : GameMode.SURVIVAL),
                     1L);
@@ -701,18 +682,18 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
         }
         plugin.getGameManager()
                 .getSpectatorManager()
-                .scheduleParticipantSpectator(player, this, getSpectatorSpawnLocation(), false);
+                .scheduleParticipantSpectator(player, slot, spectatorSpawn(), false);
     }
 
     private void teleportTeamsToPlatforms() {
-        teleportTeamToPlatform(rightChampionshipTeam);
-        teleportTeamToPlatform(leftChampionshipTeam);
+        teleportTeamToPlatform(rightTeam());
+        teleportTeamToPlatform(leftTeam());
     }
 
     private void teleportTeamToPlatform(@Nullable ChampionshipTeam team) {
         if (team == null) return;
-        prepareSpawnPlatform(team.equals(rightChampionshipTeam));
-        Location spawn = platformSpawn(team.equals(rightChampionshipTeam));
+        prepareSpawnPlatform(team.equals(rightTeam()));
+        Location spawn = platformSpawn(team.equals(rightTeam()));
         List<Player> players = team.getOnlinePlayers();
         for (int index = 0; index < players.size(); index++)
             players.get(index)
@@ -722,7 +703,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
     private void teleportPlayerToTeamPlatform(@NotNull Player player) {
         ChampionshipTeam team = teamOf(player);
         if (team == null) return;
-        boolean vanillaSide = team.equals(rightChampionshipTeam);
+        boolean vanillaSide = team.equals(rightTeam());
         prepareSpawnPlatform(vanillaSide);
         player.teleport(platformSpawn(vanillaSide));
     }
@@ -750,7 +731,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
 
     private Location platformSpawn(boolean vanillaSide) {
         World world = fightWorld();
-        if (world == null) return getSpectatorSpawnLocation();
+        if (world == null) return spectatorSpawn();
         float yaw = vanillaSide ? 90F : -90F;
         return new Location(
                 world, platformCenterX(vanillaSide), PLATFORM_FLOOR_Y + 1D, 0D, yaw, 0F);
@@ -758,15 +739,15 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
 
     private Location getCentralCooldownLocation() {
         World world = fightWorld();
-        if (world == null) return getSpectatorSpawnLocation();
-        Location spectator = getSpectatorSpawnLocation();
+        if (world == null) return spectatorSpawn();
+        Location spectator = spectatorSpawn();
         double y = spectator == null ? 80D : spectator.getY();
         return new Location(world, 0.5D, y, 0.5D, 0F, 35F);
     }
 
     private void giveStartingKits() {
-        giveStartingKit(rightChampionshipTeam);
-        giveStartingKit(leftChampionshipTeam);
+        giveStartingKit(rightTeam());
+        giveStartingKit(leftTeam());
     }
 
     private void giveStartingKit(@Nullable ChampionshipTeam team) {
@@ -890,7 +871,7 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
     }
 
     private void revokeVictoryAdvancements() {
-        for (UUID uuid : getParticipantUniqueIds()) {
+        for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) revokeVictoryAdvancements(player);
         }
@@ -907,23 +888,23 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
     }
 
     private void updateTeamProgress(@NotNull ChampionshipTeam team, int count) {
-        if (team.equals(rightChampionshipTeam)) rightTeamPoints = count;
-        if (team.equals(leftChampionshipTeam)) leftTeamPoints = count;
+        if (team.equals(rightTeam())) rightTeamPoints = count;
+        if (team.equals(leftTeam())) leftTeamPoints = count;
     }
 
     @Nullable
     private ChampionshipTeam teamOf(@NotNull Player player) {
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team == null) return null;
-        if (team.equals(rightChampionshipTeam) || team.equals(leftChampionshipTeam)) return team;
+        if (team.equals(rightTeam()) || team.equals(leftTeam())) return team;
         return null;
     }
 
     @Nullable
     private ChampionshipTeam opposingTeam(@Nullable ChampionshipTeam team) {
         if (team == null) return null;
-        if (team.equals(rightChampionshipTeam)) return leftChampionshipTeam;
-        if (team.equals(leftChampionshipTeam)) return rightChampionshipTeam;
+        if (team.equals(rightTeam())) return leftTeam();
+        if (team.equals(leftTeam())) return rightTeam();
         return null;
     }
 
@@ -950,89 +931,72 @@ public class DragonEggCarnivalArea extends BasePairedGameInstance implements Fin
     }
 
     @Override
-    public Location getSpectatorSpawnLocation() {
-        return gameConfig.getSpectatorSpawnPoint();
+    public Location spectatorSpawn() {
+        return config.getSpectatorSpawnPoint();
     }
 
     @Override
-    public void endGame() {
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
+    protected void beforeSettlement() {
+        if (stage() == GameStageEnum.WAITING || stage() == GameStageEnum.END) return;
 
         waitingForDragon = false;
-        cancelFinalCountdown();
-        respawns.clear();
+        slot.cancelFinalCountdown();
+        dragonRespawns.clear();
 
-        removeFinalTagFromTeam(rightChampionshipTeam);
-        removeFinalTagFromTeam(leftChampionshipTeam);
+        clearFinalTags();
+    }
 
-        beginPostGameSettlement();
+    @Override
+    public void onSettlementStarted() {
 
-        setParticipantMode(GameMode.ADVENTURE);
-        resetParticipants();
+        recovery.setMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
 
-        if (isSettlementAllowed() && winningTeam != null) {
+        if (winningTeam != null) {
             CoreMessages.sendMessageToAllPlayers(
                     DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_WIN.replace(
                             "%team%", winningTeam.getColoredName()));
         }
-        finishGameSettlement(
-                () -> {
-                    announceGameEnd(
-                            DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_END_TITLE,
-                            DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_END_SUBTITLE);
-                });
+    }
+
+    @Override
+    protected void publishResult() {
+        audience.end(
+                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_END_TITLE,
+                DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_END_SUBTITLE);
     }
 
     @Nullable
     private World fightWorld() {
-        return Bukkit.getWorld(getWorldName());
+        return Bukkit.getWorld(slot.getWorldName());
     }
 
     @Override
-    public DragonEggCarnivalConfig getGameConfig() {
-        return (DragonEggCarnivalConfig) gameConfig;
+    public int remainingSeconds() {
+        return timer;
     }
 
     @Override
-    public DragonEggCarnivalHandler getGameHandler() {
-        return (DragonEggCarnivalHandler) gameHandler;
+    public ChampionshipTeam getMatchWinner() {
+        return winningTeam;
     }
 
     @Override
-    public void announceFinalists(
-            CommandSender requester,
-            String area,
-            ChampionshipTeam right,
-            ChampionshipTeam left,
-            ChampionshipTeam higherSeed,
-            boolean tied,
-            boolean forcePartialRoster) {
-        CoreMessages.sendAdminSuccess(
-                requester,
-                MessageTemplate.render(
-                        EventMessages.SCHEDULE_FINALE_DRAGON_EGG_SCHEDULED,
-                        Map.of(
-                                "%right%",
-                                right.getColoredName(),
-                                "%left%",
-                                left.getColoredName(),
-                                "%map%",
-                                area)));
+    public void contributeSidebar(SidebarContribution sidebar) {
+        DragonEggCarnivalSidebar.contribute(this, sidebar);
+    }
+
+    private boolean tagged;
+
+    private void clearFinalTags() {
+        if (!tagged) return;
+        removeFinalTagFromTeam(rightTeam());
+        removeFinalTagFromTeam(leftTeam());
+        tagged = false;
     }
 
     @Override
-    public List<String> finaleIntroduction() {
-        return ScheduleMessageConfig.DRAGON_EGG_CARNIVAL;
-    }
-
-    @Override
-    public List<String> finaleRules() {
-        return ScheduleMessageConfig.DRAGON_EGG_CARNIVAL_POINTS;
-    }
-
-    @Override
-    public String finaleStartFailure(boolean forced) {
-        return EventMessages.SCHEDULE_FINALE_DRAGON_EGG_START_FAILED;
+    protected void onClose() {
+        clearFinalTags();
     }
 }

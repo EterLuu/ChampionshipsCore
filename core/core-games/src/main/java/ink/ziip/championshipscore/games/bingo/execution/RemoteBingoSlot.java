@@ -1,11 +1,11 @@
 package ink.ziip.championshipscore.games.bingo.execution;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.BaseListener;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.event.SingleGameEndEvent;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.venue.RemoteClusterVenue;
 import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -25,7 +25,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 
 /** Core-side ownership/settlement handle; all actual world gameplay lives on the Folia worker. */
-public final class RemoteBingoInstance extends BaseMultiTeamGameInstance
+public final class RemoteBingoSlot extends ArenaSlot<BingoConfig>
         implements MatchDriver.Remote<ChampionshipTeam> {
     private final UUID matchId;
     private final long epoch;
@@ -33,13 +33,13 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance
 
     private final RemoteBingoManager remote;
 
-    public RemoteBingoInstance(
+    public RemoteBingoSlot(
             RuntimePlugin plugin,
             RemoteBingoManager remote,
             BingoConfig config,
             UUID matchId,
             long epoch) {
-        super(plugin, GameTypeEnum.Bingo, config);
+        super(plugin, GameTypeEnum.Bingo, config, false);
         this.remote = remote;
         this.matchId = matchId;
         this.epoch = epoch;
@@ -58,8 +58,8 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance
     public boolean reserve(List<ChampionshipTeam> teams, GameRunMode runMode) {
         if (isDisposed() || getGameStageEnum() != GameStageEnum.WAITING) return false;
         prepareRunMode(runMode);
-        gameTeams.addAll(teams);
-        teams.forEach(team -> gamePlayers.addAll(team.getMembers()));
+        this.teams = List.copyOf(teams);
+        participants = teams.stream().flatMap(team -> team.getMembers().stream()).toList();
         transitionTo(GameStageEnum.LOADING);
         return true;
     }
@@ -124,14 +124,33 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance
         timer = getGameConfig().getTimer();
     }
 
+    private List<ChampionshipTeam> teams = List.of();
+    private volatile List<UUID> participants = List.of();
+
     @Override
-    public BingoConfig getGameConfig() {
-        return (BingoConfig) gameConfig;
+    public RemoteClusterVenue venue() {
+        return new RemoteClusterVenue(this);
     }
 
     @Override
-    public BaseListener getGameHandler() {
-        return gameHandler;
+    public List<ChampionshipTeam> getGameTeams() {
+        return teams;
+    }
+
+    @Override
+    public List<UUID> getParticipantUniqueIds() {
+        return participants;
+    }
+
+    @Override
+    public boolean notAreaPlayer(Player player) {
+        return !participants.contains(player.getUniqueId());
+    }
+
+    @Override
+    protected void clearRoster() {
+        teams = List.of();
+        participants = List.of();
     }
 
     @Override
@@ -234,5 +253,32 @@ public final class RemoteBingoInstance extends BaseMultiTeamGameInstance
         return GameMessages.SPECTATOR_DISPLAY_REMOTE
                 .replace("%area%", area)
                 .replace("%token%", token);
+    }
+
+    @Override
+    public void removeRuntimePlayers(Set<UUID> leaving) {
+        var run = currentRun();
+        if (!run.isCurrent()) return;
+        var removed = participants.stream().filter(leaving::contains).toList();
+        participants = participants.stream().filter(id -> !leaving.contains(id)).toList();
+        // A daily participant may already have reconnected to Core when the Worker confirms
+        // removal.
+        var server = plugin.getServer();
+        for (var id : removed) {
+            if (!run.isCurrent()) return;
+            var player = server.getPlayer(id);
+            if (player == null) continue;
+            try {
+                timerBar.remove(player);
+                if (run.isCurrent() && server.getPlayer(id) == player)
+                    recovery().returnToLobby(player);
+            } catch (RuntimeException failure) {
+                plugin.getLogger()
+                        .log(
+                                java.util.logging.Level.SEVERE,
+                                "Remote participant cleanup failed for " + id,
+                                failure);
+            }
+        }
     }
 }

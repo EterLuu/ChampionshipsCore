@@ -1,14 +1,10 @@
 package ink.ziip.championshipscore.games.tgttos.runtime;
 
-import ink.ziip.championshipscore.core.BaseListener;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.TGTTOSMessages;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-
-import lombok.Getter;
-import lombok.Setter;
 
 import org.bukkit.Location;
 import org.bukkit.Particle;
@@ -26,62 +22,63 @@ import org.bukkit.event.player.PlayerHarvestBlockEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 
-@Getter
-@Setter
-public class TGTTOSHandler extends BaseListener {
-    private TGTTOSTeamArea tgttosTeamArea;
+public class TGTTOSEvents {
+    private final TGTTOSSession session;
 
-    protected TGTTOSHandler(RuntimePlugin plugin) {
-        super(plugin);
+    private final RuntimePlugin plugin;
+
+    public TGTTOSEvents(TGTTOSSession session) {
+        this.session = session;
+        this.plugin = session.slot().plugin();
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerPlaceBlock(BlockPlaceEvent event) {
         Player player = event.getPlayer();
-        if (tgttosTeamArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
-        if (tgttosTeamArea.isIntroductionPhase()) {
+        if (session.slot().isIntroductionPhase()) {
             return;
         }
 
         Location location = player.getLocation();
-        if (tgttosTeamArea.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
-        if (tgttosTeamArea.getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (session.stage() != GameStageEnum.PROGRESS) {
             event.setCancelled(true);
             return;
         }
 
-        if (!tgttosTeamArea.getGameConfig().getAreaType().equals("ROAD")) {
+        if (!session.slot().getGameConfig().getAreaType().equals("ROAD")) {
             event.setCancelled(true);
             return;
         }
 
-        tgttosTeamArea.getBlockStates().add(event.getBlockPlaced().getState());
+        session.getBlockStates().add(event.getBlockPlaced().getState());
         event.getItemInHand().setAmount(64);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerBreakBlock(BlockBreakEvent event) {
         Player player = event.getPlayer();
-        if (tgttosTeamArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (tgttosTeamArea.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
-        if (tgttosTeamArea.getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (session.stage() != GameStageEnum.PROGRESS) {
             event.setCancelled(true);
             return;
         }
 
-        if (!tgttosTeamArea.getBlockStates().contains(event.getBlock().getState())) {
+        if (!session.getBlockStates().contains(event.getBlock().getState())) {
             event.setCancelled(true);
             return;
         }
@@ -92,19 +89,19 @@ public class TGTTOSHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOW)
     public void onPlayerDamaged(EntityDamageEvent event) {
         if (event.getEntity() instanceof Player player) {
-            if (tgttosTeamArea.notAreaPlayer(player)) {
+            if (session.slot().notAreaPlayer(player)) {
                 return;
             }
 
-            if (tgttosTeamArea.getGameStageEnum() == GameStageEnum.PROGRESS
-                    && tgttosTeamArea.getGameConfig().getAreaType().equals("ELYTRA")
+            if (session.stage() == GameStageEnum.PROGRESS
+                    && session.slot().getGameConfig().getAreaType().equals("ELYTRA")
                     && (event.getCause() == EntityDamageEvent.DamageCause.FLY_INTO_WALL
                             || event.getCause() == EntityDamageEvent.DamageCause.LAVA
                             || event.getCause() == EntityDamageEvent.DamageCause.VOID)
-                    && !tgttosTeamArea.isManagedSpectator(player)) {
+                    && !session.slot().isManagedSpectator(player)) {
                 event.setCancelled(true);
                 if (event.getCause() == EntityDamageEvent.DamageCause.FLY_INTO_WALL
-                        && tgttosTeamArea.isElytraFinishSafeLocation(player.getLocation())) {
+                        && session.isElytraFinishSafeLocation(player.getLocation())) {
                     return;
                 }
                 String reason =
@@ -117,16 +114,16 @@ public class TGTTOSHandler extends BaseListener {
                                     MessageConfig.codeText("tgttos-handler.on-player-damaged-3");
                             default -> MessageConfig.codeText("tgttos-handler.on-player-damaged-4");
                         };
-                tgttosTeamArea.resetElytraPlayerToStart(player, reason);
+                session.resetElytraPlayerToStart(player, reason);
                 return;
             }
 
             Location location = player.getLocation();
-            if (tgttosTeamArea.notInArea(location)) {
+            if (session.slot().notInArea(location)) {
                 return;
             }
 
-            if (tgttosTeamArea.getGameStageEnum() != GameStageEnum.PROGRESS) {
+            if (session.stage() != GameStageEnum.PROGRESS) {
                 event.setCancelled(true);
                 return;
             }
@@ -138,16 +135,16 @@ public class TGTTOSHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerDamageEntity(EntityDamageByEntityEvent event) {
         if (event.getDamager() instanceof Player player) {
-            if (tgttosTeamArea.notAreaPlayer(player)) {
+            if (session.slot().notAreaPlayer(player)) {
                 return;
             }
 
             Location location = player.getLocation();
-            if (tgttosTeamArea.notInArea(location)) {
+            if (session.slot().notInArea(location)) {
                 return;
             }
 
-            if (tgttosTeamArea.getGameStageEnum() != GameStageEnum.PROGRESS) {
+            if (session.stage() != GameStageEnum.PROGRESS) {
                 event.setCancelled(true);
                 return;
             }
@@ -155,57 +152,53 @@ public class TGTTOSHandler extends BaseListener {
             event.setDamage(0);
 
             if (event.getDamager() instanceof Player && event.getEntity() instanceof Chicken) {
-                if (!tgttosTeamArea.getArrivedPlayers().contains(player.getUniqueId())) {
+                if (!session.getArrivedPlayers().contains(player.getUniqueId())) {
                     event.getEntity().remove();
-                    tgttosTeamArea.playerArrivedAtEndPoint(player);
+                    session.playerArrivedAtEndPoint(player);
 
                     plugin.getGameManager()
                             .getSpectatorManager()
                             .scheduleParticipantSpectator(
-                                    player,
-                                    tgttosTeamArea,
-                                    tgttosTeamArea.getSpectatorSpawnLocation(),
-                                    false);
+                                    player, session.slot(), session.spectatorSpawn(), false);
                 }
             }
         }
     }
 
-    @Override
     public void handleRoutedPlayerMoveLow(PlayerMoveEvent event) {
         Player player = event.getPlayer();
-        if (tgttosTeamArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
-        if (tgttosTeamArea.isIntroductionPhase()) {
+        if (session.slot().isIntroductionPhase()) {
             return;
         }
 
-        if (tgttosTeamArea.updateElytraLandingState(player)) {
-            tgttosTeamArea.resetElytraPlayerToStart(
+        if (session.updateElytraLandingState(player)) {
+            session.resetElytraPlayerToStart(
                     player,
                     MessageConfig.codeText("tgttos-handler.handle-routed-player-move-low-1"));
             return;
         }
 
         Location location = player.getLocation();
-        if (tgttosTeamArea.notInArea(location)) {
-            if (tgttosTeamArea.getGameStageEnum() == GameStageEnum.PROGRESS) {
-                if (tgttosTeamArea.isManagedSpectator(player)) {
+        if (session.slot().notInArea(location)) {
+            if (session.stage() == GameStageEnum.PROGRESS) {
+                if (session.slot().isManagedSpectator(player)) {
                     if (location.getY() < -64) {
-                        player.teleport(tgttosTeamArea.getSpectatorSpawnLocation());
+                        player.teleport(session.spectatorSpawn());
                     }
                     return;
                 }
 
-                if (tgttosTeamArea.getGameConfig().getAreaType().equals("BOAT")) {
-                    tgttosTeamArea.giveBoatToPlayer(player);
+                if (session.slot().getGameConfig().getAreaType().equals("BOAT")) {
+                    session.giveBoatToPlayer(player);
                 }
-                if (tgttosTeamArea.getGameConfig().getAreaType().equals("ROAD")) {
-                    tgttosTeamArea.giveRoadToolToPlayer(player);
+                if (session.slot().getGameConfig().getAreaType().equals("ROAD")) {
+                    session.giveRoadToolToPlayer(player);
                 }
-                if (tgttosTeamArea.getGameConfig().getAreaType().equals("ELYTRA")) {
-                    tgttosTeamArea.resetElytraPlayerToStart(
+                if (session.slot().getGameConfig().getAreaType().equals("ELYTRA")) {
+                    session.resetElytraPlayerToStart(
                             player,
                             MessageConfig.codeText(
                                     "tgttos-handler.handle-routed-player-move-low-2"));
@@ -215,7 +208,7 @@ public class TGTTOSHandler extends BaseListener {
                 CoreMessages.sendActionBar(player, TGTTOSMessages.TGTTOS_FALL_INTO_VOID);
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.75F, 0.75F);
             }
-            tgttosTeamArea.teleportPlayerToSpawnPoint(player);
+            session.teleportPlayerToSpawnPoint(player);
             Location after = player.getLocation();
             if (after != null && after.getWorld() != null) {
                 after.getWorld()
@@ -235,16 +228,16 @@ public class TGTTOSHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerInteraction(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        if (tgttosTeamArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (tgttosTeamArea.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
-        if (tgttosTeamArea.getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (session.stage() != GameStageEnum.PROGRESS) {
             event.setCancelled(true);
             return;
         }
@@ -253,12 +246,12 @@ public class TGTTOSHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerHarvest(PlayerHarvestBlockEvent event) {
         Player player = event.getPlayer();
-        if (tgttosTeamArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (tgttosTeamArea.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
@@ -268,12 +261,12 @@ public class TGTTOSHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerDamagedByFall(EntityDamageEvent event) {
         if (event.getEntity() instanceof Player player) {
-            if (tgttosTeamArea.notAreaPlayer(player)) {
+            if (session.slot().notAreaPlayer(player)) {
                 return;
             }
 
             Location location = player.getLocation();
-            if (tgttosTeamArea.notInArea(location)) {
+            if (session.slot().notInArea(location)) {
                 return;
             }
 
@@ -284,12 +277,12 @@ public class TGTTOSHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onFoodLevelChange(FoodLevelChangeEvent event) {
         if (event.getEntity() instanceof Player player) {
-            if (tgttosTeamArea.notAreaPlayer(player)) {
+            if (session.slot().notAreaPlayer(player)) {
                 return;
             }
 
             Location location = player.getLocation();
-            if (tgttosTeamArea.notInArea(location)) {
+            if (session.slot().notInArea(location)) {
                 return;
             }
 

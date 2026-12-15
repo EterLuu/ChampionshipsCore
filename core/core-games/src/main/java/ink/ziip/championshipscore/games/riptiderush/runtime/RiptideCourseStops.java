@@ -33,7 +33,7 @@ import java.util.logging.Level;
 
 /** Owns the ordered stationary challenges and all temporary world, entity and inventory state. */
 final class RiptideCourseStops implements AutoCloseable {
-    private final RiptideRushArea area;
+    private final RiptideRushSession area;
     private final RiptideNotices notices;
     private final RiptideDeparture departure;
     private RiptideCourseGeometry geometry;
@@ -49,7 +49,8 @@ final class RiptideCourseStops implements AutoCloseable {
     private RiptideDodgeRun dodgeRun;
     private RiptideDodgeEntities dodgeEntities;
 
-    RiptideCourseStops(RiptideRushArea area, RiptideNotices notices, RiptideDeparture departure) {
+    RiptideCourseStops(
+            RiptideRushSession area, RiptideNotices notices, RiptideDeparture departure) {
         this.area = area;
         this.notices = notices;
         this.departure = departure;
@@ -157,7 +158,7 @@ final class RiptideCourseStops implements AutoCloseable {
                         + " ticks="
                         + colorFloorRun.remainingTicks());
         refreshColorFloorPresentation();
-        area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.4F);
+        area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.4F);
     }
 
     private void tickColorFloor() {
@@ -196,17 +197,17 @@ final class RiptideCourseStops implements AutoCloseable {
                 if (!correct) wrong.add(uuid);
             }
             area.eliminateBatch(wrong, RiptideRushMessages.RIPTIDE_RUSH_REASON_WRONG_FLOOR, true);
-            if (area.getGameStageEnum() != GameStageEnum.PROGRESS) return;
+            if (area.stage() != GameStageEnum.PROGRESS) return;
             if (colorFloorRun.advance()) showColorFloorRound();
             else {
                 finishColorFloor();
                 departure.begin();
-                area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.4F);
+                area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.4F);
             }
         } else if (colorFloorRun.remainingTicks() % 5 == 0) {
             refreshColorFloorPresentation();
             if (colorFloorRun.remainingTicks() <= 60 && colorFloorRun.remainingTicks() % 20 == 0)
-                area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_HAT, 0.7F, 1.2F);
+                area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_HAT, 0.7F, 1.2F);
         }
     }
 
@@ -233,11 +234,12 @@ final class RiptideCourseStops implements AutoCloseable {
                         + dodgeRun.spawns().size()
                         + " speed="
                         + dodgeRun.spawns().getFirst().speed());
-        area.audience()
+        area.slot()
+                .audience()
                 .title(
                         RiptidePresentation.dodgeTitle(dodgeRun),
                         MessageConfig.codeText("ux-p0.riptide-dodge-subtitle"));
-        area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.75F, 1.25F);
+        area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.75F, 1.25F);
     }
 
     private void tickDodge() {
@@ -252,9 +254,9 @@ final class RiptideCourseStops implements AutoCloseable {
             if (!hit.isEmpty())
                 area.eliminateBatch(hit, RiptideRushMessages.RIPTIDE_RUSH_REASON_DODGE, true);
         }
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS) return;
+        if (area.stage() != GameStageEnum.PROGRESS) return;
         if (dodgeRun.complete()) {
-            area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.75F, 1.45F);
+            area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.75F, 1.45F);
             clearDodgeRun();
             departure.begin();
         }
@@ -273,7 +275,7 @@ final class RiptideCourseStops implements AutoCloseable {
                             notices.teamShieldNotice(),
                             notices.personalShieldNotice(player.getUniqueId())));
         }
-        for (var spectator : area.getOnlineCCSpectators()) {
+        for (var spectator : area.slot().getOnlineCCSpectators()) {
             Player player = spectator.getPlayer();
             if (player != null) player.sendActionBar(base);
         }
@@ -298,7 +300,7 @@ final class RiptideCourseStops implements AutoCloseable {
                             notices.teamShieldNotice(),
                             notices.personalShieldNotice(uuid)));
         }
-        for (var spectator : area.getOnlineCCSpectators()) {
+        for (var spectator : area.slot().getOnlineCCSpectators()) {
             Player player = spectator.getPlayer();
             if (player != null) {
                 player.showTitle(display);
@@ -322,7 +324,7 @@ final class RiptideCourseStops implements AutoCloseable {
         boolean active = colorFloorRun != null;
         colorFloorRun = null;
         if (colorFloorPlatform != null) {
-            if (Bukkit.getWorld(area.getWorldName()) != null) colorFloorPlatform.restore();
+            if (Bukkit.getWorld(area.slot().getWorldName()) != null) colorFloorPlatform.restore();
             colorFloorPlatform = null;
         }
         for (UUID uuid : List.copyOf(colorFloorInventories.keySet())) {
@@ -331,7 +333,7 @@ final class RiptideCourseStops implements AutoCloseable {
         }
         colorFloorInventories.clear();
         if (active)
-            for (var spectator : area.getOnlineCCSpectators()) {
+            for (var spectator : area.slot().getOnlineCCSpectators()) {
                 Player player = spectator.getPlayer();
                 if (player != null) {
                     player.resetTitle();

@@ -9,6 +9,9 @@ import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.game.instance.GameAudience;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.player.PlayerManager;
 import ink.ziip.championshipscore.games.skyisland.config.SkyIslandConfig;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -18,6 +21,7 @@ import ink.ziip.championshipscore.support.TestPlugin;
 import net.kyori.adventure.text.Component;
 
 import org.bukkit.*;
+import org.bukkit.entity.HappyGhast;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scheduler.BukkitScheduler;
@@ -74,17 +78,37 @@ class SkyIslandCountdownTest {
         set(plugin, "teamManager", teams);
         var players = allocate(PlayerManager.class);
         set(players, "cachedPlayerName", Map.of(red, "red", blue, "blue"));
-        arena = allocate(Arena.class);
+        var slot = allocate(CountdownSlot.class);
+        arena = InstanceFixture.isolated(Arena.class, slot);
+        set(arena, "recovery", InstanceFixture.recordingRecovery(slot, () -> {}, () -> {}));
+        set(
+                arena,
+                "audience",
+                new GameAudience(slot) {
+                    @Override
+                    public void message(String message) {}
+                });
+        set(
+                arena,
+                "flow",
+                new ink.ziip.championshipscore.core.game.flow.SingleBoutFlow() {
+                    @Override
+                    public void finishBout(
+                            ink.ziip.championshipscore.core.game.session.MatchSession<?> session) {
+                        arena.calculatePoints();
+                    }
+                });
+
         arena.cages = new ArrayList<>();
-        set(arena, "plugin", plugin);
-        set(arena, "playerManager", players);
-        set(arena, "gamePlayers", List.of(red, blue));
-        set(arena, "gameTeams", List.of(redTeam, blueTeam));
+        InstanceFixture.plugin(arena, plugin);
+        set(plugin, "playerManager", players);
+        InstanceFixture.roster(arena, List.of(red, blue));
+        set(arena, "teams", List.of(redTeam, blueTeam));
         set(arena, "teamSpawnLocations", Map.of(redTeam, redSpawn, blueTeam, blueSpawn));
         set(arena, "mounts", new SkyBlockleMounts(arena));
         set(arena, "eliminatedPlayers", new LinkedHashSet<>());
         set(
-                arena,
+                arena.slot(),
                 "scheduler",
                 proxy(
                         BukkitScheduler.class,
@@ -121,15 +145,15 @@ class SkyIslandCountdownTest {
     private void countdown(GameTypeEnum game) throws Exception {
         var config = new SkyIslandConfig(plugin, game, "map");
         assertTrue(config.initializeConfigurationChecked(folder));
-        set(arena, "gameTypeEnum", game);
-        set(arena, "gameConfig", config);
-        set(arena, "gameStageEnum", GameStageEnum.PREPARATION);
+        set(arena.slot(), "gameTypeEnum", game);
+        InstanceFixture.configure(arena, config);
+        InstanceFixture.stage(arena.slot(), GameStageEnum.PREPARATION);
         arena.startGameProgress();
-        set(arena, "gameStageEnum", GameStageEnum.COUNTDOWN);
+        InstanceFixture.stage(arena.slot(), GameStageEnum.COUNTDOWN);
     }
 
     private void start() throws Exception {
-        set(arena, "gameStageEnum", GameStageEnum.PROGRESS);
+        InstanceFixture.stage(arena.slot(), GameStageEnum.PROGRESS);
         arena.atZero.run();
         assertEquals(Set.of(redSpawn, blueSpawn), Set.copyOf(arena.cages));
         assertEquals(2, arena.cages.size());
@@ -144,6 +168,38 @@ class SkyIslandCountdownTest {
     @EnumSource(
             value = GameTypeEnum.class,
             names = {"SkyWars", "SkyBlockle"})
+    void happyGhastRejectsOtherTeamsAndRosterSpectators(GameTypeEnum game) throws Exception {
+        countdown(game);
+        start();
+        var games = plugin.getGameManager();
+        var registry = new ParticipantFixture(games);
+        registry.claim(arena.slot(), red, blue);
+        var spectators = new SpectatorManager(plugin, games);
+        set(spectators, "loaded", true);
+        set(games, "spectatorManager", spectators);
+        var mount =
+                proxy(
+                        HappyGhast.class,
+                        (p, m, a) -> {
+                            if (m.getName().equals("equals")) return p == a[0];
+                            throw new AssertionError(m);
+                        });
+        set(
+                arena.mounts(),
+                "teamHappyGhasts",
+                Map.of(plugin.getTeamManager().getTeamByPlayer(red), mount));
+        assertTrue(arena.canRideTeamHappyGhast(online.get(red), mount));
+        assertFalse(arena.canRideTeamHappyGhast(online.get(blue), mount));
+        registry.spectating(red, arena.slot(), true);
+        assertFalse(arena.canRideTeamHappyGhast(online.get(red), mount));
+        registry.spectating(red, arena.slot(), false);
+        assertTrue(arena.canRideTeamHappyGhast(online.get(red), mount));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = GameTypeEnum.class,
+            names = {"SkyWars", "SkyBlockle"})
     void disconnectDuringCountdownCostsSurvivalAndReturnsAsSpectator(GameTypeEnum game)
             throws Exception {
         countdown(game);
@@ -152,19 +208,19 @@ class SkyIslandCountdownTest {
                         online.remove(red),
                         (Component) null,
                         PlayerQuitEvent.QuitReason.DISCONNECTED));
-        assertTrue(arena.getPlayerPointsSnapshot().isEmpty());
+        assertTrue(arena.slot().getPlayerPointsSnapshot().isEmpty());
         start();
         assertTrue(arena.eliminated(red));
         assertEquals(1, arena.countSurvivingTeams());
         assertEquals(1, arena.getSurvivedPlayerNums());
-        assertEquals(Map.of(blue, 8D), arena.getPlayerPointsSnapshot());
+        assertEquals(Map.of(blue, 8D), arena.slot().getPlayerPointsSnapshot());
         arena.handlePlayerJoin(connect(red));
         assertTrue(teleports.isEmpty());
         assertEquals(1, arena.spectatorRequests);
         arena.atZero.run();
         assertEquals(1, nextTick.size());
         nextTick.getFirst().run();
-        assertEquals(Map.of(blue, 58D), arena.getPlayerPointsSnapshot());
+        assertEquals(Map.of(blue, 58D), arena.slot().getPlayerPointsSnapshot());
         assertEquals(2, arena.cages.size());
     }
 
@@ -186,12 +242,12 @@ class SkyIslandCountdownTest {
         assertTrue(arena.live);
         assertTrue(nextTick.isEmpty());
         assertEquals(2, arena.countSurvivingTeams());
-        assertTrue(arena.getPlayerPointsSnapshot().isEmpty());
+        assertTrue(arena.slot().getPlayerPointsSnapshot().isEmpty());
         arena.addDeathPlayer(online.get(red));
         arena.addDeathPlayer(online.get(red));
         assertEquals(1, nextTick.size());
         nextTick.getFirst().run();
-        assertEquals(Map.of(blue, 62D), arena.getPlayerPointsSnapshot());
+        assertEquals(Map.of(blue, 62D), arena.slot().getPlayerPointsSnapshot());
     }
 
     @ParameterizedTest
@@ -201,13 +257,13 @@ class SkyIslandCountdownTest {
     void initialAbsenceIsNotFinalUntilTheCountdownEnds(GameTypeEnum game) throws Exception {
         online.remove(red);
         countdown(game);
-        assertTrue(arena.getPlayerPointsSnapshot().isEmpty());
+        assertTrue(arena.slot().getPlayerPointsSnapshot().isEmpty());
         arena.handlePlayerJoin(connect(red));
         start();
         assertEquals(List.of(redSpawn), teleports);
         assertTrue(arena.live);
         assertEquals(2, arena.getSurvivedPlayerNums());
-        assertTrue(arena.getPlayerPointsSnapshot().isEmpty());
+        assertTrue(arena.slot().getPlayerPointsSnapshot().isEmpty());
     }
 
     @ParameterizedTest
@@ -225,28 +281,39 @@ class SkyIslandCountdownTest {
         start();
         assertEquals(0, arena.countSurvivingTeams());
         nextTick.getFirst().run();
-        assertTrue(arena.getPlayerPointsSnapshot().isEmpty());
+        assertTrue(arena.slot().getPlayerPointsSnapshot().isEmpty());
     }
 
-    private static class Arena extends SkyIslandArea {
+    private static class CountdownSlot extends ArenaSlot<SkyIslandConfig> {
+        CountdownSlot() {
+            super(null, null, null, null);
+        }
+
+        @Override
+        protected void startFinalCountdown(
+                int seconds, String title, String start, String subtitle, Runnable onStart) {
+            assertEquals(5, seconds);
+            ((Arena) activeSession()).atZero = onStart;
+        }
+
+        @Override
+        public void addPlayerPoints(UUID id, double points) {
+            InstanceFixture.award(this, id, points);
+        }
+
+        @Override
+        protected void logGame(Level level, String event, String message) {}
+    }
+
+    private static class Arena extends SkyIslandSession {
         Arena() {
-            super(null, null, false);
+            super(null);
         }
 
         List<Location> cages;
         int spectatorRequests;
         boolean live;
         Runnable atZero;
-
-        @Override
-        protected void setParticipantMode(GameMode mode) {}
-
-        @Override
-        protected void startFinalCountdown(
-                int seconds, String title, String start, String subtitle, Runnable onStart) {
-            assertEquals(5, seconds);
-            atZero = onStart;
-        }
 
         @Override
         void clearGlassCage(Location spawn) {
@@ -259,40 +326,14 @@ class SkyIslandCountdownTest {
         }
 
         @Override
-        public Location getSpectatorSpawnLocation() {
+        public Location spectatorSpawn() {
             spectatorRequests++;
             return new Location(null, 0, 128, 0);
         }
 
         @Override
-        public void addPlayerPoints(UUID id, double points) {
-            InstanceFixture.award(this, id, points);
-        }
-
-        @Override
-        public void endGame() {
-            calculatePoints();
-        }
-
-        @Override
-        public String getTeamPointsRank() {
-            return "";
-        }
-
-        @Override
-        protected void logGame(Level level, String event, String message) {}
-
-        @Override
         String message(String text) {
             return "";
-        }
-
-        @Override
-        public GameAudience audience() {
-            return new GameAudience(this) {
-                @Override
-                public void message(String message) {}
-            };
         }
     }
 }

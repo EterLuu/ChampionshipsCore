@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarConfiguration;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarFixture;
-import ink.ziip.championshipscore.games.bingo.runtime.BingoArea;
+import ink.ziip.championshipscore.games.bingo.runtime.BingoSession;
 import ink.ziip.championshipscore.support.BundledYaml;
 
 import org.junit.jupiter.api.Test;
@@ -22,7 +22,10 @@ class BingoSidebarTest {
         BundledYaml.load("scoreboards.yml").save(file);
         var config = SidebarConfiguration.load(file);
         var values = new HashMap<String, String>();
-        var area = allocate(BingoArea.class);
+        var area =
+                ink.ziip.championshipscore.core.game.instance.InstanceFixture.isolated(
+                                BingoSession.class)
+                        .slot();
         for (boolean ranking : List.of(true, false)) {
             var lines = ranking ? List.of("{ranking}") : List.of("{viewer.tasks}");
             var expanded = SidebarFixture.expandRanking(area, config, values, lines);

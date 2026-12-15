@@ -6,7 +6,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.presentation.bingo.MessageService;
 import ink.ziip.championshipscore.games.bingo.game.BingoRound;
-import ink.ziip.championshipscore.games.bingo.runtime.BingoArea;
+import ink.ziip.championshipscore.games.bingo.runtime.BingoSession;
 import ink.ziip.championshipscore.games.bingo.util.BingoTeamAdapter;
 
 import org.bukkit.Material;
@@ -49,12 +49,14 @@ public final class CardItemListener extends BaseListener {
     }
 
     /** The bingo round the player is participating in or externally spectating, or null. */
-    private BingoArea bingoAreaOf(Player player) {
+    private BingoSession bingoAreaOf(Player player) {
         ArenaSlot<?> area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
         if (area == null) {
             area = plugin.getGameManager().getSpectatorManager().areaOf(player.getUniqueId());
         }
-        return area instanceof BingoArea bingoArea ? bingoArea : null;
+        return area != null && area.activeSession() instanceof BingoSession bingoArea
+                ? bingoArea
+                : null;
     }
 
     @EventHandler
@@ -86,7 +88,7 @@ public final class CardItemListener extends BaseListener {
             event.setCancelled(true);
             return;
         }
-        BingoArea bingoArea = bingoAreaOf(player);
+        BingoSession bingoArea = bingoAreaOf(player);
         if (bingoArea == null) return;
         BingoRound round = bingoArea.getRound();
         if (round == null) return;
@@ -120,9 +122,10 @@ public final class CardItemListener extends BaseListener {
                                         round.parallaxDisplayOrder(team)));
     }
 
-    public static void openSpectatorCard(Player player, BingoArea area) {
+    public static void openSpectatorCard(Player player, BingoSession area) {
         var round = area.getRound();
-        if (round == null || !area.isManagedSpectator(player) || round.teams().isEmpty()) return;
+        if (round == null || !area.slot().isManagedSpectator(player) || round.teams().isEmpty())
+            return;
         round.cardFor(round.teams().getFirst())
                 .ifPresent(
                         card ->
@@ -167,8 +170,9 @@ public final class CardItemListener extends BaseListener {
                         : meta.getPersistentDataContainer()
                                 .get(CardMapItem.CARD_KEY, PersistentDataType.STRING);
         if (CardMapItem.SPECTATOR_CARD_ID.equals(teamId)) {
-            BingoArea bingoArea = bingoAreaOf((Player) event.getEntity());
-            if (bingoArea == null || !bingoArea.isManagedSpectator((Player) event.getEntity())) {
+            BingoSession bingoArea = bingoAreaOf((Player) event.getEntity());
+            if (bingoArea == null
+                    || !bingoArea.slot().isManagedSpectator((Player) event.getEntity())) {
                 event.setCancelled(true);
             }
             return;

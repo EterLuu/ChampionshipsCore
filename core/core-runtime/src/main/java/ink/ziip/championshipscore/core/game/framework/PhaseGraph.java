@@ -109,6 +109,15 @@ public final class PhaseGraph<P extends Enum<P>> {
         cleanup.push(action);
     }
 
+    /** Repeating work for a phase outside a match, such as mounting a teaching world. */
+    public BukkitTask repeat(
+            org.bukkit.plugin.Plugin plugin, Runnable action, long delay, long period) {
+        return track(
+                plugin.getServer()
+                        .getScheduler()
+                        .runTaskTimer(plugin, guard(action), delay, period));
+    }
+
     public BukkitTask track(BukkitTask task) {
         if (current == null || disposed || exiting) {
             task.cancel();
