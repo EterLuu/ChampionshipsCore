@@ -14,6 +14,7 @@ import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.game.SubArenaPolicy;
 
 import lombok.Getter;
 
@@ -979,6 +980,11 @@ public class HotyCodyDuskyTeamArea extends BaseMultiTeamGameInstance {
     @Override
     public void contributeSidebar(SidebarContribution sidebar) {
         waveDisplay.contributeSidebar(sidebar);
+    }
+
+    @Override
+    public SubArenaPolicy subArenaPolicy() {
+        return SubArenaPolicy.PARTITIONED_GRID;
     }
 
     @Override

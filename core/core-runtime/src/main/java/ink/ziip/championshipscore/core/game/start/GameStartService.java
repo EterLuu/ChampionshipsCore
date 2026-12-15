@@ -4,9 +4,8 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.protocol.BingoVariantRules;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -126,9 +125,9 @@ public final class GameStartService {
     }
 
     /** Runtime references stay within this launch. A formal plan retains only physical indices. */
-    private record SelectedMap(String name, List<? extends BaseGameInstance> slots) {
+    private record SelectedMap(String name, List<? extends ArenaSlot<?>> slots) {
         ArenaSelection copies() {
-            return new ArenaSelection(slots.stream().map(BaseGameInstance::getCopyIndex).toList());
+            return new ArenaSelection(slots.stream().map(ArenaSlot<?>::getCopyIndex).toList());
         }
     }
 
@@ -164,7 +163,7 @@ public final class GameStartService {
     }
 
     private SelectedMap select(
-            BaseGameInstanceManager<?> manager,
+            ArenaSlotManager<?, ?> manager,
             GameTypeEnum game,
             String map,
             GameRunMode mode,
@@ -210,7 +209,8 @@ public final class GameStartService {
                             false,
                             mode);
             case MULTI_TEAM -> {
-                if (!(map.slots().getFirst() instanceof BaseMultiTeamGameInstance multi))
+                var multi = map.slots().getFirst();
+                if (multi.paired())
                     throw new IllegalArgumentException(
                             MessageConfig.codeText("game-start-service.start-manual-9"));
                 yield admission.startMulti(

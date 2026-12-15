@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.core.command;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -72,10 +72,10 @@ public class RulesSubCommand extends BaseSubCommand {
 
     private @Nullable GameTypeEnum detectCurrentGame(CommandSender sender) {
         if (!(sender instanceof Player player)) return null;
-        BaseGameInstance area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
+        ArenaSlot<?> area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
         if (area != null) return area.getGameTypeEnum();
         if (plugin.getGameManager().getSpectatorManager() != null) {
-            BaseGameInstance spectated =
+            ArenaSlot<?> spectated =
                     plugin.getGameManager().getSpectatorManager().areaOf(player.getUniqueId());
             if (spectated != null) return spectated.getGameTypeEnum();
         }

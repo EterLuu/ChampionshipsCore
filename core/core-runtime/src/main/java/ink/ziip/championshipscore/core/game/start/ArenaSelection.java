@@ -8,10 +8,42 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 /** Human-facing arena numbers are one-based; runtime geometry always uses zero-based indices. */
-public record ArenaSelection(List<Integer> indices) {
+public record ArenaSelection(Mode mode, List<Integer> indices) {
+    public enum Mode {
+        AUTO,
+        ALL,
+        EXPLICIT
+    }
+
+    public ArenaSelection(List<Integer> indices) {
+        this(indices.isEmpty() ? Mode.ALL : Mode.EXPLICIT, indices);
+    }
+
+    public static ArenaSelection auto() {
+        return new ArenaSelection(Mode.AUTO, List.of());
+    }
+
+    public static ArenaSelection explicit(List<Integer> indices) {
+        return new ArenaSelection(Mode.EXPLICIT, indices);
+    }
+
+    public boolean isAuto() {
+        return mode == Mode.AUTO;
+    }
+
+    public boolean isAll() {
+        return mode == Mode.ALL;
+    }
+
+    public boolean isExplicit() {
+        return mode == Mode.EXPLICIT;
+    }
+
     public ArenaSelection {
         indices = List.copyOf(indices);
-        if (indices.stream().anyMatch(index -> index < 0)
+        if (mode == null
+                || (mode == Mode.EXPLICIT) == indices.isEmpty()
+                || indices.stream().anyMatch(index -> index < 0)
                 || new HashSet<>(indices).size() != indices.size()) {
             throw new IllegalArgumentException(MessageConfig.codeText("arena-selection.text-1"));
         }
@@ -22,7 +54,8 @@ public record ArenaSelection(List<Integer> indices) {
     }
 
     public static ArenaSelection parse(String value) {
-        if (value.equalsIgnoreCase("all") || value.equalsIgnoreCase("auto")) return all();
+        if (value.equalsIgnoreCase("auto")) return auto();
+        if (value.equalsIgnoreCase("all")) return all();
         List<Integer> result = new ArrayList<>();
         try {
             for (String token : value.split(",", -1)) {
@@ -37,7 +70,7 @@ public record ArenaSelection(List<Integer> indices) {
     }
 
     public boolean automatic() {
-        return indices.isEmpty();
+        return isAuto();
     }
 
     public List<Integer> resolve(int count) {
@@ -47,6 +80,6 @@ public record ArenaSelection(List<Integer> indices) {
             throw new IllegalArgumentException(
                     MessageConfig.codeText("arena-selection.resolve-2", count));
         }
-        return automatic() ? IntStream.range(0, count).boxed().toList() : indices;
+        return !isExplicit() ? IntStream.range(0, count).boxed().toList() : indices;
     }
 }

@@ -5,10 +5,10 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.daily.DailyManager;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.instance.CountdownBlockDisappearance;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.support.TestArena;
 import ink.ziip.championshipscore.support.TestPlugin;
@@ -183,10 +183,7 @@ class EventRoundSettlementTest {
 
         CompletableFuture<Boolean> delayedRestore() throws Exception {
             var restoring = new CompletableFuture<Boolean>();
-            set(
-                    field(BaseGameInstance.class, "mapLifecycle").get(this),
-                    "activeMapOperation",
-                    restoring);
+            set(field(ArenaSlot.class, "mapLifecycle").get(this), "activeMapOperation", restoring);
             return restoring;
         }
 
@@ -222,7 +219,7 @@ class EventRoundSettlementTest {
         }
 
         @Override
-        public void releaseInstanceParticipants(BaseGameInstance area) {
+        public void releaseInstanceParticipants(ArenaSlot<?> area) {
             if (area.isRoundTransitionPending()) {
                 ((Area) area).held = true;
             }

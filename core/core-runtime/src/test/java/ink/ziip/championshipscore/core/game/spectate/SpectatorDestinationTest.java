@@ -4,7 +4,6 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -62,8 +61,16 @@ class SpectatorDestinationTest {
             set(GameManager.class, game, "spectatorManager", manager);
             for (var type : GameTypeEnum.values()) {
                 var area = allocate(TestArea.class);
-                set(BaseGameInstance.class, area, "plugin", plugin);
-                set(BaseGameInstance.class, area, "gameTypeEnum", type);
+                set(
+                        ink.ziip.championshipscore.core.game.instance.SlotLifecycle.class,
+                        area,
+                        "plugin",
+                        plugin);
+                set(
+                        ink.ziip.championshipscore.core.game.instance.SlotLifecycle.class,
+                        area,
+                        "gameTypeEnum",
+                        type);
                 area.roster = Set.of(live.getUniqueId(), eliminated.getUniqueId());
                 var registry = new ParticipantFixture(game);
                 registry.claim(area, live.getUniqueId(), eliminated.getUniqueId());

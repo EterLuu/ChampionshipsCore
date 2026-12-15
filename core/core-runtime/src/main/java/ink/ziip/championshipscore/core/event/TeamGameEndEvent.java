@@ -1,14 +1,23 @@
 package ink.ziip.championshipscore.core.event;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.game.instance.paired.BasePairedGameInstance;
+import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 
 public class TeamGameEndEvent extends ChampionshipsCoreEvent {
     private final ChampionshipTeam rightChampionshipTeam;
     private final ChampionshipTeam leftChampionshipTeam;
-    private final BasePairedGameInstance gameInstance;
+    private final ArenaSlot<?> gameInstance;
 
-    public TeamGameEndEvent(BasePairedGameInstance gameInstance) {
+    public TeamGameEndEvent(PairedMatchSession<?> session) {
+        this(session.slot());
+    }
+
+    public ArenaSlot<?> getArenaSlot() {
+        return gameInstance;
+    }
+
+    public TeamGameEndEvent(ArenaSlot<?> gameInstance) {
         this.gameInstance = gameInstance;
         this.rightChampionshipTeam =
                 java.util.Objects.requireNonNull(gameInstance.getRightChampionshipTeam());
@@ -24,7 +33,7 @@ public class TeamGameEndEvent extends ChampionshipsCoreEvent {
         return leftChampionshipTeam;
     }
 
-    public BasePairedGameInstance getGameInstance() {
+    public ArenaSlot<?> getGameInstance() {
         return gameInstance;
     }
 }

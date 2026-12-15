@@ -5,7 +5,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.EventMessages;
 import ink.ziip.championshipscore.core.finale.FinaleArena;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.game.start.StartTargets;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
@@ -33,7 +33,7 @@ final class FinaleStart {
     private ArenaLease lease;
     private MatchWorld template;
 
-    MatchWorld world(BaseGameInstance area) {
+    MatchWorld world(ArenaSlot<?> area) {
         return area.getGameTypeEnum() == game && usesMap(area.getGameConfig().getConfigName())
                 ? template
                 : null;
@@ -143,7 +143,7 @@ final class FinaleStart {
                         : configured != null
                                 ? configured
                                 : FinaleGameRegistry.definition(game).defaultArea();
-        BaseGameInstance instance = finaleArea(game, area);
+        ArenaSlot<?> instance = finaleArea(game, area);
         if (instance == null
                 || !StartTargets.available(instance)
                 || !plugin.getPrepareSessionManager().canStart(game, area)) {
@@ -247,7 +247,7 @@ final class FinaleStart {
         }
     }
 
-    private BaseGameInstance finaleArea(@NotNull GameTypeEnum gameType, @NotNull String area) {
+    private ArenaSlot<?> finaleArea(@NotNull GameTypeEnum gameType, @NotNull String area) {
         var manager = plugin.getGameManager().getAreaManager(gameType);
         return manager == null ? null : manager.getArea(area);
     }

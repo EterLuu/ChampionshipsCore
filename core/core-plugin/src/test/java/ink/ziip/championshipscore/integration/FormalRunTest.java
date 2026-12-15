@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.instance.RunResult;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.RoundMap;
@@ -57,7 +58,7 @@ class FormalRunTest {
             super(null, GameModule::createAll);
         }
 
-        public void releaseInstanceParticipants(BaseGameInstance inst) {}
+        public void releaseInstanceParticipants(ArenaSlot<?> inst) {}
     }
 
     static class Round extends RoundSchedule {
@@ -112,7 +113,7 @@ class FormalRunTest {
         @Override
         public void settleEventRound(
                 GameTypeEnum type,
-                List<BaseGameInstance> finished,
+                List<ArenaSlot<?>> finished,
                 boolean next,
                 Runnable cb,
                 long ticks) {

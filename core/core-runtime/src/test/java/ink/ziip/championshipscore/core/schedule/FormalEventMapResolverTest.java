@@ -25,7 +25,7 @@ class FormalEventMapResolverTest {
     void integrationGuideCoversTheRegisteredTopologyAndRoundPlans() throws IOException {
         var root = Path.of("").toAbsolutePath();
         if (!Files.isDirectory(root.resolve("docs"))) root = root.getParent().getParent();
-        var guide = Files.readString(root.resolve("docs/04-development/14-game-integration.md"));
+        var guide = Files.readString(root.resolve("docs/04-development/06-game-integration.md"));
         var rows =
                 guide.lines()
                         .dropWhile(line -> !line.equals("## 游戏接入表"))

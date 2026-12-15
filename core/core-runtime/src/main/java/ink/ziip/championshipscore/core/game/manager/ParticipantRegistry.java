@@ -1,9 +1,9 @@
 package ink.ziip.championshipscore.core.game.manager;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -20,13 +20,13 @@ final class ParticipantRegistry {
 
     /** Identity matters even if the same slot admits the same roster twice. */
     static final class Admission {
-        private final BaseGameInstance instance;
+        private final ArenaSlot<?> instance;
         private final Set<ChampionshipTeam> teams;
         private final Set<UUID> roster;
         private Map<UUID, ActorPresence> inherited = Map.of();
 
         private Admission(
-                BaseGameInstance instance,
+                ArenaSlot<?> instance,
                 Collection<ChampionshipTeam> teams,
                 Collection<UUID> roster) {
             this.instance = instance;
@@ -34,27 +34,27 @@ final class ParticipantRegistry {
             this.roster = Set.copyOf(roster);
         }
 
-        BaseGameInstance previous(UUID id) {
+        ArenaSlot<?> previous(UUID id) {
             var hold = inherited.get(id);
             return hold == null ? null : hold.area();
         }
     }
 
     final ActorPresenceRegistry presence = new ActorPresenceRegistry();
-    private final Map<BaseGameInstance, Admission> active = new IdentityHashMap<>();
+    private final Map<ArenaSlot<?>, Admission> active = new IdentityHashMap<>();
     private final Map<ChampionshipTeam, Admission> teams = new HashMap<>();
 
     synchronized boolean teamBusy(ChampionshipTeam team) {
         return teams.containsKey(team);
     }
 
-    synchronized BaseGameInstance activeTeamArea(ChampionshipTeam team) {
+    synchronized ArenaSlot<?> activeTeamArea(ChampionshipTeam team) {
         Admission owner = teams.get(team);
         return owner == null ? null : owner.instance;
     }
 
-    synchronized BaseGameInstance teamArea(ChampionshipTeam team) {
-        BaseGameInstance current = activeTeamArea(team);
+    synchronized ArenaSlot<?> teamArea(ChampionshipTeam team) {
+        ArenaSlot<?> current = activeTeamArea(team);
         if (current != null) return current;
         for (UUID id : team.getMembers()) {
             var held = waitingArea(id);
@@ -63,18 +63,18 @@ final class ParticipantRegistry {
         return null;
     }
 
-    synchronized BaseGameInstance playerArea(UUID id) {
+    synchronized ArenaSlot<?> playerArea(UUID id) {
         var p = presence.presenceOf(id);
         return p.competitor() ? p.area() : null;
     }
 
-    synchronized BaseGameInstance waitingArea(UUID id) {
+    synchronized ArenaSlot<?> waitingArea(UUID id) {
         var p = presence.presenceOf(id);
         return p.role() == ActorPresence.Role.HELD_INTERMISSION ? p.area() : null;
     }
 
     /** A hold survives the old run's reset, but not a new admission (even to the same map). */
-    synchronized BooleanSupplier captureHold(UUID id, BaseGameInstance area) {
+    synchronized BooleanSupplier captureHold(UUID id, ArenaSlot<?> area) {
         var expected = presence.presenceOf(id);
         if (expected.role() != ActorPresence.Role.HELD_INTERMISSION || expected.area() != area)
             return null;
@@ -90,12 +90,12 @@ final class ParticipantRegistry {
         return presence.unavailable(id, game, mode, introduction);
     }
 
-    synchronized Admission current(BaseGameInstance instance) {
+    synchronized Admission current(ArenaSlot<?> instance) {
         return active.get(instance);
     }
 
     synchronized Admission claim(
-            BaseGameInstance instance,
+            ArenaSlot<?> instance,
             Collection<ChampionshipTeam> lineup,
             Collection<UUID> roster,
             boolean introduction) {
@@ -139,7 +139,7 @@ final class ParticipantRegistry {
                 admission.instance, admission.roster, exit == Exit.NEXT_ROUND, restore);
     }
 
-    synchronized Map<UUID, BaseGameInstance> endEvent(GameTypeEnum game) {
+    synchronized Map<UUID, ArenaSlot<?>> endEvent(GameTypeEnum game) {
         return presence.endEvent(game);
     }
 

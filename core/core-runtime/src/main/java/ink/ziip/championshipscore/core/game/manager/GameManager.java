@@ -10,10 +10,11 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.bingo.BingoArenaProvider;
 import ink.ziip.championshipscore.core.game.bingo.BingoExecutionRouter;
 import ink.ziip.championshipscore.core.game.bingo.LocalBingoExecutionGateway;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.instance.GameRun;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.game.spectate.SpectateMenu;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.logging.LogText;
@@ -78,13 +79,13 @@ public class GameManager extends BaseManager {
     private final SpectateMenu spectateMenu;
     @Getter private final SpectatorManager spectatorManager;
     @Getter private final BingoExecutionRouter bingoExecutionRouter;
-    private final Map<GameTypeEnum, BaseGameInstanceManager<?>> areaManagers;
+    private final Map<GameTypeEnum, ArenaSlotManager<?, ?>> areaManagers;
 
     public BingoArenaProvider bingo() {
         return (BingoArenaProvider) areaManagers.get(GameTypeEnum.Bingo);
     }
 
-    public <M extends BaseGameInstanceManager<?>> M manager(GameRegistry.Key<M> module) {
+    public <M extends ArenaSlotManager<?, ?>> M manager(GameRegistry.Key<M> module) {
         return module.type().cast(areaManagers.get(module.game()));
     }
 
@@ -98,13 +99,13 @@ public class GameManager extends BaseManager {
 
     public GameManager(
             RuntimePlugin championshipsCore,
-            GameRegistry<RuntimePlugin, BaseGameInstanceManager<?>> registry) {
+            GameRegistry<RuntimePlugin, ArenaSlotManager<?, ?>> registry) {
         super(championshipsCore);
         eventRouter = new ScopedEventRouter(plugin, presence());
         gameManagerHandler = new GameManagerHandler(championshipsCore);
         spectateMenu = new SpectateMenu(championshipsCore, this);
         spectatorManager = new SpectatorManager(championshipsCore, this);
-        var managers = new EnumMap<GameTypeEnum, BaseGameInstanceManager<?>>(GameTypeEnum.class);
+        var managers = new EnumMap<GameTypeEnum, ArenaSlotManager<?, ?>>(GameTypeEnum.class);
         managers.putAll(registry.createAll(plugin));
         for (var game : GameTypeEnum.values())
             Objects.requireNonNull(managers.get(game), game::name);
@@ -117,8 +118,7 @@ public class GameManager extends BaseManager {
     }
 
     @Nullable
-    public BaseGameInstanceManager<? extends BaseGameInstance> getAreaManager(
-            GameTypeEnum gameTypeEnum) {
+    public ArenaSlotManager<?, ?> getAreaManager(GameTypeEnum gameTypeEnum) {
         return areaManagers.get(gameTypeEnum);
     }
 
@@ -130,8 +130,7 @@ public class GameManager extends BaseManager {
     @Nullable
     public Location getMapTeleportLocation(@NotNull String worldName) {
         for (GameTypeEnum gameType : GameTypeEnum.values()) {
-            BaseGameInstanceManager<? extends BaseGameInstance> manager =
-                    areaManagers.get(gameType);
+            ArenaSlotManager<?, ?> manager = areaManagers.get(gameType);
             if (manager == null) continue;
             Location target = manager.getWorldTeleportLocation(worldName);
             if (target != null) return target;
@@ -157,8 +156,7 @@ public class GameManager extends BaseManager {
     }
 
     private boolean loadGameManager(@NotNull GameTypeEnum gameTypeEnum) {
-        BaseGameInstanceManager<? extends BaseGameInstance> manager =
-                areaManagers.get(gameTypeEnum);
+        ArenaSlotManager<?, ?> manager = areaManagers.get(gameTypeEnum);
         if (manager == null || !loadedGameManagers.add(gameTypeEnum)) return false;
         try {
             manager.load();
@@ -287,9 +285,9 @@ public class GameManager extends BaseManager {
     }
 
     private final class ReloadArea implements GameHotReload.Area {
-        private final BaseGameInstance instance;
+        private final ArenaSlot<?> instance;
 
-        ReloadArea(BaseGameInstance instance) {
+        ReloadArea(ArenaSlot<?> instance) {
             this.instance = instance;
         }
 
@@ -395,8 +393,7 @@ public class GameManager extends BaseManager {
         spectateMenu.stop();
         spectatorManager.unload();
         for (GameTypeEnum gameType : EnumSet.copyOf(loadedGameManagers)) {
-            BaseGameInstanceManager<? extends BaseGameInstance> manager =
-                    areaManagers.get(gameType);
+            ArenaSlotManager<?, ?> manager = areaManagers.get(gameType);
             if (manager != null) manager.unload();
         }
         loadedGameManagers.clear();
@@ -431,7 +428,7 @@ public class GameManager extends BaseManager {
      * Every exact runtime target which an administrator can stop. This deliberately includes
      * pre-start stages so a stuck preload/countdown can be reset without touching sibling copies.
      */
-    public @NotNull List<BaseGameInstance> getStoppableInstances() {
+    public @NotNull List<ArenaSlot<?>> getStoppableInstances() {
         return GameInstanceCatalog.select(
                 areaManagers,
                 remoteBingo.snapshot(),
@@ -442,7 +439,7 @@ public class GameManager extends BaseManager {
     }
 
     /** Active copies matching one configured map, including one exact remote Bingo match. */
-    public @NotNull List<BaseGameInstance> getStoppableMapInstances(
+    public @NotNull List<ArenaSlot<?>> getStoppableMapInstances(
             @NotNull GameTypeEnum gameType, @NotNull String mapName) {
         return GameInstanceCatalog.forMap(getStoppableInstances(), gameType, mapName);
     }
@@ -452,7 +449,7 @@ public class GameManager extends BaseManager {
      * end events and result presentation remain intact; a pre-start run is aborted without points.
      */
     public CompletionStage<GameStopResult> stopGameInstance(
-            @NotNull BaseGameInstance target, @NotNull String reason) {
+            @NotNull ArenaSlot<?> target, @NotNull String reason) {
         if (Bukkit.isPrimaryThread()) return stopOnServer(target, reason);
         var current = target.currentRunGuard();
         try {
@@ -469,7 +466,7 @@ public class GameManager extends BaseManager {
         }
     }
 
-    private CompletionStage<GameStopResult> stopOnServer(BaseGameInstance target, String reason) {
+    private CompletionStage<GameStopResult> stopOnServer(ArenaSlot<?> target, String reason) {
         if (!isRegisteredRuntimeInstance(target))
             return CompletableFuture.completedFuture(GameStopResult.NOT_REGISTERED);
 
@@ -531,19 +528,18 @@ public class GameManager extends BaseManager {
                 || stage == GameStageEnum.STOPPING;
     }
 
-    boolean isRegisteredRuntimeInstance(@NotNull BaseGameInstance target) {
+    boolean isRegisteredRuntimeInstance(@NotNull ArenaSlot<?> target) {
         if (target.isRemoteExecution()) return remoteBingo.owns(target);
-        BaseGameInstanceManager<? extends BaseGameInstance> manager =
-                areaManagers.get(target.getGameTypeEnum());
+        ArenaSlotManager<?, ?> manager = areaManagers.get(target.getGameTypeEnum());
         return manager != null
                 && manager.getRuntimeInstances().stream().anyMatch(instance -> instance == target);
     }
 
-    public BaseGameInstance getActiveTeamInstance(ChampionshipTeam team) {
+    public ArenaSlot<?> getActiveTeamInstance(ChampionshipTeam team) {
         return participants.activeTeamArea(team);
     }
 
-    public BaseGameInstance getTeamCurrentArea(ChampionshipTeam championshipTeam) {
+    public ArenaSlot<?> getTeamCurrentArea(ChampionshipTeam championshipTeam) {
         return participants.teamArea(championshipTeam);
     }
 
@@ -572,12 +568,12 @@ public class GameManager extends BaseManager {
     }
 
     @Nullable
-    public BaseGameInstance getNextRoundHoldArea(@NotNull UUID uuid) {
+    public ArenaSlot<?> getNextRoundHoldArea(@NotNull UUID uuid) {
         return participants.waitingArea(uuid);
     }
 
     @Nullable
-    public java.util.function.BooleanSupplier captureRoundHold(UUID id, BaseGameInstance area) {
+    public java.util.function.BooleanSupplier captureRoundHold(UUID id, ArenaSlot<?> area) {
         return participants.captureHold(id, area);
     }
 
@@ -595,14 +591,14 @@ public class GameManager extends BaseManager {
     }
 
     public boolean restoreNextRoundHold(@NotNull Player player) {
-        BaseGameInstance held = participants.waitingArea(player.getUniqueId());
+        ArenaSlot<?> held = participants.waitingArea(player.getUniqueId());
         if (held == null) return false;
         held.prepareParticipantForNextRound(player);
         return true;
     }
 
     /** Synchronous lifecycle boundary. Move the remaining roster to its next state atomically. */
-    public void releaseInstanceParticipants(@NotNull BaseGameInstance instance) {
+    public void releaseInstanceParticipants(@NotNull ArenaSlot<?> instance) {
         boolean next = !instance.isDisposed() && instance.isRoundTransitionPending();
         var exit = next ? ParticipantRegistry.Exit.NEXT_ROUND : ParticipantRegistry.Exit.FINISHED;
         // A worker may terminate after reservation but before the queue commits its groups.
@@ -625,8 +621,7 @@ public class GameManager extends BaseManager {
         for (UUID id : released) plugin.getVisibilityManager().reconcilePlayer(id);
     }
 
-    public void releaseInstancePlayers(
-            @NotNull BaseGameInstance instance, @NotNull Set<UUID> players) {
+    public void releaseInstancePlayers(@NotNull ArenaSlot<?> instance, @NotNull Set<UUID> players) {
         for (UUID id : participants.detach(participants.current(instance), players)) {
             spectatorManager.onParticipantReleased(id, instance);
             plugin.getVisibilityManager().reconcilePlayer(id);
@@ -634,18 +629,18 @@ public class GameManager extends BaseManager {
     }
 
     @Nullable
-    public BaseGameInstance getBasePlayerArea(UUID uuid) {
+    public ArenaSlot<?> getBasePlayerArea(UUID uuid) {
         var actor = presence().presenceOf(uuid);
         return actor.competitor() ? actor.area() : null;
     }
 
     @Nullable
-    public BaseGameInstance getPlayerSpectatorStatus(UUID uuid) {
+    public ArenaSlot<?> getPlayerSpectatorStatus(UUID uuid) {
         return spectatorManager.routes().area(uuid);
     }
 
     public synchronized boolean spectateArea(
-            @NotNull Player player, @NotNull BaseGameInstance baseArea) {
+            @NotNull Player player, @NotNull ArenaSlot<?> baseArea) {
         return getPlayerSpectatorStatus(player.getUniqueId()) == null
                 && spectatorManager.routes().select(player, baseArea, null);
     }
@@ -695,12 +690,12 @@ public class GameManager extends BaseManager {
     /**
      * Lifecycle-active instances used by internal maintenance checks such as map rename protection.
      */
-    public List<BaseGameInstance> getSpectatableInstances() {
+    public List<ArenaSlot<?>> getSpectatableInstances() {
         return getSpectatableInstances(null);
     }
 
     /** Instances this viewer may enter, including pre-game arenas for administrators. */
-    public List<BaseGameInstance> getSpectatableInstances(@Nullable Player viewer) {
+    public List<ArenaSlot<?>> getSpectatableInstances(@Nullable Player viewer) {
         return GameInstanceCatalog.select(
                 areaManagers,
                 remoteBingo.snapshot(),
@@ -717,7 +712,7 @@ public class GameManager extends BaseManager {
      * Live instances shown by the player-facing spectator menu. Unlike the general spectator query,
      * this excludes idle/pre-game map copies and instances that have no participant roster yet.
      */
-    public @NotNull List<BaseGameInstance> getLiveSpectatableInstances(@Nullable Player viewer) {
+    public @NotNull List<ArenaSlot<?>> getLiveSpectatableInstances(@Nullable Player viewer) {
         return getSpectatableInstances(viewer).stream()
                 .filter(this::isInstanceActivelyRunning)
                 .filter(instance -> !instance.getParticipantUniqueIds().isEmpty())
@@ -727,19 +722,19 @@ public class GameManager extends BaseManager {
     /**
      * Active copies for one configured map, including Core-side handles for remote Bingo matches.
      */
-    public @NotNull List<BaseGameInstance> getSpectatableMapInstances(
+    public @NotNull List<ArenaSlot<?>> getSpectatableMapInstances(
             @NotNull GameTypeEnum gameType, @NotNull String mapName) {
         return GameInstanceCatalog.forMap(getSpectatableInstances(), gameType, mapName);
     }
 
     /** Copies for one map that the given viewer is currently allowed to enter. */
-    public @NotNull List<BaseGameInstance> getSpectatableMapInstances(
+    public @NotNull List<ArenaSlot<?>> getSpectatableMapInstances(
             @NotNull Player viewer, @NotNull GameTypeEnum gameType, @NotNull String mapName) {
         return GameInstanceCatalog.forMap(getSpectatableInstances(viewer), gameType, mapName);
     }
 
     /** Human-readable identity shared by the GUI, direct command and status messages. */
-    public @NotNull String getSpectatorDisplayName(@NotNull BaseGameInstance instance) {
+    public @NotNull String getSpectatorDisplayName(@NotNull ArenaSlot<?> instance) {
         String name = instance.getGameConfig().getAreaName();
         if (name == null || name.isBlank()) name = instance.getGameConfig().getConfigName();
         return instance.spectatorDisplayName(name, getSpectatorInstanceToken(instance));
@@ -749,13 +744,13 @@ public class GameManager extends BaseManager {
      * Command token for selecting one copy. Local replicas use their one-based index; remote runs
      * use match ID.
      */
-    public @NotNull String getSpectatorInstanceToken(@NotNull BaseGameInstance instance) {
+    public @NotNull String getSpectatorInstanceToken(@NotNull ArenaSlot<?> instance) {
         if (instance.isRemoteExecution())
             return instance.remoteDriver().matchId().toString().substring(0, 8);
         return Integer.toString(instance.getCopyIndex() + 1);
     }
 
-    public boolean isInstanceActivelyRunning(@NotNull BaseGameInstance instance) {
+    public boolean isInstanceActivelyRunning(@NotNull ArenaSlot<?> instance) {
         return switch (instance.getGameStageEnum()) {
             case LOADING, PREPARATION, COUNTDOWN, PROGRESS -> true;
             default -> false;
@@ -763,8 +758,7 @@ public class GameManager extends BaseManager {
     }
 
     /** Shared command, menu and area-admission policy. */
-    public boolean canJoinSpectatorArea(
-            @NotNull Player player, @NotNull BaseGameInstance instance) {
+    public boolean canJoinSpectatorArea(@NotNull Player player, @NotNull ArenaSlot<?> instance) {
         var actor = presence().presenceOf(player.getUniqueId());
         if (actor.editor() != null
                 || actor.queuedGame() != null
@@ -836,12 +830,12 @@ public class GameManager extends BaseManager {
     public Set<String> locatorWorlds() {
         return areaManagers.values().stream()
                 .flatMap(manager -> manager.getRuntimeInstances().stream())
-                .filter(BaseGameInstance::providesLocatorBar)
-                .map(BaseGameInstance::getWorldName)
+                .filter(ArenaSlot<?>::providesLocatorBar)
+                .map(ArenaSlot<?>::getWorldName)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
-    public BaseGameInstance locatorProvider(UUID id) {
+    public ArenaSlot<?> locatorProvider(UUID id) {
         var instance = presence().activeMatchOf(id);
         return instance != null && instance.providesLocatorBar() ? instance : null;
     }

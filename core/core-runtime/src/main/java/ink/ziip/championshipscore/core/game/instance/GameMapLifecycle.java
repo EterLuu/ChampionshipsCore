@@ -23,7 +23,7 @@ import java.util.logging.Level;
 
 /** Owns an instance's map restoration, draft publication and pending map operations. */
 final class GameMapLifecycle {
-    private final BaseGameInstance instance;
+    private final SlotLifecycle<?> instance;
     private final RuntimePlugin plugin;
     private final BukkitScheduler scheduler;
     private final Set<CompletableFuture<Boolean>> pending = ConcurrentHashMap.newKeySet();
@@ -32,7 +32,7 @@ final class GameMapLifecycle {
     private volatile boolean closed;
     private String deferredName;
 
-    GameMapLifecycle(BaseGameInstance instance) {
+    GameMapLifecycle(SlotLifecycle<?> instance) {
         this.instance = instance;
         this.plugin = instance.plugin;
         this.scheduler = instance.scheduler;

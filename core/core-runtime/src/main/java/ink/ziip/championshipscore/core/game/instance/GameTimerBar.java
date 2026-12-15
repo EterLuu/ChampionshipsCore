@@ -10,11 +10,11 @@ import java.util.*;
 
 /** One server-thread bar per arena. Player equality by UUID must not hide a connection change. */
 public class GameTimerBar {
-    private final BaseGameInstance area;
+    private final SlotLifecycle<?> area;
     private BossBar bar;
     private int preparationDuration;
 
-    GameTimerBar(BaseGameInstance area) {
+    GameTimerBar(SlotLifecycle<?> area) {
         this.area = area;
     }
 

@@ -10,6 +10,19 @@ import java.util.List;
 
 class GameStartArgumentsTest {
     @Test
+    void automaticAndAllRemainDistinctUntilAdmission() {
+        assertEquals(ArenaSelection.Mode.AUTO, ArenaSelection.parse("AuTo").mode());
+        assertEquals(ArenaSelection.Mode.ALL, ArenaSelection.parse("ALL").mode());
+        assertEquals(ArenaSelection.Mode.EXPLICIT, ArenaSelection.parse("2,4").mode());
+        assertEquals(List.of(1, 3), ArenaSelection.parse("2,4").indices());
+        assertEquals(
+                ArenaSelection.auto(),
+                GameStartArguments.parse(new String[] {"tntrun", "map"}, false).arenas());
+        assertNotEquals(ArenaSelection.auto(), ArenaSelection.all());
+        assertThrows(IllegalArgumentException.class, () -> ArenaSelection.explicit(List.of()));
+    }
+
+    @Test
     void allGamesUseMapFirstWithAllOrExplicitTeams() {
         for (GameTypeEnum game : GameTypeEnum.values()) {
             var all =

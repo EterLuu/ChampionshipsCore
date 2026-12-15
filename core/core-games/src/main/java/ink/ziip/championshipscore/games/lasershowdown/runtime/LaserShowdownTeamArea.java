@@ -27,6 +27,7 @@ import ink.ziip.championshipscore.games.lasershowdown.mechanics.LaserSpawnSelect
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.game.SubArenaPolicy;
 
 import org.bukkit.*;
 import org.bukkit.entity.*;
@@ -992,6 +993,16 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     @Override
     public void contributeSidebar(SidebarContribution sidebar) {
         if (sidebar.hasSlot("{ranking}")) sidebar.ranking(getRankedTeams(), this::getTeamScore);
+    }
+
+    @Override
+    public SubArenaPolicy subArenaPolicy() {
+        return SubArenaPolicy.PARTITIONED_GRID;
+    }
+
+    @Override
+    public List<Integer> playableSubArenaIndices() {
+        return getPlayableArenaIndices();
     }
 
     @Override

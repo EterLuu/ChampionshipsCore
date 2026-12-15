@@ -15,6 +15,7 @@ import ink.ziip.championshipscore.games.tntrun.geometry.TNTRunRainPattern;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.game.SubArenaPolicy;
 
 import io.papermc.paper.registry.keys.EnchantmentKeys;
 
@@ -739,6 +740,11 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     @Override
     public TNTRunHandler getGameHandler() {
         return (TNTRunHandler) gameHandler;
+    }
+
+    @Override
+    public SubArenaPolicy subArenaPolicy() {
+        return SubArenaPolicy.PARTITIONED_GRID;
     }
 
     @Override

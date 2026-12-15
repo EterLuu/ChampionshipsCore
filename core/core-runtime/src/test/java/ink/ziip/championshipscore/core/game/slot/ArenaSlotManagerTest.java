@@ -1,9 +1,10 @@
-package ink.ziip.championshipscore.core.game.manager;
+package ink.ziip.championshipscore.core.game.slot;
 
 import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.RoundMap;
@@ -27,7 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntFunction;
 
-class BaseGameInstanceManagerTest {
+class ArenaSlotManagerTest {
     @TempDir Path directory;
 
     @Test

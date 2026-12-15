@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.core.test;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel;
 
 import org.bukkit.entity.Player;
@@ -40,8 +40,7 @@ public final class TestTelemetryPublisher {
         }
     }
 
-    public static void publish(
-            RuntimePlugin plugin, BaseGameInstance area, Player player, int round) {
+    public static void publish(RuntimePlugin plugin, ArenaSlot<?> area, Player player, int round) {
         if (!Boolean.TRUE.equals(CCConfig.TEST_ENABLED)
                 || player == null
                 || plugin.getTestSessionManager() == null

@@ -20,7 +20,8 @@ public final class GameManagerFixture {
 
     /** These test managers are allocated without a constructor and never install games. */
     public static java.util.Map<
-                    ink.ziip.championshipscore.spi.game.GameTypeEnum, BaseGameInstanceManager<?>>
+                    ink.ziip.championshipscore.spi.game.GameTypeEnum,
+                    ink.ziip.championshipscore.core.game.slot.ArenaSlotManager<?, ?>>
             unusedRegistry(RuntimePlugin plugin) {
         throw new AssertionError("Use TestObjects.allocate for this test manager");
     }

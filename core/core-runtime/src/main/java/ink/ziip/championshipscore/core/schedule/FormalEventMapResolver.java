@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.core.schedule;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.GameStartArguments;
@@ -101,7 +101,7 @@ public final class FormalEventMapResolver {
 
     /** Registered maps that an administrator can explicitly select for this formal event. */
     public static List<String> selectableMaps(RuntimePlugin plugin, GameTypeEnum game) {
-        BaseGameInstanceManager<?> manager = plugin.getGameManager().getAreaManager(game);
+        ArenaSlotManager<?, ?> manager = plugin.getGameManager().getAreaManager(game);
         if (manager == null) return List.of();
         var registered = manager.getAreaNameList();
         if (game != GameTypeEnum.HotyCodyDusky) return registered;
@@ -119,7 +119,7 @@ public final class FormalEventMapResolver {
 
     private static String canonicalName(
             @NotNull RuntimePlugin plugin, @NotNull GameTypeEnum game, @NotNull String configured) {
-        BaseGameInstanceManager<?> manager = plugin.getGameManager().getAreaManager(game);
+        ArenaSlotManager<?, ?> manager = plugin.getGameManager().getAreaManager(game);
         if (manager == null || manager.getArea(configured) != null) return configured;
         return manager.getAreaNameList().stream()
                 .filter(name -> name.equalsIgnoreCase(configured))

@@ -53,7 +53,7 @@ class CountdownBlockDisappearanceTest {
         when(instance.getCountdownBlockDisappearanceBounds())
                 .thenReturn(new Vector[] {new Vector(10, 64, 20), new Vector(10, 64, 20)});
         when(instance.getSpectatorSpawnLocation()).thenReturn(new Location(world, 10, 64, 20));
-        when(instance.sharesOverlappingTrackCoordinates()).thenReturn(true);
+        when(((SlotLifecycle<?>) instance).sharesOverlappingTrackCoordinates()).thenReturn(true);
         when(instance.getParticipantUniqueIds()).thenReturn(List.of(racerId));
         when(instance.getSpectatorUniqueIds()).thenReturn(Set.of());
 

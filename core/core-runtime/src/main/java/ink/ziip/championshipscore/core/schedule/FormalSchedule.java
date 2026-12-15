@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.core.schedule;
 
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 
 /** Operations owned by a formal game's existing schedule and lifecycle. */
@@ -12,7 +12,7 @@ public interface FormalSchedule {
         return current == null ? 0 : current.rounds().size();
     }
 
-    void track(BaseGameInstance instance);
+    void track(ArenaSlot<?> instance);
 
     void load();
 

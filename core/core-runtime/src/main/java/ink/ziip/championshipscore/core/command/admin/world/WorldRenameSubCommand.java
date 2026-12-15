@@ -5,8 +5,8 @@ import ink.ziip.championshipscore.core.command.BaseSubCommand;
 import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.core.world.WorldManager;
@@ -130,7 +130,7 @@ public class WorldRenameSubCommand extends BaseSubCommand {
         }
 
         Map<BaseGameConfig, Boolean> mapConfigs = new IdentityHashMap<>();
-        Set<BaseGameInstanceManager<?>> owners = new LinkedHashSet<>();
+        Set<ArenaSlotManager<?, ?>> owners = new LinkedHashSet<>();
         String blockedBy = collectMapOwners(oldWorldName, mapConfigs, owners);
         if (blockedBy != null) {
             CoreMessages.sendAdminError(sender, blockedBy);
@@ -226,12 +226,11 @@ public class WorldRenameSubCommand extends BaseSubCommand {
     private @Nullable String collectMapOwners(
             String worldName,
             Map<BaseGameConfig, Boolean> configs,
-            Set<BaseGameInstanceManager<?>> owners) {
+            Set<ArenaSlotManager<?, ?>> owners) {
         for (GameTypeEnum gameType : GameTypeEnum.values()) {
-            BaseGameInstanceManager<? extends BaseGameInstance> manager =
-                    plugin.getGameManager().getAreaManager(gameType);
+            ArenaSlotManager<?, ?> manager = plugin.getGameManager().getAreaManager(gameType);
             if (manager == null) continue;
-            for (BaseGameInstance instance : manager.getRuntimeInstances()) {
+            for (ArenaSlot<?> instance : manager.getRuntimeInstances()) {
                 if (!worldName.equals(instance.getWorldName())) continue;
                 if (instance.getGameStageEnum() != GameStageEnum.WAITING)
                     return AdminMessages.ADMIN_WORLD_GAME_IN_USE.replace("%world%", worldName);

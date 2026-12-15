@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.core.daily.adapter;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.daily.DailyGameAdapter;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -55,7 +55,7 @@ public final class DragonEggCarnivalDailyGameAdapter implements DailyGameAdapter
         return CompletableFuture.completedFuture(null);
     }
 
-    private @NotNull List<? extends BaseGameInstance> candidates() {
+    private @NotNull List<? extends ArenaSlot<?>> candidates() {
         return plugin.getGameManager().getAreaManager(game()).getRuntimeInstances().stream()
                 .filter(plugin.getGameManager().admission()::isDailyCandidate)
                 .sorted(

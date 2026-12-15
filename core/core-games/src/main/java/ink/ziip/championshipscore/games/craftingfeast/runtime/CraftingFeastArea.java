@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.games.craftingfeast.model.FeastPace;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastTutorial;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.game.SubArenaPolicy;
 
 import org.bukkit.*;
 import org.bukkit.Location;
@@ -636,6 +637,11 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
             return;
         }
         scheduleParticipantRecovery(player, () -> restoreKitchenSpawn(player), 1L);
+    }
+
+    @Override
+    public SubArenaPolicy subArenaPolicy() {
+        return SubArenaPolicy.TEAM_LANE;
     }
 
     @Override

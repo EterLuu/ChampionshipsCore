@@ -11,13 +11,13 @@ import java.util.Set;
 
 /** Owns delayed player work for one Paper arena and validates its original run and connection. */
 final class ParticipantCallbacks {
-    private final BaseGameInstance instance;
+    private final SlotLifecycle<?> instance;
     private final RuntimePlugin plugin;
     private final BukkitScheduler scheduler;
     private final Set<BukkitTask> pending = new HashSet<>();
 
     ParticipantCallbacks(
-            BaseGameInstance instance, RuntimePlugin plugin, BukkitScheduler scheduler) {
+            SlotLifecycle<?> instance, RuntimePlugin plugin, BukkitScheduler scheduler) {
         this.instance = instance;
         this.plugin = plugin;
         this.scheduler = scheduler;

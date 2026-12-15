@@ -4,7 +4,6 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -34,8 +33,16 @@ class GameManagerRoundTransitionTest {
         set(GameManager.class, manager, "participants", registry);
         var riptide = allocate(TestArena.class);
         var other = allocate(TestArena.class);
-        set(BaseGameInstance.class, riptide, "gameTypeEnum", GameTypeEnum.RiptideRush);
-        set(BaseGameInstance.class, other, "gameTypeEnum", GameTypeEnum.TNTRun);
+        set(
+                ink.ziip.championshipscore.core.game.instance.SlotLifecycle.class,
+                riptide,
+                "gameTypeEnum",
+                GameTypeEnum.RiptideRush);
+        set(
+                ink.ziip.championshipscore.core.game.instance.SlotLifecycle.class,
+                other,
+                "gameTypeEnum",
+                GameTypeEnum.TNTRun);
         UUID participant = UUID.randomUUID(),
                 otherParticipant = UUID.randomUUID(),
                 testId = UUID.randomUUID();
@@ -60,7 +67,9 @@ class GameManagerRoundTransitionTest {
                         .orElseThrow();
         var sessionConstructor =
                 sessionType.getDeclaredConstructor(
-                        UUID.class, BaseGameInstance.class, boolean.class);
+                        UUID.class,
+                        ink.ziip.championshipscore.core.game.slot.ArenaSlot.class,
+                        boolean.class);
         sessionConstructor.setAccessible(true);
         Map<UUID, Object> sessions = new HashMap<>();
         sessions.put(participant, sessionConstructor.newInstance(participant, riptide, false));

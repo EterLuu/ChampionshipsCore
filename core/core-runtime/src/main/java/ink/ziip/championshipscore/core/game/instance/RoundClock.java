@@ -8,12 +8,12 @@ import java.util.function.IntConsumer;
 
 /** One main-thread clock per admission. A phase may replace its own clock inside a callback. */
 public final class RoundClock {
-    private final BaseGameInstance area;
+    private final SlotLifecycle<?> area;
     private final GameRun run;
     private Tick active;
     private int remaining;
 
-    RoundClock(BaseGameInstance area, GameRun run) {
+    RoundClock(SlotLifecycle<?> area, GameRun run) {
         this.area = area;
         this.run = run;
     }

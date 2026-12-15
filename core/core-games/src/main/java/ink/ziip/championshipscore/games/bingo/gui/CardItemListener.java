@@ -3,7 +3,7 @@ package ink.ziip.championshipscore.games.bingo.gui;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.BaseListener;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.presentation.bingo.MessageService;
 import ink.ziip.championshipscore.games.bingo.game.BingoRound;
 import ink.ziip.championshipscore.games.bingo.runtime.BingoArea;
@@ -50,7 +50,7 @@ public final class CardItemListener extends BaseListener {
 
     /** The bingo round the player is participating in or externally spectating, or null. */
     private BingoArea bingoAreaOf(Player player) {
-        BaseGameInstance area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
+        ArenaSlot<?> area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
         if (area == null) {
             area = plugin.getGameManager().getSpectatorManager().areaOf(player.getUniqueId());
         }

@@ -4,8 +4,8 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.command.BaseSubCommand;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -51,9 +51,9 @@ public final class GameStopSubCommand extends BaseSubCommand {
             return true;
         }
 
-        List<BaseGameInstance> mapInstances =
+        List<ArenaSlot<?>> mapInstances =
                 plugin.getGameManager().getStoppableMapInstances(game, args[1]);
-        List<BaseGameInstance> tokenMatches =
+        List<ArenaSlot<?>> tokenMatches =
                 mapInstances.stream()
                         .filter(
                                 instance ->
@@ -80,7 +80,7 @@ public final class GameStopSubCommand extends BaseSubCommand {
             CoreMessages.sendAdminError(sender, GameMessages.GAME_STOP_INSTANCE_AMBIGUOUS);
             return true;
         }
-        BaseGameInstance target = tokenMatches.getFirst();
+        ArenaSlot<?> target = tokenMatches.getFirst();
 
         String area = canonicalArea(target);
         String token = plugin.getGameManager().getSpectatorInstanceToken(target);
@@ -168,7 +168,7 @@ public final class GameStopSubCommand extends BaseSubCommand {
         if (args.length == 1) {
             List<String> games =
                     plugin.getGameManager().getStoppableInstances().stream()
-                            .map(BaseGameInstance::getGameTypeEnum)
+                            .map(ArenaSlot<?>::getGameTypeEnum)
                             .filter(plugin.getGameManager()::isGameEnabled)
                             .distinct()
                             .map(GameTypeEnum::commandName)
@@ -200,7 +200,7 @@ public final class GameStopSubCommand extends BaseSubCommand {
         return Collections.emptyList();
     }
 
-    private static @NotNull String canonicalArea(@NotNull BaseGameInstance instance) {
+    private static @NotNull String canonicalArea(@NotNull ArenaSlot<?> instance) {
         String configName = instance.getGameConfig().getConfigName();
         if (configName != null && !configName.isBlank()) return configName;
         String areaName = instance.getGameConfig().getAreaName();

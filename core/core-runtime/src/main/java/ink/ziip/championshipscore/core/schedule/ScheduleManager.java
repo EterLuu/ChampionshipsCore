@@ -7,7 +7,7 @@ import ink.ziip.championshipscore.core.config.message.EventMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.finale.FinaleGameDefinition;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.GameStartArguments;
@@ -110,7 +110,7 @@ public class ScheduleManager extends BaseManager {
     private final Map<GameTypeEnum, ScheduleWorlds> scheduleLeases =
             new EnumMap<>(GameTypeEnum.class);
 
-    public @Nullable MatchWorld matchWorld(BaseGameInstance area, GameExecutionContext context) {
+    public @Nullable MatchWorld matchWorld(ArenaSlot<?> area, GameExecutionContext context) {
         var game = area.getGameTypeEnum();
         if (context.ownerSessionId() == null) return finale == null ? null : finale.world(area);
         if (!context.equals(formalRound(game))) throw new IllegalStateException("Expired round");
@@ -194,12 +194,12 @@ public class ScheduleManager extends BaseManager {
         return registration == null ? null : registration.sessionId;
     }
 
-    public @Nullable org.bukkit.Location waitingSpawn(BaseGameInstance area) {
+    public @Nullable org.bukkit.Location waitingSpawn(ArenaSlot<?> area) {
         var worlds = scheduleLeases.get(area.getGameTypeEnum());
         return worlds == null ? null : worlds.waitingSpawn(area);
     }
 
-    public void track(BaseGameInstance instance) {
+    public void track(ArenaSlot<?> instance) {
         FormalSchedule schedule = schedules.get(instance.getGameTypeEnum());
         if (schedule == null || !schedule.isEnabled())
             throw new IllegalStateException("Formal admission without a schedule");
@@ -421,7 +421,7 @@ public class ScheduleManager extends BaseManager {
 
     public void settleEventRound(
             GameTypeEnum gameType,
-            List<BaseGameInstance> instances,
+            List<ArenaSlot<?>> instances,
             boolean hasNextRound,
             Runnable afterSettlement,
             long resultDisplayTicks) {

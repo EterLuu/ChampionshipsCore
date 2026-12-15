@@ -1,7 +1,7 @@
 package ink.ziip.championshipscore.core.schedule;
 
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.instance.GameRun;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.scheduler.BukkitTask;
@@ -13,7 +13,7 @@ import java.util.concurrent.CompletableFuture;
 /** The result window owns the exact runs until every arena has finished restoring. */
 final class EventRoundSettlement {
     private record FinishedRun(GameRun run, long generation) {
-        FinishedRun(BaseGameInstance area) {
+        FinishedRun(ArenaSlot<?> area) {
             this(area.currentRun(), area.captureGameGeneration());
         }
 
@@ -29,7 +29,7 @@ final class EventRoundSettlement {
     private BukkitTask task;
     private boolean closed;
 
-    EventRoundSettlement(List<BaseGameInstance> instances) {
+    EventRoundSettlement(List<ArenaSlot<?>> instances) {
         runs = instances.stream().map(FinishedRun::new).toList();
     }
 

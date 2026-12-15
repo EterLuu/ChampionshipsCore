@@ -5,9 +5,8 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.finale.FinaleArena;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.core.finale.FinaleRoster;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
-import ink.ziip.championshipscore.core.game.instance.paired.BasePairedGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.game.start.ArenaSelection;
 import ink.ziip.championshipscore.core.game.start.GameStartRules;
 import ink.ziip.championshipscore.core.game.start.RoundMap;
@@ -82,8 +81,7 @@ public class GameAdmission {
                 != null) return false;
         boolean usePartialRoster = forcePartialRoster && readiness != null;
 
-        BaseGameInstanceManager<? extends BaseGameInstance> manager =
-                games.getAreaManager(gameTypeEnum);
+        ArenaSlotManager<?, ?> manager = games.getAreaManager(gameTypeEnum);
         if (manager == null) return false;
         var teamArea = manager.getArea(area);
         if (!(teamArea instanceof FinaleArena finale)
@@ -119,12 +117,13 @@ public class GameAdmission {
      */
     public synchronized boolean startMulti(
             @NotNull GameTypeEnum gameTypeEnum,
-            @NotNull BaseMultiTeamGameInstance singleTeamArea,
+            @NotNull ArenaSlot<?> singleTeamArea,
             boolean showIntroduction,
             @NotNull GameRunMode runMode,
             @NotNull List<ChampionshipTeam> championshipTeams,
             ArenaSelection selection) {
         if (!games.isGameEnabled(gameTypeEnum)
+                || singleTeamArea.paired()
                 || singleTeamArea.getGameTypeEnum() != gameTypeEnum
                 || singleTeamArea.getGameStageEnum() != GameStageEnum.WAITING) return false;
         String mapName = singleTeamArea.getGameConfig().getConfigName();
@@ -192,7 +191,7 @@ public class GameAdmission {
     }
 
     /** Both DAILY slot counts and starts must skip reserved and recovering local arenas. */
-    public boolean isDailyCandidate(BaseGameInstance area) {
+    public boolean isDailyCandidate(ArenaSlot<?> area) {
         return StartTargets.available(area)
                 && allowedCopy(area, GameRunMode.DAILY)
                 && games.core().getDailyManager().session(area) == null
@@ -201,7 +200,7 @@ public class GameAdmission {
                         .canStart(area.getGameTypeEnum(), area.getGameConfig().getConfigName());
     }
 
-    private boolean allowedCopy(BaseGameInstance instance, GameRunMode mode) {
+    private boolean allowedCopy(ArenaSlot<?> instance, GameRunMode mode) {
         var schedules = games.core().getScheduleManager();
         return mode == GameRunMode.EVENT
                 || schedules == null
@@ -235,15 +234,13 @@ public class GameAdmission {
 
     /** Recheck the planned copy with the current round's preparation permit. */
     @Nullable
-    private BaseMultiTeamGameInstance findAvailableMultiTeamInstance(
-            GameTypeEnum game, RoundMap target) {
+    private ArenaSlot<?> findAvailableMultiTeamInstance(GameTypeEnum game, RoundMap target) {
         var manager = games.getAreaManager(game);
         var round = contextFor(game, GameRunMode.EVENT);
         if (manager == null || round == null) return null;
         var daily = games.core().getDailyManager();
         return manager.getMapInstances(target.name()).stream()
-                .filter(BaseMultiTeamGameInstance.class::isInstance)
-                .map(BaseMultiTeamGameInstance.class::cast)
+                .filter(slot -> !slot.paired())
                 .filter(
                         instance ->
                                 !instance.isDisposed()
@@ -256,7 +253,7 @@ public class GameAdmission {
     }
 
     /** Starts copy-based pairings through one validation, ownership and rollback contract. */
-    public synchronized @Nullable List<BasePairedGameInstance> startPaired(
+    public synchronized @Nullable List<ArenaSlot<?>> startPaired(
             @NotNull GameTypeEnum game,
             @NotNull String map,
             @NotNull List<TwoVTwoVector> pairs,
@@ -276,7 +273,7 @@ public class GameAdmission {
 
     /** All single-slot starts share admission, ownership publication and rollback. */
     private boolean startLocal(
-            BaseGameInstance instance,
+            ArenaSlot<?> instance,
             GameRunMode mode,
             boolean introduction,
             Collection<ChampionshipTeam> teams,
@@ -306,7 +303,7 @@ public class GameAdmission {
 
     /** A single map and each copy in a batch use the same ownership boundary. */
     final class LocalStart {
-        private final BaseGameInstance area;
+        private final ArenaSlot<?> area;
         private final Collection<ChampionshipTeam> teams;
         private final boolean introduction;
         private final GameExecutionContext context;
@@ -314,7 +311,7 @@ public class GameAdmission {
         private ParticipantRegistry.Admission admission;
 
         LocalStart(
-                BaseGameInstance area,
+                ArenaSlot<?> area,
                 Collection<ChampionshipTeam> teams,
                 boolean introduction,
                 GameExecutionContext context) {
@@ -336,15 +333,15 @@ public class GameAdmission {
                     || games.participants.current(area) != null) return false;
             boolean internal = GameStartRules.internalArenas(area.getGameTypeEnum());
             current = area.currentRunGuard();
-            if (internal) area.prepareArenaSelection(selection);
+            if (internal) {
+                var selected = SubArenaSupport.resolve(area, selection, teams.size());
+                SubArenaSupport.validate(area, selected, teams.size());
+                selection = ArenaSelection.explicit(selected);
+            }
             area.prepareRunMode(context.runMode());
             area.applyExecutionContext(context);
             current = area.currentRunGuard();
-            if (internal)
-                SubArenaSupport.validate(
-                        area,
-                        area.getSelectedArenaIndices(SubArenaSupport.count(area)),
-                        teams.size());
+            if (internal) area.prepareArenaSelection(selection);
             area.setIntroductionEnabledForNextStart(introduction);
             return start.getAsBoolean() && current.getAsBoolean();
         }
@@ -360,15 +357,15 @@ public class GameAdmission {
             rollbackClaim(area, admission);
             if (area.getGameStageEnum() != GameStageEnum.WAITING) area.abortAndReset();
             if (current.getAsBoolean() && area.getGameStageEnum() == GameStageEnum.WAITING) {
-                area.prepareArenaSelection(ArenaSelection.all());
                 area.prepareRunMode(GameRunMode.GAME);
+                area.prepareArenaSelection(ArenaSelection.auto());
             }
         }
     }
 
     /** Use the actual admitted roster, including partial finales and explicit subsets. */
     ParticipantRegistry.Admission claimStart(
-            BaseGameInstance instance,
+            ArenaSlot<?> instance,
             Collection<ChampionshipTeam> teams,
             boolean introduction,
             GameExecutionContext context) {
@@ -404,7 +401,7 @@ public class GameAdmission {
         }
     }
 
-    private void rollbackClaim(BaseGameInstance area, ParticipantRegistry.Admission admission) {
+    private void rollbackClaim(ArenaSlot<?> area, ParticipantRegistry.Admission admission) {
         for (UUID id : games.participants.release(admission, ParticipantRegistry.Exit.ROLLBACK)) {
             var previous = admission.previous(id);
             if (previous != null)

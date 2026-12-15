@@ -22,7 +22,7 @@ public record GameStartArguments(
     public static GameStartArguments parse(String[] raw, boolean event) {
         List<String> tokens = quotedTokens(raw);
         List<String> positional = new ArrayList<>();
-        ArenaSelection selection = ArenaSelection.all();
+        ArenaSelection selection = ArenaSelection.auto();
         boolean arenaSpecified = false;
         for (int i = 0; i < tokens.size(); i++) {
             String token = tokens.get(i);

@@ -4,8 +4,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.core.game.instance.paired.BasePairedGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -82,8 +81,7 @@ final class PairedSchedule extends RoundSchedule {
     }
 
     @Override
-    protected void recordFinish(BaseGameInstance instance) {
-        var pair = (BasePairedGameInstance) instance;
+    protected void recordFinish(ArenaSlot<?> pair) {
         var winner = pair.getMatchWinner();
         if (winner != null) standings.merge(winner, 1D, Double::sum);
         else {

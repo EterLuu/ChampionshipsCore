@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.core.schedule;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.arena.ArenaChunkPreloader;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.core.world.template.MatchWorld;
@@ -17,9 +17,8 @@ final class ScheduleWorlds implements AutoCloseable {
     private final RuntimePlugin plugin;
     private final Set<MatchWorld> mounts = new LinkedHashSet<>();
     private final Map<Integer, MatchWorld> byRound = new HashMap<>();
-    private final Map<BaseGameInstance, org.bukkit.Location> waitingSpawns =
-            new IdentityHashMap<>();
-    private final List<BaseGameInstance> rounds = new ArrayList<>();
+    private final Map<ArenaSlot<?>, org.bukkit.Location> waitingSpawns = new IdentityHashMap<>();
+    private final List<ArenaSlot<?>> rounds = new ArrayList<>();
     private final Set<ArenaChunkPreloader.ChunkTicket> tickets = new LinkedHashSet<>();
     private ArenaLease legacy = ArenaLease.empty();
     private boolean closed;
@@ -91,7 +90,7 @@ final class ScheduleWorlds implements AutoCloseable {
         return match;
     }
 
-    MatchWorld world(BaseGameInstance area, int round) {
+    MatchWorld world(ArenaSlot<?> area, int round) {
         if (closed || mounts.isEmpty()) return null;
         var expected = rounds.get(round - 1).templateId();
         if (!expected.equals(area.templateId()))
@@ -99,7 +98,7 @@ final class ScheduleWorlds implements AutoCloseable {
         return byRound.get(round);
     }
 
-    void admitted(BaseGameInstance area, int current) {
+    void admitted(ArenaSlot<?> area, int current) {
         if (area.usesTemplateWorld()) {
             var spawn = area.getSpectatorSpawnLocation();
             if (spawn != null) waitingSpawns.put(area, spawn.clone());
@@ -107,7 +106,7 @@ final class ScheduleWorlds implements AutoCloseable {
         warmNext(current);
     }
 
-    org.bukkit.Location waitingSpawn(BaseGameInstance area) {
+    org.bukkit.Location waitingSpawn(ArenaSlot<?> area) {
         var spawn = waitingSpawns.get(area);
         return spawn == null ? null : spawn.clone();
     }

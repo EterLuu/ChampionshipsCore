@@ -12,7 +12,7 @@
 | `ParkourTag` | `parkourtag` | 双队副本 | 否 | 配对 | 无 | `ParkourTagManager`，按参赛名册校验整场追击次数 |
 | `BattleBox` | `battlebox` | 双队副本 | 否 | 配对 | 无 | `BattleBoxManager`，每对队伍独占副本，整批预热 |
 | `TNTRun` | `tntrun` | 多队 | 是 | 首图三轮 | 无 | `TNTRunManager`，消失方块及边界只影响所选区 |
-| `LaserShowdown` | `lasershowdown` | 多队 | 是 | 首图三轮 | 有 | `LaserShowdownManager`，按编号分配席位，日常局只用一个可用区 |
+| `LaserShowdown` | `lasershowdown` | 多队 | 是 | 首图三轮 | 有 | `LaserShowdownManager`，按编号分配席位，自动选择跳过空区 |
 | `SkyWars` | `skywars` | 多队 | 否 | 按序 | 无 | `SkyIslandManager`，独立注册乱斗规则与地图 |
 | `SkyBlockle` | `skyblockle` | 多队 | 否 | 按序 | 无 | `SkyIslandManager`，独立注册生存战规则与地图 |
 | `TGTTOS` | `tgttos` | 多队 | 否 | 按序 | 无 | `TGTTOSManager`，方块动画绑定本次地形快照 |
@@ -37,7 +37,7 @@
 ## 从注册到首局
 
 1. **先定义游戏身份。** 能独立进入命令、投票、地图池、计分和展示的玩法分开注册。检查 `GameTypeEnum` 的名称、解析、补全与展示映射，补齐 `GameModule` 的类型化构造项。新增静态字段后检查定义表确实能反查这个枚举。已知类型使用 `manager(GameModule.ACE_RACE)`，运行时选择使用 `getAreaManager(game)`。
-2. **选对承载方式。** 多队玩法复用 `BaseMultiTeamGameInstance`，两队对阵复用 `BasePairedGameInstance`。新增决赛先接入 `FinaleGameRegistry`，普通赛程由 `FormalScheduleRegistry` 从全部枚举扣除决赛后构造。双队批量开局接入 `GameStartRules` 的 `PAIRED_COPIES` 分支。玩法只需要特殊轮间准备时，参考 `RiptideRushScheduleManager` 覆写对应钩子。
+2. **选对承载方式。** 常驻场地用 `ArenaSlot<C>`，按局构造 `MultiTeamMatchSession<C>` 或 `PairedMatchSession<C>`。旧玩法通过 `BaseGameInstance` 接入同一场地接口。新增决赛先接入 `FinaleGameRegistry`，普通赛程由 `FormalScheduleRegistry` 从全部枚举扣除决赛后构造。双队批量开局接入 `GameStartRules` 的 `PAIRED_COPIES` 分支。玩法只需要特殊轮间准备时，参考 `RiptideRushScheduleManager` 覆写对应钩子。
 3. **建立地图定义。** 根包的 Manager 处理扫描、注册和编辑入口。`config/` 读取持久参数，`runtime/` 管理实际场地和事件，`mechanics/` 与 `geometry/` 负责可独立测试的规则和几何，`model/` 存放领域模型。仅在有职责时建包。编辑器使用 `PrepareSessionManager`、`PrepareFlowDefinition` 与现有步骤，复用坐标转换。检查创建、载入、草稿保存、发布、改名重建和删除。
 4. **接入所有启动方式。** 通过 `GameStartArguments` 解析选择，在 `GameStartRules` 和 `GameAdmission` 写入共享约束。手动局与正式赛都要支持注册地图和明确队伍。测试入口从 `TestSessionManager` 带入测试名册，DAILY 只为实际支持的游戏接入。避免在命令、菜单和监听器中复制人数条件或创建第二份场地列表。
 5. **建立局内行为。** 把出生点、可见策略、装备、事件、计时、得分和清理挂进[场地生命周期](07-match-lifecycle.md#场地阶段)。把同一玩家的关联状态放在同一个对象。退出、换局和重连分别验证。所有直接调用、定时扫描、交互和延迟动作都重新验证游戏资格。
@@ -57,11 +57,15 @@
 
 `PhaseGraph` 在单一所属线程驱动玩法阶段。激活前用 `phase` 声明进入、逐刻和退出动作，按需限制合法转换，用 `attach` 组合 `MechanicTrait`。机制用 `onPhaseEnter`、`onPhaseExit` 管理阶段资源，`onReset` 重置可复用状态，`onDispose` 释放最终资源。迟到回调用 `guard` 核对代次。场地准入、正式轮次与唯一终态仍归 [GameRun](07-match-lifecycle.md#场地阶段)。
 
+`SessionFactory` 收到的 `SessionContext` 保留本轮名册和已解析的物理编号。世界就绪后才读取落点与边界。通过 `VenueLayout` 定义可用区、区块预热及旁观落点。网格使用 `PARTITIONED_GRID`，独占餐厅或赛道使用 `TEAM_LANE`，单区使用 `NONE`。`RoundMap` 只固定运行副本及原选择，各轮由 `GameAdmission` 重新解析 `AUTO`。
+
+在 `onOpen` 通过 `events.on` 或 `events.listen` 订阅整局事件。只在当前阶段生效的订阅用 `phaseEvents(stage)`，阶段退出自动关闭。所有本地场次都挂载 `MatchProtectionTrait`。单局使用 `SingleBoutFlow`，双队对阵使用 `PairedDuelBoutFlow`，同局内多次开赛使用 `MultiBoutMatchFlow`。调用 `finishBout()` 后由胜负条件决定进入下一次倒计时或结算。结算展示结束或中止后，场地解除对本局的引用。
+
 物理位移统一经平台 `MovementAuthority` 执行。按动作选择 `setVelocity`、`launch`、`knockback` 或激流入口，速度、跳跃、传送及临时飞行按类型授予有限 tick 的豁免。`VulcanExemptionBridge` 只在软依赖 Vulcan 启用时接入事件。豁免只覆盖对应动作，发起动作前仍要核对原连接和游戏资格。
 
 ## 地图与副本
 
-`BaseGameInstanceManager` 统一注册、查询、调整与释放副本。模板模式、运行坐标、迁移与发布见[地图模板与世界虚拟化](05-world-templates-and-virtualization.md)。
+`ArenaSlotManager` 统一注册、查询、调整与释放副本。旧管理器通过 `BaseGameInstanceManager` 继承这套实现。模板模式、运行坐标、迁移与发布见[地图模板与世界虚拟化](05-world-templates-and-virtualization.md)。
 
 - 在管理器的 `load()` 中调用 `loadTemplateDefinitions` 发现并注册本地模板。只有 Bingo 使用 `loadMapDefinitions` 读取 `games/bingo/areas/` 的 YAML。初始世界恢复由 `GameMapLifecycle` 跟踪，启动流程通过 `GameManager.whenInitialMapsLoaded()` 异步等待。副本使用 `createMapInstances` 创建，已构造完整的一组实例用 `registerMapInstances` 发布。只有整组构造成功才注册。`getArea` 返回代表实例，`getMapInstances` 返回该图的副本，`getRuntimeInstances` 枚举所有常驻实例。
 - 调整数量沿用 `resizeMapInstances`。缩减时让活动副本完成自己的释放。删除、改名及卸载沿用基类的注销与 `onAreaDetached`，避免另存副本表、重复注销监听器或只清理代表实例。

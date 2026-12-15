@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.core.daily.adapter;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.daily.DailyGameAdapter;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -29,12 +29,11 @@ public record MultiTeamDailyGameAdapter(RuntimePlugin plugin, GameTypeEnum game)
             return CompletableFuture.completedFuture(null);
         var order =
                 Comparator.comparing(
-                                (BaseMultiTeamGameInstance area) ->
-                                        area.getGameConfig().getConfigName(),
+                                (ArenaSlot<?> area) -> area.getGameConfig().getConfigName(),
                                 game == GameTypeEnum.CraftingFeast
                                         ? Comparator.<String>naturalOrder()
                                         : String.CASE_INSENSITIVE_ORDER)
-                        .thenComparingInt(BaseMultiTeamGameInstance::getCopyIndex);
+                        .thenComparingInt(ArenaSlot<?>::getCopyIndex);
         for (var instance : candidates().sorted(order).toList()) {
             if (plugin.getGameManager()
                     .admission()
@@ -44,19 +43,19 @@ public record MultiTeamDailyGameAdapter(RuntimePlugin plugin, GameTypeEnum game)
                             false,
                             GameRunMode.DAILY,
                             teams,
-                            ink.ziip.championshipscore.core.game.start.ArenaSelection.all()))
+                            ink.ziip.championshipscore.core.game.start.ArenaSelection.auto()))
                 return CompletableFuture.completedFuture(
                         new StartResult(instance.getGameConfig().getConfigName(), instance));
         }
         return CompletableFuture.completedFuture(null);
     }
 
-    private Stream<BaseMultiTeamGameInstance> candidates() {
+    private Stream<? extends ArenaSlot<?>> candidates() {
         var manager = plugin.getGameManager().getAreaManager(game);
         if (manager == null) return Stream.empty();
         return manager.getRuntimeInstances().stream()
-                .map(BaseMultiTeamGameInstance.class::cast)
+                .filter(slot -> !slot.paired())
                 .filter(plugin.getGameManager().admission()::isDailyCandidate)
-                .filter(BaseMultiTeamGameInstance::hasDailyCapacity);
+                .filter(ArenaSlot<?>::hasDailyCapacity);
     }
 }

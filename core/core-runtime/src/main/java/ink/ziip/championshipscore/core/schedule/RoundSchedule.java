@@ -2,9 +2,9 @@ package ink.ziip.championshipscore.core.schedule;
 
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.instance.GameRun;
 import ink.ziip.championshipscore.core.game.instance.RunResult;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.RoundMap;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
@@ -118,7 +118,7 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
         return hasNextRound();
     }
 
-    protected void recordFinish(BaseGameInstance instance) {}
+    protected void recordFinish(ArenaSlot<?> instance) {}
 
     private void countdown(boolean first) {
         long generation = scheduleGeneration;
@@ -253,7 +253,7 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
     }
 
     @Override
-    public final void track(BaseGameInstance instance) {
+    public final void track(ArenaSlot<?> instance) {
         if (round == null || !enabled || instance.getGameTypeEnum() != gameTypeEnum)
             throw new IllegalStateException("No active round");
         round.admit(instance);
@@ -275,7 +275,7 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
                     .toList();
         }
 
-        void admit(BaseGameInstance instance) {
+        void admit(ArenaSlot<?> instance) {
             GameRun run = instance.currentRun();
             if (sealed || !outstanding.add(run))
                 throw new IllegalStateException("Duplicate or late admission");
@@ -332,7 +332,7 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
         }
     }
 
-    void nextRound(List<BaseGameInstance> completed) {
+    void nextRound(List<ArenaSlot<?>> completed) {
         if (!enabled) return;
         long generation = scheduleGeneration;
         boolean next = planNextRound();
