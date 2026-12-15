@@ -39,7 +39,7 @@ final class FeastRestaurant implements AutoCloseable {
     final ChampionshipTeam team;
     final int index;
     final FeastKitchen kitchen;
-    private final CraftingFeastArea area;
+    private final CraftingFeastSession area;
     private final CraftingFeastConfig config;
     private final Map<UUID, Location> playerSpawns;
     private final List<Location> seats;
@@ -72,17 +72,17 @@ final class FeastRestaurant implements AutoCloseable {
      * A {@code lesson} restaurant serves the rule-introduction lesson: scripted guests, a delivery
      * pair and no score. It is closed and replaced before the real game opens.
      */
-    FeastRestaurant(CraftingFeastArea area, ChampionshipTeam team, int index, boolean lesson) {
+    FeastRestaurant(CraftingFeastSession area, ChampionshipTeam team, int index, boolean lesson) {
         this.area = area;
         this.team = team;
         this.index = index;
-        config = area.getGameConfig();
+        config = area.slot().getGameConfig();
         var origin = config.grid().origin(index);
         var bounds = BoundingBox.of(origin, origin.clone().add(config.getCopySize()));
         playerSpawns =
                 TeleportPositions.getTeamSpawnLocations(
                         at(config.getSpawn()),
-                        area.getParticipantUniqueIds().stream().filter(team::isTeamMember).toList(),
+                        area.participants().stream().filter(team::isTeamMember).toList(),
                         location -> bounds.contains(location.toVector()));
         seats = config.seatLocations().stream().map(this::at).toList();
         int hall = seats.size() - config.privateSeatCount();

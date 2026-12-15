@@ -4,6 +4,8 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
+
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.junit.jupiter.api.Test;
@@ -65,7 +67,7 @@ class TNTRunBlockProbeTest {
     private record Cell(int x, int y, int z) {}
 
     private static final class Fixture {
-        final TNTRunTeamArea area = allocate(TNTRunTeamArea.class);
+        final TNTRunSession area = InstanceFixture.isolated(TNTRunSession.class);
         final List<Cell> reads = new ArrayList<>();
         Material uniform;
         Set<Cell> solid = Set.of();

@@ -24,13 +24,13 @@ final class BasinItemRun {
         }
     }
 
-    private final HotyCodyDuskyTeamArea area;
+    private final HotyCodyDuskySession area;
     private final Map<UUID, Pickup> pickups = new HashMap<>();
     final BasinTools tools;
     private final GamePickup.Hints hints = new GamePickup.Hints();
     private int tick;
 
-    BasinItemRun(HotyCodyDuskyTeamArea area, GlowingEntities glow) {
+    BasinItemRun(HotyCodyDuskySession area, GlowingEntities glow) {
         this.area = area;
         tools = new BasinTools(area, glow);
     }
@@ -76,7 +76,7 @@ final class BasinItemRun {
         Set<Integer> occupied = new HashSet<>();
         for (Pickup p : pickups.values()) if (p.arena() == arena) occupied.add(p.point());
         if (occupied.size() >= BasinLoot.LIMIT) return;
-        var config = area.getGameConfig();
+        var config = area.slot().getGameConfig();
         List<Integer> free = new ArrayList<>();
         for (int i = 0; i < config.getItemSpawns().size(); i++)
             if (!occupied.contains(i)) free.add(i);
@@ -84,7 +84,7 @@ final class BasinItemRun {
         int index = free.get(random.nextInt(free.size()));
         Vector position =
                 config.getCopyGrid().origin(arena).clone().add(config.getItemSpawns().get(index));
-        World world = Bukkit.getWorld(area.getWorldName());
+        World world = Bukkit.getWorld(area.slot().getWorldName());
         Location loc = position.toLocation(world).add(0, 1.25, 0);
         var pool = BasinLoot.pool(config.isExtendedItems());
         BasinLoot loot = pool.get(random.nextInt(pool.size()));
@@ -111,7 +111,7 @@ final class BasinItemRun {
     List<Vector> occupied(int arena) {
         return pickups.values().stream()
                 .filter(p -> p.arena() == arena)
-                .map(p -> area.getGameConfig().getItemSpawns().get(p.point()))
+                .map(p -> area.slot().getGameConfig().getItemSpawns().get(p.point()))
                 .toList();
     }
 

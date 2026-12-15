@@ -7,6 +7,7 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.game.arena.GamePickup;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
@@ -26,16 +27,17 @@ class FrostbiteRecoveryTest {
     @Test
     void interRoundResetClearsRuntimeWithoutUnloadingTheOccupiedWorld() throws Exception {
         try (var f = new Fixture()) {
-            set(f.area, "gamePlayers", new ArrayList<>());
+            InstanceFixture.roster(f.area, new ArrayList<>());
             set(f.area, "pickupArenaOffsets", new HashMap<>());
-            set(field(FrostbiteArea.class, "run").get(f.area), "nextRound", true);
-            ink.ziip.championshipscore.core.game.instance.InstanceFixture.remaining(f.area, 45);
+            set(field(FrostbiteSession.class, "run").get(f.area), "nextRound", true);
+            ink.ziip.championshipscore.core.game.instance.InstanceFixture.remaining(
+                    f.area.slot(), 45);
             // No map lifecycle is installed: attempting to reload or unload the world fails this
             // fixture. The actual round/runtime cleanup must still run.
-            f.area.resetArea();
-            assertNull(field(FrostbiteArea.class, "round").get(f.area));
-            assertEquals(0, f.area.getTimer());
-            assertTrue(f.area.isRoundTransitionPending());
+            f.area.resetArena();
+            assertNull(field(FrostbiteSession.class, "round").get(f.area));
+            assertEquals(0, f.area.remainingSeconds());
+            assertTrue(f.area.slot().isRoundTransitionPending());
         }
     }
 
@@ -47,7 +49,7 @@ class FrostbiteRecoveryTest {
                         GameStageEnum.COUNTDOWN,
                         GameStageEnum.PROGRESS)) {
             try (var f = new Fixture()) {
-                set(f.area, "gameStageEnum", stage);
+                InstanceFixture.stage(f.area.slot(), stage);
                 f.connected = false;
                 f.area.handlePlayerQuit(new PlayerQuitEvent(f.player, (String) null));
                 f.area.handlePlayerQuit(new PlayerQuitEvent(f.player, (String) null));
@@ -69,8 +71,9 @@ class FrostbiteRecoveryTest {
                         GameStageEnum.COUNTDOWN,
                         GameStageEnum.PROGRESS)) {
             try (var f = new Fixture()) {
-                ink.ziip.championshipscore.support.TestObjects.gameMode(f.area, GameRunMode.EVENT);
-                set(f.area, "gameStageEnum", stage);
+                ink.ziip.championshipscore.support.TestObjects.gameMode(
+                        f.area.slot(), GameRunMode.EVENT);
+                InstanceFixture.stage(f.area.slot(), stage);
                 f.round.heat(f.id, 60);
                 f.connected = false;
                 f.area.handlePlayerQuit(new PlayerQuitEvent(f.player, (String) null));
@@ -87,12 +90,13 @@ class FrostbiteRecoveryTest {
     @Test
     void formalRoundContinuesWhenEveryoneIsTemporarilyDisconnected() throws Exception {
         try (var f = new Fixture()) {
-            ink.ziip.championshipscore.support.TestObjects.gameMode(f.area, GameRunMode.EVENT);
+            ink.ziip.championshipscore.support.TestObjects.gameMode(
+                    f.area.slot(), GameRunMode.EVENT);
             f.connected = false;
-            Method tickRound = FrostbiteArea.class.getDeclaredMethod("tickRound");
+            Method tickRound = FrostbiteSession.class.getDeclaredMethod("tickRound");
             tickRound.setAccessible(true);
             tickRound.invoke(f.area);
-            assertEquals(GameStageEnum.PROGRESS, f.area.getGameStageEnum());
+            assertEquals(GameStageEnum.PROGRESS, f.area.stage());
             assertFalse(f.round.active(f.id));
             assertFalse(f.round.active(f.other));
             assertTrue(f.round.reconnect(f.id));
@@ -104,9 +108,9 @@ class FrostbiteRecoveryTest {
     void sharedSpectatorIdentityBlocksGameplayEvenWithAdventureMode() throws Exception {
         try (var f = new Fixture()) {
             assertTrue(f.area.playing(f.player));
-            f.plugin.getGameManager().presence().participantSpectating(f.id, f.area, true);
+            f.plugin.getGameManager().presence().participantSpectating(f.id, f.area.slot(), true);
             assertFalse(f.area.playing(f.player));
-            f.plugin.getGameManager().presence().participantSpectating(f.id, f.area, false);
+            f.plugin.getGameManager().presence().participantSpectating(f.id, f.area.slot(), false);
             f.mode = GameMode.SPECTATOR;
             assertFalse(f.area.playing(f.player));
             f.mode = GameMode.ADVENTURE;
@@ -123,9 +127,9 @@ class FrostbiteRecoveryTest {
             try (var f = new Fixture()) {
                 switch (state) {
                     case "disconnected" -> f.connected = false;
-                    case "disposed" -> set(f.area, "disposed", true);
-                    case "ended" -> set(f.area, "gameStageEnum", GameStageEnum.END);
-                    case "waiting" -> set(f.area, "gameStageEnum", GameStageEnum.WAITING);
+                    case "disposed" -> set(f.area.slot(), "disposed", true);
+                    case "ended" -> InstanceFixture.stage(f.area.slot(), GameStageEnum.END);
+                    case "waiting" -> InstanceFixture.stage(f.area.slot(), GameStageEnum.WAITING);
                     case "unloaded" -> set(f.plugin, "loaded", false);
                     case "new-area" -> f.owners.clear();
                 }
@@ -141,7 +145,7 @@ class FrostbiteRecoveryTest {
         final UUID other = UUID.randomUUID();
         final List<List<UUID>> teams = List.of(List.of(id), List.of(other));
         final FrostbiteRound round = new FrostbiteRound(teams, 0);
-        final FrostbiteArea area = allocate(FrostbiteArea.class);
+        final FrostbiteSession area = InstanceFixture.isolated(FrostbiteSession.class);
         final TestPlugin plugin = allocate(TestPlugin.class);
         final ParticipantFixture owners;
 
@@ -187,12 +191,12 @@ class FrostbiteRecoveryTest {
 
             set(spectators, "loaded", true);
             set(manager, "spectatorManager", spectators);
-            set(area, "plugin", plugin);
-            set(area, "gameStageEnum", GameStageEnum.PROGRESS);
-            ink.ziip.championshipscore.support.TestObjects.gameMode(area, GameRunMode.GAME);
-            set(area, "gamePlayers", List.of(id, other));
+            InstanceFixture.plugin(area, plugin);
+            InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
+            ink.ziip.championshipscore.support.TestObjects.gameMode(area.slot(), GameRunMode.GAME);
+            InstanceFixture.roster(area, List.of(id, other));
             set(area, "round", round);
-            owners.claim(area, id);
+            owners.claim(area.slot(), id);
             for (String name :
                     List.of(
                             "freezeLocations",

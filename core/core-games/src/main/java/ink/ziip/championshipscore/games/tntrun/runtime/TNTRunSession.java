@@ -1,21 +1,21 @@
 package ink.ziip.championshipscore.games.tntrun.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.TNTRunMessages;
 import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
+import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.util.Enchants;
 import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.games.tntrun.geometry.TNTRunRainPattern;
+import ink.ziip.championshipscore.games.tntrun.presentation.TNTRunSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
-import ink.ziip.championshipscore.spi.game.SubArenaPolicy;
 
 import io.papermc.paper.registry.keys.EnchantmentKeys;
 
@@ -30,7 +30,6 @@ import org.bukkit.inventory.CraftingInventory;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.BoundingBox;
-import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
@@ -40,7 +39,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
 
-public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
+public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     private static final int EVENT_WARNING_SECONDS = 10;
     private static final int ELYTRA_REMOVAL_SECONDS = 90;
     private static final int ELYTRA_WARNING_SECONDS = 30;
@@ -52,31 +51,14 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     private TNTRunRain rain;
     private int terrainGeneration;
 
-    public TNTRunTeamArea(
-            RuntimePlugin plugin, TNTRunConfig tntRunConfig, boolean firstTime, String areaName) {
-        super(plugin, GameTypeEnum.TNTRun, new TNTRunHandler(plugin), tntRunConfig);
-
-        getGameHandler().setTntRunTeamArea(this);
-        tntRunConfig.setAreaName(areaName);
-
-        if (firstTime) {
-            transitionTo(GameStageEnum.WAITING);
-        }
-    }
-
-    /** Register the definition before the first mount. */
-    public void initializeForSetup() {
-        transitionTo(GameStageEnum.WAITING);
-    }
-
     private List<String> selectedSpawnPoints() {
-        List<String> configured = getGameConfig().getPlayerSpawnPoints();
+        List<String> configured = config.getPlayerSpawnPoints();
         if (configured == null || configured.isEmpty()) return List.of();
-        return getSelectedArenaIndices(configured.size()).stream().map(configured::get).toList();
+        return activeSubArenas.stream().map(configured::get).toList();
     }
 
     @Override
-    protected Collection<Location> getStartPreloadLocations() {
+    public Collection<Location> preloadLocations() {
         List<Location> locations = new ArrayList<>();
         List<String> configured = selectedSpawnPoints();
         if (configured != null) {
@@ -85,11 +67,11 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                 if (location != null) locations.add(location);
             }
         }
-        World world = Bukkit.getWorld(getWorldName());
-        List<BoundingBox> boxes = getGameConfig().getCopyBoxes();
+        World world = Bukkit.getWorld(slot.getWorldName());
+        List<BoundingBox> boxes = config.getCopyBoxes();
         if (world != null && !boxes.isEmpty()) {
             // The base preloader owns and releases these tickets, including its edge margin.
-            for (int index : getSelectedArenaIndices(boxes.size())) {
+            for (int index : activeSubArenas) {
                 BoundingBox box = boxes.get(index);
                 int minX = (int) Math.floor(box.getMinX()) >> 4;
                 int maxX = (int) Math.floor(Math.nextDown(box.getMaxX())) >> 4;
@@ -106,26 +88,22 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void resetArea() {
+    public void resetArena() {
         cancelTerrainTasks();
         playerSpawnLocations.clear();
         deathPlayer.clear();
 
-        if (usesConsumableWorld()) return;
+        if (slot.usesConsumableWorld()) return;
         // Only unmigrated arenas need an in-place reset.
-        World world = Bukkit.getWorld(getWorldName());
-        File schematic = new File(getGameConfig().mapSchematicsDir(), "arena.schem");
-        if (world == null || !schematic.isFile() || getGameConfig().getCopies() < 1) {
+        World world = Bukkit.getWorld(slot.getWorldName());
+        File schematic = new File(config.mapSchematicsDir(), "arena.schem");
+        if (world == null || !schematic.isFile() || config.getCopies() < 1) {
             throw new IllegalStateException(
                     MessageConfig.codeText("tnt-run-team-area.reset-area-2"));
         }
         try {
             ArenaPreparer.restoreCopies(
-                    plugin,
-                    world,
-                    schematic,
-                    getGameConfig().getCopyGrid(),
-                    getGameConfig().getCopies());
+                    plugin, world, schematic, config.getCopyGrid(), config.getCopies());
         } catch (Exception exception) {
             throw new IllegalStateException(
                     MessageConfig.codeText(
@@ -140,7 +118,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public Location getSpectatorSpawnLocation() {
+    public Location spectatorSpawn() {
         List<Location> validSpawns = new ArrayList<>();
         List<String> configuredSpawns = selectedSpawnPoints();
         if (configuredSpawns != null) {
@@ -157,72 +135,47 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
         if (!validSpawns.isEmpty())
             return validSpawns.get(ThreadLocalRandom.current().nextInt(validSpawns.size()));
 
-        Location configuredSpectatorSpawn = getGameConfig().getSpectatorSpawnPoint();
+        Location configuredSpectatorSpawn = config.getSpectatorSpawnPoint();
         if (configuredSpectatorSpawn != null && configuredSpectatorSpawn.getWorld() != null)
             return configuredSpectatorSpawn;
 
-        World arenaWorld = Bukkit.getWorld(getWorldName());
+        World arenaWorld = Bukkit.getWorld(slot.getWorldName());
         if (arenaWorld != null) return arenaWorld.getSpawnLocation();
 
         if (CCConfig.lobbyLocation() != null && CCConfig.lobbyLocation().getWorld() != null)
             return CCConfig.lobbyLocation();
 
         throw new IllegalStateException(
-                "TNTRun has no valid spectator spawn for map " + getGameConfig().getConfigName());
+                "TNTRun has no valid spectator spawn for map " + config.getConfigName());
     }
 
     @Override
-    public Location getAdminTeleportLocation() {
-        List<String> configured = getGameConfig().getPlayerSpawnPoints();
-        if (configured != null && !configured.isEmpty()) {
-            Location copyZero = LocationConfig.readLocation(configured.getFirst());
-            if (copyZero != null && copyZero.getWorld() != null) return copyZero;
-        }
-        return getSpectatorSpawnLocation();
-    }
+    public void prepareBout(int bout) {
 
-    @Override
-    protected void startFormalPreparation() {
+        recovery.setMode(GameMode.ADVENTURE);
 
-        setParticipantMode(GameMode.ADVENTURE);
-
-        List<Location> locations = new ArrayList<>();
-        for (String stringLocation : selectedSpawnPoints()) {
-            locations.add(LocationConfig.readLocation(stringLocation));
-        }
-
-        for (ChampionshipTeam championshipTeam : gameTeams) {
-            Collections.shuffle(locations);
-
-            Iterator<Location> locationI = locations.iterator();
-
-            for (UUID uuid : championshipTeam.getMembers()) {
-                if (!locationI.hasNext()) locationI = locations.iterator();
-
-                playerSpawnLocations.put(uuid, locationI.next());
-            }
-        }
-
+        assignSpawns();
         for (UUID uuid : playerSpawnLocations.keySet()) {
             Player player = Bukkit.getPlayer(uuid);
-            if (player != null) {
+            if (player != null && isGameplayParticipant(player)) {
                 player.teleport(playerSpawnLocations.get(uuid));
             }
         }
 
-        setParticipantMode(GameMode.ADVENTURE);
+        recovery.setMode(GameMode.ADVENTURE);
 
-        resetParticipants();
+        recovery.resetParticipants();
 
         giveElytraToAllPlayers();
 
-        announceGamePreparation(TNTRunMessages.TNT_RUN_START_PREPARATION);
+        audience.preparation(TNTRunMessages.TNT_RUN_START_PREPARATION);
 
         startGameProgress();
     }
 
     public void startGameProgress() {
         startFinalCountdown(
+                5,
                 TNTRunMessages.TNT_RUN_START_PREPARATION_TITLE,
                 TNTRunMessages.TNT_RUN_GAME_START_TITLE,
                 TNTRunMessages.TNT_RUN_GAME_START_SUBTITLE,
@@ -231,24 +184,24 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
 
     private void beginGameProgress() {
         int offlinePlayers = 0;
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null) {
                 deathPlayer.add(uuid);
                 offlinePlayers++;
-                logGame(
+                slot.log(
                         Level.INFO,
                         MessageConfig.codeText("tnt-run-team-area.start-game-progress-1"),
                         MessageConfig.codeText(
                                 "tnt-run-team-area.start-game-progress-2",
-                                playerManager != null
-                                        ? playerManager.getPlayerName(uuid)
+                                plugin.getPlayerManager() != null
+                                        ? plugin.getPlayerManager().getPlayerName(uuid)
                                         : uuid.toString(),
                                 uuid));
             }
         }
         if (offlinePlayers > 0) addPointsToAllSurvivePlayers(offlinePlayers * 4);
-        int duration = getGameConfig().getTimer();
+        int duration = config.getTimer();
         if (!roundClock()
                 .start(
                         duration,
@@ -278,23 +231,23 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                                             ? updateElytraRemoval(duration - seconds)
                                             : null;
                             if (tntBar != null && elytraBar != null) {
-                                audience().actionBar(tntBar + " &#bababa| " + elytraBar);
+                                audience.actionBar(tntBar + " &#bababa| " + elytraBar);
                             } else if (tntBar != null) {
-                                audience().actionBar(tntBar);
+                                audience.actionBar(tntBar);
                             } else if (elytraBar != null) {
-                                audience().actionBar(elytraBar);
+                                audience.actionBar(elytraBar);
                             }
                         },
-                        this::endGame)) return;
+                        this::finishBout)) return;
 
         startFloorTracking();
     }
 
     private void startFloorTracking() {
-        long generation = captureGameGeneration();
+        long generation = slot.captureGameGeneration();
         int terrain = terrainGeneration;
         if (floorTracker != null) floorTracker.close();
-        final List<UUID> participants = List.copyOf(gamePlayers);
+        final List<UUID> participants = List.copyOf(participants());
         floorTracker =
                 new TNTRunFloorTracker(
                         plugin,
@@ -306,15 +259,16 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                         player ->
                                 !deathPlayer.contains(player.getUniqueId())
                                         && isGameplayParticipant(player),
+                        this::inside,
                         () -> isCurrentProgress(generation, terrain));
         floorTracker.start();
     }
 
     private boolean isCurrentProgress(long generation, int terrain) {
-        return generation == captureGameGeneration()
+        return generation == slot.captureGameGeneration()
                 && terrain == terrainGeneration
-                && !isDisposed()
-                && getGameStageEnum() == GameStageEnum.PROGRESS;
+                && current()
+                && stage() == GameStageEnum.PROGRESS;
     }
 
     private String updateElytraRemoval(int elapsedSeconds) {
@@ -323,7 +277,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
             String warning =
                     TNTRunMessages.TNT_RUN_ELYTRA_REMOVAL_WARNING.replace(
                             "%time%", String.valueOf(remaining));
-            audience().message(warning);
+            audience.message(warning);
             playCue(() -> Sound.BLOCK_NOTE_BLOCK_PLING, 0.65F, 1.1F);
             return null;
         } else if (remaining > 0 && remaining <= EVENT_WARNING_SECONDS) {
@@ -333,7 +287,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
             return TNTRunMessages.TNT_RUN_ELYTRA_REMOVAL_COUNT_DOWN.replace(
                     "%time%", String.valueOf(remaining));
         } else if (remaining == 0) {
-            for (UUID uuid : gamePlayers) {
+            for (UUID uuid : participants()) {
                 Player player = Bukkit.getPlayer(uuid);
                 if (player == null || deathPlayer.contains(uuid) || !isGameplayParticipant(player))
                     continue;
@@ -345,7 +299,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                 }
                 if (player.isGliding()) player.setGliding(false);
             }
-            audience().message(TNTRunMessages.TNT_RUN_ELYTRA_REMOVED);
+            audience.message(TNTRunMessages.TNT_RUN_ELYTRA_REMOVED);
             playCue(() -> Sound.ENTITY_ITEM_BREAK, 0.9F, 0.9F);
             return TNTRunMessages.TNT_RUN_ELYTRA_REMOVED;
         }
@@ -356,7 +310,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
             java.util.function.Supplier<Sound> soundSupplier, float volume, float pitch) {
         try {
             Sound sound = soundSupplier.get();
-            if (sound != null) audience().participantSound(sound, volume, pitch);
+            if (sound != null) audience.participantSound(sound, volume, pitch);
         } catch (LinkageError | RuntimeException ignored) {
             // Headless unit test harnesses without Bukkit's sound registry skip audio cues.
         }
@@ -370,7 +324,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     }
 
     private void startTntRain() {
-        String worldName = getWorldName();
+        String worldName = slot.getWorldName();
         List<TNTRunRainPattern.Point> origins =
                 selectedSpawnPoints().stream()
                         .map(LocationConfig::readLocation)
@@ -384,9 +338,9 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                                         new TNTRunRainPattern.Point(
                                                 location.getX(), location.getY(), location.getZ()))
                         .toList();
-        List<BoundingBox> boxes = getGameConfig().getCopyBoxes();
+        List<BoundingBox> boxes = config.getCopyBoxes();
         List<TNTRunRainPattern.Bounds> bounds =
-                getSelectedArenaIndices(boxes.size()).stream()
+                activeSubArenas.stream()
                         .map(boxes::get)
                         .map(
                                 box ->
@@ -400,17 +354,17 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                         .toList();
         if (origins.isEmpty() || bounds.isEmpty()) return;
         if (rain != null) rain.close();
-        long generation = captureGameGeneration();
+        long generation = slot.captureGameGeneration();
         int terrain = terrainGeneration;
         rain =
                 new TNTRunRain(
                         plugin,
-                        scheduler,
+                        plugin.getServer().getScheduler(),
                         roundTasks(),
                         () -> isCurrentProgress(generation, terrain),
                         location ->
                                 getBlockUnderLocation(location, 0.8) != null
-                                        || notInArea(location));
+                                        || slot.notInArea(location));
         rain.start(worldName, origins, bounds, TNT_RAIN_DURATION_SECONDS);
     }
 
@@ -424,25 +378,24 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void dispose() {
+    protected void onClose() {
         cancelTerrainTasks();
-        super.dispose();
     }
 
     private String tntRunBossBarTitle() {
         int activeSeconds = activeTntRainSeconds();
         if (activeSeconds > 0) {
             return TNTRunMessages.TNT_RUN_BOSS_BAR_TNT_RAIN
-                    .replace("%time%", CoreMessages.bossBarTime(getTimer()))
+                    .replace("%time%", CoreMessages.bossBarTime(remainingSeconds()))
                     .replace("%rain-time%", CoreMessages.bossBarTime(activeSeconds));
         }
         return TNTRunMessages.TNT_RUN_BOSS_BAR.replace(
-                "%time%", CoreMessages.bossBarTime(getTimer()));
+                "%time%", CoreMessages.bossBarTime(remainingSeconds()));
     }
 
     private int tntRainWarningSeconds() {
         for (int start : TNT_RAIN_START_TIMES) {
-            int until = getTimer() - start;
+            int until = remainingSeconds() - start;
             if (until >= 1 && until <= EVENT_WARNING_SECONDS) return until;
         }
         return 0;
@@ -450,8 +403,9 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
 
     private int activeTntRainSeconds() {
         for (int start : TNT_RAIN_START_TIMES) {
-            if (getTimer() <= start && getTimer() > start - TNT_RAIN_DURATION_SECONDS)
-                return getTimer() - (start - TNT_RAIN_DURATION_SECONDS);
+            if (remainingSeconds() <= start
+                    && remainingSeconds() > start - TNT_RAIN_DURATION_SECONDS)
+                return remainingSeconds() - (start - TNT_RAIN_DURATION_SECONDS);
         }
         return 0;
     }
@@ -464,7 +418,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     }
 
     private void giveElytraToAllPlayers() {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && !deathPlayer.contains(uuid) && isGameplayParticipant(player)) {
                 ItemStack elytra = new ItemStack(Material.ELYTRA);
@@ -505,33 +459,32 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void endGame() {
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
+    protected void beforeSettlement() {
 
         cancelTerrainTasks();
 
-        if (isSettlementAllowed()) calculatePoints();
+        calculatePoints();
+    }
 
-        beginPostGameSettlement();
+    @Override
+    public void onSettlementStarted() {
 
-        setParticipantMode(GameMode.ADVENTURE);
+        recovery.setMode(GameMode.ADVENTURE);
 
-        resetParticipants();
+        recovery.resetParticipants();
+    }
 
-        finishGameSettlement(
-                () -> {
-                    audience().message(getTeamPointsRank());
-                    announceGameEnd(
-                            TNTRunMessages.TNT_RUN_GAME_END_TITLE,
-                            TNTRunMessages.TNT_RUN_GAME_END_SUBTITLE);
-                });
+    @Override
+    protected void publishResult() {
+        audience.message(slot.getTeamPointsRank());
+        audience.end(
+                TNTRunMessages.TNT_RUN_GAME_END_TITLE, TNTRunMessages.TNT_RUN_GAME_END_SUBTITLE);
     }
 
     protected void calculatePoints() {
         int survivedPlayerNum = 0;
 
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             if (!deathPlayer.contains(uuid)) {
                 addPlayerPoints(uuid, 100);
                 survivedPlayerNum++;
@@ -571,10 +524,9 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                     0,
                     35,
                     10);
-            audience()
-                    .message(
-                            TNTRunMessages.TNT_RUN_FALL_INTO_VOID.replace(
-                                    "%player%", CoreMessages.formatPlayerName(plugin, player)));
+            audience.message(
+                    TNTRunMessages.TNT_RUN_FALL_INTO_VOID.replace(
+                            "%player%", CoreMessages.formatPlayerName(plugin, player)));
         }
     }
 
@@ -587,7 +539,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     }
 
     private void addPointsToAllSurvivePlayers() {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             if (!deathPlayer.contains(uuid)) {
                 addPlayerPoints(uuid, 4);
             }
@@ -595,7 +547,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     }
 
     private void addPointsToAllSurvivePlayers(int points) {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             if (!deathPlayer.contains(uuid)) {
                 addPlayerPoints(uuid, points);
             }
@@ -605,9 +557,9 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     @Override
     public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {
         Player player = event.getEntity();
-        if (notAreaPlayer(player)) return;
+        if (slot.notAreaPlayer(player)) return;
 
-        GameStageEnum stage = getGameStageEnum();
+        GameStageEnum stage = stage();
         boolean preGameDeath =
                 stage == GameStageEnum.PREPARATION || stage == GameStageEnum.COUNTDOWN;
         event.setKeepInventory(true);
@@ -619,7 +571,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
             addDeathPlayer(player);
         }
 
-        scheduleParticipantRespawn(
+        slot.scheduleParticipantRespawn(
                 player,
                 () -> {
                     player.setFallDistance(0f);
@@ -629,8 +581,7 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
                     } else if (stage == GameStageEnum.PROGRESS) {
                         plugin.getGameManager()
                                 .getSpectatorManager()
-                                .enterParticipantSpectator(
-                                        player, this, getSpectatorSpawnLocation());
+                                .enterParticipantSpectator(player, slot, spectatorSpawn());
                     }
                 });
     }
@@ -638,50 +589,49 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        if (notAreaPlayer(player)) {
+        if (slot.notAreaPlayer(player)) {
             return;
         }
 
-        if (getGameStageEnum() == GameStageEnum.PROGRESS) {
+        if (stage() == GameStageEnum.PROGRESS) {
             addDeathPlayer(player);
             plugin.getGameManager()
                     .getSpectatorManager()
-                    .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
+                    .enterParticipantSpectator(player, slot, spectatorSpawn());
             return;
         }
     }
 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
-        if (notAreaPlayer(player)) {
+        if (slot.notAreaPlayer(player)) {
             return;
         }
 
-        if (getGameStageEnum() == GameStageEnum.PROGRESS) {
+        if (stage() == GameStageEnum.PROGRESS) {
             addDeathPlayer(player);
             plugin.getGameManager()
                     .getSpectatorManager()
-                    .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
+                    .enterParticipantSpectator(player, slot, spectatorSpawn());
             return;
         }
-        if (getGameStageEnum() == GameStageEnum.PREPARATION
-                || getGameStageEnum() == GameStageEnum.COUNTDOWN) {
+        if (stage() == GameStageEnum.PREPARATION || stage() == GameStageEnum.COUNTDOWN) {
             teleportPlayerToSpawnPoint(player);
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
-        recovery().teleportToLobby(player);
+        recovery.teleportToLobby(player);
         player.setGameMode(GameMode.ADVENTURE);
     }
 
     public int getSurvivedPlayerNums() {
-        return gamePlayers.size() - deathPlayer.size();
+        return participants().size() - deathPlayer.size();
     }
 
     public void teleportPlayerToSpawnPoint(Player player) {
         // During the rule-introduction phase everyone roams from the introduction spawn point.
-        if (isIntroductionPhase()) {
-            player.teleport(getPreparationTeleportLocation(getSpectatorSpawnLocation()));
+        if (slot.isIntroductionPhase()) {
+            player.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
             return;
         }
         Location location = playerSpawnLocations.get(player.getUniqueId());
@@ -698,69 +648,55 @@ public class TNTRunTeamArea extends BaseMultiTeamGameInstance {
     }
 
     /**
-     * In-bounds means inside some copy's own box. With the prepare/template model each stamped copy
-     * is a self-contained sub-arena, so the play area is the set of per-copy boxes (not one box
-     * spanning the void gaps between them).
-     */
-    @Override
-    public boolean notInArea(Location location) {
-        List<BoundingBox> boxes = getGameConfig().getCopyBoxes();
-        if (boxes.isEmpty()
-                || location == null
-                || location.getWorld() == null
-                || !location.getWorld().getName().equals(getWorldName())) {
-            return true;
-        }
-        Vector point = location.toVector();
-        for (int index : getSelectedArenaIndices(boxes.size())) {
-            if (boxes.get(index).contains(point)) return false;
-        }
-        return true;
-    }
-
-    /**
      * Participant fall checks may extend below the schematic without changing its terrain bounds.
      */
     public boolean notInPlayerArea(Location location) {
         return location == null
                 || location.getWorld() == null
-                || !location.getWorld().getName().equals(getWorldName())
-                || getGameConfig().getCopyBoxes().isEmpty()
-                || !getGameConfig()
-                        .isInsidePlayerBounds(
-                                location.toVector(),
-                                getSelectedArenaIndices(getGameConfig().getCopyBoxes().size()));
-    }
-
-    @Override
-    public TNTRunConfig getGameConfig() {
-        return (TNTRunConfig) gameConfig;
-    }
-
-    @Override
-    public TNTRunHandler getGameHandler() {
-        return (TNTRunHandler) gameHandler;
-    }
-
-    @Override
-    public SubArenaPolicy subArenaPolicy() {
-        return SubArenaPolicy.PARTITIONED_GRID;
-    }
-
-    @Override
-    public int subArenaCount() {
-        return getGameConfig().getPlayerSpawnPoints().size();
+                || !location.getWorld().getName().equals(slot.getWorldName())
+                || config.getCopyBoxes().isEmpty()
+                || !config.isInsidePlayerBounds(location.toVector(), activeSubArenas);
     }
 
     @Override
     public Map<Integer, Location> spectatorArenaLocations() {
-        var spawns = getGameConfig().getPlayerSpawnPoints();
+        var spawns = config.getPlayerSpawnPoints();
         if (spawns == null) return Map.of();
         Map<Integer, Location> result = new LinkedHashMap<>();
-        for (int index = 0; index < spawns.size(); index++) {
+        for (int index : activeSubArenas) {
             var location = LocationConfig.safeLocation(spawns.get(index));
             if (location != null) result.put(index, location);
         }
         return result;
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        TNTRunSidebar.contribute(this, sidebar);
+    }
+
+    private final TNTRunEvents bindings = new TNTRunEvents(this);
+
+    @Override
+    protected void onOpen() {
+        bindings.open(events);
+    }
+
+    void assignSpawns() {
+        var locations = selectedSpawnPoints().stream().map(LocationConfig::readLocation).toList();
+        // Carry uneven remainders across teams. Full cycles leave all towers level,
+        // so the next team can start one tower further along.
+        int offset = 0;
+        for (var team : teams()) {
+            for (var id : team.getMembers()) {
+                if (contains(id))
+                    playerSpawnLocations.put(id, locations.get(offset++ % locations.size()));
+            }
+            if (playerSpawnLocations.size() % locations.size() == 0) offset++;
+        }
+    }
+
+    public TNTRunSession(SessionContext<TNTRunConfig> request) {
+        super(request);
     }
 }

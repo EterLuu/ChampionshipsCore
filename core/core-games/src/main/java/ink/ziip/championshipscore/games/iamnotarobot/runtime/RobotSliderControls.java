@@ -8,9 +8,9 @@ import org.bukkit.entity.Player;
 import java.util.*;
 
 final class RobotSliderControls {
-    private final RobotArea area;
+    private final RobotSession area;
 
-    RobotSliderControls(RobotArea area) {
+    RobotSliderControls(RobotSession area) {
         this.area = area;
     }
 
@@ -37,14 +37,14 @@ final class RobotSliderControls {
     }
 
     private void confirmSlider(
-            RobotArea.Lane lane, SliderStation station, SliderStation partner, int tick) {
+            RobotSession.Lane lane, SliderStation station, SliderStation partner, int tick) {
         if (!station.confirm(partner, tick)) return;
         int duration = station.state.solveDuration();
         int total = area.sliderTimes.size();
         String rank =
                 total == 0
-                        ? RobotArea.text("slider-first")
-                        : RobotArea.text(
+                        ? RobotSession.text("slider-first")
+                        : RobotSession.text(
                                 "slider-percent",
                                 100L
                                         * area.sliderTimes.stream()
@@ -57,7 +57,7 @@ final class RobotSliderControls {
         if (lane.run().sliderDone(owner)) station.updateNameplate(true);
         area.teamMessage(
                 lane,
-                RobotArea.text(
+                RobotSession.text(
                         "slider-result",
                         station.ownerName(),
                         station.hall.name(),

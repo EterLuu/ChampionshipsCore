@@ -2,16 +2,17 @@ package ink.ziip.championshipscore.games.tntrun.presentation;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.papi.BaseGamePlaceholder;
 import ink.ziip.championshipscore.games.registry.GameModule;
-import ink.ziip.championshipscore.games.tntrun.runtime.TNTRunTeamArea;
-import ink.ziip.championshipscore.spi.game.GameStageEnum;
+import ink.ziip.championshipscore.games.tntrun.TNTRunManager;
+import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
+import ink.ziip.championshipscore.games.tntrun.runtime.TNTRunSession;
 
 import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.NotNull;
 
-public class TNTRunExpansion extends BaseGamePlaceholder<TNTRunTeamArea> {
+public class TNTRunExpansion extends BaseGamePlaceholder<ArenaSlot<TNTRunConfig>> {
     public TNTRunExpansion(RuntimePlugin championshipsCore) {
         super(championshipsCore);
     }
@@ -22,7 +23,7 @@ public class TNTRunExpansion extends BaseGamePlaceholder<TNTRunTeamArea> {
     }
 
     @Override
-    protected BaseGameInstanceManager<TNTRunTeamArea> getManager() {
+    protected TNTRunManager getManager() {
         return plugin.getGameManager().manager(GameModule.TNT_RUN);
     }
 
@@ -32,32 +33,29 @@ public class TNTRunExpansion extends BaseGamePlaceholder<TNTRunTeamArea> {
         /* Non-Player required placeholders */
 
         if (params.startsWith("area_tnt_rain_countdown_")) {
-            TNTRunTeamArea tntRunTeamArea =
-                    resolveArea(params, "area_tnt_rain_countdown_", offlinePlayer);
-            if (tntRunTeamArea == null) {
+            TNTRunSession session =
+                    resolveSession(params, "area_tnt_rain_countdown_", offlinePlayer);
+            if (session == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
-            if (tntRunTeamArea.getGameStageEnum() != GameStageEnum.PROGRESS) {
-                return String.valueOf(0);
-            }
-
-            int timer = tntRunTeamArea.getTimer();
-            if (timer >= 120) return String.valueOf(timer - 120);
-            if (timer >= 60) return String.valueOf(timer - 60);
-            if (timer >= 20) return String.valueOf(timer - 20);
-
-            return String.valueOf(0);
+            return Integer.toString(TNTRunSidebar.rainCountdown(session));
         }
         if (params.startsWith("area_survived_players_")) {
-            TNTRunTeamArea tntRunTeamArea =
-                    resolveArea(params, "area_survived_players_", offlinePlayer);
-            if (tntRunTeamArea == null) {
+            TNTRunSession session = resolveSession(params, "area_survived_players_", offlinePlayer);
+            if (session == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
-            return String.valueOf(tntRunTeamArea.getSurvivedPlayerNums());
+            return String.valueOf(session.getSurvivedPlayerNums());
         }
 
         // Placeholder is unknown by the Expansion
         return null;
+    }
+
+    private TNTRunSession resolveSession(String params, String prefix, OfflinePlayer player) {
+        var slot = resolveArea(params, prefix, player);
+        return slot != null && slot.activeSession() instanceof TNTRunSession session
+                ? session
+                : null;
     }
 }

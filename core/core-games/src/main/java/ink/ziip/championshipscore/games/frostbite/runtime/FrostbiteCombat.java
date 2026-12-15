@@ -18,10 +18,10 @@ import org.bukkit.util.Vector;
 import java.util.*;
 
 final class FrostbiteCombat {
-    private final FrostbiteArea area;
+    private final FrostbiteSession area;
     private final RuntimePlugin plugin;
 
-    FrostbiteCombat(FrostbiteArea area, RuntimePlugin plugin) {
+    FrostbiteCombat(FrostbiteSession area, RuntimePlugin plugin) {
         this.area = area;
         this.plugin = plugin;
     }
@@ -59,9 +59,9 @@ final class FrostbiteCombat {
                         attacker,
                         victim.getUniqueId(),
                         area.tick,
-                        area.getGameConfig().getFreezeSeconds() * 20)) return false;
+                        area.slot().getGameConfig().getFreezeSeconds() * 20)) return false;
         boolean phoenix = area.abilities().has(victim, FrostbiteItem.PHOENIX);
-        FrostbiteArea.Prop camp = area.abilities().camp(victim.getUniqueId());
+        FrostbiteSession.Prop camp = area.abilities().camp(victim.getUniqueId());
         Location frozenAt = victim.getLocation().clone();
         clearCombat(victim);
         if (phoenix) {
@@ -99,7 +99,8 @@ final class FrostbiteCombat {
                             FrostbiteMessages.FROSTBITE_FREEZE_SUCCESS.replace(
                                     "%player%", CoreMessages.formatPlayerName(plugin, victim))));
         }
-        area.audience()
+        area.slot()
+                .audience()
                 .message(
                         FrostbiteMessages.FROSTBITE_FREEZE
                                 .replace(

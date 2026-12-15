@@ -19,7 +19,7 @@ import ink.ziip.championshipscore.core.database.daily.DailyStatsDao;
 import ink.ziip.championshipscore.core.player.PlayerManager;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.games.lasershowdown.runtime.LaserScoreFixture;
-import ink.ziip.championshipscore.games.lasershowdown.runtime.LaserShowdownTeamArea;
+import ink.ziip.championshipscore.games.lasershowdown.runtime.LaserShowdownSession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.junit.jupiter.api.Nested;
@@ -43,7 +43,9 @@ class LaserDailyStatsTest {
             Set<UUID> opponents = Set.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
             var winner = new TestTeam(1, Set.of(solo));
             var loser = new TestTeam(2, opponents);
-            var area = allocate(LaserShowdownTeamArea.class);
+            var area =
+                    ink.ziip.championshipscore.core.game.instance.InstanceFixture.isolated(
+                            LaserShowdownSession.class);
             LaserScoreFixture.seed(area, Map.of(winner, 10, loser, 9));
             var plugin = allocate(ChampionshipsCore.class);
             set(plugin, "playerManager", allocate(TestPlayerNames.class));
@@ -111,7 +113,7 @@ class LaserDailyStatsTest {
                                     UUID.randomUUID(),
                                     GameTypeEnum.LaserShowdown,
                                     "arena",
-                                    area,
+                                    area.slot(),
                                     List.of(winner, loser),
                                     players,
                                     1L);
@@ -240,7 +242,7 @@ class LaserDailyStatsTest {
                                 UUID.randomUUID(),
                                 GameTypeEnum.LaserShowdown,
                                 "arena",
-                                area,
+                                area.slot(),
                                 List.of(winner, loser),
                                 players,
                                 1L),

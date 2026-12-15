@@ -194,19 +194,23 @@ class FourArenaPrepareFlowTest {
             assertTrue(laser.contains(fourth, 3));
             assertFalse(laser.contains(fourth, 0));
             var area =
-                    allocate(
-                            ink.ziip.championshipscore.games.lasershowdown.runtime
-                                    .LaserShowdownTeamArea.class);
-            set(area, "gameConfig", laser);
-            set(area, "areaLocations", new ArrayList<>());
-            assertEquals(4, area.getArenaCount());
+                    ink.ziip.championshipscore.games.lasershowdown.LaserShowdownManager.layout(
+                            laser);
+            assertEquals(4, area.subArenaCount());
             laser.ensurePlayerSpawnPoints().set("area1", List.of());
             assertTrue(
-                    area.getPlayableArenaIndices().isEmpty(),
+                    ink.ziip.championshipscore.games.lasershowdown.LaserShowdownManager.layout(
+                                    laser)
+                            .playableSubArenaIndices()
+                            .isEmpty(),
                     "live edits must replace the spawn cache");
             laser.ensurePlayerSpawnPoints()
                     .set("area1", List.of("arena-world:72.5:22:-38.5:45:10"));
-            assertEquals(List.of(0, 1, 2, 3), area.getPlayableArenaIndices());
+            assertEquals(
+                    List.of(0, 1, 2, 3),
+                    ink.ziip.championshipscore.games.lasershowdown.LaserShowdownManager.layout(
+                                    laser)
+                            .playableSubArenaIndices());
         }
         config.saveOptions();
         assertTrue(session.getFlow().validate(session).isEmpty());

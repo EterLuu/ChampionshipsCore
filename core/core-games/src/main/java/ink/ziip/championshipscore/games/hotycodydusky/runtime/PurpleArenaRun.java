@@ -37,7 +37,7 @@ final class PurpleArenaRun {
 
     private static final int SKILL_COOLDOWN_TICKS = 300;
     private static final NamespacedKey REACH = new NamespacedKey("championshipscore", "hoty_reach");
-    private final HotyCodyDuskyTeamArea area;
+    private final HotyCodyDuskySession area;
     private final PurpleCorruption corruption;
     private final BasinFootprints tracks;
     private final Map<Integer, PurpleLift> lifts = new HashMap<>();
@@ -51,7 +51,7 @@ final class PurpleArenaRun {
 
     private int now;
 
-    PurpleArenaRun(HotyCodyDuskyTeamArea area, RuntimePlugin plugin) {
+    PurpleArenaRun(HotyCodyDuskySession area, RuntimePlugin plugin) {
         this.area = area;
         corruption = new PurpleCorruption(area);
         tracks = new BasinFootprints(plugin);
@@ -196,7 +196,7 @@ final class PurpleArenaRun {
     private List<Player> nearbyRunners(Player source, double range, int limit) {
         int arena = area.arenaOf(source.getUniqueId());
         Location at = source.getLocation();
-        return area.getParticipantUniqueIds().stream()
+        return area.participants().stream()
                 .map(Bukkit::getPlayer)
                 .filter(Objects::nonNull)
                 .filter(
@@ -221,15 +221,16 @@ final class PurpleArenaRun {
     }
 
     private Location origin(int index) {
-        return area.getGameConfig()
+        return area.slot()
+                .getGameConfig()
                 .getCopyGrid()
                 .origin(index)
-                .toLocation(Bukkit.getWorld(area.getWorldName()));
+                .toLocation(Bukkit.getWorld(area.slot().getWorldName()));
     }
 
     private List<Player> arenaPlayers(int arena) {
         List<Player> players = new ArrayList<>();
-        for (UUID id : area.getParticipantUniqueIds()) {
+        for (UUID id : area.participants()) {
             Player p = Bukkit.getPlayer(id);
             if (p != null
                     && area.arenaOf(id) == arena
@@ -260,9 +261,9 @@ final class PurpleArenaRun {
 
     void tick(int ticks) {
         now = ticks;
-        var config = area.getGameConfig();
+        var config = area.slot().getGameConfig();
         Map<Integer, List<Player>> groups = new HashMap<>();
-        for (UUID id : area.getParticipantUniqueIds()) {
+        for (UUID id : area.participants()) {
             Player p = Bukkit.getPlayer(id);
             if (p != null
                     && !area.getDeathPlayer().contains(id)
@@ -430,7 +431,7 @@ final class PurpleArenaRun {
     }
 
     void close() {
-        for (UUID id : area.getParticipantUniqueIds()) forget(id);
+        for (UUID id : area.participants()) forget(id);
         corruption.close();
         tracks.close();
         ropes.values().forEach(PurpleRope::close);

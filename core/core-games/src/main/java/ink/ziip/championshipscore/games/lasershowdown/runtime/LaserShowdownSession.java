@@ -1,16 +1,16 @@
 package ink.ziip.championshipscore.games.lasershowdown.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.LaserShowdownMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.DailyCombatStats;
 import ink.ziip.championshipscore.core.daily.LaserShowdownStats;
 import ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
-import ink.ziip.championshipscore.core.game.start.ArenaSelection;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.util.glow.TimedPlayerGlow;
 import ink.ziip.championshipscore.games.laser.mechanics.LaserGunMechanics;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.games.laser.presentation.LaserCombatMessages;
@@ -24,10 +24,9 @@ import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponSelection;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponState;
 import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig;
 import ink.ziip.championshipscore.games.lasershowdown.mechanics.LaserSpawnSelector;
+import ink.ziip.championshipscore.games.lasershowdown.presentation.LaserShowdownSidebar;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
-import ink.ziip.championshipscore.spi.game.SubArenaPolicy;
 
 import org.bukkit.*;
 import org.bukkit.entity.*;
@@ -45,7 +44,8 @@ import org.jetbrains.annotations.NotNull;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 
-public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements DailyCombatStats {
+public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownConfig>
+        implements DailyCombatStats {
     private ShowdownCombat combat;
 
     private ShowdownCombat combat() {
@@ -55,7 +55,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
 
     static final int DAILY_DURATION_SECONDS = 900;
     static final int DAILY_KILL_TARGET = 40;
-    private final List<List<Location>> areaLocations = new ArrayList<>();
+    private List<List<Location>> areaLocations = List.of();
     LaserWeaponState weapons = new LaserWeaponState();
     private LaserChoices choices;
     final LaserSpawnSelector spawnSelector = new LaserSpawnSelector();
@@ -71,69 +71,18 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     private static final int AMMO_SLOT = 4;
     private static final String GUN_SELECTOR_TYPE = "gun-selector";
 
-    public LaserShowdownTeamArea(RuntimePlugin plugin, LaserShowdownConfig laserShowdownConfig) {
-        super(
-                plugin,
-                GameTypeEnum.LaserShowdown,
-                new LaserShowdownHandler(plugin),
-                laserShowdownConfig);
-
-        getGameHandler().setLaserShowdownTeamArea(this);
-
-        laserItemKey = new NamespacedKey(plugin, "lasershowdown-laser-item");
-
-        transitionTo(GameStageEnum.WAITING);
-
-        refreshArenaLocations();
-    }
-
-    private void refreshArenaLocations() {
-        if (!(gameConfig instanceof LaserShowdownConfig config)) return;
-        areaLocations.clear();
-        for (List<Location> locations : config.arenaSpawns())
-            areaLocations.add(new ArrayList<>(locations));
-    }
-
-    public int getArenaCount() {
-        refreshArenaLocations();
-        return areaLocations.size();
-    }
-
-    public void requireSpawns(List<Integer> selected) {
-        for (int index : selected)
-            if (areaLocations.get(index).isEmpty())
-                throw new IllegalArgumentException(
-                        MessageConfig.codeText("laser-showdown-config.empty-arena", index + 1));
-    }
-
-    /** Empty sub-arenas cannot supply initial or respawn locations. */
-    public List<Integer> getPlayableArenaIndices() {
-        refreshArenaLocations();
-        return java.util.stream.IntStream.range(0, areaLocations.size())
-                .filter(index -> !areaLocations.get(index).isEmpty())
-                .boxed()
-                .toList();
+    @Override
+    protected void onWorldsReady() {
+        areaLocations = config.arenaSpawns();
     }
 
     @Override
-    public void prepareRunMode(@NotNull GameRunMode mode) {
-        GameRunMode previous = getRunMode();
-        List<Integer> playable = mode == GameRunMode.DAILY ? getPlayableArenaIndices() : List.of();
-        if (mode == GameRunMode.DAILY && playable.isEmpty())
-            throw new IllegalStateException("Laser Showdown has no playable sub-arena");
-        super.prepareRunMode(mode);
-        if (mode == GameRunMode.DAILY) {
-            int arena = playable.get(ThreadLocalRandom.current().nextInt(playable.size()));
-            prepareArenaSelection(new ArenaSelection(List.of(arena)));
-        } else if (mode == GameRunMode.GAME && previous == GameRunMode.DAILY) {
-            prepareArenaSelection(ArenaSelection.all());
-        }
+    public Map<Integer, Location> spectatorArenaLocations() {
+        return Map.of();
     }
 
     private List<List<Location>> selectedArenaLocations() {
-        return getSelectedArenaIndices(areaLocations.size()).stream()
-                .map(areaLocations::get)
-                .toList();
+        return activeSubArenas.stream().map(areaLocations::get).toList();
     }
 
     private List<Location> randomArenaLocations() {
@@ -142,16 +91,16 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     public boolean notInPlayerArena(Player player, Location location) {
-        LaserShowdownConfig config = getGameConfig();
-        if (!config.hasCopyLayout() || !isGameplayParticipant(player)) return notInArea(location);
+
+        if (!config.hasCopyLayout() || !isGameplayParticipant(player))
+            return slot.notInArea(location);
         var seat = assignments.seat(player.getUniqueId());
         if (seat != null) return !config.contains(location, seat.arena());
-        return getSelectedArenaIndices(areaLocations.size()).stream()
-                .noneMatch(arena -> config.contains(location, arena));
+        return activeSubArenas.stream().noneMatch(arena -> config.contains(location, arena));
     }
 
     List<Player> players() {
-        return gamePlayers.stream().map(Bukkit::getPlayer).filter(Objects::nonNull).toList();
+        return participants().stream().map(Bukkit::getPlayer).filter(Objects::nonNull).toList();
     }
 
     @Override
@@ -181,58 +130,49 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     @Override
-    public void resetArea() {
+    public void resetArena() {
         discardRound();
         weapons = new LaserWeaponState();
-        cleanDroppedItems();
-        World world = getSpectatorSpawnLocation().getWorld();
-        Vector pos1 = getGameConfig().getAreaPos1();
-        Vector pos2 = getGameConfig().getAreaPos2();
-        BoundingBox boundingBox =
-                new BoundingBox(
-                        pos1.getX(),
-                        pos1.getY(),
-                        pos1.getZ(),
-                        pos2.getX(),
-                        pos2.getY(),
-                        pos2.getZ());
-        if (world != null) {
-            for (Entity entity : world.getNearbyEntities(boundingBox)) {
-                if (entity instanceof Snowball) {
-                    entity.remove();
-                }
+        var world = slot.getWorld();
+        if (world == null || config.getAreaPos1() == null || config.getAreaPos2() == null) return;
+        if (config.hasCopyLayout()) {
+            for (int arena : activeSubArenas) {
+                var delta = config.getCopyGrid().delta(arena);
+                clearProjectilesAndItems(
+                        world,
+                        config.getArenaMin().clone().add(delta),
+                        config.getArenaMax().clone().add(delta));
             }
-        }
+        } else clearProjectilesAndItems(world, config.getAreaPos1(), config.getAreaPos2());
+    }
+
+    private void clearProjectilesAndItems(World world, Vector min, Vector max) {
+        world.getNearbyEntities(
+                        BoundingBox.of(min, max),
+                        entity -> entity instanceof Snowball || entity instanceof Item)
+                .forEach(Entity::remove);
     }
 
     @Override
-    protected void prepareArena() {
-        refreshArenaLocations();
-    }
-
-    @Override
-    protected void startFormalPreparation() {
-        choices = roundHistory(LaserChoices.class, LaserChoices::new);
+    public void prepareBout(int bout) {
+        choices = slot.roundHistory(LaserChoices.class, LaserChoices::new);
         assignSpawnLocations();
 
-        announceGamePreparation(LaserShowdownMessages.LASER_SHOWDOWN_START_PREPARATION);
+        audience.preparation(LaserShowdownMessages.LASER_SHOWDOWN_START_PREPARATION);
 
-        firstRoundGunSelectionWindow = LaserChoices.showInitialMenu(getExecutionContext());
+        firstRoundGunSelectionWindow = LaserChoices.showInitialMenu(context);
         startGameProgress();
     }
 
     void assignSpawnLocations() {
         assignments =
                 LaserArenaAssignments.assign(
-                        areaLocations,
-                        getSelectedArenaIndices(areaLocations.size()),
-                        gameTeams,
-                        gamePlayers);
+                        areaLocations, activeSubArenas, teams(), participants());
     }
 
     public void startGameProgress() {
-        setParticipantMode(GameMode.ADVENTURE);
-        resetParticipants();
+        recovery.setMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
 
         giveItemToAllGamePlayersAndTeleport();
         if (firstRoundGunSelectionWindow) {
@@ -253,10 +193,10 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         laserTick = 0;
         spawnSelector.clear();
         hideNameTags();
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             assignments.player(uuid).beginLife(laserTick);
             Player player = Bukkit.getPlayer(uuid);
-            if (player != null)
+            if (player != null && isGameplayParticipant(player))
                 player.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 60, 0));
         }
 
@@ -272,54 +212,56 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
                                     duration);
                             calculateCurrentRank();
                         },
-                        this::endGame)) return;
+                        this::finishBout)) return;
         eachGameTick(1L, this::tickLaserCombat);
     }
 
     @Override
-    public Location getSpectatorSpawnLocation() {
+    public Location spectatorSpawn() {
         try {
             List<Location> locations = randomArenaLocations();
             return locations.get(ThreadLocalRandom.current().nextInt(locations.size()));
         } catch (Exception ignored) {
-            return gameConfig.getSpectatorSpawnPoint();
+            return config.getSpectatorSpawnPoint();
         }
     }
 
-    public void endGame() {
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
+    @Override
+    protected void beforeSettlement() {
+
         stopRound();
-        for (UUID id : gamePlayers) finishLife(id);
-        if (isSettlementAllowed()) calculatePoints();
+        for (UUID id : participants()) finishLife(id);
+        calculatePoints();
+    }
 
-        beginPostGameSettlement();
+    @Override
+    public void onSettlementStarted() {
 
-        resetParticipants();
+        recovery.resetParticipants();
 
-        setParticipantMode(GameMode.ADVENTURE);
+        recovery.setMode(GameMode.ADVENTURE);
+    }
 
-        finishGameSettlement(
-                () -> {
-                    audience().message(getTeamPointsRank());
-                    announceGameEnd(
-                            LaserShowdownMessages.LASER_SHOWDOWN_GAME_END_TITLE,
-                            LaserShowdownMessages.LASER_SHOWDOWN_GAME_END_SUBTITLE);
-                });
+    @Override
+    protected void publishResult() {
+        audience.message(slot.getTeamPointsRank());
+        audience.end(
+                LaserShowdownMessages.LASER_SHOWDOWN_GAME_END_TITLE,
+                LaserShowdownMessages.LASER_SHOWDOWN_GAME_END_SUBTITLE);
     }
 
     protected void calculatePoints() {
-        scores.awardRanks(getGameTeams(), this::addPlayerPoints);
+        scores.awardRanks(teams(), this::addPlayerPoints);
     }
 
     @Override
     public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {
         Player player = event.getEntity();
-        if (notAreaPlayer(player)) {
+        if (slot.notAreaPlayer(player)) {
             return;
         }
 
-        if (getGameStageEnum() == GameStageEnum.PROGRESS) {
+        if (stage() == GameStageEnum.PROGRESS) {
 
             event.deathMessage(null);
             ChampionshipTeam playerChampionshipTeam =
@@ -328,13 +270,13 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
                 String message =
                         LaserShowdownMessages.LASER_SHOWDOWN_PLAYER_DEATH.replace(
                                 "%player%", CoreMessages.formatPlayerName(plugin, player));
-                audience().message(message);
+                audience.message(message);
             }
         }
 
         UUID id = player.getUniqueId();
         var state = assignments.player(id);
-        if (getGameStageEnum() == GameStageEnum.PROGRESS && state != null) {
+        if (stage() == GameStageEnum.PROGRESS && state != null) {
             player.playHurtAnimation(0F);
             Location deathLoc = player.getLocation();
             if (deathLoc != null && deathLoc.getWorld() != null) {
@@ -354,14 +296,14 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
             spawnSelector.died(id, player.getLocation());
             state.die(laserTick);
         }
-        scheduleParticipantRespawn(
+        slot.scheduleParticipantRespawn(
                 player,
                 () -> {
-                    if (getGameStageEnum() == GameStageEnum.PROGRESS) {
+                    if (stage() == GameStageEnum.PROGRESS) {
                         if (state != null
                                 && state == assignments.player(id)
                                 && state.respawnAt() != null) {
-                            recoveryMechanic().eliminate(player, null);
+                            respawns.eliminate(player, null);
                             LaserCombatMessages.showDeathBeat(
                                     player,
                                     null,
@@ -369,7 +311,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
                                     Math.max(1, state.respawnAt() - laserTick));
                         } else restoreConnection(player);
                     } else {
-                        if (assignments.seat(id) != null && !isIntroductionPhase())
+                        if (assignments.seat(id) != null && !slot.isIntroductionPhase())
                             givePlayerItem(player);
                         teleportPlayerToSpawnLocation(player);
                     }
@@ -389,7 +331,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
             scores.remove(id);
             weapons.forget(id);
             spawnSelector.remove(id);
-            if (choices != null && !getExecutionContext().formalEvent()) choices.remove(id);
+            if (choices != null && !context.formalEvent()) choices.remove(id);
             if (respawnGlow != null) respawnGlow.clearPlayer(id);
             if (nameTags != null) nameTags.remove(id);
         }
@@ -399,11 +341,11 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
         Player player = event.getPlayer();
 
-        if (notAreaPlayer(player)) {
+        if (slot.notAreaPlayer(player)) {
             return;
         }
 
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (stage() != GameStageEnum.PROGRESS) {
             return;
         }
 
@@ -422,33 +364,36 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
                     LaserShowdownMessages.LASER_SHOWDOWN_PLAYER_LEAVE.replace(
                             "%player%", CoreMessages.formatPlayerName(plugin, player));
 
-            audience().message(message);
+            audience.message(message);
         }
     }
 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
-        if (notAreaPlayer(player)) {
+        if (slot.notAreaPlayer(player)) {
             return;
         }
 
-        if (getGameStageEnum() == GameStageEnum.PREPARATION) {
+        if (stage() == GameStageEnum.PREPARATION) {
             player.setGameMode(GameMode.ADVENTURE);
             teleportPlayerToSpawnLocation(player);
             return;
         }
 
-        if (getGameStageEnum() == GameStageEnum.COUNTDOWN
-                || getGameStageEnum() == GameStageEnum.PROGRESS) {
+        if (stage() == GameStageEnum.COUNTDOWN || stage() == GameStageEnum.PROGRESS) {
             restoreConnection(player);
             return;
         }
-        recovery().teleportToLobby(player);
+        recovery.teleportToLobby(player);
         player.setGameMode(GameMode.ADVENTURE);
     }
 
     public int getPlayerIndividualKills(Player player) {
-        return scores.individual(player.getUniqueId());
+        return getPlayerIndividualKills(player.getUniqueId());
+    }
+
+    public int getPlayerIndividualKills(UUID id) {
+        return scores.individual(id);
     }
 
     public List<String> getCurrentRank() {
@@ -462,7 +407,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
 
     /** Includes zero-score teams and uses a stable team-id tiebreaker. */
     public List<ChampionshipTeam> getRankedTeams() {
-        return scores.ranked(getGameTeams());
+        return scores.ranked(teams());
     }
 
     private void calculateCurrentRank() {
@@ -473,9 +418,9 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     private void restoreConnection(Player player) {
-        if (!isCurrentParticipantConnection(captureGameGeneration(), player)) return;
+        if (!slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player)) return;
         UUID id = player.getUniqueId();
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (stage() != GameStageEnum.PROGRESS) {
             player.setGameMode(GameMode.ADVENTURE);
             givePlayerItem(player);
             teleportPlayerToSpawnLocation(player);
@@ -486,9 +431,9 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         Integer deadline = state.respawnAt();
         if (deadline != null) {
             if (deadline > laserTick) {
-                kits().clear(player);
+                kits.clear(player);
                 player.setLevel(0);
-                recoveryMechanic().eliminate(player, null);
+                respawns.eliminate(player, null);
             } else respawnPlayer(player);
             return;
         }
@@ -504,7 +449,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
 
     /** Boundary recovery retains this life's health, magazine and original protection deadline. */
     public void returnToArena(Player player) {
-        if (!isCurrentParticipantConnection(captureGameGeneration(), player)
+        if (!slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player)
                 || !isGameplayParticipant(player)
                 || player.getGameMode() != GameMode.ADVENTURE
                 || !alive(player)) return;
@@ -514,16 +459,16 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     public void respawnPlayer(Player player) {
-        long generation = captureGameGeneration();
+        long generation = slot.captureGameGeneration();
         UUID id = player.getUniqueId();
-        if (!isCurrentParticipantConnection(generation, player)
-                || getGameStageEnum() != GameStageEnum.PROGRESS) return;
+        if (!slot.isCurrentParticipantConnection(generation, player)
+                || stage() != GameStageEnum.PROGRESS) return;
         var state = assignments.player(id);
         if (state == null) return;
         Integer deadline = state.respawnAt();
         if (deadline == null || deadline > laserTick) return;
-        plugin.getGameManager().getSpectatorManager().resumeParticipant(player, this);
-        if (!isCurrentParticipantConnection(generation, player)
+        plugin.getGameManager().getSpectatorManager().resumeParticipant(player, slot);
+        if (!slot.isCurrentParticipantConnection(generation, player)
                 || assignments.player(id) != state
                 || !isGameplayParticipant(player)) return;
         player.setGameMode(GameMode.ADVENTURE);
@@ -535,8 +480,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
         syncGunSelection(player);
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6F, 1.35F);
         LaserCombatMessages.showRespawned(player);
-        if (respawnGlow == null)
-            respawnGlow = new ink.ziip.championshipscore.core.util.glow.TimedPlayerGlow(plugin);
+        if (respawnGlow == null) respawnGlow = new TimedPlayerGlow(plugin);
         respawnGlow.show(
                 player,
                 players().stream()
@@ -549,7 +493,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
                 60L);
     }
 
-    private ink.ziip.championshipscore.core.util.glow.TimedPlayerGlow respawnGlow;
+    private TimedPlayerGlow respawnGlow;
 
     boolean sameArena(Player first, Player second) {
         return assignments.together(first.getUniqueId(), second.getUniqueId());
@@ -558,13 +502,13 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     public synchronized void teleportPlayerToSpawnLocation(Player player) {
         if (!isGameplayParticipant(player)) return;
         // During the rule-introduction phase everyone roams from the introduction spawn point.
-        if (isIntroductionPhase()) {
-            player.teleport(getPreparationTeleportLocation(getSpectatorSpawnLocation()));
+        if (slot.isIntroductionPhase()) {
+            player.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
             return;
         }
         var seat = assignments.seat(player.getUniqueId());
         List<Location> locations = seat == null ? randomArenaLocations() : seat.respawns();
-        if (getGameStageEnum() == GameStageEnum.PROGRESS) {
+        if (stage() == GameStageEnum.PROGRESS) {
             ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
             List<Location> enemies =
                     players().stream()
@@ -587,7 +531,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     private void teleportPlayersToSpawnLocation() {
-        for (UUID uuid : List.copyOf(gamePlayers)) {
+        for (UUID uuid : List.copyOf(participants())) {
             Player player = Bukkit.getPlayer(uuid);
             var seat = assignments.seat(uuid);
             if (seat != null && player != null && isGameplayParticipant(player))
@@ -596,9 +540,9 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     private void giveItemToAllGamePlayersAndTeleport() {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
-            if (player != null) {
+            if (player != null && isGameplayParticipant(player)) {
                 givePlayerItem(player);
             }
         }
@@ -621,7 +565,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
 
         ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(player);
         if (championshipTeam != null) {
-            kits().armor(player, championshipTeam, KitAndEquipmentTrait.Armor.HELMET);
+            kits.armor(player, championshipTeam, KitAndEquipmentTrait.Armor.HELMET);
         }
         double initHp = assignments.player(player.getUniqueId()).health();
         player.setLevel((int) Math.ceil(initHp));
@@ -630,9 +574,9 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     private void tickLaserCombat() {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
+        if (stage() != GameStageEnum.PROGRESS) return;
         laserTick++;
-        if (laserTick % 5 == 0 && nameTags != null) nameTags.refresh(gamePlayers);
+        if (laserTick % 5 == 0 && nameTags != null) nameTags.refresh(participants());
         for (Player player : players()) {
             UUID id = player.getUniqueId();
             var state = assignments.player(id);
@@ -658,7 +602,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
                     && player.isHandRaised()
                     && player.getActiveItemHand() == EquipmentSlot.HAND
                     && !weapons.reloading(id)) combat().fireGun(player, gun);
-            if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
+            if (stage() != GameStageEnum.PROGRESS) return;
             if (weapons.reloading(id) && weapons.reloadRemaining(id, laserTick) == 0)
                 combat().completeReload(player);
             if (gun != null) {
@@ -729,13 +673,13 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     void openGunMenu(Player player) {
-        long generation = captureGameGeneration();
-        if (!isCurrentParticipantConnection(generation, player)
+        long generation = slot.captureGameGeneration();
+        if (!slot.isCurrentParticipantConnection(generation, player)
                 || !isGameplayParticipant(player)
-                || isIntroductionPhase()
+                || slot.isIntroductionPhase()
                 || assignments.seat(player.getUniqueId()) == null
                 || LaserGunMenu.isOpen(this, player)) return;
-        GameStageEnum stage = getGameStageEnum();
+        GameStageEnum stage = stage();
         LaserWeaponSelection life = currentLife(player.getUniqueId());
         if (stage == GameStageEnum.PROGRESS) {
             if (life == null || !life.openMenu(laserTick)) {
@@ -755,12 +699,12 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     private boolean canSelectGun(Player player, long generation, LaserWeaponSelection life) {
-        if (!isCurrentParticipantConnection(generation, player)
+        if (!slot.isCurrentParticipantConnection(generation, player)
                 || !isGameplayParticipant(player)
-                || isIntroductionPhase()
+                || slot.isIntroductionPhase()
                 || assignments.seat(player.getUniqueId()) == null
                 || life != currentLife(player.getUniqueId())) return false;
-        return switch (getGameStageEnum()) {
+        return switch (stage()) {
             case PREPARATION, COUNTDOWN -> true;
             case PROGRESS -> life != null && life.canSelect(laserTick);
             default -> false;
@@ -768,7 +712,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     private void closeGunMenu(Player player, long generation, LaserWeaponSelection life) {
-        if (!isCurrentParticipantConnection(generation, player)
+        if (!slot.isCurrentParticipantConnection(generation, player)
                 || life == null
                 || life != currentLife(player.getUniqueId())) return;
         life.closeMenu(laserTick);
@@ -922,12 +866,12 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     boolean active(Player player) {
-        return getGameStageEnum() == GameStageEnum.PROGRESS
+        return stage() == GameStageEnum.PROGRESS
                 && isGameplayParticipant(player)
                 && alive(player)
                 && player.getGameMode() == GameMode.ADVENTURE
                 && !notInPlayerArena(player, player.getLocation())
-                && !isManagedSpectator(player);
+                && !slot.isManagedSpectator(player);
     }
 
     private void equipGun(Player player, LaserGun gun) {
@@ -954,9 +898,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     int matchDurationSeconds() {
-        return getRunMode() == GameRunMode.DAILY
-                ? DAILY_DURATION_SECONDS
-                : getGameConfig().getTimer();
+        return slot.getRunMode() == GameRunMode.DAILY ? DAILY_DURATION_SECONDS : config.getTimer();
     }
 
     boolean reachedKillTarget(int individualKills, int teamKills) {
@@ -966,7 +908,7 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     private void hideNameTags() {
         restoreNameTags();
         nameTags = new LaserNameTags(plugin);
-        nameTags.refresh(gamePlayers);
+        nameTags.refresh(participants());
     }
 
     private void restoreNameTags() {
@@ -975,64 +917,39 @@ public class LaserShowdownTeamArea extends BaseMultiTeamGameInstance implements 
     }
 
     @Override
-    public LaserShowdownConfig getGameConfig() {
-        return (LaserShowdownConfig) gameConfig;
-    }
-
-    @Override
-    public void dispose() {
+    protected void onClose() {
         discardRound();
-        super.dispose();
-    }
-
-    @Override
-    public LaserShowdownHandler getGameHandler() {
-        return (LaserShowdownHandler) gameHandler;
-    }
-
-    @Override
-    public void contributeSidebar(SidebarContribution sidebar) {
-        if (sidebar.hasSlot("{ranking}")) sidebar.ranking(getRankedTeams(), this::getTeamScore);
-    }
-
-    @Override
-    public SubArenaPolicy subArenaPolicy() {
-        return SubArenaPolicy.PARTITIONED_GRID;
-    }
-
-    @Override
-    public List<Integer> playableSubArenaIndices() {
-        return getPlayableArenaIndices();
-    }
-
-    @Override
-    public int subArenaCount() {
-        return getArenaCount();
-    }
-
-    @Override
-    public void validateSubArenas(List<Integer> selected, int teams) {
-        requireSpawns(selected);
-    }
-
-    @Override
-    public boolean hasDailyCapacity() {
-        return !getPlayableArenaIndices().isEmpty();
     }
 
     @Override
     public Map<String, Location> namedSpectatorLocations() {
-        var section = getGameConfig().getPlayerSpawnPoints();
+        var section = config.getPlayerSpawnPoints();
         if (section == null) return Map.of();
-        List<String> names = new ArrayList<>(section.getKeys(false));
+        var names = new ArrayList<>(section.getKeys(false));
         names.sort(String.CASE_INSENSITIVE_ORDER);
         Map<String, Location> result = new LinkedHashMap<>();
-        for (String name : names)
-            section.getStringList(name).stream()
-                    .map(getGameConfig()::runtimePoint)
-                    .filter(Objects::nonNull)
-                    .findFirst()
-                    .ifPresent(location -> result.put(name, location));
+        for (int i = 0; i < areaLocations.size(); i++) {
+            if (!activeSubArenas.contains(i) || areaLocations.get(i).isEmpty()) continue;
+            String name = i < names.size() ? names.get(i) : "area" + (i + 1);
+            result.put(name, areaLocations.get(i).getFirst().clone());
+        }
         return result;
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        LaserShowdownSidebar.contribute(this, sidebar);
+    }
+
+    private final LaserShowdownEvents bindings = new LaserShowdownEvents(this);
+
+    @Override
+    protected void onOpen() {
+        bindings.open(events);
+    }
+
+    public LaserShowdownSession(SessionContext<LaserShowdownConfig> request) {
+        super(request);
+        laserItemKey = new NamespacedKey(plugin, "lasershowdown-laser-item");
     }
 }

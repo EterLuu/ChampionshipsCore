@@ -338,10 +338,14 @@ public class GameAdmission {
                 SubArenaSupport.validate(area, selected, teams.size());
                 selection = ArenaSelection.explicit(selected);
             }
+            // Daily slots may narrow the automatic selection when they enter daily mode.
+            if (internal && context.runMode() == GameRunMode.DAILY)
+                area.prepareArenaSelection(selection);
             area.prepareRunMode(context.runMode());
             area.applyExecutionContext(context);
             current = area.currentRunGuard();
-            if (internal) area.prepareArenaSelection(selection);
+            if (internal && context.runMode() != GameRunMode.DAILY)
+                area.prepareArenaSelection(selection);
             area.setIntroductionEnabledForNextStart(introduction);
             return start.getAsBoolean() && current.getAsBoolean();
         }

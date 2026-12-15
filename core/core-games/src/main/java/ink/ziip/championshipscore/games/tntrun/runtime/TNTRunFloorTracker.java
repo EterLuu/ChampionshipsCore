@@ -17,6 +17,7 @@ final class TNTRunFloorTracker implements AutoCloseable {
     private final Plugin plugin;
     private final Supplier<List<Player>> participants;
     private final Predicate<Player> eligible;
+    private final Predicate<Location> inside;
     private final BooleanSupplier current;
     private final Map<Cell, Removal> pending = new HashMap<>();
     private final List<ArrayDeque<Removal>> due = new ArrayList<>(DELAY_TICKS + 1);
@@ -28,10 +29,12 @@ final class TNTRunFloorTracker implements AutoCloseable {
             Plugin plugin,
             Supplier<List<Player>> participants,
             Predicate<Player> eligible,
+            Predicate<Location> inside,
             BooleanSupplier current) {
         this.plugin = plugin;
         this.participants = participants;
         this.eligible = eligible;
+        this.inside = inside;
         this.current = current;
         for (int i = 0; i <= DELAY_TICKS; i++) due.add(new ArrayDeque<>());
     }
@@ -55,6 +58,7 @@ final class TNTRunFloorTracker implements AutoCloseable {
 
     private void observe(Player player) {
         Location location = player.getLocation();
+        if (!inside.test(location)) return;
         TNTRunBlockProbe.Hit hit = TNTRunBlockProbe.find(location, .3);
         if (hit == null) return;
         World world = location.getWorld();

@@ -11,7 +11,7 @@ import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
-import ink.ziip.championshipscore.games.hotycodydusky.runtime.HotyCodyDuskyTeamArea;
+import ink.ziip.championshipscore.games.hotycodydusky.runtime.HotyCodyDuskySession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.MessageConfigurations;
 
@@ -47,10 +47,12 @@ class LocatorAudiencesTest {
     @Test
     void hotCodSubfieldsAndUnallocatedParticipantsRemainIsolated() throws Exception {
         try (var f = new Fixture()) {
-            var fish = allocate(HotyCodyDuskyTeamArea.class);
+            var fish =
+                    ink.ziip.championshipscore.core.game.instance.InstanceFixture.isolated(
+                            HotyCodyDuskySession.class);
             Map<UUID, Integer> allocation = new HashMap<>(Map.of(f.a, 0, f.b, 0, f.c, 1, f.d, 1));
             set(fish, "playerArenas", allocation);
-            f.areas.claim(fish, f.ids.toArray(UUID[]::new));
+            f.areas.claim(fish.slot(), f.ids.toArray(UUID[]::new));
             assertEquals(Set.of(f.b), f.visibility.locatorAudiences().get(f.a));
             assertEquals(Set.of(f.d), f.visibility.locatorAudiences().get(f.c));
             allocation.put(f.b, 1);
@@ -155,12 +157,14 @@ class LocatorAudiencesTest {
             visibility = new PlayerVisibilityManager(plugin);
         }
 
-        HotyCodyDuskyTeamArea fish() throws Exception {
-            var fish = allocate(HotyCodyDuskyTeamArea.class);
+        ArenaSlot<?> fish() throws Exception {
+            var fish =
+                    ink.ziip.championshipscore.core.game.instance.InstanceFixture.isolated(
+                            HotyCodyDuskySession.class);
             Map<UUID, Integer> allocation = new HashMap<>();
             for (UUID id : ids) allocation.put(id, 0);
             set(fish, "playerArenas", allocation);
-            return fish;
+            return fish.slot();
         }
 
         public void close() throws Exception {

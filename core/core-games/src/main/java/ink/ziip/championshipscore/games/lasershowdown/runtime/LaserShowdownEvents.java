@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.games.lasershowdown.runtime;
 
-import ink.ziip.championshipscore.core.BaseListener;
-import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.game.event.EventScope;
 import ink.ziip.championshipscore.games.laser.presentation.LaserGunMenu;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -10,7 +9,6 @@ import io.papermc.paper.event.player.PlayerArmSwingEvent;
 
 import org.bukkit.GameMode;
 import org.bukkit.event.Event;
-import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.*;
 import org.bukkit.event.entity.*;
@@ -21,33 +19,24 @@ import org.bukkit.event.player.*;
 import org.bukkit.inventory.EquipmentSlot;
 
 /** Event boundary for the laser implementation of Laser Showdown. */
-public final class LaserShowdownHandler extends BaseListener {
-    private LaserShowdownTeamArea area;
-
-    public LaserShowdownHandler(RuntimePlugin plugin) {
-        super(plugin);
-    }
-
-    public void setLaserShowdownTeamArea(LaserShowdownTeamArea area) {
-        this.area = area;
-    }
+public final class LaserShowdownEvents {
+    private final LaserShowdownSession session;
 
     private boolean participant(org.bukkit.entity.Player player) {
-        return area != null && !area.notAreaPlayer(player);
+        return session != null && !session.slot().notAreaPlayer(player);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
     public void interact(PlayerInteractEvent event) {
         if (!participant(event.getPlayer())) return;
         org.bukkit.entity.Player player = event.getPlayer();
-        if (area.getGameStageEnum() == GameStageEnum.PREPARATION
-                || area.getGameStageEnum() == GameStageEnum.COUNTDOWN) {
+        if (session.stage() == GameStageEnum.PREPARATION
+                || session.stage() == GameStageEnum.COUNTDOWN) {
             event.setCancelled(true);
-            if (event.getHand() == EquipmentSlot.HAND && area.holdsGunSelector(player))
-                area.openGunMenu(player);
+            if (event.getHand() == EquipmentSlot.HAND && session.holdsGunSelector(player))
+                session.openGunMenu(player);
             return;
         }
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS) return;
+        if (session.stage() != GameStageEnum.PROGRESS) return;
         event.setUseInteractedBlock(Event.Result.DENY);
         if (event.getHand() != EquipmentSlot.HAND) {
             event.setCancelled(true);
@@ -61,136 +50,147 @@ public final class LaserShowdownHandler extends BaseListener {
                         || event.getAction() == Action.RIGHT_CLICK_BLOCK;
         if (left) {
             event.setUseItemInHand(Event.Result.DENY);
-            area.fireFromLeftClick(player);
+            session.fireFromLeftClick(player);
         } else if (right) {
-            if (area.holdsSniper(player)) {
+            if (session.holdsSniper(player)) {
                 event.setUseItemInHand(Event.Result.DENY);
-                area.beginAiming(player);
-            } else if (area.holdsGun(player)) {
+                session.beginAiming(player);
+            } else if (session.holdsGun(player)) {
                 event.setUseItemInHand(
-                        area.holdsRightClickAutomaticGun(player)
+                        session.holdsRightClickAutomaticGun(player)
                                 ? Event.Result.ALLOW
                                 : Event.Result.DENY);
-                area.fireFromRightClick(player);
+                session.fireFromRightClick(player);
             } else {
                 event.setCancelled(true);
-                if (area.holdsGunSelector(player)) area.openGunMenu(player);
+                if (session.holdsGunSelector(player)) session.openGunMenu(player);
             }
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
     public void animation(PlayerAnimationEvent event) {
         if (participant(event.getPlayer())
                 && event.getAnimationType() == PlayerAnimationType.ARM_SWING)
-            area.fireFromLeftClick(event.getPlayer());
+            session.fireFromLeftClick(event.getPlayer());
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
     public void armSwing(PlayerArmSwingEvent event) {
         if (event.getHand() == EquipmentSlot.HAND && participant(event.getPlayer()))
-            area.fireFromLeftClick(event.getPlayer());
+            session.fireFromLeftClick(event.getPlayer());
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
     public void lunge(EntityLungeEvent event) {
         if (event.getEntity() instanceof org.bukkit.entity.Player player
                 && participant(player)
-                && area.holdsRightClickAutomaticGun(player)) event.setCancelled(true);
+                && session.holdsRightClickAutomaticGun(player)) event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
     public void damage(EntityDamageEvent event) {
         if (event.getEntity() instanceof org.bukkit.entity.Player player && participant(player))
             event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
     public void attack(EntityDamageByEntityEvent event) {
         if (event.getDamager() instanceof org.bukkit.entity.Player player && participant(player)) {
-            area.fireFromLeftClick(player);
+            session.fireFromLeftClick(player);
             event.setCancelled(true);
         }
     }
 
-    @EventHandler
     public void drop(PlayerDropItemEvent event) {
         if (participant(event.getPlayer())) event.setCancelled(true);
     }
 
-    @EventHandler
     public void swap(PlayerSwapHandItemsEvent event) {
         if (!participant(event.getPlayer())) return;
         event.setCancelled(true);
-        area.reloadFromSwap(event.getPlayer());
+        session.reloadFromSwap(event.getPlayer());
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
     public void heldItem(PlayerItemHeldEvent event) {
         if (participant(event.getPlayer()))
-            area.heldItemChanged(event.getPlayer(), event.getNewSlot());
+            session.heldItemChanged(event.getPlayer(), event.getNewSlot());
     }
 
-    @EventHandler
     public void click(InventoryClickEvent event) {
-        if (LaserGunMenu.handleClick(area, event)) return;
+        if (LaserGunMenu.handleClick(session, event)) return;
         if (event.getWhoClicked() instanceof org.bukkit.entity.Player player && participant(player))
             event.setCancelled(true);
     }
 
-    @EventHandler
     public void close(InventoryCloseEvent event) {
-        LaserGunMenu.handleClose(area, event);
+        LaserGunMenu.handleClose(session, event);
     }
 
-    @EventHandler
     public void drag(InventoryDragEvent event) {
-        if (LaserGunMenu.handleDrag(area, event)) return;
+        if (LaserGunMenu.handleDrag(session, event)) return;
         if (event.getWhoClicked() instanceof org.bukkit.entity.Player player && participant(player))
             event.setCancelled(true);
     }
 
-    @EventHandler
     public void hunger(FoodLevelChangeEvent event) {
         if (event.getEntity() instanceof org.bukkit.entity.Player player && participant(player))
             event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
     public void blockBreak(BlockBreakEvent event) {
         if (participant(event.getPlayer())) event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
     public void blockPlace(BlockPlaceEvent event) {
         if (participant(event.getPlayer())) event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
     public void interactEntity(PlayerInteractEntityEvent event) {
         if (!participant(event.getPlayer())) return;
         event.setCancelled(true);
         if (event.getHand() != EquipmentSlot.HAND) return;
-        if (area.holdsSniper(event.getPlayer())) area.beginAiming(event.getPlayer());
-        else if (area.holdsGun(event.getPlayer())) area.fireFromRightClick(event.getPlayer());
+        if (session.holdsSniper(event.getPlayer())) session.beginAiming(event.getPlayer());
+        else if (session.holdsGun(event.getPlayer())) session.fireFromRightClick(event.getPlayer());
     }
 
-    @EventHandler
     public void respawn(PlayerRespawnEvent event) {
-        if (participant(event.getPlayer()))
-            event.setRespawnLocation(area.getSpectatorSpawnLocation());
+        if (participant(event.getPlayer())) event.setRespawnLocation(session.spectatorSpawn());
     }
 
-    @Override
     public void handleRoutedPlayerMoveHigh(PlayerMoveEvent event) {
-        if (!participant(event.getPlayer()) || area.isIntroductionPhase()) return;
+        if (!participant(event.getPlayer()) || session.slot().isIntroductionPhase()) return;
         var player = event.getPlayer();
-        if (area.notInPlayerArena(player, event.getTo())) {
-            if (area.getGameStageEnum() == GameStageEnum.PREPARATION
-                    || area.getGameStageEnum() == GameStageEnum.COUNTDOWN)
-                area.teleportPlayerToSpawnLocation(player);
-            else if (area.getGameStageEnum() == GameStageEnum.PROGRESS
-                    && player.getGameMode() == GameMode.ADVENTURE) area.returnToArena(player);
+        if (session.notInPlayerArena(player, event.getTo())) {
+            if (session.stage() == GameStageEnum.PREPARATION
+                    || session.stage() == GameStageEnum.COUNTDOWN)
+                session.teleportPlayerToSpawnLocation(player);
+            else if (session.stage() == GameStageEnum.PROGRESS
+                    && player.getGameMode() == GameMode.ADVENTURE) session.returnToArena(player);
         }
+    }
+
+    LaserShowdownEvents(LaserShowdownSession session) {
+        this.session = session;
+    }
+
+    void open(EventScope events) {
+        events.on(PlayerInteractEvent.class, EventPriority.HIGHEST, false, this::interact);
+        events.on(PlayerAnimationEvent.class, EventPriority.HIGHEST, false, this::animation);
+        events.on(PlayerArmSwingEvent.class, EventPriority.HIGHEST, false, this::armSwing);
+        events.on(EntityLungeEvent.class, EventPriority.HIGHEST, false, this::lunge);
+        events.on(EntityDamageEvent.class, EventPriority.HIGHEST, false, this::damage);
+        events.on(EntityDamageByEntityEvent.class, EventPriority.HIGHEST, false, this::attack);
+        events.on(PlayerDropItemEvent.class, EventPriority.NORMAL, false, this::drop);
+        events.on(PlayerSwapHandItemsEvent.class, EventPriority.NORMAL, false, this::swap);
+        events.on(PlayerItemHeldEvent.class, EventPriority.HIGHEST, false, this::heldItem);
+        events.on(InventoryClickEvent.class, EventPriority.NORMAL, false, this::click);
+        events.on(InventoryCloseEvent.class, EventPriority.NORMAL, false, this::close);
+        events.on(InventoryDragEvent.class, EventPriority.NORMAL, false, this::drag);
+        events.on(FoodLevelChangeEvent.class, EventPriority.NORMAL, false, this::hunger);
+        events.on(BlockBreakEvent.class, EventPriority.HIGHEST, false, this::blockBreak);
+        events.on(BlockPlaceEvent.class, EventPriority.HIGHEST, false, this::blockPlace);
+        events.on(
+                PlayerInteractEntityEvent.class,
+                EventPriority.HIGHEST,
+                false,
+                this::interactEntity);
+        events.on(PlayerRespawnEvent.class, EventPriority.NORMAL, false, this::respawn);
+        events.onMove(EventPriority.HIGH, this::handleRoutedPlayerMoveHigh);
     }
 }

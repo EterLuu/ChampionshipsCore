@@ -257,6 +257,7 @@ class TNTRunFloorTrackerTest {
                                 assertSame(owner, Thread.currentThread());
                                 return switch (m.getName()) {
                                     case "getUID" -> worldId;
+                                    case "getName" -> "grid";
                                     case "getMinHeight" -> -64;
                                     case "getMaxHeight" -> 320;
                                     case "isChunkLoaded" -> loaded;
@@ -398,6 +399,7 @@ class TNTRunFloorTrackerTest {
                             plugin,
                             () -> List.copyOf(participants),
                             p -> p.getGameMode() != GameMode.SPECTATOR,
+                            location -> true,
                             () -> current);
             tracker.start();
         }

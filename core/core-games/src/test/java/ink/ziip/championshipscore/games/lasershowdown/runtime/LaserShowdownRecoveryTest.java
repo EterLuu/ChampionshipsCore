@@ -7,13 +7,17 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.games.laser.runtime.LaserChoices;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponSelection;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponState;
+import ink.ziip.championshipscore.games.lasershowdown.LaserShowdownManager;
+import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig;
 import ink.ziip.championshipscore.games.lasershowdown.mechanics.LaserSpawnSelector;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -58,8 +62,8 @@ class LaserShowdownRecoveryTest {
             try (Fixture f = new Fixture()) {
                 switch (state) {
                     case "spectator" -> f.mode = GameMode.SPECTATOR;
-                    case "disposed" -> set(f.area, "disposed", true);
-                    case "ended" -> set(f.area, "gameStageEnum", GameStageEnum.END);
+                    case "disposed" -> set(f.area.slot(), "disposed", true);
+                    case "ended" -> InstanceFixture.stage(f.area.slot(), GameStageEnum.END);
                     case "connection" -> f.connected = false;
                     case "waiting" -> f.state.die(100);
                 }
@@ -74,7 +78,7 @@ class LaserShowdownRecoveryTest {
     @Test
     void menuAdmissionRequiresTheOriginalConnectionRunAndLife() throws Exception {
         var select =
-                LaserShowdownTeamArea.class.getDeclaredMethod(
+                LaserShowdownSession.class.getDeclaredMethod(
                         "canSelectGun", Player.class, long.class, LaserWeaponSelection.class);
         select.setAccessible(true);
         for (String state :
@@ -90,12 +94,12 @@ class LaserShowdownRecoveryTest {
                 assertEquals(true, select.invoke(f.area, f.player, 0L, f.life));
                 switch (state) {
                     case "spectator" -> f.mode = GameMode.SPECTATOR;
-                    case "disposed" -> set(f.area, "disposed", true);
-                    case "ended" -> set(f.area, "gameStageEnum", GameStageEnum.END);
+                    case "disposed" -> set(f.area.slot(), "disposed", true);
+                    case "ended" -> InstanceFixture.stage(f.area.slot(), GameStageEnum.END);
                     case "connection" -> f.connected = false;
-                    case "new-run" -> set(f.area, "startGeneration", 1L);
+                    case "new-run" -> set(f.area.slot(), "startGeneration", 1L);
                     case "new-life" -> f.state.beginLife(100);
-                    case "introduction" -> set(f.area, "introductionPhase", true);
+                    case "introduction" -> set(f.area.slot(), "introductionPhase", true);
                 }
                 assertEquals(false, select.invoke(f.area, f.player, 0L, f.life), state);
             }
@@ -106,7 +110,7 @@ class LaserShowdownRecoveryTest {
     void menuGraceAndOldCloseCannotAffectTheNextLife() throws Exception {
         try (Fixture f = new Fixture()) {
             var select =
-                    LaserShowdownTeamArea.class.getDeclaredMethod(
+                    LaserShowdownSession.class.getDeclaredMethod(
                             "canSelectGun", Player.class, long.class, LaserWeaponSelection.class);
             select.setAccessible(true);
             assertTrue(f.life.openMenu(159));
@@ -116,7 +120,7 @@ class LaserShowdownRecoveryTest {
             var next = f.state.life();
             assertTrue(next.openMenu(201));
             var close =
-                    LaserShowdownTeamArea.class.getDeclaredMethod(
+                    LaserShowdownSession.class.getDeclaredMethod(
                             "closeGunMenu", Player.class, long.class, LaserWeaponSelection.class);
             close.setAccessible(true);
             close.invoke(f.area, f.player, 0L, f.life);
@@ -135,7 +139,7 @@ class LaserShowdownRecoveryTest {
             f.area.removeRuntimePlayers(Set.of(f.id));
             f.connected = true;
             f.area.removeRuntimePlayers(Set.of(f.id));
-            assertTrue(f.area.getParticipantUniqueIds().isEmpty());
+            assertTrue(f.area.participants().isEmpty());
             assertNull(f.assignments.seat(f.id));
             assertEquals(1, f.area.getTeamScore(f.team));
             assertEquals(0, f.area.getPlayerIndividualKills(f.player));
@@ -172,18 +176,11 @@ class LaserShowdownRecoveryTest {
         assertNotSame(first, state.life());
     }
 
-    private static class Area extends LaserShowdownTeamArea {
-        boolean introductionPhase;
-
-        @Override
-        public boolean isIntroductionPhase() {
-            return introductionPhase;
-        }
-
+    private static class Area extends LaserShowdownSession {
         int teleports;
 
         private Area() {
-            super(null, null);
+            super(null);
         }
 
         @Override
@@ -242,11 +239,11 @@ class LaserShowdownRecoveryTest {
             var manager = allocate(GameManager.class);
             set(plugin, "gameManager", manager);
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
-            area = allocate(Area.class);
-            set(area, "plugin", plugin);
-            set(area, "gameStageEnum", GameStageEnum.PROGRESS);
-            set(area, "gamePlayers", new ArrayList<>(List.of(id)));
-            new ParticipantFixture(manager).claim(area, id);
+            area = InstanceFixture.isolated(Area.class, allocate(LaserSlot.class));
+            InstanceFixture.plugin(area, plugin);
+            InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
+            InstanceFixture.roster(area, new ArrayList<>(List.of(id)));
+            new ParticipantFixture(manager).claim(area.slot(), id);
             assignments =
                     LaserArenaAssignments.assign(
                             List.of(List.of(new Location(null, 1, 2, 3))),
@@ -276,6 +273,24 @@ class LaserShowdownRecoveryTest {
         @Override
         public void close() throws Exception {
             field(Bukkit.class, "server").set(null, oldServer);
+        }
+    }
+
+    private static class LaserSlot extends ArenaSlot<LaserShowdownConfig> {
+        boolean introductionPhase;
+
+        LaserSlot() {
+            super(null, null, null, null);
+        }
+
+        @Override
+        public boolean isIntroductionPhase() {
+            return introductionPhase;
+        }
+
+        @Override
+        public ink.ziip.championshipscore.core.game.venue.VenueLayout venue() {
+            return LaserShowdownManager.layout(getGameConfig());
         }
     }
 }

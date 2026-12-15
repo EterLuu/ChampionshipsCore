@@ -27,7 +27,7 @@ final class BasinTools {
             new NamespacedKey("championshipscore", "basin_shrink");
     private static final NamespacedKey SCANS =
             new NamespacedKey("championshipscore", "basin_scans");
-    private final HotyCodyDuskyTeamArea area;
+    private final HotyCodyDuskySession area;
     private final Map<UUID, Integer> shrunk = new HashMap<>();
     private final BasinPrisons prisons = new BasinPrisons();
     private final BasinHorn horn;
@@ -43,7 +43,7 @@ final class BasinTools {
     private final BasinSnowSmoke smoke = new BasinSnowSmoke();
     private int second;
 
-    BasinTools(HotyCodyDuskyTeamArea area, GlowingEntities glow) {
+    BasinTools(HotyCodyDuskySession area, GlowingEntities glow) {
         this.glow = glow;
         this.area = area;
         this.horn = new BasinHorn(this::hornTargets);
@@ -149,7 +149,7 @@ final class BasinTools {
     }
 
     private List<Player> targets(int arena) {
-        return area.getParticipantUniqueIds().stream()
+        return area.participants().stream()
                 .map(Bukkit::getPlayer)
                 .filter(Objects::nonNull)
                 .filter(p -> area.arenaOf(p.getUniqueId()) == arena && area.canUseBasinItem(p))

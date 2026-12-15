@@ -1,9 +1,14 @@
 package ink.ziip.championshipscore.games.tntrun.runtime;
 
 import static ink.ziip.championshipscore.support.TestObjects.allocate;
+import static ink.ziip.championshipscore.support.TestObjects.proxy;
+import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.games.tntrun.TNTRunManager;
 import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
@@ -25,23 +30,25 @@ class TNTRunBoundsTest {
     @Test
     void selectedArenaRestrictsSpawnsTerrainAndPlayerBoundsTogether() throws Exception {
         var area = TNTRunMovementBoundsCases.area(GameStageEnum.WAITING);
-        area.config.setCopies(4);
+        area.slot().getGameConfig().setCopies(4);
+        set(area, "venue", TNTRunManager.layout(area.slot().getGameConfig()));
         var world = TNTRunMovementBoundsCases.world("arena");
         var main = new Location(world, -19, 85, -9);
-        area.config.setCopySpawn(main);
-        area.prepareArenaSelection(
-                ink.ziip.championshipscore.core.game.start.ArenaSelection.parse("3"));
-        var selected = main.clone().add(area.config.getCopyGrid().delta(2));
-        assertTrue(area.notInArea(main));
+        area.slot().getGameConfig().setCopySpawn(main);
+        set(area, "activeSubArenas", List.of(2));
+        var selected = main.clone().add(area.slot().getGameConfig().getCopyGrid().delta(2));
+        assertTrue(area.slot().notInArea(main));
         assertTrue(area.notInPlayerArea(main));
-        assertFalse(area.notInArea(selected));
+        assertFalse(area.slot().notInArea(selected));
         assertFalse(area.notInPlayerArea(selected.clone().subtract(0, 15, 0)));
-        var spawnSource = TNTRunTeamArea.class.getDeclaredMethod("selectedSpawnPoints");
+        var spawnSource = TNTRunSession.class.getDeclaredMethod("selectedSpawnPoints");
         spawnSource.setAccessible(true);
-        assertEquals(List.of(area.config.getPlayerSpawnPoints().get(2)), spawnSource.invoke(area));
-        area.prepareArenaSelection(ink.ziip.championshipscore.core.game.start.ArenaSelection.all());
-        assertFalse(area.notInArea(main));
-        assertEquals(area.config.getPlayerSpawnPoints(), spawnSource.invoke(area));
+        assertEquals(
+                List.of(area.slot().getGameConfig().getPlayerSpawnPoints().get(2)),
+                spawnSource.invoke(area));
+        set(area, "activeSubArenas", List.of(0, 1, 2, 3));
+        assertFalse(area.slot().notInArea(main));
+        assertEquals(area.slot().getGameConfig().getPlayerSpawnPoints(), spawnSource.invoke(area));
     }
 
     @Nested
@@ -182,11 +189,10 @@ class TNTRunBoundsTest {
             HeadlessArea area = area(GameStageEnum.PROGRESS);
             World arenaWorld = world("arena");
             Location location = new Location(arenaWorld, 0, 70, 0);
-            assertTrue(area.notInArea(location));
+            assertTrue(area.slot().notInArea(location));
             assertFalse(area.notInPlayerArea(location));
             Player player = player(location);
-            TNTRunHandler handler = new TNTRunHandler(null);
-            handler.setTntRunTeamArea(area);
+            TNTRunEvents handler = new TNTRunEvents(area);
 
             handler.handleRoutedPlayerMoveLow(
                     new PlayerMoveEvent(player, location.clone().add(0, 1, 0), location));
@@ -199,8 +205,7 @@ class TNTRunBoundsTest {
             HeadlessArea area = area(GameStageEnum.PREPARATION);
             World arenaWorld = world("arena");
             Location location = new Location(arenaWorld, 0, 70, 0);
-            TNTRunHandler handler = new TNTRunHandler(null);
-            handler.setTntRunTeamArea(area);
+            TNTRunEvents handler = new TNTRunEvents(area);
             handler.handleRoutedPlayerMoveLow(
                     new PlayerMoveEvent(player(location), location.clone().add(0, 1, 0), location));
             assertEquals(1, area.teleports);
@@ -220,12 +225,11 @@ class TNTRunBoundsTest {
         void spectatorVoidRecoveryKeepsItsOriginalHeightEvenWithALowerEliminationLine()
                 throws Exception {
             HeadlessArea area = area(GameStageEnum.PROGRESS);
-            area.config.setEliminationY(-100.0);
-            area.spectator = true;
+            area.slot().getGameConfig().setEliminationY(-100.0);
+            ((BoundsSlot) area.slot()).spectator = true;
             Location location = new Location(world("arena"), 0, -70, 0);
             AtomicInteger teleports = new AtomicInteger();
-            TNTRunHandler handler = new TNTRunHandler(null);
-            handler.setTntRunTeamArea(area);
+            TNTRunEvents handler = new TNTRunEvents(area);
             assertFalse(area.notInPlayerArea(location));
             handler.handleRoutedPlayerMoveLow(
                     new PlayerMoveEvent(player(location, teleports), location.clone(), location));
@@ -234,10 +238,15 @@ class TNTRunBoundsTest {
 
         private static HeadlessArea area(GameStageEnum stage) throws Exception {
 
-            HeadlessArea area = allocate(HeadlessArea.class);
-            area.config = TNTRunPlayerBoundsCases.preparedConfig();
-            area.config.setEliminationY(60.0);
-            area.stage = stage;
+            HeadlessArea area =
+                    InstanceFixture.isolated(HeadlessArea.class, allocate(BoundsSlot.class));
+            InstanceFixture.configure(area, TNTRunPlayerBoundsCases.preparedConfig());
+            set(area.slot().getGameConfig(), "configuration", new YamlConfiguration());
+            area.slot().getGameConfig().bindConfiguredWorld("arena");
+            area.slot().getGameConfig().setEliminationY(60.0);
+            InstanceFixture.stage(area.slot(), stage);
+            set(area, "venue", TNTRunManager.layout(area.slot().getGameConfig()));
+
             return area;
         }
 
@@ -282,19 +291,34 @@ class TNTRunBoundsTest {
                                     });
         }
 
-        private static final class HeadlessArea extends TNTRunTeamArea {
-            TNTRunConfig config;
-            GameStageEnum stage;
+        private static final class HeadlessArea extends TNTRunSession {
             int teleports;
-            boolean spectator;
 
-            private HeadlessArea() {
-                super(null, null, false, "test");
+            HeadlessArea() {
+                super(null);
             }
 
             @Override
-            public TNTRunConfig getGameConfig() {
-                return config;
+            public Location spectatorSpawn() {
+                return new Location(null, 0, 100, 0);
+            }
+
+            @Override
+            public void teleportPlayerToSpawnPoint(Player p) {
+                teleports++;
+            }
+
+            @Override
+            public void addDeathPlayer(Player p) {
+                fail("Player must survive above elimination-y");
+            }
+        }
+
+        private static final class BoundsSlot extends ArenaSlot<TNTRunConfig> {
+            boolean spectator;
+
+            BoundsSlot() {
+                super(null, null, null, null);
             }
 
             @Override
@@ -313,28 +337,8 @@ class TNTRunBoundsTest {
             }
 
             @Override
-            public GameStageEnum getGameStageEnum() {
-                return stage;
-            }
-
-            @Override
             public boolean isManagedSpectator(Player player) {
                 return spectator;
-            }
-
-            @Override
-            public Location getSpectatorSpawnLocation() {
-                return new Location(null, 0, 100, 0);
-            }
-
-            @Override
-            public void teleportPlayerToSpawnPoint(Player player) {
-                teleports++;
-            }
-
-            @Override
-            public void addDeathPlayer(Player player) {
-                fail("Player must survive above elimination-y");
             }
         }
     }

@@ -1,13 +1,16 @@
 package ink.ziip.championshipscore.games.buildmart.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.BuildMartMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
+import ink.ziip.championshipscore.core.game.venue.HubAndTeamPlotsVenue;
+import ink.ziip.championshipscore.core.game.venue.SingleArenaVenue;
+import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.util.Enchants;
 import ink.ziip.championshipscore.games.buildmart.blueprint.BuildMartBlueprint;
@@ -20,11 +23,11 @@ import ink.ziip.championshipscore.games.buildmart.mechanics.BuildMartSelfMapRend
 import ink.ziip.championshipscore.games.buildmart.mechanics.GoldenBlueprintScheduler;
 import ink.ziip.championshipscore.games.buildmart.mechanics.GoldenSubmitConfirmation;
 import ink.ziip.championshipscore.games.buildmart.model.BuildMartMaterialZone;
+import ink.ziip.championshipscore.games.buildmart.presentation.BuildMartSidebar;
 import ink.ziip.championshipscore.games.buildmart.reference.ReferenceBuilder;
 import ink.ziip.championshipscore.games.buildmart.state.BuildSlot;
 import ink.ziip.championshipscore.games.buildmart.state.TeamBuildState;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import io.papermc.paper.registry.keys.EnchantmentKeys;
 
@@ -53,7 +56,6 @@ import org.jetbrains.annotations.NotNull;
 import java.io.File;
 import java.util.*;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,13 +67,13 @@ import java.util.logging.Level;
  * Players gather materials from the central resource market, receive random blueprints on their
  * plots, and replicate them for time-scaled points.
  */
-public class BuildMartArea extends BaseMultiTeamGameInstance {
+public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
     void scheduleRefresh(long delay, Runnable task) {
         laterInGame(delay, task);
     }
 
     private final BuildMartSubmission submissions =
-            new BuildMartSubmission(this, playerManager, plugin);
+            new BuildMartSubmission(this, plugin.getPlayerManager(), plugin);
 
     private GoldenBlueprintScheduler goldenBlueprintScheduler;
 
@@ -113,44 +115,30 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
     private BuildMartResources resources;
 
-    public BuildMartArea(RuntimePlugin plugin, BuildMartConfig buildMartConfig) {
-        super(plugin, GameTypeEnum.BuildMart, new BuildMartHandler(plugin), buildMartConfig);
-
-        getGameHandler().setBuildMartArea(this);
-    }
-
-    /**
-     * Makes a newly created, not-yet-templated map editable by prepare without deleting its world.
-     */
-    public void initializeForSetup() {
-        transitionTo(GameStageEnum.WAITING);
-    }
-
     @Override
-    protected void prepareMountedRun() {
-        if (!canStartConfiguredMap(gameTeams.size()))
+    protected void onWorldsReady() {
+        if (!canStartConfiguredMap(teams().size()))
             throw new IllegalArgumentException("Invalid Build Mart arena");
     }
 
     private boolean canStartConfiguredMap(int teamCount) {
-        BuildMartMapGeometry geometry = getGameConfig().resolveMapGeometry();
-        BuildMartBase base = getGameConfig().getBaseTemplate();
+        BuildMartMapGeometry geometry = config.resolveMapGeometry();
+        BuildMartBase base = config.getBaseTemplate();
         boolean configured =
                 teamCount > 0
-                        && teamCount <= getGameConfig().getBaseCount()
-                        && getGameConfig().getTimer() > 0
+                        && teamCount <= config.getBaseCount()
+                        && config.getTimer() > 0
                         && geometry.getHub() != null
-                        && getGameConfig().getHubPortalPoint() != null
-                        && geometry.getHub()
-                                .contains(getGameConfig().getHubPortalPoint().toVector())
-                        && !getGameConfig().getJumpPads().isEmpty()
+                        && config.getHubPortalPoint() != null
+                        && geometry.getHub().contains(config.getHubPortalPoint().toVector())
+                        && !config.getJumpPads().isEmpty()
                         && geometry.getGoldenDisplay() != null
                         && base != null
                         && base.isComplete()
                         && base.getPortalPoint() != null
-                        && getGameConfig().isInBaseTemplate(base.getPortalPoint());
+                        && config.isInBaseTemplate(base.getPortalPoint());
         if (!configured)
-            logGame(
+            slot.log(
                     Level.WARNING,
                     MessageConfig.codeText("build-mart-area.can-start-configured-map-1"),
                     MessageConfig.codeText("build-mart-area.can-start-configured-map-2"));
@@ -158,26 +146,12 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    protected Collection<Location> getStartPreloadLocations() {
-        List<Location> locations = new ArrayList<>();
-        locations.add(getSpectatorSpawnLocation());
-        if (getGameConfig().getHubPortalPoint() != null)
-            locations.add(getGameConfig().getHubPortalPoint());
-        int count = Math.min(gameTeams.size(), getGameConfig().getBaseCount());
-        for (int seat = 0; seat < count; seat++) {
-            BuildMartBase base = getGameConfig().getSeatBase(seat);
-            if (base != null && base.getPortalPoint() != null) locations.add(base.getPortalPoint());
-        }
-        return locations;
-    }
-
-    @Override
-    public void resetArea() {
+    public void resetArena() {
         materialDisplays.clear();
         clearEquipmentMapRenderer();
         roundClock().cancel();
         resources = null;
-        if (!usesConsumableWorld()) restoreMapRegion();
+        if (!slot.usesConsumableWorld()) restoreMapRegion();
         teamStates.clear();
         normalBlueprintSequence = List.of();
         normalSequenceCursors.clear();
@@ -191,23 +165,19 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
     /** Legacy in-place reset for maps without a published revision. */
     private void restoreMapRegion() {
-        World world = Bukkit.getWorld(getWorldName());
-        File schematic = getGameConfig().getBaseSchematicFile();
-        if (world == null || !schematic.isFile() || getGameConfig().getBaseCount() < 1)
+        World world = Bukkit.getWorld(slot.getWorldName());
+        File schematic = config.getBaseSchematicFile();
+        if (world == null || !schematic.isFile() || config.getBaseCount() < 1)
             throw new IllegalStateException(
                     MessageConfig.codeText("build-mart-area.restore-map-region-1"));
         try {
             ArenaPreparer.restoreCopies(
-                    plugin,
-                    world,
-                    schematic,
-                    getGameConfig().getBaseGrid(),
-                    getGameConfig().getBaseCount() + 1);
-            Location goldenDisplay = getGameConfig().getGoldenDisplayPoint();
+                    plugin, world, schematic, config.getBaseGrid(), config.getBaseCount() + 1);
+            Location goldenDisplay = config.getGoldenDisplayPoint();
             if (currentGolden != null && goldenDisplay != null)
                 ReferenceBuilder.clear(currentGolden, goldenDisplay);
             restoreMaterialZones(world);
-            org.bukkit.util.BoundingBox hub = getGameConfig().resolveMapGeometry().getHub();
+            org.bukkit.util.BoundingBox hub = config.resolveMapGeometry().getHub();
             if (hub != null) {
                 world.getNearbyEntities(
                                 hub,
@@ -247,38 +217,38 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
     /** Normal preparation: seat assignment, runs after the rule-introduction phase. */
     @Override
-    protected void startFormalPreparation() {
-        setParticipantMode(GameMode.ADVENTURE);
+    public void prepareBout(int bout) {
+        recovery.setMode(GameMode.ADVENTURE);
 
         // Assign seats before the countdown so every participant starts, waits, and begins from
         // their own team's base rather than from the spectator spawn.
         assignTeamSeats();
 
-        announceGamePreparation(BuildMartMessages.BUILD_MART_START_PREPARATION);
+        audience.preparation(BuildMartMessages.BUILD_MART_START_PREPARATION);
 
         startGameProgress();
     }
 
     protected void startGameProgress() {
-        World world = Bukkit.getWorld(getWorldName());
+        World world = Bukkit.getWorld(slot.getWorldName());
         if (world == null) {
-            logGame(
+            slot.log(
                     Level.WARNING,
                     MessageConfig.codeText("build-mart-area.start-game-progress-1"),
                     MessageConfig.codeText(
-                            "build-mart-area.start-game-progress-2", getWorldName()));
-            endGame();
+                            "build-mart-area.start-game-progress-2", slot.getWorldName()));
+            abortAndReset();
             return;
         }
 
-        resetParticipants();
+        recovery.resetParticipants();
         giveStartingEquipment();
-        setParticipantMode(GameMode.SURVIVAL);
+        recovery.setMode(GameMode.SURVIVAL);
 
         // Build the live per-team state from the seats assigned during formal preparation.
         materialDisplays.clear();
         teamStates.clear();
-        for (ChampionshipTeam team : gameTeams) {
+        for (ChampionshipTeam team : teams()) {
             Integer seat = seatByTeam.get(team);
             BuildMartBase base = seat == null ? null : baseCache.get(seat);
             teamStates.put(team, new TeamBuildState(team, base));
@@ -311,19 +281,19 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         baseCache.clear();
         playerSpawns.clear();
         int seat = 0;
-        for (ChampionshipTeam team : gameTeams) {
+        for (ChampionshipTeam team : teams()) {
             seatByTeam.put(team, seat);
-            BuildMartBase base = getGameConfig().getSeatBase(seat);
+            BuildMartBase base = config.getSeatBase(seat);
             if (base != null) baseCache.put(seat, base);
             int assignedSeat = seat;
             playerSpawns.putAll(
                     TeleportPositions.getTeamSpawnLocations(
                             teamBaseSpawn(team),
-                            gamePlayers.stream().filter(team::isTeamMember).toList(),
+                            participants().stream().filter(team::isTeamMember).toList(),
                             location ->
                                     base != null
-                                            ? getGameConfig().isInBase(location, assignedSeat)
-                                            : getGameConfig().isInHub(location)));
+                                            ? config.isInBase(location, assignedSeat)
+                                            : config.isInHub(location)));
             seat++;
         }
     }
@@ -331,37 +301,37 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
     private void beginGameProgress() {
         goldenBlueprintScheduler =
                 new GoldenBlueprintScheduler(
-                        getGameConfig().getTimer(),
-                        getGameConfig().getGoldenRefreshSeconds(),
+                        config.getTimer(),
+                        config.getGoldenRefreshSeconds(),
                         this::rotateGoldenBlueprint);
-        var world = java.util.Objects.requireNonNull(Bukkit.getWorld(getWorldName()));
+        var world = java.util.Objects.requireNonNull(Bukkit.getWorld(slot.getWorldName()));
         restoreMaterialZones(world);
         var current =
                 new BuildMartResources(
                         plugin.getMovementAuthority(),
                         world,
-                        getGameConfig(),
+                        config,
                         zone -> restoreMaterialZone(world, zone));
         resources = current;
-        eachGameTick(1L, () -> current.tick(gamePlayers, this::isManagedSpectator));
+        eachGameTick(1L, () -> current.tick(participants(), slot::isManagedSpectator));
         roundClock()
                 .start(
-                        getGameConfig().getTimer(),
+                        config.getTimer(),
                         seconds -> {
                             goldenBlueprintScheduler.tick(seconds);
-                            int elapsedSeconds = getGameConfig().getTimer() - seconds;
+                            int elapsedSeconds = config.getTimer() - seconds;
                             if (seconds > 0
                                     && elapsedSeconds > 0
                                     && elapsedSeconds % FIREWORK_REFILL_INTERVAL_SECONDS == 0) {
                                 refillFireworks();
                             }
-                            timerBar.show(bossBarTitle(), seconds, getGameConfig().getTimer());
+                            timerBar.show(bossBarTitle(), seconds, config.getTimer());
                         },
-                        this::endGame);
+                        this::finishBout);
     }
 
     private void restoreMaterialZones(@NotNull World world) {
-        for (BuildMartMaterialZone zone : getGameConfig().getMaterialZones()) {
+        for (BuildMartMaterialZone zone : config.getMaterialZones()) {
             restoreMaterialZone(world, zone);
         }
     }
@@ -371,12 +341,12 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             plugin.getWorldEditManager()
                     .pasteSchematic(
                             world,
-                            getGameConfig().getMaterialZoneSnapshotFile(zone),
+                            config.getMaterialZoneSnapshotFile(zone),
                             zone.minX(),
                             zone.minY(),
                             zone.minZ());
         } catch (Exception exception) {
-            logGame(
+            slot.log(
                     Level.WARNING,
                     MessageConfig.codeText("build-mart-area.restore-material-zone-1"),
                     MessageConfig.codeText(
@@ -388,13 +358,12 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
     /** Records a successful player harvest only for the resource cuboids containing that block. */
     public void onMaterialHarvest(@NotNull org.bukkit.block.Block block) {
-        if (getGameStageEnum() == GameStageEnum.PROGRESS && resources != null)
-            resources.harvest(block);
+        if (stage() == GameStageEnum.PROGRESS && resources != null) resources.harvest(block);
     }
 
     /** Gives each participant the fixed Build Mart kit at the start of the live round. */
     private void giveStartingEquipment() {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             giveStartingEquipment(Bukkit.getPlayer(uuid));
         }
     }
@@ -418,14 +387,14 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
     /** Grants one flight-duration-3 rocket to each active participant on the round clock. */
     private void refillFireworks() {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
-        for (UUID uuid : gamePlayers) {
+        if (stage() != GameStageEnum.PROGRESS) return;
+        for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null
                     || !player.isOnline()
                     || player.isDead()
                     || player.getGameMode() == GameMode.SPECTATOR
-                    || isManagedSpectator(player)) continue;
+                    || slot.isManagedSpectator(player)) continue;
             ItemStack rocket = new ItemStack(Material.FIREWORK_ROCKET, 1);
             FireworkMeta meta = (FireworkMeta) rocket.getItemMeta();
             if (meta != null) {
@@ -444,7 +413,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         if (meta != null) {
             MapView view = Bukkit.getMap(mapId);
             if (view != null) {
-                World world = Bukkit.getWorld(getWorldName());
+                World world = Bukkit.getWorld(slot.getWorldName());
                 if (world != null) {
                     BuildMartSelfMapRenderer.attach(view, world, this::mapTeammates);
                     equipmentMap = view;
@@ -462,7 +431,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         if (team == null) return List.of();
         List<Player> allies = new ArrayList<>();
         for (UUID memberId : team.getMembers()) {
-            if (memberId.equals(viewer.getUniqueId()) || !gamePlayers.contains(memberId)) continue;
+            if (memberId.equals(viewer.getUniqueId()) || !contains(memberId)) continue;
             Player ally = Bukkit.getPlayer(memberId);
             if (ally != null && ally.isOnline() && isGameplayParticipant(ally)) allies.add(ally);
         }
@@ -537,7 +506,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                                         "%seconds%",
                                         CoreMessages.bossBarTime(goldenSecondsRemaining()));
         return BuildMartMessages.BUILD_MART_BOSSBAR_TITLE
-                .replace("%timer%", CoreMessages.bossBarTime(getTimer()))
+                .replace("%timer%", CoreMessages.bossBarTime(remainingSeconds()))
                 .replace("%golden%", golden);
     }
 
@@ -545,9 +514,9 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
      * Seconds left in the current golden window, derived from elapsed time and the rotation period.
      */
     public int goldenSecondsRemaining() {
-        int period = Math.max(1, getGameConfig().getGoldenRefreshSeconds());
-        int elapsed = Math.max(0, getGameConfig().getTimer() - getTimer());
-        return Math.max(0, Math.min(getTimer(), period - (elapsed % period)));
+        int period = Math.max(1, config.getGoldenRefreshSeconds());
+        int elapsed = Math.max(0, config.getTimer() - remainingSeconds());
+        return Math.max(0, Math.min(remainingSeconds(), period - (elapsed % period)));
     }
 
     /**
@@ -589,16 +558,16 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
     /** Normal plots submit immediately; golden confirmation is tied to the current order. */
     public void handleSubmitClick(Player player, String slotId) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
+        if (stage() != GameStageEnum.PROGRESS
                 || player == null
                 || slotId == null
                 || !isGameplayParticipant(player)) return;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         TeamBuildState state = teamStates.get(team);
         if (state == null) return;
-        if (getTimer() <= 10) {
+        if (remainingSeconds() <= 10) {
             goldenConfirmation.remove(player.getUniqueId());
-            playerManager
+            plugin.getPlayerManager()
                     .getPlayer(player.getUniqueId())
                     .sendMessage(BuildMartMessages.BUILD_MART_SUBMIT_LOCKED);
             return;
@@ -612,7 +581,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
                     slot,
                     goldenGeneration,
                     System.nanoTime() / 1_000_000)) {
-                playerManager
+                plugin.getPlayerManager()
                         .getPlayer(player.getUniqueId())
                         .sendMessage(BuildMartMessages.BUILD_MART_GOLDEN_SUBMIT_CONFIRM);
                 return;
@@ -687,7 +656,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
     /** Minutes elapsed since the round began, derived from the countdown timer. */
     public int elapsedMinutes() {
-        int elapsedSeconds = Math.max(0, getGameConfig().getTimer() - getTimer());
+        int elapsedSeconds = Math.max(0, config.getTimer() - remainingSeconds());
         return elapsedSeconds / 60;
     }
 
@@ -706,8 +675,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             }
         }
         // The shared golden display build (golden has no per-base reference, only the hub display).
-        return matchesReferenceArea(
-                getGameConfig().getGoldenDisplayPoint(), world, worldX, worldY, worldZ);
+        return matchesReferenceArea(config.getGoldenDisplayPoint(), world, worldX, worldY, worldZ);
     }
 
     /**
@@ -726,8 +694,8 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
     /** True when the block lies inside any configured material refill cuboid. */
     public boolean isMaterialZoneBlock(World world, int worldX, int worldY, int worldZ) {
-        if (world == null || !world.getName().equals(getWorldName())) return false;
-        for (BuildMartMaterialZone zone : getGameConfig().getMaterialZones()) {
+        if (world == null || !world.getName().equals(slot.getWorldName())) return false;
+        for (BuildMartMaterialZone zone : config.getMaterialZones()) {
             if (worldX >= zone.minX()
                     && worldX <= zone.maxX()
                     && worldY >= zone.minY()
@@ -756,14 +724,13 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             }
             if (sameBuildVolume(state.getGoldenSlot().getBuildAnchor(), from, to)) return true;
         }
-        if (!from.getWorld().getName().equals(getWorldName())) return false;
-        return triggers()
-                        .first(
-                                from,
-                                getGameConfig().getMaterialZones(),
-                                (zone, at) ->
-                                        BuildMartResources.contains(zone, at)
-                                                && BuildMartResources.contains(zone, to))
+        if (!from.getWorld().getName().equals(slot.getWorldName())) return false;
+        return triggers.first(
+                        from,
+                        config.getMaterialZones(),
+                        (zone, at) ->
+                                BuildMartResources.contains(zone, at)
+                                        && BuildMartResources.contains(zone, to))
                 != null;
     }
 
@@ -814,7 +781,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         int scoringStars =
                 slot.isGolden() ? BuildMartOrderPool.GOLDEN_SCORE_STARS : blueprint.getStars();
         int points = (int) Math.round(pointsForCompletion(scoringStars) * ratio);
-        if (points > 0) addPlayerPointsToAllTeamMembers(team, points);
+        if (points > 0) this.slot.addPlayerPointsToAllTeamMembers(team, points);
     }
 
     /**
@@ -823,20 +790,18 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
      */
     private void awardAndAnnounce(List<TeamBuildState> ranking, String awardMessage) {
         for (int i = 0; i < ranking.size() && i < BuildMartScorer.AWARD_POINTS.length; i++) {
-            addPlayerPointsToAllTeamMembers(
+            slot.addPlayerPointsToAllTeamMembers(
                     ranking.get(i).getTeam(), BuildMartScorer.AWARD_POINTS[i]);
         }
         if (!ranking.isEmpty()) {
-            audience()
-                    .message(
-                            awardMessage.replace(
-                                    "%team%", ranking.get(0).getTeam().getColoredName()));
+            audience.message(
+                    awardMessage.replace("%team%", ranking.get(0).getTeam().getColoredName()));
         }
     }
 
     /** Teleports participants to their reserved positions on their team's base platform. */
     private void teleportTeamsToBases() {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
             Location target = playerBaseSpawn(uuid);
             if (player != null && target != null) player.teleport(target);
@@ -844,10 +809,9 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void dispose() {
+    protected void onClose() {
         resources = null;
         playerSpawns.clear();
-        super.dispose();
     }
 
     Location playerBaseSpawn(UUID player) {
@@ -861,29 +825,22 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         Location target =
                 base != null && base.getPortalPoint() != null
                         ? base.getPortalPoint()
-                        : getGameConfig().getHubPortalPoint();
-        return target != null ? target : getSpectatorSpawnLocation();
+                        : config.getHubPortalPoint();
+        return target != null ? target : spectatorSpawn();
     }
 
     @Override
-    public Location getSpectatorSpawnLocation() {
-        Location set = getGameConfig().getSpectatorSpawnPoint();
+    public Location spectatorSpawn() {
+        Location set = config.getSpectatorSpawnPoint();
         if (set != null) return set;
-        Location hub = getGameConfig().getHubPortalPoint();
+        Location hub = config.getHubPortalPoint();
         if (hub != null) return hub;
-        World world = Bukkit.getWorld(getWorldName());
+        World world = Bukkit.getWorld(slot.getWorldName());
         return world != null ? world.getSpawnLocation() : CCConfig.lobbyLocation();
     }
 
     @Override
-    public boolean notInArea(Location location) {
-        return !getGameConfig().isInPlayableArea(location);
-    }
-
-    @Override
-    public void endGame() {
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
+    protected void beforeSettlement() {
 
         materialDisplays.clear();
         clearEquipmentMapRenderer();
@@ -893,36 +850,36 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         goldenBlueprintScheduler = null;
         goldenConfirmation.clear();
 
-        getGameHandler().clearCooldowns();
+        bindings.clearCooldowns();
         disableFlightForAllGamePlayers();
 
-        recovery().clearInventories();
+        recovery.clearInventories();
 
-        beginPostGameSettlement();
+        settleEndGame();
+    }
 
-        setParticipantMode(GameMode.ADVENTURE);
-        resetParticipants();
+    @Override
+    public void onSettlementStarted() {
 
-        if (isSettlementAllowed()) {
-            settleEndGame();
-        }
+        recovery.setMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
+    }
 
-        finishGameSettlement(
-                () -> {
-                    announceGameEnd(
-                            BuildMartMessages.BUILD_MART_GAME_END_TITLE,
-                            BuildMartMessages.BUILD_MART_GAME_END_SUBTITLE);
-                    audience().message(getTeamPointsRank());
-                });
+    @Override
+    protected void publishResult() {
+        audience.end(
+                BuildMartMessages.BUILD_MART_GAME_END_TITLE,
+                BuildMartMessages.BUILD_MART_GAME_END_SUBTITLE);
+        audience.message(slot.getTeamPointsRank());
     }
 
     /** Clears any build-zone flight permission so players don't keep flying back in the lobby. */
     private void disableFlightForAllGamePlayers() {
-        for (java.util.UUID uuid : gamePlayers) {
+        for (java.util.UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null
                     && player.getGameMode() != GameMode.CREATIVE
-                    && !isManagedSpectator(player)) {
+                    && !slot.isManagedSpectator(player)) {
                 player.setFlying(false);
                 player.setAllowFlight(false);
             }
@@ -932,7 +889,7 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
     @Override
     public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {
         Player player = event.getEntity();
-        if (notAreaPlayer(player)) return;
+        if (slot.notAreaPlayer(player)) return;
         // No drops in Build Mart. During formal preparation/countdown, keep the player at their own
         // base;
         // a death during the live round returns them to the shared resource hub.
@@ -940,18 +897,18 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
         event.setKeepLevel(true);
         event.setDroppedExp(0);
         event.getDrops().clear();
-        long generation = captureGameGeneration();
-        scheduleParticipantRecovery(
+        long generation = slot.captureGameGeneration();
+        slot.scheduleParticipantRecovery(
                 player,
                 () -> {
                     player.spigot().respawn();
-                    if (!isCurrentParticipantConnection(generation, player)
+                    if (!slot.isCurrentParticipantConnection(generation, player)
                             || !isGameplayParticipant(player)) return;
                     Location target =
-                            getGameStageEnum() == GameStageEnum.PREPARATION
-                                            || getGameStageEnum() == GameStageEnum.COUNTDOWN
+                            stage() == GameStageEnum.PREPARATION
+                                            || stage() == GameStageEnum.COUNTDOWN
                                     ? playerBaseSpawn(player.getUniqueId())
-                                    : getGameConfig().getHubPortalPoint();
+                                    : config.getHubPortalPoint();
                     if (target != null) player.teleport(target);
                 },
                 1L);
@@ -964,12 +921,12 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
-        if (notAreaPlayer(player)) return;
-        GameStageEnum stage = getGameStageEnum();
+        if (slot.notAreaPlayer(player)) return;
+        GameStageEnum stage = stage();
         if (stage == GameStageEnum.PREPARATION) {
             Location target =
-                    isIntroductionPhase()
-                            ? getPreparationTeleportLocation(getSpectatorSpawnLocation())
+                    slot.isIntroductionPhase()
+                            ? slot.getPreparationTeleportLocation(spectatorSpawn())
                             : playerBaseSpawn(player.getUniqueId());
             if (target != null) player.teleport(target);
             player.setGameMode(GameMode.ADVENTURE);
@@ -980,25 +937,15 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
             if (target == null) return;
             player.teleport(target);
             player.setGameMode(GameMode.SURVIVAL);
-            player.setAllowFlight(!getGameConfig().isInHub(target));
+            player.setAllowFlight(!config.isInHub(target));
             player.setFlying(false);
             // A reconnecting participant may have lost the live kit while offline. Reuse the same
             // authoritative kit path as round start/death so the fixed 183 map is restored too.
             giveStartingEquipment(player);
             return;
         }
-        recovery().teleportToLobby(player);
+        recovery.teleportToLobby(player);
         player.setGameMode(GameMode.ADVENTURE);
-    }
-
-    @Override
-    public BuildMartConfig getGameConfig() {
-        return (BuildMartConfig) gameConfig;
-    }
-
-    @Override
-    public BuildMartHandler getGameHandler() {
-        return (BuildMartHandler) gameHandler;
     }
 
     @Override
@@ -1009,16 +956,56 @@ public class BuildMartArea extends BaseMultiTeamGameInstance {
     @Override
     public Map<ChampionshipTeam, Location> spectatorTeamBases() {
         Map<ChampionshipTeam, Location> result = new LinkedHashMap<>();
-        List<ChampionshipTeam> teams = getGameTeams();
+        List<ChampionshipTeam> teams = teams();
         for (int index = 0; index < teams.size(); index++) {
             ChampionshipTeam team = teams.get(index);
             Integer assignedSeat = seatOf(team);
             int seat = assignedSeat == null ? index : assignedSeat;
             BuildMartBase base = cachedBaseForSeat(seat);
-            if (base == null) base = getGameConfig().getSeatBase(seat);
+            if (base == null) base = config.getSeatBase(seat);
             if (base == null || base.getPortalPoint() == null) continue;
             result.put(team, base.getPortalPoint());
         }
         return result;
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        BuildMartSidebar.contribute(this, sidebar);
+    }
+
+    private final BuildMartEvents bindings = new BuildMartEvents(this);
+
+    @Override
+    protected void onOpen() {
+        bindings.open(events);
+    }
+
+    public static HubAndTeamPlotsVenue layout(BuildMartConfig config, int count) {
+        var hub =
+                new SingleArenaVenue(
+                        java.util.Collections.singletonList(config.getHubPortalPoint()),
+                        config.getSpectatorSpawnPoint(),
+                        at ->
+                                at.getWorld() != null
+                                        && at.getWorld().getName().equals(config.runtimeWorldName())
+                                        && (config.isInHub(at)
+                                                || config.isInJumpPadFlightPath(at)));
+        if (count == 0) return new HubAndTeamPlotsVenue(hub, List.of());
+        var template =
+                new SingleArenaVenue(
+                        List.of(config.getBaseTemplate().getPortalPoint()),
+                        null,
+                        config::isInBaseTemplate);
+        return new HubAndTeamPlotsVenue(hub, config.getBaseGrid(), template, count);
+    }
+
+    @Override
+    protected HubAndTeamPlotsVenue createVenue() {
+        return layout(config, teams().size());
+    }
+
+    public BuildMartSession(SessionContext<BuildMartConfig> request) {
+        super(request);
     }
 }

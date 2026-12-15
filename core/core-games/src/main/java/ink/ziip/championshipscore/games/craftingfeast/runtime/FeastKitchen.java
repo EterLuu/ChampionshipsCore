@@ -16,7 +16,7 @@ import java.util.*;
 
 /** Native workstations and infinite material sources owned by one restaurant. */
 final class FeastKitchen {
-    private final CraftingFeastArea area;
+    private final CraftingFeastSession area;
     private final int restaurant;
     private final Map<Block, Material> resources = new LinkedHashMap<>();
     private final Map<Block, Material> workstations = new LinkedHashMap<>();
@@ -24,7 +24,7 @@ final class FeastKitchen {
     private final Set<UUID> equipped = new HashSet<>();
     private boolean open;
 
-    FeastKitchen(CraftingFeastArea area, int restaurant) {
+    FeastKitchen(CraftingFeastSession area, int restaurant) {
         this.area = area;
         this.restaurant = restaurant;
     }
@@ -52,11 +52,11 @@ final class FeastKitchen {
     }
 
     private Block block(Location location) {
-        return area.getGameConfig().at(location, restaurant).getBlock();
+        return area.slot().getGameConfig().at(location, restaurant).getBlock();
     }
 
     void open() {
-        var config = area.getGameConfig();
+        var config = area.slot().getGameConfig();
         config.resourceLocations()
                 .forEach(
                         (material, points) ->

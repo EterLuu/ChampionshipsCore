@@ -103,7 +103,7 @@ final class SliderStation {
     }
 
     private void text(TextDisplay display, String key, Object... args) {
-        display.text(LegacyText.component(RobotArea.text(key, args)));
+        display.text(LegacyText.component(RobotSession.text(key, args)));
     }
 
     void prebuild(BooleanSupplier eligible) {
@@ -192,7 +192,7 @@ final class SliderStation {
         item.editMeta(
                 m -> {
                     m.displayName(
-                            LegacyText.component(RobotArea.text("slider-handle"))
+                            LegacyText.component(RobotSession.text("slider-handle"))
                                     .decoration(
                                             net.kyori.adventure.text.format.TextDecoration.ITALIC,
                                             false));
@@ -234,7 +234,7 @@ final class SliderStation {
     }
 
     private void action(Player p, String key, Object... args) {
-        p.sendActionBar(LegacyText.component(RobotArea.text(key, args)));
+        p.sendActionBar(LegacyText.component(RobotSession.text(key, args)));
     }
 
     void sample(Player p, int tick, boolean solo, boolean done, SliderHall assigned) {
@@ -244,10 +244,10 @@ final class SliderStation {
             teleport(p, hall.outside(), hall.step == 1 ? 180 : 0);
             String hint =
                     ownerName == null
-                            ? RobotArea.text("slider-unassigned", hall.name(), assigned)
-                            : RobotArea.text("slider-other", ownerName, hall.name(), assigned);
+                            ? RobotSession.text("slider-unassigned", hall.name(), assigned)
+                            : RobotSession.text("slider-other", ownerName, hall.name(), assigned);
             if (state.intruder(id))
-                hint = RobotArea.text("slider-occupied", ownerName) + " · " + hint;
+                hint = RobotSession.text("slider-occupied", ownerName) + " · " + hint;
             p.sendActionBar(LegacyText.component(hint));
             return;
         }

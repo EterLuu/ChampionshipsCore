@@ -2,12 +2,15 @@ package ink.ziip.championshipscore.games.buildmart;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
+import ink.ziip.championshipscore.core.game.venue.*;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.world.blueprint.BinaryBlueprintCodec;
+import ink.ziip.championshipscore.games.buildmart.blueprint.BuildMartBlueprint;
 import ink.ziip.championshipscore.games.buildmart.blueprint.BuildMartOrderPool;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
-import ink.ziip.championshipscore.games.buildmart.runtime.BuildMartArea;
+import ink.ziip.championshipscore.games.buildmart.runtime.BuildMartSession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
@@ -15,12 +18,15 @@ import lombok.Getter;
 import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * Owns the Build Mart maps. Per-map configs live in templates; shared blueprints live in {@code
  * games/buildmart/blueprints/}.
  */
-public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
+public class BuildMartManager
+        extends ArenaSlotManager<BuildMartConfig, ArenaSlot<BuildMartConfig>> {
     /** Shared blueprint pool (normal + golden), loaded once and read by every area's library. */
     @Getter private BuildMartOrderPool orderPool = new BuildMartOrderPool();
 
@@ -28,7 +34,7 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
     public java.util.Map<String, BinaryBlueprintCodec.Blueprint> exportBlueprints() {
         return orderPool.getAll().stream()
                 .collect(
-                        java.util.stream.Collectors.toUnmodifiableMap(
+                        Collectors.toUnmodifiableMap(
                                 blueprint -> blueprint.getId(), blueprint -> blueprint.binary()));
     }
 
@@ -55,9 +61,8 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
                     config.initializeActiveTemplate(GameTypeEnum.BuildMart);
                     if (!loadConfiguredWorld(GameTypeEnum.BuildMart, config)) return;
 
-                    BuildMartArea area = new BuildMartArea(plugin, config);
+                    ArenaSlot<BuildMartConfig> area = createSlot(config);
                     areas.put(name, area);
-                    area.initializeForSetup();
                 });
     }
 
@@ -112,8 +117,7 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
         orderPool = BuildMartOrderPool.load(plugin);
     }
 
-    public void updateBlueprint(
-            ink.ziip.championshipscore.games.buildmart.blueprint.BuildMartBlueprint blueprint) {
+    public void updateBlueprint(BuildMartBlueprint blueprint) {
         orderPool = orderPool.withBlueprint(blueprint);
     }
 
@@ -123,11 +127,9 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
         BuildMartConfig buildMartConfig = new BuildMartConfig(plugin, name);
         if (!createTemplateDraft(GameTypeEnum.BuildMart, buildMartConfig, "")) return false;
 
-        BuildMartArea newArea = new BuildMartArea(plugin, buildMartConfig);
-        BuildMartArea buildMartArea = areas.putIfAbsent(name, newArea);
-        if (buildMartArea == null) {
-            newArea.initializeForSetup();
-        } else {
+        ArenaSlot<BuildMartConfig> newArea = createSlot(buildMartConfig);
+        ArenaSlot<BuildMartConfig> buildMartArea = areas.putIfAbsent(name, newArea);
+        if (buildMartArea != null) {
             newArea.dispose();
         }
 
@@ -140,9 +142,18 @@ public class BuildMartManager extends BaseGameInstanceManager<BuildMartArea> {
         BuildMartConfig config = new BuildMartConfig(plugin, name);
         config.initializeActiveTemplate(GameTypeEnum.BuildMart);
         if (!worldName.equals(config.getConfiguredWorld())) return false;
-        BuildMartArea area = new BuildMartArea(plugin, config);
+        ArenaSlot<BuildMartConfig> area = createSlot(config);
         areas.put(name, area);
-        area.initializeForSetup();
         return true;
+    }
+
+    public ArenaSlot<BuildMartConfig> createSlot(BuildMartConfig config) {
+        return new ArenaSlot<>(
+                plugin,
+                GameTypeEnum.BuildMart,
+                config,
+                0,
+                c -> BuildMartSession.layout(c, 0),
+                BuildMartSession::new);
     }
 }

@@ -140,7 +140,8 @@ final class DailyMatchProgress {
     List<DailyMatchAward> capture(
             DailySession session, Map<UUID, Double> points, Function<UUID, String> names) {
         var roster = session.players();
-        var combatStats = session.instance() instanceof DailyCombatStats area ? area : null;
+        var combatStats =
+                session.instance().activeSession() instanceof DailyCombatStats area ? area : null;
         var scores = new LinkedHashMap<ChampionshipTeam, Double>();
         for (var team : session.teams()) {
             if (Collections.disjoint(team.getMembers(), roster)) continue;

@@ -8,10 +8,13 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.game.start.ArenaSelection;
+import ink.ziip.championshipscore.games.lasershowdown.LaserShowdownManager;
 import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -78,9 +81,9 @@ class LaserShowdownArenaSelectionTest {
             set(plugin, "gameManager", game);
             new ParticipantFixture(game);
             set(game, "spectatorManager", new SpectatorManager(plugin, game));
-            var area = allocate(LaserShowdownTeamArea.class);
-            set(area, "plugin", plugin);
-            set(area, "gameStageEnum", GameStageEnum.WAITING);
+            var area = InstanceFixture.isolated(LaserShowdownSession.class);
+            InstanceFixture.plugin(area, plugin);
+            InstanceFixture.stage(area.slot(), GameStageEnum.WAITING);
             UUID id = UUID.randomUUID();
             var spectator = new AtomicBoolean(false);
             List<Location> teleports = new ArrayList<>();
@@ -118,9 +121,9 @@ class LaserShowdownArenaSelectionTest {
                                         new Location(world, i * 100, 64, 1),
                                         new Location(world, i * 100 + 1, 64, 1))));
             set(area, "areaLocations", arenas);
-            set(area, "gamePlayers", new ArrayList<>(List.of(id)));
+            InstanceFixture.roster(area, new ArrayList<>(List.of(id)));
             set(area, "assignments", new LaserArenaAssignments());
-            new ParticipantFixture(game).claim(area, id);
+            new ParticipantFixture(game).claim(area.slot(), id);
             Server server =
                     proxy(
                             Server.class,
@@ -131,53 +134,55 @@ class LaserShowdownArenaSelectionTest {
                                     });
             sf.set(null, server);
             for (String selection : List.of("3", "2,4")) {
-                area.prepareArenaSelection(ArenaSelection.parse(selection));
+                set(area, "activeSubArenas", ArenaSelection.parse(selection).resolve(4));
                 for (int i = 0; i < 100; i++) area.teleportPlayerToSpawnLocation(player);
                 Set<Integer> expected = selection.equals("3") ? Set.of(2) : Set.of(1, 3);
                 assertTrue(
                         teleports.stream().allMatch(l -> expected.contains(l.getBlockX() / 100)));
                 teleports.clear();
             }
-            ink.ziip.championshipscore.support.TestObjects.gameMode(area, GameRunMode.GAME);
-            area.prepareRunMode(GameRunMode.DAILY);
-            List<Integer> dailyArena = area.getSelectedArenaIndices(4);
+            ink.ziip.championshipscore.support.TestObjects.gameMode(area.slot(), GameRunMode.GAME);
+            var slot = laserSlot(arenas);
+            slot.prepareRunMode(GameRunMode.DAILY);
+            set(area, "activeSubArenas", slot.getSelectedArenaIndices(4));
+            List<Integer> dailyArena = slot.getSelectedArenaIndices(4);
             assertEquals(1, dailyArena.size());
             for (int i = 0; i < 100; i++) area.teleportPlayerToSpawnLocation(player);
             assertTrue(
                     teleports.stream().allMatch(l -> dailyArena.contains(l.getBlockX() / 100)),
                     "unassigned/reconnecting DAILY players stay in the same arena");
             teleports.clear();
-            set(area, "gameTeams", List.of(new SpawnTeam(1, Set.of(id))));
+            set(area, "teams", List.of(new SpawnTeam(1, Set.of(id))));
             area.assignSpawnLocations();
             for (int i = 0; i < 50; i++) area.teleportPlayerToSpawnLocation(player);
             assertTrue(
                     teleports.stream().allMatch(l -> dailyArena.contains(l.getBlockX() / 100)),
                     "assigned DAILY respawns use only the match arena");
             teleports.clear();
-            area.prepareRunMode(GameRunMode.GAME);
+            slot.prepareRunMode(GameRunMode.GAME);
             assertEquals(
                     List.of(0, 1, 2, 3),
-                    area.getSelectedArenaIndices(4),
+                    slot.getSelectedArenaIndices(4),
                     "failed DAILY starts must restore normal arena selection");
-            area.prepareArenaSelection(ArenaSelection.parse("2,4"));
-            area.prepareRunMode(GameRunMode.EVENT);
+            slot.prepareArenaSelection(ArenaSelection.parse("2,4"));
+            slot.prepareRunMode(GameRunMode.EVENT);
             assertEquals(
                     List.of(1, 3),
-                    area.getSelectedArenaIndices(4),
+                    slot.getSelectedArenaIndices(4),
                     "formal events retain their explicit arena choice");
             set(area, "assignments", new LaserArenaAssignments());
             spectator.set(true);
             area.teleportPlayerToSpawnLocation(player);
-            set(area, "gameStageEnum", GameStageEnum.PROGRESS);
+            InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
             area.respawnPlayer(player);
             assertTrue(teleports.isEmpty(), "direct calls must not teleport or equip a spectator");
             spectator.set(false);
-            set(area, "disposed", true);
+            set(area.slot(), "disposed", true);
             area.respawnPlayer(player);
             assertTrue(teleports.isEmpty(), "disposed callbacks must not act on the former roster");
             assertEquals(
                     4,
-                    area.getArenaCount(),
+                    arenas.size(),
                     "selection must not shuffle or shrink the configured physical list");
         } finally {
             sf.set(null, previous);
@@ -186,29 +191,33 @@ class LaserShowdownArenaSelectionTest {
 
     @Test
     void dailySkipsEmptyArenasAndRejectsMapsWithNoSpawnPoints() throws Exception {
-        var area = allocate(LaserShowdownTeamArea.class);
-        set(area, "gameStageEnum", GameStageEnum.WAITING);
-        ink.ziip.championshipscore.support.TestObjects.gameMode(area, GameRunMode.GAME);
-        set(
-                area,
-                "areaLocations",
-                List.of(List.of(), List.of(new Location(null, 100, 64, 0)), List.of()));
+        var area = InstanceFixture.isolated(LaserShowdownSession.class);
+        InstanceFixture.stage(area.slot(), GameStageEnum.WAITING);
+        ink.ziip.championshipscore.support.TestObjects.gameMode(area.slot(), GameRunMode.GAME);
+        var arenas =
+                List.of(
+                        List.<Location>of(),
+                        List.of(new Location(null, 100, 64, 0)),
+                        List.<Location>of());
+        var daily = laserSlot(arenas);
+        set(area, "areaLocations", arenas);
         for (int attempt = 0; attempt < 20; attempt++) {
-            area.prepareRunMode(GameRunMode.DAILY);
-            assertEquals(List.of(1), area.getSelectedArenaIndices(3));
-            assertEquals(100, area.getSpectatorSpawnLocation().getBlockX());
-            area.prepareRunMode(GameRunMode.GAME);
+            daily.prepareRunMode(GameRunMode.DAILY);
+            assertEquals(List.of(1), daily.getSelectedArenaIndices(3));
+            set(area, "activeSubArenas", daily.getSelectedArenaIndices(3));
+            assertEquals(100, area.spectatorSpawn().getBlockX());
+            daily.prepareRunMode(GameRunMode.GAME);
         }
-        set(area, "areaLocations", List.of(List.of()));
-        assertThrows(IllegalStateException.class, () -> area.prepareRunMode(GameRunMode.DAILY));
-        assertEquals(GameRunMode.GAME, area.getRunMode());
+        var slot = laserSlot(List.of(List.of()));
+        assertThrows(IllegalStateException.class, () -> slot.prepareRunMode(GameRunMode.DAILY));
+        assertEquals(GameRunMode.GAME, slot.getRunMode());
     }
 
     @Test
     void everyInitialSpawnUsesTheSingleDailyArenaEvenWhenSpawnPointsAreReused() throws Exception {
-        var area = allocate(LaserShowdownTeamArea.class);
-        set(area, "gameStageEnum", GameStageEnum.WAITING);
-        ink.ziip.championshipscore.support.TestObjects.gameMode(area, GameRunMode.GAME);
+        var area = InstanceFixture.isolated(LaserShowdownSession.class);
+        InstanceFixture.stage(area.slot(), GameStageEnum.WAITING);
+        ink.ziip.championshipscore.support.TestObjects.gameMode(area.slot(), GameRunMode.GAME);
         List<List<Location>> arenas = new ArrayList<>();
         for (int arena = 0; arena < 4; arena++)
             arenas.add(
@@ -225,10 +234,12 @@ class LaserShowdownArenaSelectionTest {
             roster.add(player);
             teams.add(new SpawnTeam(team, Set.of(player)));
         }
-        set(area, "gameTeams", teams);
-        set(area, "gamePlayers", roster);
-        area.prepareRunMode(GameRunMode.DAILY);
-        int arena = area.getSelectedArenaIndices(4).getFirst();
+        set(area, "teams", teams);
+        InstanceFixture.roster(area, roster);
+        var slot = laserSlot(arenas);
+        slot.prepareRunMode(GameRunMode.DAILY);
+        set(area, "activeSubArenas", slot.getSelectedArenaIndices(4));
+        int arena = slot.getSelectedArenaIndices(4).getFirst();
         area.assignSpawnLocations();
         var assignments = (LaserArenaAssignments) field(area.getClass(), "assignments").get(area);
         var expected = new HashSet<>(arenas.get(arena));
@@ -241,26 +252,25 @@ class LaserShowdownArenaSelectionTest {
                 assertNotEquals(assignments.seat(roster.get(i - 1)).initial(), seat.initial());
         }
         assertEquals(original, arenas);
-        for (int i = 0; i < 20; i++)
-            assertEquals(arena, area.getSpectatorSpawnLocation().getBlockX() / 100);
+        for (int i = 0; i < 20; i++) assertEquals(arena, area.spectatorSpawn().getBlockX() / 100);
         // A later formal event must preserve its own explicit subset, including after an abort.
-        area.prepareArenaSelection(ArenaSelection.parse("2,4"));
-        area.prepareRunMode(GameRunMode.EVENT);
-        assertEquals(List.of(1, 3), area.getSelectedArenaIndices(4));
+        slot.prepareArenaSelection(ArenaSelection.parse("2,4"));
+        slot.prepareRunMode(GameRunMode.EVENT);
+        assertEquals(List.of(1, 3), slot.getSelectedArenaIndices(4));
     }
 
     @Test
     void dailyUsesFifteenMinutesAndAnIndividualFortyKillThreshold() throws Exception {
-        var area = allocate(LaserShowdownTeamArea.class);
+        var area = InstanceFixture.isolated(LaserShowdownSession.class);
         var config = allocate(LaserShowdownConfig.class);
         config.setTimer(90);
-        set(area, "gameConfig", config);
-        ink.ziip.championshipscore.support.TestObjects.gameMode(area, GameRunMode.DAILY);
+        InstanceFixture.configure(area, config);
+        ink.ziip.championshipscore.support.TestObjects.gameMode(area.slot(), GameRunMode.DAILY);
         assertEquals(900, area.matchDurationSeconds());
         assertFalse(area.reachedKillTarget(39, 100));
         assertTrue(area.reachedKillTarget(40, 40));
         assertTrue(area.reachedKillTarget(41, 0));
-        ink.ziip.championshipscore.support.TestObjects.gameMode(area, GameRunMode.EVENT);
+        ink.ziip.championshipscore.support.TestObjects.gameMode(area.slot(), GameRunMode.EVENT);
         assertEquals(90, area.matchDurationSeconds());
         assertFalse(area.reachedKillTarget(40, 99));
         assertTrue(area.reachedKillTarget(10, 100));
@@ -270,5 +280,19 @@ class LaserShowdownArenaSelectionTest {
         SpawnTeam(int id, Set<UUID> members) {
             super(id, "team" + id, "RED", "#ff5555", members, null);
         }
+    }
+
+    private static ArenaSlot<LaserShowdownConfig> laserSlot(List<List<Location>> arenas)
+            throws Exception {
+        var plugin = allocate(TestPlugin.class);
+        set(plugin, "server", proxy(Server.class, (p, method, args) -> null));
+        return new LaserShowdownManager(plugin)
+                .createSlot(
+                        new LaserShowdownConfig(plugin, "fixture") {
+                            @Override
+                            public List<List<Location>> arenaSpawns() {
+                                return arenas;
+                            }
+                        });
     }
 }

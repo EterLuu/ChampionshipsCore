@@ -40,9 +40,10 @@ public final class FrostbiteRound {
             for (int member = 0; member < members.size(); member++) {
                 UUID id = Objects.requireNonNull(members.get(member));
                 // GF(4) yields every opposing pairing once over four rounds for four teams.
-                int arena =
-                        selectedArenas.get(
-                                (member ^ multiply(team % 4, round)) % selectedArenas.size());
+                int position = member ^ multiply(team % 4, round);
+                // Rotate the surplus seat between teams when the field does not divide four.
+                if (4 % selectedArenas.size() != 0) position += team;
+                int arena = selectedArenas.get(position % selectedArenas.size());
                 if (result.put(id, new Seat(team, arena)) != null)
                     throw new IllegalArgumentException(
                             MessageConfig.codeText("frostbite-round.constructor-4"));

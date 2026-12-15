@@ -43,10 +43,10 @@ final class FeastCoach implements AutoCloseable {
     private int nextTicket = FeastTutorial.FAILURE_TICKET + 1;
     private int practiceCountdown = 3;
 
-    FeastCoach(FeastRestaurant restaurant, CraftingFeastArea area, boolean delivery) {
+    FeastCoach(FeastRestaurant restaurant, CraftingFeastSession area, boolean delivery) {
         this.restaurant = restaurant;
         tutorial = new FeastTutorial(delivery);
-        menu = List.copyOf(area.getGameConfig().menu());
+        menu = List.copyOf(area.slot().getGameConfig().menu());
         crafted = FeastTutorial.craftDish(menu);
         cooked = FeastTutorial.cookDish(menu);
         takeaway = delivery ? FeastTutorial.deliveryDish(menu) : null;

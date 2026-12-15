@@ -1,23 +1,118 @@
 package ink.ziip.championshipscore.games.frostbite;
 
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
+import ink.ziip.championshipscore.core.game.venue.*;
 import ink.ziip.championshipscore.games.frostbite.config.FrostbiteConfig;
-import ink.ziip.championshipscore.games.frostbite.runtime.FrostbiteArea;
-import ink.ziip.championshipscore.games.frostbite.runtime.FrostbiteMapManager;
+import ink.ziip.championshipscore.games.frostbite.runtime.FrostbiteSession;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
-public final class FrostbiteManager extends FrostbiteMapManager<FrostbiteConfig, FrostbiteArea> {
+import org.bukkit.World;
+
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.logging.Level;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+public final class FrostbiteManager
+        extends ArenaSlotManager<FrostbiteConfig, ArenaSlot<FrostbiteConfig>> {
     public FrostbiteManager(RuntimePlugin plugin) {
-        super(plugin, GameTypeEnum.FrostbiteFrenzy);
+        super(plugin);
     }
 
     @Override
-    protected FrostbiteConfig newConfig(String name) {
-        return new FrostbiteConfig(plugin, name);
+    public void load() {
+        loadTemplateDefinitions(GameTypeEnum.FrostbiteFrenzy, this::registerExisting);
+    }
+
+    private synchronized boolean registerExisting(String name) {
+        if (areas.containsKey(name)) return false;
+        var config = new FrostbiteConfig(plugin, name);
+        config.initializeActiveTemplate(GameTypeEnum.FrostbiteFrenzy);
+        config.setAreaName(name);
+        var area = createSlot(config);
+        areas.put(name, area);
+        area.loadPublishedMapOrDraft(World.Environment.NORMAL);
+        return true;
     }
 
     @Override
-    protected FrostbiteArea createArea(FrostbiteConfig config, boolean draft) {
-        return new FrostbiteArea(plugin, config, draft, config.getAreaName());
+    protected boolean loadAreaAfterRename(String name, String worldName) {
+        return registerExisting(name);
+    }
+
+    @Override
+    protected boolean createAreaDraft(String name, String worldName) {
+        if (areas.containsKey(name)) return false;
+        var config = new FrostbiteConfig(plugin, name);
+        if (!createTemplateDraft(GameTypeEnum.FrostbiteFrenzy, config, worldName)) return false;
+        config.setAreaName(name);
+        areas.put(name, createSlot(config));
+        return true;
+    }
+
+    public CompletableFuture<Boolean> saveArea(String name) {
+        var area = getArea(name);
+        if (area == null || area.getGameStageEnum() != GameStageEnum.WAITING)
+            return CompletableFuture.completedFuture(false);
+        return area.saveMap(World.Environment.NORMAL);
+    }
+
+    public static PartitionedGridVenue layout(FrostbiteConfig config) {
+        var indices = IntStream.range(0, FrostbiteConfig.ARENA_COUNT).boxed().toList();
+        return new PartitionedGridVenue(
+                indices.stream()
+                        .map(
+                                i ->
+                                        new SingleArenaVenue(
+                                                List.of(), null, at -> config.contains(at, i)))
+                        .toList(),
+                indices);
+    }
+
+    public ArenaSlot<FrostbiteConfig> createSlot(FrostbiteConfig config) {
+        return new ArenaSlot<>(
+                plugin,
+                GameTypeEnum.FrostbiteFrenzy,
+                config,
+                0,
+                FrostbiteManager::layout,
+                FrostbiteSession::new) {
+            @Override
+            public boolean tryStartGame(List<ChampionshipTeam> teams, List<UUID> players) {
+                if (!validRoster(teams)
+                        || players == null
+                        || !new HashSet<>(players)
+                                .equals(
+                                        teams.stream()
+                                                .flatMap(t -> t.getMembers().stream())
+                                                .collect(Collectors.toSet()))) return false;
+                return super.tryStartGame(teams, players);
+            }
+
+            private boolean validRoster(List<ChampionshipTeam> teams) {
+                if (teams == null
+                        || teams.size() < 2
+                        || teams.size() > 16
+                        || teams.stream()
+                                .anyMatch(
+                                        t ->
+                                                t == null
+                                                        || t.getMembers().isEmpty()
+                                                        || t.getMembers().size() > 4)) {
+                    log(
+                            Level.WARNING,
+                            MessageConfig.codeText("frostbite-area.valid-roster-1"),
+                            MessageConfig.codeText("frostbite-area.valid-roster-2"));
+                    return false;
+                }
+                return true;
+            }
+        };
     }
 }

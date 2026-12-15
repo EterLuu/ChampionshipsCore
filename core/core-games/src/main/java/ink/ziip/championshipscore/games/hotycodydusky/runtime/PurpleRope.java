@@ -79,7 +79,7 @@ final class PurpleRope {
         int lastClickTick = -10;
     }
 
-    private final HotyCodyDuskyTeamArea area;
+    private final HotyCodyDuskySession area;
     private final Location arenaOrigin;
     private final Vector escapeRope;
     private final Location ropeOrigin;
@@ -103,7 +103,7 @@ final class PurpleRope {
     private int tugResetTick = -1;
 
     PurpleRope(
-            HotyCodyDuskyTeamArea area,
+            HotyCodyDuskySession area,
             Location arenaOrigin,
             Vector escapeRope,
             List<Vector> quicksand) {

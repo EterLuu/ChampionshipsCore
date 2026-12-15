@@ -48,7 +48,7 @@ final class Warehouse {
         pick.editMeta(
                 meta -> {
                     meta.setUnbreakable(true);
-                    meta.displayName(LegacyText.component(RobotArea.text("pick")));
+                    meta.displayName(LegacyText.component(RobotSession.text("pick")));
                 });
         var blocks =
                 RegistrySet.keySetFromValues(
@@ -99,7 +99,7 @@ final class Warehouse {
         var chest = (Chest) block(WarehouseRoom.chestX(slot), 2, 5).getState();
         chest.customName(
                 LegacyText.component(
-                        RobotArea.text(materials ? "material-console" : "count-console")));
+                        RobotSession.text(materials ? "material-console" : "count-console")));
         chest.update();
         Inventory inventory = chest.getBlockInventory();
         inventory.clear();
@@ -117,7 +117,7 @@ final class Warehouse {
         int bx = WarehouseRoom.barrelX(i);
         var barrel = (Barrel) block(bx, 1, 12).getState();
         int number = i + 1;
-        barrel.customName(LegacyText.component(RobotArea.text("barrel", number)));
+        barrel.customName(LegacyText.component(RobotSession.text("barrel", number)));
         barrel.update();
         Inventory inventory = barrel.getInventory();
         inventory.clear();
@@ -134,15 +134,15 @@ final class Warehouse {
                 net.kyori.adventure.text.Component.text()
                         .append(
                                 LegacyText.component(
-                                        RobotArea.text(
+                                        RobotSession.text(
                                                 materials
                                                         ? "unoccupied-material-console"
                                                         : "unoccupied-count-console")));
-        var separator = LegacyText.component(RobotArea.text("console-clue-separator"));
+        var separator = LegacyText.component(RobotSession.text("console-clue-separator"));
         for (int i = 0; i < code.digits().size(); i++) {
             if (i > 0) builder.append(separator);
             var digit = code.digits().get(i);
-            builder.append(LegacyText.component(RobotArea.text("console-clue-index", i + 1)));
+            builder.append(LegacyText.component(RobotSession.text("console-clue-index", i + 1)));
             if (materials) {
                 builder.append(
                         net.kyori.adventure.text.Component.translatable(
@@ -150,7 +150,8 @@ final class Warehouse {
                                 .color(net.kyori.adventure.text.format.TextColor.color(0xFFF566)));
             } else {
                 builder.append(
-                        LegacyText.component(RobotArea.text("console-clue-count", digit.amount())));
+                        LegacyText.component(
+                                RobotSession.text("console-clue-count", digit.amount())));
             }
         }
         return builder.build();
@@ -172,7 +173,8 @@ final class Warehouse {
                                             WorldTextStyles.Profile.ROBOT_WAREHOUSE_BARREL)
                                     .apply(display);
                             display.text(
-                                    LegacyText.component(RobotArea.text("barrel-label", number)));
+                                    LegacyText.component(
+                                            RobotSession.text("barrel-label", number)));
                         });
         labels.add(label);
     }
@@ -224,7 +226,7 @@ final class Warehouse {
         ItemStack harvested = new ItemStack(material);
         tag(harvested, stockId);
         if (!p.getInventory().addItem(harvested).isEmpty()) {
-            p.sendActionBar(LegacyText.component(RobotArea.text("inventory-full")));
+            p.sendActionBar(LegacyText.component(RobotSession.text("inventory-full")));
             return;
         }
         p.playSound(p.getLocation(), Sound.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.45f, 1.25f);

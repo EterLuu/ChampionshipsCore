@@ -1,21 +1,22 @@
 package ink.ziip.championshipscore.games.frostbite.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.FrostbiteMessages;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.GamePickup;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.util.glow.TimedPlayerGlow;
 import ink.ziip.championshipscore.games.frostbite.config.FrostbiteConfig;
 import ink.ziip.championshipscore.games.frostbite.model.FrostbiteItem;
+import ink.ziip.championshipscore.games.frostbite.presentation.FrostbiteSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
-import ink.ziip.championshipscore.spi.game.SubArenaPolicy;
 
 import org.bukkit.*;
 import org.bukkit.entity.*;
@@ -31,7 +32,7 @@ import java.util.*;
 import java.util.logging.Level;
 
 /** Four spatially isolated solo arenas under one atomic CC round and settlement owner. */
-public final class FrostbiteArea extends BaseMultiTeamGameInstance {
+public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfig> {
     private FrostbiteCombat combat;
 
     private FrostbiteCombat combat() {
@@ -100,7 +101,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     /**
      * Viewer UUID -> players in the same arena currently highlighted after that viewer respawned.
      */
-    private ink.ziip.championshipscore.core.util.glow.TimedPlayerGlow respawnGlow;
+    private TimedPlayerGlow respawnGlow;
 
     final GamePickup.Hints supplyHints = new GamePickup.Hints();
     private final Map<UUID, Boolean> collisionBefore = new HashMap<>();
@@ -117,81 +118,34 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     private boolean ending;
     private boolean ownTeleport;
 
-    public FrostbiteArea(
-            RuntimePlugin plugin, FrostbiteConfig config, boolean firstTime, String name) {
-        super(plugin, GameTypeEnum.FrostbiteFrenzy, new FrostbiteHandler(plugin), config);
-        itemKey = new NamespacedKey(plugin, "frostbite_item");
-        getGameHandler().setArea(this);
-        config.setAreaName(name);
-        if (firstTime) {
-            transitionTo(GameStageEnum.WAITING);
-        }
-    }
-
-    public void preloadMap() {
-        loadPublishedMapOrDraft(World.Environment.NORMAL);
+    @Override
+    protected void onWorldsReady() {
+        var spawns = new LinkedHashMap<Integer, List<Location>>();
+        for (int arena : activeSubArenas) spawns.put(arena, config.spawns(arena));
+        roundSpawns = Collections.unmodifiableMap(spawns);
     }
 
     @Override
-    public boolean tryStartGame(List<ChampionshipTeam> teams) {
-        if (!validRoster(teams)) return false;
-        return super.tryStartGame(teams);
-    }
-
-    @Override
-    public boolean tryStartGame(List<ChampionshipTeam> teams, List<UUID> players) {
-        if (!validRoster(teams)
-                || players == null
-                || !new HashSet<>(players)
-                        .equals(
-                                teams.stream()
-                                        .flatMap(t -> t.getMembers().stream())
-                                        .collect(java.util.stream.Collectors.toSet())))
-            return false;
-        return super.tryStartGame(teams, players);
-    }
-
-    private boolean validRoster(List<ChampionshipTeam> teams) {
-        if (teams == null
-                || teams.size() < 2
-                || teams.size() > 16
-                || teams.stream()
-                        .anyMatch(
-                                t ->
-                                        t == null
-                                                || t.getMembers().isEmpty()
-                                                || t.getMembers().size() > 4)) {
-            logGame(
-                    Level.WARNING,
-                    MessageConfig.codeText("frostbite-area.valid-roster-1"),
-                    MessageConfig.codeText("frostbite-area.valid-roster-2"));
-            return false;
-        }
-        return true;
-    }
-
-    @Override
-    protected Collection<Location> getStartPreloadLocations() {
+    public Collection<Location> preloadLocations() {
         List<Location> locations = new ArrayList<>();
-        for (int a : getSelectedArenaIndices(4)) {
-            locations.addAll(getGameConfig().spawns(a));
-            for (String p : getGameConfig().getItemPoints())
-                locations.add(getGameConfig().point(p, a));
+        for (int a : activeSubArenas) {
+            locations.addAll(roundSpawns.get(a));
+            for (String p : config.getItemPoints()) locations.add(config.point(p, a));
         }
         return locations;
     }
 
     @Override
-    protected void startFormalPreparation() {
+    public void prepareBout(int bout) {
         try {
-            getGameConfig().validate();
-            int index =
-                    isFormalEventRun()
+            config.validate();
+            int roundIndex =
+                    slot.isFormalEventRun()
                             ? plugin.getScheduleManager().roundNumber(GameTypeEnum.FrostbiteFrenzy)
                                     - 1
                             : 0;
             var ordered =
-                    gameTeams.stream()
+                    teams().stream()
                             .sorted(Comparator.comparingInt(ChampionshipTeam::getId))
                             .toList();
             roundTeams = ordered;
@@ -200,21 +154,17 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                             ordered.stream()
                                     .map(t -> t.getMembers().stream().sorted().toList())
                                     .toList(),
-                            index,
-                            getSelectedArenaIndices(4));
-            Map<Integer, List<Location>> spawns = new HashMap<>();
-            for (int arena : getSelectedArenaIndices(4))
-                spawns.put(arena, getGameConfig().spawns(arena));
-            roundSpawns = Map.copyOf(spawns);
+                            roundIndex,
+                            activeSubArenas);
             tick = 0;
             ending = false;
-            resetParticipants();
-            setParticipantMode(GameMode.ADVENTURE);
+            recovery.resetParticipants();
+            recovery.setMode(GameMode.ADVENTURE);
             for (UUID id : round.seats().keySet()) {
                 Player player = Bukkit.getPlayer(id);
                 if (player == null) {
                     // Formal rosters retain their assigned arena while waiting to reconnect.
-                    if (isEventRun()) round.disconnect(id);
+                    if (slot.isEventRun()) round.disconnect(id);
                     else round.leave(id);
                     continue;
                 }
@@ -229,18 +179,18 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                                                 Integer.toString(round.seats().get(id).arena() + 1))
                                         .replace(
                                                 "%freeze%",
-                                                Integer.toString(
-                                                        getGameConfig().getFreezeSeconds()))));
+                                                Integer.toString(config.getFreezeSeconds()))));
             }
             abilities().createPickups();
-            announceGamePreparation(FrostbiteMessages.FROSTBITE_START_PREPARATION);
+            audience.preparation(FrostbiteMessages.FROSTBITE_START_PREPARATION);
             startFinalCountdown(
+                    5,
                     GameMessages.GAME_FROSTBITE,
                     FrostbiteMessages.FROSTBITE_GAME_START_TITLE,
                     FrostbiteMessages.FROSTBITE_GAME_START_SUBTITLE,
                     this::begin);
         } catch (RuntimeException failure) {
-            logGame(
+            slot.log(
                     Level.SEVERE,
                     MessageConfig.codeText("frostbite-area.prepare-round-1"),
                     failure.getMessage());
@@ -249,27 +199,27 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     }
 
     private void begin() {
-        round.seats().keySet().forEach(id -> round.heat(id, getGameConfig().getHeatSeconds() * 20));
+        round.seats().keySet().forEach(id -> round.heat(id, config.getHeatSeconds() * 20));
         eachGameTick(1L, this::tickRound);
         roundClock()
                 .start(
-                        getGameConfig().getTimer(),
+                        config.getTimer(),
                         remaining -> {
                             timerBar.show(
                                     FrostbiteMessages.FROSTBITE_BOSS_BAR.replace(
                                             "%time%", CoreMessages.bossBarTime(remaining)),
                                     remaining,
-                                    getGameConfig().getTimer());
+                                    config.getTimer());
                         },
-                        this::endGame);
+                        this::finishBout);
     }
 
     public boolean participant(Player player) {
-        return !notAreaPlayer(player) && getGameStageEnum() != GameStageEnum.WAITING;
+        return !slot.notAreaPlayer(player) && stage() != GameStageEnum.WAITING;
     }
 
     public boolean playing(Player player) {
-        return getGameStageEnum() == GameStageEnum.PROGRESS
+        return stage() == GameStageEnum.PROGRESS
                 && round != null
                 && round.active(player.getUniqueId())
                 && isGameplayParticipant(player);
@@ -301,7 +251,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     private static final int DEATH_RESPAWN_TICKS = 30;
 
     private void tickRound() {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || round == null) return;
+        if (stage() != GameStageEnum.PROGRESS || round == null) return;
         tick++;
         pickups.forEach(point -> point.display().tick(tick));
         if (pendingRespawns != null && !pendingRespawns.isEmpty()) {
@@ -328,8 +278,8 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
             }
             if (!isGameplayParticipant(p)) continue;
             Location location = p.getLocation();
-            if (!getGameConfig().contains(location, arena(id))
-                    || triggers().below(location, getGameConfig().getArenaMin().getY() + 1)
+            if (!config.contains(location, arena(id))
+                    || triggers.below(location, config.getArenaMin().getY() + 1)
                     || p.isInWater()
                     || p.isInLava()) {
                 handleElimination(round.die(id), id);
@@ -419,7 +369,8 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                                 1.5,
                                 0);
         }
-        if (!isEventRun() && round.seats().keySet().stream().noneMatch(round::active)) endGame();
+        if (!slot.isEventRun() && round.seats().keySet().stream().noneMatch(round::active))
+            finishBout();
     }
 
     void handleElimination(UUID killer, UUID victim) {
@@ -444,11 +395,10 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         }
         awardKill(killer, victim);
         if (killer == null && victimPlayer != null) {
-            audience()
-                    .message(
-                            MessageConfig.codeText(
-                                    "frostbite-area.environment-death",
-                                    CoreMessages.formatPlayerName(plugin, victimPlayer)));
+            audience.message(
+                    MessageConfig.codeText(
+                            "frostbite-area.environment-death",
+                            CoreMessages.formatPlayerName(plugin, victimPlayer)));
         }
         if (victimPlayer == null) return;
         clearCombat(victimPlayer);
@@ -467,16 +417,16 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                 30,
                 5);
         Location specAt =
-                deathLoc != null && getGameConfig().contains(deathLoc, arena(victim))
+                deathLoc != null && config.contains(deathLoc, arena(victim))
                         ? deathLoc
-                        : getSpectatorSpawnLocation();
-        recoveryMechanic().eliminate(victimPlayer, specAt);
+                        : spectatorSpawn();
+        respawns.eliminate(victimPlayer, specAt);
         if (pendingRespawns != null) pendingRespawns.put(victim, tick + DEATH_RESPAWN_TICKS);
     }
 
     private void awardKill(UUID killer, UUID victim) {
         if (killer == null) return;
-        addPlayerPoints(killer, getGameConfig().getPointsPerKill());
+        addPlayerPoints(killer, config.getPointsPerKill());
         Player victimPlayer = Bukkit.getPlayer(victim);
         String victimName =
                 victimPlayer == null
@@ -487,11 +437,10 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                 killerPlayer == null
                         ? CoreMessages.formatPlayerName(plugin, killer)
                         : CoreMessages.formatPlayerName(plugin, killerPlayer);
-        audience()
-                .message(
-                        FrostbiteMessages.FROSTBITE_KILL
-                                .replace("%killer%", killerName)
-                                .replace("%victim%", victimName));
+        audience.message(
+                FrostbiteMessages.FROSTBITE_KILL
+                        .replace("%killer%", killerName)
+                        .replace("%victim%", victimName));
         if (killerPlayer != null)
             killerPlayer.playSound(
                     killerPlayer.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1F, 1.2F);
@@ -500,7 +449,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     private void respawn(UUID id) {
         Player p = Bukkit.getPlayer(id);
         if (p == null) return;
-        plugin.getGameManager().getSpectatorManager().resumeParticipant(p, this);
+        plugin.getGameManager().getSpectatorManager().resumeParticipant(p, slot);
         clearCombat(p);
         abilities().removeOwnedProps(id);
         spawn(p, true);
@@ -521,8 +470,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     private void showRespawnGlow(UUID viewerId) {
         Player viewer = Bukkit.getPlayer(viewerId);
         if (viewer == null || round == null || !round.active(viewerId)) return;
-        if (respawnGlow == null)
-            respawnGlow = new ink.ziip.championshipscore.core.util.glow.TimedPlayerGlow(plugin);
+        if (respawnGlow == null) respawnGlow = new TimedPlayerGlow(plugin);
         int viewerArena = arena(viewerId);
         List<Player> targets =
                 round.seats().keySet().stream()
@@ -547,7 +495,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
                         .filter(id -> round.enemies(p.getUniqueId(), id))
                         .map(Bukkit::getPlayer)
                         .filter(Objects::nonNull)
-                        .filter(other -> getGameConfig().contains(other.getLocation(), a))
+                        .filter(other -> config.contains(other.getLocation(), a))
                         .map(Player::getLocation)
                         .toList();
         Location selected = null;
@@ -573,7 +521,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         p.setHealth(20);
         p.setFoodLevel(20);
         p.setGameMode(GameMode.ADVENTURE);
-        if (heat) round.heat(p.getUniqueId(), tick + getGameConfig().getHeatSeconds() * 20);
+        if (heat) round.heat(p.getUniqueId(), tick + config.getHeatSeconds() * 20);
         equipTeamArmor(p);
         updateHeatState(p);
     }
@@ -690,16 +638,10 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public synchronized void endGame() {
-        if (ending
-                || getGameStageEnum() == GameStageEnum.WAITING
-                || getGameStageEnum() == GameStageEnum.END) return;
+    protected void beforeSettlement() {
         ending = true;
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (round == null || stage() != GameStageEnum.PROGRESS) {
             stopRuntime();
-            beginPostGameSettlement();
-
-            completePostGame(false);
             return;
         }
         for (UUID id : round.expired(tick)) {
@@ -707,24 +649,25 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
             awardKill(killer, id);
         }
         stopRuntime();
-        if (isSettlementAllowed()) {
-            round.rankingRewards(getGameConfig().getRankPointsPerPlayer())
-                    .forEach(
-                            (id, points) -> {
-                                if (points > 0) addPlayerPoints(id, points);
-                            });
-        }
-        beginPostGameSettlement();
+        round.rankingRewards(config.getRankPointsPerPlayer())
+                .forEach(
+                        (id, points) -> {
+                            if (points > 0) addPlayerPoints(id, points);
+                        });
+    }
 
-        setParticipantMode(GameMode.ADVENTURE);
-        resetParticipants();
-        finishGameSettlement(
-                () -> {
-                    announceGameEnd(
-                            FrostbiteMessages.FROSTBITE_END_TITLE,
-                            FrostbiteMessages.FROSTBITE_END_SUBTITLE);
-                    audience().message(getTeamPointsRank());
-                });
+    @Override
+    public void onSettlementStarted() {
+
+        recovery.setMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
+    }
+
+    @Override
+    protected void publishResult() {
+        audience.end(
+                FrostbiteMessages.FROSTBITE_END_TITLE, FrostbiteMessages.FROSTBITE_END_SUBTITLE);
+        audience.message(slot.getTeamPointsRank());
     }
 
     private void cleanupPlayer(UUID id) {
@@ -757,7 +700,7 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
 
     private void stopRuntime() {
         roundClock().cancel();
-        for (UUID id : List.copyOf(gamePlayers)) cleanupPlayer(id);
+        for (UUID id : List.copyOf(participants())) cleanupPlayer(id);
         for (UUID id : shots.keySet()) {
             Entity entity = Bukkit.getEntity(id);
             if (entity != null) entity.remove();
@@ -782,32 +725,16 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void endGameFinally() {
-        stopRuntime();
-        ownTeleport = true;
-        try {
-            super.endGameFinally();
-        } finally {
-            ownTeleport = false;
-        }
-    }
-
-    @Override
-    public void resetArea() {
+    public void resetArena() {
         stopRuntime();
         round = null;
         ending = false;
         roundClock().reset();
-        // Frostbite never changes terrain: stopRuntime removes every temporary prop, projectile,
-        // cloud and supply display. Keep the loaded world for the next round; unloading it would
-        // evacuate both the held participants and the spectators to the lobby.
-        if (!isRoundTransitionPending()) preloadMap();
     }
 
     @Override
-    public void dispose() {
+    protected void onClose() {
         stopRuntime();
-        super.dispose();
     }
 
     @Override
@@ -818,12 +745,12 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     }
 
     private void disconnectPlayer(UUID id) {
-        if (isEventRun()) {
+        if (slot.isEventRun()) {
             boolean frozen = round.freezeState(id) != null;
             awardKill(round.disconnect(id), id);
             // A frozen disconnect pays its death once. The normal protection deadline starts
             // now, so repeated reconnects cannot extend it or refresh existing heat.
-            if (frozen) round.heat(id, tick + getGameConfig().getHeatSeconds() * 20);
+            if (frozen) round.heat(id, tick + config.getHeatSeconds() * 20);
         } else {
             awardKill(round.leave(id), id);
         }
@@ -832,27 +759,27 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
 
     private boolean hasPreparedRound() {
         return round != null
-                && (getGameStageEnum() == GameStageEnum.PREPARATION
-                        || getGameStageEnum() == GameStageEnum.COUNTDOWN
-                        || getGameStageEnum() == GameStageEnum.PROGRESS);
+                && (stage() == GameStageEnum.PREPARATION
+                        || stage() == GameStageEnum.COUNTDOWN
+                        || stage() == GameStageEnum.PROGRESS);
     }
 
     @Override
     public void handlePlayerJoin(@NotNull Player p) {
-        if (!isCurrentParticipantConnection(captureGameGeneration(), p)) return;
+        if (!slot.isCurrentParticipantConnection(slot.captureGameGeneration(), p)) return;
         if (hasPreparedRound()) {
             var spectators = plugin.getGameManager().getSpectatorManager();
-            spectators.resumeParticipant(p, this);
+            spectators.resumeParticipant(p, slot);
             disconnectPlayer(p.getUniqueId());
-            if (isEventRun() && round.reconnect(p.getUniqueId())) {
+            if (slot.isEventRun() && round.reconnect(p.getUniqueId())) {
                 collisionBefore.putIfAbsent(p.getUniqueId(), p.isCollidable());
                 p.setCollidable(false);
                 spawn(p, false);
             } else {
-                spectators.enterParticipantSpectator(p, this, getSpectatorSpawnLocation());
+                spectators.enterParticipantSpectator(p, slot, spectatorSpawn());
             }
         } else {
-            teleport(p, getSpectatorSpawnLocation());
+            teleport(p, spectatorSpawn());
             p.setGameMode(GameMode.ADVENTURE);
         }
     }
@@ -873,8 +800,8 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
 
     public void respawnEvent(PlayerRespawnEvent e) {
         if (!participant(e.getPlayer())) return;
-        e.setRespawnLocation(getSpectatorSpawnLocation());
-        recoveryMechanic().eliminate(e.getPlayer(), getSpectatorSpawnLocation());
+        e.setRespawnLocation(spectatorSpawn());
+        respawns.eliminate(e.getPlayer(), spectatorSpawn());
     }
 
     @Override
@@ -891,14 +818,16 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public Location getSpectatorSpawnLocation() {
-        Location l = getGameConfig().getSpectatorSpawnPoint();
+    public Location spectatorSpawn() {
+        for (var spawns : roundSpawns.values())
+            if (!spawns.isEmpty()) return spawns.getFirst().clone();
+        Location l = config.getSpectatorSpawnPoint();
         if (l != null) {
             l = l.clone();
-            l.setWorld(Bukkit.getWorld(getWorldName()));
+            l.setWorld(Bukkit.getWorld(slot.getWorldName()));
             return l;
         }
-        World world = Bukkit.getWorld(getWorldName());
+        World world = Bukkit.getWorld(slot.getWorldName());
         return world == null ? CCConfig.lobbyLocation() : world.getSpawnLocation();
     }
 
@@ -907,39 +836,27 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
     }
 
     public String getPlayerStateKey(UUID id) {
-        if (getGameStageEnum() == GameStageEnum.END) return "ended";
+        if (stage() == GameStageEnum.END) return "ended";
         if (round != null && !round.active(id)) return "spectator";
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || round == null) return "waiting";
+        if (stage() != GameStageEnum.PROGRESS || round == null) return "waiting";
         if (round.freezeState(id) != null) return "frozen";
         return round.heated(id, tick) ? "heated" : "active";
     }
 
     @Override
-    public FrostbiteConfig getGameConfig() {
-        return (FrostbiteConfig) gameConfig;
-    }
-
-    @Override
-    public FrostbiteHandler getGameHandler() {
-        return (FrostbiteHandler) gameHandler;
-    }
-
-    @Override
     public void contributeSidebar(SidebarContribution sidebar) {
-        var viewer = sidebar.viewer();
-        boolean spectator = sidebar.spectator();
-        sidebar.put("frostbite.kills", spectator ? "-" : Integer.toString(getPlayerKills(viewer)));
-        String key = spectator ? "spectator" : getPlayerStateKey(viewer);
-        sidebar.put("frostbite.state", sidebar.value("frostbite.state." + key, "-"));
+        FrostbiteSidebar.contribute(this, sidebar);
     }
 
-    @Override
-    public SubArenaPolicy subArenaPolicy() {
-        return SubArenaPolicy.PARTITIONED_GRID;
-    }
+    private final FrostbiteEvents bindings = new FrostbiteEvents(this);
 
     @Override
-    public int subArenaCount() {
-        return 4;
+    protected void onOpen() {
+        bindings.open(events);
+    }
+
+    public FrostbiteSession(SessionContext<FrostbiteConfig> request) {
+        super(request);
+        itemKey = new NamespacedKey(plugin, "frostbite_item");
     }
 }

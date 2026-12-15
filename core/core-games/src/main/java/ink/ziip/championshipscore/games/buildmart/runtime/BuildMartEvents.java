@@ -3,16 +3,12 @@ package ink.ziip.championshipscore.games.buildmart.runtime;
 import com.destroystokyo.paper.event.player.PlayerElytraBoostEvent;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.BaseListener;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.event.EventScope;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.games.buildmart.mechanics.BuildMartCopperPolicy;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-
-import lombok.Getter;
-import lombok.Setter;
 
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -21,7 +17,6 @@ import org.bukkit.Sound;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.*;
 import org.bukkit.event.block.Action;
@@ -49,36 +44,29 @@ import java.util.concurrent.ConcurrentHashMap;
  * Per-instance Build Mart listener for portals, build-zone flight, block protection, submissions,
  * and player lifecycle events.
  */
-@Getter
-@Setter
-public class BuildMartHandler extends BaseListener {
+public class BuildMartEvents {
     private final Map<UUID, Long> lastInventoryFullNoticeAt = new ConcurrentHashMap<>();
 
-    private BuildMartArea buildMartArea;
+    private final BuildMartSession session;
 
     /** Last portal trigger time per player, to debounce the base↔hub teleports. */
     private final Map<UUID, Long> lastPortal = new ConcurrentHashMap<>();
 
-    protected BuildMartHandler(RuntimePlugin plugin) {
-        super(plugin);
-    }
-
     protected ChampionshipTeam teamOf(Player player) {
-        return plugin.getTeamManager().getTeamByPlayer(player);
+        return session.slot().plugin().getTeamManager().getTeamByPlayer(player);
     }
 
     private boolean running() {
-        return buildMartArea != null && buildMartArea.getGameStageEnum() == GameStageEnum.PROGRESS;
+        return session != null && session.stage() == GameStageEnum.PROGRESS;
     }
 
     /**
      * Copper is a stable building material in Build Mart and never advances through oxidation
      * stages.
      */
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onCopperOxidation(BlockFormEvent event) {
-        if (buildMartArea == null
-                || !event.getBlock().getWorld().getName().equals(buildMartArea.getWorldName())) {
+        if (session == null
+                || !event.getBlock().getWorld().getName().equals(session.slot().getWorldName())) {
             return;
         }
         if (BuildMartCopperPolicy.isForwardOxidation(
@@ -87,36 +75,33 @@ public class BuildMartHandler extends BaseListener {
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onFoodLevelChange(FoodLevelChangeEvent event) {
         if (event.getEntity() instanceof Player player
-                && buildMartArea != null
-                && !buildMartArea.notAreaPlayer(player)
+                && session != null
+                && !session.slot().notAreaPlayer(player)
                 && event.getFoodLevel() < player.getFoodLevel()) {
             event.setCancelled(true);
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
     public void onMovementDamage(EntityDamageEvent event) {
         if ((event.getCause() == EntityDamageEvent.DamageCause.FALL
                         || event.getCause() == EntityDamageEvent.DamageCause.FLY_INTO_WALL)
                 && event.getEntity() instanceof Player player
-                && buildMartArea != null
-                && !buildMartArea.notAreaPlayer(player)) {
+                && session != null
+                && !session.slot().notAreaPlayer(player)) {
             event.setCancelled(true);
         }
     }
 
     private boolean boundaryActive() {
-        if (buildMartArea == null || buildMartArea.isIntroductionPhase()) return false;
-        GameStageEnum stage = buildMartArea.getGameStageEnum();
+        if (session == null || session.slot().isIntroductionPhase()) return false;
+        GameStageEnum stage = session.stage();
         return stage == GameStageEnum.PREPARATION
                 || stage == GameStageEnum.COUNTDOWN
                 || stage == GameStageEnum.PROGRESS;
     }
 
-    @Override
     public void handleRoutedPlayerMoveNormal(PlayerMoveEvent event) {
         boolean gameRunning = running();
         if (!gameRunning && !boundaryActive()) return;
@@ -131,8 +116,8 @@ public class BuildMartHandler extends BaseListener {
                 && to.getBlockZ() == from.getBlockZ()) return;
 
         Player player = event.getPlayer();
-        if (buildMartArea.notAreaPlayer(player)) return;
-        BuildMartConfig config = buildMartArea.getGameConfig();
+        if (session.slot().notAreaPlayer(player)) return;
+        BuildMartConfig config = session.slot().getGameConfig();
 
         // Vanilla Nether portals wait for the portal animation before firing PlayerPortalEvent.
         // Build
@@ -147,8 +132,8 @@ public class BuildMartHandler extends BaseListener {
         // from
         // escaping through the gaps between the separated team bases.
         if (to.getWorld() == null
-                || !to.getWorld().getName().equals(buildMartArea.getWorldName())
-                || !config.isInPlayableArea(to)) {
+                || !to.getWorld().getName().equals(session.slot().getWorldName())
+                || !session.inside(to)) {
             Location hub = config.getHubPortalPoint();
             if (hub != null) event.setTo(hub);
             return;
@@ -164,7 +149,6 @@ public class BuildMartHandler extends BaseListener {
     }
 
     /** Build Mart owns participant portal routing; vanilla destination lookup must never run. */
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onPlayerPortal(PlayerPortalEvent event) {
         Player player = event.getPlayer();
         if (!portalActive(player) || !isBuildMartPortal(player, event.getFrom())) return;
@@ -173,9 +157,9 @@ public class BuildMartHandler extends BaseListener {
     }
 
     private boolean portalActive(Player player) {
-        return buildMartArea != null
+        return session != null
                 && (running() || boundaryActive())
-                && !buildMartArea.notAreaPlayer(player);
+                && !session.slot().notAreaPlayer(player);
     }
 
     /**
@@ -186,18 +170,18 @@ public class BuildMartHandler extends BaseListener {
     private boolean isBuildMartPortal(Player player, Location location) {
         if (location == null || location.getBlock().getType() != Material.NETHER_PORTAL)
             return false;
-        BuildMartConfig config = buildMartArea.getGameConfig();
+        BuildMartConfig config = session.slot().getGameConfig();
         ChampionshipTeam team = teamOf(player);
-        Integer seat = team == null ? null : buildMartArea.seatOf(team);
+        Integer seat = team == null ? null : session.seatOf(team);
         return config.isInHub(location) || seat != null && config.isInBase(location, seat);
     }
 
     /** Routes a portal entry and returns whether a destination was actually triggered. */
     private boolean routePortal(Player player, Location from, PlayerMoveEvent moveEvent) {
-        BuildMartConfig config = buildMartArea.getGameConfig();
+        BuildMartConfig config = session.slot().getGameConfig();
         ChampionshipTeam team = teamOf(player);
-        Integer seat = team == null ? null : buildMartArea.seatOf(team);
-        BuildMartBase base = seat == null ? null : buildMartArea.cachedBaseForSeat(seat);
+        Integer seat = team == null ? null : session.seatOf(team);
+        BuildMartBase base = seat == null ? null : session.cachedBaseForSeat(seat);
         if (base == null || onCooldown(player)) return false;
 
         if (config.isInBase(from, seat)) {
@@ -208,7 +192,7 @@ public class BuildMartHandler extends BaseListener {
             return true;
         }
         if (config.isInHub(from)) {
-            Location target = buildMartArea.playerBaseSpawn(player.getUniqueId());
+            Location target = session.playerBaseSpawn(player.getUniqueId());
             if (target == null) return false;
             if (moveEvent != null) moveEvent.setTo(target);
             triggerPortal(player, target);
@@ -217,16 +201,18 @@ public class BuildMartHandler extends BaseListener {
         return false;
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onElytraBoost(PlayerElytraBoostEvent event) {
         Player player = event.getPlayer();
-        if (running() && buildMartArea.isGameplayParticipant(player)) {
-            plugin.getMovementAuthority().grantTemporaryFlightExemption(player, 50);
+        if (running() && session.isGameplayParticipant(player)) {
+            session.slot()
+                    .plugin()
+                    .getMovementAuthority()
+                    .grantTemporaryFlightExemption(player, 50);
         }
     }
 
     private void applyFlight(Player player, BuildMartConfig config, Location to) {
-        if (buildMartArea.isManagedSpectator(player) || player.getGameMode() == GameMode.CREATIVE)
+        if (session.slot().isManagedSpectator(player) || player.getGameMode() == GameMode.CREATIVE)
             return;
         boolean inHub = config.isInHub(to);
         if (inHub) {
@@ -235,30 +221,38 @@ public class BuildMartHandler extends BaseListener {
                 player.setAllowFlight(false);
             }
         } else if (!player.getAllowFlight()) {
-            plugin.getMovementAuthority().grantTemporaryFlightExemption(player, 20);
+            session.slot()
+                    .plugin()
+                    .getMovementAuthority()
+                    .grantTemporaryFlightExemption(player, 20);
             player.setAllowFlight(true);
         }
     }
 
     private boolean onCooldown(Player player) {
         Long last = lastPortal.get(player.getUniqueId());
-        long cd = buildMartArea.getGameConfig().getPortalCooldownMillis();
+        long cd = session.slot().getGameConfig().getPortalCooldownMillis();
         return last != null && System.currentTimeMillis() - last < cd;
     }
 
     private void triggerPortal(Player player, Location target) {
-        long generation = buildMartArea.captureGameGeneration();
+        long generation = session.slot().captureGameGeneration();
         lastPortal.put(player.getUniqueId(), System.currentTimeMillis());
         long cooldownMillis =
-                Math.max(50L, buildMartArea.getGameConfig().getPortalCooldownMillis());
+                Math.max(50L, session.slot().getGameConfig().getPortalCooldownMillis());
         player.setPortalCooldown((int) Math.min(Integer.MAX_VALUE, (cooldownMillis + 49L) / 50L));
         player.teleport(target);
-        if (!buildMartArea.isCurrentParticipantConnection(generation, player)) return;
+        if (!session.slot().isCurrentParticipantConnection(generation, player)) return;
         // Re-evaluate flight at the destination on the next tick (after the teleport settles).
-        buildMartArea.scheduleGameplayAction(
-                player,
-                () -> applyFlight(player, buildMartArea.getGameConfig(), player.getLocation()),
-                1L);
+        session.slot()
+                .scheduleGameplayAction(
+                        player,
+                        () ->
+                                applyFlight(
+                                        player,
+                                        session.slot().getGameConfig(),
+                                        player.getLocation()),
+                        1L);
     }
 
     // ── physical submit buttons ────────────────────────────────────────────────────────────────
@@ -268,33 +262,31 @@ public class BuildMartHandler extends BaseListener {
      * click; the golden plot needs a confirming second click (handled in the area). The interact is
      * cancelled so the button neither fires redstone nor consumes a held block.
      */
-    @EventHandler
     public void onSubmitButton(PlayerInteractEvent event) {
         if (!running()) return;
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         Block clicked = event.getClickedBlock();
         if (clicked == null) return;
         Player player = event.getPlayer();
-        if (buildMartArea.notAreaPlayer(player)) return;
+        if (session.slot().notAreaPlayer(player)) return;
         ChampionshipTeam team = teamOf(player);
         if (team == null) return;
-        String slotId = buildMartArea.submitSlotIdAt(team, clicked.getLocation());
+        String slotId = session.submitSlotIdAt(team, clicked.getLocation());
         if (slotId == null) return;
         event.setCancelled(true);
-        if (event.getHand() == EquipmentSlot.HAND) buildMartArea.handleSubmitClick(player, slotId);
+        if (event.getHand() == EquipmentSlot.HAND) session.handleSubmitClick(player, slotId);
     }
 
     /**
      * Allows work blocks in a team's base while restricting structural controls outside build
      * volumes.
      */
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBaseBlockInteract(PlayerInteractEvent event) {
         if (!running()
                 || event.getAction() != Action.RIGHT_CLICK_BLOCK
                         && event.getAction() != Action.PHYSICAL) return;
         Player player = event.getPlayer();
-        if (buildMartArea.notAreaPlayer(player)) return;
+        if (session.slot().notAreaPlayer(player)) return;
         Block clicked = event.getClickedBlock();
         if (clicked == null || !isAnyTeamBase(clicked.getLocation())) return;
         ChampionshipTeam team = teamOf(player);
@@ -302,7 +294,7 @@ public class BuildMartHandler extends BaseListener {
             denyInteraction(event);
             return;
         }
-        if (buildMartArea.isBuildZoneBlock(
+        if (session.isBuildZoneBlock(
                 team, clicked.getWorld(), clicked.getX(), clicked.getY(), clicked.getZ())) return;
 
         Material type = clicked.getType();
@@ -314,8 +306,8 @@ public class BuildMartHandler extends BaseListener {
     }
 
     private boolean isOwnTeamBase(ChampionshipTeam team, Location location) {
-        Integer seat = buildMartArea.seatOf(team);
-        return seat != null && buildMartArea.getGameConfig().isInBase(location, seat);
+        Integer seat = session.seatOf(team);
+        return seat != null && session.slot().getGameConfig().isInBase(location, seat);
     }
 
     private static boolean isRestrictedBaseControl(Material type) {
@@ -334,8 +326,8 @@ public class BuildMartHandler extends BaseListener {
     }
 
     private boolean isAnyTeamBase(Location location) {
-        BuildMartConfig config = buildMartArea.getGameConfig();
-        for (int seat = 0; seat < config.getBaseCount(); seat++) {
+        BuildMartConfig config = session.slot().getGameConfig();
+        for (int seat = 0; seat < session.teams().size(); seat++) {
             if (config.isInBase(location, seat)) return true;
         }
         return false;
@@ -345,9 +337,8 @@ public class BuildMartHandler extends BaseListener {
 
     /**
      * No placement in the hub. Builds are not auto-validated on placement; players commit a plot
-     * explicitly via the physical submit buttons (see {@link BuildMartArea#submitSlot}).
+     * explicitly via the physical submit buttons (see {@link BuildMartSession#submitSlot}).
      */
-    @EventHandler(ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
         if (protectedReference(event.getBlock())
                 || event instanceof BlockMultiPlaceEvent multi
@@ -358,7 +349,7 @@ public class BuildMartHandler extends BaseListener {
         }
         if (!running()) return;
         Player player = event.getPlayer();
-        if (buildMartArea.notAreaPlayer(player)) return;
+        if (session.slot().notAreaPlayer(player)) return;
         ChampionshipTeam team = teamOf(player);
         if (!canBuild(team, event.getBlock())
                 || event instanceof BlockMultiPlaceEvent multi
@@ -373,7 +364,6 @@ public class BuildMartHandler extends BaseListener {
      * routes allowed survival drops straight into the breaker's inventory. A full inventory does
      * not create a world drop.
      */
-    @EventHandler(ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         if (protectedReference(event.getBlock())) {
             event.setCancelled(true);
@@ -381,23 +371,22 @@ public class BuildMartHandler extends BaseListener {
         }
         if (!running()) return;
         Player player = event.getPlayer();
-        if (buildMartArea.notAreaPlayer(player)) return;
+        if (session.slot().notAreaPlayer(player)) return;
         Block block = event.getBlock();
-        if (buildMartArea.isSubmitButtonBlock(
+        if (session.isSubmitButtonBlock(
                 block.getWorld(), block.getX(), block.getY(), block.getZ())) {
             event.setCancelled(true);
             return;
         }
-        if (buildMartArea.isProtectedReferenceBlock(
+        if (session.isProtectedReferenceBlock(
                 block.getWorld(), block.getX(), block.getY(), block.getZ())) {
             event.setCancelled(true);
             return;
         }
         ChampionshipTeam team = teamOf(player);
-        if (!buildMartArea.isMaterialZoneBlock(
-                        block.getWorld(), block.getX(), block.getY(), block.getZ())
+        if (!session.isMaterialZoneBlock(block.getWorld(), block.getX(), block.getY(), block.getZ())
                 && (team == null
-                        || !buildMartArea.isBuildZoneBlock(
+                        || !session.isBuildZoneBlock(
                                 team,
                                 block.getWorld(),
                                 block.getX(),
@@ -429,51 +418,45 @@ public class BuildMartHandler extends BaseListener {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMaterialBreak(BlockBreakEvent event) {
         if (!event.isCancelled()) recordMaterialHarvest(event.getPlayer(), event.getBlock());
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMaterialBucketFill(PlayerBucketFillEvent event) {
         if (!event.isCancelled()) recordMaterialHarvest(event.getPlayer(), event.getBlock());
     }
 
     private void recordMaterialHarvest(Player player, Block block) {
-        if (running() && !buildMartArea.notAreaPlayer(player))
-            buildMartArea.onMaterialHarvest(block);
+        if (running() && !session.slot().notAreaPlayer(player)) session.onMaterialHarvest(block);
     }
 
     private boolean protectionActive() {
-        return buildMartArea != null
-                && (running() || buildMartArea.getGameStageEnum() == GameStageEnum.COUNTDOWN);
+        return session != null && (running() || session.stage() == GameStageEnum.COUNTDOWN);
     }
 
     private boolean protectedReference(Block block) {
         return block != null
                 && protectionActive()
-                && buildMartArea.isProtectedReferenceBlock(
+                && session.isProtectedReferenceBlock(
                         block.getWorld(), block.getX(), block.getY(), block.getZ());
     }
 
     private boolean inArena(Block block) {
-        return protectionActive() && !buildMartArea.notInArea(block.getLocation());
+        return protectionActive() && !session.slot().notInArea(block.getLocation());
     }
 
     private boolean canBuild(ChampionshipTeam team, Block block) {
         return team != null
                 && !protectedReference(block)
-                && buildMartArea.isBuildZoneBlock(
+                && session.isBuildZoneBlock(
                         team, block.getWorld(), block.getX(), block.getY(), block.getZ());
     }
 
     /** Includes tools, containers, physical actions and the shared hub display, for either hand. */
-    @EventHandler(priority = EventPriority.HIGHEST)
     public void onReferenceInteract(PlayerInteractEvent event) {
         if (protectedReference(event.getClickedBlock())) denyInteraction(event);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onBucketEmpty(PlayerBucketEmptyEvent event) {
         Block target = event.getBlock();
         if (protectedReference(target)) {
@@ -481,11 +464,10 @@ public class BuildMartHandler extends BaseListener {
             return;
         }
         if (running()
-                && !buildMartArea.notAreaPlayer(event.getPlayer())
+                && !session.slot().notAreaPlayer(event.getPlayer())
                 && !canBuild(teamOf(event.getPlayer()), target)) event.setCancelled(true);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onBucketFill(PlayerBucketFillEvent event) {
         Block target = event.getBlock();
         if (protectedReference(target)) {
@@ -493,9 +475,9 @@ public class BuildMartHandler extends BaseListener {
             return;
         }
         if (running()
-                && !buildMartArea.notAreaPlayer(event.getPlayer())
+                && !session.slot().notAreaPlayer(event.getPlayer())
                 && !canBuild(teamOf(event.getPlayer()), target)
-                && !buildMartArea.isMaterialZoneBlock(
+                && !session.isMaterialZoneBlock(
                         target.getWorld(), target.getX(), target.getY(), target.getZ()))
             event.setCancelled(true);
     }
@@ -503,10 +485,9 @@ public class BuildMartHandler extends BaseListener {
     private boolean deniedTransfer(Block from, Block to) {
         return protectedReference(from)
                 || protectedReference(to)
-                || (inArena(from) || inArena(to)) && !buildMartArea.allowsBlockTransfer(from, to);
+                || (inArena(from) || inArena(to)) && !session.allowsBlockTransfer(from, to);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onFluid(BlockFromToEvent event) {
         if (deniedTransfer(event.getBlock(), event.getToBlock())) event.setCancelled(true);
     }
@@ -527,83 +508,68 @@ public class BuildMartHandler extends BaseListener {
         return false;
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onPistonExtend(BlockPistonExtendEvent event) {
         if (deniedPiston(event.getBlock(), event.getDirection(), event.getBlocks(), false))
             event.setCancelled(true);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onPistonRetract(BlockPistonRetractEvent event) {
         if (deniedPiston(event.getBlock(), event.getDirection(), event.getBlocks(), true))
             event.setCancelled(true);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onReferencePhysics(BlockPhysicsEvent event) {
         if (protectedReference(event.getBlock())) event.setCancelled(true);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onReferenceGrow(BlockGrowEvent event) {
         if (protectedReference(event.getBlock())) event.setCancelled(true);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onReferenceSpread(BlockSpreadEvent event) {
         if (deniedTransfer(event.getSource(), event.getBlock())) event.setCancelled(true);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onReferenceForm(BlockFormEvent event) {
         if (protectedReference(event.getBlock())) event.setCancelled(true);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onReferenceFade(BlockFadeEvent event) {
         if (protectedReference(event.getBlock())) event.setCancelled(true);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onReferenceDecay(LeavesDecayEvent event) {
         if (protectedReference(event.getBlock())) event.setCancelled(true);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onReferenceBurn(BlockBurnEvent event) {
         if (protectedReference(event.getBlock())) event.setCancelled(true);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onReferenceIgnite(BlockIgniteEvent event) {
         if (protectedReference(event.getBlock())) event.setCancelled(true);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onReferenceEntityChange(EntityChangeBlockEvent event) {
         if (protectedReference(event.getBlock())) event.setCancelled(true);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onReferenceRedstone(BlockRedstoneEvent event) {
         if (protectedReference(event.getBlock())) event.setNewCurrent(event.getOldCurrent());
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onEntityExplosion(EntityExplodeEvent event) {
         event.blockList().removeIf(this::protectedReference);
     }
 
-    @EventHandler(ignoreCancelled = true)
     public void onBlockExplosion(BlockExplodeEvent event) {
         event.blockList().removeIf(this::protectedReference);
     }
 
     /** No PvP / friendly fire in Build Mart: cancel any player-on-player damage. */
-    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onDamage(org.bukkit.event.entity.EntityDamageByEntityEvent event) {
         if (!running()) return;
-        if (!(event.getEntity() instanceof Player victim) || buildMartArea.notAreaPlayer(victim))
+        if (!(event.getEntity() instanceof Player victim) || session.slot().notAreaPlayer(victim))
             return;
         if (event.getDamager() instanceof Player) {
             event.setCancelled(true);
@@ -615,5 +581,56 @@ public class BuildMartHandler extends BaseListener {
 
     public void clearCooldowns() {
         lastPortal.clear();
+    }
+
+    BuildMartEvents(BuildMartSession session) {
+        this.session = session;
+    }
+
+    void open(EventScope events) {
+        events.on(BlockFormEvent.class, EventPriority.LOWEST, true, this::onCopperOxidation);
+        events.on(FoodLevelChangeEvent.class, EventPriority.LOWEST, true, this::onFoodLevelChange);
+        events.on(EntityDamageEvent.class, EventPriority.LOWEST, false, this::onMovementDamage);
+        events.on(PlayerPortalEvent.class, EventPriority.LOWEST, true, this::onPlayerPortal);
+        events.on(PlayerElytraBoostEvent.class, EventPriority.MONITOR, true, this::onElytraBoost);
+        events.on(PlayerInteractEvent.class, EventPriority.NORMAL, false, this::onSubmitButton);
+        events.on(PlayerInteractEvent.class, EventPriority.HIGH, true, this::onBaseBlockInteract);
+        events.on(BlockPlaceEvent.class, EventPriority.NORMAL, true, this::onPlace);
+        events.on(BlockBreakEvent.class, EventPriority.NORMAL, true, this::onBreak);
+        events.on(BlockBreakEvent.class, EventPriority.MONITOR, true, this::onMaterialBreak);
+        events.on(
+                PlayerBucketFillEvent.class,
+                EventPriority.MONITOR,
+                true,
+                this::onMaterialBucketFill);
+        events.on(
+                PlayerInteractEvent.class, EventPriority.HIGHEST, false, this::onReferenceInteract);
+        events.on(PlayerBucketEmptyEvent.class, EventPriority.NORMAL, true, this::onBucketEmpty);
+        events.on(PlayerBucketFillEvent.class, EventPriority.NORMAL, true, this::onBucketFill);
+        events.on(BlockFromToEvent.class, EventPriority.NORMAL, true, this::onFluid);
+        events.on(BlockPistonExtendEvent.class, EventPriority.NORMAL, true, this::onPistonExtend);
+        events.on(BlockPistonRetractEvent.class, EventPriority.NORMAL, true, this::onPistonRetract);
+        events.on(BlockPhysicsEvent.class, EventPriority.NORMAL, true, this::onReferencePhysics);
+        events.on(BlockGrowEvent.class, EventPriority.NORMAL, true, this::onReferenceGrow);
+        events.on(BlockSpreadEvent.class, EventPriority.NORMAL, true, this::onReferenceSpread);
+        events.on(BlockFormEvent.class, EventPriority.NORMAL, true, this::onReferenceForm);
+        events.on(BlockFadeEvent.class, EventPriority.NORMAL, true, this::onReferenceFade);
+        events.on(LeavesDecayEvent.class, EventPriority.NORMAL, true, this::onReferenceDecay);
+        events.on(BlockBurnEvent.class, EventPriority.NORMAL, true, this::onReferenceBurn);
+        events.on(BlockIgniteEvent.class, EventPriority.NORMAL, true, this::onReferenceIgnite);
+        events.on(
+                EntityChangeBlockEvent.class,
+                EventPriority.NORMAL,
+                true,
+                this::onReferenceEntityChange);
+        events.on(BlockRedstoneEvent.class, EventPriority.NORMAL, true, this::onReferenceRedstone);
+        events.on(EntityExplodeEvent.class, EventPriority.NORMAL, true, this::onEntityExplosion);
+        events.on(BlockExplodeEvent.class, EventPriority.NORMAL, true, this::onBlockExplosion);
+        events.on(
+                org.bukkit.event.entity.EntityDamageByEntityEvent.class,
+                EventPriority.LOW,
+                true,
+                this::onDamage);
+        events.onMove(EventPriority.NORMAL, this::handleRoutedPlayerMoveNormal);
     }
 }

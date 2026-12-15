@@ -332,7 +332,7 @@ public class BuildMartConfig extends BaseGameConfig {
     }
 
     /** Keeps the mostly vertical trajectory and its small forward displacement inside the arena. */
-    private boolean isInJumpPadFlightPath(@NotNull Location location) {
+    public boolean isInJumpPadFlightPath(@NotNull Location location) {
         if (jumpPads.isEmpty()
                 || location.getWorld() == null
                 || !location.getWorld().getName().equals(runtimeWorldName())) return false;

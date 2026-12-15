@@ -1,10 +1,11 @@
 package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.BaseListener;
-import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
+import ink.ziip.championshipscore.core.game.venue.TeamLaneVenue;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.EntryTrack;
@@ -19,11 +20,9 @@ import ink.ziip.championshipscore.games.iamnotarobot.model.SliderAssignment;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderDeck;
 import ink.ziip.championshipscore.games.iamnotarobot.model.VerificationRun;
 import ink.ziip.championshipscore.games.iamnotarobot.model.WarehouseCode;
-import ink.ziip.championshipscore.games.registry.GameModule;
+import ink.ziip.championshipscore.games.iamnotarobot.presentation.RobotSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
-import ink.ziip.championshipscore.spi.game.SubArenaPolicy;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -48,7 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
-public final class RobotArea extends BaseMultiTeamGameInstance {
+public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
     private RobotSliderControls sliderControls;
 
     private RobotSliderControls sliderControls() {
@@ -106,47 +105,25 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     private World editionWorld;
     private int startTick, remaining;
 
-    public RobotArea(RuntimePlugin plugin, RobotConfig config, SliderMaps maps) {
-        super(plugin, GameTypeEnum.IAmNotARobot, new RobotHandler(plugin), config);
-        this.maps = maps;
-        ((RobotHandler) gameHandler).area = this;
-        transitionTo(GameStageEnum.WAITING);
+    @Override
+    public Location spectatorSpawn() {
+        return config.getSpectatorSpawnPoint();
     }
 
     @Override
-    public void onWorldMounted() {
-        plugin.getGameManager().manager(GameModule.I_AM_NOT_A_ROBOT).checkMapInterval(getWorld());
-    }
-
-    @Override
-    public RobotConfig getGameConfig() {
-        return (RobotConfig) gameConfig;
-    }
-
-    @Override
-    public BaseListener getGameHandler() {
-        return gameHandler;
-    }
-
-    @Override
-    public Location getSpectatorSpawnLocation() {
-        return getGameConfig().getSpectatorSpawnPoint();
-    }
-
-    @Override
-    public int getTimer() {
+    public int remainingSeconds() {
         return remaining;
     }
 
     /** Read-only destinations for the lanes actually assigned to this run. */
     public Map<Integer, Location> spectatorLaneLocations() {
-        World world = Bukkit.getWorld(getWorldName());
+        World world = Bukkit.getWorld(slot.getWorldName());
         if (world == null) return Map.of();
         Map<Integer, Location> result = new java.util.LinkedHashMap<>();
-        var selected = indices();
+
         for (int i = 0; i < lanes.size(); i++) {
             result.put(
-                    selected.get(i),
+                    assignedLanes.get(i),
                     lanes.get(i)
                             .origin
                             .clone()
@@ -156,85 +133,49 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         return result;
     }
 
-    @Override
-    protected Location resolveParticipantIntroductionSpawn(Player player) {
-        if (getGameConfig().getIntroductionSpawnPoint() != null)
-            return super.resolveParticipantIntroductionSpawn(player);
+    public Location entrySpawn(Player player) {
+        if (config.getIntroductionSpawnPoint() != null) return null;
         Lane lane = lane(player.getUniqueId());
-        if (lane == null) return super.resolveParticipantIntroductionSpawn(player);
+        if (lane == null) return null;
         int slot = lane.slotOf(player.getUniqueId());
-        if (slot < 0) return super.resolveParticipantIntroductionSpawn(player);
+        if (slot < 0) return null;
         return lane.entryOrigin
                 .clone()
                 .add(EntryTrack.forSlot(slot).checkpointSpawn(0))
-                .toLocation(Bukkit.getWorld(getWorldName()));
+                .toLocation(Bukkit.getWorld(this.slot.getWorldName()));
     }
 
-    @Override
-    protected void teleportIntroductionParticipants(Location spawn) {
-        if (getGameConfig().getIntroductionSpawnPoint() != null) {
-            super.teleportIntroductionParticipants(spawn);
-            return;
-        }
+    public void teleportToEntries() {
         // The external viewer anchor is up in the air. Give every competitor the safe starting
         // position of their own lane while the rules are shown, not a fall from that anchor.
-        for (UUID id : getParticipantUniqueIds()) {
+        for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
-            if (player != null) recovery().beforeStart(player);
+            if (player != null) recovery.beforeStart(player);
         }
     }
 
-    private List<Integer> indices() {
-        return getSelectedArenaIndices(getGameConfig().getLanes());
-    }
+    private List<Integer> assignedLanes = List.of();
 
-    private boolean canAssign(List<ChampionshipTeam> teams) {
-        if (!getGameConfig().isPrepareReady()
-                || teams == null
-                || teams.isEmpty()
-                || teams.size() > indices().size()) return false;
-        Set<UUID> seen = new HashSet<>();
-        for (var team : teams) {
-            if (team == null || team.getMembers().isEmpty()) return false;
-            for (UUID id : team.getMembers()) if (id == null || !seen.add(id)) return false;
-        }
-        return true;
+    @Override
+    protected TeamLaneVenue createVenue() {
+        var layout = (TeamLaneVenue) slot.venue();
+        var assignment = layout.assign(teams(), activeSubArenas);
+        assignedLanes = teams().stream().map(assignment::get).toList();
+        return layout;
     }
 
     @Override
-    public boolean tryStartGame(List<ChampionshipTeam> teams) {
-        return canAssign(teams)
-                && teams.stream()
-                        .allMatch(
-                                t ->
-                                        !t.getMembers().isEmpty()
-                                                && t.getMembers().size() <= EntryTrack.COUNT)
-                && super.tryStartGame(teams);
+    public boolean inside(Location at) {
+        return venue().contains(at, assignedLanes);
     }
 
     @Override
-    public boolean tryStartGame(List<ChampionshipTeam> teams, List<UUID> players) {
-        return canAssign(teams)
-                && players != null
-                && teams.stream()
-                        .allMatch(
-                                t -> {
-                                    long active =
-                                            t.getMembers().stream()
-                                                    .filter(players::contains)
-                                                    .count();
-                                    return active >= 1 && active <= EntryTrack.COUNT;
-                                })
-                && super.tryStartGame(teams, players);
-    }
-
-    @Override
-    protected Collection<Location> getStartPreloadLocations() {
+    public Collection<Location> preloadLocations() {
         List<Location> points = new ArrayList<>();
-        World world = Bukkit.getWorld(getWorldName());
-        var selected = indices();
-        for (int team = 0; team < gameTeams.size(); team++) {
-            int index = selected.get(team);
+        World world = Bukkit.getWorld(slot.getWorldName());
+
+        for (int team = 0; team < teams().size(); team++) {
+            int index = assignedLanes.get(team);
             // Preload the standalone Stage 0 city block (lanes + flanking streets/buildings) and
             // the warehouse and downstream puzzle rooms.
             Vector entryOrigin = EntryTrack.origin(index);
@@ -294,23 +235,23 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     private final Deque<Runnable> setup = new ArrayDeque<>();
 
     @Override
-    protected void prepareArena() {
-        editionWorld = Objects.requireNonNull(Bukkit.getWorld(getWorldName()));
+    public void prepareArena() {
+        editionWorld = Objects.requireNonNull(Bukkit.getWorld(slot.getWorldName()));
         edition = maps.acquire(editionWorld);
         var deck = new SliderDeck(edition.seed);
         sliderTimes.clear();
         jointTimes.clear();
         var joints = new JointDeck(new Random().nextLong());
         var challenge = WarehouseCode.draw(new Random());
-        long generation = captureGameGeneration();
+        long generation = slot.captureGameGeneration();
         setup.clear();
         var pick = new ItemStack(Material.IRON_PICKAXE);
         setup.add(() -> Warehouse.configurePick(pick, challenge));
-        var selected = indices();
-        for (int i = 0; i < gameTeams.size(); i++) {
-            var team = gameTeams.get(i);
-            Vector origin = VerificationCourse.GRID.origin(selected.get(i));
-            World world = Objects.requireNonNull(Bukkit.getWorld(getWorldName()));
+
+        for (int i = 0; i < teams().size(); i++) {
+            var team = teams().get(i);
+            Vector origin = VerificationCourse.GRID.origin(assignedLanes.get(i));
+            World world = Objects.requireNonNull(Bukkit.getWorld(slot.getWorldName()));
             var sweep = new SliderAudience(world, origin, edition);
             var props = new RobotProps();
             var stations =
@@ -321,22 +262,21 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                                                     plugin, world, origin, h, deck, maps, edition,
                                                     sweep, props))
                             .toList();
-            List<UUID> laneMembers =
-                    team.getMembers().stream().filter(gamePlayers::contains).toList();
+            List<UUID> laneMembers = team.getMembers().stream().filter(this::contains).toList();
             var lane =
                     new Lane(
-                            VerificationCourse.GRID.origin(selected.get(i)),
-                            EntryTrack.origin(selected.get(i)),
+                            VerificationCourse.GRID.origin(assignedLanes.get(i)),
+                            EntryTrack.origin(assignedLanes.get(i)),
                             team,
                             laneMembers,
                             assignedSlots(laneMembers.size()),
                             props,
                             new Warehouse(
-                                    Objects.requireNonNull(Bukkit.getWorld(getWorldName())),
-                                    VerificationCourse.GRID.origin(selected.get(i)),
+                                    Objects.requireNonNull(Bukkit.getWorld(slot.getWorldName())),
+                                    VerificationCourse.GRID.origin(assignedLanes.get(i)),
                                     challenge,
                                     props),
-                            captureGameGeneration(),
+                            slot.captureGameGeneration(),
                             sweep,
                             stations,
                             new SliderAssignment(),
@@ -368,15 +308,15 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             setup.add(() -> resetGates(lane));
             lane.warehouse.prepare(setup, pick);
         }
-        remaining = getGameConfig().getTimer();
+        remaining = config.getTimer();
         queuePreparation(generation, setup, () -> true);
     }
 
     @Override
-    protected void startFormalPreparation() {
-        setParticipantMode(GameMode.ADVENTURE);
+    public void prepareBout(int bout) {
+        recovery.setMode(GameMode.ADVENTURE);
         var positions = new ArrayDeque<Runnable>();
-        for (UUID id : gamePlayers) {
+        for (UUID id : participants()) {
             positions.add(
                     () -> {
                         var player = Bukkit.getPlayer(id);
@@ -385,17 +325,17 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         }
         positions.add(
                 () -> {
-                    announceGamePreparation(text("start-preparation"));
+                    audience.preparation(text("start-preparation"));
                     startFinalCountdown(
+                            5,
                             text("name"),
                             text("start"),
-                            ink.ziip.championshipscore.core.config.message.GameMessages
-                                    .GAME_START_SUBTITLE,
+                            GameMessages.GAME_START_SUBTITLE,
                             this::begin);
                 });
         // Manual starts can skip the introduction entirely.
         queuePreparation(
-                captureGameGeneration(),
+                slot.captureGameGeneration(),
                 positions,
                 () -> setup.isEmpty() && lanes.stream().allMatch(l -> l.joint.prepared()));
     }
@@ -403,9 +343,9 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     private void queuePreparation(long generation, Deque<Runnable> steps, BooleanSupplier ready) {
         BooleanSupplier current =
                 () ->
-                        generation == captureGameGeneration()
-                                && !isDisposed()
-                                && getGameStageEnum() == GameStageEnum.PREPARATION;
+                        generation == slot.captureGameGeneration()
+                                && !slot.isDisposed()
+                                && stage() == GameStageEnum.PREPARATION;
         maps.work.add(
                 current,
                 () -> {
@@ -414,7 +354,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                     try {
                         steps.removeFirst().run();
                     } catch (RuntimeException failure) {
-                        failCurrentRun(failure);
+                        slot.failCurrentRun(failure);
                         return true;
                     }
                     return steps.isEmpty();
@@ -434,11 +374,11 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                         () -> {
                             int tick = elapsed();
                             if (expired(tick)) {
-                                endGame();
+                                finishBout();
                                 return;
                             }
                             maps.publishIfReady(edition);
-                            int seconds = getGameConfig().getTimer() - tick / 20;
+                            int seconds = config.getTimer() - tick / 20;
                             if (seconds != remaining || tick < 3) {
                                 remaining = seconds;
                                 timerBar.show(
@@ -447,10 +387,10 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
                                                 ink.ziip.championshipscore.core.presentation.text
                                                         .CoreMessages.bossBarTime(remaining)),
                                         remaining,
-                                        getGameConfig().getTimer());
+                                        config.getTimer());
                             }
                             for (var lane : lanes) sampling.sample(lane, tick);
-                            if (lanes.stream().allMatch(l -> l.run.finished())) endGame();
+                            if (lanes.stream().allMatch(l -> l.run.finished())) finishBout();
                         });
     }
 
@@ -459,11 +399,11 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     }
 
     private boolean expired(int tick) {
-        return tick >= getGameConfig().getTimer() * 20;
+        return tick >= config.getTimer() * 20;
     }
 
     private boolean running() {
-        return !isDisposed() && getGameStageEnum() == GameStageEnum.PROGRESS;
+        return !slot.isDisposed() && stage() == GameStageEnum.PROGRESS;
     }
 
     Lane lane(UUID id) {
@@ -472,19 +412,19 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     }
 
     boolean admitted(Player p) {
-        return isCurrentParticipantConnection(captureGameGeneration(), p)
+        return slot.isCurrentParticipantConnection(slot.captureGameGeneration(), p)
                 && isGameplayParticipant(p)
                 && p.isOnline()
                 && !p.isDead();
     }
 
     boolean inWorld(Player p) {
-        return p.getWorld().getName().equals(getWorldName());
+        return p.getWorld().getName().equals(slot.getWorldName());
     }
 
     List<UUID> requiredMembers(Lane lane) {
         return lane.members.stream()
-                .filter(gamePlayers::contains)
+                .filter(this::contains)
                 .filter(id -> lane.run.room() != Room.SLIDER || activeInWorld(id))
                 .filter(
                         id ->
@@ -564,7 +504,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
 
     void breakBlock(BlockBreakEvent e) {
         Player p = e.getPlayer();
-        if (notAreaPlayer(p)) return;
+        if (slot.notAreaPlayer(p)) return;
         Block b = e.getBlock();
         DigAttempt attempt = digs.remove(p.getUniqueId());
         Lane lane = lane(p.getUniqueId());
@@ -585,19 +525,19 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     }
 
     private boolean preparingJoint(Lane lane) {
-        return lane.generation == captureGameGeneration()
+        return lane.generation == slot.captureGameGeneration()
                 && lanes.contains(lane)
-                && !isDisposed()
+                && !slot.isDisposed()
                 && lane.run.room().ordinal() < Room.JOINT.ordinal()
-                && getGameStageEnum() != GameStageEnum.WAITING
-                && getGameStageEnum() != GameStageEnum.END;
+                && stage() != GameStageEnum.WAITING
+                && stage() != GameStageEnum.END;
     }
 
     boolean liveLane(Lane lane) {
         return lane != null
                 && running()
                 && !expired(elapsed())
-                && lane.generation == captureGameGeneration()
+                && lane.generation == slot.captureGameGeneration()
                 && lanes.contains(lane);
     }
 
@@ -743,12 +683,12 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     void teamMessage(Lane lane, String message) {
         for (UUID id : lane.members) {
             Player p = Bukkit.getPlayer(id);
-            if (p != null && gamePlayers.contains(id)) p.sendMessage(LegacyText.component(message));
+            if (p != null && contains(id)) p.sendMessage(LegacyText.component(message));
         }
     }
 
     void jointChunkUnloading(Chunk chunk) {
-        if (!chunk.getWorld().getName().equals(getWorldName())) return;
+        if (!chunk.getWorld().getName().equals(slot.getWorldName())) return;
         for (Lane lane : lanes) {
             if (!sampling.liveJoint(lane)) continue;
             int x = chunk.getX() - (lane.origin.getBlockX() >> 4);
@@ -784,7 +724,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     }
 
     private void startGate(Lane lane, boolean open) {
-        World world = Bukkit.getWorld(getWorldName());
+        World world = Bukkit.getWorld(slot.getWorldName());
         if (world != null) EntryTrack.setStartGate(world, lane.entryOrigin, open);
     }
 
@@ -793,7 +733,7 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     }
 
     void gate(Lane lane, Room room, boolean open) {
-        World world = Bukkit.getWorld(getWorldName());
+        World world = Bukkit.getWorld(slot.getWorldName());
         if (world == null) return;
         VerificationCourse.setGate(world, lane.origin, room, open);
     }
@@ -865,7 +805,8 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     }
 
     private void teleportRelative(Player player, Vector origin, Vector offset) {
-        player.teleport(origin.clone().add(offset).toLocation(Bukkit.getWorld(getWorldName())));
+        player.teleport(
+                origin.clone().add(offset).toLocation(Bukkit.getWorld(slot.getWorldName())));
         plugin.getMovementAuthority().setVelocity(player, new Vector(0, 0, 0), 5);
         player.setFallDistance(0);
     }
@@ -875,11 +816,11 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         Lane lane = lane(p.getUniqueId());
         if (lane == null) RobotProps.strip(p);
         else lane.props.stripForeign(p);
-        if (isManagedSpectator(p)) {
-            handleSpectatorJoin(p);
+        if (slot.isManagedSpectator(p)) {
+            slot.handleSpectatorJoin(p);
             return;
         }
-        scheduleGameplayAction(p, () -> restoreLane(p), 1L);
+        slot.scheduleGameplayAction(p, () -> restoreLane(p), 1L);
     }
 
     @Override
@@ -919,22 +860,33 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             lane.props.died(p, event.getDrops(), event.getKeepInventory());
             sampling.leaveStations(lane, p);
         }
-        scheduleParticipantRespawn(
+        slot.scheduleParticipantRespawn(
                 p,
                 () -> {
-                    if (isGameplayParticipant(p) && !recovery().beforeStart(p)) restoreLane(p);
+                    if (isGameplayParticipant(p) && !recovery.beforeStart(p)) restoreLane(p);
                 });
     }
 
     @Override
-    public void endGame() {
+    protected void beforeSettlement() {
         digs.clear();
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
+
         maps.release(edition, editionWorld);
         editionWorld = null;
         edition = null;
-        beginPostGameSettlement();
+
+        var field = lanes.stream().map(Lane::run).toList();
+        for (var lane : lanes) {
+            int points = lane.run.points(field);
+            if (points > 0)
+                for (var id : lane.members)
+                    addPlayerPoints(id, (double) points / lane.members.size());
+            settledScores.put(lane, points);
+        }
+    }
+
+    @Override
+    public void onSettlementStarted() {
         for (var lane : lanes) {
             retireSliderHall(lane);
             lane.joint.interrupt();
@@ -942,31 +894,19 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
             lane.warehouse.finish(lane.members);
             stripLane(lane);
         }
-        setParticipantMode(GameMode.ADVENTURE);
-        resetParticipants();
-        Map<Lane, Integer> settledScores = new LinkedHashMap<>();
-        if (isSettlementAllowed()) {
-            var field = lanes.stream().map(Lane::run).toList();
-            for (var lane : lanes) {
-                int points = lane.run.points(field);
-                if (points > 0)
-                    for (var id : lane.members)
-                        addPlayerPoints(id, (double) points / lane.members.size());
-                settledScores.put(lane, points);
-            }
-        }
-
-        finishGameSettlement(
-                () -> {
-                    settledScores.forEach(
-                            (lane, points) -> teamMessage(lane, text("result", points)));
-                    announceGameEnd(text("end"), text("end-hint"));
-                    audience().message(getTeamPointsRank());
-                });
+        recovery.setMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
     }
 
     @Override
-    public void resetArea() {
+    protected void publishResult() {
+        settledScores.forEach((lane, points) -> teamMessage(lane, text("result", points)));
+        audience.end(text("end"), text("end-hint"));
+        audience.message(slot.getTeamPointsRank());
+    }
+
+    @Override
+    public void resetArena() {
         setup.clear();
         digs.clear();
         maps.release(edition, editionWorld);
@@ -987,38 +927,31 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void dispose() {
-        resetArea();
-        super.dispose();
-    }
-
-    @Override
-    public void contributeSidebar(SidebarContribution sidebar) {
-        var viewer = sidebar.viewer();
-        boolean spectator = sidebar.spectator();
-        sidebar.put("robot.room", spectator ? "—" : roomName(viewer));
-        sidebar.put("robot.timer", Integer.toString(getTimer()));
-    }
-
-    @Override
-    public SubArenaPolicy subArenaPolicy() {
-        return SubArenaPolicy.TEAM_LANE;
-    }
-
-    @Override
-    public int subArenaCount() {
-        return getGameConfig().getLanes();
-    }
-
-    @Override
-    public void validateSubArenas(List<Integer> selected, int teams) {
-        if (selected.size() < teams)
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText("robot.capacity", teams, selected.size()));
+    protected void onClose() {
+        resetArena();
     }
 
     @Override
     public Map<Integer, Location> spectatorArenaLocations() {
         return spectatorLaneLocations();
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        RobotSidebar.contribute(this, sidebar);
+    }
+
+    private final RobotEvents bindings = new RobotEvents(this);
+
+    @Override
+    protected void onOpen() {
+        bindings.open(events);
+    }
+
+    private final Map<Lane, Integer> settledScores = new LinkedHashMap<>();
+
+    public RobotSession(SessionContext<RobotConfig> request, SliderMaps maps) {
+        super(request);
+        this.maps = maps;
     }
 }

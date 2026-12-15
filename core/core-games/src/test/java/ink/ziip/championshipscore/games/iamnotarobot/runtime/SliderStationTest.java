@@ -50,14 +50,14 @@ class SliderStationTest {
         assertEquals(outside, position[0].toVector());
         assertNull(station.state.holder());
         assertEquals(
-                LegacyText.component(RobotArea.text("slider-unassigned", "B", "A")), message[0]);
+                LegacyText.component(RobotSession.text("slider-unassigned", "B", "A")), message[0]);
 
         station.assign("Sam");
         position[0] = hall.start().add(origin).add(new Vector(8, 0, 0)).toLocation(null);
         station.sample(player, 40, false, false, SliderHall.A);
         assertEquals(outside, position[0].toVector());
         assertNull(station.state.holder());
-        var wrong = RobotArea.text("slider-other", "Sam", "B", "A");
+        var wrong = RobotSession.text("slider-other", "Sam", "B", "A");
         assertEquals(LegacyText.component(wrong), message[0]);
 
         assertTrue(station.state.grip(owner, 42));
@@ -66,7 +66,7 @@ class SliderStationTest {
         assertEquals(outside, position[0].toVector());
         assertEquals(owner, station.state.holder());
         assertEquals(
-                LegacyText.component(RobotArea.text("slider-occupied", "Sam") + " · " + wrong),
+                LegacyText.component(RobotSession.text("slider-occupied", "Sam") + " · " + wrong),
                 message[0]);
     }
 }

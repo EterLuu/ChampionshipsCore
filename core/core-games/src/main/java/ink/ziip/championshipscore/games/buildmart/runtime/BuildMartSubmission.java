@@ -26,12 +26,12 @@ import java.util.List;
 import java.util.Set;
 
 final class BuildMartSubmission {
-    private final BuildMartArea area;
+    private final BuildMartSession area;
     private final ink.ziip.championshipscore.core.player.PlayerManager playerManager;
     private final RuntimePlugin plugin;
 
     BuildMartSubmission(
-            BuildMartArea area,
+            BuildMartSession area,
             ink.ziip.championshipscore.core.player.PlayerManager playerManager,
             RuntimePlugin plugin) {
         this.area = area;
@@ -86,7 +86,7 @@ final class BuildMartSubmission {
      */
     private void scheduleAutoRefresh(ChampionshipTeam team, BuildSlot slot) {
         area.scheduleRefresh(
-                BuildMartArea.AUTO_REFRESH_SECONDS * 20L,
+                BuildMartSession.AUTO_REFRESH_SECONDS * 20L,
                 () -> {
                     TeamBuildState state = area.teamStates.get(team);
                     if (state == null || !state.getNormalSlots().contains(slot)) return;
@@ -149,8 +149,7 @@ final class BuildMartSubmission {
     }
 
     void submitSlot(Player player, String slotId) {
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS || player == null || slotId == null)
-            return;
+        if (area.stage() != GameStageEnum.PROGRESS || player == null || slotId == null) return;
         if (!area.isGameplayParticipant(player)) return;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team == null) return;
@@ -158,7 +157,7 @@ final class BuildMartSubmission {
         if (state == null) return;
 
         // Last 10 seconds: no submissions accepted.
-        if (area.getTimer() <= 10) {
+        if (area.slot().getTimer() <= 10) {
             playerManager
                     .getPlayer(player.getUniqueId())
                     .sendMessage(BuildMartMessages.BUILD_MART_SUBMIT_LOCKED);
@@ -282,7 +281,7 @@ final class BuildMartSubmission {
             BuildSlot slot,
             BuildMartBlueprint blueprint) {
         int points = pointsForCompletion(blueprint.getStars());
-        area.addPlayerPointsToAllTeamMembers(team, points);
+        area.slot().addPlayerPointsToAllTeamMembers(team, points);
         state.recordCompletion(blueprint.getStars());
 
         // Clear the player's copy and the reference; a fresh blueprint auto-appears shortly.
@@ -299,7 +298,7 @@ final class BuildMartSubmission {
                         .replace("%blueprint%", blueprint.getDisplayName())
                         .replace("%stars%", String.valueOf(blueprint.getStars()))
                         .replace("%points%", String.valueOf(points));
-        area.audience().message(completion);
+        area.slot().audience().message(completion);
         for (Player player : team.getOnlinePlayers()) {
             CoreMessages.sendActionBar(player, completion);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.5F);
@@ -311,7 +310,7 @@ final class BuildMartSubmission {
     }
 
     void rotateGoldenBlueprint(boolean announce) {
-        if (announce && area.getGameStageEnum() != GameStageEnum.PROGRESS) return;
+        if (announce && area.stage() != GameStageEnum.PROGRESS) return;
         area.goldenConfirmation.clear();
         area.goldenGeneration++;
         expireCurrentGolden();
@@ -327,14 +326,14 @@ final class BuildMartSubmission {
         for (TeamBuildState state : area.teamStates.values()) {
             state.getGoldenSlot().setBlueprint(next);
         }
-        Location display = area.getGameConfig().getGoldenDisplayPoint();
+        Location display = area.slot().getGameConfig().getGoldenDisplayPoint();
         if (display != null) {
             ReferenceBuilder.paste(next, display);
         }
         if (announce) {
-            area.audience().message(BuildMartMessages.BUILD_MART_GOLDEN_REFRESHED);
-            area.audience().actionBar(BuildMartMessages.BUILD_MART_GOLDEN_REFRESHED);
-            area.audience().participantSound(Sound.BLOCK_NOTE_BLOCK_BELL, 1F, 1F);
+            area.slot().audience().message(BuildMartMessages.BUILD_MART_GOLDEN_REFRESHED);
+            area.slot().audience().actionBar(BuildMartMessages.BUILD_MART_GOLDEN_REFRESHED);
+            area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_BELL, 1F, 1F);
         }
     }
 
@@ -354,13 +353,13 @@ final class BuildMartSubmission {
                 anyUnfinished = true;
             }
         }
-        Location display = area.getGameConfig().getGoldenDisplayPoint();
+        Location display = area.slot().getGameConfig().getGoldenDisplayPoint();
         if (display != null) {
             ReferenceBuilder.clear(area.currentGolden, display);
         }
         if (anyUnfinished) {
-            area.audience().message(BuildMartMessages.BUILD_MART_GOLDEN_EXPIRED);
-            area.audience().actionBar(BuildMartMessages.BUILD_MART_GOLDEN_EXPIRED);
+            area.slot().audience().message(BuildMartMessages.BUILD_MART_GOLDEN_EXPIRED);
+            area.slot().audience().actionBar(BuildMartMessages.BUILD_MART_GOLDEN_EXPIRED);
         }
         area.currentGolden = null;
     }
@@ -371,7 +370,7 @@ final class BuildMartSubmission {
             BuildSlot slot,
             BuildMartBlueprint blueprint) {
         int points = pointsForCompletion(BuildMartOrderPool.GOLDEN_SCORE_STARS);
-        area.addPlayerPointsToAllTeamMembers(team, points);
+        area.slot().addPlayerPointsToAllTeamMembers(team, points);
         state.recordCompletion(BuildMartOrderPool.GOLDEN_SCORE_STARS);
 
         if (slot.getBuildAnchor() != null) ReferenceBuilder.clearBuildArea(slot.getBuildAnchor());
@@ -383,7 +382,7 @@ final class BuildMartSubmission {
                         .replace("%team%", team.getColoredName())
                         .replace("%blueprint%", blueprint.getDisplayName())
                         .replace("%points%", String.valueOf(points));
-        area.audience().message(completion);
+        area.slot().audience().message(completion);
         for (Player player : team.getOnlinePlayers()) {
             CoreMessages.sendActionBar(player, completion);
             player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1F, 1F);
@@ -391,6 +390,6 @@ final class BuildMartSubmission {
     }
 
     int pointsForCompletion(int stars) {
-        return stars * BuildMartArea.pointsPerStar(area.elapsedMinutes());
+        return stars * BuildMartSession.pointsPerStar(area.elapsedMinutes());
     }
 }

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.TNTRunMessages;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
@@ -39,7 +40,7 @@ class TNTRunElytraTest {
             f.advance(1);
             assertEquals(List.of("60:chat:warning 30"), f.area.messages);
             // A mutable map configuration cannot move the deadline of an already running round.
-            f.area.getGameConfig().setTimer(duration + 60);
+            f.area.slot().getGameConfig().setTimer(duration + 60);
             f.advance(29);
             assertEquals(Material.ELYTRA, player.items[38].getType());
             assertTrue(player.gliding);
@@ -120,9 +121,9 @@ class TNTRunElytraTest {
             f.advance(89);
             f.area.messages.clear();
             switch (state) {
-                case "end" -> set(f.area, "gameStageEnum", GameStageEnum.END);
-                case "disposed" -> set(f.area, "disposed", true);
-                case "generation" -> set(f.area, "startGeneration", 1L);
+                case "end" -> InstanceFixture.stage(f.area.slot(), GameStageEnum.END);
+                case "disposed" -> set(f.area.slot(), "disposed", true);
+                case "generation" -> set(f.area.slot(), "startGeneration", 1L);
                 case "cancel" -> f.invoke("cancelTerrainTasks");
             }
             // Deliberately execute the cancelled callback, including its final onEnd.
@@ -145,7 +146,7 @@ class TNTRunElytraTest {
             f.area.messages.clear();
             f.start();
             oldClock.run();
-            assertEquals(180, f.area.getTimer());
+            assertEquals(180, f.area.remainingSeconds());
             assertTrue(f.area.messages.isEmpty());
             f.advance(89);
             assertEquals(0, player.inventoryReads);
@@ -155,24 +156,29 @@ class TNTRunElytraTest {
         }
     }
 
-    private static final class Area extends TNTRunTeamArea {
+    private static final class Area extends TNTRunSession {
         List<String> messages;
         int second;
         int ends;
 
         Area() {
-            super(null, null, false, "fixture");
+            super(null);
         }
 
         @Override
-        public void endGame() {
+        protected void beforeSettlement() {
             ends++;
+            try {
+                set(slot, "activeSession", null);
+            } catch (ReflectiveOperationException ex) {
+                throw new AssertionError(ex);
+            }
         }
     }
 
     private static final class Fixture implements AutoCloseable {
         final Object previous = field(Bukkit.class, "server").get(null);
-        final Area area = allocate(Area.class);
+        final Area area = InstanceFixture.isolated(Area.class);
         final Map<UUID, Player> online = new HashMap<>();
         Runnable clock;
 
@@ -210,18 +216,19 @@ class TNTRunElytraTest {
             config.setTimer(duration);
             config.setCopies(1);
             config.setCopySize(new org.bukkit.util.Vector(10, 10, 10));
-            ink.ziip.championshipscore.core.game.instance.InstanceFixture.silenceTimer(area);
-            set(area, "plugin", plugin);
-            set(area, "scheduler", scheduler);
-            set(area, "gameConfig", config);
-            set(area, "gameStageEnum", GameStageEnum.PROGRESS);
-            set(area, "gamePlayers", new ArrayList<UUID>());
+            ink.ziip.championshipscore.core.game.instance.InstanceFixture.silenceTimer(area.slot());
+            set(area, "timerBar", area.slot().sessionResources().timer());
+            InstanceFixture.plugin(area, plugin);
+            set(area.slot(), "scheduler", scheduler);
+            InstanceFixture.configure(area, config);
+            InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
+            InstanceFixture.roster(area, new ArrayList<UUID>());
             set(area, "deathPlayer", new ArrayList<UUID>());
             area.messages = new ArrayList<>();
             set(
                     area,
                     "audience",
-                    new ink.ziip.championshipscore.core.game.instance.GameAudience(area) {
+                    new ink.ziip.championshipscore.core.game.instance.GameAudience(area.slot()) {
                         @Override
                         public void message(String message) {
                             area.messages.add(area.second + ":chat:" + message);
@@ -245,7 +252,15 @@ class TNTRunElytraTest {
         Person addPlayer(boolean participant) {
             Person person = new Person(UUID.randomUUID());
             online.put(person.id, person.player);
-            if (participant) area.getGamePlayers().add(person.id);
+            if (participant) {
+                var ids = new ArrayList<>(area.participants());
+                ids.add(person.id);
+                try {
+                    InstanceFixture.roster(area, ids);
+                } catch (ReflectiveOperationException ex) {
+                    throw new AssertionError(ex);
+                }
+            }
             return person;
         }
 
@@ -261,7 +276,7 @@ class TNTRunElytraTest {
         }
 
         void invoke(String name) throws Exception {
-            var method = TNTRunTeamArea.class.getDeclaredMethod(name);
+            var method = TNTRunSession.class.getDeclaredMethod(name);
             method.setAccessible(true);
             method.invoke(area);
         }

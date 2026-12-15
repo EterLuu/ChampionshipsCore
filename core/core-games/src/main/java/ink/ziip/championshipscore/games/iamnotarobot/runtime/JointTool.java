@@ -42,8 +42,8 @@ final class JointTool {
         pick.editMeta(
                 meta -> {
                     meta.setUnbreakable(true);
-                    meta.displayName(LegacyText.component(RobotArea.text("joint-tool")));
-                    meta.lore(List.of(LegacyText.component(RobotArea.text("joint-tool-lore"))));
+                    meta.displayName(LegacyText.component(RobotSession.text("joint-tool")));
+                    meta.lore(List.of(LegacyText.component(RobotSession.text("joint-tool-lore"))));
                     meta.addAttributeModifier(
                             Attribute.BLOCK_INTERACTION_RANGE,
                             new AttributeModifier(
@@ -73,9 +73,11 @@ final class JointTool {
             block = new ItemStack(Material.GRAY_CONCRETE);
             block.editMeta(
                     meta -> {
-                        meta.displayName(LegacyText.component(RobotArea.text("joint-block")));
+                        meta.displayName(LegacyText.component(RobotSession.text("joint-block")));
                         meta.lore(
-                                List.of(LegacyText.component(RobotArea.text("joint-block-lore"))));
+                                List.of(
+                                        LegacyText.component(
+                                                RobotSession.text("joint-block-lore"))));
                     });
         }
         props.give(player, RobotProps.Kind.JOINT_PICK, pick, RobotProps.SlotPolicy.HELD);

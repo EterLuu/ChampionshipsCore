@@ -15,7 +15,6 @@ import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.config.manager.ConfigurationManager;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.core.game.manager.GameAdmission;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
@@ -41,12 +40,12 @@ import ink.ziip.championshipscore.games.acerace.runtime.AceRaceSession;
 import ink.ziip.championshipscore.games.bingo.BingoManager;
 import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.games.bingo.runtime.BingoArea;
+import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.frostbite.FrostbiteManager;
 import ink.ziip.championshipscore.games.frostbite.config.FrostbiteConfig;
-import ink.ziip.championshipscore.games.frostbite.runtime.FrostbiteArea;
 import ink.ziip.championshipscore.games.hotycodydusky.config.HotyCodyDuskyConfig;
-import ink.ziip.championshipscore.games.hotycodydusky.runtime.HotyCodyDuskyTeamArea;
-import ink.ziip.championshipscore.games.lasershowdown.runtime.LaserShowdownTeamArea;
+import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
+import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig;
 import ink.ziip.championshipscore.games.prepare.PrepareFixture;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.games.registry.GameModule;
@@ -54,7 +53,6 @@ import ink.ziip.championshipscore.games.riptiderush.RiptideRushManager;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideRushArea;
 import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
-import ink.ziip.championshipscore.games.tntrun.runtime.TNTRunTeamArea;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -76,6 +74,7 @@ import java.util.concurrent.*;
 @org.junit.jupiter.api.extension.ExtendWith(
         ink.ziip.championshipscore.core.config.ConfigurationStateExtension.class)
 class GameStartServiceTest {
+    @org.junit.jupiter.api.io.TempDir static java.io.File pluginDirectory;
     private final StartTargets targets = new StartTargets(slot -> true);
 
     @org.junit.jupiter.api.BeforeEach
@@ -650,6 +649,12 @@ class GameStartServiceTest {
 
             ChampionshipsCore plugin = allocate(ChampionshipsCore.class);
             set(plugin, "server", serverField.get(null));
+            set(
+                    plugin,
+                    "pluginMeta",
+                    proxy(
+                            io.papermc.paper.plugin.configuration.PluginMeta.class,
+                            (p, m, a) -> "championshipscore"));
             GameManager manager = allocate(GameManager.class);
             set(manager, "plugin", plugin);
             set(manager, "enabledGames", Set.of(game));
@@ -678,7 +683,8 @@ class GameStartServiceTest {
             set(config, "prepareDirty", false);
             ArenaSlot<?> area =
                     switch (game) {
-                        case FrostbiteFrenzy -> allocate(FrostbiteArea.class);
+                        case FrostbiteFrenzy ->
+                                new FrostbiteManager(plugin).createSlot((FrostbiteConfig) config);
                         case RiptideRush -> allocate(RiptideRushArea.class);
                         case AceRace ->
                                 new ArenaSlot<>(
@@ -776,7 +782,7 @@ class GameStartServiceTest {
     private record Fixture(
             ChampionshipsCore plugin,
             RecordingManager manager,
-            BaseGameInstance area,
+            ArenaSlot<?> area,
             List<ChampionshipTeam> teams) {}
 
     @Test
@@ -932,7 +938,16 @@ class GameStartServiceTest {
                                                 case "getWorld" ->
                                                         proxy(
                                                                 World.class,
-                                                                (self, method, args) -> "laser");
+                                                                (self, method, args) ->
+                                                                        switch (method.getName()) {
+                                                                            case "hashCode" ->
+                                                                                    System
+                                                                                            .identityHashCode(
+                                                                                                    self);
+                                                                            case "equals" ->
+                                                                                    self == args[0];
+                                                                            default -> "laser";
+                                                                        });
                                                 case "getPlayer" ->
                                                         online.contains(a[0])
                                                                 ? player((UUID) a[0])
@@ -950,6 +965,7 @@ class GameStartServiceTest {
             sf.set(null, server);
             var plugin = allocate(ChampionshipsCore.class);
             set(plugin, "server", server);
+            set(plugin, "dataFolder", pluginDirectory);
             var manager = allocate(RecordingManager.class);
             set(manager, "admission", manager.recording());
             set(manager, "plugin", plugin);
@@ -972,36 +988,37 @@ class GameStartServiceTest {
                                     teams.get(2))));
             set(teamManager, "pendingTeamIds", Set.of());
             set(plugin, "teamManager", teamManager);
-            BaseGameInstance area;
+            ArenaSlot<?> area;
             BaseGameConfig config;
             switch (game) {
                 case CraftingFeast -> {
-                    area =
-                            allocate(
-                                    ink.ziip.championshipscore.games.craftingfeast.runtime
-                                            .CraftingFeastArea.class);
                     var c =
                             new ink.ziip.championshipscore.games.craftingfeast.config
                                     .CraftingFeastConfig(plugin, "Chosen");
                     set(c, "restaurants", 4);
                     config = c;
+                    area =
+                            new ink.ziip.championshipscore.games.craftingfeast.CraftingFeastManager(
+                                            plugin)
+                                    .createSlot((CraftingFeastConfig) config);
                 }
                 case IAmNotARobot -> {
-                    area =
-                            allocate(
-                                    ink.ziip.championshipscore.games.iamnotarobot.runtime.RobotArea
-                                            .class);
                     var c =
                             new ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig(
                                     plugin, "Chosen");
                     c.setLanes(4);
                     config = c;
+                    area =
+                            new ink.ziip.championshipscore.games.iamnotarobot.RobotManager(plugin)
+                                    .createSlot((RobotConfig) config);
                 }
                 case TNTRun -> {
-                    area = allocate(TNTRunTeamArea.class);
                     var c = new TNTRunConfig(plugin, "Chosen");
                     set(c, "spawnPoints", List.of("1", "2", "3", "4"));
                     config = c;
+                    area =
+                            new ink.ziip.championshipscore.games.tntrun.TNTRunManager(plugin)
+                                    .createSlot((TNTRunConfig) config);
                 }
                 case HotyCodyDusky -> {
                     var configs = new ConfigurationManager(plugin);
@@ -1009,18 +1026,20 @@ class GameStartServiceTest {
                     document.set("formal-events.HotyCodyDusky.maps", List.of("chosen"));
                     set(configs.getCCConfig(), "configuration", document);
                     set(plugin, "configurationManager", configs);
-                    area = allocate(HotyCodyDuskyTeamArea.class);
+
                     var c = new HotyCodyDuskyConfig(plugin, "Chosen");
                     c.setCopies(4);
                     config = c;
+                    area =
+                            new ink.ziip.championshipscore.games.hotycodydusky.HotyCodyDuskyManager(
+                                            plugin)
+                                    .createSlot((HotyCodyDuskyConfig) config);
                 }
                 case Bingo -> {
                     area = allocate(BingoArea.class);
                     config = new BingoConfig(plugin, "Chosen");
                 }
                 case LaserShowdown -> {
-                    area = allocate(LaserShowdownTeamArea.class);
-                    set(area, "areaLocations", new java.util.ArrayList<>());
                     var c =
                             new ink.ziip.championshipscore.games.lasershowdown.config
                                     .LaserShowdownConfig(plugin, "Chosen");
@@ -1030,12 +1049,18 @@ class GameStartServiceTest {
                         spawns.set(arena, List.of("laser:4:64:3:0:0"));
                     c.setPlayerSpawnPoints(spawns);
                     config = c;
+                    area =
+                            new ink.ziip.championshipscore.games.lasershowdown.LaserShowdownManager(
+                                            plugin)
+                                    .createSlot((LaserShowdownConfig) config);
                 }
                 case FrostbiteFrenzy -> {
-                    area = allocate(FrostbiteArea.class);
                     config =
                             new ink.ziip.championshipscore.games.frostbite.config.FrostbiteConfig(
                                     plugin, "Chosen");
+                    area =
+                            new ink.ziip.championshipscore.games.frostbite.FrostbiteManager(plugin)
+                                    .createSlot((FrostbiteConfig) config);
                 }
                 default -> {
                     area = allocate(RiptideRushArea.class);
@@ -1067,7 +1092,7 @@ class GameStartServiceTest {
         withFixture(
                 game,
                 f -> {
-                    var area = (LaserShowdownTeamArea) f.area;
+                    var area = (ArenaSlot<LaserShowdownConfig>) f.area;
                     area.getGameConfig().getPlayerSpawnPoints().set("area3", List.of());
                     var selected = ArenaSelection.parse("3");
                     var valid = ArenaSelection.parse("2,4");
@@ -1099,13 +1124,68 @@ class GameStartServiceTest {
     }
 
     @Test
+    void dailyAdmissionRetainsTheSlotsSingleArenaEvenWhenAutoWouldOpenTwo() throws Exception {
+        var game = GameTypeEnum.LaserShowdown;
+        withFixture(
+                game,
+                f -> {
+                    var slot = f.area;
+                    set(slot, "mapLifecycle", null);
+                    set(
+                            f.manager,
+                            "eventRouter",
+                            new ScopedEventRouter(f.plugin, f.manager.presence()));
+                    var selection =
+                            new java.util.concurrent.atomic.AtomicReference<List<Integer>>();
+                    var stop = new IllegalStateException("Stop at the session boundary");
+                    ink.ziip.championshipscore.core.game.session.SessionFactory<LaserShowdownConfig>
+                            capture =
+                                    request -> {
+                                        selection.set(request.activeSubArenas());
+                                        throw stop;
+                                    };
+                    set(slot, "factory", capture);
+                    var teams =
+                            java.util.stream.IntStream.rangeClosed(1, 8)
+                                    .mapToObj(i -> (ChampionshipTeam) new TestTeam(i, game))
+                                    .toList();
+                    var admission = new GameAdmission(f.manager) {};
+                    assertSame(
+                            stop,
+                            assertThrows(
+                                    IllegalStateException.class,
+                                    () ->
+                                            admission.startMulti(
+                                                    game,
+                                                    slot,
+                                                    false,
+                                                    GameRunMode.DAILY,
+                                                    teams,
+                                                    ArenaSelection.auto())));
+                    assertEquals(1, selection.get().size());
+                    assertTrue(slot.playableSubArenaIndices().containsAll(selection.get()));
+                    assertEquals(GameRunMode.GAME, slot.getRunMode());
+                    assertEquals(GameStageEnum.WAITING, slot.getGameStageEnum());
+                    assertNull(slot.activeSession());
+                });
+    }
+
+    @Test
     void rejectedDetachedSlotAndFailedStartCannotLeaveSelectionOrOwnership() throws Exception {
         withFixture(
                 GameTypeEnum.LaserShowdown,
                 f -> {
                     var game = GameTypeEnum.LaserShowdown;
                     var slot = allocate(RejectingArena.class);
-                    set(slot, "areaLocations", new java.util.ArrayList<>());
+                    set(
+                            slot,
+                            "layout",
+                            (java.util.function.Function<
+                                            LaserShowdownConfig,
+                                            ink.ziip.championshipscore.core.game.venue.VenueLayout>)
+                                    ink.ziip.championshipscore.games.lasershowdown
+                                                    .LaserShowdownManager
+                                            ::layout);
                     set(slot, "gameStageEnum", GameStageEnum.WAITING);
                     set(slot, "gameTypeEnum", game);
                     set(slot, "plugin", f.plugin);
@@ -1144,9 +1224,9 @@ class GameStartServiceTest {
                 });
     }
 
-    private static final class RejectingArena extends LaserShowdownTeamArea {
+    private static final class RejectingArena extends ArenaSlot<LaserShowdownConfig> {
         private RejectingArena() {
-            super(null, null);
+            super(null, null, null, null);
         }
 
         int calls;
@@ -1306,12 +1386,12 @@ class GameStartServiceTest {
             registerMapInstances("Chosen", List.of(areas));
         }
 
-        void register(BaseGameInstance area) {
+        void register(ArenaSlot<?> area) {
             register("Chosen", area);
         }
 
-        void register(String name, BaseGameInstance area) {
-            registerMapInstances(name, List.of(area));
+        void register(String name, ArenaSlot<?> area) {
+            registerMapInstances(name, List.of((ArenaSlot<BaseGameConfig>) area));
         }
 
         @Override

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.BuildMartMessages;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.games.buildmart.blueprint.BuildMartBlueprint;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.support.TestPlugin;
@@ -35,19 +36,19 @@ class BuildMartBossBarTest {
         var config = new BuildMartConfig(allocate(TestPlugin.class), "test");
         config.setTimer(900);
         config.setGoldenRefreshSeconds(180);
-        var area = allocate(BuildMartArea.class);
-        set(area, "gameConfig", config);
-        ink.ziip.championshipscore.core.game.instance.InstanceFixture.remaining(area, 700);
+        var area = InstanceFixture.isolated(BuildMartSession.class);
+        InstanceFixture.configure(area, config);
+        ink.ziip.championshipscore.core.game.instance.InstanceFixture.remaining(area.slot(), 700);
         var blueprint = allocate(BuildMartBlueprint.class);
         set(blueprint, "displayName", "桥");
         set(area, "currentGolden", blueprint);
-        var title = BuildMartArea.class.getDeclaredMethod("bossBarTitle");
+        var title = BuildMartSession.class.getDeclaredMethod("bossBarTitle");
         title.setAccessible(true);
         assertEquals(
                 "&#fff566匹配赛建 &#bababa•&#ededed 剩余 &#ff6b2611分40秒 &#bababa•&#ededed"
                         + " &#ffd866黄金：&#ededed桥 &#bababa（2分40秒）",
                 title.invoke(area));
-        ink.ziip.championshipscore.core.game.instance.InstanceFixture.remaining(area, 60);
+        ink.ziip.championshipscore.core.game.instance.InstanceFixture.remaining(area.slot(), 60);
         assertEquals(
                 "&#fff566匹配赛建 &#bababa•&#ededed 剩余 &#ff6b2660秒 &#bababa•&#ededed"
                         + " &#ffd866黄金：&#ededed桥 &#bababa（60秒）",

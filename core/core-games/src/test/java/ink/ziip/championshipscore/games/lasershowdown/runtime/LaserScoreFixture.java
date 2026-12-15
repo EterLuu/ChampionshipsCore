@@ -10,7 +10,7 @@ import java.util.*;
 public final class LaserScoreFixture {
     private LaserScoreFixture() {}
 
-    public static void seed(LaserShowdownTeamArea area, Map<ChampionshipTeam, Integer> totals)
+    public static void seed(LaserShowdownSession area, Map<ChampionshipTeam, Integer> totals)
             throws ReflectiveOperationException {
         var scores = new LaserShowdownScores();
         totals.forEach(
@@ -21,7 +21,7 @@ public final class LaserScoreFixture {
         set(area, "scores", scores);
     }
 
-    public static void recordActivity(LaserShowdownTeamArea area, UUID player)
+    public static void recordActivity(LaserShowdownSession area, UUID player)
             throws ReflectiveOperationException {
         var scores =
                 (LaserShowdownScores)

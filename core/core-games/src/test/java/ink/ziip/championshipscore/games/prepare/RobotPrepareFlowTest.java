@@ -5,11 +5,11 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.worldedit.WorldEditManager;
 import ink.ziip.championshipscore.games.iamnotarobot.RobotManager;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
-import ink.ziip.championshipscore.games.iamnotarobot.runtime.RobotArea;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
@@ -119,10 +119,10 @@ class RobotPrepareFlowTest {
     @SuppressWarnings("unchecked")
     private RobotManager manager(RobotConfig map) throws Exception {
         var manager = new RobotManager(plugin);
-        var area = allocate(RobotArea.class);
+        var area = allocate(ArenaSlot.class);
         set(area, "gameConfig", map);
         set(area, "gameStageEnum", GameStageEnum.WAITING);
-        var areas = (Map<String, RobotArea>) field(RobotManager.class, "areas").get(manager);
+        var areas = (Map<String, ArenaSlot>) field(RobotManager.class, "areas").get(manager);
         areas.put("venue", area);
         return manager;
     }
