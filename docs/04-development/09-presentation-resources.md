@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | `config.yml` | 27 | 模式、连接和世界策略 |
 | `config/games.yml` | 1 | 21 项游戏开关、地图池、榜单、日常、玩法和计分 |
-| `config/message.yml` | 76 | 消息、日志与机制提示 |
-| `config/gui.yml` | 64 | 窗口布局、控件和状态 |
+| `config/message.yml` | 77 | 消息、日志与机制提示 |
+| `config/gui.yml` | 65 | 窗口布局、控件和状态 |
 | `config/scoreboards.yml` | 2 | 侧栏模板与刷新间隔 |
 | `config/rules.yml` | 2 | 21 项游戏介绍、赛程和计分简报 |
 | `games/riptiderush/introduction.yml` | 1 | 教学参数，内置资源为 `core/core-games/src/main/resources/riptiderush/introduction.yml` |
@@ -103,7 +103,11 @@ Core 和 Worker 的玩家选择窗口共用 `PlayerListPresentation` 与平台 `
 
 地图状态/编辑侧栏的条目、发布标记、阶段分隔符、游戏循环配色和完成/未完成颜色由 `config/scoreboards.yml` 的 `presentation.map-status` / `presentation.map-edit` 拥有。`MapSidebarPresentation` 在加载时形成不可变快照。缺省键只继承打包资源，显式空字符串保留，类型错误及空配色列表拒绝，重载失败保留旧快照。完整条目使用单次参数替换，地图名与发布标记中的同名 token 不再展开。四条地图显示上限和游戏枚举顺序仍是现有布局/排序逻辑。修改这些 Core 编辑器专用字段须核对全部游戏和运行配置，并证明 `bingoWorkerFields()` 完全不变。不能借此覆盖 Worker 的比赛侧栏或既有 `values` 自定义值。
 
-地图编辑快捷栏在 `PrepareSession` 建立时保存一份 `MenuLayout`，刷新控件、保护槽位及创造模式选取方块都使用该会话布局。快捷栏只有 0–8 九个协议槽位。即使没有窗口 `size/layout`，也必须校验控件不越界、不重叠，不能按普通背包的 54 格接受配置。WorldEdit 选区斧保持不带编辑器动作标记，无选区步骤时该槽位可用于建造。蓝图工作台的提交/取消复用当前会话的保存/退出槽位。状态卡的 `pending-entry.lore` 对每条未完成步骤完整展开，显式空列表保留，步骤名称中的参数文本只插值一次。盖章等延迟输入须再次核对当前连接、原编辑会话及权限，已经结束的输入不得写入旧地图或操作新窗口。
+[Map Studio](../02-games/03-map-editing.md) 的入口使用 `map-editor.menus.studio-hub`。`GameStudioHubGui` 在 54 格窗口按枚举顺序排列三行七列，展示启用状态、就绪数与草稿数。`StepMenuGui.open` 委托 `StudioInspectorGui`，步骤图标继续复用已有资源。`map-editor.menus.step-list` 的四页分别为 `spatial`、`replication`、`settings`、`preview`。默认顶栏展示页签与状态，9–44 为内容区，底栏提供翻页、透视、传送及草稿和发布操作。行的图标和点击动作一起登记，刷新后只接受当前列表的动作。
+
+`StudioWorkbench` 只在进入沙盒时初始化木斧和指南针，常驻锁槽数为 0。`map-editor.menus.prepare-toolbar.items` 只定义 `studio-hub` 与 `point-brush` 的物品展示。保留普通木斧的 WorldEdit 行为，禁止周期回填或锁住建造槽。潜行 + F 可不持工具打开检查器。`StudioPointBrush` 只临时保护手持的一格，结束时归还原物品。匹配赛建小建筑工作台将保存动作转为提交建筑，退出整图会话时清理施工现场。Bingo 在大厅打开检查器，跳过沙盒背包、回场传送与空间透视。
+
+`StudioVisualizer` 只向当前编辑者发粒子，每 15 刻刷新，按 96 格范围裁剪后采样，每帧上限 320。右键检查通过 `StudioGeometry` 读取已配置的点或区域，传送或恢复 WorldEdit 选区。参数页显示 `timer` 的实际值与继承状态。放弃草稿、切换场地模式和回滚均按动作在窗口内二次确认，有效期 15 秒。延迟输入须重新核对原连接、会话、可写目标和权限。
 
 同一编辑器有多个窗口时，使用独立的 `screens.<用途>.size/layout`。存量编辑器已有按用途分窗的节点时沿用原路径，可通过 `MenuId` 声明复用父菜单的按钮定义。控件位置优先读取显式窗口覆盖，再读取原有父菜单 `items.<用途>.slot`，最后继承内置默认。校验也必须按这个顺序解析，并检查实际窗口尺寸。运行配置新增子窗口时不写入内置 footer 的副本，以免屏蔽用户已有的父菜单槽位。列表条目的材质、标题及完整提示由配置读取，动态详情保留其拼接边界。材料图标缺省时由数据决定，不能用一个静态默认材质覆盖全部真实材料。
 

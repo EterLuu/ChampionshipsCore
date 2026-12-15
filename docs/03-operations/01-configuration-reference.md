@@ -8,7 +8,7 @@
 | 开放游戏、指定正式赛地图、调计分和日常队列 | `config/games.yml` | v1，`games.<PascalCase>` |
 | 改赛前介绍、下轮提示和计分公告 | `config/rules.yml` | v2，`titles`、`schedule`、`games` |
 | 改大厅、地图编辑、地图状态和游戏侧栏 | `config/scoreboards.yml` | v2，`settings`、`style`、`values`、`presentation`、`boards` |
-| 改菜单和通用文案 | `config/gui.yml`、`config/message.yml` | 分别为 v64 和 v76 |
+| 改菜单和通用文案 | `config/gui.yml`、`config/message.yml` | 分别为 v65 和 v77 |
 | 调场地空间、点位和机关 | 各图 `map.yml` 或 `games/bingo/areas/<地图>.yml` | v1，按[地图编辑流程](../02-games/03-map-editing.md)保存 |
 
 ## 服务器和游戏
@@ -34,9 +34,13 @@ Bingo 的卡池选择、难度权重、筛选、语言、投票和奇遇参数�
 
 ## 地图与蓝图
 
+[Map Studio](../02-games/03-map-editing.md) 不要求玩家绑定世界。`config/gui.yml` v65 的 `map-editor.menus` 下，`studio-hub` 定义入口，`step-list` 定义四页检查器，`prepare-toolbar.items` 只提供指南针和画笔外观。`config/message.yml` v77 提供 `map-editor-session` 和 `code-text.template-editor` 等提示。修改菜单前核对[展示资源契约](../04-development/09-presentation-resources.md#地图编辑和输入)。
+
+地图 `timer` 为可选秒数。留空时，`BaseGameConfig.getTimer()` 读取 `config/games.yml` 的对应玩法规则，通常为 `default-timer`。霜冻纷争、合成盛宴、龙蛋狂欢和硫方足球分别读取 `round-limit-seconds`、`default-service-seconds`、`default-round-timer` 和 `regulation-seconds`。在“地图参数覆盖”用 Shift + 右键清除本图时限覆盖。切勿把继承值抄回全部地图。
+
 21 个游戏的内置默认资源均为 `<game_slug>/map.yml`。按玩法使用 `bounds.min`、`bounds.max`、`spawns.spectator`、`spawns.introduction`、`spawns.introduction-game-mode` 和 `replication.*`。向量仅有 `{x, y, z}`，禁止 Bukkit 类型标记。只有 TGTTOS 使用 `countdown-block-disappearance`。
 
-20 个本地游戏只在模板草稿和新发布版保存局部坐标，已发布版保持只读。Bingo 从独立的地图目录登记。BuildMart 作者维护 `games/buildmart/blueprints/*.yml`，程序把同名编译缓存写入 `state/cache/buildmart-blueprints/*.ccbp`。请保留只有二进制文件的旧蓝图。详见[地图模板与世界虚拟化](../04-development/05-world-templates-and-virtualization.md)。
+20 个本地游戏只在模板草稿和新发布版保存局部坐标，已发布版保持只读。Bingo 在 `REMOTE` 与 `LOCAL` 下均从大厅编辑 `games/bingo/areas/<地图>.yml`，保存会将该图标为待发布。BuildMart 作者维护 `games/buildmart/blueprints/*.yml`，程序把同名编译缓存写入 `state/cache/buildmart-blueprints/*.ccbp`。请保留只有二进制文件的旧蓝图。详见[地图模板与世界虚拟化](../04-development/05-world-templates-and-virtualization.md)。
 
 ## 配套插件
 

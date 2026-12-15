@@ -92,7 +92,7 @@ var view = config.runtimeView(mounted.getName(), dx, dz);
 var point = view.runtimePoint(raw);
 ```
 
-`runtimeView` 只在运行视图中绑定世界并平移 X/Z。编辑器通过 `bindActiveRuntimeWorld` 绑定临时世界，不写入 YAML。已投影的坐标列表不能再次应用偏移。详见[世界虚拟化契约](05-world-templates-and-virtualization.md#模板局部坐标)。
+`runtimeView` 只在运行视图中绑定世界并平移 X/Z。[Map Studio](../02-games/03-map-editing.md) 不提供世界绑定步骤。模板目标通过 `bindActiveRuntimeWorld` 在内存中解析临时世界，偏移为零，世界标识不写入 YAML。Bingo 两种执行模式均留在大厅编辑。已投影的坐标列表不能再次应用偏移。详见[世界虚拟化契约](05-world-templates-and-virtualization.md#模板局部坐标)。
 
 只有 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml` 的坐标可在配置里显式写 `world` 或 `world_key`。这些位置使用 `LocationConfig.write` 保留未加载的世界标识。`LobbyReturnLocations` 的玩家 PDC 返回点仍用带世界的字符串。`ConfiguredLocation.asString()` 要求世界非空，六段与七段字符串继续兼容旧数据和运行投影。
 

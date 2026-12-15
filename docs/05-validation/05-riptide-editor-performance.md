@@ -4,7 +4,7 @@
 
 ## 展示与完整校验
 
-`PrepareFlowDefinition.validateForDisplay` 为侧栏提供检查入口。Riptide 周期展示检查必填项、几何、材料、速度、种子、建筑尺寸与池容量；主动校验和发布仍进行完整赛道搜索。
+`PrepareFlowDefinition.validateForDisplay` 为侧栏提供检查入口。Riptide 周期展示检查必填项、几何、材料、速度、种子、建筑尺寸与池容量；打开 [Map Studio 的校验页](../02-games/03-map-editing.md#空间透视校验与版本)、在该页重新校验或发布时仍进行完整赛道搜索。测量时将这些操作与每 15 刻的粒子预览分开统计。
 
 侧栏缺项数为零不代表规划已经成功。完整验证需要满足关卡配额、唯一性、难度、动作时间和总限时，不能使用展示校验替代。
 

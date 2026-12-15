@@ -31,7 +31,7 @@ templates/<game-slug>/<map>/
 
 `templates/` 内草稿与每版 `map.yml` 只保存 `{x, y, z, yaw, pitch}` 或 `x:y:z:yaw:pitch`。禁止 `world-name`、`world`、`world_key` 及字符串中的世界名前缀。BuildMart 的 `assets/material-manifest.yml` 保留地图名和材料统计，省略世界名。激流教学场地的出生点也使用局部坐标。配置中显式世界只用于 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml`。玩家 PDC 返回点另存完整世界标识。
 
-`BaseGameConfig.runtimeView(world, dx, dz)` 为每个副本或网格单元创建独立视图。仅在解析时把 `(x, y, z)` 转为 `(x + dx, y, z + dz)`，保留朝向。`TemplateEditorTarget` 用 `bindActiveRuntimeWorld` 绑定编辑世界，偏移为零。读取旧版时 `TemplateConfigNormalizer` 只清理内存中的配置。导入、存草稿和发布时清理工作副本，历史版本保持原样。
+`BaseGameConfig.runtimeView(world, dx, dz)` 为每个副本或网格单元创建独立视图。仅在解析时把 `(x, y, z)` 转为 `(x + dx, y, z + dz)`，保留朝向。Map Studio 不提供世界选择或确认步骤。`TemplateEditorTarget` 通过 `bindActiveRuntimeWorld` 在内存中解析当前沙盒，偏移为零。读取旧版时 `TemplateConfigNormalizer` 只清理内存中的配置。导入、存草稿和发布时清理工作副本，历史版本保持原样。
 
 ## 消耗模式与世界租约
 
@@ -68,15 +68,22 @@ templates/<game-slug>/<map>/
 
 ## 编辑沙盒与发布
 
-`/cc map edit <游戏>` 打开向导。`TemplateEditorTarget` 在 `state/.edit-*` 隔离配置和资产，世界使用 `edit_<游戏>_<地图>`。优先恢复草稿，否则从当前版建立工作副本。编辑锁按游戏和忽略大小写的地图名取得。异步保存、预览、试跑和生成完成时复核原请求、原连接与目标对象。
+`/cc map` 由 `GameStudioHubGui` 展示 21 项游戏。`StudioMapCatalog` 提供只读统计与补全，未载入的游戏可从磁盘发现。`/cc map edit <游戏> [地图]` 打开登记列表或直接进入。`PrepareSessionManager` 检查玩家归属、赛程预留和连接，按游戏与忽略大小写的地图名加锁。`PrepareSession` 持有本次编辑状态，`StudioTarget` 决定保存边界。
 
-| 命令 | 生效范围 |
+- **本地模板**由 `TemplateEditorTarget` 优先读取草稿，缺省使用当前版。在 `state/.edit-*` 隔离配置与资产，`edit_<游戏>_<地图>` 只装载本次世界副本。版本 0 且没有地形时创建 5×1×5 起始平台。克隆选取已保存内容并将目标基准重置为 0。导入只接受未加载且未占用的维度。
+- **Bingo** 两种模式均由 `BingoEditorTarget` 把登记配置复制到 `state/.edit-bingo-*`。管理员留在大厅。写回前复核原登记对象与编辑资格，重新解析工作副本，保留管理器持有的配置对象身份，失败时恢复旧状态。保存标记待发布，发布递增版本。这里没有本地模板历史。
+
+`StudioReplication` 区分手建的 `PREBUILT` 和按源区生成的 `GENERATED`。源区变化、源区内的放置或破坏和调整数量会使生成结果待同步。草稿中的 `prepare.replica-extent` 与 `prepare.replica-source` 保留旧物理范围和待应用的源区，避免多次调整或重新打开后漏清副本。手动同步与发布前自动同步共用 `syncReplicas`。仅对有源区且待同步的生成布局自动执行，失败时停止发布。同步后执行玩法校验。
+
+`PrepareWrites` 以配置对象身份和编辑代次跟踪写入。异步完成时复核原请求、原连接、会话和目标，已取消或被后续编辑取代的请求不得提交快照。预览、采点、试跑及生成回调也只能操作原工作区。
+
+| 本地操作 | 持久化与会话 |
 | --- | --- |
-| `/cc map draft save` | 保存当前草稿并退出，发布版不变 |
-| `/cc map draft discard <游戏> <地图>` | 放弃修改并删除草稿，未首次发布的登记一并移除 |
-| `/cc map publish` | 校验当前编辑内容，发布新版本并退出 |
-| `/cc map rollback <游戏> <地图>` | 无人编辑时恢复上一版世界、配置和资产 |
-| `/cc map import <游戏> <地图> <世界目录>` | 从未加载的外部维度生成草稿，进入向导复核后发布 |
+| `/cc map save` | 保存独立草稿，保留编辑会话和锁，发布版不变 |
+| `/cc map publish [--stay]` | 保存世界、规范化工作副本并验证配置，发布同版资产，更新基准。默认成功退出，留场时后续保存以新版本为基准 |
+| `/cc map exit` | 保存草稿，恢复玩家快照并回收沙盒 |
+| `/cc map discard` | 结束会话且不落盘，删除独立草稿。未发布图还要处理登记 |
+| `/cc map rollback <游戏> <地图>` | 无人编辑时切换当前与上一版本，保留独立草稿 |
 
 `PrepareSessionManager.unload()` 释放租约、结束编辑并主动关闭等待下一 tick 回收的沙盒，再卸载流程、取消写入和清理锁。断线与卸载不能依赖下一 tick 必然执行。用户操作与地图资产清单见[地图编辑](../02-games/03-map-editing.md)。
 

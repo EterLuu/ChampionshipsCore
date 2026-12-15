@@ -9,6 +9,7 @@
 - [玩家命令](#玩家与通用命令)
 - [队伍与成员](#队伍与成员管理)
 - [管理员操作](#管理员操作)
+- [Map Studio](#map-studio)
 - [比赛流程](#比赛流程)
 - [正式赛事命令](#正式赛事命令)
 
@@ -186,14 +187,6 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc admin world rename <旧世界> <新世界> [normal\|nether\|the_end]` | 重命名独立世界。版本化地图的登记名使用 `/cc map rename` 修改，历史版本保持原样 |
 | `/cc admin world delete <世界> confirm` | 永久删除未被地图配置引用的世界 |
 | `/cc admin world teleport <世界>` 或 `/cc world tp <世界>` | 按需加载已注册世界，优先使用地图传送点，否则使用世界出生点 |
-| `/cc map edit <游戏>` | 玩家打开[地图编辑向导](../02-games/03-map-editing.md)，新建或继续编辑独立草稿 |
-| `/cc map draft save` | 当前编辑者保存草稿并退出 |
-| `/cc map draft discard <游戏> <地图>` | 删除未发布草稿，当前编辑者直接退出 |
-| `/cc map publish` | 当前编辑者完整校验，发布并生效 |
-| `/cc map rollback <游戏> <地图>` | 该图无人编辑时恢复上一发布版的世界、配置及资产 |
-| `/cc map import <游戏> <地图> <世界目录>` | 将未加载的外部维度导入草稿，会替换该图已有草稿。进入向导复核后再发布 |
-| `/cc map rename <游戏> <旧名> <新名>` | 按[改名契约](../04-development/05-world-templates-and-virtualization.md#地图重命名契约)迁移地图登记、模板目录、资产和历史记录 |
-
 | `/cc admin world unload <世界>` | 保存并卸载世界，不删除世界文件 |
 | `/cc admin visibility [玩家]` | 查看玩家实体显隐状态与原因 |
 | `/cc switch <championship\|daily>` | 切换大厅为正式赛事或自由游玩 |
@@ -211,6 +204,39 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 `world delete` 的世界名 Tab 补全会展示所有已加载或已存储世界，包含受保护世界；实际执行删除时仍会拒绝主大厅、Bingo 三维度以及被地图配置引用的世界。
 
 禁言命令需要 `cc.admin`，支持控制台和离线玩家。时长支持 `s/m/h/d/w` 及组合写法，到期自动恢复公共聊天；后一次禁言覆盖先前记录。记录按 UUID 保存在 Core 的 `cc_public_chat_mutes` 表，重启与配置重载后继续生效，离线期间仍计时。Core 会拦截本服公共聊天以及收到的该玩家跨服公共聊天；`/teammsg` 队伍聊天不受影响。
+
+## Map Studio
+
+整组命令要求 `cc.admin`。下表的“玩家”要求在线玩家，“编辑者”还需持有当前编辑会话，“均可”包括控制台。游戏使用[命令名](../02-games/01-games.md)，地图使用登记名。建图流程与按键见 [Map Studio 指南](../02-games/03-map-editing.md)。
+
+| 命令 | 执行者 | 行为 |
+| --- | --- | --- |
+| `/cc map` | 玩家 | 显示 21 游戏 Studio Hub。正在编辑时重新打开当前检查器 |
+| `/cc map edit <游戏> [地图]` | 玩家 | 省略地图打开该游戏列表，指定地图直接进入，优先恢复草稿 |
+| `/cc map create <游戏> <地图> [--clone <源地图> \| --from-world <世界目录>]` | 均可 | 只接受新名称。玩家自动进入。空白本地图首次打开生成 5×1×5 平台。可选来源二选一，克隆同游戏已保存草稿或当前版，或从未加载的独立维度复制地形 |
+| `/cc map save` 或 `/cc map draft save` | 编辑者 | 保存当前草稿，继续编辑 |
+| `/cc map publish [--stay]` | 编辑者 | 有需要时先同步生成副本，完整校验后发布。默认成功后退出，`--stay` 留场 |
+| `/cc map exit` | 编辑者 | 保存草稿并退出，恢复原状态 |
+| `/cc map tool` | 编辑者 | 向空槽补发缺失的工作室指南针，本地沙盒另补木斧 |
+| `/cc map discard` | 编辑者 | 放弃当前编辑并退出。本地模板同时删除已保存草稿，命令直接生效 |
+| `/cc map discard <游戏> <地图>` 或 `/cc map draft discard <游戏> <地图>` | 均可 | 删除指定本地草稿。本人正在编辑时一并退出，不能夺取他人的锁。未首次发布时会尝试移除登记 |
+| `/cc map rollback <游戏> <地图>` | 均可 | 无人编辑时交换当前与上一发布版，恢复对应世界、配置和资产，保留独立草稿 |
+| `/cc map import <游戏> <地图> <世界目录>` | 均可 | 复制未加载且空闲的维度到新图或无人编辑的已有图草稿，会替换草稿地形。导入后另用 `edit` 复核并发布 |
+| `/cc map rename <游戏> <旧名> <新名>` | 均可 | 按[改名契约](../04-development/05-world-templates-and-virtualization.md#地图重命名契约)迁移登记、资产及历史记录。要求无编辑占用、地图空闲且该游戏没有运行中的正式赛 |
+
+Bingo 在 `REMOTE` 和 `LOCAL` 下都从大厅直接编辑。`create` 只用无来源参数的形式。`save` 写回区域配置并标记待发布，`publish --stay` 保留编辑锁，`discard` 只放弃本次未保存的改动。指定地图的草稿删除、回滚、导入仅适用于 20 个本地模板游戏。
+
+### 匹配赛建蓝图
+
+`/cc map blueprints` 与 `/cc map blueprint` 等价。`audit` 和 `preview` 均可由控制台执行，前者另写 `state/audits/buildmart/latest.json`，后者只向执行者展示。省略地图时按名称忽略大小写排序，取第一张登记图。
+
+| 命令 | 用途 |
+| --- | --- |
+| `/cc map blueprints create <蓝图名> [星级]` | 玩家用 WorldEdit 选取建筑后导出。省略星级自动评定，可指定 1–5 |
+| `/cc map blueprints audit <蓝图名> [地图]` 或 `/cc map blueprints preview <蓝图名> [地图]` | 检查单张蓝图，可指定材料清单所属地图 |
+| `/cc map blueprints audit all [地图] [页码]` 或 `/cc map blueprints preview all [地图] [页码]` | 检查全部，页码从 1 开始，每页 10 项，可省略地图直接填页码 |
+
+在[小建筑工作台](../02-games/03-map-editing.md#匹配赛建蓝图)内，`/cc map save` 提交小建筑，菜单的取消按钮仅取消施工。`/cc map exit` 会取消施工、保存地图草稿并退出工作室。
 
 ## 比赛流程
 

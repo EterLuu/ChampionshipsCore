@@ -20,7 +20,7 @@ CORE_MODULES = {"core/core-spi", "core/core-runtime", "core/core-games", "core/c
 IGNORED = {"target", "node_modules"}
 RETIRED_GAME_TYPES = re.compile(
     r"\b(?:BaseGameInstance(?:Manager)?|BaseMultiTeamGameInstance|BasePairedGameInstance"
-    r"|GameInstanceHandler)\b"
+    r"|GameInstanceHandler|PrepareModeInventory|ConfirmWorldStep|RiptideIntroductionArenaStep)\b"
 )
 RETIRED_GAME_SUFFIXES = ("Area.java", "Handler.java", "IntroductionArena.java")
 DIRECT_TASK = re.compile(r"\.\s*runTask\w*\s*\(")
@@ -141,10 +141,9 @@ def check(root: Path) -> tuple[int, list[str]]:
             relative = file.relative_to(root)
             if file.name == "ScheduleMessageConfig.java":
                 errors.append(f"{relative}: retired schedule configuration, use GameIntroductions")
-            if RETIRED_GAME_TYPES.fullmatch(file.stem) or (
-                name in CORE_MODULES and RETIRED_GAME_TYPES.search(text)
-            ):
-                errors.append(f"{relative}: retired game type, use ArenaSlot and MatchSession")
+            retired = RETIRED_GAME_TYPES.fullmatch(file.stem) or RETIRED_GAME_TYPES.search(text)
+            if retired:
+                errors.append(f"{relative}: retired game type {retired[0]}")
             if (
                 kind == "main"
                 and name == "core/core-games"

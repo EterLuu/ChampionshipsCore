@@ -92,7 +92,7 @@ FAWE 的 Bukkit 与 Core API 使用同一版本。Core 的插件描述未声明 
    大厅世界必须已加载，坐标应是实际安全落点。`OFFLINE` 仅用于离线登录链路；正版服应使用 `PROFILE_UUID` 并设置 `identity.profile-api-base-url: https://api.mojang.com`。代理或自建档案服务须遵守 [UUID 契约](docs/04-development/04-player-uuid-contract.md)。
 
 5. 再次启动，核对 `[Bootstrap] 启动 | 加载完成` 及依赖、数据库和跨服服务状态。数据库连接成功后插件自动创建表。拥有 `cc.admin` 权限的玩家执行 `/cc team`，能打开队伍管理菜单即可检查基础加载；普通玩家需授予 `cc.player`。
-6. 创建队伍并添加已上线的玩家，执行 `/cc map edit <游戏>`，按 [地图编辑指南](docs/02-games/03-map-editing.md) 绑定世界、设置必需步骤、校验并发布。
+6. 创建队伍并添加已上线的玩家，执行 `/cc map` 打开 [CC 2.0 Map Studio](docs/02-games/03-map-editing.md)。选择 21 项游戏之一，也可用 `/cc map create <游戏> <地图>` 新建或 `/cc map edit <游戏> <地图>` 直达。设置点位，核对参数和副本，校验后用 `/cc map publish` 发布。
 7. 退出编辑后，用 `/cc game start <游戏> <地图> <队伍...>` 测试一局。核对局内结果、退场和场地恢复，正式榜应保持不变。
 8. 需要验证正式积分时，在隔离环境选用普通计分项目，执行 `/cc event start <游戏> <地图> <队伍...>`。等待赛程结束与写入完成，用 `/cc rank playerboard` 和 `/cc rank teamboard` 核对增量。选择语义见[比赛启动指南](docs/02-games/02-game-start.md)。
 
@@ -138,12 +138,14 @@ Core 的配置位于 `plugins/ChampionshipsCore/`。完整字段和升级核对�
 | `config.yml` v27 | 模式、数据库、身份、队伍、大厅、赛事权重、榜单连接与跨服选项 |
 | `config/games.yml` v1 | 21 项游戏各自的 `enabled`、`formal-maps`、`leaderboard-sync`、`daily`、`rules`、`scoring` |
 | `games/bingo/` | 地图、题库、标签与双语文案。卡池参数在 `games.Bingo.rules`，执行方式在主配置的 `bingo.execution-mode` |
-| `config/message.yml` / `config/gui.yml` | 消息和菜单 |
+| `config/message.yml` v77 / `config/gui.yml` v65 | 消息、菜单和 Map Studio 控件 |
 | `config/rules.yml` v2 | 统一赛程公告及每个游戏的目标、玩法、计分和提示，详见[介绍格式](docs/04-development/06-game-integration.md#游戏介绍的统一格式) |
 | `config/scoreboards.yml` v2 | 大厅、地图和 21 项游戏默认侧栏全部用原生 `{...}`，自定义模板可选 PAPI 回退 |
 | `games/` | 共享蓝图、题库、房间结构与教学配置 |
 | `templates/` | 20 个本地游戏的地图定义、资产、草稿和发布版 |
 | `state/` / `logs/` | 持久状态、按需导出和运行日志，详见[资源目录](docs/02-games/03-map-editing.md#资源目录) |
+
+在 Map Studio 中，20 项本地游戏自动进入独立沙盒，直接使用局部坐标。潜行 + F 打开四页检查器，`/cc map save` 保存留场，`/cc map publish` 发布退出，追加 `--stay` 发布后继续编辑。Bingo 两种执行模式都在大厅编辑区域配置。详见[工作室命令](docs/03-reference/01-commands.md#map-studio)。
 
 内置地图均使用 `<game_slug>/map.yml` v1。BuildMart 的源蓝图在 `games/buildmart/blueprints/`，编译缓存位于 `state/cache/buildmart-blueprints/`。AuthBridge、AuthProxy 和 Bingo Worker 在各自插件目录读取 `config.yml` v1，认证插件共用五个准入消息键。
 
@@ -156,7 +158,7 @@ Core 的配置位于 `plugins/ChampionshipsCore/`。完整字段和升级核对�
 [文档索引](docs/README.md) 按安装与运行、游戏与地图、参考手册、开发与契约、检查与验证、无人测试分类组织完整说明。常用入口：
 
 - [游戏与玩法](docs/02-games/01-games.md)、[命令参考](docs/03-reference/01-commands.md)、[比赛启动](docs/02-games/02-game-start.md)
-- [地图编辑与发布](docs/02-games/03-map-editing.md)、[自由游玩](docs/02-games/04-daily-mode.md)
+- [Map Studio 地图编辑与发布](docs/02-games/03-map-editing.md)、[自由游玩](docs/02-games/04-daily-mode.md)
 - [积分、观战与展示](docs/02-games/05-presentation.md)
 - [无人测试设计](docs/06-unattended-testing/01-game-test-research.md)、[测试矩阵](docs/06-unattended-testing/02-game-test-matrix.md)
 - [Bingo 跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md)、[Bingo 开发准则](docs/04-development/10-bingo-development.md)、[回归与排障](docs/05-validation/07-bingo-regression.md)、[容量验证](docs/05-validation/03-bingo-performance-validation.md)

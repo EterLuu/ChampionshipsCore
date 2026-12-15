@@ -21,7 +21,7 @@ docs/
 | 1.2 | [Bingo Worker](../bingo/bingo-worker/README.md) | Folia、Redis、代理和世界重置接入 |
 | 1.3 | [认证部署](01-getting-started/01-auth-deployment.md) | 可选 AuthBridge 与 AuthProxy 安装 |
 | 1.4 | [跨服架构](01-getting-started/02-bingo-remote-architecture.md) | 权威边界、manifest、状态机、重放与故障恢复 |
-| 1.5 | [地图模板部署与迁移](03-operations/01-deployment-and-migration.md) | 局部坐标、旧版来源、发布与回滚验收 |
+| 1.5 | [地图模板部署与迁移](03-operations/01-deployment-and-migration.md) | 局部坐标、工作室配置升级、发布与回滚验收 |
 | 1.6 | [配置参考](03-operations/01-configuration-reference.md) | Core v27、游戏目录、介绍公告、原生侧栏、地图与配套插件升级 |
 
 ## 2. 游戏与地图（02-games）
@@ -30,7 +30,7 @@ docs/
 | --- | --- | --- |
 | 2.1 | [游戏指南](02-games/01-games.md) | 游戏标识、玩法与决赛规则 |
 | 2.2 | [比赛启动](02-games/02-game-start.md) | 选图、选队、按队数自动分区与指定编号 |
-| 2.3 | [地图编辑](02-games/03-map-editing.md) | 草稿基准版本、局部坐标、校验、发布与 BuildMart 蓝图 |
+| 2.3 | [CC 2.0 Map Studio](02-games/03-map-editing.md) | 21 游戏入口、四页检查器、复制同步、草稿与发布、Bingo 大厅配置和 BuildMart 蓝图 |
 | 2.4 | [自由游玩](02-games/04-daily-mode.md) | DAILY 队列、同行小队、战绩和占位符 |
 | 2.5 | [积分与展示](02-games/05-presentation.md) | 权重、投票、观战、聊天、PAPI 与侧栏 |
 | 2.6 | [Riptide 编排](02-games/06-riptide-stage-mechanics.md) | 关卡池、木筏、淘汰和地图试玩 |
@@ -42,7 +42,7 @@ docs/
 
 | 编号 | 文档 | 内容 |
 | --- | --- | --- |
-| 3.1 | [命令参考](03-reference/01-commands.md) | 权限、队伍、管理、赛事命令 |
+| 3.1 | [命令参考](03-reference/01-commands.md) | 权限、队伍、管理、[Map Studio](03-reference/01-commands.md#map-studio) 与赛事命令 |
 | 3.2 | [Laser 枪械接入](03-reference/02-laser-weapons.md) | 枪械材质、连射与选枪菜单 |
 | 3.3 | [认证同步协议](03-reference/03-auth-bridge-protocol.md) | HMAC、账号事件、ACK 与控制任务 |
 
@@ -54,7 +54,7 @@ docs/
 | 4.2 | [测试体系与验证层次](04-development/02-testing.md) | [会话与分区测试](04-development/02-testing.md#场地会话与动态分区回归)、隔离数据库与原生服 |
 | 4.3 | [旁观、实体显隐与 Tab 契约](04-development/03-spectator-visibility-contract.md) | 角色、模式包、行为资格与[两项游戏的定位栏](04-development/03-spectator-visibility-contract.md#烫手鳕鱼与跑酷追击定位栏) |
 | 4.4 | [玩家身份、登录链路与 UUID 契约](04-development/04-player-uuid-contract.md) | 代理准入、AuthMe、转发凭据与迁移 |
-| 4.5 | [地图模板、空间网格与世界虚拟化契约](04-development/05-world-templates-and-virtualization.md) | 模板版本号、局部坐标、发布与回滚、网格、租约、地图重命名和蓝图 |
+| 4.5 | [地图模板、空间网格与世界虚拟化契约](04-development/05-world-templates-and-virtualization.md) | 模板版本号、局部坐标、[编辑会话与发布](04-development/05-world-templates-and-virtualization.md#编辑沙盒与发布)、网格、租约、地图重命名和蓝图 |
 | 4.6 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | [21 项架构矩阵](04-development/06-game-integration.md#二十一项游戏场地与会话架构矩阵)、[接入骨架](04-development/06-game-integration.md#新游戏接入骨架)与[动态分区](04-development/06-game-integration.md#地图副本与动态分区缩放) |
 | 4.7 | [比赛生命周期、阶段任务与并发准则](04-development/07-match-lifecycle.md) | [场地阶段](04-development/07-match-lifecycle.md#场地阶段)、事件作用域、结算、释放与跨轮交接 |
 | 4.8 | [四方言数据库、积分 WAL 与交付准则](04-development/08-data-and-delivery.md) | 数据库迁移、积分重放、赛事同步与发布 |

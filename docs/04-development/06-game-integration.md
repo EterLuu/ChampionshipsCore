@@ -68,7 +68,7 @@
 
 1. **先定义游戏身份。** 能独立进入命令、投票、地图池、计分和展示的玩法分开注册。检查 `GameTypeEnum` 的名称、解析、补全与展示映射，补齐 `GameModule` 的类型化构造项。新增静态字段后检查定义表确实能反查这个枚举。已知类型使用 `manager(GameModule.ACE_RACE)`，运行时选择使用 `getAreaManager(game)`。
 2. **选对承载方式。** 常驻场地用 `ArenaSlot<C>`，按局构造 `MultiTeamMatchSession<C>` 或 `PairedMatchSession<C>`。新增决赛先接入 `FinaleGameRegistry`，普通赛程由 `FormalScheduleRegistry` 从全部枚举扣除决赛后构造。双队批量开局接入 `GameStartRules` 的 `PAIRED_COPIES` 分支。玩法只需要特殊轮间准备时，参考 `RiptideRushScheduleManager` 覆写对应钩子。
-3. **建立地图定义。** 在 `core/core-games/src/main/resources/` 下添加 `<game_slug>/map.yml` v1，按[地图配置结构](05-world-templates-and-virtualization.md#地图配置结构)组织空间参数。根包的 Manager 处理扫描、注册和编辑入口。`config/` 读取持久参数，`runtime/` 管理实际场地和事件，`mechanics/` 与 `geometry/` 负责可独立测试的规则和几何，`model/` 存放领域模型。仅在有职责时建包。编辑器使用 `PrepareSessionManager`、`PrepareFlowDefinition` 与现有步骤，复用坐标转换。检查创建、载入、草稿保存、发布、改名重建和删除。
+3. **建立地图定义。** 在 `core/core-games/src/main/resources/` 下添加 `<game_slug>/map.yml` v1，按[地图配置结构](05-world-templates-and-virtualization.md#地图配置结构)组织空间参数。根包的 Manager 处理扫描、注册和编辑入口。`config/` 读取持久参数，`runtime/` 管理实际场地和事件，`mechanics/` 与 `geometry/` 负责可独立测试的规则和几何，`model/` 存放领域模型。仅在有职责时建包。接入 [Map Studio](../02-games/03-map-editing.md) 时，由 `PrepareSessionManager` 管理会话，`PrepareFlowDefinition` 提供适用步骤与校验，复用局部坐标转换。禁止要求玩家选择或确认世界。检查创建、载入、草稿保存、发布、改名重建和删除。
 4. **接入所有启动方式。** 通过 `GameStartArguments` 解析选择，在 `GameStartRules` 和 `GameAdmission` 写入共享约束。手动局与正式赛都要支持注册地图和明确队伍。测试入口从 `TestSessionManager` 带入测试名册，DAILY 只为实际支持的游戏接入。避免在命令、菜单和监听器中复制人数条件或创建第二份场地列表。
 5. **建立局内行为。** 把出生点、可见策略、装备、事件、计时、得分和清理挂进[场地生命周期](07-match-lifecycle.md#场地阶段)。把同一玩家的关联状态放在同一个对象。退出、换局和重连分别验证。所有直接调用、定时扫描、交互和延迟动作都重新验证游戏资格。
 6. **补全公开入口。** 核对默认游戏开关、`formal-maps`、投票、命令补全与权限、规则介绍、语言、GUI、`config/scoreboards.yml` v2 的原生侧栏字段、外部 PAPI、正式排名和统计。游戏名称、队名、分数和角色显示按[旁观契约](03-spectator-visibility-contract.md)逐端核对。更新[游戏指南](../02-games/01-games.md)、本表及[无人测试支持范围](../06-unattended-testing/03-game-test-progress.md)。测试覆盖范围写实际能力。
@@ -232,7 +232,8 @@ public final class ExampleSidebar {
 - 在管理器的 `load()` 中调用 `loadTemplateDefinitions` 发现并注册本地模板。只有 Bingo 使用 `loadMapDefinitions` 读取 `games/bingo/areas/` 的 YAML。初始世界恢复由 `GameMapLifecycle` 跟踪，启动流程通过 `GameManager.whenInitialMapsLoaded()` 异步等待。副本使用 `createMapInstances` 创建，已构造完整的一组实例用 `registerMapInstances` 发布。只有整组构造成功才注册。`getArea` 返回代表实例，`getMapInstances` 返回该图的副本，`getRuntimeInstances` 枚举所有常驻实例。
 - 调整数量沿用 `resizeMapInstances`。缩减时让活动副本完成自己的释放。删除、改名及卸载沿用基类的注销与 `onAreaDetached`，逐个释放所属副本及仍附着的会话。
 - `--arena` 输入从 1 起，`ArenaSelection` 内部从 0 起。`auto` 和 `all` 由启动类型解释。复制场地先按物理编号检查占用，自动分配取足够的空闲副本。内部分区在同一局内分配，各区共享计时、结果、旁观和清理。`SubArenaSupport` 委托场地校验实际数量与出生点，`StartAllocation` 提供公共分配算法。
-- 使用 `MapSetupTarget` 操作定义。配置对象或注册实例已替换时，旧的保存、编辑预览和重载回调都失效。同名重建也要做对象身份检查。`PrepareWrites` 跟踪未完成写入。比赛准入检查已发布的配置，沙盒中的未发布修改不影响现有发布版。
+- 使用 `MapSetupTarget` 操作登记定义，编辑会话通过 `StudioTarget` 隔离工作副本。本地游戏使用 `TemplateEditorTarget`，Bingo 两种执行模式都用 `BingoEditorTarget` 在大厅改配置。配置对象或注册实例已替换时，旧的保存、编辑预览和重载回调都失效。同名重建也要做对象身份检查。`PrepareWrites` 跟踪未完成写入。比赛准入检查已发布的配置，沙盒中的未发布修改不影响现有发布版。
+- 在 `StudioInspectorGui` 按空间、复制、参数和校验职责接入。点位和选区的读取复用 `StudioGeometry`，采点复用单槽画笔。复制玩法在 `StudioReplication` 覆盖源区、数量、旧范围清理和同步失败，参数在 `MapSettingsTab` 注册。测试继承与覆盖、保存留场、两种发布及放弃后的还原。
 - 编辑检查玩家归属和地图锁。删除与改名还需检查全部副本、正式赛程已经选中的地图和启动中的任务。改名另外要求该游戏没有正在运行的正式赛，详见[地图改名契约](05-world-templates-and-virtualization.md#地图重命名契约)。加载或保存失败保留诊断和可恢复的数据，不能用默认地图覆盖未知版本。
 
 例子中同一张 `trial` 有两个王牌竞速副本。正式赛指定红队和第二个副本，蓝队手动开局时用 `auto` 选图可取得第一个副本。若把游戏改成激光乱斗，`--arena 2,4` 表示一个运行实例内选两个分区，另一个队伍不能再以 `--arena 1` 抢同一个实例。
