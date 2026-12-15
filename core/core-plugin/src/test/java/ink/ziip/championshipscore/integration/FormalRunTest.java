@@ -9,7 +9,6 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.daily.DailyManager;
 import ink.ziip.championshipscore.core.event.*;
 import ink.ziip.championshipscore.core.event.TeamGameEndEvent;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.instance.RunResult;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
@@ -23,7 +22,7 @@ import ink.ziip.championshipscore.core.schedule.RoundSchedule;
 import ink.ziip.championshipscore.core.schedule.ScheduleManager;
 import ink.ziip.championshipscore.games.battlebox.BattleBoxManager;
 import ink.ziip.championshipscore.games.battlebox.config.BattleBoxConfig;
-import ink.ziip.championshipscore.games.battlebox.runtime.BattleBoxArea;
+import ink.ziip.championshipscore.games.battlebox.runtime.BattleBoxSession;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -145,11 +144,11 @@ class FormalRunTest {
 
     static class Team extends ChampionshipTeam {
         Team(int id) {
-            super(id, "T" + id, "red", "#123456", null);
+            super(id, "T" + id, "red", "#123456", Set.of(new UUID(id, 1)), null);
         }
     }
 
-    static class Area extends BattleBoxArea {
+    static class Area extends ArenaSlot<BattleBoxConfig> {
         void stage(GameStageEnum stage) {
             transitionTo(stage);
         }
@@ -163,7 +162,7 @@ class FormalRunTest {
         }
 
         Area() {
-            super(null, null);
+            super(null, GAME, null, BattleBoxSession::new);
         }
 
         public void resetParticipants() {}
@@ -178,7 +177,7 @@ class FormalRunTest {
             if (restore == null) return;
             try {
                 set(
-                        field(BaseGameInstance.class, "mapLifecycle").get(this),
+                        field(ArenaSlot.class, "mapLifecycle").get(this),
                         "activeMapOperation",
                         restore);
             } catch (ReflectiveOperationException failure) {
@@ -196,7 +195,7 @@ class FormalRunTest {
 
         protected void forEachSettlementRecipient(
                 java.util.function.BiConsumer<UUID, ChampionshipTeam> s) {
-            s.accept(UUID.randomUUID(), leftChampionshipTeam);
+            s.accept(UUID.randomUUID(), getLeftChampionshipTeam());
         }
 
         void init(ChampionshipsCore core) throws Exception {
@@ -207,10 +206,17 @@ class FormalRunTest {
             transitionTo(GameStageEnum.LOADING);
             transitionTo(GameStageEnum.PREPARATION);
             transitionTo(GameStageEnum.COUNTDOWN);
-            rightChampionshipTeam = new Team(1);
-            leftChampionshipTeam = new Team(2);
+
             set(this, "gameConfig", allocate(BattleBoxConfig.class));
             InstanceFixture.enablePairedReset(this);
+            var session =
+                    new BattleBoxSession(
+                            InstanceFixture.request(
+                                    this, List.of(new Team(1), new Team(2)), List.of())) {
+                        @Override
+                        public void onSettlementStarted() {}
+                    };
+            set(this, "activeSession", session);
         }
     }
 

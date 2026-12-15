@@ -3,11 +3,13 @@ package ink.ziip.championshipscore.games.parkourtag.presentation;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.papi.BaseGamePlaceholder;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagArea;
+import ink.ziip.championshipscore.games.parkourtag.ParkourTagManager;
+import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagMatch;
+import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagSession;
 import ink.ziip.championshipscore.games.registry.GameModule;
 
 import org.bukkit.Location;
@@ -15,7 +17,7 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-public class ParkourTagExpansion extends BaseGamePlaceholder<ParkourTagArea> {
+public class ParkourTagExpansion extends BaseGamePlaceholder<ArenaSlot<ParkourTagConfig>> {
     public ParkourTagExpansion(RuntimePlugin championshipsCore) {
         super(championshipsCore);
     }
@@ -26,7 +28,7 @@ public class ParkourTagExpansion extends BaseGamePlaceholder<ParkourTagArea> {
     }
 
     @Override
-    protected BaseGameInstanceManager<ParkourTagArea> getManager() {
+    protected ParkourTagManager getManager() {
         return plugin.getGameManager().manager(GameModule.PARKOUR_TAG);
     }
 
@@ -37,8 +39,8 @@ public class ParkourTagExpansion extends BaseGamePlaceholder<ParkourTagArea> {
 
         if (params.startsWith("area_team_") || params.startsWith("area_rival_")) {
             boolean rival = params.startsWith("area_rival_");
-            ParkourTagArea parkourTagArea =
-                    resolveArea(params, rival ? "area_rival_" : "area_team_", offlinePlayer);
+            ParkourTagSession parkourTagArea =
+                    resolveSession(params, rival ? "area_rival_" : "area_team_", offlinePlayer);
             Player matchPlayer = offlinePlayer.getPlayer();
             if (parkourTagArea == null || matchPlayer == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
@@ -70,7 +72,8 @@ public class ParkourTagExpansion extends BaseGamePlaceholder<ParkourTagArea> {
         Location location = player.getLocation();
 
         if (params.startsWith("area_chaser_")) {
-            ParkourTagArea parkourTagArea = resolveArea(params, "area_chaser_", offlinePlayer);
+            ParkourTagSession parkourTagArea =
+                    resolveSession(params, "area_chaser_", offlinePlayer);
             if (parkourTagArea == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
@@ -81,7 +84,8 @@ public class ParkourTagExpansion extends BaseGamePlaceholder<ParkourTagArea> {
         }
 
         if (params.startsWith("area_escapees_")) {
-            ParkourTagArea parkourTagArea = resolveArea(params, "area_escapees_", offlinePlayer);
+            ParkourTagSession parkourTagArea =
+                    resolveSession(params, "area_escapees_", offlinePlayer);
             if (parkourTagArea == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
@@ -90,8 +94,8 @@ public class ParkourTagExpansion extends BaseGamePlaceholder<ParkourTagArea> {
         }
 
         if (params.startsWith("area_survived_players_")) {
-            ParkourTagArea parkourTagArea =
-                    resolveArea(params, "area_survived_players_", offlinePlayer);
+            ParkourTagSession parkourTagArea =
+                    resolveSession(params, "area_survived_players_", offlinePlayer);
             if (parkourTagArea == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
@@ -100,11 +104,12 @@ public class ParkourTagExpansion extends BaseGamePlaceholder<ParkourTagArea> {
         }
 
         if (params.startsWith("player_role_")) {
-            ParkourTagArea parkourTagArea = resolveArea(params, "player_role_", offlinePlayer);
+            ParkourTagSession parkourTagArea =
+                    resolveSession(params, "player_role_", offlinePlayer);
             if (parkourTagArea == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
-            if (parkourTagArea.notAreaPlayer(player))
+            if (!parkourTagArea.contains(player.getUniqueId()))
                 return ScoreMessages.PLACEHOLDER_PARKOUR_TAG_SPECTATOR;
 
             if (parkourTagArea.isChaser(player))
@@ -114,5 +119,15 @@ public class ParkourTagExpansion extends BaseGamePlaceholder<ParkourTagArea> {
 
         // Placeholder is unknown by the Expansion
         return null;
+    }
+
+    private ParkourTagSession resolveSession(String params, String prefix, OfflinePlayer player) {
+        return active(resolveArea(params, prefix, player));
+    }
+
+    private static ParkourTagSession active(ArenaSlot<ParkourTagConfig> slot) {
+        return slot != null && slot.activeSession() instanceof ParkourTagSession session
+                ? session
+                : null;
     }
 }

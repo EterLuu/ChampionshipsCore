@@ -1,17 +1,20 @@
 package ink.ziip.championshipscore.games.acerace;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
+import ink.ziip.championshipscore.core.game.venue.MultiplexedTrackVenue;
+import ink.ziip.championshipscore.core.game.venue.SingleArenaVenue;
 import ink.ziip.championshipscore.games.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.games.acerace.editor.AceRaceCourseEditor;
-import ink.ziip.championshipscore.games.acerace.runtime.AceRaceArea;
+import ink.ziip.championshipscore.games.acerace.editor.AceRaceEditorPreview;
+import ink.ziip.championshipscore.games.acerace.runtime.AceRaceSession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.GameRules;
 import org.bukkit.World;
 
-public class AceRaceManager extends BaseGameInstanceManager<AceRaceArea> {
-
+public class AceRaceManager extends ArenaSlotManager<AceRaceConfig, ArenaSlot<AceRaceConfig>> {
     @lombok.Getter private final AceRaceCourseEditor editor;
 
     public AceRaceManager(RuntimePlugin plugin) {
@@ -59,6 +62,29 @@ public class AceRaceManager extends BaseGameInstanceManager<AceRaceArea> {
                         .getCCConfig()
                         .dailyGame(GameTypeEnum.AceRace)
                         .concurrentInstances(),
-                index -> new AceRaceArea(plugin, config, index, false));
+                index -> createSlot(config, index));
+    }
+
+    private ArenaSlot<AceRaceConfig> createSlot(AceRaceConfig config, int index) {
+        return new ArenaSlot<>(
+                plugin,
+                GameTypeEnum.AceRace,
+                config,
+                index,
+                c -> new MultiplexedTrackVenue(SingleArenaVenue.from(c), index),
+                AceRaceSession::new) {
+            @Override
+            public void onWorldMounted() {
+                var world = getWorld();
+                if (world != null) world.setGameRule(GameRules.FALL_DAMAGE, false);
+                editor.preview(this).ifPresent(AceRaceEditorPreview::refresh);
+            }
+
+            @Override
+            public void dispose() {
+                editor.detach(this);
+                super.dispose();
+            }
+        };
     }
 }

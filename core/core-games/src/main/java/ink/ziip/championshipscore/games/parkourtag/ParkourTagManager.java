@@ -3,15 +3,17 @@ package ink.ziip.championshipscore.games.parkourtag;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
-import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagArea;
 import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagRotation;
+import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagSession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
 
-public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
+public class ParkourTagManager
+        extends ArenaSlotManager<ParkourTagConfig, ArenaSlot<ParkourTagConfig>> {
     public ParkourTagManager(RuntimePlugin championshipsCore) {
         super(championshipsCore);
     }
@@ -39,10 +41,7 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
     }
 
     private void createInstances(String mapName, ParkourTagConfig config) {
-        createMapInstances(
-                mapName,
-                config.getCopyCount(),
-                index -> new ParkourTagArea(plugin, config, index, false));
+        createMapInstances(mapName, config.getCopyCount(), index -> createSlot(config, index));
     }
 
     @Override
@@ -62,10 +61,17 @@ public class ParkourTagManager extends BaseGameInstanceManager<ParkourTagArea> {
     public synchronized void refreshMapInstances(@NotNull String mapName) {
         var first = getArea(mapName);
         if (first == null) return;
-        var config = (ParkourTagConfig) first.mapDefinition();
-        resizeMapInstances(
-                mapName,
-                config.getCopyCount(),
-                index -> new ParkourTagArea(plugin, config, index, false));
+        var config = first.mapDefinition();
+        resizeMapInstances(mapName, config.getCopyCount(), index -> createSlot(config, index));
+    }
+
+    private ArenaSlot<ParkourTagConfig> createSlot(ParkourTagConfig config, int index) {
+        return new ArenaSlot<>(
+                plugin,
+                GameTypeEnum.ParkourTag,
+                config,
+                index,
+                c -> ParkourTagSession.venue(c, index),
+                ParkourTagSession::new);
     }
 }

@@ -14,7 +14,8 @@ import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
-import ink.ziip.championshipscore.games.parkourwarrior.runtime.ParkourWarriorTeamArea;
+import ink.ziip.championshipscore.games.parkourwarrior.config.ParkourWarriorConfig;
+import ink.ziip.championshipscore.games.parkourwarrior.runtime.ParkourWarriorSession;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -63,7 +64,7 @@ class DailyArenaReleaseTest {
         set(area, "plugin", core);
         set(area, "gameTypeEnum", GameTypeEnum.ParkourWarrior);
         set(area, "gameStageEnum", GameStageEnum.WAITING);
-        InstanceFixture.enableReset(area);
+        InstanceFixture.enablePairedReset(area);
         area.prepareRunMode(GameRunMode.DAILY);
         area.start();
         var roster = Set.of(player);
@@ -160,13 +161,13 @@ class DailyArenaReleaseTest {
         }
     }
 
-    private static final class Area extends ParkourWarriorTeamArea {
+    private static final class Area extends ArenaSlot<ParkourWarriorConfig> {
         RuntimeException endFailure;
         boolean fail;
         int resets;
 
         Area() {
-            super(null, null);
+            super(null, GameTypeEnum.ParkourWarrior, null, ParkourWarriorSession::new);
         }
 
         void start() {

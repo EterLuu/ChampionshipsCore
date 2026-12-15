@@ -3,7 +3,11 @@ package ink.ziip.championshipscore.games.laserbox.runtime;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.event.EventScope;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.logging.LogText;
+import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
@@ -25,7 +29,7 @@ import java.util.Set;
  * YAML is used only as the source of the authored spawn coordinates; no player is sent to, or made
  * dependent on, the Laser Showdown world at runtime.
  */
-public final class LaserBoxIntroductionArena implements AutoCloseable {
+public final class LaserBoxIntroductionSession implements AutoCloseable {
     private static final int REQUIRED_LANES = 4;
 
     private static final int SOURCE_MIN_X = -214;
@@ -50,11 +54,19 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
     private final RuntimePlugin plugin;
     private List<Lane> lanes = List.of();
     private Location spectatorSpawn;
-    private LaserBoxArea owner;
+
+    /** Only one copy may teach in this world at a time. A reused slot has a different run. */
+    private record Admission(ArenaSlot<LaserBoxConfig> slot, EventScope events) {
+        boolean matches(LaserBoxSession session) {
+            return slot == session.slot() && events.run() == session.run();
+        }
+    }
+
+    private Admission owner;
     private boolean closed;
     private final int[] spawnCursors = new int[REQUIRED_LANES];
 
-    public LaserBoxIntroductionArena(RuntimePlugin plugin) {
+    public LaserBoxIntroductionSession(RuntimePlugin plugin) {
         this.plugin = plugin;
     }
 
@@ -84,8 +96,8 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
         }
     }
 
-    public LaserBoxIntroductionArena newArena() {
-        var arena = new LaserBoxIntroductionArena(plugin);
+    public LaserBoxIntroductionSession forWorld() {
+        var arena = new LaserBoxIntroductionSession(plugin);
         arena.definitions.putAll(definitions);
         return arena;
     }
@@ -192,26 +204,37 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
         return owner != null;
     }
 
-    public boolean availableTo(LaserBoxArea area) {
+    boolean availableTo(LaserBoxSession session) {
         return !closed
                 && spectatorSpawn != null
                 && lanes.size() == REQUIRED_LANES
-                && (owner == null || owner == area);
+                && session.current()
+                && (owner == null || owner.matches(session));
     }
 
-    public LaserBoxIntroductionRun begin(LaserBoxArea area) {
-        if (!availableTo(area) || owner != null) return null;
-        owner = area;
-        for (int i = 0; i < spawnCursors.length; i++) spawnCursors[i] = 0;
-        return new LaserBoxIntroductionRun(plugin, area, this);
+    LaserBoxIntroductionRun begin(LaserBoxSession session, LaserBoxEvents bindings) {
+        if (!availableTo(session) || owner != null) return null;
+        var scope = session.phaseEvents(GameStageEnum.PREPARATION);
+        owner = new Admission(session.slot(), scope);
+        try {
+            java.util.Arrays.fill(spawnCursors, 0);
+            bindings.combat(scope);
+            return new LaserBoxIntroductionRun(plugin, session, this);
+        } catch (RuntimeException | Error failure) {
+            release(session);
+            throw failure;
+        }
     }
 
-    boolean ownedBy(LaserBoxArea area) {
-        return !closed && owner == area;
+    boolean ownedBy(LaserBoxSession session) {
+        return !closed && owner != null && owner.matches(session) && owner.events().active();
     }
 
-    void release(LaserBoxArea area) {
-        if (owner == area) owner = null;
+    void release(LaserBoxSession session) {
+        if (owner == null || !owner.matches(session)) return;
+        var previous = owner;
+        owner = null;
+        previous.events().close();
     }
 
     Location spectatorSpawn() {
@@ -229,7 +252,7 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
 
     Location leastPopulatedSpawn(
             int lane,
-            LaserBoxArea area,
+            LaserBoxSession area,
             Set<java.util.UUID> assignedPlayers,
             java.util.UUID excluded) {
         if (lane < 0 || lane >= lanes.size()) return spectatorSpawn();
@@ -269,9 +292,13 @@ public final class LaserBoxIntroductionArena implements AutoCloseable {
 
     @Override
     public void close() {
-        if (owner != null) owner.cancelIntroduction();
-        owner = null;
         closed = true;
+        var previous = owner;
+        owner = null;
+        if (previous != null) {
+            previous.events().close();
+            if (previous.events().run().isCurrent()) previous.slot().cancelIntroduction();
+        }
         lanes = List.of();
         spectatorSpawn = null;
     }

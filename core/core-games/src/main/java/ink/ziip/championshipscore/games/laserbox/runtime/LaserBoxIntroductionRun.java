@@ -15,31 +15,35 @@ import java.util.UUID;
 /** Per-match allocation over the fixed LaserBox-world teaching sub-arenas. */
 final class LaserBoxIntroductionRun implements AutoCloseable {
     private final RuntimePlugin plugin;
-    private final LaserBoxArea area;
-    private final LaserBoxIntroductionArena arena;
+    private final LaserBoxSession area;
+    private final LaserBoxIntroductionSession arena;
     private final Map<UUID, Integer> laneByPlayer = new LinkedHashMap<>();
     private final Map<UUID, Integer> connections = new HashMap<>();
+
     private boolean closed;
 
     LaserBoxIntroductionRun(
-            RuntimePlugin plugin, LaserBoxArea area, LaserBoxIntroductionArena arena) {
+            RuntimePlugin plugin, LaserBoxSession area, LaserBoxIntroductionSession arena) {
         this.plugin = plugin;
+
         this.area = area;
         this.arena = arena;
         int rightIndex = 0;
-        if (area.getRightChampionshipTeam() != null)
-            for (UUID uuid : area.getRightChampionshipTeam().getMembers())
-                laneByPlayer.put(uuid, rightIndex++ % arena.laneCount());
+        for (UUID uuid : area.rightTeam().getMembers())
+            laneByPlayer.put(uuid, rightIndex++ % arena.laneCount());
         int leftIndex = 0;
-        if (area.getLeftChampionshipTeam() != null)
-            for (UUID uuid : area.getLeftChampionshipTeam().getMembers())
-                laneByPlayer.put(uuid, leftIndex++ % arena.laneCount());
-        for (UUID uuid : area.getParticipantUniqueIds())
+        for (UUID uuid : area.leftTeam().getMembers())
+            laneByPlayer.put(uuid, leftIndex++ % arena.laneCount());
+        for (UUID uuid : area.participants())
             laneByPlayer.putIfAbsent(uuid, laneByPlayer.size() % arena.laneCount());
     }
 
     boolean current() {
-        return !closed && plugin.isLoaded() && arena.ownedBy(area) && area.isIntroductionPhase();
+        return !closed
+                && area.current()
+                && plugin.isLoaded()
+                && arena.ownedBy(area)
+                && area.slot().isIntroductionPhase();
     }
 
     boolean admitted(Player player) {
@@ -90,6 +94,7 @@ final class LaserBoxIntroductionRun implements AutoCloseable {
     public void close() {
         if (closed) return;
         closed = true;
+
         connections.clear();
         laneByPlayer.clear();
         arena.release(area);

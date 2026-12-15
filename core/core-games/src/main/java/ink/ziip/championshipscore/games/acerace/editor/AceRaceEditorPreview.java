@@ -2,8 +2,9 @@ package ink.ziip.championshipscore.games.acerace.editor;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.games.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.games.acerace.model.AceRaceProgressPoint;
-import ink.ziip.championshipscore.games.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -72,7 +73,8 @@ public final class AceRaceEditorPreview implements AutoCloseable {
     private boolean closed;
     private long generation;
 
-    public AceRaceEditorPreview(RuntimePlugin plugin, AceRaceArea area, Supplier<Course> course) {
+    public AceRaceEditorPreview(
+            RuntimePlugin plugin, ArenaSlot<AceRaceConfig> area, Supplier<Course> course) {
         this(new BukkitAccess(plugin, area, course));
     }
 
@@ -260,12 +262,12 @@ public final class AceRaceEditorPreview implements AutoCloseable {
 
     private record BukkitAccess(
             RuntimePlugin plugin,
-            AceRaceArea area,
+            ArenaSlot<AceRaceConfig> area,
             Supplier<Course> source,
             NamespacedKey markerKey,
             NamespacedKey areaKey)
             implements Access {
-        BukkitAccess(RuntimePlugin plugin, AceRaceArea area, Supplier<Course> source) {
+        BukkitAccess(RuntimePlugin plugin, ArenaSlot<AceRaceConfig> area, Supplier<Course> source) {
             this(
                     plugin,
                     area,

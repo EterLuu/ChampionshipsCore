@@ -207,16 +207,13 @@ class PresentationUnificationGuardTest {
         assertEquals(topSeparator, config.mapStatus().lines().getFirst());
         assertEquals(topSeparator, config.mapEdit().lines().getFirst());
 
-        // Verify ParkourWarrior sidebar uses real ParkourWarriorPlaceholder keys.
         var pwLines = String.join("\n", config.game(GameTypeEnum.ParkourWarrior).base().lines());
-        assertTrue(pwLines.contains("%parkourwarrior_player_total_main_checkpoints_[areaName]%"));
-        assertTrue(
-                pwLines.contains(
-                        "%parkourwarrior_player_progress_sub_checkpoint_[areaName]_sub1%"));
-        assertTrue(pwLines.contains("%parkourwarrior_player_main_checkpoints_[areaName]%"));
-        assertTrue(pwLines.contains("%parkourwarrior_player_3rd_checkpoints_[areaName]%"));
-        assertTrue(pwLines.contains("%parkourwarrior_player_4th_checkpoints_[areaName]%"));
-        assertTrue(pwLines.contains("%parkourwarrior_player_5th_checkpoints_[areaName]%"));
+        for (var key :
+                List.of("completed", "main", "3rd", "4th", "5th", "sub1", "sub2", "sub3", "sub4"))
+            assertTrue(pwLines.contains("{parkourwarrior." + key + "}"), key);
+        var raceLines = String.join("\n", config.game(GameTypeEnum.AceRace).base().lines());
+        for (var key : List.of("position", "lap", "checkpoint", "lap-times", "finished"))
+            assertTrue(raceLines.contains("{acerace." + key + "}"), key);
 
         // Verify zero legacy &0-&f color codes in primary player-facing resources.
         var legacyColor = java.util.regex.Pattern.compile("&[0-9a-fA-F]");

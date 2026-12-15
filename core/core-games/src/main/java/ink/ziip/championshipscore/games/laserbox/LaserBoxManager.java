@@ -1,10 +1,11 @@
 package ink.ziip.championshipscore.games.laserbox;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
-import ink.ziip.championshipscore.games.laserbox.runtime.LaserBoxArea;
-import ink.ziip.championshipscore.games.laserbox.runtime.LaserBoxIntroductionArena;
+import ink.ziip.championshipscore.games.laserbox.runtime.LaserBoxIntroductionSession;
+import ink.ziip.championshipscore.games.laserbox.runtime.LaserBoxSession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
@@ -12,11 +13,11 @@ import org.jetbrains.annotations.NotNull;
 import java.util.List;
 
 /** Loads configured LaserBox maps and exposes their arena copies as paired-game instances. */
-public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea> {
-
-    private final java.util.Map<String, LaserBoxIntroductionArena> lessons =
+public final class LaserBoxManager
+        extends ArenaSlotManager<LaserBoxConfig, ArenaSlot<LaserBoxConfig>> {
+    private final java.util.Map<String, LaserBoxIntroductionSession> lessons =
             new java.util.HashMap<>();
-    private LaserBoxIntroductionArena definitions;
+    private LaserBoxIntroductionSession definitions;
 
     public LaserBoxManager(RuntimePlugin plugin) {
         super(plugin);
@@ -24,7 +25,7 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
 
     @Override
     public void load() {
-        definitions = new LaserBoxIntroductionArena(plugin);
+        definitions = new LaserBoxIntroductionSession(plugin);
         definitions.readDefinitions();
         loadTemplateDefinitions(
                 GameTypeEnum.LaserBox,
@@ -36,16 +37,20 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
                 });
     }
 
-    public LaserBoxIntroductionArena demandIntroduction(org.bukkit.World world) {
+    public LaserBoxIntroductionSession demandIntroduction(org.bukkit.World world) {
         if (definitions == null || world == null) return null;
-        var arena = lessons.computeIfAbsent(world.getName(), name -> definitions.newArena());
+        var arena = lessons.computeIfAbsent(world.getName(), name -> definitions.forWorld());
         arena.bind(world);
         return arena;
     }
 
-    public void releaseIntroduction(LaserBoxIntroductionArena arena) {
+    public void releaseIntroduction(LaserBoxIntroductionSession arena) {
         if (arena == null
-                || getRuntimeInstances().stream().anyMatch(slot -> slot.usesLesson(arena))) return;
+                || getRuntimeInstances().stream()
+                        .anyMatch(
+                                slot ->
+                                        slot.activeSession() instanceof LaserBoxSession session
+                                                && session.usesLesson(arena))) return;
         if (lessons.values().remove(arena)) arena.close();
     }
 
@@ -58,7 +63,7 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
     @Override
     public void unload() {
         super.unload();
-        lessons.values().forEach(LaserBoxIntroductionArena::close);
+        lessons.values().forEach(LaserBoxIntroductionSession::close);
         lessons.clear();
         definitions = null;
     }
@@ -88,20 +93,30 @@ public final class LaserBoxManager extends BaseGameInstanceManager<LaserBoxArea>
     }
 
     @Override
-    public synchronized List<LaserBoxArea> getMapInstances(@NotNull String mapName) {
-        LaserBoxArea first = getArea(mapName);
+    public synchronized List<ArenaSlot<LaserBoxConfig>> getMapInstances(@NotNull String mapName) {
+        ArenaSlot<LaserBoxConfig> first = getArea(mapName);
         if (first == null) return List.of();
-        LaserBoxConfig config = (LaserBoxConfig) first.mapDefinition();
+        LaserBoxConfig config = first.mapDefinition();
         return resizeMapInstances(
-                mapName,
-                config.getCopyCount(),
-                index -> new LaserBoxArea(plugin, config, index, false));
+                mapName, config.getCopyCount(), index -> createSlot(config, index));
     }
 
     private void createInstances(String mapName, LaserBoxConfig config) {
-        createMapInstances(
-                mapName,
-                config.getCopyCount(),
-                index -> new LaserBoxArea(plugin, config, index, false));
+        createMapInstances(mapName, config.getCopyCount(), index -> createSlot(config, index));
+    }
+
+    private ArenaSlot<LaserBoxConfig> createSlot(LaserBoxConfig config, int index) {
+        return new ArenaSlot<>(
+                plugin,
+                GameTypeEnum.LaserBox,
+                config,
+                index,
+                c -> LaserBoxSession.venue(c, index),
+                LaserBoxSession::new) {
+            @Override
+            public void validateStartTarget() {
+                getGameConfig().validate();
+            }
+        };
     }
 }

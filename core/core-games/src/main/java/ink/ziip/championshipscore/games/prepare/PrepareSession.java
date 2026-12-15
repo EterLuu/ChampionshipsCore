@@ -194,10 +194,6 @@ public class PrepareSession implements EditorSession<SetupTarget> {
     private ink.ziip.championshipscore.spi.game.CourseEditor courseEditor;
 
     public ink.ziip.championshipscore.spi.game.CourseEditor courseEditor() {
-        if (!sandbox())
-            return plugin.getGameManager()
-                    .manager(ink.ziip.championshipscore.games.registry.GameModule.ACE_RACE)
-                    .getArea(areaName);
         if (courseEditor == null)
             courseEditor =
                     new ink.ziip.championshipscore.games.acerace.editor.AceRaceDraftCourse(this);

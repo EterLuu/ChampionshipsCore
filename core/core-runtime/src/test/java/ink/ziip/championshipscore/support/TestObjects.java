@@ -53,7 +53,7 @@ public final class TestObjects {
             var services = field(type, "services");
             services.set(core, unsafe.allocateInstance(services.getType()));
         }
-        if (fixture instanceof ink.ziip.championshipscore.core.game.instance.BaseGameInstance area)
+        if (fixture instanceof ink.ziip.championshipscore.core.game.slot.ArenaSlot<?> area)
             ink.ziip.championshipscore.core.game.instance.InstanceFixture.initialize(area);
         if (fixture instanceof ink.ziip.championshipscore.core.game.manager.GameManager games) {
             ink.ziip.championshipscore.core.game.manager.GameManagerFixture.initialize(games);
@@ -62,7 +62,7 @@ public final class TestObjects {
     }
 
     public static void gameMode(
-            ink.ziip.championshipscore.core.game.instance.BaseGameInstance area,
+            ink.ziip.championshipscore.core.game.slot.ArenaSlot<?> area,
             ink.ziip.championshipscore.spi.game.GameRunMode mode)
             throws ReflectiveOperationException {
         set(

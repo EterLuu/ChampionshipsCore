@@ -15,7 +15,6 @@ import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
 import ink.ziip.championshipscore.games.prepare.step.WeSelectionStep;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.spi.game.CourseEditor;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -84,12 +83,8 @@ public final class AceRacePrepareFlow extends PrepareFlowDefinition {
 
     @Override
     public void onSessionExit(@NotNull PrepareSession session) {
-        CourseEditor area =
-                session.getPlugin()
-                        .getGameManager()
-                        .manager(GameModule.ACE_RACE)
-                        .getArea(session.getAreaName());
-        if (area != null) area.disableMapEditPreview(session);
+        var manager = session.getPlugin().getGameManager().manager(GameModule.ACE_RACE);
+        manager.getEditor().end(manager.getArea(session.getAreaName()), session);
     }
 
     private static AceRaceConfig cfg(SetupTarget target) {

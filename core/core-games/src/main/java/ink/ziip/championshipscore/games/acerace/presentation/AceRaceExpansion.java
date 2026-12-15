@@ -2,16 +2,18 @@ package ink.ziip.championshipscore.games.acerace.presentation;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.papi.BaseGamePlaceholder;
-import ink.ziip.championshipscore.games.acerace.runtime.AceRaceArea;
+import ink.ziip.championshipscore.games.acerace.AceRaceManager;
+import ink.ziip.championshipscore.games.acerace.config.AceRaceConfig;
+import ink.ziip.championshipscore.games.acerace.runtime.AceRaceSession;
 import ink.ziip.championshipscore.games.registry.GameModule;
 
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-public class AceRaceExpansion extends BaseGamePlaceholder<AceRaceArea> {
+public class AceRaceExpansion extends BaseGamePlaceholder<ArenaSlot<AceRaceConfig>> {
     public AceRaceExpansion(RuntimePlugin championshipsCore) {
         super(championshipsCore);
     }
@@ -22,7 +24,7 @@ public class AceRaceExpansion extends BaseGamePlaceholder<AceRaceArea> {
     }
 
     @Override
-    protected BaseGameInstanceManager<AceRaceArea> getManager() {
+    protected AceRaceManager getManager() {
         return plugin.getGameManager().manager(GameModule.ACE_RACE);
     }
 
@@ -30,22 +32,19 @@ public class AceRaceExpansion extends BaseGamePlaceholder<AceRaceArea> {
     protected String onGameRequest(OfflinePlayer offlinePlayer, String params) {
         if (params == null) return null;
         if (params.startsWith("area_finished_players_")) {
-            AceRaceArea area = resolveArea(params, "area_finished_players_", offlinePlayer);
+            AceRaceSession area = resolveSession(params, "area_finished_players_", offlinePlayer);
             return area == null
                     ? ScoreMessages.PLACEHOLDER_NONE
                     : String.valueOf(area.getFinishedPlayers().size());
         }
         if (params.startsWith("player_position_")) {
-            AceRaceArea area = resolvePlayerArea(params, "player_position_", offlinePlayer);
+            AceRaceSession area = resolvePlayerArea(params, "player_position_", offlinePlayer);
             return area == null
                     ? ScoreMessages.PLACEHOLDER_NONE
-                    : String.format(
-                            "%s/%d",
-                            area.getPlayerPositionDisplay(offlinePlayer.getUniqueId()),
-                            area.getGamePlayers().size());
+                    : AceRaceSidebar.position(area, offlinePlayer.getUniqueId());
         }
         if (params.startsWith("player_lap_times_")) {
-            AceRaceArea area = resolvePlayerArea(params, "player_lap_times_", offlinePlayer);
+            AceRaceSession area = resolvePlayerArea(params, "player_lap_times_", offlinePlayer);
             return area == null
                     ? ScoreMessages.PLACEHOLDER_NONE
                     : area.getLapDurationsDisplay(offlinePlayer.getUniqueId());
@@ -61,45 +60,47 @@ public class AceRaceExpansion extends BaseGamePlaceholder<AceRaceArea> {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
             String prefix = "player_lap_time_" + lap + "_";
-            AceRaceArea area = resolvePlayerArea(params, prefix, offlinePlayer);
+            AceRaceSession area = resolvePlayerArea(params, prefix, offlinePlayer);
             return area == null
                     ? ScoreMessages.PLACEHOLDER_NONE
                     : area.getLapDurationDisplay(offlinePlayer.getUniqueId(), lap);
         }
         if (params.startsWith("player_lap_")) {
-            AceRaceArea area = resolvePlayerArea(params, "player_lap_", offlinePlayer);
+            AceRaceSession area = resolvePlayerArea(params, "player_lap_", offlinePlayer);
             return area == null
                     ? ScoreMessages.PLACEHOLDER_NONE
-                    : String.format(
-                            "%d/%d",
-                            area.getCurrentLap(offlinePlayer.getUniqueId()),
-                            area.getGameConfig().getLaps());
+                    : AceRaceSidebar.lap(area, offlinePlayer.getUniqueId());
         }
         String progressPrefix =
                 params.startsWith("player_progress_point_")
                         ? "player_progress_point_"
                         : params.startsWith("player_checkpoint_") ? "player_checkpoint_" : null;
         if (progressPrefix != null) {
-            AceRaceArea area = resolvePlayerArea(params, progressPrefix, offlinePlayer);
+            AceRaceSession area = resolvePlayerArea(params, progressPrefix, offlinePlayer);
             return area == null
                     ? ScoreMessages.PLACEHOLDER_NONE
-                    : String.format(
-                            "%d/%d",
-                            area.getReachedProgressPoint(offlinePlayer.getUniqueId()),
-                            area.getProgressPoints().size());
+                    : AceRaceSidebar.checkpoint(area, offlinePlayer.getUniqueId());
         }
         return null;
     }
 
-    private AceRaceArea resolvePlayerArea(
+    private AceRaceSession resolvePlayerArea(
             String params, String prefix, OfflinePlayer offlinePlayer) {
         if (offlinePlayer == null) return null;
-        AceRaceArea area = resolveArea(params, prefix, offlinePlayer);
+        AceRaceSession area = resolveSession(params, prefix, offlinePlayer);
         Player player = offlinePlayer.getPlayer();
-        return area != null
-                        && player != null
-                        && area.getGamePlayers().contains(player.getUniqueId())
+        return area != null && player != null && area.participants().contains(player.getUniqueId())
                 ? area
+                : null;
+    }
+
+    private AceRaceSession resolveSession(String params, String prefix, OfflinePlayer player) {
+        return active(resolveArea(params, prefix, player));
+    }
+
+    private static AceRaceSession active(ArenaSlot<AceRaceConfig> slot) {
+        return slot != null && slot.activeSession() instanceof AceRaceSession session
+                ? session
                 : null;
     }
 }

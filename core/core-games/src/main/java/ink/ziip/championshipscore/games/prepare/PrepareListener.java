@@ -13,18 +13,25 @@ import ink.ziip.championshipscore.games.prepare.gui.ListStepGui;
 import ink.ziip.championshipscore.games.prepare.gui.RiptideCourseEditorGui;
 import ink.ziip.championshipscore.games.prepare.gui.StepMenuGui;
 import ink.ziip.championshipscore.games.prepare.gui.TGTTOSAreaTypeGui;
+import ink.ziip.championshipscore.games.prepare.step.AceRaceRespawnPointListStep;
+import ink.ziip.championshipscore.games.registry.GameModule;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import io.papermc.paper.event.player.PlayerPickItemEvent;
 
 import org.bukkit.GameMode;
+import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -340,5 +347,31 @@ public class PrepareListener extends BaseListener {
             event.setKeepInventory(true);
             event.getDrops().clear();
         }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void protectPreview(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof EnderCrystal crystal)) return;
+        var races = plugin.getGameManager().manager(GameModule.ACE_RACE);
+        if (races != null && races.getEditor().ownsMarker(crystal)) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void editPreview(PlayerInteractEntityEvent event) {
+        if (!(event.getRightClicked() instanceof EnderCrystal crystal)) return;
+        var player = event.getPlayer();
+        var session = manager.getSession(player);
+        if (session == null
+                || session.getGameType() != GameTypeEnum.AceRace
+                || !manager.currentConnection(player, session)) return;
+        var races = plugin.getGameManager().manager(GameModule.ACE_RACE);
+        int index =
+                races.getEditor()
+                        .preview(races.getArea(session.getAreaName()))
+                        .map(preview -> preview.markerIndex(player, crystal))
+                        .orElse(-1);
+        if (index < 0) return;
+        event.setCancelled(true);
+        ListStepGui.openEdit(player, session, new AceRaceRespawnPointListStep(), index);
     }
 }

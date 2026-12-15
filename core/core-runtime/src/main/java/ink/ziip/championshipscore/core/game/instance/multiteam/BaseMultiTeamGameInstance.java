@@ -3,12 +3,10 @@ package ink.ziip.championshipscore.core.game.instance.multiteam;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.BaseListener;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.player.ChampionshipPlayer;
-import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -20,7 +18,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Getter
 public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
@@ -106,40 +103,6 @@ public abstract class BaseMultiTeamGameInstance extends BaseGameInstance {
             for (UUID id : team.getMembers()) if (id == null || !players.add(id)) return false;
         }
         return true;
-    }
-
-    public String getTeamPointsRank() {
-        Map<ChampionshipTeam, Double> teamPoints = new ConcurrentHashMap<>();
-        for (ChampionshipTeam championshipTeam : gameTeams) {
-            teamPoints.put(championshipTeam, getTeamPoints(championshipTeam));
-        }
-        ArrayList<Map.Entry<ChampionshipTeam, Double>> list;
-        list = new ArrayList<>(teamPoints.entrySet());
-        list.sort(Map.Entry.comparingByValue());
-
-        Collections.reverse(list);
-
-        StringBuilder stringBuilder = new StringBuilder();
-
-        stringBuilder
-                .append(GameMessages.GAME_BOARD_BAR.replace("%game%", gameTypeEnum.toString()))
-                .append("\n");
-
-        int i = 1;
-        for (Map.Entry<ChampionshipTeam, Double> entry : list) {
-            if (i > 5) break;
-            String row =
-                    GameMessages.GAME_BOARD_RWO
-                            .replace("%team_rank%", String.valueOf(i))
-                            .replace("%team%", entry.getKey().getColoredName())
-                            .replace("%team_point%", LegacyText.formatPoints(entry.getValue()));
-
-            stringBuilder.append(row).append("\n");
-
-            i++;
-        }
-
-        return stringBuilder.toString();
     }
 
     protected void sendActionBarToActiveGamePlayers(String message) {

@@ -1,13 +1,16 @@
 package ink.ziip.championshipscore.games.parkourwarrior;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
+import ink.ziip.championshipscore.core.game.venue.MultiplexedTrackVenue;
+import ink.ziip.championshipscore.core.game.venue.SingleArenaVenue;
 import ink.ziip.championshipscore.games.parkourwarrior.config.ParkourWarriorConfig;
-import ink.ziip.championshipscore.games.parkourwarrior.runtime.ParkourWarriorTeamArea;
+import ink.ziip.championshipscore.games.parkourwarrior.runtime.ParkourWarriorSession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
-public class ParkourWarriorManager extends BaseGameInstanceManager<ParkourWarriorTeamArea> {
-
+public class ParkourWarriorManager
+        extends ArenaSlotManager<ParkourWarriorConfig, ArenaSlot<ParkourWarriorConfig>> {
     public ParkourWarriorManager(RuntimePlugin championshipsCore) {
         super(championshipsCore);
     }
@@ -47,6 +50,16 @@ public class ParkourWarriorManager extends BaseGameInstanceManager<ParkourWarrio
                         .getCCConfig()
                         .dailyGame(GameTypeEnum.ParkourWarrior)
                         .concurrentInstances(),
-                index -> new ParkourWarriorTeamArea(plugin, config, index, false));
+                index -> createSlot(config, index));
+    }
+
+    private ArenaSlot<ParkourWarriorConfig> createSlot(ParkourWarriorConfig config, int index) {
+        return new ArenaSlot<>(
+                plugin,
+                GameTypeEnum.ParkourWarrior,
+                config,
+                index,
+                c -> new MultiplexedTrackVenue(SingleArenaVenue.from(c), index),
+                ParkourWarriorSession::new);
     }
 }

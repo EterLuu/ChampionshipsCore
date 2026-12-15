@@ -1,8 +1,9 @@
 package ink.ziip.championshipscore.games.acerace.editor;
 
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.games.acerace.config.*;
+import ink.ziip.championshipscore.games.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.games.acerace.model.AceRaceCourse;
-import ink.ziip.championshipscore.games.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.spi.game.*;
@@ -14,7 +15,7 @@ import java.util.List;
 /** Uses the registered area's preview attachment but never replaces the active race's course. */
 public final class AceRaceDraftCourse implements CourseEditor {
     private final PrepareSession session;
-    private final AceRaceArea area;
+    private final ArenaSlot<AceRaceConfig> area;
     private final AceRaceCourseEditor editor;
     private final AceRaceConfig config;
     private AceRaceCourse course;
@@ -40,7 +41,7 @@ public final class AceRaceDraftCourse implements CourseEditor {
     }
 
     public boolean isMapEditPreviewEnabled(EditorSession<?> session) {
-        return area.isMapEditPreviewEnabled(session);
+        return editor.preview(area).map(preview -> preview.enabled(session)).orElse(false);
     }
 
     public boolean toggleMapEditPreview(Player viewer) {

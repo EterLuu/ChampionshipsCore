@@ -1,19 +1,18 @@
 package ink.ziip.championshipscore.games.acerace.runtime;
 
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.AceRaceMessages;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
 import ink.ziip.championshipscore.core.daily.DailyRecordType;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.core.game.instance.multiteam.RaceCompletion;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
+import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.util.Enchants;
 import ink.ziip.championshipscore.games.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.games.acerace.config.AceRaceCourseLoader;
-import ink.ziip.championshipscore.games.acerace.editor.AceRaceCourseEditor;
-import ink.ziip.championshipscore.games.acerace.editor.AceRaceEditorPreview;
 import ink.ziip.championshipscore.games.acerace.mechanics.AceRaceEquipment;
 import ink.ziip.championshipscore.games.acerace.mechanics.AceRaceLaunchPads;
 import ink.ziip.championshipscore.games.acerace.model.AceRaceCourse;
@@ -21,10 +20,9 @@ import ink.ziip.championshipscore.games.acerace.model.AceRaceLine;
 import ink.ziip.championshipscore.games.acerace.model.AceRaceProgress;
 import ink.ziip.championshipscore.games.acerace.model.AceRaceProgress.PlacementRange;
 import ink.ziip.championshipscore.games.acerace.model.AceRaceProgressPoint;
-import ink.ziip.championshipscore.games.registry.GameModule;
+import ink.ziip.championshipscore.games.acerace.presentation.AceRaceSidebar;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.DurationText;
-import ink.ziip.championshipscore.spi.game.CourseEditor;
-import ink.ziip.championshipscore.spi.game.EditorSession;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -37,7 +35,6 @@ import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -56,7 +53,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /** A lap race with ordered progress gates and course-bound proximity respawn points. */
-public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEditor {
+public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
     private final RaceTrackEffects equipment = new RaceTrackEffects(this, plugin);
 
     private static final double RIPTIDE_EXTRA_MULTIPLIER = 0.01D;
@@ -66,69 +63,35 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     final AceRaceProgress raceProgress = new AceRaceProgress();
     final Map<UUID, AceRaceTrackState> tracks = new HashMap<>();
     private final AceRacePresentation presentation;
-    private final int copyIndex;
+    private final AceRaceEvents bindings = new AceRaceEvents(this);
 
-    public AceRaceArea(RuntimePlugin plugin, AceRaceConfig config) {
-        this(plugin, config, 0, true);
+    @Override
+    protected void onOpen() {
+        bindings.open(events);
     }
 
-    public AceRaceArea(
-            RuntimePlugin plugin, AceRaceConfig config, int copyIndex, boolean initializeConfig) {
-        super(plugin, GameTypeEnum.AceRace, new AceRaceHandler(plugin), config);
-        if (initializeConfig) getGameConfig().initializeActiveTemplate(getGameTypeEnum());
-        this.copyIndex = copyIndex;
-        presentation = new AceRacePresentation(plugin, this, gamePlayers, raceProgress);
+    public AceRaceSession(SessionContext<AceRaceConfig> request) {
+        super(request);
+        presentation = new AceRacePresentation(plugin, this, raceProgress);
         this.launchPads =
                 new AceRaceLaunchPads(
                         plugin,
+                        roundTasks(),
                         player ->
-                                !isDisposed()
-                                        && getGameStageEnum() == GameStageEnum.PROGRESS
-                                        && player.getWorld() == Bukkit.getWorld(getWorldName())
+                                current()
+                                        && stage() == GameStageEnum.PROGRESS
+                                        && player.getWorld() == Bukkit.getWorld(slot.getWorldName())
                                         && isGameplayParticipant(player)
                                         && !raceProgress.isFinished(player.getUniqueId()),
                         this::clearTrackContact);
-
-        getGameHandler().setAceRaceArea(this);
-        course = readCourse();
-        transitionTo(GameStageEnum.WAITING);
-    }
-
-    @Override
-    public int getCopyIndex() {
-        return copyIndex;
-    }
-
-    @Override
-    protected boolean sharesOverlappingTrackCoordinates() {
-        var manager = plugin.getGameManager().getAreaManager(GameTypeEnum.AceRace);
-        return manager != null
-                && manager.getMapInstances(getGameConfig().getConfigName()).size() > 1;
-    }
-
-    @Override
-    public void onWorldMounted() {
-        plugin.getServer()
-                .getWorld(getWorldName())
-                .setGameRule(org.bukkit.GameRules.FALL_DAMAGE, false);
-        editor().preview(this).ifPresent(AceRaceEditorPreview::refresh);
-    }
-
-    public void loadCoursePoints() {
-        course = readCourse();
-        editor().preview(this).ifPresent(AceRaceEditorPreview::refresh);
-    }
-
-    private AceRaceCourse readCourse() {
-        return readCourse(-64);
     }
 
     private AceRaceCourse readCourse(int defaultFallY) {
         return AceRaceCourseLoader.load(
-                getGameConfig(),
-                getGameConfig().getConfiguredWorld(),
+                config,
+                config.getConfiguredWorld(),
                 defaultFallY,
-                (action, detail) -> logGame(java.util.logging.Level.WARNING, action, detail));
+                (action, detail) -> slot.log(java.util.logging.Level.WARNING, action, detail));
     }
 
     public List<AceRaceProgressPoint> getProgressPoints() {
@@ -136,97 +99,32 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     }
 
     private AceRaceLine getStartLine() {
-        AceRaceConfig config = getGameConfig();
         return config.hasStartLine()
                 ? new AceRaceLine(config.getStartLinePos1(), config.getStartLinePos2())
                 : null;
     }
 
     private AceRaceLine getFinishLine() {
-        AceRaceConfig config = getGameConfig();
         return config.hasFinishLine()
                 ? new AceRaceLine(config.getFinishLinePos1(), config.getFinishLinePos2())
                 : null;
     }
 
-    public int getRespawnPointBinding(int configIndex) {
-        return course.bindingForConfig(configIndex);
-    }
-
-    public int getRespawnPointIndexForConfig(int configIndex) {
-        return course.loadedIndexForConfig(configIndex);
-    }
-
-    public boolean setRespawnPointBinding(int index, int binding) {
-        int loadedIndex = getRespawnPointIndexForConfig(index);
-        if (loadedIndex < 0
-                || index < 0
-                || index >= getGameConfig().ensureRespawnPoints().size()
-                || binding < -1
-                || binding >= course.progressPoints().size()) return false;
-        getGameConfig().setRespawnProgressPointBinding(index, binding);
-        loadCoursePoints();
-        return true;
-    }
-
-    private AceRaceCourseEditor editor() {
-        return plugin.getGameManager().manager(GameModule.ACE_RACE).getEditor();
-    }
-
-    public boolean toggleMapEditPreview(@NotNull Player viewer) {
-        return editor().toggle(this, viewer, this::previewCourse);
-    }
-
-    public boolean isMapEditPreviewEnabled(EditorSession<?> session) {
-        return editor().preview(this).map(preview -> preview.enabled(session)).orElse(false);
-    }
-
-    public void disableMapEditPreview(EditorSession<?> session) {
-        editor().end(this, session);
-    }
-
-    public int mapEditPreviewRespawnIndex(@NotNull Entity entity) {
-        return editor().preview(this).map(preview -> preview.markerIndex(entity)).orElse(-1);
-    }
-
-    public int mapEditPreviewRespawnIndex(Player viewer, Entity entity) {
-        return editor().preview(this)
-                .map(preview -> preview.markerIndex(viewer, entity))
-                .orElse(-1);
-    }
-
-    private AceRaceEditorPreview.Course previewCourse() {
-        var world = plugin.getServer().getWorld(getWorldName());
-        var markers = new ArrayList<AceRaceEditorPreview.Marker>();
-        for (AceRaceCourse.RespawnMarker marker : course.respawns()) {
-            markers.add(
-                    new AceRaceEditorPreview.Marker(
-                            marker.point().destination(world),
-                            marker.configIndex(),
-                            marker.binding()));
-        }
-        return new AceRaceEditorPreview.Course(
-                world, getGameConfig().getAreaName(), markers, course.progressPoints());
-    }
-
     @Override
-    protected Collection<Location> getStartPreloadLocations() {
+    public Collection<Location> preloadLocations() {
         // The editor refreshes the primary preview only. Freeze the current course for this run.
-        var world = plugin.getServer().getWorld(getWorldName());
+        var world = plugin.getServer().getWorld(slot.getWorldName());
         course = readCourse(world.getMinHeight());
         List<Location> locations = new ArrayList<>();
-        if (getGameConfig().getStartSpawnPoint() != null)
-            locations.add(getGameConfig().getStartSpawnPoint());
-        if (getGameConfig().getSpectatorSpawnPoint() != null)
-            locations.add(getGameConfig().getSpectatorSpawnPoint());
+        if (config.getStartSpawnPoint() != null) locations.add(config.getStartSpawnPoint());
+        if (config.getSpectatorSpawnPoint() != null) locations.add(config.getSpectatorSpawnPoint());
         for (AceRaceCourse.RespawnMarker marker : course.respawns())
             locations.add(marker.point().destination(world));
         return locations;
     }
 
     @Override
-    public void resetArea() {
-        editor().detach(this);
+    public void resetArena() {
         presentation.close();
         launchPads.stop();
         raceProgress.reset();
@@ -239,14 +137,15 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     }
 
     @Override
-    protected void prepareArena() {
-        editor().detach(this);
+    public void prepareArena() {
+        bindings.preparation(phaseEvents(GameStageEnum.PREPARATION));
+
         if (course.progressPoints().isEmpty()
                 || course.respawns().isEmpty()
-                || getGameConfig().getStartSpawnPoint() == null
-                || !getGameConfig().hasStartLine()
-                || !getGameConfig().hasFinishLine()) {
-            logGame(
+                || config.getStartSpawnPoint() == null
+                || !config.hasStartLine()
+                || !config.hasFinishLine()) {
+            slot.log(
                     java.util.logging.Level.WARNING,
                     MessageConfig.codeText("ace-race-area.start-game-preparation-1"),
                     MessageConfig.codeText("ace-race-area.start-game-preparation-2"));
@@ -258,22 +157,23 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     }
 
     @Override
-    protected void startFormalPreparation() {
-        Location start = getGameConfig().getStartSpawnPoint();
-        teleportAllPlayers(start);
-        setParticipantMode(GameMode.ADVENTURE);
-        resetParticipants();
-        announceGamePreparation(AceRaceMessages.ACE_RACE_START_PREPARATION);
+    public void prepareBout(int index) {
+        Location start = config.getStartSpawnPoint();
+        slot.teleportAllPlayers(start);
+        recovery.setMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
+        audience.preparation(AceRaceMessages.ACE_RACE_START_PREPARATION);
         startGameProgress();
     }
 
     private void startGameProgress() {
-        Location start = getGameConfig().getStartSpawnPoint();
+        Location start = config.getStartSpawnPoint();
         raceProgress.reset();
-        for (UUID uuid : gamePlayers) {
-            tracks.put(uuid, new AceRaceTrackState(start, getGameConfig().getStartFallY()));
+        for (UUID uuid : participants()) {
+            tracks.put(uuid, new AceRaceTrackState(start, config.getStartFallY()));
         }
         startFinalCountdown(
+                5,
                 GameTypeEnum.AceRace.toString(),
                 AceRaceMessages.ACE_RACE_GAME_START_TITLE,
                 AceRaceMessages.ACE_RACE_GAME_START_SUBTITLE,
@@ -281,12 +181,14 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     }
 
     private void beginGameProgress() {
-        presentation.scheduleRacerVisibilityUnlock();
+        bindings.progress(phaseEvents(GameStageEnum.PROGRESS));
+        presentation.startProgress(roundTasks());
         launchPads.start();
         equipment.giveTeamArmor();
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
-            if (player != null) equipment.handleEnvironmentalEffects(player);
+            if (player != null && isGameplayParticipant(player))
+                equipment.handleEnvironmentalEffects(player);
         }
         // The preparation countdown owns the shared timer bar. Ace Race needs a personal lap
         // stopwatch in the same bar, so replace it with one bar per viewer before the live timer
@@ -294,12 +196,12 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
         timerBar.clear();
         roundClock()
                 .start(
-                        getGameConfig().getTimer(),
+                        config.getTimer(),
                         seconds -> {
                             equipment.refreshEnvironmentalEffects();
                             presentation.updateAceRaceTimerBossBars(seconds);
                         },
-                        this::endGame);
+                        this::finishBout);
     }
 
     long currentLapElapsedSeconds(@NotNull UUID uuid, long nowNanos) {
@@ -309,8 +211,8 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     public void handlePlayerMove(@NotNull PlayerMoveEvent event) {
         Player player = event.getPlayer();
         if (!isGameplayParticipant(player)) return;
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || raceProgress.isFinished(player.getUniqueId())) return;
+        if (stage() != GameStageEnum.PROGRESS || raceProgress.isFinished(player.getUniqueId()))
+            return;
         UUID uuid = player.getUniqueId();
         Location current = event.getTo();
         if (current == null) return;
@@ -321,7 +223,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
         // Apply stations before fall recovery as well: a fast jump into a water ring may cross the
         // station before the next movement event that would otherwise refresh its short effect.
         equipment.handleRedSpeedStation(player, previous, current);
-        if (hasReachedActiveFallHeight(player) || notInArea(current)) {
+        if (hasReachedActiveFallHeight(player) || slot.notInArea(current)) {
             returnToLatestRespawnPoint(player);
             return;
         }
@@ -338,7 +240,8 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
      */
     public void handlePlayerJump(@NotNull Player player) {
         UUID uuid = player.getUniqueId();
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
+        if (stage() != GameStageEnum.PROGRESS
+                || !isGameplayParticipant(player)
                 || raceProgress.isFinished(uuid)
                 || !launchPads.hasPending(uuid)) return;
         launchPads.cancelPending(uuid);
@@ -388,7 +291,8 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
             if (boundProgressPoint != expected - 1) continue;
 
             captured.add(index);
-            track.respawn = marker.point().destination(plugin.getServer().getWorld(getWorldName()));
+            track.respawn =
+                    marker.point().destination(plugin.getServer().getWorld(slot.getWorldName()));
             CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p3.acerace-checkpoint"));
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.5F, 1.4F);
         }
@@ -410,29 +314,29 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
 
         var result = raceProgress.completeLap(uuid, System.nanoTime());
         int lap = result.number();
-        if (getRunMode() == GameRunMode.DAILY) {
+        if (slot.getRunMode() == GameRunMode.DAILY) {
             var stats = plugin.getDailyManager().statsManager();
             stats.recordPlayerTime(
-                    this, uuid, DailyRecordType.ACERACE_FASTEST_LAP, result.lapMillis());
-            if (lap == 3 && getGameConfig().getLaps() == 3)
+                    slot, uuid, DailyRecordType.ACERACE_FASTEST_LAP, result.lapMillis());
+            if (lap == 3 && config.getLaps() == 3)
                 stats.recordPlayerTime(
-                        this,
+                        slot,
                         uuid,
                         DailyRecordType.ACERACE_FASTEST_THREE_LAPS,
                         result.raceMillis());
         }
-        if (lap < getGameConfig().getLaps()) {
+        if (lap < config.getLaps()) {
             resetLapProgress(player, current);
-            presentation.updateAceRaceTimerBossBars(getTimer());
+            presentation.updateAceRaceTimerBossBars(slot.getTimer());
             String message =
                     AceRaceMessages.ACE_RACE_LAP_COMPLETED
                             .replace("%player%", CoreMessages.formatPlayerName(plugin, player))
                             .replace("%lap%", String.valueOf(lap))
-                            .replace("%total%", String.valueOf(getGameConfig().getLaps()));
-            audience().message(message);
+                            .replace("%total%", String.valueOf(config.getLaps()));
+            audience.message(message);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1F);
             int nextLap = lap + 1;
-            int totalLaps = getGameConfig().getLaps();
+            int totalLaps = config.getLaps();
             long lapMs = Math.max(0L, result.lapMillis());
             long lapMinutes = lapMs / 60_000L;
             double lapSec = (lapMs % 60_000L) / 1000.0;
@@ -441,11 +345,9 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
                     MessageConfig.codeText("ux-p3.acerace-lap-split", nextLap, totalLaps, split);
             if (nextLap == totalLaps) {
                 player.sendTitle(
-                        ink.ziip.championshipscore.platform.bukkit.text.LegacyText
-                                .translateColorCodes(
-                                        MessageConfig.codeText("ux-p3.acerace-final-lap")),
-                        ink.ziip.championshipscore.platform.bukkit.text.LegacyText
-                                .translateColorCodes(lapSub),
+                        LegacyText.translateColorCodes(
+                                MessageConfig.codeText("ux-p3.acerace-final-lap")),
+                        LegacyText.translateColorCodes(lapSub),
                         0,
                         35,
                         10);
@@ -468,10 +370,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
         equipment.handleEnvironmentalEffects(player);
         equipment.applyProgressPointEquipment(player, AceRaceEquipment.NONE);
         tracks.get(uuid)
-                .reset(
-                        getGameConfig().getStartSpawnPoint(),
-                        getGameConfig().getStartFallY(),
-                        movementBaseline);
+                .reset(config.getStartSpawnPoint(), config.getStartFallY(), movementBaseline);
     }
 
     private boolean crossedFinishForward(
@@ -484,7 +383,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
         if (world == null) return false;
         Location startCenter = startLine.center(world);
         if (finishLine.sameGeometry(startLine)) {
-            Location startSpawn = getGameConfig().getStartSpawnPoint();
+            Location startSpawn = config.getStartSpawnPoint();
             return startSpawn != null
                     && finishLine.crossedTowardReferenceSide(previous, current, startSpawn);
         }
@@ -501,12 +400,12 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     /** Each progress segment owns the threshold at which fall recovery becomes active. */
     private boolean hasReachedActiveFallHeight(@NotNull Player player) {
         var track = tracks.get(player.getUniqueId());
-        return track != null && triggers().atOrBelow(player.getLocation(), track.fallY);
+        return track != null && triggers.atOrBelow(player.getLocation(), track.fallY);
     }
 
     public void applyIntermediateRiptideBoost(@NotNull PlayerRiptideEvent event) {
         Player player = event.getPlayer();
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
+        if (stage() != GameStageEnum.PROGRESS
                 || !isGameplayParticipant(player)
                 || raceProgress.isFinished(player.getUniqueId())) return;
         if (event.getItem().getEnchantmentLevel(Enchants.get(EnchantmentKeys.RIPTIDE)) != 1) return;
@@ -525,28 +424,27 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
         int place = raceProgress.finish(uuid);
         int points =
                 Math.max(
-                                getGameConfig().getMinimumFinishPoints(),
-                                getGameConfig().getFirstPlacePoints()
-                                        - (place - 1) * getGameConfig().getPlacementDecrement())
-                        + getGameConfig().getPlacementBonus(place);
+                                config.getMinimumFinishPoints(),
+                                config.getFirstPlacePoints()
+                                        - (place - 1) * config.getPlacementDecrement())
+                        + config.getPlacementBonus(place);
         addPlayerPoints(uuid, points);
-        audience()
-                .message(
-                        AceRaceMessages.ACE_RACE_FINISHED
-                                .replace("%player%", CoreMessages.formatPlayerName(plugin, player))
-                                .replace("%place%", String.valueOf(place)));
+        audience.message(
+                AceRaceMessages.ACE_RACE_FINISHED
+                        .replace("%player%", CoreMessages.formatPlayerName(plugin, player))
+                        .replace("%place%", String.valueOf(place)));
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.4F);
         player.removePotionEffect(PotionEffectType.SPEED);
         player.removePotionEffect(PotionEffectType.DOLPHINS_GRACE);
         equipment.applyProgressPointEquipment(player, AceRaceEquipment.NONE);
         presentation.restoreRacerVisibility(player);
-        recoveryMechanic().eliminate(player, getSpectatorSpawnLocation());
+        respawns.eliminate(player, spectatorSpawn());
         checkCompletion();
     }
 
     @Override
     protected void checkCompletion() {
-        if (RaceCompletion.ready(this, raceProgress::isFinished)) endGame();
+        if (RaceCompletion.ready(slot, raceProgress::isFinished)) finishBout();
     }
 
     @Override
@@ -560,12 +458,12 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
 
     public void returnToLatestRespawnPoint(@NotNull Player player) {
         if (!isGameplayParticipant(player)) return;
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
-                || raceProgress.isFinished(player.getUniqueId())) return;
+        if (stage() != GameStageEnum.PROGRESS || raceProgress.isFinished(player.getUniqueId()))
+            return;
         launchPads.cancelPlayer(player.getUniqueId());
         var track = tracks.get(player.getUniqueId());
         if (track == null || track.respawn == null) return;
-        recoveryMechanic().teleport(player, track.respawn);
+        respawns.teleport(player, track.respawn);
         player.setFallDistance(0F);
         track.move(track.respawn);
         if (track.respawn.getWorld() != null) {
@@ -596,7 +494,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     }
 
     private @NotNull PlacementRange getPlayerPlacementRange(@NotNull UUID uuid) {
-        return raceProgress.placement(uuid, gamePlayers, course.progressPoints().size());
+        return raceProgress.placement(uuid, participants(), course.progressPoints().size());
     }
 
     public List<UUID> getFinishedPlayers() {
@@ -604,9 +502,9 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     }
 
     public int getCurrentLap(@NotNull UUID uuid) {
-        if (!gamePlayers.contains(uuid)) return 0;
-        if (raceProgress.isFinished(uuid)) return getGameConfig().getLaps();
-        return Math.min(getGameConfig().getLaps(), raceProgress.completedLaps(uuid) + 1);
+        if (!contains(uuid)) return 0;
+        if (raceProgress.isFinished(uuid)) return config.getLaps();
+        return Math.min(config.getLaps(), raceProgress.completedLaps(uuid) + 1);
     }
 
     /** Returns a completed lap duration in the same mm:ss format used by the live clocks. */
@@ -629,44 +527,42 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     }
 
     public int getReachedProgressPoint(@NotNull UUID uuid) {
-        return gamePlayers.contains(uuid) ? raceProgress.nextPoint(uuid) : 0;
+        return contains(uuid) ? raceProgress.nextPoint(uuid) : 0;
     }
 
     @Override
-    public void endGame() {
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
+    protected void beforeSettlement() {
         roundClock().cancel();
         launchPads.stop();
         presentation.close();
-        recovery().clearInventories();
+        recovery.clearInventories();
+    }
 
-        beginPostGameSettlement();
+    @Override
+    public void onSettlementStarted() {
+        recovery.setMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
+    }
 
-        setParticipantMode(GameMode.ADVENTURE);
-        resetParticipants();
-
-        finishGameSettlement(
-                () -> {
-                    announceGameEnd(
-                            AceRaceMessages.ACE_RACE_GAME_END_TITLE,
-                            AceRaceMessages.ACE_RACE_GAME_END_SUBTITLE);
-                    audience().message(getTeamPointsRank());
-                });
+    @Override
+    protected void publishResult() {
+        audience.end(
+                AceRaceMessages.ACE_RACE_GAME_END_TITLE,
+                AceRaceMessages.ACE_RACE_GAME_END_SUBTITLE);
+        audience.message(slot.getTeamPointsRank());
     }
 
     @Override
     public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {
         Player player = event.getEntity();
-        if (notAreaPlayer(player)) return;
+        if (slot.notAreaPlayer(player)) return;
         launchPads.cancelPlayer(player.getUniqueId());
         event.setKeepInventory(true);
         event.getDrops().clear();
-        scheduleParticipantRespawn(
+        slot.scheduleParticipantRespawn(
                 player,
                 () -> {
-                    if (getGameStageEnum() == GameStageEnum.PROGRESS
-                            && isGameplayParticipant(player)) {
+                    if (stage() == GameStageEnum.PROGRESS && isGameplayParticipant(player)) {
                         player.setGameMode(GameMode.ADVENTURE);
                         returnToLatestRespawnPoint(player);
                         equipment.restoreRacerEquipment(player);
@@ -679,24 +575,23 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
         Player player = event.getPlayer();
         launchPads.cancelPlayer(player.getUniqueId());
-        if (!notAreaPlayer(player)) {
+        if (!slot.notAreaPlayer(player)) {
             presentation.releaseRacerVisibility(player);
         }
     }
 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
-        if (notAreaPlayer(player)) return;
+        if (slot.notAreaPlayer(player)) return;
         if (!raceProgress.isFinished(player.getUniqueId())) {
             presentation.rejoin(player);
         }
-        if (getGameStageEnum() == GameStageEnum.PREPARATION) {
-            player.teleport(getPreparationTeleportLocation(getGameConfig().getStartSpawnPoint()));
+        if (stage() == GameStageEnum.PREPARATION) {
+            player.teleport(slot.getPreparationTeleportLocation(config.getStartSpawnPoint()));
             player.setGameMode(GameMode.ADVENTURE);
-        } else if (getGameStageEnum() == GameStageEnum.COUNTDOWN
-                || getGameStageEnum() == GameStageEnum.PROGRESS) {
+        } else if (stage() == GameStageEnum.COUNTDOWN || stage() == GameStageEnum.PROGRESS) {
             if (raceProgress.isFinished(player.getUniqueId())) {
-                recoveryMechanic().eliminate(player, getSpectatorSpawnLocation());
+                respawns.eliminate(player, spectatorSpawn());
             } else {
                 player.setGameMode(GameMode.ADVENTURE);
                 returnToLatestRespawnPoint(player);
@@ -705,7 +600,7 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
             }
         } else {
             presentation.releaseRacerVisibility(player);
-            player.teleport(getSpectatorSpawnLocation());
+            player.teleport(spectatorSpawn());
             player.setGameMode(GameMode.ADVENTURE);
         }
     }
@@ -715,41 +610,15 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
     }
 
     public void handleRiptideStart(@NotNull Player player) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || !isGameplayParticipant(player)) return;
+        if (stage() != GameStageEnum.PROGRESS || !isGameplayParticipant(player)) return;
         launchPads.releaseFlight(player.getUniqueId());
         presentation.handleRiptideStart(player);
     }
 
     @Override
-    public void dispose() {
-        editor().detach(this);
+    protected void onClose() {
         launchPads.close();
         presentation.close();
-        super.dispose();
-    }
-
-    @Override
-    public Location getSpectatorSpawnLocation() {
-        return getGameConfig().getSpectatorSpawnPoint();
-    }
-
-    /** Keeps racers and spectators inside this course's region in the shared Ace Race world. */
-    @Override
-    public boolean notInArea(Location location) {
-        return location == null
-                || getGameConfig().getAreaPos1() == null
-                || getGameConfig().getAreaPos2() == null
-                || super.notInArea(location);
-    }
-
-    @Override
-    public AceRaceConfig getGameConfig() {
-        return (AceRaceConfig) gameConfig;
-    }
-
-    @Override
-    public AceRaceHandler getGameHandler() {
-        return (AceRaceHandler) gameHandler;
     }
 
     @Override
@@ -757,5 +626,10 @@ public class AceRaceArea extends BaseMultiTeamGameInstance implements CourseEdit
         return GameMessages.SPECTATOR_DISPLAY_INSTANCE
                 .replace("%area%", area)
                 .replace("%token%", token);
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        AceRaceSidebar.contribute(this, sidebar);
     }
 }

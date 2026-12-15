@@ -39,6 +39,6 @@ class ParkourWarriorRulesTest {
             GameStageEnum stage, boolean completed, boolean spectator) {
         assertEquals(
                 spectator,
-                ParkourWarriorTeamArea.shouldRestoreFinishedPlayerAsSpectator(stage, completed));
+                ParkourWarriorSession.shouldRestoreFinishedPlayerAsSpectator(stage, completed));
     }
 }

@@ -12,12 +12,13 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.ArenaSelection;
 import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.games.parkourtag.ParkourTagManager;
 import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
-import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagArea;
+import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagSession;
 import ink.ziip.championshipscore.games.prepare.PrepareFixture;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -264,13 +265,26 @@ class PairedStartAdmissionTest {
         }
     }
 
-    private static final class Slot extends ParkourTagArea {
+    private static final class Slot extends ArenaSlot<ParkourTagConfig> {
         private Runnable duringStart;
         private boolean reject, throwing;
         private int attempts, aborts;
+        private ChampionshipTeam rightChampionshipTeam, leftChampionshipTeam;
+
+        @Override
+        public List<ChampionshipTeam> getGameTeams() {
+            return rightChampionshipTeam == null
+                    ? List.of()
+                    : List.of(rightChampionshipTeam, leftChampionshipTeam);
+        }
+
+        @Override
+        public java.util.Collection<UUID> getParticipantUniqueIds() {
+            return getGameTeams().stream().flatMap(team -> team.getMembers().stream()).toList();
+        }
 
         private Slot() {
-            super(null, null);
+            super(null, GameTypeEnum.ParkourTag, null, ParkourTagSession::new);
         }
 
         @Override
