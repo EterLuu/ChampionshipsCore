@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Check Maven source ownership and package layout without generated build outputs."""
 
-from collections import defaultdict
 import os
-from pathlib import Path
 import re
 import sys
-
+from collections import defaultdict
+from pathlib import Path
 
 # Unicode Script=Han, including radicals, compatibility forms and supplementary ideographs.
 HAN = re.compile(
@@ -29,6 +28,33 @@ TEST_ANNOTATION = re.compile(
     r"(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b",
     re.MULTILINE,
 )
+
+
+def template_world_keys(relative: Path, text: str) -> list[int]:
+    if relative.parts[0] == "bingo" or (
+        relative.name not in {"area.yml", "template.yml"}
+        and relative != Path("riptiderush/introduction/arena.yml")
+    ):
+        return []
+    # Include inline mappings and list entries, as well as ordinary block mappings.
+    key = re.compile(r"""(?:^\s*(?:-\s+)?|[{,]\s*)['"]?(?:world-name|world_key|world)['"]?\s*:""")
+    return [
+        number
+        for number, line in enumerate(text.splitlines(), 1)
+        if key.search(line.partition("#")[0])
+    ]
+
+
+def test_template_world_keys() -> None:
+    sample = "world-name: arena\n  world: x\n- 'world_key': y\nspawn: {x: 1, \"world\": z}"
+    for path in (
+        "laserbox/area.yml",
+        "hotycodydusky/template.yml",
+        "riptiderush/introduction/arena.yml",
+    ):
+        assert template_world_keys(Path(path), sample) == [1, 2, 3, 4]
+        assert not template_world_keys(Path(path), "# world: old\nworld-built: true\nx: 1")
+    assert not template_world_keys(Path("bingo/areas/area.yml"), sample)
 
 
 def java_files(module: Path):
@@ -204,12 +230,18 @@ def check(root: Path) -> tuple[int, list[str]]:
         for module in sorted(test_packages[namespace]):
             if owners - {module}:
                 errors.append(f"{namespace}: orphaned tests in {module}, owned by {sorted(owners)}")
+    resources = root / "core/core-games/src/main/resources"
     for file in sorted(
         file for module in modules for file in module.glob("src/main/resources/**/*.yml")
     ):
         text = file.read_text(encoding="utf-8")
+        if file.is_relative_to(resources):
+            for line in template_world_keys(file.relative_to(resources), text):
+                errors.append(
+                    f"{file.relative_to(root)}:{line}: template coordinates must omit world keys"
+                )
         if (
-            file.is_relative_to(root / "core/core-games/src/main/resources")
+            file.is_relative_to(resources)
             and (file.name in {"area.yml", "template.yml"} or file.parent.name == "areas")
             and re.search(r"""^['"]?rules['"]?\s*:""", text, re.MULTILINE)
         ):
@@ -220,6 +252,7 @@ def check(root: Path) -> tuple[int, list[str]]:
 
 
 def main() -> int:
+    test_template_world_keys()
     count, errors = check(Path(__file__).resolve().parents[1])
     for error in errors:
         print(error, file=sys.stderr)

@@ -112,7 +112,10 @@ public final class AceRaceCourseLoader {
                         MessageConfig.codeText("ace-race-area.load-course-points-4", serialized));
                 continue;
             }
-            if (location.world() != null && !worldName.equals(location.world())) {
+            if (location.world() != null
+                    && worldName != null
+                    && !worldName.isBlank()
+                    && !worldName.equals(location.world())) {
                 warning.accept(
                         MessageConfig.codeText("ace-race-area.load-course-points-3"),
                         MessageConfig.codeText("ace-race-area.load-course-points-5", serialized));

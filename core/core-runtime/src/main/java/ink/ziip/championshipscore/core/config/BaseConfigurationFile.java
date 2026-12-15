@@ -87,6 +87,7 @@ public abstract class BaseConfigurationFile {
                             : -1,
                     getLatestVersion(),
                     getFileName());
+            beforeLoadFileOptions();
             loadFileOptions();
             return true;
         } catch (Exception exception) {
@@ -126,6 +127,7 @@ public abstract class BaseConfigurationFile {
             restored.options().indent(2);
             restored.loadFromString(snapshot);
             configuration = restored;
+            beforeLoadFileOptions();
             loadFileOptions();
         } catch (InvalidConfigurationException exception) {
             throw new IllegalStateException(
@@ -349,6 +351,12 @@ public abstract class BaseConfigurationFile {
         }
     }
 
+    protected void beforeLoadFileOptions() {}
+
+    protected boolean storesWorldInCoordinates() {
+        return true;
+    }
+
     protected String defaultWorldName() {
         return null;
     }
@@ -370,7 +378,9 @@ public abstract class BaseConfigurationFile {
     }
 
     protected final ConfiguredLocation captureLocation(Location location) {
-        return LocationConfig.capture(location, defaultWorldName());
+        return storesWorldInCoordinates()
+                ? LocationConfig.capture(location, defaultWorldName())
+                : LocationConfig.captureLocal(location);
     }
 
     public static void validateVersion(int actual, int expected, String fileName) {

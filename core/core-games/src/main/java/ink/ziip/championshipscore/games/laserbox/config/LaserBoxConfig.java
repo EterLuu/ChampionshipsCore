@@ -42,9 +42,6 @@ public final class LaserBoxConfig extends BaseGameConfig {
         return 5;
     }
 
-    @ConfigOption(path = "world-name", nullable = true)
-    private String worldName;
-
     @ConfigOption(path = "timer")
     private int timer = 90;
 
@@ -158,8 +155,8 @@ public final class LaserBoxConfig extends BaseGameConfig {
         return supplyPoints.stream()
                 .map(
                         raw -> {
-                            Vector point = parseSupplyPoint(raw, getConfiguredWorld());
-                            return point.toLocation(world);
+                            Vector point = parseSupplyPoint(raw, runtimeWorldName());
+                            return resolveRuntimeVector(point).toLocation(world);
                         })
                 .toList();
     }
@@ -169,7 +166,7 @@ public final class LaserBoxConfig extends BaseGameConfig {
         if (point == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("laser-box-config.parse-supply-point-1"));
-        point.requireWorld(worldName);
+        point.acceptWorld(worldName);
         return new Vector(point.x(), point.y(), point.z());
     }
 
@@ -187,7 +184,9 @@ public final class LaserBoxConfig extends BaseGameConfig {
 
     private boolean inside(ConfiguredLocation point) {
         return point != null
-                && (point.world() == null || getConfiguredWorld().equals(point.world()))
+                && (point.world() == null
+                        || runtimeWorldName().isBlank()
+                        || runtimeWorldName().equals(point.world()))
                 && areaPos1 != null
                 && areaPos2 != null
                 && point.toVector()

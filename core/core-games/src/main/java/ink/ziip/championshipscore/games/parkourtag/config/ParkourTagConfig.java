@@ -34,9 +34,6 @@ public class ParkourTagConfig extends BaseGameConfig {
     }
 
     /** Bound by the prepare flow before publication; blank in a new draft template. */
-    @ConfigOption(path = "world-name", nullable = true)
-    private String worldName;
-
     @ConfigOption(path = "timer")
     private int timer;
 
@@ -182,7 +179,7 @@ public class ParkourTagConfig extends BaseGameConfig {
         return GameSpawnResolver.first(
                 this.getRightAreaChaserSpawnPoint(),
                 this.getLeftAreaChaserSpawnPoint(),
-                GameSpawnResolver.firstString(this.getRightAreaEscapeeSpawnPoints()),
-                GameSpawnResolver.firstString(this.getLeftAreaEscapeeSpawnPoints()));
+                GameSpawnResolver.firstString(this, this.getRightAreaEscapeeSpawnPoints()),
+                GameSpawnResolver.firstString(this, this.getLeftAreaEscapeeSpawnPoints()));
     }
 }

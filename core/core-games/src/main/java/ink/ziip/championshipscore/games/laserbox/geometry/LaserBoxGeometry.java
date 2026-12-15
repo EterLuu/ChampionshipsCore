@@ -39,10 +39,8 @@ public final class LaserBoxGeometry implements SpatialTemplate<LaserBoxGeometry>
     public static @NotNull LaserBoxGeometry from(@NotNull LaserBoxConfig config) {
         List<Vector> supplies =
                 config.getSupplyPoints().stream()
-                        .map(
-                                raw ->
-                                        LaserBoxConfig.parseSupplyPoint(
-                                                raw, config.getConfiguredWorld()))
+                        .map(raw -> LaserBoxConfig.parseSupplyPoint(raw, config.runtimeWorldName()))
+                        .map(config::resolveRuntimeVector)
                         .toList();
         // YAML map-local points may omit a world. Bind every point before applying replica
         // transforms.

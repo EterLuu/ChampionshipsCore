@@ -8,6 +8,40 @@ import org.junit.jupiter.api.Test;
 
 class LocationConfigTest {
     @Test
+    void localCoordinatesRoundTripWithoutAnImplicitWorld() {
+        var point = ConfiguredLocation.read("-1.25:64:2e1:90:-0.5");
+        assertNull(point.world());
+        assertSame(point, point.withoutWorld());
+        assertSame(point, point.acceptWorld("edit_map"));
+        assertEquals("-1.25:64.0:20.0:90.0:-0.5", point.asLocalString());
+        assertEquals(point.asLocalString(), point.asCoordinateString());
+        assertEquals(point, ConfiguredLocation.read(point.asCoordinateString()));
+        assertThrows(IllegalStateException.class, point::asString);
+        var yaml = new YamlConfiguration();
+        yaml.set("spawn.world_key", "minecraft:old");
+        var location = point.resolve(name -> fail("Unexpected lookup"));
+        assertEquals(point, LocationConfig.captureLocal(location));
+        assertEquals(point.asLocalString(), LocationConfig.asLocalString(location));
+        LocationConfig.writeLocal(yaml, "spawn", location);
+        assertEquals(point, ConfiguredLocation.read(yaml.get("spawn")));
+        LocationConfig.writeLocal(yaml, "spawn", null);
+        assertFalse(yaml.contains("spawn"));
+    }
+
+    @Test
+    void explicitWorldIsCheckedOnlyWhenBound() {
+        for (String world : new String[] {"arena", "minecraft:arena"}) {
+            var point = ConfiguredLocation.read(world + ":1:2:3:4:5");
+            assertSame(point, point.acceptWorld(null));
+            assertSame(point, point.acceptWorld(" "));
+            assertSame(point, point.acceptWorld(world));
+            assertEquals(world + ":1.0:2.0:3.0:4.0:5.0", point.asCoordinateString());
+            assertEquals(ConfiguredLocation.read("1:2:3:4:5"), point.withoutWorld());
+            assertThrows(IllegalArgumentException.class, () -> point.acceptWorld("other"));
+        }
+    }
+
+    @Test
     void rawCoordinatesLoadWithoutAWorldAndResolveLater() throws Exception {
         var document = new YamlConfiguration();
         document.loadFromString(
@@ -67,7 +101,17 @@ class LocationConfigTest {
                 () -> ConfiguredLocation.read(document.get("spawn")));
         for (String value :
                 new String[] {
-                    "arena:1:2", "arena:NaN:2:3:0:0", "arena:1:2:3:Infinity:0", ":1:2:3:0:0"
+                    "arena:1:2",
+                    "world:1:2:3:4",
+                    ":1:2:3:4",
+                    "1:2:3:4",
+                    "1:2:3:4:NaN",
+                    "a:b:c:1:2:3:0:0",
+                    ":arena:1:2:3:0:0",
+                    "minecraft::1:2:3:0:0",
+                    "arena:NaN:2:3:0:0",
+                    "arena:1:2:3:Infinity:0",
+                    ":1:2:3:0:0"
                 }) {
             assertThrows(IllegalArgumentException.class, () -> ConfiguredLocation.read(value));
         }

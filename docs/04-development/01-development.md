@@ -75,32 +75,26 @@ SQL、连接、迁移和 DAO 归 `database`。命令与 GUI 校验权限、解�
 
 ## 坐标配置
 
-持久化的是坐标值和世界标识。读取时先得到 `ConfiguredLocation`，使用坐标时再解析为 Bukkit `Location`。解析不加载世界。未加载的世界可以暂时为 null，传送前必须确认其已加载。配置中不要写 `==: org.bukkit.Location`，也不要将 Bukkit `Location` 直接交给 `configuration.set`。
-
-单个点使用原始 YAML 节，下面是一个示例。
+20 个本地游戏共用模板局部坐标。单点使用原始 YAML 节，列表和字符串字段使用 `x:y:z:yaw:pitch`。模板的 `map.yml`、内置草稿和 BuildMart 材料清单禁止写入 `world-name`、`world`、`world_key` 或世界名前缀。方块选区继续使用 Vector，保留原有类型标记。禁止自动序列化 Bukkit Location。
 
 ```yaml
-spawn:
-  world: arena
-  x: 10.5
-  y: 80
-  z: -20.5
-  yaw: 90
-  pitch: 0
+spawn: {x: 10.5, y: 80, z: -20.5, yaw: 90, pitch: 0}
+spawn-points:
+  - '10.5:80:-20.5:90:0'
 ```
 
-`world_key: minecraft:arena` 也可明确指向世界 key。坐标列表沿用 `world:x:y:z:yaw:pitch`。方块选区的 Vector 和只含整数的方块坐标不是出生点，不需要附加朝向。
+地图单点字段声明为 `@ConfigOption ConfiguredLocation`。setter 用 `captureLocation`，getter 用 `resolveLocation`。编辑器用 `config.serializeCoordinate(location)` 和 `config.writeCoordinate(section, path, location)` 写入。配置加载时用 `ConfiguredLocation.read` 校验有限数，`acceptWorld` 允许局部点，并在两侧都有世界标识时核对一致性。未挂载时可计算几何，传送、读取方块或检查高度前须确认世界已加载。
 
 ```java
-ConfiguredLocation point = ConfiguredLocation.read(configuration.get("spawn"));
-point.requireWorld(configuredWorld); // 需要限制地图世界时检查
-Location target = point.resolve(id -> LocationConfig.resolveWorld(server, id));
-LocationConfig.write(configuration, "spawn", player.getLocation());
+var view = config.runtimeView(mounted.getName(), dx, dz);
+var point = view.runtimePoint(raw);
 ```
 
-地图配置的单点字段使用 `@ConfigOption ConfiguredLocation`。公开的 `Location` getter 调用 `resolveLocation`，每次返回绑定到当前世界的新对象。编辑时通过 setter 调用 `captureLocation` 写回。列表校验使用 `ConfiguredLocation.read` 和向量运算，避免在加载配置时查找世界。依赖方块、真实掉落或世界高度的校验留到场地挂载后执行。
+`runtimeView` 只在运行视图中绑定世界并平移 X/Z。编辑器通过 `bindActiveRuntimeWorld` 绑定临时世界，不写入 YAML。已投影的坐标列表不能再次应用偏移。详见[世界虚拟化契约](05-world-templates-and-virtualization.md#模板局部坐标)。
 
-简单运行时读取使用 `LocationConfig.readLocation(value, server)`。列表写入使用 `LocationConfig.asString(location)`。这些入口统一校验数值和朝向为有限数。保存未加载世界的点时，`LocationConfig.write` 会保留原配置的世界标识。新增配置字段通过 `ConfigOption` 和 `ConfigurationValueReader` 加载，不在每个游戏中复制字符串解析器。全局与地图配置使用同一字段加载器，完成整份文档的转换后再发布字段。缺少覆盖值时读取内置默认或字段初值，删除可选点不会继续保留旧传送目标。非法列表项、非有限数字、整数位置的小数和溢出必须报错，不悄悄过滤或截断。
+只有 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml` 的坐标可在配置里显式写 `world` 或 `world_key`。这些位置使用 `LocationConfig.write` 保留未加载的世界标识。`LobbyReturnLocations` 的玩家 PDC 返回点仍用带世界的字符串。`ConfiguredLocation.asString()` 要求世界非空，六段与七段字符串继续兼容旧数据和运行投影。
+
+新增配置字段通过 `ConfigOption` 和 `ConfigurationValueReader` 加载，不在每个游戏中复制字符串解析器。全局与地图配置使用同一字段加载器，完成整份文档的转换后再发布字段。缺少覆盖值时读取内置默认或字段初值，删除可选点不会继续保留旧传送目标。非法列表项、非有限数字、整数位置的小数和溢出必须报错，不悄悄过滤或截断。
 
 ## 按任务选择入口
 

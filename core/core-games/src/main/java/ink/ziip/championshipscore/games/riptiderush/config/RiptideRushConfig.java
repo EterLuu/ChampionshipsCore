@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.riptiderush.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
@@ -42,9 +43,6 @@ public class RiptideRushConfig extends BaseGameConfig {
     public int getLatestVersion() {
         return 28;
     }
-
-    @ConfigOption(path = "world-name")
-    private String worldName;
 
     @ConfigOption(path = "timer")
     private int timer;
@@ -271,23 +269,13 @@ public class RiptideRushConfig extends BaseGameConfig {
         return List.copyOf(rows);
     }
 
-    /**
-     * Automatic layout is serialized too, so world rebinding and publication use the same
-     * coordinates.
-     */
+    /** Use the same local course anchors for drafts, publication and runtime views. */
     public static void automaticLayout(YamlConfiguration yaml) {
         yaml.set("timer", 330);
-        String world = yaml.getString("world-name", "");
-        for (String key : List.of("start-point", "finish-point")) {
-            yaml.set(key, null);
-            if (world.isBlank()) continue;
-            yaml.set(key + ".world", world);
-            yaml.set(key + ".x", .5D);
-            yaml.set(key + ".y", 80D);
-            yaml.set(key + ".z", key.equals("start-point") ? -110.5D : 389.5D);
-            yaml.set(key + ".yaw", 0F);
-            yaml.set(key + ".pitch", 0F);
-        }
+        LocationConfig.writeCoordinates(
+                yaml, "start-point", new ConfiguredLocation(null, .5, 80, -110.5, 0, 0));
+        LocationConfig.writeCoordinates(
+                yaml, "finish-point", new ConfiguredLocation(null, .5, 80, 389.5, 0, 0));
     }
 
     @Override
@@ -295,19 +283,6 @@ public class RiptideRushConfig extends BaseGameConfig {
         automaticLayout(yaml);
         super.loadFromConfiguration(yaml);
         resolvePool();
-    }
-
-    @Override
-    public void bindConfiguredWorld(@NotNull String worldName) {
-        super.bindConfiguredWorld(worldName);
-        automaticLayout(configuration);
-        startPoint =
-                worldName.isBlank()
-                        ? null
-                        : new ConfiguredLocation(worldName, .5, 80, -110.5, 0, 0);
-        finishPoint =
-                worldName.isBlank() ? null : new ConfiguredLocation(worldName, .5, 80, 389.5, 0, 0);
-        timer = 330;
     }
 
     /**
@@ -478,9 +453,6 @@ public class RiptideRushConfig extends BaseGameConfig {
             throw new IllegalArgumentException("start and finish are required");
         var start = getStartPoint();
         var finish = getFinishPoint();
-        if (start.getWorld() == null || finish.getWorld() == null)
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-rush-config.resolve-geometry-1", worldName));
         var geometry = RiptideCourseGeometry.resolve(start, finish, raftWidth, raftLength);
         return adaptiveLayout ? geometry.withLength(minimumCourseLength) : geometry;
     }

@@ -1,7 +1,6 @@
 dont-edit-this:
   version: 20
 name: area
-world-name: ""
 lanes: 8
 timer: 900
 prepare:

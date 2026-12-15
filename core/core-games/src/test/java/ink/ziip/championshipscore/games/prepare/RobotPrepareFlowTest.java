@@ -161,7 +161,7 @@ class RobotPrepareFlowTest {
         assertFalse(session(load()).getTarget().bindWorld(other));
         assertThrows(
                 IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, other, config, 2));
-        assertEquals("sandbox", config.getWorldName());
+        assertEquals("sandbox", config.runtimeWorldName());
         assertEquals("sandbox", load().getConfiguredWorld());
         assertTrue(load().isPrepareReady());
         assertTrue(edits.writes.isEmpty());
@@ -176,12 +176,12 @@ class RobotPrepareFlowTest {
         assertFalse(target.bindWorld(other));
         assertFalse(target.bindWorld(other));
         assertEquals(original, config.captureRuntimeConfiguration());
-        assertEquals("sandbox", config.getWorldName());
-        assertEquals("sandbox", load().getWorldName());
+        assertEquals("sandbox", config.runtimeWorldName());
+        assertEquals("sandbox", load().runtimeWorldName());
         set(config, "configurationPath", folder.resolve(config.getFileName()));
         assertTrue(target.bindWorld(other));
-        assertEquals("other", config.getWorldName());
-        assertEquals("other", load().getWorldName());
+        assertEquals("other", config.runtimeWorldName());
+        assertEquals("other", load().runtimeWorldName());
     }
 
     @ParameterizedTest

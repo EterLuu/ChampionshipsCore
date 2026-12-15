@@ -80,7 +80,7 @@ public final class TGTTOSPrepareFlow extends PrepareFlowDefinition {
                                 "map-editor.menus.step-list.games.tgttos.items.monster-spawn.lore",
                                 0),
                         Material.ZOMBIE_HEAD,
-                        t -> cfg(t).getMonsterSpawnPoints(),
+                        t -> cfg(t).templateMonsterSpawnPoints(),
                         (t, l) -> cfg(t).setMonsterSpawnPoints(l)));
         steps.add(
                 new TGTTOSSpawnAreaStep(

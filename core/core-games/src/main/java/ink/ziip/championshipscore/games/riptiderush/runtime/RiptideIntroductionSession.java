@@ -70,21 +70,23 @@ public final class RiptideIntroductionSession implements AutoCloseable {
             if (!config.isEnabled()) return;
             ConfiguredLocation spawn =
                     ConfiguredLocation.read(config.getConfiguration().get("spawn"));
-            if (spawn == null || spawn.world() == null || !spawn.world().matches("[a-z0-9_]+"))
-                throw new IllegalArgumentException("Teaching spawn requires a plain world name");
+            if (spawn == null) throw new IllegalArgumentException("Teaching spawn is required");
             // A lesson must never write into a lobby, saved race map or unrelated existing world.
-            if (!spawn.world().equals("riptide_introduction"))
+            String lesson = "riptide_introduction";
+            if (spawn.world() != null
+                    && (!spawn.world().matches("[a-z0-9_]+") || !spawn.world().equals(lesson)))
                 throw new IllegalArgumentException("Teaching world must be riptide_introduction");
-            if (mounted == null
-                    && !plugin.getWorldManager()
-                            .loadWorld(spawn.world(), World.Environment.NORMAL, false))
-                throw new IllegalStateException("Cannot load the Riptide teaching world");
+            World world = mounted;
+            if (world == null) {
+                if (!plugin.getWorldManager().loadWorld(lesson, World.Environment.NORMAL, false))
+                    throw new IllegalStateException("Cannot load the Riptide teaching world");
+                world = LocationConfig.resolveWorld(plugin.getServer(), lesson);
+                if (world == null)
+                    throw new IllegalStateException("Missing Riptide teaching world");
+            }
             Location start =
-                    spawn.resolve(
-                            id ->
-                                    mounted != null
-                                            ? mounted
-                                            : LocationConfig.resolveWorld(plugin.getServer(), id));
+                    new Location(
+                            world, spawn.x(), spawn.y(), spawn.z(), spawn.yaw(), spawn.pitch());
             geometry =
                     RiptideCourseGeometry.resolve(
                             start,

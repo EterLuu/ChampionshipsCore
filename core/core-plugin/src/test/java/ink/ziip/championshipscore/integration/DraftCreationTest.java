@@ -70,7 +70,10 @@ class DraftCreationTest {
             var id = new MapTemplateId(game, "custom");
             var file = store.draftConfigFile(id);
             var assets = store.draftAssetsDir(id);
-            assertTrue(draft.createTemplateDraft(file, assets, ""));
+            assertTrue(draft.createTemplateDraft(file, assets, "legacy_world"));
+            assertFalse(Files.readString(file).contains("legacy_world"));
+            assertFalse(draft.getConfiguration().contains("world-name"));
+            assertFalse(draft.isWorldBindingPending());
             assertFalse(Files.exists(folder.resolve(draft.getFileName())));
             assertEquals(java.util.List.of("custom"), store.listMaps(game));
             var original = Files.readAllBytes(file);

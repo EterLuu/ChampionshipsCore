@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.prepare;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.config.MapWorldReferences;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.core.world.template.*;
@@ -86,24 +85,22 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
                             : store.revisionWorldDir(id, revision);
             if (draft && Files.notExists(source, LinkOption.NOFOLLOW_LINKS)) {
                 if (revision > 0) source = store.revisionWorldDir(id, revision);
-                else {
-                    if (!live.getConfiguredWorld().isBlank())
-                        throw new IOException("Cannot replace an existing map with a void world");
-                    source = Files.createDirectory(root.resolve("void"));
-                }
+                else source = Files.createDirectory(root.resolve("void"));
             }
             var config = fresh(plugin, id);
             Path working = root.resolve("map.yml");
             var yaml = read(document);
-            bind(yaml, id.editWorldName());
+            TemplateConfigNormalizer.normalizeMapYaml(yaml);
             yaml.set("name", live.getAreaName());
             yaml.set("prepare.published", false);
             yaml.set("prepare.dirty", true);
+            yaml.set("prepare.revision", revision);
             yaml.save(working.toFile());
             Path workingAssets = root.resolve("assets");
             TemplateAssets.copyAssets(assets, workingAssets);
             if (!config.initializeTemplateConfiguration(working, workingAssets))
                 throw new IOException("Invalid editor document");
+            config.bindActiveRuntimeWorld(id.editWorldName());
             worlds.clones().stageEdit(source, id).join();
             staged = true;
             World world =
@@ -138,13 +135,6 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
             throw new IOException(e);
         }
         return yaml;
-    }
-
-    static void bind(YamlConfiguration yaml, String name) {
-        String old = yaml.getString("world-name", "");
-        if (!old.isBlank() && !old.equals(name))
-            MapWorldReferences.rewriteWorldReferences(yaml, old, name);
-        yaml.set("world-name", name);
     }
 
     @Override
@@ -199,29 +189,21 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
         Path stage = Files.createTempDirectory(root, "snapshot-");
         try {
             Path assets = config.mapAssetsDir().toPath();
-            if (!publish) {
-                store.saveDraft(id, source, file, Files.isDirectory(assets) ? assets : null, base);
-                return base;
-            }
             var yaml = read(file);
-            String metadata = live.getConfiguredWorld();
-            if (metadata.isBlank() || EphemeralWorldClone.reserved(metadata))
-                metadata = id.gameSlug() + "_" + id.mapSlug();
-            bind(yaml, metadata);
-            yaml.set("prepare.published", true);
-            yaml.set("prepare.dirty", false);
-            yaml.set("prepare.published-at", System.currentTimeMillis());
-            yaml.set("prepare.revision", store.nextRevision(id));
+            TemplateConfigNormalizer.normalizeMapYaml(
+                    yaml, publish ? store.nextRevision(id) : base);
+            if (publish) {
+                yaml.set("prepare.published", true);
+                yaml.set("prepare.dirty", false);
+                yaml.set("prepare.published-at", System.currentTimeMillis());
+            }
             Path output = stage.resolve("map.yml");
             yaml.save(output.toFile());
-            if (id.game() == GameTypeEnum.BuildMart) {
-                Path material = assets.resolve("material-manifest.yml");
-                if (Files.isRegularFile(material)) {
-                    var index = read(material);
-                    index.set("map", live.getAreaName());
-                    index.set("world", metadata);
-                    index.save(material.toFile());
-                }
+            normalizeMaterialManifest(id, assets, live.getAreaName());
+            if (!publish) {
+                store.saveDraft(
+                        id, source, output, Files.isDirectory(assets) ? assets : null, base);
+                return base;
             }
             var check = fresh(plugin, id);
             if (!check.initializeTemplateConfiguration(output, assets))
@@ -243,6 +225,18 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
         } finally {
             EphemeralWorldClone.deleteTree(stage);
         }
+    }
+
+    /** Only call on private working assets, never on a published revision. */
+    static void normalizeMaterialManifest(MapTemplateId id, Path assets, String map)
+            throws IOException {
+        if (id.game() != GameTypeEnum.BuildMart) return;
+        Path material = assets.resolve("material-manifest.yml");
+        if (!Files.isRegularFile(material)) return;
+        var index = read(material);
+        index.set("map", map);
+        TemplateConfigNormalizer.normalizeBuildMartMaterialManifest(index);
+        index.save(material.toFile());
     }
 
     static void apply(

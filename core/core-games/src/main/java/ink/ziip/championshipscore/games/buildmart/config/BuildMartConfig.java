@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.games.buildmart.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
 import ink.ziip.championshipscore.core.game.arena.SourceAnchoredRowArenaGrid;
@@ -69,9 +68,6 @@ public class BuildMartConfig extends BaseGameConfig {
     }
 
     /** Bound by the prepare flow before publication; blank in a new draft template. */
-    @ConfigOption(path = "world-name", nullable = true)
-    private String worldName;
-
     /** Round duration in seconds. Default 15 minutes. */
     @ConfigOption(path = "timer")
     private int timer = 900;
@@ -384,7 +380,7 @@ public class BuildMartConfig extends BaseGameConfig {
      */
     public void setBaseLocation(String key, @NotNull Location location) {
         if (configuration == null) return;
-        configuration.set("base." + key, LocationConfig.asString(location));
+        configuration.set("base." + key, serializeCoordinate(location));
         try {
             configuration.save(configurationPath.toFile());
         } catch (Exception exception) {

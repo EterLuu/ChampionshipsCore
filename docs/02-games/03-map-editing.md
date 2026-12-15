@@ -2,12 +2,16 @@
 
 管理员执行 `/cc map edit <游戏>` 打开地图列表。Core 的 20 个本地游戏每张地图拥有独立的模板。Bingo 在 `games/bingo/areas/` 登记，三维度由本地执行端或远程 Worker 管理。
 
-1. 左键选择地图。系统优先恢复未发布的草稿，并在聊天栏提示。没有草稿时复制当前发布版。选择“新建地图”会自动创建虚空世界并绑定配置，龙蛋狂欢使用末地环境。
+1. 左键选择地图。系统优先恢复未发布的草稿，并在聊天栏提示。没有草稿时复制当前发布版。选择“新建地图”会自动创建虚空世界并在编辑期间绑定，龙蛋狂欢使用末地环境。
 2. 进入专属的 `edit_<游戏>_<地图>` 世界后，在步骤菜单配置出生点、范围、列表、检查点和复制布局。需要选区时使用 WorldEdit。编辑世界关闭自动保存，禁止其他玩家传送进入。每张地图同时只允许一名编辑者。参赛、旁观和排队的玩家须先退出相关会话。
 3. 需要暂停时选择“保存草稿”或执行 `/cc map draft save`。退出、断线或插件停用也会保存草稿。保存后卸载并清除临时世界，恢复物品栏和游戏模式。已经发布的地图可继续按原版本开赛。
 4. 要清除未发布的修改，选择“放弃草稿”或执行 `/cc map draft discard <游戏> <地图>`。此操作会删除已保存的草稿并放弃当前编辑。首次发布前放弃草稿也会移除地图登记。
 5. 完成后选择“校验”，再选择“发布并生效”或执行 `/cc map publish`。校验通过后创建新版本，清除草稿并退出。空闲副本切换到新版本，正在进行的比赛保留原世界直至释放。
 6. 用 `/cc game start` 试跑并检查观赛边界、结算、重置和大厅返回。正式计分另按[隔离回归](../05-validation/06-lifecycle-regression.md)验证。
+
+## 坐标填写
+
+在编辑世界中采集点位即可。模板单点保存为 `{x, y, z, yaw, pitch}`，列表项写成 `'10.5:80:-20.5:90:0'`。不要在 `templates/` 的坐标中添加 `world-name`、`world`、`world_key`、世界名前缀或网格偏移。保存草稿、发布和重新打开时点位保持不变，比赛自动绑定实际世界。匹配赛建材料清单也无需世界名。只有 `config.yml` 的大厅位置和 `games/bingo/areas/<map>.yml` 的坐标可显式指定世界。
 
 ## 导入、回滚和改名
 
@@ -106,6 +110,8 @@ logs/                           # championshipscore.log 和 archive/
 ```
 
 地图列表按模板目录名登记，跳过以下划线开头的系统模板。启动优先加载当前发布版的 `map.yml` 与同版 `assets/`，尚未发布时使用草稿。向导优先恢复草稿，在 `state/.edit-*` 编辑配置和资产。请通过向导发布和回滚，勿直接编辑历史版本。未发布草稿不能开赛。
+
+首次发布前，`draft/map.yml` 的 `prepare.revision` 为 `0`。编辑 `rev_1` 并保存草稿时，该值与 `draft/draft-meta.yml` 的 `based-on-revision` 均为 `1`。发布为 `rev_2` 后，`revisions/rev_2/map.yml` 的 `prepare.revision` 和 `manifest.yml` 的 `current-revision` 均为 `2`。
 
 各版场地模板位于 `assets/schematics/arena.schem`，人机验证使用 `assets/schematics/venue.schem`，合成盛宴使用 `assets/restaurant.schem`。匹配赛建使用 `assets/schematics/base.schem`、`assets/schematics/material-zones/` 和 `assets/material-manifest.yml`。蓝图审查命令将最新报告写到 `state/audits/buildmart/latest.json`，预览仅在游戏内展示。
 

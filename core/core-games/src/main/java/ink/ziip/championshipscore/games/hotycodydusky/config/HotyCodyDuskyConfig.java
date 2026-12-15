@@ -221,7 +221,7 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
                 var point =
                         ink.ziip.championshipscore.core.config.location.ConfiguredLocation.read(
                                         spawnPoints.get(i))
-                                .requireWorld(getConfiguredWorld());
+                                .acceptWorld(runtimeWorldName());
                 if (!box.contains(new Vector(point.x(), point.y(), point.z())))
                     throw new IllegalArgumentException(
                             MessageConfig.codeText(
@@ -241,7 +241,6 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
         }
         return super.isPrepareReady()
                 && isPrepareWorldBuilt()
-                && !getConfiguredWorld().isBlank()
                 && copies > 0
                 && copySize != null
                 && areaPos1 != null

@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.games.prepare;
 
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
@@ -144,7 +143,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                                 "map-editor.menus.step-list.games.dodgebolt.items.right-arrow.title"),
                         Material.ARROW,
                         t -> hasPoint(cfg(t).getRightArrowSpawnPoint()),
-                        (t, l) -> cfg(t).setRightArrowSpawnPoint(LocationConfig.asString(l))));
+                        (t, l) -> cfg(t).setRightArrowSpawnPoint(cfg(t).serializeCoordinate(l))));
         steps.add(
                 location(
                         "left_arrow",
@@ -152,7 +151,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                                 "map-editor.menus.step-list.games.dodgebolt.items.left-arrow.title"),
                         Material.SPECTRAL_ARROW,
                         t -> hasPoint(cfg(t).getLeftArrowSpawnPoint()),
-                        (t, l) -> cfg(t).setLeftArrowSpawnPoint(LocationConfig.asString(l))));
+                        (t, l) -> cfg(t).setLeftArrowSpawnPoint(cfg(t).serializeCoordinate(l))));
         return steps;
     }
 

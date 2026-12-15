@@ -29,6 +29,26 @@ public final class LocationConfig {
         return server.getWorld(key);
     }
 
+    public static ConfiguredLocation captureLocal(Location location) {
+        return location == null
+                ? null
+                : new ConfiguredLocation(
+                        null,
+                        location.getX(),
+                        location.getY(),
+                        location.getZ(),
+                        location.getYaw(),
+                        location.getPitch());
+    }
+
+    public static String asLocalString(Location location) {
+        return captureLocal(location).asLocalString();
+    }
+
+    public static void writeLocal(ConfigurationSection parent, String path, Location location) {
+        writeCoordinates(parent, path, captureLocal(location));
+    }
+
     public static String asString(Location location) {
         return capture(location, null).asString();
     }

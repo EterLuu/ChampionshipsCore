@@ -105,9 +105,7 @@ class LaserShowdownPreparationTest {
                     var doc =
                             (YamlConfiguration)
                                     field(config.getClass(), "configuration").get(config);
-                    doc.set(
-                            "player-spawn-points.area1",
-                            List.of("laser:5:20:5:0:0", "laser:6:20:5:0:0"));
+                    doc.set("player-spawn-points.area1", List.of("5:20:5:0:0", "6:20:5:0:0"));
                     config.setPlayerSpawnPoints(doc.getConfigurationSection("player-spawn-points"));
                     set(fixture.area, "teams", List.of());
                     InstanceFixture.roster(fixture.area, List.of());
@@ -124,9 +122,7 @@ class LaserShowdownPreparationTest {
                                                 .get(fixture.area);
                         assertEquals(generated ? 4 : 1, arenas.size());
                         assertTrue(arenas.stream().allMatch(spawns -> spawns.size() == 2));
-                        assertEquals(
-                                List.of("laser:5:20:5:0:0", "laser:6:20:5:0:0"),
-                                config.templateSpawns());
+                        assertEquals(List.of("5:20:5:0:0", "6:20:5:0:0"), config.templateSpawns());
                     }
                 });
     }
@@ -249,7 +245,7 @@ class LaserShowdownPreparationTest {
             InstanceFixture.stage(area.slot(), GameStageEnum.PREPARATION);
             var config = allocate(LaserShowdownConfig.class);
             set(config, "configuration", new YamlConfiguration());
-            config.bindConfiguredWorld("laser");
+            config.bindActiveRuntimeWorld("laser");
             config.setArenaMin(new Vector(0, 0, 0));
             config.setArenaMax(new Vector(19, 29, 19));
             config.setCopyLayoutOrigin(new Vector(0, 0, 0));

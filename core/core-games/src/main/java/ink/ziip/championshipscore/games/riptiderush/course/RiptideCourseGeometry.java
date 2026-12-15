@@ -39,10 +39,9 @@ public final class RiptideCourseGeometry {
 
     public static @NotNull RiptideCourseGeometry resolve(
             @NotNull Location start, @NotNull Location finish, int raftWidth, int raftLength) {
-        if (start.getWorld() == null
-                || finish.getWorld() == null
-                || !start.getWorld().getName().equals(finish.getWorld().getName()))
-            throw new IllegalArgumentException("start and finish must be in the same loaded world");
+        if (!java.util.Objects.equals(start.getWorld(), finish.getWorld()))
+            throw new IllegalArgumentException(
+                    "start and finish must share a world or both be local");
         if (raftWidth < 3 || raftLength < 3 || raftWidth % 2 == 0 || raftLength % 2 == 0)
             throw new IllegalArgumentException(
                     "raft width and length must be odd and at least three");

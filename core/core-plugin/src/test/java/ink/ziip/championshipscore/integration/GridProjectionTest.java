@@ -5,6 +5,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig;
 import ink.ziip.championshipscore.games.skyisland.config.SkyIslandConfig;
 import ink.ziip.championshipscore.games.tgttos.config.TGTTOSConfig;
 import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
@@ -20,7 +21,7 @@ import java.util.List;
 
 class GridProjectionTest {
     private static final String NAME = "run_grid_123";
-    private static final String RAW = "original:2.5:70:5.5:45:10";
+    private static final String RAW = "2.5:70:5.5:45:10";
     private static final Vector SHIFTED = new Vector(4098.5, 70, -4090.5);
     private Object previous;
     private TestPlugin plugin;
@@ -51,7 +52,6 @@ class GridProjectionTest {
 
     private BaseGameConfig project(BaseGameConfig config) throws Exception {
         var yaml = new YamlConfiguration();
-        yaml.set("world-name", "original");
         yaml.set("legacy-player-spawn-points", List.of(RAW));
         yaml.set("legacy-chicken-spawn-points", List.of(RAW));
         set(config, "configuration", yaml);
@@ -62,7 +62,7 @@ class GridProjectionTest {
         assertPoint(view.getSpectatorSpawnPoint());
         assertEquals(new Vector(4097, 60, -4094), view.getAreaPos1());
         assertEquals(new Vector(4106, 80, -4076), view.getAreaPos2());
-        assertEquals("original", view.getConfiguredWorld());
+        assertEquals("", view.getConfiguredWorld());
         assertEquals(new Vector(1, 60, 2), config.getAreaPos1());
         assertEquals(before, yaml.saveToString());
         assertNull(config.getActiveRuntimeWorldName());
@@ -74,6 +74,26 @@ class GridProjectionTest {
         assertEquals(SHIFTED, point.toVector());
         assertEquals(45, point.getYaw());
         assertEquals(10, point.getPitch());
+    }
+
+    @Test
+    void rawSectionSpawnBindsInEditorAndTranslatesOnceInGrid() {
+        var config = new LaserShowdownConfig(plugin, "test");
+        var spawns = new YamlConfiguration();
+        spawns.set("area1", List.of("invalid", RAW));
+        config.setPlayerSpawnPoints(spawns);
+        config.bindActiveRuntimeWorld(NAME);
+        assertSame(mounted, config.getGameSpawnPoint().getWorld());
+        assertEquals(original.toVector(), config.getGameSpawnPoint().toVector());
+        config.bindActiveRuntimeWorld(" ");
+        assertNull(config.getGameSpawnPoint().getWorld());
+        var view = config.runtimeView(NAME, 4096, -4096);
+        assertPoint(view.getGameSpawnPoint());
+        spawns.set("area1", RAW);
+        assertPoint(view.getGameSpawnPoint());
+        spawns.set("area1", null);
+        config.writeCoordinate(spawns, "area1", original);
+        assertPoint(view.getGameSpawnPoint());
     }
 
     @Test

@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
+import ink.ziip.championshipscore.core.world.template.TemplateConfigNormalizer;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
@@ -50,6 +51,33 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         } catch (CloneNotSupportedException impossible) {
             throw new AssertionError(impossible);
         }
+    }
+
+    public final void bindActiveRuntimeWorld(@Nullable String worldName) {
+        activeRuntimeWorldName = worldName == null || worldName.isBlank() ? null : worldName;
+    }
+
+    @Override
+    protected boolean storesWorldInCoordinates() {
+        return !isTemplateBacked();
+    }
+
+    @Override
+    protected void beforeLoadFileOptions() {
+        if (isTemplateBacked() && configuration != null)
+            TemplateConfigNormalizer.normalizeMapYaml(configuration);
+    }
+
+    public final String serializeCoordinate(Location location) {
+        return isTemplateBacked()
+                ? LocationConfig.asLocalString(location)
+                : LocationConfig.asString(location);
+    }
+
+    public final void writeCoordinate(
+            ConfigurationSection section, String path, Location location) {
+        if (isTemplateBacked()) LocationConfig.writeLocal(section, path, location);
+        else LocationConfig.write(section, path, location);
     }
 
     public final String runtimeWorldName() {
@@ -301,6 +329,10 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
 
     /** Stores/reads the physical world binding for map types with a configurable world. */
     public void bindConfiguredWorld(@NotNull String worldName) {
+        if (isTemplateBacked()) {
+            bindActiveRuntimeWorld(worldName);
+            return;
+        }
         configuration.set("world-name", worldName);
         for (Field field : getConfigFields()) {
             ConfigOption option = field.getDeclaredAnnotation(ConfigOption.class);
@@ -332,7 +364,8 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
     }
 
     public boolean isWorldBindingPending() {
-        return configuration != null
+        return !isTemplateBacked()
+                && configuration != null
                 && configuration.contains("world-name")
                 && configuration.getString("world-name", "").isBlank();
     }
@@ -462,7 +495,8 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
 
     private boolean finishDraft(@Nullable String worldName) {
         areaName = configName;
-        if (worldName != null) bindConfiguredWorld(worldName);
+        if (isTemplateBacked()) configuration.set("world-name", null);
+        else if (worldName != null) bindConfiguredWorld(worldName);
         preparePublished = false;
         prepareWorldBuilt = false;
         prepareRevision = 0;

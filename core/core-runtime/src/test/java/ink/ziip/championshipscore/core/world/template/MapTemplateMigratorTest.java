@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.*;
 
 import org.bukkit.World;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -42,7 +43,10 @@ class MapTemplateMigratorTest {
         Files.createDirectories(file.getParent());
         return Files.writeString(
                 file,
-                "world-name: " + world + "\nprepare: {published: true, dirty: false}\n" + extra);
+                "world-name: "
+                        + world
+                        + "\nprepare: {published: true, dirty: false, revision: 12}\n"
+                        + extra);
     }
 
     private void region(Path path, int... slots) throws IOException {
@@ -62,6 +66,23 @@ class MapTemplateMigratorTest {
     }
 
     @Test
+    void migrationUsesTheNextTemplateRevisionInsteadOfTheLegacyCounter() throws Exception {
+        var id = new MapTemplateId(GameTypeEnum.LaserBox, "arena");
+        var source = map("laserbox/arena", "legacy", "");
+        region(dimensions.resolve("legacy/region/r.0.0.mca"), 0);
+        for (int revision : List.of(1, 2)) {
+            assertEquals(0, run());
+            assertEquals(revision, store.readManifest(id).orElseThrow().currentRevision());
+            var published =
+                    YamlConfiguration.loadConfiguration(
+                            store.revisionConfigFile(id, revision).toFile());
+            assertEquals(revision, published.get("prepare.revision"));
+        }
+        assertEquals(
+                12, YamlConfiguration.loadConfiguration(source.toFile()).get("prepare.revision"));
+    }
+
+    @Test
     void preservesLegacyCopyGridAndMaterialAliases() throws Exception {
         map("tntrun/row", "tnt", "copies: 3\ncopy-size: {x: 17, y: 4, z: 9}\n");
         region(dimensions.resolve("tnt/region/r.0.0.mca"), 0);
@@ -74,6 +95,7 @@ class MapTemplateMigratorTest {
             Files.createDirectories(data.resolve(file).getParent());
             Files.writeString(data.resolve(file), file.toString());
         }
+        Files.writeString(data.resolve(manifest), "world: market\nmap: Bazaar\n");
         assertEquals(0, run());
         var row = store.readManifest(new MapTemplateId(GameTypeEnum.TNTRun, "row")).orElseThrow();
         assertEquals(2016, row.bounds().maxX());
@@ -87,9 +109,8 @@ class MapTemplateMigratorTest {
                 Files.mismatch(
                         data.resolve(zones),
                         restored.resolve("schematics/material-zones/one.schem")));
-        assertEquals(
-                -1,
-                Files.mismatch(data.resolve(manifest), restored.resolve("material-manifest.yml")));
+        assertEquals("map: Bazaar\n", Files.readString(restored.resolve("material-manifest.yml")));
+        assertTrue(Files.readString(data.resolve(manifest)).contains("world: market"));
     }
 
     @Test
@@ -177,7 +198,8 @@ class MapTemplateMigratorTest {
         var m = store.readManifest(manor).orElseThrow();
         assertEquals(-3, m.baseRegionX());
         assertEquals(-2, m.baseRegionZ());
-        assertEquals(-1, Files.mismatch(yaml, store.revisionConfigFile(manor, 1)));
+        assertTrue(Files.readString(yaml).contains("world-name: craftingfeast_Manor"));
+        assertFalse(Files.readString(store.revisionConfigFile(manor, 1)).contains("world-name"));
         assertEquals(
                 "asset",
                 Files.readString(store.revisionAssetsDir(manor, 1).resolve("schematics/test")));

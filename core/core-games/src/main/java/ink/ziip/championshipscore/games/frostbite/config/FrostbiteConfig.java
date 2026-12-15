@@ -20,9 +20,6 @@ public final class FrostbiteConfig extends FourArenaConfig {
     private final String resourceName = "frostbite-showdown/area.yml";
     private final String folderName = "frostbite-showdown/";
 
-    @ConfigOption(path = "world-name")
-    private String worldName;
-
     @ConfigOption(path = "timer")
     private int timer = 210;
 
@@ -92,7 +89,7 @@ public final class FrostbiteConfig extends FourArenaConfig {
     }
 
     public Location point(String text, int arena) {
-        Location location = parsePoint(text, worldName);
+        Location location = parsePoint(text, runtimeWorldName());
         location.setWorld(Bukkit.getWorld(runtimeWorldName()));
         return location.add(offset(arena));
     }
@@ -102,7 +99,7 @@ public final class FrostbiteConfig extends FourArenaConfig {
         if (point == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("frostbite-config.parse-point-1"));
-        return point.requireWorld(worldName).resolve(identifier -> null);
+        return point.acceptWorld(worldName).resolve(identifier -> null);
     }
 
     public List<Location> spawns(int arena) {
@@ -159,7 +156,7 @@ public final class FrostbiteConfig extends FourArenaConfig {
         for (String p :
                 java.util.stream.Stream.concat(spawnPoints.stream(), itemPoints.stream())
                         .toList()) {
-            var point = ConfiguredLocation.read(p).requireWorld(worldName);
+            var point = ConfiguredLocation.read(p).acceptWorld(runtimeWorldName());
             if (!point.toVector().isInAABB(arenaMin, arenaMax))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText("frostbite-config.validate-5", p));

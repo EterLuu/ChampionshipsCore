@@ -146,13 +146,10 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
         if (point == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("sulfur-soccer-config.parse-spawn-1"));
-        return point.requireWorld(getConfiguredWorld()).resolve(identifier -> null);
+        return point.acceptWorld(runtimeWorldName()).resolve(identifier -> null);
     }
 
     public void validate() {
-        if (getConfiguredWorld().isBlank())
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText("sulfur-soccer-config.validate-1"));
         if (goalsToWin < 1 || kickoffCountdown < 1 || kickoffCountdown > 60)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("sulfur-soccer-config.validate-2"));
@@ -227,6 +224,7 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
 
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
-        return GameSpawnResolver.firstString(this.getRightSpawnPoints(), this.getLeftSpawnPoints());
+        return GameSpawnResolver.firstString(
+                this, this.getRightSpawnPoints(), this.getLeftSpawnPoints());
     }
 }
