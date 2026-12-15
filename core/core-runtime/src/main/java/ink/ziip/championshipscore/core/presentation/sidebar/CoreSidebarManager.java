@@ -283,7 +283,24 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         if (player.hasPermission(ChampionshipPermissions.ADMIN) && !maps.isEmpty()) {
             return renderMapStatus(player, maps, config);
         }
-        return renderTemplate(player, config.lobby(), Map.of());
+        return renderTemplate(player, config.lobby(), lobbyValues(player.getUniqueId()));
+    }
+
+    Map<String, String> lobbyValues(UUID id) {
+        var ranks = plugin.getRankManager();
+        int round = ranks.getRound();
+        return Map.of(
+                "lobby.round-total", String.valueOf(round),
+                "lobby.round-max", String.valueOf(ranks.getTotalEventRounds()),
+                "lobby.round-weight", String.valueOf(ranks.getPointMultiple(round + 1)),
+                "lobby.player-points", LegacyText.formatPoints(ranks.getPlayerPoints(id)),
+                "lobby.player-rank", rankText(ranks.getPlayerRank(id)),
+                "lobby.team-points", LegacyText.formatPoints(ranks.getPlayerTeamPoints(id)),
+                "lobby.team-rank", rankText(ranks.getPlayerTeamRank(id)));
+    }
+
+    private static String rankText(int rank) {
+        return rank <= 0 || rank == Integer.MAX_VALUE ? "-" : Integer.toString(rank);
     }
 
     private RenderedSidebar renderGame(
@@ -337,7 +354,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                         config,
                         game,
                         values,
-                        player.getUniqueId(),
+                        player,
                         viewerTeam,
                         spectator,
                         template.lines(),

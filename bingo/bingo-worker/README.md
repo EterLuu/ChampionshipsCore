@@ -27,9 +27,11 @@ mvn -B -ntp -pl bingo/bingo-worker -am clean package
 
 ## 配置
 
-配置文件为 `plugins/ChampionshipsBingoWorker/config.yml`。以下为部署示例，主机名、代理服务名和世界名需与实际基础设施一致；合并到生成文件中：
+配置文件为 `plugins/ChampionshipsBingoWorker/config.yml` v1。启动时为无版本头的旧文件补上 `dont-edit-this.version: 1`，同目录原子替换，保留 Worker 标识、Redis、路由、世界、超时与转发密钥。已有版本必须是整数 1。以下示例请按实际主机、代理服务名和世界名合并。
 
 ```yaml
+dont-edit-this:
+  version: 1
 enabled: true
 # 生产与调试共用时可设置为 true；默认 false，且不会增加自然世界 slot。
 test:
@@ -62,7 +64,7 @@ worlds:
 
 群系筛选默认半径 2000 格、采样步长 32 格、最多 128 个候选、时间窗 14000 毫秒；实际完成数量取决于资源预算。筛选仅在插件发现需要创建新世界时运行，不会改写已由 Folia 启动加载的世界 seed；Folia 部署应在外部世界准备流程中明确选择 seed。筛选器在初始化时捕获内核的冻结注册表，再为每个候选种子创建独立的原生噪声采样器。在该创建路径中采样器不可用时，`required: false` 可回退随机 seed，`required: true` 拒绝启动。
 
-任务、计分、倒计时、PvP、效果、语言和 `config/scoreboards.yml` 模板由 Core 冻结到 manifest。修改 Core 配置影响新比赛，当前比赛继续使用已有快照。手动和正式赛由 Core 在 Worker 就绪后提交，离线名册成员不阻塞开局；只有日常或测试局的必需玩家触发到达屏障。完整规则见 [生命周期与路由](../../docs/01-getting-started/02-bingo-remote-architecture.md#生命周期与路由)。
+Core 从 `config/games.yml` v1 的 `games.Bingo`、地图、语言、`config/rules.yml` v2 和 `config/scoreboards.yml` v2 取得任务、计分、时钟、效果、文案及原生侧栏模板，冻结到 manifest。Worker 直接填充本局字段。修改 Core 配置影响新比赛，当前比赛继续使用已有快照。手动和正式赛由 Core 在 Worker 就绪后提交，离线名册成员不阻塞开局；只有日常或测试局的必需玩家触发到达屏障。完整规则见 [生命周期与路由](../../docs/01-getting-started/02-bingo-remote-architecture.md#生命周期与路由)。
 
 `proxy.return-server` 使用 BungeeCord 中的服务名。启用 `ProxyForwardingTicket` 时，在 Worker 与 AuthBridge 设置相同的 `forwarding-ticket.hmac-secret`，按[代理转发凭据](../../docs/01-getting-started/01-auth-deployment.md#代理转发凭据)逐步启用校验。比赛准入、重放和交还见[Worker 开发准则](../../docs/04-development/10-bingo-development.md#远端提交与资源交还)。
 

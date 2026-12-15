@@ -33,7 +33,7 @@ git diff --check
 
 ## 固定一张可核算的卡
 
-隔离服使用已发布的 `area`，先建两队三位参赛者，红队两位、蓝队一位。另用两位未参赛者动态观赛。地图设置 `card-width: 3`，保留默认单格和连线分。下列内容保存为临时卡池 `games/bingo/cards/check.yml`，`cards.selected` 填 `check`。清空该测试池的难度表选择并确认 `MEDIUM` 权重非零。核对日志确实载入九项。
+隔离服使用已发布的 `area`，先建两队三位参赛者，红队两位、蓝队一位。另用两位未参赛者动态观赛。在隔离的 `config/games.yml` 中设置 `games.Bingo.rules.card-width: 3`，保留 `games.Bingo.scoring` 默认单格和连线分。下列内容保存为临时卡池 `games/bingo/cards/check.yml`，`games.Bingo.rules.cards.selected` 填 `check`。清空该测试池的难度表选择并确认 `MEDIUM` 权重非零。核对日志确实载入九项。
 
 ```yaml
 singletons:

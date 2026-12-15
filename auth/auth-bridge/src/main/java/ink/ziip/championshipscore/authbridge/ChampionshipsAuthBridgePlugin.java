@@ -34,6 +34,12 @@ public final class ChampionshipsAuthBridgePlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        try {
+            AuthBridgeConfig.migrateIfNeeded(getDataFolder().toPath().resolve("config.yml"));
+            reloadConfig();
+        } catch (java.io.IOException invalid) {
+            throw new IllegalStateException("Cannot load AuthBridge config.yml", invalid);
+        }
         String secret = getConfig().getString("api.hmac-secret", "");
         if (secret.equals("change-me")
                 || secret.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 32) {
@@ -63,7 +69,7 @@ public final class ChampionshipsAuthBridgePlugin extends JavaPlugin {
                         getConfig().getBoolean("api.allow-insecure-private-http", false),
                         Duration.ofSeconds(getConfig().getLong("api.connect-timeout-seconds", 5)),
                         Duration.ofSeconds(getConfig().getLong("api.request-timeout-seconds", 10)));
-        var banPresentation = BanPresentation.from(this::configuredText, "access.banned-message");
+        var banPresentation = BanPresentation.from(this::configuredText, "messages.banned");
         uuidResolver =
                 new BridgeUuidResolver(
                         Duration.ofSeconds(5),
@@ -76,15 +82,10 @@ public final class ChampionshipsAuthBridgePlugin extends JavaPlugin {
                         new AuthMeHashStore(),
                         state,
                         configuredText("messages.username-updated"),
-                        configuredText("messages.access-revoked"),
+                        configuredText("messages.revoked"),
                         uuidResolver,
                         admissionOwner,
                         banPresentation);
-        String maintenanceKey =
-                !getConfig().contains("access.maintenance-message", true)
-                                && getConfig().contains("access.uuid-maintenance-message", true)
-                        ? "access.uuid-maintenance-message"
-                        : "access.maintenance-message";
         getServer()
                 .getPluginManager()
                 .registerEvents(
@@ -92,10 +93,10 @@ public final class ChampionshipsAuthBridgePlugin extends JavaPlugin {
                                 state,
                                 getConfig()
                                         .getBoolean("access.fail-closed-before-first-sync", true),
-                                configuredText(maintenanceKey),
-                                configuredText("access.unavailable-message"),
-                                configuredText("access.uuid-mismatch-message"),
-                                configuredText("access.unbound-message"),
+                                configuredText("messages.maintenance"),
+                                configuredText("messages.unavailable"),
+                                configuredText("messages.uuid-mismatch"),
+                                configuredText("messages.unbound"),
                                 banPresentation,
                                 admissionOwner,
                                 BotLoginPolicy.of(

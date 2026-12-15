@@ -2,6 +2,8 @@
 
 修改开局、轮间交接、退场或恢复时，从下面的对象找出谁可以改变状态、何时失效、失败由谁收尾。游戏类型、物理场地与轮次规则见[接入表](06-game-integration.md#游戏接入表)。持久化时机见[数据与交付](08-data-and-delivery.md)。
 
+开局按 `config/games.yml` 中的 `games.<PascalCase>.formal-maps` 解析正式赛地图，从对应版本的 `map.yml` 绑定空间。介绍与公告从 `config/rules.yml` v2 取得，侧栏按 `config/scoreboards.yml` v2 和当前会话渲染。远端 Bingo 启动时冻结模板和参数，重载不会改写已经发送的清单。
+
 ## 状态由谁持有
 
 | 对象 | 持有范围 | 应从这里取得的信息 |

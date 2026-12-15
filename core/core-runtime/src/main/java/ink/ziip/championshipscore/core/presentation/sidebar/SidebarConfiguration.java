@@ -53,8 +53,12 @@ public final class SidebarConfiguration {
 
     public static @NotNull SidebarConfiguration load(@NotNull File file) {
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
-        int version = yaml.getInt("dont-edit-this.version", yaml.getInt("version", -1));
-        if (version != 1)
+        return parse(yaml);
+    }
+
+    public static SidebarConfiguration parse(YamlConfiguration yaml) {
+        Object version = yaml.get("dont-edit-this.version");
+        if (!Integer.valueOf(2).equals(version))
             throw new IllegalArgumentException("unsupported scoreboards.yml version " + version);
 
         YamlConfiguration defaults = bundledDefaults();

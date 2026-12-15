@@ -39,8 +39,10 @@ public final class BingoWorkerPlugin extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
         try {
+            WorkerConfig.migrateIfNeeded(getDataFolder().toPath().resolve("config.yml"));
+            reloadConfig();
             workerConfig = WorkerConfig.load(getConfig());
-        } catch (RuntimeException invalid) {
+        } catch (IOException | RuntimeException invalid) {
             getLogger().log(Level.SEVERE, "Invalid Bingo worker configuration", invalid);
             getServer().getPluginManager().disablePlugin(this);
             return;

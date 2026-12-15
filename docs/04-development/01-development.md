@@ -27,7 +27,7 @@ CC 2.0 将 21 个游戏的注册、运行和展示分开。按[场地与会话�
 - 每次本地准入通过 `SessionFactory` 创建 `MatchSession<C>`。`<Game>Session` 保存玩法进度，`BoutFlow` 驱动局内分局。`RemoteBingoSlot` 只代表一次远端执行，实际会话归 Worker。
 - 会话通过 `EventScope` 将 `<Game>Events` 注册到 `ScopedEventRouter`，`MatchProtectionTrait` 接入被动保护。`<Game>Sidebar` 按查看者读取会话。释放顺序见[比赛生命周期](07-match-lifecycle.md#展示结束与会话释放)。
 
-`scripts/check-source-layout.py` 检查生产 Java 汉字、模块反向依赖、退役基类与旧玩法文件名。游戏会话和场地不得直接调用 Bukkit 的 `runTask*`。局内任务交给 `PhaseGraph`、`RoundTasks`，场地与地图恢复归 `SlotLifecycle`、`GameMapLifecycle`。`scripts/check-docs.py` 核对索引、标题、路径、表格和配置，按源码检查行内类型（含 `*Slot`、`*Sidebar`、`*Scope`、`*Events`），无条件拒绝六个退役标识符。具体范围见[脚本检查](../../scripts/README.md#开发检查)。
+`scripts/check-source-layout.py` 检查生产 Java 汉字、模块反向依赖、退役基类与旧玩法文件名。游戏会话和场地不得直接调用 Bukkit 的 `runTask*`。局内任务交给 `PhaseGraph`、`RoundTasks`，场地与地图恢复归 `SlotLifecycle`、`GameMapLifecycle`。`scripts/check-docs.py` 核对索引、标题、路径、表格和配置，按源码检查行内类型（含 `*Slot`、`*Sidebar`、`*Scope`、`*Events`），无条件拒绝七个退役标识符。具体范围见[脚本检查](../../scripts/README.md#开发检查)。
 
 生产包只有一个所属模块，`api.team` 归 `core-runtime`。`games/<game>/` 根包保留注册 Manager，按需拆分配置、运行、模型、几何、机制和展示。JUnit 与夹具放所属模块的 `src/test/java`，测试跟随生产包，跨模块装配测试归 `core/core-plugin` 的根包或 `integration` 包。移动包同步调整导入、反射、资源、脚本和测试，执行干净构建，防止遗留 class 或漏跑用例。
 
@@ -58,8 +58,8 @@ CCAntiCheat 的 JVM ABI 涉及以下六个类型。包名均相对 `ink.ziip.cha
 
 | 入口 | 归属 |
 | --- | --- |
-| `config.yml` | 启动参数、模式、游戏、数据库与跨服配置 |
-| `config/` | 消息、GUI、赛程、侧栏和规则介绍 |
+| `config.yml` | v27 的启动参数、模式、数据库与跨服配置 |
+| `config/` | 21 项游戏配置、消息、GUI、赛程、侧栏和规则介绍 |
 | `games/` | Bingo、共享蓝图、结构及教学参数 |
 | `templates/` | 本地地图的草稿与不可变发布版 |
 | `state/` | 默认 SQLite 库、积分日志、编辑工作区与导出 |
@@ -69,13 +69,15 @@ CCAntiCheat 的 JVM ABI 涉及以下六个类型。包名均相对 `ink.ziip.cha
 
 ## 配置字段归属
 
+[配置参考](../03-operations/01-configuration-reference.md)列出各文件的版本和升级入口。`config/games.yml` v1 由 `GamesConfig` 解析游戏开关、地图池、日常、榜单、规则和分值。`config/rules.yml` v2 统一介绍与公告，`config/scoreboards.yml` v2 统一大厅和游戏原生侧栏。
+
 用 `@ConfigSections` 声明字段分组，`ConfigurationFields` 统一发现、校验和保存。整份配置完成转换后发布 `CoreConfigSnapshot`，失败保留有效快照。版本统一写 `dont-edit-this.version`。游戏键由 `GameTypeEnum.configurationName()` 提供，命令和模板目录分别解析。生产 Java 包括注释不写汉字，消息、菜单与日志文案归[展示资源](09-presentation-resources.md)。
 
 SQL、连接、迁移和 DAO 归 `database`。命令与 GUI 校验权限、解析输入并调用领域服务。改命令同步检查 `ChampionshipPermissions`、`plugin.yml`、别名、帮助、控制台入口及补全。
 
 ## 坐标配置
 
-20 个本地游戏共用模板局部坐标。单点使用原始 YAML 节，列表和字符串字段使用 `x:y:z:yaw:pitch`。模板的 `map.yml`、内置草稿和 BuildMart 材料清单禁止写入 `world-name`、`world`、`world_key` 或世界名前缀。方块选区继续使用 Vector，保留原有类型标记。禁止自动序列化 Bukkit Location。
+20 个本地游戏共用模板局部坐标。单点使用原始 YAML 节，列表和字符串字段使用 `x:y:z:yaw:pitch`。模板的 `map.yml`、内置草稿和 BuildMart 材料清单禁止写入 `world-name`、`world`、`world_key` 或世界名前缀。方块选区通过 `VectorConfig` 转换为纯 `{x, y, z}`，不写 Bukkit 类型标记。禁止自动序列化 Bukkit Location。
 
 ```yaml
 spawn: {x: 10.5, y: 80, z: -20.5, yaw: 90, pitch: 0}

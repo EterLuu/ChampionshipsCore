@@ -1,6 +1,6 @@
 # 游戏指南
 
-`config.yml` 使用 `GameTypeEnum.configurationName()` 返回的枚举名。霜冻决斗和霜冻纷争分别填写 `FrostbiteFrenzy`、`FrostbiteConquest`，命令使用 `frostbite-showdown`、`frostbite-conquest`。赛前介绍由 `config/rules.yml` 按命令标识统一管理。每个游戏的启动类型、轮次和日常支持见[游戏接入表](../04-development/06-game-integration.md#游戏接入表)。地图配置决定各场地的玩法参数。开局选图、选队和分区见 [比赛启动指南](02-game-start.md)，地图制作见 [编辑指南](03-map-editing.md)。
+`config/games.yml` v1 与 `config/rules.yml` v2 在 `games` 下使用 `GameTypeEnum.configurationName()` 返回的枚举名。霜冻决斗和霜冻纷争分别填写 `FrostbiteFrenzy`、`FrostbiteConquest`，命令使用 `frostbite-showdown`、`frostbite-conquest`。前者管理游戏开关、正式地图、日常队列、同步、规则与分值，后者管理赛前介绍与简报。详见[配置参考](../03-operations/01-configuration-reference.md)。每个游戏的启动类型、轮次和日常支持见[游戏接入表](../04-development/06-game-integration.md#游戏接入表)。地图配置决定各场地的玩法参数。开局选图、选队和分区见 [比赛启动指南](02-game-start.md)，地图制作见 [编辑指南](03-map-editing.md)。
 
 | 显示名称 | 命令标识 | 配置名称 |
 | --- | --- | --- |
@@ -135,7 +135,7 @@ SkyBlockle 的发布配置示例为 `templates/skyblockle/area2/revisions/rev_<N
 
 三张场地的玩法与机关坐标参考 Stuffy 与 nightlibra 制作的 The Purple v1.0.11；主赛场 Codusk Basin（`codusk_basin`）在此基础上按海洋、蓝黄与轻度日式海湾主题重做地形、建筑与造景，比赛机关由 Core 为各场比赛单独驱动。
 
-正式赛按 `formal-events.HotyCodyDusky.maps` 循环使用三轮，必须先配置地图池。若只配置 Codusk Basin（`codusk_basin`），三轮都会使用该图。明确选图也限于池内。手动测试可以指定下表中的任意地图，例如 `/cc game start hotycodydusky deep_plunge all`。
+正式赛按 `games.HotyCodyDusky.formal-maps` 循环使用三轮，必须先配置地图池。若只配置 Codusk Basin（`codusk_basin`），三轮都会使用该图。明确选图也限于池内。手动测试可以指定下表中的任意地图，例如 `/cc game start hotycodydusky deep_plunge all`。
 
 | 地图 | 道具点 | 场地玩法 |
 | --- | ---: | --- |
@@ -146,7 +146,7 @@ SkyBlockle 的发布配置示例为 `templates/skyblockle/area2/revisions/rev_<N
 
 Codusk Basin 岸边点缀了 30 处旱放的蓝黄色活珊瑚扇装饰；Impact Echoes 有 4 格悬空的品红色混凝土粉末；Deep Plunge 未发现同类摆放。
 
-所有游戏世界默认阻止活珊瑚枯萎（`ArenaWorldListener`），烫手鳕鱼场地额外阻止混凝土粉末掉落，无需在插件 JAR 中内置世界、蓝图或装饰结构文件；默认配置模板为 `hotycodydusky/template.yml`，已部署地图由服务端目录 `hotycodydusky/` 独立维护。
+所有游戏世界默认阻止活珊瑚枯萎（`ArenaWorldListener`），烫手鳕鱼场地额外阻止混凝土粉末掉落，无需在插件 JAR 中内置世界、蓝图或装饰结构文件；默认配置模板为 `hotycodydusky/map.yml`，已部署地图由模板目录 `templates/hotycodydusky/` 独立维护。
 
 每趟开始时，鳕鱼按各区场上人数随机点名。大家有 3 秒抢跑，随后就能拍人传鱼。接到鱼就能拍第三个人。在三人及以上的分区，下一游戏刻就能传回给上一位；只剩两人时可以直接回传。被标记时，第 5 格的屏障会换成当前招数。选中这格，右键出招，潜行右键换招。也可按 F 出招、潜行按 F 换招。六种招数为甩尾冲刺、隐身开溜、蒙眼恶作剧、泼鱼汁、长臂传鱼和分身追人，默认冷却 20 秒。
 
@@ -203,7 +203,7 @@ Codusk Basin 在 Y=14、Impact Echoes 在 Y=60 用绿色陶瓦标出安全区。
 
 掉落、死亡或断线会淘汰当前轮次的选手。短暂离开甲板有连续确认时间，回到安全位置会清除掉落计时；出局后进入旁观，可查看其他选手。生存分和名次奖励按同批淘汰结算，同一批选手不互相获得生存分，名次并列并跳位。
 
-正式赛事进行三轮，每轮重新生成赛道并独立结算。轮间参赛者留在比赛世界，以统一旁观状态等待；立即清理、生成并遮盖下一轮赛道，同时开始 10 秒倒计时。计时结束且赛道就绪后恢复参赛状态、传送到木筏并进入下一轮准备流程。最终结束按正常结算返回大厅。地图顺序从 `formal-events.RiptideRush.maps` 选取；未配置时使用已注册地图。每轮按登记名册开赛。倒计时结束时，只有在线且具备参赛资格的选手计入本轮的出场人数、生存分、名次和胜者判定。无人出场时本轮没有胜者。缺席或已淘汰的选手重连后在当前赛道旁观，下一轮可重新出场。
+正式赛事进行三轮，每轮重新生成赛道并独立结算。轮间参赛者留在比赛世界，以统一旁观状态等待；立即清理、生成并遮盖下一轮赛道，同时开始 10 秒倒计时。计时结束且赛道就绪后恢复参赛状态、传送到木筏并进入下一轮准备流程。最终结束按正常结算返回大厅。地图顺序从 `games.RiptideRush.formal-maps` 选取；未配置时使用已注册地图。每轮按登记名册开赛。倒计时结束时，只有在线且具备参赛资格的选手计入本轮的出场人数、生存分、名次和胜者判定。无人出场时本轮没有胜者。缺席或已淘汰的选手重连后在当前赛道旁观，下一轮可重新出场。
 
 管理员通过 `/cc map edit riptide` 调整关卡池并单关试玩；正式比赛与试玩共用机制。配置版本、配额、建筑编辑、固定种子及验收见 [Riptide 关卡指南](06-riptide-stage-mechanics.md)。
 
@@ -261,7 +261,7 @@ Codusk Basin 在 Y=14、Impact Echoes 在 Y=60 用绿色陶瓦标出安全区。
 
 试踢与正式比赛均给每人一颗可重复使用的末影珍珠，放在快捷栏第九格；试踢开始及首次正式开球时立即进入完整的 8 秒冷却，每人两次投掷间至少间隔 8 秒，进球重开不会清除冷却。投掷后自动补回珍珠，落地无伤害；落点必须在球场边界内，且玩家脚部不得高于球场地面 2 格，否则取消传送。暂停、介绍及开球倒计时期间不能使用珍珠，重开和结束会移除尚在飞行的珍珠。
 
-`templates/sulfursoccer/<场地>/revisions/rev_<N>/map.yml` 的 `goals-to-win` 默认 5，`kickoff-countdown` 默认 5 秒。正式比赛从首次开球起限时 12 分钟，进球及出界后的重开倒计时计入限时，赛前试踢与掉线暂停不计入。比分及剩余时间显示在侧栏和动作栏；先达到目标球数或限时结束时领先的队伍获胜。12 分钟结束时仍平局则进入点球大战，正式比分保留，点球比分单独记录，不写入总榜积分。
+`templates/sulfursoccer/<场地>/revisions/rev_<N>/map.yml` 的 `goals-to-win` 留空时使用 `games.SulfurSoccer.rules.default-goals-to-win`（默认 5），`kickoff-countdown` 默认 5 秒。正式比赛从首次开球起限时 12 分钟，进球及出界后的重开倒计时计入限时，赛前试踢与掉线暂停不计入。比分及剩余时间显示在侧栏和动作栏；先达到目标球数或限时结束时领先的队伍获胜。12 分钟结束时仍平局则进入点球大战，正式比分保留，点球比分单独记录，不写入总榜积分。
 
 ### 点球大战
 
@@ -269,7 +269,7 @@ Codusk Basin 在 Y=14、Impact Echoes 在 Y=60 用绿色陶瓦标出安全区。
 
 点球位置根据球门选区自动生成，支持沿 X 或 Z 轴的球场。球门须至少宽 3 格、地面上方高 2 格，门前须留出至少 8 格球场空间，球门口外一格的挡板位置必须为空气；不满足时校验或启动会提示。每次换方向、换球、结束或取消比赛时恢复原方块。使用 `/cc finale sulfursoccer start-direct <场地> <队伍1> <队伍2>` 可跳过正式决赛的总榜选队、规则介绍、和三分钟试踢；`/cc finale sulfursoccer cancel` 可取消正式决赛。
 
-主配置需启用 `SulfurSoccer`，`formal-events.SulfurSoccer.maps` 可指定默认球场。配置字段和版本以当前资源模板为准；升级时保留自定义值并核对版本要求。
+设置 `games.SulfurSoccer.enabled: true`，`games.SulfurSoccer.formal-maps` 可指定默认球场。配置字段和版本以当前资源模板为准；升级时保留自定义值并核对版本要求。
 
 比赛参数以所选地图配置为准。启动和选队方式见 [比赛启动指南](02-game-start.md)。
 
@@ -313,8 +313,8 @@ Crafting Feast 是队内合作的餐厅游戏，建议四人分工，未满员�
 
 管理员可使用 `/cc game start craftingfeast Manor <队伍>` 开启单队练习，使用 `/cc event start craftingfeast Manor all` 开启正式赛。队伍不能为空，不要求恰好四人；队伍数不能超过地图餐厅数。启用日常模式后，在游戏选择菜单中选择“合成盛宴”，默认至少两人、至少两个排队组即可倒计时开局，每队最多四人；完整匹配规则见 [日常模式](04-daily-mode.md#合成盛宴日常局)。
 
-地图配置位于插件目录的 `templates/craftingfeast/<地图>/revisions/rev_<N>/map.yml`（例如地图 `Manor`），插件 JAR 仅保留空白默认模板 `craftingfeast/area.yml`，不再内置世界或蓝图。`timer`、`arrival-seconds`、`patience-seconds`、`maximum-tip` 和 `requests` 控制时长、接待、耐心、奖励与顾客需求；`vip-every`（0 关闭贵宾）、`vip-patience-percent`、`vip-bonus-percent`、`arrival-start-percent`（开局客流，20–400）、`arrival-peak-percent`（晚高峰客流，不低于开局；等于开局时保持匀速且没有晚高峰）、`arrival-peak-seconds`（晚高峰持续的最后秒数，0 不进入晚高峰）、`special-chance-percent` 和 `special-guests`（name/entity/bonus-percent/requests，实体限 WANDERING_TRADER、SNOW_GOLEM、FOX、CAT、PIG、RABBIT、WOLF、OCELOT）控制贵宾、客流、晚高峰与稀客，缺省时使用默认参数。`vip-guests` 按贵宾配置名称和专属订单；配置为空时，贵宾从普通菜单抽单。订单可选 `profession`、`biome`（原版村民职业与地域键）；徽章档次由 `points` 推算。`copy-origin`、`copy-step`、`copy-size` 和 `restaurants` 控制布局；`spawn`、`entrance`、`aisle`、`order-counter`、`order-board`（后厨订单板文字位置，朝向即文字朝向；补给标牌固定朝向补给方块的可通行一侧并贴靠后墙）、`queue`、`seats`（大堂座位）、`private-seats`（贵宾优先座位，Manor 地图为吧台座）、`resources`、`supplies`、`workstations`、`delivery-board`（外卖半区文字位置；出餐格单号与“外卖出餐”标牌统一朝向出餐架面向后厨的一侧）、`delivery-slots`（外卖出餐格，须为木桶，按列表顺序编号，最多9个；空列表关闭外卖）与 `delivery-route`（骑手路点，首个为出现点，最后一个为取餐点且朝向即骑手朝向，至少2个）保存第一间餐厅的点位，其余餐厅统一平移。调整地图后通过既有地图编辑器保存模板、复制并发布；工作区点位、补给清单和订单按配置文件维护。不要手动将未建好的地图标记为已发布。
+地图配置位于插件目录的 `templates/craftingfeast/<地图>/revisions/rev_<N>/map.yml`（例如地图 `Manor`），插件 JAR 仅保留空白默认模板 `craftingfeast/map.yml`，不再内置世界或蓝图。`timer`、`arrival-seconds`、`patience-seconds`、`maximum-tip` 和 `requests` 控制时长、接待、耐心、奖励与顾客需求；`vip-every`（0 关闭贵宾）、`vip-patience-percent`、`vip-bonus-percent`、`arrival-start-percent`（开局客流，20–400）、`arrival-peak-percent`（晚高峰客流，不低于开局；等于开局时保持匀速且没有晚高峰）、`arrival-peak-seconds`（晚高峰持续的最后秒数，0 不进入晚高峰）、`special-chance-percent` 和 `special-guests`（name/entity/bonus-percent/requests，实体限 WANDERING_TRADER、SNOW_GOLEM、FOX、CAT、PIG、RABBIT、WOLF、OCELOT）控制贵宾、客流、晚高峰与稀客，缺省时使用默认参数。`vip-guests` 按贵宾配置名称和专属订单；配置为空时，贵宾从普通菜单抽单。订单可选 `profession`、`biome`（原版村民职业与地域键）；徽章档次由 `points` 推算。`replication.origin`、`replication.step`、`replication.size` 和 `replication.count` 控制布局；`spawn`、`entrance`、`aisle`、`order-counter`、`order-board`（后厨订单板文字位置，朝向即文字朝向；补给标牌固定朝向补给方块的可通行一侧并贴靠后墙）、`queue`、`seats`（大堂座位）、`private-seats`（贵宾优先座位，Manor 地图为吧台座）、`resources`、`supplies`、`workstations`、`delivery-board`（外卖半区文字位置；出餐格单号与“外卖出餐”标牌统一朝向出餐架面向后厨的一侧）、`delivery-slots`（外卖出餐格，须为木桶，按列表顺序编号，最多9个；空列表关闭外卖）与 `delivery-route`（骑手路点，首个为出现点，最后一个为取餐点且朝向即骑手朝向，至少2个）保存第一间餐厅的点位，其余餐厅统一平移。调整地图后通过既有地图编辑器保存模板、复制并发布；工作区点位、补给清单和订单按配置文件维护。不要手动将未建好的地图标记为已发布。
 
-当前地图配置版本为 15。`aisle` 位于门厅入口内侧，座位朝向桌面；每把椅子正前方是桌面，背后两格须可通行，作为顾客寻路的入座点。新建地图以未发布草稿形式创建，完成世界绑定、蓝图复制、点位与菜单配置并校验通过后再发布。
+地图配置使用统一的 v1 结构。`aisle` 位于门厅入口内侧，座位朝向桌面；每把椅子正前方是桌面，背后两格须可通行，作为顾客寻路的入座点。新建地图以未发布草稿形式创建，完成世界绑定、蓝图复制、点位与菜单配置并校验通过后再发布。
 
-比赛侧栏显示剩余时间、队伍积分、完成与流失单数、外卖送出单数、口碑和当前连单。PAPI 提供 `%craftingfeast_area_timer_[areaName]%`、`%craftingfeast_player_score_[areaName]%`、`%craftingfeast_player_completed_[areaName]%`、`%craftingfeast_player_missed_[areaName]%`、`%craftingfeast_player_delivered_[areaName]%`、`%craftingfeast_player_rating_[areaName]%`（星级文本）和 `%craftingfeast_player_streak_[areaName]%`。旁观者使用统一观战系统，不能采集、领取补给、操作工作区、打开外卖出餐格、接单或提交订单。
+默认侧栏使用原生字段显示队伍积分、完成与流失单数、外卖送出单数、口碑和当前连单。PAPI 提供 `%craftingfeast_area_timer_[areaName]%`、`%craftingfeast_player_score_[areaName]%`、`%craftingfeast_player_completed_[areaName]%`、`%craftingfeast_player_missed_[areaName]%`、`%craftingfeast_player_delivered_[areaName]%`、`%craftingfeast_player_rating_[areaName]%`（星级文本）和 `%craftingfeast_player_streak_[areaName]%`。旁观者使用统一观战系统，不能采集、领取补给、操作工作区、打开外卖出餐格、接单或提交订单。

@@ -8,11 +8,11 @@ public final class ParkourWarriorSidebar {
 
     public static void contribute(ParkourWarriorSession session, SidebarContribution sidebar) {
         var tally = session.getPlayerProgress(sidebar.viewer());
-        sidebar.put("parkourwarrior.main", Integer.toString(tally.mainSections()));
-        sidebar.put("parkourwarrior.completed", Integer.toString(tally.completedMain()));
-        sidebar.put("parkourwarrior.3rd", Integer.toString(tally.threeStar()));
-        sidebar.put("parkourwarrior.4th", Integer.toString(tally.fourStar()));
-        sidebar.put("parkourwarrior.5th", Integer.toString(tally.fiveStar()));
+        sidebar.put("parkourwarrior.star2", Integer.toString(tally.mainSections()));
+        sidebar.put("parkourwarrior.main-total", Integer.toString(tally.completedMain()));
+        sidebar.put("parkourwarrior.star3", Integer.toString(tally.threeStar()));
+        sidebar.put("parkourwarrior.star4", Integer.toString(tally.fourStar()));
+        sidebar.put("parkourwarrior.star5", Integer.toString(tally.fiveStar()));
         for (int branch = 1; branch <= 4; branch++)
             sidebar.put(
                     "parkourwarrior.sub" + branch, Integer.toString(tally.branch("sub" + branch)));

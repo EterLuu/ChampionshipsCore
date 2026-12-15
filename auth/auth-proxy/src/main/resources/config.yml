@@ -1,3 +1,5 @@
+dont-edit-this:
+  version: 1
 api:
   base-url: http://cc-web:3000
   # cc-web BRIDGE_CLIENT_KEYS 中 role=AUTH_PROXY_READER 的独立密钥。
@@ -25,7 +27,7 @@ bot:
   username-prefix: autobot
   allowed-cidrs: []
 messages:
-  not-bound: |-
+  unbound: |-
     &#696969&m--------------------------------
     &#ff6b26&l无法进入服务器
     &#ededed

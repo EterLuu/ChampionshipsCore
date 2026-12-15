@@ -154,9 +154,11 @@ Core 数据同步广播版本化失效域，接收端从数据库重载。定期
 
 以下是需合并到生成文件的示例，`redis-host`、`bingo-worker` 和 `core` 分别替换为 Redis 主机和代理注册服务名。
 
-Core `plugins/ChampionshipsCore/config.yml`：
+Core 的 `plugins/ChampionshipsCore/config.yml` v27 管理跨服连接。游戏启用、卡池和计分来自 `config/games.yml` 的 `games.Bingo`，介绍与公告来自 `config/rules.yml` v2，原生侧栏来自 `config/scoreboards.yml` v2。
 
 ```yaml
+dont-edit-this:
+  version: 27
 redis:
   enabled: true
   instance-id: auto
@@ -172,9 +174,11 @@ bingo:
   heartbeat-timeout-seconds: 20
 ```
 
-Worker `plugins/ChampionshipsBingoWorker/config.yml`：
+Worker 的 `plugins/ChampionshipsBingoWorker/config.yml` v1 保存执行环境设置。启动时会为未标版本的文件补齐版本头，已有不支持的版本会拒绝加载。
 
 ```yaml
+dont-edit-this:
+  version: 1
 enabled: true
 # 生产与调试共用时可设置 test.enabled: true；默认 false。Worker 仍只有一个自然世界 slot。
 test:

@@ -905,7 +905,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     }
 
     @Nullable
-    private ChampionshipTeam teamOf(@NotNull Player player) {
+    public ChampionshipTeam teamOf(@NotNull Player player) {
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team == null) return null;
         if (team.equals(rightTeam()) || team.equals(leftTeam())) return team;

@@ -7,7 +7,7 @@
 - `/cc switch daily`：将大厅切换到自由游玩；已有对局不会被中断。
 - `/cc switch championship`：停止接收自由匹配并清空等待队列；已开始的对局继续结算。
 - `/cc event ...` 与 `/cc game start ...`：两个服务器模式下都保留，运行模式仍分别是 `EVENT` 与 `GAME`。
-- `/cc play`：打开游戏选择菜单。已适配 Bingo、AceRace、龙蛋狂欢、跑路战士、激光乱斗（LaserShowdown）和合成盛宴。菜单只显示同时在 `enabled-games` 和 `daily.enabled-games` 启用的游戏。默认配置开放前五项，合成盛宴有配置但默认不开放。
+- `/cc play`：打开游戏选择菜单。已适配 Bingo、AceRace、龙蛋狂欢、跑路战士、激光乱斗（LaserShowdown）和合成盛宴。菜单只显示同时通过 `enabled` 和 `daily.enabled` 启用的游戏。默认配置开放前五项，合成盛宴有配置但默认不开放。
 - `/cc play leave`：退出等待或正在进行的游戏；同行小队会作为整体退出，场内无人后立即结束实例。远程 Bingo 由 Worker 接收相同命令并通知 Core 完成全队退出。
 - `/cc play leaderboard`：打开榜单分类与详细排名菜单。
 - `/cc daily leave`、`/cc daily stats [游戏]`：兼容入口，用于退出游玩、查看独立统计。
@@ -21,7 +21,7 @@
 
 ## 配置与扩展点
 
-`config.yml` 的 `daily.enabled-games` 是正式比赛游戏列表的日常子集。每个适配器从 `daily.games.<game>` 读取最小人数、最大人数、队伍容量、队伍数量和倒计时；AceRace 和 ParkourWarrior 还读取 `concurrent-instances`。龙蛋狂欢固定分为两队，每张已发布且空闲的末地地图提供一个运行实例。`DailyGameRegistry` 统一登记六项适配器和最低排队组数，`DailyRules` 描述人数与容量。个人和同行小队各计一个排队组。王牌竞速、跑路战士和激光乱斗允许一个组，另外三项至少两个组。实际选入本场的小队仍要满足组数、人数和容量要求。开发步骤见[接入 DAILY](../04-development/06-game-integration.md#接入-daily)。
+主配置的 `mode` 控制大厅模式。每个适配器从 `config/games.yml` v1 的 `games.<PascalCase>.daily` 读取最小人数、最大人数、队伍容量、队伍数量和倒计时；AceRace 和 ParkourWarrior 还读取 `concurrent-instances`。龙蛋狂欢固定分为两队，每张已发布且空闲的末地地图提供一个运行实例。`DailyGameRegistry` 统一登记六项适配器和最低排队组数，`DailyRules` 描述人数与容量。个人和同行小队各计一个排队组。王牌竞速、跑路战士和激光乱斗允许一个组，另外三项至少两个组。实际选入本场的小队仍要满足组数、人数和容量要求。开发步骤见[接入 DAILY](../04-development/06-game-integration.md#接入-daily)。
 
 激光乱斗每局只选择一张已发布地图中的一个非空子场地，全部玩家的出生、复活和旁观落点均使用该场地。默认至少 2 人开局，最多 16 人、16 队，每队最多 1 人，开场倒计时 60 秒；最多持续 15 分钟，任一玩家达到 40 杀立即结束，按击杀数排名结算，同击杀并列获胜。同行小队仍作为整体排队、切换和退出，但成员会分到不同队伍。日常统计项为胜场、场均击杀、爆头率和枪械偏好：场均击杀按已记录战斗数据的场次计算；爆头率按命中头部弹数除以命中敌人总弹数（空枪与误伤队友不计，霰弹逐颗计）；枪械偏好按每条命最终锁定的枪械累计，不作为数字排行榜。没有命中记录时爆头率显示暂无记录。
 
@@ -63,10 +63,10 @@ TAB 使用 `%cc_tab_prefix%`、`%cc_tab_name_color%` 与 `%cc_tab_footer_status%
 
 排行榜占位符格式为 `%cc_daily_lb_<榜单>_<名次>%`，并可追加 `_name` 或 `_value` 只取玩家名/数值。例如：`wins`、`bingo_wins`、`bingo_lines`、`bingo_completed_tasks`、`bingo_max_completed`、`acerace_fastest_lap_<地图>`、`acerace_fastest_three_laps_<地图>`。不存在累计积分榜。PAPI 将地图名转为小写下划线标识。同一榜单有多个地图对应同一个标识时，不返回其中任一地图的结果。菜单和网页按精确注册名查询。可在支持 PlaceholderAPI 的展示插件中配置这些占位符。
 
-大厅侧边栏使用 `config/scoreboards.yml` 的 `daily-lobby`。缺少该节点时使用内置回退模板；可按当前默认资源添加自定义侧栏。
+大厅侧边栏使用 `config/scoreboards.yml` v2 的 `boards.daily-lobby`。缺少该节点时使用内置回退模板；可按当前默认资源添加自定义侧栏。
 
-网页榜单同步由 `leaderboard-sync.enabled-games` 限制为网页端支持的游戏，默认 Bingo、AceRace、龙蛋狂欢和跑路战士。网页的 W³CC 目录已收录 LaserShowdown 的赛事规则；其日常统计仍只在游戏内查看。新增网页指标及榜单接入前，不把该游戏加入榜单同步名单。
+网页榜单同步由 `config/games.yml` 的 `games.<PascalCase>.leaderboard-sync` 限制为网页端支持的游戏，默认 Bingo、AceRace、龙蛋狂欢和跑路战士。网页的 W³CC 目录已收录 LaserShowdown 的赛事规则；其日常统计仍只在游戏内查看。新增网页指标及榜单接入前，不把该游戏加入榜单同步名单。
 
 ## 合成盛宴日常局
 
-`CraftingFeast` 沿用统一的多队匹配规则：至少两个排队组，组队成员保持同队，按人数均衡分队，不要求每队满四人。`daily.games.CraftingFeast` 的 `min-players`、`max-players`、`team-size`、`teams`、`countdown-seconds` 默认分别为2人、16人、每队4人、最多4队和30秒。只有一个排队组时，即使已有四人也继续等待其他排队组。需在 `enabled-games` 和 `daily.enabled-games` 中同时启用。玩法和 Manor 地图说明见 [合成盛宴](01-games.md#合成盛宴)。当局订单与队伍分通过游戏侧栏显示，个人分平均分配并保存到 `daily_match_results`，不计入正式赛事积分；尚无独立网页榜单，不应加入网页同步清单。
+`CraftingFeast` 沿用统一的多队匹配规则：至少两个排队组，组队成员保持同队，按人数均衡分队，不要求每队满四人。`games.CraftingFeast.daily` 的 `min-players`、`max-players`、`team-size`、`teams`、`countdown-seconds` 默认分别为2人、16人、每队4人、最多4队和30秒。只有一个排队组时，即使已有四人也继续等待其他排队组。需同时开启 `games.CraftingFeast.enabled` 和 `games.CraftingFeast.daily.enabled`。玩法和 Manor 地图说明见 [合成盛宴](01-games.md#合成盛宴)。当局订单与队伍分通过游戏侧栏显示，个人分平均分配并保存到 `daily_match_results`，不计入正式赛事积分；尚无独立网页榜单，不应加入网页同步清单。

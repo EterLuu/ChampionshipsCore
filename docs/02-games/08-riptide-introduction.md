@@ -33,7 +33,7 @@
 
 ## 编辑与版本迁移
 
-教学场地按[非消耗型模板](../04-development/05-world-templates-and-virtualization.md#消耗模式与世界租约)挂载，取得租约后预热区块并按需生成。管理员进入任意 Riptide 地图编辑，在准备步骤选择“规则介绍试玩场地”即可查看；机制在正式首轮介绍期间运行。教学配置为 `plugins/ChampionshipsCore/games/riptiderush/introduction.yml`（v1），`enabled: false` 使用原规则介绍，原地图介绍点继续作为教学不可用及正式赛道生成期间的等待点。
+教学场地按[非消耗型模板](../04-development/05-world-templates-and-virtualization.md#消耗模式与世界租约)挂载，取得租约后预热区块并按需生成。管理员进入任意 Riptide 地图编辑，在准备步骤选择“规则介绍试玩场地”即可查看；机制在正式首轮介绍期间运行。教学配置为 `plugins/ChampionshipsCore/games/riptiderush/introduction.yml`（v1），`enabled: false` 使用原规则介绍，原地图的 `spawns.introduction` 继续作为教学不可用及正式赛道生成期间的等待点。
 
 教学世界空闲时固定为晴天正午（6000 tick），每次开始介绍时同步所选正式地图的时间并关闭时间流逝。调整光照不触发建筑重建。
 

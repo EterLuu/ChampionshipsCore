@@ -3,12 +3,17 @@ package ink.ziip.championshipscore.worker;
 import ink.ziip.championshipscore.auth.ProxyForwardingTicket.Verifier;
 import ink.ziip.championshipscore.redis.RedisConsumerConfig;
 import ink.ziip.championshipscore.redis.RedisTransportConfig;
+import ink.ziip.championshipscore.shared.config.ConfigUpgrade;
 
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Duration;
 
-record WorkerConfig(
+public record WorkerConfig(
         boolean enabled,
         String workerId,
         RedisTransportConfig redis,
@@ -23,7 +28,23 @@ record WorkerConfig(
         boolean testEnabled,
         Verifier forwardingVerifier,
         String ticketRejectedMessage) {
+    public static void migrateIfNeeded(Path configFile) throws IOException {
+        var yaml = new YamlConfiguration();
+        try {
+            yaml.load(configFile.toFile());
+        } catch (InvalidConfigurationException invalid) {
+            throw new IOException("Invalid config.yml", invalid);
+        }
+        if (yaml.isSet(ConfigUpgrade.VERSION)) {
+            ConfigUpgrade.requireVersion(yaml.get(ConfigUpgrade.VERSION), 1);
+            return;
+        }
+        yaml.set(ConfigUpgrade.VERSION, 1);
+        ConfigUpgrade.replace(configFile, yaml.saveToString());
+    }
+
     static WorkerConfig load(FileConfiguration config) {
+        ConfigUpgrade.requireVersion(config.get(ConfigUpgrade.VERSION), 1);
         String workerId = text(config, "worker-id");
         RedisTransportConfig redis =
                 new RedisTransportConfig(

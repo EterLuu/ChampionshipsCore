@@ -4,10 +4,12 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
 import ink.ziip.championshipscore.core.config.manager.GameIntroductions;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.presentation.sidebar.SidebarConfiguration;
 import ink.ziip.championshipscore.core.world.template.MapTemplateStore;
 import ink.ziip.championshipscore.core.world.template.TemplateAssets;
 import ink.ziip.championshipscore.core.world.template.TemplateConfigNormalizer;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.shared.config.ConfigUpgrade;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
 import ink.ziip.championshipscore.spi.world.TemplateConsumptionMode;
@@ -77,6 +79,7 @@ public final class PluginLayoutMigrator {
         relocateBlueprints(paths);
         upgradeMain(paths);
         upgradeRules(paths);
+        upgradeScoreboards(paths.scoreboardsFile());
         if (directory(paths.configDir())) upgradeMessages(paths.messageFile());
         retireProjections(paths);
         upgradeMaps(paths);
@@ -433,6 +436,27 @@ public final class PluginLayoutMigrator {
                 .matches("━+");
     }
 
+    private static void upgradeScoreboards(Path file) throws IOException {
+        if (linked(file) || !Files.isRegularFile(file, NOFOLLOW_LINKS)) return;
+        var yaml = read(file);
+        if (!Integer.valueOf(1).equals(yaml.get("dont-edit-this.version", yaml.get("version"))))
+            return;
+        var boards = yaml.getConfigurationSection("boards");
+        if (boards != null) {
+            for (String path : boards.getKeys(true)) {
+                Object value = boards.get(path);
+                if (value instanceof String || value instanceof List<?>) {
+                    Object upgraded = SidebarTokenMigration.upgrade(value);
+                    if (!value.equals(upgraded)) boards.set(path, upgraded);
+                }
+            }
+        }
+        yaml.set("version", null);
+        yaml.set("dont-edit-this.version", 2);
+        SidebarConfiguration.parse(yaml);
+        saveUpgrade(file, yaml);
+    }
+
     private static void upgradeMessages(Path file) throws IOException {
         if (!Files.isRegularFile(file, NOFOLLOW_LINKS)) return;
         var yaml = read(file);
@@ -447,16 +471,6 @@ public final class PluginLayoutMigrator {
 
     private static void saveUpgrade(Path file, YamlConfiguration yaml) throws IOException {
         Files.createDirectories(file.getParent());
-        Path temp = Files.createTempFile(file.getParent(), ".config-", ".tmp");
-        try {
-            yaml.save(temp.toFile());
-            Files.move(
-                    temp,
-                    file,
-                    StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temp);
-        }
+        ConfigUpgrade.replace(file, yaml.saveToString());
     }
 }

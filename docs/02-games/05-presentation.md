@@ -94,6 +94,12 @@ Core 和 Bingo Worker 上，每位玩家的 Tab 都保留当前服务器的所�
 
 ChampionshipsCore 内置基于 FastBoard 的统一侧栏。按玩家上下文依次选择参赛/旁观游戏板、地图 prepare 编辑板、DAILY 大厅板、管理员地图状态板和赛事大厅板；管理员地图状态板在所在世界有地图定义时显示。远程 Bingo 的模板由 Core 随比赛 manifest 下发，Worker 复用同一份配置。
 
-21 个游戏的本地侧栏均由原生 `<Game>Sidebar` 按当前会话和查看者提供模板值，使用 `config/scoreboards.yml` 即可展示。既有 PAPI 扩展继续供外部插件调用，模板字段与 PAPI 变量分别维护。远程 Bingo 由 `WorkerSidebar` 在 Worker 生成对应内容。
+`config/scoreboards.yml` v2 的默认模板只使用原生 `{...}`。21 个游戏的本地侧栏均由 `<Game>Sidebar` 按当前会话和查看者提供模板值，使用 `config/scoreboards.yml` 即可展示。既有 PAPI 扩展继续供外部插件调用，模板字段与 PAPI 变量分别维护。远程 Bingo 由 `WorkerSidebar` 在 Worker 生成对应内容。
+
+赛事大厅的 `{lobby.round-total}`、`{lobby.round-max}`、`{lobby.round-weight}` 分别显示已赛轮数、总轮数和下轮倍率。`{lobby.player-points}`、`{lobby.player-rank}`、`{lobby.team-points}`、`{lobby.team-rank}` 按查看者计算，未上榜显示 `-`。
+
+游戏共用 `{game.map}`、`{game.status}` 等字段。空岛两项共用 `{skyisland.border-distance}`、`{skyisland.teams}`、`{skyisland.alive}`。龙蛋狂欢用 `{decarnival.team}` 和 `{decarnival.rival}` 显示本队和对手。查看者属于决赛队时始终先列本队，其他人先看左队。具体字段见[默认模板](../../core/core-runtime/src/main/resources/scoreboards.yml)。
+
+启动迁移 v1 时会转换板内已知表达式和旧字段名。Core 为自定义模板保留 `settings.papi-fallback: true`，关闭后默认侧栏仍有全部数据。外部插件仍可使用上文列出的 PAPI 变量。
 
 所有标题、行文本、颜色、游戏模板和地图覆盖均位于 `config/scoreboards.yml`。配置支持 `&`、`#RRGGBB` 和 `&#RRGGBB` 颜色写法，最多渲染 15 行；`/cc admin reload --confirm` 原子重载，配置无效时继续使用上一份有效快照。默认模板展示赛事、游戏、队伍、对手、排行榜及管理员警告。

@@ -22,6 +22,7 @@ docs/
 | 1.3 | [认证部署](01-getting-started/01-auth-deployment.md) | 可选 AuthBridge 与 AuthProxy 安装 |
 | 1.4 | [跨服架构](01-getting-started/02-bingo-remote-architecture.md) | 权威边界、manifest、状态机、重放与故障恢复 |
 | 1.5 | [地图模板部署与迁移](03-operations/01-deployment-and-migration.md) | 局部坐标、旧版来源、发布与回滚验收 |
+| 1.6 | [配置参考](03-operations/01-configuration-reference.md) | Core v27、游戏目录、介绍公告、原生侧栏、地图与配套插件升级 |
 
 ## 2. 游戏与地图（02-games）
 

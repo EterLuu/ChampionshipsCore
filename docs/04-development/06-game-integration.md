@@ -4,7 +4,7 @@
 
 ## 游戏接入表
 
-21 项游戏在 `config.yml` 统一使用 `GameTypeEnum.configurationName()` 返回的 PascalCase 枚举名，包括 `FrostbiteConquest` 和 `FrostbiteFrenzy`。命令、补全及 `config/rules.yml` 使用 `commandName()`，这两项分别为 `frostbite-conquest`、`frostbite-showdown`。`CCConfig` 读取 `formal-events.<游戏>.maps` 时优先取枚举键，仅缺失时回退到命令键。模板目录由 `MapTemplateId.gameDirectory` 决定。显示名称见[游戏指南](../02-games/01-games.md)。
+21 项游戏在 `config/games.yml` v1 和 `config/rules.yml` v2 的 `games` 下统一使用 `GameTypeEnum.configurationName()` 返回的 PascalCase 枚举名。`GamesConfig` 读取各项的 `enabled`、`formal-maps`、`leaderboard-sync`、`daily`、`rules`、`scoring`。例如跑酷追击次数上限从 `games.ParkourTag.rules.max-chaser-times` 读取。命令与补全用 `commandName()`，模板目录由 `MapTemplateId.gameDirectory` 决定。显示名称见[游戏指南](../02-games/01-games.md)。
 
 | 枚举 | 命令 | 启动类型 | 内部分区 | 正式轮次 | DAILY 适配器 | 主要入口与注意事项 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -32,7 +32,7 @@
 
 “按序”使用本次选中的完整地图序列，每张图开一轮。“首图三轮”只用第一张。“循环三轮”按顺序重复至三轮，超出的地图不参与本次赛程。指定单图会相应地重复该图。配对使用首图，轮数为 `min(9, 队数 - 1)`，前半段向上取整用预排轮转，随后按成绩与交手记录排对阵。决赛由 `FinaleStart` 单独启动，局内分局按对应玩法处理。
 
-表内的 DAILY 表示已有程序入口。实际开放还要满足游戏开关、`daily.enabled-games`、模式、排队条件和可用场地，见[自由游玩](../02-games/04-daily-mode.md)。`FormalEventMapResolverTest` 对照枚举、命令、启动类型、分区、两图轮换和日常适配器检查此表。
+表内的 DAILY 表示已有程序入口。实际开放还要满足游戏开关、`daily.enabled`、模式、排队条件和可用场地，见[自由游玩](../02-games/04-daily-mode.md)。`FormalEventMapResolverTest` 对照枚举、命令、启动类型、分区、两图轮换和日常适配器检查此表。
 
 ## 二十一项游戏场地与会话架构矩阵
 
@@ -68,10 +68,10 @@
 
 1. **先定义游戏身份。** 能独立进入命令、投票、地图池、计分和展示的玩法分开注册。检查 `GameTypeEnum` 的名称、解析、补全与展示映射，补齐 `GameModule` 的类型化构造项。新增静态字段后检查定义表确实能反查这个枚举。已知类型使用 `manager(GameModule.ACE_RACE)`，运行时选择使用 `getAreaManager(game)`。
 2. **选对承载方式。** 常驻场地用 `ArenaSlot<C>`，按局构造 `MultiTeamMatchSession<C>` 或 `PairedMatchSession<C>`。新增决赛先接入 `FinaleGameRegistry`，普通赛程由 `FormalScheduleRegistry` 从全部枚举扣除决赛后构造。双队批量开局接入 `GameStartRules` 的 `PAIRED_COPIES` 分支。玩法只需要特殊轮间准备时，参考 `RiptideRushScheduleManager` 覆写对应钩子。
-3. **建立地图定义。** 根包的 Manager 处理扫描、注册和编辑入口。`config/` 读取持久参数，`runtime/` 管理实际场地和事件，`mechanics/` 与 `geometry/` 负责可独立测试的规则和几何，`model/` 存放领域模型。仅在有职责时建包。编辑器使用 `PrepareSessionManager`、`PrepareFlowDefinition` 与现有步骤，复用坐标转换。检查创建、载入、草稿保存、发布、改名重建和删除。
+3. **建立地图定义。** 在 `core/core-games/src/main/resources/` 下添加 `<game_slug>/map.yml` v1，按[地图配置结构](05-world-templates-and-virtualization.md#地图配置结构)组织空间参数。根包的 Manager 处理扫描、注册和编辑入口。`config/` 读取持久参数，`runtime/` 管理实际场地和事件，`mechanics/` 与 `geometry/` 负责可独立测试的规则和几何，`model/` 存放领域模型。仅在有职责时建包。编辑器使用 `PrepareSessionManager`、`PrepareFlowDefinition` 与现有步骤，复用坐标转换。检查创建、载入、草稿保存、发布、改名重建和删除。
 4. **接入所有启动方式。** 通过 `GameStartArguments` 解析选择，在 `GameStartRules` 和 `GameAdmission` 写入共享约束。手动局与正式赛都要支持注册地图和明确队伍。测试入口从 `TestSessionManager` 带入测试名册，DAILY 只为实际支持的游戏接入。避免在命令、菜单和监听器中复制人数条件或创建第二份场地列表。
 5. **建立局内行为。** 把出生点、可见策略、装备、事件、计时、得分和清理挂进[场地生命周期](07-match-lifecycle.md#场地阶段)。把同一玩家的关联状态放在同一个对象。退出、换局和重连分别验证。所有直接调用、定时扫描、交互和延迟动作都重新验证游戏资格。
-6. **补全公开入口。** 核对默认游戏开关、`formal-events`、投票、命令补全与权限、规则介绍、语言、GUI、侧栏、PAPI、正式排名和统计。游戏名称、队名、分数和角色显示按[旁观契约](03-spectator-visibility-contract.md)逐端核对。更新[游戏指南](../02-games/01-games.md)、本表及[无人测试支持范围](../06-unattended-testing/03-game-test-progress.md)。测试覆盖范围写实际能力。
+6. **补全公开入口。** 核对默认游戏开关、`formal-maps`、投票、命令补全与权限、规则介绍、语言、GUI、`config/scoreboards.yml` v2 的原生侧栏字段、外部 PAPI、正式排名和统计。游戏名称、队名、分数和角色显示按[旁观契约](03-spectator-visibility-contract.md)逐端核对。更新[游戏指南](../02-games/01-games.md)、本表及[无人测试支持范围](../06-unattended-testing/03-game-test-progress.md)。测试覆盖范围写实际能力。
 7. **建立可失败的验证。** 先验证纯规则、坏配置和容量拒绝，再检查所有启动模式、延迟完成、中止与复用。执行[比赛启动检查](../05-validation/01-game-start-validation.md)及[隔离服回归](../05-validation/06-lifecycle-regression.md)。包移动后用干净构建排除残留类。
 
 ## 玩法能力接口
@@ -244,20 +244,22 @@ public final class ExampleSidebar {
 
 ## 游戏介绍的统一格式
 
-`config/rules.yml` 使用 `dont-edit-this.version` 版本 1。除版本节外，顶层为 `titles` 和每个游戏各自的命令名。每项都正好包含 `goal`、`play`、`score`、`tips`。标题是 1 至 10 个 Unicode 码点的纯文本。游戏每节是 1 至 4 行列表，每行 1 至 32 个码点。所有内容不留首尾空白，不写控制符、颜色代码、装饰分隔线。项目符号、颜色、标题及节次由 `GameIntroductions` 统一生成。
+`config/rules.yml` v2 使用 `titles`、`schedule`、`games` 三个业务节点。`titles` 的每个标题为 1 至 10 个 Unicode 码点。`games.<PascalCase>` 下的 `goal`、`play`、`score`、`tips` 各为 1 至 4 行纯文本，每行 1 至 30 个码点，添加项目符号后须符合聊天单行宽度。标题与正文不写首尾空白、控制符、颜色代码或装饰分隔线。
+
+每个游戏另需 `announcement.introduction` 与 `announcement.points` 两组非空公告，各至少包含一次 `&#ff6b26` 高亮。`schedule.next-round-soon` 保存下轮提示。`GameIntroductions` 为这些行统一添加 `schedule.border`，正文中勿重复放置边框。
 
 下面仅示范单个游戏的结构。编辑时保留同文件中其他游戏及四个公共标题。填入的规则和数值要核对当前玩法与运营配置。
 
 ```yaml
-acerace:
-  goal:
-    - 按顺序通过检查点，尽快到达终点。
-  play:
-    - 跟随赛道标记，利用跳板通过障碍。
-  score:
-    - 完赛名次影响本局得分。
-  tips:
-    - 漏过检查点时先回到赛道。
+games:
+  AceRace:
+    goal: [按顺序通过检查点，尽快到达终点。]
+    play: [跟随赛道标记，利用跳板通过障碍。]
+    score: [完赛名次影响本局得分。]
+    tips: [漏过检查点时先回到赛道。]
+    announcement:
+      introduction: ['&#ff6b26王牌竞速 &#ededed按顺序通过检查点。']
+      points: ['&#ff6b26计分 &#ededed完赛名次影响得分。']
 ```
 
 `ConfigurationManager` 先校验整份介绍，待相关配置成功后发布新快照。缺少整个文件时会从资源复制。已有文件新增游戏要显式补齐，未知键、漏节、多节、空行和越界都应拒绝。地图 YAML 只保存地图和机制参数，禁止再写按图显示的 `rules` 介绍。远程场次在创建 manifest 时冻结介绍。测试入口为 `GameIntroductionsTest`。
@@ -294,7 +296,7 @@ acerace:
 
 `DailyTeamAllocator` 按人数状态搜索并回放最优分配。激光乱斗的同行小队共享排队和退出归属，入场后各自比赛。`DailyStarts` 标识启动请求，`DailyTeams` 拥有临时队伍，`DailyLobbyDisplay` 发布大厅快照。取得场地后按原条目整组出队，失败保留排位并仅释放本次队伍。离线计时和结算标记归 `DailySession`，旧回调不得接管新会话。
 
-1. 在 `DailyGameRegistry` 登记创建适配器的方法和最低排队组数。构造函数只绑定插件与游戏，实际场地按启动时的注册表查询。`DailyGameSettings` 从同一注册表读取 `daily.games.<枚举名>`。默认提供配置与默认开放是两项决定，`daily.enabled-games` 可以只取子集。
+1. 在 `DailyGameRegistry` 登记创建适配器的方法和最低排队组数。构造函数只绑定插件与游戏，实际场地按启动时的注册表查询。`DailyGameSettings` 从同一注册表读取 `games.<枚举名>.daily`。默认提供配置与默认开放是两项决定，逐项设置 `daily.enabled`。
 2. 通过 `DailyRules` 定义人数、队伍尺寸、队数与倒计时。排队组数和人数各自校验一次，筛选能放入本局的小队后再复核实际入选集合。王牌竞速和跑路战士支持单人。激光乱斗允许一个排队组，仍须至少两名玩家。其他现有游戏至少两个排队组。
 3. `DailyGameAdapter.availableSlots` 和 `start` 使用相同的可用条件。本地候选走 `GameAdmission.isDailyCandidate`，按游戏再检查可用分区或场地要求。异步启动前后都核对 `DailyGameAdapter.Attempt`，取消后返回的实例由原请求清理。不要修改正式队伍来凑临时队伍。
 4. 接入 `DailySession`、进度、战绩及菜单。核对地图名、版本、规则版本、指标方向与排序。需要保存新纪录时同时检查数据库迁移、地图改名、PAPI、网页快照和失败重试。详细约束见[数据与交付](08-data-and-delivery.md#日常战绩)。
