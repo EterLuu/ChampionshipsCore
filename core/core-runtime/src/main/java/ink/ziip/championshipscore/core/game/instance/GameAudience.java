@@ -30,6 +30,27 @@ public class GameAudience {
         }
     }
 
+    public void preparation(String message) {
+        area.announceGamePreparation(message);
+    }
+
+    public void preparation(String message, String title, String subtitle) {
+        area.announceGamePreparation(message, title, subtitle);
+    }
+
+    public void end(String title, String subtitle) {
+        area.announceGameEnd(title, subtitle);
+    }
+
+    public void preparationCountdown(int seconds) {
+        area.showPreparationCountdown(seconds);
+    }
+
+    public void introduce() {
+        var rules = area.getIntroductionRules();
+        if (rules != null && !rules.isEmpty()) area.broadcastRuleSection(rules.getFirst());
+    }
+
     public void message(String message) {
         present(viewers(), viewer -> viewer.sendMessage(message));
     }

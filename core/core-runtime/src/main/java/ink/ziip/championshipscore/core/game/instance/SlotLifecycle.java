@@ -15,6 +15,7 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.core.game.start.ArenaSelection;
+import ink.ziip.championshipscore.core.game.venue.PairedCopyVenue;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.player.ChampionshipPlayer;
 import ink.ziip.championshipscore.core.player.PlayerManager;
@@ -411,7 +412,7 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     }
 
     /** Publish the failed admission before releasing its participants and arena. */
-    protected final void failCurrentRun(Throwable failure) {
+    public final void failCurrentRun(Throwable failure) {
         if (disposed || getGameStageEnum() == GameStageEnum.WAITING) return;
         logGame(Level.SEVERE, "Lifecycle", failure.toString());
         GameRun failed = run;
@@ -566,7 +567,7 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     }
 
     /** Acquire once during admission. Standalone and test games always start fresh. */
-    protected final <T> T roundHistory(Class<T> type, java.util.function.Supplier<T> create) {
+    public final <T> T roundHistory(Class<T> type, java.util.function.Supplier<T> create) {
         var context = getExecutionContext();
         return context.formalEvent()
                 ? plugin.getScheduleManager().roundHistory(gameTypeEnum, context, type, create)
@@ -923,6 +924,10 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     }
 
     /** Duration is captured by the shared preparation request, including interactive lessons. */
+    public final int introductionSeconds() {
+        return getIntroductionDurationSeconds();
+    }
+
     protected int getIntroductionDurationSeconds() {
         return INTRODUCTION_DURATION;
     }
@@ -1059,10 +1064,14 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
      */
     protected Vector[] getCountdownBlockDisappearanceBounds() {
         if (!gameConfig.hasCountdownBlockDisappearance()) return null;
-        return new Vector[] {
-            gameConfig.getCountdownBlockDisappearancePos1().clone(),
-            gameConfig.getCountdownBlockDisappearancePos2().clone()
-        };
+        var first = gameConfig.getCountdownBlockDisappearancePos1().clone();
+        var second = gameConfig.getCountdownBlockDisappearancePos2().clone();
+        var session = slot().activeSession();
+        if (session != null && session.venue() instanceof PairedCopyVenue pair) {
+            first.add(pair.offset());
+            second.add(pair.offset());
+        }
+        return new Vector[] {first, second};
     }
 
     /**

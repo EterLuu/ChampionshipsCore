@@ -17,11 +17,12 @@ import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.core.game.manager.GameAdmission;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.manager.ScopedEventRouter;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.game.start.ArenaSelection;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.GameStartArguments;
@@ -36,7 +37,7 @@ import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.games.acerace.AceRaceManager;
 import ink.ziip.championshipscore.games.acerace.config.AceRaceConfig;
-import ink.ziip.championshipscore.games.acerace.runtime.AceRaceArea;
+import ink.ziip.championshipscore.games.acerace.runtime.AceRaceSession;
 import ink.ziip.championshipscore.games.bingo.BingoManager;
 import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.games.bingo.runtime.BingoArea;
@@ -399,10 +400,10 @@ class GameStartServiceTest {
         return document;
     }
 
-    private static List<AceRaceArea> raceCopies(Fixture f) throws Exception {
+    private static List<ArenaSlot<BaseGameConfig>> raceCopies(Fixture f) throws Exception {
         var game = GameTypeEnum.AceRace;
-        var first = allocate(AceRaceArea.class);
-        var second = allocate(AceRaceArea.class);
+        ArenaSlot<BaseGameConfig> first = allocate(ArenaSlot.class);
+        ArenaSlot<BaseGameConfig> second = allocate(ArenaSlot.class);
         for (var copy : List.of(first, second)) {
             set(copy, "gameStageEnum", GameStageEnum.WAITING);
             set(copy, "gameConfig", new AceRaceConfig(f.plugin, "Chosen"));
@@ -635,6 +636,10 @@ class GameStartServiceTest {
                             (p, m, a) ->
                                     switch (m.getName()) {
                                         case "getPlayer" -> online.get(a[0]);
+                                        case "getPluginManager" ->
+                                                proxy(
+                                                        org.bukkit.plugin.PluginManager.class,
+                                                        (p2, m2, a2) -> null);
                                         case "getWorld" -> null;
                                         case "isPrimaryThread" -> false;
                                         case "getScheduler" -> scheduler;
@@ -671,11 +676,13 @@ class GameStartServiceTest {
                     };
             set(config, "preparePublished", true);
             set(config, "prepareDirty", false);
-            BaseMultiTeamGameInstance area =
+            ArenaSlot<?> area =
                     switch (game) {
                         case FrostbiteFrenzy -> allocate(FrostbiteArea.class);
                         case RiptideRush -> allocate(RiptideRushArea.class);
-                        case AceRace -> allocate(AceRaceArea.class);
+                        case AceRace ->
+                                new ArenaSlot<>(
+                                        plugin, game, (AceRaceConfig) config, AceRaceSession::new);
                         default -> throw new AssertionError(game);
                     };
             set(area, "plugin", plugin);
@@ -683,9 +690,14 @@ class GameStartServiceTest {
             set(area, "gameConfig", config);
             set(area, "gameTypeEnum", game);
             set(area, "gameStageEnum", GameStageEnum.WAITING);
-            set(area, "gameTeams", new ArrayList<ChampionshipTeam>());
-            set(area, "gamePlayers", new ArrayList<UUID>());
-            BaseGameInstanceManager<?> gameAreas =
+            if (area instanceof BaseMultiTeamGameInstance) {
+                set(area, "gameTeams", new ArrayList<ChampionshipTeam>());
+                set(area, "gamePlayers", new ArrayList<UUID>());
+            } else {
+                set(area, "mapLifecycle", null);
+                set(manager, "eventRouter", new ScopedEventRouter(plugin, manager.presence()));
+            }
+            ArenaSlotManager<?, ?> gameAreas =
                     switch (game) {
                         case FrostbiteFrenzy -> new FrostbiteManager(plugin);
                         case RiptideRush -> new RiptideRushManager(plugin);
@@ -698,9 +710,9 @@ class GameStartServiceTest {
                         "instancesByMap",
                         new ConcurrentHashMap<>(Map.of(ROSTER_MAP, List.of(area))));
             @SuppressWarnings("unchecked")
-            Map<String, BaseMultiTeamGameInstance> maps =
-                    (Map<String, BaseMultiTeamGameInstance>)
-                            field(BaseGameInstanceManager.class, "areas").get(gameAreas);
+            Map<String, ArenaSlot<?>> maps =
+                    (Map<String, ArenaSlot<?>>)
+                            field(ArenaSlotManager.class, "areas").get(gameAreas);
             maps.put(ROSTER_MAP, area);
             set(manager, "areaManagers", Map.of(game, gameAreas));
             PrepareSessionManager prepare = PrepareFixture.create();
@@ -1284,12 +1296,13 @@ class GameStartServiceTest {
         }
     }
 
-    private static final class Maps extends BaseGameInstanceManager<BaseGameInstance> {
+    private static final class Maps
+            extends ArenaSlotManager<BaseGameConfig, ArenaSlot<BaseGameConfig>> {
         Maps(ChampionshipsCore p) {
             super(p);
         }
 
-        void registerCopies(BaseGameInstance... areas) {
+        void registerCopies(ArenaSlot<BaseGameConfig>... areas) {
             registerMapInstances("Chosen", List.of(areas));
         }
 

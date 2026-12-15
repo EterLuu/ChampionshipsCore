@@ -2,10 +2,12 @@ package ink.ziip.championshipscore.games.parkourwarrior.presentation;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.papi.BaseGamePlaceholder;
+import ink.ziip.championshipscore.games.parkourwarrior.ParkourWarriorManager;
+import ink.ziip.championshipscore.games.parkourwarrior.config.ParkourWarriorConfig;
 import ink.ziip.championshipscore.games.parkourwarrior.runtime.ParkourTally;
-import ink.ziip.championshipscore.games.parkourwarrior.runtime.ParkourWarriorTeamArea;
+import ink.ziip.championshipscore.games.parkourwarrior.runtime.ParkourWarriorSession;
 import ink.ziip.championshipscore.games.registry.GameModule;
 
 import org.bukkit.OfflinePlayer;
@@ -13,7 +15,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.function.ToIntFunction;
 
-public class ParkourWarriorExpansion extends BaseGamePlaceholder<ParkourWarriorTeamArea> {
+public class ParkourWarriorExpansion extends BaseGamePlaceholder<ArenaSlot<ParkourWarriorConfig>> {
     public ParkourWarriorExpansion(RuntimePlugin championshipsCore) {
         super(championshipsCore);
     }
@@ -24,7 +26,7 @@ public class ParkourWarriorExpansion extends BaseGamePlaceholder<ParkourWarriorT
     }
 
     @Override
-    protected BaseGameInstanceManager<ParkourWarriorTeamArea> getManager() {
+    protected ParkourWarriorManager getManager() {
         return plugin.getGameManager().manager(GameModule.PARKOUR_WARRIOR);
     }
 
@@ -41,7 +43,7 @@ public class ParkourWarriorExpansion extends BaseGamePlaceholder<ParkourWarriorT
             return ScoreMessages.PLACEHOLDER_NONE;
         for (var metric : CheckpointMetric.values()) {
             if (!params.startsWith(metric.prefix)) continue;
-            var area = resolveArea(params, metric.prefix, offlinePlayer);
+            var area = resolveSession(params, metric.prefix, offlinePlayer);
             if (area == null) return ScoreMessages.PLACEHOLDER_NONE;
             return Integer.toString(
                     metric.value.applyAsInt(area.getPlayerProgress(offlinePlayer.getUniqueId())));
@@ -51,7 +53,8 @@ public class ParkourWarriorExpansion extends BaseGamePlaceholder<ParkourWarriorT
         int split = params.lastIndexOf('_');
         if (split <= prefix.length() || split == params.length() - 1)
             return ScoreMessages.PLACEHOLDER_NONE;
-        var area = resolveAreaByName(params.substring(prefix.length(), split), offlinePlayer);
+        var area =
+                active(resolveAreaByName(params.substring(prefix.length(), split), offlinePlayer));
         if (area == null) return ScoreMessages.PLACEHOLDER_NONE;
         return Integer.toString(
                 area.getPlayerProgress(offlinePlayer.getUniqueId())
@@ -72,5 +75,16 @@ public class ParkourWarriorExpansion extends BaseGamePlaceholder<ParkourWarriorT
             prefix = "player_" + name + "_checkpoints_";
             this.value = value;
         }
+    }
+
+    private ParkourWarriorSession resolveSession(
+            String params, String prefix, OfflinePlayer player) {
+        return active(resolveArea(params, prefix, player));
+    }
+
+    private static ParkourWarriorSession active(ArenaSlot<ParkourWarriorConfig> slot) {
+        return slot != null && slot.activeSession() instanceof ParkourWarriorSession session
+                ? session
+                : null;
     }
 }

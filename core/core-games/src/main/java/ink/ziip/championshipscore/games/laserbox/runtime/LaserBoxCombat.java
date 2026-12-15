@@ -25,10 +25,10 @@ import org.bukkit.util.Vector;
 import java.util.*;
 
 final class LaserBoxCombat {
-    private final LaserBoxArea area;
+    private final LaserBoxSession area;
     private final RuntimePlugin plugin;
 
-    LaserBoxCombat(LaserBoxArea area, RuntimePlugin plugin) {
+    LaserBoxCombat(LaserBoxSession area, RuntimePlugin plugin) {
         this.area = area;
         this.plugin = plugin;
     }
@@ -99,8 +99,8 @@ final class LaserBoxCombat {
 
     private void fire(
             Player shooter, LaserGun gun, UUID owner, boolean onRight, boolean intercept) {
-        Set<UUID> ids = new LinkedHashSet<>(area.getParticipantUniqueIds());
-        ids.addAll(area.getSpectatorUniqueIds());
+        Set<UUID> ids = new LinkedHashSet<>(area.participants());
+        ids.addAll(area.slot().getSpectatorUniqueIds());
         Location shotEye = shooter.getEyeLocation();
         List<Player> viewers =
                 LaserBeam.viewers(
@@ -110,7 +110,7 @@ final class LaserBoxCombat {
                         gun.range(),
                         ids.stream().map(Bukkit::getPlayer).filter(Objects::nonNull).toList());
         LaserBoxRound shootingRound = area.round;
-        long generation = area.captureGameGeneration();
+        long generation = area.slot().captureGameGeneration();
         LaserShotEngine.fire(
                 shooter,
                 gun,
@@ -120,7 +120,7 @@ final class LaserBoxCombat {
 
                     public boolean current() {
                         return area.round == shootingRound
-                                && area.captureGameGeneration() == generation
+                                && area.slot().captureGameGeneration() == generation
                                 && area.combatLive()
                                 && area.active(shooter);
                     }
@@ -139,7 +139,8 @@ final class LaserBoxCombat {
                     }
 
                     public void intercept(Entity entity, Vector point) {
-                        LaserBoxArea.Grenade grenade = area.grenades.remove(entity.getUniqueId());
+                        LaserBoxSession.Grenade grenade =
+                                area.grenades.remove(entity.getUniqueId());
                         if (grenade == null) return;
                         Location location = entity.getLocation();
                         entity.remove();
@@ -195,9 +196,9 @@ final class LaserBoxCombat {
                 || !area.isGameplayParticipant(victim)
                 || victim.getGameMode() != GameMode.ADVENTURE
                 || !area.round.ready(victim.getUniqueId())
-                || !introduction && !gas && area.notInArea(victim.getLocation())
+                || !introduction && !gas && area.slot().notInArea(victim.getLocation())
                 || area.right(victim.getUniqueId()) == onRight
-                || owner != null && !area.isGameplayParticipant(owner)) return false;
+                || owner != null && !area.slot().isGameplayParticipant(owner)) return false;
         UUID id = victim.getUniqueId();
         if (area.round.protectedFromHits(id)) return false;
         if (gas && area.smoke.contains(victim)) return false;
@@ -211,8 +212,7 @@ final class LaserBoxCombat {
             victim.setLevel((int) Math.ceil(area.round.health(id)));
             return false;
         }
-        UUID killer =
-                owner != null && area.getParticipantUniqueIds().contains(owner) ? owner : null;
+        UUID killer = owner != null && area.participants().contains(owner) ? owner : null;
         LaserBoxRound.DamageResult result =
                 area.round.damage(
                         id, area.right(id), gas || introduction, killer, amount, !introduction);
@@ -251,10 +251,7 @@ final class LaserBoxCombat {
                             0.03);
         }
         if (killer != null && !introduction) {
-            ChampionshipTeam killerTeam =
-                    area.right(killer)
-                            ? area.getRightChampionshipTeam()
-                            : area.getLeftChampionshipTeam();
+            ChampionshipTeam killerTeam = area.right(killer) ? area.rightTeam() : area.leftTeam();
             LaserKillFeedback.burst(
                     victim,
                     TeamColors.fromHex(killerTeam.getColorCode()),
@@ -278,7 +275,7 @@ final class LaserBoxCombat {
         victim.setLevel(0);
         victim.setExp(0F);
         victim.removePotionEffect(PotionEffectType.GLOWING);
-        area.recoveryMechanic().eliminate(victim, null);
+        area.slot().recoveryMechanic().eliminate(victim, null);
         area.loadout.clearMovementSpeed(victim);
         if (area.round.respawning(id)) {
             LaserCombatMessages.showDeathBeat(
@@ -288,20 +285,20 @@ final class LaserBoxCombat {
                     Math.max(1, area.round.respawnRemaining(id)));
         }
         if (killer != null && !introduction) {
-            area.addPlayerPoints(killer, area.getGameConfig().getKillPoints());
+            area.addPlayerPoints(killer, area.slot().getGameConfig().getKillPoints());
             Player player = Bukkit.getPlayer(killer);
             LaserBoxRound feedbackRound = area.round;
-            long feedbackGeneration = area.captureGameGeneration();
+            long feedbackGeneration = area.slot().captureGameGeneration();
             if (player != null)
                 LaserKillFeedback.play(
                         player,
                         feedbackRound.kills(killer),
                         plugin,
                         () ->
-                                area.captureGameGeneration() == feedbackGeneration
-                                        && !area.isDisposed()
+                                area.slot().captureGameGeneration() == feedbackGeneration
+                                        && area.current()
                                         && area.round == feedbackRound
-                                        && !area.notAreaPlayer(player));
+                                        && !area.slot().notAreaPlayer(player));
         }
         String weaponName =
                 weapon == null
@@ -315,14 +312,15 @@ final class LaserBoxCombat {
                 owner == null
                         ? MessageConfig.codeText("laser-box-area.hit-1")
                         : CoreMessages.formatPlayerName(plugin, owner);
-        area.audience()
+        area.slot()
+                .audience()
                 .message(
                         LaserCombatMessages.elimination(
                                 hitRegion,
                                 attackerName,
                                 CoreMessages.formatPlayerName(plugin, victim),
                                 weaponName));
-        if (!introduction && (area.round.right() == 0 || area.round.left() == 0)) area.endGame();
+        if (!introduction && (area.round.right() == 0 || area.round.left() == 0)) area.finishBout();
         return true;
     }
 }

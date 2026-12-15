@@ -26,7 +26,7 @@ import java.util.UUID;
  * configured copy-0 template shifted onto this copy's slot via {@link BattleBoxLayout#delta(int)},
  * so a match's spawns, wool floor and bounds always line up with the arena physically pasted for
  * its {@code copyIndex}. Block operations (counting/resetting the centre wool) live here since they
- * are geometry-bound; scoring stays in {@link BattleBoxArea} which owns the point tallies.
+ * are geometry-bound; scoring stays in {@link BattleBoxSession} which owns the point tallies.
  */
 @Getter
 public class BattleBoxMatch {

@@ -4,12 +4,14 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponSelection;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
-import ink.ziip.championshipscore.games.laserbox.geometry.LaserBoxGeometry;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
 
@@ -43,7 +45,7 @@ class LaserBoxSelectionTest {
         try (var f = new Fixture()) {
             set(f.area, "round", null);
             for (var stage : List.of(GameStageEnum.PREPARATION, GameStageEnum.COUNTDOWN)) {
-                set(f.area, "gameStageEnum", stage);
+                InstanceFixture.stage(f.slot, stage);
                 assertTrue(f.area.isGunSelectionStage());
                 assertTrue(f.canSelect(null, null));
             }
@@ -67,15 +69,15 @@ class LaserBoxSelectionTest {
                 switch (state) {
                     case "spectator" -> f.mode = GameMode.SPECTATOR;
                     case "disconnect" -> f.connected = false;
-                    case "new-run" -> set(f.area, "startGeneration", 1L);
+                    case "new-run" -> set(f.slot, "startGeneration", 1L);
                     case "new-round" -> set(f.area, "round", new LaserBoxRound());
                     case "new-life" -> {
                         f.round.disconnect(f.id);
                         set(f.round, "tick", 80);
                         assertTrue(f.round.respawn(f.id));
                     }
-                    case "disposed" -> set(f.area, "disposed", true);
-                    case "end" -> set(f.area, "gameStageEnum", GameStageEnum.END);
+                    case "disposed" -> set(f.slot, "disposed", true);
+                    case "end" -> InstanceFixture.stage(f.slot, GameStageEnum.END);
                     case "introduction" -> markIntroduction(f.area);
                 }
                 assertFalse(f.canSelect(), state);
@@ -83,10 +85,11 @@ class LaserBoxSelectionTest {
         }
     }
 
-    private static void markIntroduction(LaserBoxArea area) throws Exception {
+    private static void markIntroduction(LaserBoxSession area) throws Exception {
         // This admission fixture does not run the teaching arena; GamePreparationTest owns ticks.
         Object preparation =
-                ink.ziip.championshipscore.core.game.instance.InstanceFixture.preparation(area);
+                ink.ziip.championshipscore.core.game.instance.InstanceFixture.preparation(
+                        area.slot());
         var active = field(preparation.getClass(), "introduction");
         var constructor =
                 active.getType().getDeclaredConstructor(long.class, long.class, int.class);
@@ -96,7 +99,8 @@ class LaserBoxSelectionTest {
 
     private static final class Fixture implements AutoCloseable {
         final Object oldServer = field(Bukkit.class, "server").get(null);
-        final LaserBoxArea area = allocate(LaserBoxArea.class);
+        final ArenaSlot<LaserBoxConfig> slot = allocate(ArenaSlot.class);
+        final LaserBoxSession area;
         final LaserBoxRound round = new LaserBoxRound();
         final UUID id = UUID.randomUUID();
         final LaserWeaponSelection life;
@@ -137,23 +141,34 @@ class LaserBoxSelectionTest {
             var manager = allocate(GameManager.class);
             set(plugin, "loaded", true);
             set(plugin, "gameManager", manager);
-            new ParticipantFixture(manager).claim(area, id);
+            new ParticipantFixture(manager).claim(slot, id);
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
-            set(area, "plugin", plugin);
-            var team = allocate(ink.ziip.championshipscore.api.team.ChampionshipTeam.class);
-            set(team, "members", Set.of(id));
-            set(area, "rightChampionshipTeam", team);
-            set(area, "gameStageEnum", GameStageEnum.PROGRESS);
+            set(
+                    plugin,
+                    "pluginMeta",
+                    proxy(
+                            io.papermc.paper.plugin.configuration.PluginMeta.class,
+                            (p, m, a) -> "championshipscore"));
+            set(slot, "plugin", plugin);
+            var config = new LaserBoxConfig(plugin, "laser");
+            set(config, "configuration", new org.bukkit.configuration.file.YamlConfiguration());
+            config.bindConfiguredWorld("laser");
+            config.setAreaPos1(new Vector());
+            config.setAreaPos2(new Vector(10, 10, 10));
+            set(slot, "gameConfig", config);
+            var right = new ChampionshipTeam(1, "right", "red", "#ffffff", Set.of(id), null) {};
+            var left =
+                    new ChampionshipTeam(
+                            2, "left", "blue", "#ffffff", Set.of(UUID.randomUUID()), null) {};
+            area =
+                    new LaserBoxSession(
+                            InstanceFixture.request(slot, List.of(right, left), List.of(id)));
             set(area, "round", round);
-            var config = allocate(LaserBoxConfig.class);
-            var configuration = new org.bukkit.configuration.file.YamlConfiguration();
-            configuration.set("world-name", "laser");
-            set(config, "configuration", configuration);
-            set(area, "gameConfig", config);
-            var geometry = allocate(LaserBoxGeometry.class);
-            set(geometry, "boundaryMin", new Vector(0, 0, 0));
-            set(geometry, "boundaryMax", new Vector(10, 10, 10));
-            set(area, "geometry", geometry);
+            set(
+                    area,
+                    "venue",
+                    ink.ziip.championshipscore.core.game.venue.SingleArenaVenue.from(config));
+            InstanceFixture.bind(area, GameStageEnum.PROGRESS);
             round.beginLife(id);
             life = round.selection(id);
         }

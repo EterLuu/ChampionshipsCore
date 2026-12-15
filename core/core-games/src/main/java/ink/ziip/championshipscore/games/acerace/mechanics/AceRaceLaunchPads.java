@@ -2,8 +2,10 @@ package ink.ziip.championshipscore.games.acerace.mechanics;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.AceRaceMessages;
+import ink.ziip.championshipscore.core.game.instance.RoundTasks;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -11,7 +13,6 @@ import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
@@ -80,7 +81,10 @@ public final class AceRaceLaunchPads implements AutoCloseable {
     private boolean closed;
 
     public AceRaceLaunchPads(
-            RuntimePlugin plugin, Predicate<Player> participant, Consumer<UUID> releaseContact) {
+            RuntimePlugin plugin,
+            RoundTasks tasks,
+            Predicate<Player> participant,
+            Consumer<UUID> releaseContact) {
         this(
                 plugin.getMovementAuthority(),
                 new Access() {
@@ -108,17 +112,13 @@ public final class AceRaceLaunchPads implements AutoCloseable {
                     }
 
                     @Override
-                    public BukkitTask later(Runnable action) {
-                        return plugin.getServer()
-                                .getScheduler()
-                                .runTaskLater(plugin, action, LAUNCH_PAD_DELAY_TICKS);
+                    public RoundTasks.Handle later(Runnable action) {
+                        return tasks.later(GameStageEnum.PROGRESS, LAUNCH_PAD_DELAY_TICKS, action);
                     }
 
                     @Override
-                    public BukkitTask repeat(Runnable action) {
-                        return plugin.getServer()
-                                .getScheduler()
-                                .runTaskTimer(plugin, action, 1L, 1L);
+                    public RoundTasks.Handle repeat(Runnable action) {
+                        return tasks.repeat(GameStageEnum.PROGRESS, 1L, 1L, action);
                     }
 
                     @Override
@@ -150,9 +150,9 @@ public final class AceRaceLaunchPads implements AutoCloseable {
 
         boolean onPad(Player player, Material material);
 
-        BukkitTask later(Runnable action);
+        RoundTasks.Handle later(Runnable action);
 
-        BukkitTask repeat(Runnable action);
+        RoundTasks.Handle repeat(Runnable action);
 
         void releaseContact(UUID uuid);
 
@@ -165,7 +165,7 @@ public final class AceRaceLaunchPads implements AutoCloseable {
         Run run = new Run();
         active = run;
         try {
-            BukkitTask task = access.repeat(() -> tick(run));
+            RoundTasks.Handle task = access.repeat(() -> tick(run));
             if (active == run) run.task = task;
             else task.cancel();
         } catch (RuntimeException | Error failure) {
@@ -222,7 +222,7 @@ public final class AceRaceLaunchPads implements AutoCloseable {
         Arm arm = new Arm(player, material);
         run.pending.put(uuid, arm);
         try {
-            BukkitTask task = access.later(() -> fire(run, arm));
+            RoundTasks.Handle task = access.later(() -> fire(run, arm));
             if (active == run && run.pending.get(uuid) == arm) arm.task = task;
             else task.cancel();
         } catch (RuntimeException | Error failure) {
@@ -302,13 +302,13 @@ public final class AceRaceLaunchPads implements AutoCloseable {
     private static final class Run {
         private final Map<UUID, Arm> pending = new HashMap<>();
         private final Map<UUID, LaunchEnforcement> flights = new HashMap<>();
-        private BukkitTask task;
+        private RoundTasks.Handle task;
     }
 
     private static final class Arm {
         private final Player player;
         private final Material material;
-        private BukkitTask task;
+        private RoundTasks.Handle task;
 
         private Arm(Player player, Material material) {
             this.player = player;

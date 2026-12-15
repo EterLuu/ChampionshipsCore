@@ -5,8 +5,10 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.games.parkourwarrior.config.ParkourWarriorConfig;
 import ink.ziip.championshipscore.games.parkourwarrior.runtime.ParkourTally;
-import ink.ziip.championshipscore.games.parkourwarrior.runtime.ParkourWarriorTeamArea;
+import ink.ziip.championshipscore.games.parkourwarrior.runtime.ParkourWarriorSession;
 
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
@@ -15,9 +17,9 @@ import org.junit.jupiter.api.Test;
 import java.util.*;
 
 class ParkourWarriorPlaceholderTest {
-    private static class Area extends ParkourWarriorTeamArea {
+    private static class Area extends ParkourWarriorSession {
         private Area() {
-            super(null, null);
+            super(null);
         }
 
         @Override
@@ -28,11 +30,12 @@ class ParkourWarriorPlaceholderTest {
 
     @Test
     void branchLookupKeepsRepeatedSuffixesInTheMapNameAndAllMetricKeys() throws Exception {
-        var area = allocate(Area.class);
+        ArenaSlot<ParkourWarriorConfig> area = allocate(ArenaSlot.class);
+        set(area, "activeSession", allocate(Area.class));
         var expansion =
                 new ParkourWarriorPlaceholder(null) {
                     @Override
-                    protected ParkourWarriorTeamArea resolveAreaByName(
+                    protected ArenaSlot<ParkourWarriorConfig> resolveAreaByName(
                             String map, OfflinePlayer player) {
                         return "test_gate".equals(map) ? area : null;
                     }

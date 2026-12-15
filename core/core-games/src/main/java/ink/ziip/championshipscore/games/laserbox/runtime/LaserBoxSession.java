@@ -1,15 +1,17 @@
 package ink.ziip.championshipscore.games.laserbox.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.LaserBoxMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.GamePickup;
 import ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait;
 import ink.ziip.championshipscore.core.game.instance.RoundTasks;
-import ink.ziip.championshipscore.core.game.instance.paired.BasePairedGameInstance;
+import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.ReplicatedSpatialLayout;
+import ink.ziip.championshipscore.core.game.venue.PairedCopyVenue;
+import ink.ziip.championshipscore.core.game.venue.SingleArenaVenue;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
@@ -21,9 +23,9 @@ import ink.ziip.championshipscore.games.laser.presentation.LaserNameTags;
 import ink.ziip.championshipscore.games.laser.runtime.LaserChoices;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.games.laserbox.geometry.LaserBoxGeometry;
+import ink.ziip.championshipscore.games.laserbox.presentation.LaserBoxSidebar;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.*;
 import org.bukkit.entity.*;
@@ -36,12 +38,13 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 import java.util.*;
+import java.util.Objects;
 
 /**
  * One paired run. All combat, particles and cleanup are owned by this instance on the server
  * thread.
  */
-public final class LaserBoxArea extends BasePairedGameInstance {
+public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     private final LaserBoxCombat combat = new LaserBoxCombat(this, plugin);
 
     private static final int REVEAL_DURATION_TICKS = 70;
@@ -56,6 +59,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     final GamePickup.Hints pickupHints = new GamePickup.Hints();
     LaserBoxRound round;
     private LaserBoxIntroductionRun introductionRun;
+    private String resultMessage;
     private ChampionshipTeam matchWinner;
     private RoundTasks.Handle introductionTick;
     private boolean firstRoundGunSelectionWindow;
@@ -70,38 +74,25 @@ public final class LaserBoxArea extends BasePairedGameInstance {
 
     private record Strike(Location location, UUID owner, boolean right, int expires) {}
 
-    public LaserBoxArea(RuntimePlugin plugin, LaserBoxConfig config) {
-        this(plugin, config, 0, true);
+    private final LaserBoxEvents bindings = new LaserBoxEvents(this);
+
+    @Override
+    protected void onOpen() {
+        bindings.open(events);
     }
 
-    public LaserBoxArea(
-            RuntimePlugin plugin, LaserBoxConfig config, int copyIndex, boolean initializeConfig) {
-        super(plugin, GameTypeEnum.LaserBox, new LaserBoxHandler(plugin), config);
-        if (initializeConfig) config.initializeActiveTemplate(getGameTypeEnum());
-        this.copyIndex = copyIndex;
+    public LaserBoxSession(SessionContext<LaserBoxConfig> request) {
+        super(request);
+        copyIndex = slot.getCopyIndex();
+        introductionEnabled = request.introductionEnabled();
         itemKey = new NamespacedKey(plugin, "laserbox-item");
         loadout = new LaserBoxLoadout(this, plugin, itemKey);
-        getGameHandler().setArea(this);
-        transitionTo(GameStageEnum.WAITING);
     }
 
-    @Override
-    public LaserBoxConfig getGameConfig() {
-        return (LaserBoxConfig) gameConfig;
-    }
+    private final boolean introductionEnabled;
 
     @Override
-    public int getCopyIndex() {
-        return copyIndex;
-    }
-
-    @Override
-    public LaserBoxHandler getGameHandler() {
-        return (LaserBoxHandler) gameHandler;
-    }
-
-    @Override
-    public int getTimer() {
+    public int remainingSeconds() {
         return timer;
     }
 
@@ -117,35 +108,21 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         return round == null ? 0 : round.kills(player);
     }
 
-    @Override
-    public Location getSpectatorSpawnLocation() {
-        return geometry == null
-                ? getGameConfig().bind(getGameConfig().getSpectatorSpawnPoint())
-                : geometry.spectatorSpawn();
-    }
+    private LaserBoxIntroductionSession lesson;
 
-    @Override
-    public void onWorldMounted() {
-        geometry = null;
-    }
-
-    private LaserBoxIntroductionArena lesson;
-
-    @Override
-    public void onWorldDemand() {
-        if (!introductionRequested()) return;
+    private void bindLesson() {
+        if (!introductionEnabled) return;
         lesson =
                 plugin.getGameManager()
                         .manager(GameModule.LASER_BOX)
-                        .demandIntroduction(getWorld());
+                        .demandIntroduction(slot.getWorld());
     }
 
-    public boolean usesLesson(LaserBoxIntroductionArena arena) {
+    public boolean usesLesson(LaserBoxIntroductionSession arena) {
         return lesson == arena;
     }
 
-    @Override
-    protected void onWorldReleased() {
+    private void releaseLesson() {
         geometry = null;
         var previous = lesson;
         lesson = null;
@@ -153,12 +130,8 @@ public final class LaserBoxArea extends BasePairedGameInstance {
             plugin.getGameManager().manager(GameModule.LASER_BOX).releaseIntroduction(previous);
     }
 
-    private LaserBoxIntroductionArena introductionArena() {
-        return lesson;
-    }
-
     boolean isIntroductionCombat() {
-        return isIntroductionPhase() && introductionRun != null && round != null;
+        return slot.isIntroductionPhase() && introductionRun != null && round != null;
     }
 
     boolean isIntroductionParticipant(Player player) {
@@ -167,8 +140,8 @@ public final class LaserBoxArea extends BasePairedGameInstance {
 
     boolean isIntroductionRosterParticipant(Player player) {
         if (player == null
-                || notAreaPlayer(player)
-                || plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) != this)
+                || slot.notAreaPlayer(player)
+                || plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) != slot)
             return false;
         return player.getGameMode() == GameMode.ADVENTURE
                 || round != null && round.respawning(player.getUniqueId());
@@ -176,57 +149,49 @@ public final class LaserBoxArea extends BasePairedGameInstance {
 
     Location introductionRespawn(Player player) {
         return introductionRun == null
-                ? getSpectatorSpawnLocation()
+                ? spectatorSpawn()
                 : introductionRun.respawn(player.getUniqueId());
     }
 
     @Override
-    protected Location resolveIntroductionSpawnPoint() {
+    public Location lessonSpawn() {
         if (introductionRun != null) {
             Location spawn =
-                    introductionRun.respawn(
-                            getParticipantUniqueIds().stream().findFirst().orElse(null));
+                    introductionRun.respawn(participants().stream().findFirst().orElse(null));
             if (spawn != null) return spawn;
         }
-        LaserBoxIntroductionArena arena = introductionArena();
-        if (isEventRun() && arena != null && arena.availableTo(this)) return arena.spectatorSpawn();
-        return super.resolveIntroductionSpawnPoint();
+        LaserBoxIntroductionSession arena = lesson;
+        if (slot.isEventRun() && arena != null && arena.availableTo(this))
+            return arena.spectatorSpawn();
+        return null;
     }
 
     @Override
-    protected boolean isInteractiveIntroduction() {
-        LaserBoxIntroductionArena arena = introductionArena();
+    public boolean interactiveIntroduction() {
+        LaserBoxIntroductionSession arena = lesson;
         return arena != null && arena.availableTo(this);
     }
 
     @Override
-    protected GameMode participantIntroductionMode() {
-        return isInteractiveIntroduction()
-                ? GameMode.ADVENTURE
-                : super.participantIntroductionMode();
-    }
-
-    @Override
-    protected void onIntroductionStarted() {
-        LaserBoxIntroductionArena arena = introductionArena();
-        introductionRun = arena == null ? null : arena.begin(this);
+    public void onIntroductionStarted() {
+        LaserBoxIntroductionSession arena = lesson;
+        introductionRun = arena == null ? null : arena.begin(this, bindings);
         if (introductionRun == null) return;
         round = new LaserBoxRound();
-        timer = INTRODUCTION_DURATION;
-        audience()
-                .title(
-                        "&#fff566&l" + gameTypeEnum.toString(),
-                        "&#bababa" + gameTypeEnum.englishName(),
-                        100);
-        var rules = getIntroductionRules();
-        if (rules != null && !rules.isEmpty()) broadcastRuleSection(rules.getFirst());
+        timer = slot.introductionSeconds();
+        audience.title(
+                "&#fff566&l" + slot.getGameTypeEnum().toString(),
+                "&#bababa" + slot.getGameTypeEnum().englishName(),
+                100);
+        audience.introduce();
+
         introductionTick =
                 roundTasks().repeat(GameStageEnum.PREPARATION, 1L, 1L, this::tickIntroduction);
     }
 
     @Override
-    protected void onIntroductionStopped() {
-        for (Player player : players()) kits().clear(player);
+    public void onIntroductionStopped() {
+        for (Player player : players()) kits.clear(player);
         if (introductionRun != null) introductionRun.close();
         introductionRun = null;
         if (introductionTick != null) introductionTick.cancel();
@@ -239,62 +204,41 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     }
 
     @Override
-    public boolean notInArea(Location location) {
-        if (location == null
-                || geometry == null
-                || location.getWorld() == null
-                || !location.getWorld().getName().equals(getWorldName())) return true;
-        return !location.toVector()
-                .isInAABB(
-                        geometry.boundaryMin(),
-                        geometry.boundaryMax().clone().add(new Vector(1, 1, 1)));
-    }
-
-    @Override
-    protected void prepareMountedRun() {
-        getGameConfig().validate();
+    protected void onWorldsReady() {
+        bindLesson();
+        config.validate();
         geometry =
                 new ReplicatedSpatialLayout<>(
-                                LaserBoxGeometry.from(getGameConfig()),
-                                getGameConfig().getCopyGrid(),
-                                getGameConfig().getCopyCount())
+                                LaserBoxGeometry.from(config),
+                                config.getCopyGrid(),
+                                config.getCopyCount())
                         .geometry(copyIndex);
     }
 
     @Override
-    protected Collection<Location> getStartPreloadLocations() {
-        List<Location> locations = new ArrayList<>();
-        locations.add(spawn(true));
-        locations.add(spawn(false));
-        locations.add(getSpectatorSpawnLocation());
-        LaserBoxIntroductionArena arena = introductionArena();
+    public Collection<Location> preloadLocations() {
+        List<Location> locations = new ArrayList<>(super.preloadLocations());
+        LaserBoxIntroductionSession arena = lesson;
         if (arena != null) locations.addAll(arena.preloadLocations());
         return locations;
     }
 
     private Location spawn(boolean right) {
         if (geometry == null)
-            return getGameConfig()
-                    .bind(
-                            right
-                                    ? getGameConfig().getRightSpawnPoint()
-                                    : getGameConfig().getLeftSpawnPoint());
+            return config.bind(right ? config.getRightSpawnPoint() : config.getLeftSpawnPoint());
         return right ? geometry.rightSpawn() : geometry.leftSpawn();
     }
 
     boolean right(UUID id) {
-        return rightChampionshipTeam != null && rightChampionshipTeam.getMembers().contains(id);
+        return rightTeam() != null && rightTeam().getMembers().contains(id);
     }
 
     List<Player> players() {
-        return getParticipantUniqueIds().stream()
-                .map(Bukkit::getPlayer)
-                .filter(Objects::nonNull)
-                .toList();
+        return participants().stream().map(Bukkit::getPlayer).filter(Objects::nonNull).toList();
     }
 
     private boolean live() {
-        return getGameStageEnum() == GameStageEnum.PROGRESS && round != null && !round.finished();
+        return stage() == GameStageEnum.PROGRESS && round != null && !round.finished();
     }
 
     boolean combatLive() {
@@ -303,19 +247,20 @@ public final class LaserBoxArea extends BasePairedGameInstance {
 
     boolean active(Player player) {
         if (isIntroductionCombat())
-            return introductionRun.admitted(player)
+            return isGameplayParticipant(player)
+                    && introductionRun.admitted(player)
                     && player.getGameMode() == GameMode.ADVENTURE
                     && round.ready(player.getUniqueId());
         return live()
                 && isGameplayParticipant(player)
-                && !notInArea(player.getLocation())
+                && !slot.notInArea(player.getLocation())
                 && player.getGameMode() == GameMode.ADVENTURE
                 && round.ready(player.getUniqueId());
     }
 
     boolean isGunSelectionStage() {
-        GameStageEnum stage = getGameStageEnum();
-        return !isIntroductionPhase()
+        GameStageEnum stage = stage();
+        return !slot.isIntroductionPhase()
                 && (stage == GameStageEnum.PREPARATION || stage == GameStageEnum.COUNTDOWN);
     }
 
@@ -370,19 +315,19 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     }
 
     @Override
-    protected void prepareArena() {
-        loadout.beginRound(roundHistory(LaserChoices.class, LaserChoices::new));
-        firstRoundGunSelectionWindow = LaserChoices.showInitialMenu(getExecutionContext());
+    public void prepareArena() {
+        loadout.beginRound(slot.roundHistory(LaserChoices.class, LaserChoices::new));
+        firstRoundGunSelectionWindow = LaserChoices.showInitialMenu(context);
     }
 
     @Override
-    protected void startFormalPreparation() {
-        resetParticipants();
+    public void prepareBout(int index) {
+        recovery.resetParticipants();
         for (Player player : players()) {
             spawnPlayer(player, false);
             if (firstRoundGunSelectionWindow) loadout.openGunMenu(player);
         }
-        announceGamePreparation(LaserBoxMessages.LASER_BOX_START_PREPARATION);
+        audience.preparation(LaserBoxMessages.LASER_BOX_START_PREPARATION);
         startFinalCountdown(
                 firstRoundGunSelectionWindow ? 15 : 5,
                 GameMessages.GAME_LASER_BOX,
@@ -392,23 +337,19 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     }
 
     private void begin() {
+        bindings.progress(phaseEvents(GameStageEnum.PROGRESS));
         firstRoundGunSelectionWindow = false;
-        if (geometry == null) {
-            geometry =
-                    new ReplicatedSpatialLayout<>(
-                                    LaserBoxGeometry.from(getGameConfig()),
-                                    getGameConfig().getCopyGrid(),
-                                    getGameConfig().getCopyCount())
-                            .geometry(copyIndex);
-        }
         round = new LaserBoxRound();
         matchWinner = null;
         hideNameTags();
-        timer = getGameConfig().getTimer();
+        timer = config.getTimer();
         supplies =
                 new LaserBoxSupplies(
                         geometry.supplyPoints().stream()
-                                .map(vector -> vector.toLocation(Bukkit.getWorld(getWorldName())))
+                                .map(
+                                        vector ->
+                                                vector.toLocation(
+                                                        Bukkit.getWorld(slot.getWorldName())))
                                 .toList(),
                         itemKey);
         for (Player player : players()) {
@@ -421,7 +362,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
 
     private void spawnPlayer(Player player, boolean protect) {
         UUID id = player.getUniqueId();
-        kits().clear(player);
+        kits.clear(player);
         player.getActivePotionEffects()
                 .forEach(effect -> player.removePotionEffect(effect.getType()));
         player.setGameMode(GameMode.ADVENTURE);
@@ -437,10 +378,10 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         loadout.spawn(player, isIntroductionCombat());
         if (!isIntroductionCombat()) {
             if (live()) round.beginLife(id);
-            ChampionshipTeam team = right(id) ? rightChampionshipTeam : leftChampionshipTeam;
-            kits().armor(player, team, KitAndEquipmentTrait.Armor.PRESERVE_LEGGINGS);
+            ChampionshipTeam team = right(id) ? rightTeam() : leftTeam();
+            kits.armor(player, team, KitAndEquipmentTrait.Armor.PRESERVE_LEGGINGS);
         } else {
-            kits().armor(player, null, KitAndEquipmentTrait.Armor.NONE);
+            kits.armor(player, null, KitAndEquipmentTrait.Armor.NONE);
         }
         player.setLevel(100);
         player.setExp(1.0F);
@@ -448,7 +389,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         if (protect && round != null) {
             round.protect(id);
             if (!isIntroductionCombat()) syncChestplate(player);
-            plugin.getGameManager().getSpectatorManager().resumeParticipant(player, this);
+            plugin.getGameManager().getSpectatorManager().resumeParticipant(player, slot);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6F, 1.35F);
             LaserCombatMessages.showRespawned(player);
         }
@@ -559,7 +500,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         if (grenade == null) return;
         Location point = projectile.getLocation().clone();
         projectile.remove();
-        if (live() && !notInArea(point)) smoke.create(point, grenade.owner(), round.tick());
+        if (live() && !slot.notInArea(point)) smoke.create(point, grenade.owner(), round.tick());
     }
 
     boolean owns(Entity entity) {
@@ -638,14 +579,14 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         smoke.tick(round.tick());
         supplies.tick(round.tick());
         if (round.tick() % 20 == 0) {
-            timer = Math.max(0, getGameConfig().getTimer() - round.tick() / 20);
+            timer = Math.max(0, config.getTimer() - round.tick() / 20);
             updateHud();
             boolean rightOnline = players().stream().anyMatch(p -> right(p.getUniqueId()));
             boolean leftOnline = players().stream().anyMatch(p -> !right(p.getUniqueId()));
             if (!rightOnline || !leftOnline) {
                 if (rightOnline != leftOnline) round.forfeit(!rightOnline);
-                endGame();
-            } else if (timer == 0) endGame();
+                finishBout();
+            } else if (timer == 0) finishBout();
         }
     }
 
@@ -670,6 +611,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.35F, 1.2F);
             }
         }
+        if (!isGameplayParticipant(player)) return true;
         loadout.syncGunSelection(player);
         combat.cancelReloadIfNotHolding(player);
         loadout.syncAiming(player);
@@ -705,65 +647,58 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     private void updateHud() {
         String title =
                 LaserBoxMessages.LASER_BOX_BOSS_BAR
-                        .replace("%right_team%", rightChampionshipTeam.getColoredName())
-                        .replace("%left_team%", leftChampionshipTeam.getColoredName())
+                        .replace("%right_team%", rightTeam().getColoredName())
+                        .replace("%left_team%", leftTeam().getColoredName())
                         .replace("%right%", Integer.toString(getRightProgress()))
                         .replace("%left%", Integer.toString(getLeftProgress()))
                         .replace("%time%", CoreMessages.bossBarTime(timer));
-        timerBar.show(title, timer, getGameConfig().getTimer());
+        timerBar.show(title, timer, config.getTimer());
     }
 
     @Override
-    public void endGame() {
-        GameStageEnum stage = getGameStageEnum();
-        if (stage == GameStageEnum.WAITING || stage == GameStageEnum.END) return;
+    protected void beforeSettlement() {
+        GameStageEnum stage = stage();
+
         // Stop commands can arrive before the live round exists. Finish the lifecycle here so
         // a preparation/countdown task cannot leave the instance half-started.
         if (stage != GameStageEnum.PROGRESS || round == null) {
-            cleanup();
-            beginPostGameSettlement();
-
-            completePostGame(false);
+            abortAndReset();
             return;
         }
         if (!round.finish()) return;
         cleanup();
-        String resultMessage = null;
-        if (isSettlementAllowed()) {
-            ChampionshipTeam winner =
-                    round.right() > round.left()
-                            ? rightChampionshipTeam
-                            : round.left() > round.right() ? leftChampionshipTeam : null;
-            matchWinner = winner;
-            if (winner != null)
-                addPlayerPointsToAllTeamMembers(winner, getGameConfig().getWinPoints());
-            else {
-                addPlayerPointsToAllTeamMembers(
-                        rightChampionshipTeam, getGameConfig().getDrawPoints());
-                addPlayerPointsToAllTeamMembers(
-                        leftChampionshipTeam, getGameConfig().getDrawPoints());
-            }
-            resultMessage =
-                    winner == null
-                            ? LaserBoxMessages.LASER_BOX_DRAW
-                            : LaserBoxMessages.LASER_BOX_WINNER.replace(
-                                    "%team%", winner.getColoredName());
+
+        ChampionshipTeam winner =
+                round.right() > round.left()
+                        ? rightTeam()
+                        : round.left() > round.right() ? leftTeam() : null;
+        matchWinner = winner;
+        if (winner != null) slot.addPlayerPointsToAllTeamMembers(winner, config.getWinPoints());
+        else {
+            slot.addPlayerPointsToAllTeamMembers(rightTeam(), config.getDrawPoints());
+            slot.addPlayerPointsToAllTeamMembers(leftTeam(), config.getDrawPoints());
         }
+        resultMessage =
+                winner == null
+                        ? LaserBoxMessages.LASER_BOX_DRAW
+                        : LaserBoxMessages.LASER_BOX_WINNER.replace(
+                                "%team%", winner.getColoredName());
+    }
 
-        beginPostGameSettlement();
+    @Override
+    public void onSettlementStarted() {
+        recovery.resetParticipants();
+        recovery.setMode(GameMode.ADVENTURE);
+    }
 
-        resetParticipants();
-        setParticipantMode(GameMode.ADVENTURE);
-        String finalResultMessage = resultMessage;
-        finishGameSettlement(
-                () -> {
-                    if (finalResultMessage != null) audience().message(finalResultMessage);
-                    announceGameEnd(
-                            LaserBoxMessages.LASER_BOX_END_TITLE,
-                            LaserBoxMessages.LASER_BOX_END_SUBTITLE
-                                    .replace("%right%", Integer.toString(getRightProgress()))
-                                    .replace("%left%", Integer.toString(getLeftProgress())));
-                });
+    @Override
+    protected void publishResult() {
+        if (resultMessage != null) audience.message(resultMessage);
+        audience.end(
+                LaserBoxMessages.LASER_BOX_END_TITLE,
+                LaserBoxMessages.LASER_BOX_END_SUBTITLE
+                        .replace("%right%", Integer.toString(getRightProgress()))
+                        .replace("%left%", Integer.toString(getLeftProgress())));
     }
 
     /** Winner of the most recently settled match; {@code null} means a draw or no result. */
@@ -787,6 +722,8 @@ public final class LaserBoxArea extends BasePairedGameInstance {
         pickupHints.clear();
         strikeCooldown = 0;
         for (Player player : players()) {
+            var owner = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
+            if (owner != null && owner != slot) continue;
             LaserGunMenu.closeOpen(this, player);
             loadout.clearMovementSpeed(player);
             for (LaserGun gun : LaserGun.values()) player.setCooldown(gun.material(), 0);
@@ -804,11 +741,11 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     private void hideNameTags() {
         restoreNameTags();
         nameTags = new LaserNameTags(plugin);
-        nameTags.refresh(getParticipantUniqueIds());
+        nameTags.refresh(participants());
     }
 
     private void enforceNameTagsHidden() {
-        if (nameTags != null) nameTags.refresh(getParticipantUniqueIds());
+        if (nameTags != null) nameTags.refresh(participants());
     }
 
     private void restoreNameTags() {
@@ -817,7 +754,7 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     }
 
     @Override
-    public void resetArea() {
+    public void resetArena() {
         cleanup();
         loadout.endRound();
         round = null;
@@ -825,15 +762,17 @@ public final class LaserBoxArea extends BasePairedGameInstance {
     }
 
     @Override
-    public void dispose() {
-        cleanup();
-        loadout.endRound();
-        super.dispose();
+    protected void onClose() {
+        try {
+            if (slot.isDisposed()) resetArena();
+        } finally {
+            releaseLesson();
+        }
     }
 
     @Override
     public void handlePlayerQuit(PlayerQuitEvent event) {
-        if (notAreaPlayer(event.getPlayer()) || round == null) return;
+        if (slot.notAreaPlayer(event.getPlayer()) || round == null) return;
         loadout.clearMovementSpeed(event.getPlayer());
         UUID id = event.getPlayer().getUniqueId();
         pickupHints.clear(id);
@@ -855,26 +794,26 @@ public final class LaserBoxArea extends BasePairedGameInstance {
 
     @Override
     public void handlePlayerJoin(Player p) {
-        if (notAreaPlayer(p)) return;
+        if (slot.notAreaPlayer(p)) return;
         loadout.clearMovementSpeed(p);
-        if (isIntroductionPhase()) {
+        if (slot.isIntroductionPhase()) {
             if (introductionRun != null) {
                 introductionRun.disconnected(p.getUniqueId());
                 p.teleport(introductionRun.respawn(p.getUniqueId()));
-            } else p.teleport(getPreparationTeleportLocation(getSpectatorSpawnLocation()));
+            } else p.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
             return;
         }
         if (live()) {
             round.disconnect(p.getUniqueId());
-            kits().clear(p);
-            recoveryMechanic().eliminate(p, getSpectatorSpawnLocation());
-        } else if (getGameStageEnum() == GameStageEnum.COUNTDOWN
-                || getGameStageEnum() == GameStageEnum.PREPARATION) spawnPlayer(p, false);
+            kits.clear(p);
+            respawns.eliminate(p, spectatorSpawn());
+        } else if (stage() == GameStageEnum.COUNTDOWN || stage() == GameStageEnum.PREPARATION)
+            spawnPlayer(p, false);
     }
 
     @Override
     public void handlePlayerDeath(PlayerDeathEvent event) {
-        if (notAreaPlayer(event.getEntity())) return;
+        if (slot.notAreaPlayer(event.getEntity())) return;
         event.getDrops().clear();
         event.setDroppedExp(0);
         event.deathMessage(null);
@@ -891,14 +830,14 @@ public final class LaserBoxArea extends BasePairedGameInstance {
             introductionRun.disconnected(player.getUniqueId());
             player.setRespawnLocation(introductionRespawn(player), true);
             var lesson = introductionRun;
-            scheduleParticipantRecovery(
+            slot.scheduleParticipantRecovery(
                     player,
                     () -> {
                         if (introductionRun == lesson && isIntroductionCombat())
                             player.spigot().respawn();
                     },
                     1L);
-        } else player.setRespawnLocation(getSpectatorSpawnLocation(), true);
+        } else player.setRespawnLocation(spectatorSpawn(), true);
     }
 
     void boundary(Player player) {
@@ -910,9 +849,10 @@ public final class LaserBoxArea extends BasePairedGameInstance {
             } else combat.hit(player, null, !right(player.getUniqueId()), true, false);
             return;
         }
-        if (!live() || notAreaPlayer(player) || !notInArea(player.getLocation())) return;
+        if (!live() || !isGameplayParticipant(player) || !slot.notInArea(player.getLocation()))
+            return;
         if (round.respawning(player.getUniqueId())) {
-            player.teleport(getSpectatorSpawnLocation());
+            player.teleport(spectatorSpawn());
             return;
         }
         combat.hit(player, null, !right(player.getUniqueId()), true, false);
@@ -921,16 +861,17 @@ public final class LaserBoxArea extends BasePairedGameInstance {
 
     @Override
     public void contributeSidebar(SidebarContribution sidebar) {
-        var viewer = sidebar.viewer();
-        boolean spectator = sidebar.spectator();
-        sidebar.matchup(getRightChampionshipTeam(), getLeftChampionshipTeam());
-        sidebar.put("laserbox.right-progress", Integer.toString(getRightProgress()));
-        sidebar.put("laserbox.left-progress", Integer.toString(getLeftProgress()));
-        sidebar.put("laserbox.kills", spectator ? "-" : Integer.toString(getPlayerKills(viewer)));
+        LaserBoxSidebar.contribute(this, sidebar);
     }
 
-    @Override
-    public void validateStartTarget() {
-        getGameConfig().validate();
+    public static PairedCopyVenue venue(LaserBoxConfig config, int index) {
+        var spawns =
+                java.util.Arrays.asList(
+                        config.bind(config.getRightSpawnPoint()),
+                        config.bind(config.getLeftSpawnPoint()));
+        var source =
+                new SingleArenaVenue(
+                        spawns, config.bind(config.getSpectatorSpawnPoint()), config::contains);
+        return new PairedCopyVenue(source, config.getCopyGrid(), index);
     }
 }

@@ -30,10 +30,10 @@ import org.jetbrains.annotations.Nullable;
 import java.util.UUID;
 
 final class RaceTrackEffects {
-    private final AceRaceArea area;
+    private final AceRaceSession area;
     private final RuntimePlugin plugin;
 
-    RaceTrackEffects(AceRaceArea area, RuntimePlugin plugin) {
+    RaceTrackEffects(AceRaceSession area, RuntimePlugin plugin) {
         this.area = area;
         this.plugin = plugin;
     }
@@ -118,9 +118,9 @@ final class RaceTrackEffects {
     }
 
     void refreshEnvironmentalEffects() {
-        for (UUID uuid : area.getGamePlayers()) {
+        for (UUID uuid : area.participants()) {
             Player player = Bukkit.getPlayer(uuid);
-            if (player != null && !area.isManagedSpectator(player))
+            if (player != null && area.isGameplayParticipant(player))
                 handleEnvironmentalEffects(player);
         }
     }
@@ -203,9 +203,9 @@ final class RaceTrackEffects {
     }
 
     void giveTeamArmor() {
-        for (UUID uuid : area.getGamePlayers()) {
+        for (UUID uuid : area.participants()) {
             Player player = Bukkit.getPlayer(uuid);
-            if (player != null) giveTeamArmor(player);
+            if (player != null && area.isGameplayParticipant(player)) giveTeamArmor(player);
         }
     }
 

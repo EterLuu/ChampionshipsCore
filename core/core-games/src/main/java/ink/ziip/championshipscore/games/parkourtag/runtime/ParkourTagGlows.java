@@ -6,7 +6,6 @@ import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.*;
 import org.bukkit.entity.Player;
-// import org.bukkit.potion.PotionEffect;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collection;
@@ -14,13 +13,11 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 
-// import java.util.concurrent.ConcurrentHashMap;
-
 final class ParkourTagGlows {
-    private final ParkourTagArea area;
+    private final ParkourTagSession area;
     private final RuntimePlugin plugin;
 
-    ParkourTagGlows(ParkourTagArea area, RuntimePlugin plugin) {
+    ParkourTagGlows(ParkourTagSession area, RuntimePlugin plugin) {
         this.area = area;
         this.plugin = plugin;
     }
@@ -64,7 +61,7 @@ final class ParkourTagGlows {
         ParkourTagMatch current = area.match;
         if (current == null || !area.parkourTagGlowsActive) return;
 
-        boolean spectator = area.isSpectator(viewer);
+        boolean spectator = area.slot().isSpectator(viewer);
         boolean rightViewer = spectator || isRightAreaPlayer(current, viewer);
         boolean leftViewer = spectator || isLeftAreaPlayer(current, viewer);
 
@@ -108,7 +105,7 @@ final class ParkourTagGlows {
     }
 
     private Set<Player> rightAreaGlowViewers(@NotNull ParkourTagMatch current) {
-        Set<Player> viewers = new LinkedHashSet<>(area.getOnlineSpectators());
+        Set<Player> viewers = new LinkedHashSet<>(area.slot().getOnlineSpectators());
         Player chaser = current.getRightAreaChaserPlayer();
         if (chaser != null) viewers.add(chaser);
         viewers.addAll(current.getRightAreaEscapees());
@@ -116,7 +113,7 @@ final class ParkourTagGlows {
     }
 
     private Set<Player> leftAreaGlowViewers(@NotNull ParkourTagMatch current) {
-        Set<Player> viewers = new LinkedHashSet<>(area.getOnlineSpectators());
+        Set<Player> viewers = new LinkedHashSet<>(area.slot().getOnlineSpectators());
         Player chaser = current.getLeftAreaChaserPlayer();
         if (chaser != null) viewers.add(chaser);
         viewers.addAll(current.getLeftAreaEscapees());

@@ -1,15 +1,16 @@
 package ink.ziip.championshipscore.games.battlebox;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.games.battlebox.config.BattleBoxConfig;
-import ink.ziip.championshipscore.games.battlebox.runtime.BattleBoxArea;
+import ink.ziip.championshipscore.games.battlebox.runtime.BattleBoxSession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
 
-public class BattleBoxManager extends BaseGameInstanceManager<BattleBoxArea> {
-
+public class BattleBoxManager
+        extends ArenaSlotManager<BattleBoxConfig, ArenaSlot<BattleBoxConfig>> {
     public BattleBoxManager(RuntimePlugin championshipsCore) {
         super(championshipsCore);
     }
@@ -41,10 +42,7 @@ public class BattleBoxManager extends BaseGameInstanceManager<BattleBoxArea> {
      * change.
      */
     private void createInstances(String mapName, BattleBoxConfig config) {
-        createMapInstances(
-                mapName,
-                config.getCopyCount(),
-                index -> new BattleBoxArea(plugin, config, index, false));
+        createMapInstances(mapName, config.getCopyCount(), index -> createSlot(config, index));
     }
 
     @Override
@@ -60,10 +58,17 @@ public class BattleBoxManager extends BaseGameInstanceManager<BattleBoxArea> {
     public synchronized void refreshMapInstances(@NotNull String mapName) {
         var first = getArea(mapName);
         if (first == null) return;
-        var config = (BattleBoxConfig) first.mapDefinition();
-        resizeMapInstances(
-                mapName,
-                config.getCopyCount(),
-                index -> new BattleBoxArea(plugin, config, index, false));
+        var config = first.mapDefinition();
+        resizeMapInstances(mapName, config.getCopyCount(), index -> createSlot(config, index));
+    }
+
+    private ArenaSlot<BattleBoxConfig> createSlot(BattleBoxConfig config, int index) {
+        return new ArenaSlot<>(
+                plugin,
+                GameTypeEnum.BattleBox,
+                config,
+                index,
+                c -> BattleBoxSession.venue(c, index),
+                BattleBoxSession::new);
     }
 }

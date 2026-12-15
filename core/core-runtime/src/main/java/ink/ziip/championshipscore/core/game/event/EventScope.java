@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.game.instance.GameRun;
 import ink.ziip.championshipscore.core.game.manager.ScopedEventRouter;
 
 import org.bukkit.event.*;
+import org.bukkit.event.player.PlayerMoveEvent;
 
 import java.util.*;
 import java.util.function.Consumer;
@@ -50,6 +51,17 @@ public final class EventScope implements AutoCloseable {
         checkOpen();
         router.register(this, type, priority, ignoreCancelled, handler);
         return this;
+    }
+
+    /** Keep rotations out of course triggers and boundary checks. */
+    public EventScope onMove(EventPriority priority, Consumer<PlayerMoveEvent> handler) {
+        return on(
+                PlayerMoveEvent.class,
+                priority,
+                false,
+                event -> {
+                    if (event.getTo() != null && event.hasChangedPosition()) handler.accept(event);
+                });
     }
 
     public EventScope listen(Object listener) {

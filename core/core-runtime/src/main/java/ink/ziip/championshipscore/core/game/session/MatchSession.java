@@ -54,6 +54,7 @@ public abstract class MatchSession<C extends BaseGameConfig>
     private final List<ChampionshipTeam> teams;
     private final Set<UUID> roster;
     private boolean closed;
+    private boolean settling;
     private VenueLayout venue;
 
     protected MatchSession(SessionContext<C> request, BoutFlow flow) {
@@ -181,6 +182,22 @@ public abstract class MatchSession<C extends BaseGameConfig>
                 .orElseGet(config::getSpectatorSpawnPoint);
     }
 
+    public int remainingSeconds() {
+        return clock.remaining();
+    }
+
+    public Location lessonSpawn() {
+        return null;
+    }
+
+    public boolean allowsSpectator(Location at) {
+        return inside(at);
+    }
+
+    public void showSpectatorOverlay(Player player) {}
+
+    public void clearSpectatorOverlay(Player player) {}
+
     public boolean interactiveIntroduction() {
         return false;
     }
@@ -258,7 +275,7 @@ public abstract class MatchSession<C extends BaseGameConfig>
     }
 
     /** Recheck play eligibility in delayed callbacks and spatial scans. */
-    protected final boolean isGameplayParticipant(Player player) {
+    public final boolean isGameplayParticipant(Player player) {
         return current() && slot.isGameplayParticipant(player);
     }
 
@@ -278,11 +295,24 @@ public abstract class MatchSession<C extends BaseGameConfig>
 
     protected abstract Event result();
 
+    /** Score while live state is still available, before the END transition seals this run. */
+    protected void beforeSettlement() {}
+
+    /** Restore participants after phase tasks and gameplay actions have been retired. */
+    public void onSettlementStarted() {}
+
     protected void publishResult() {}
 
     public final void settle() {
-        if (current() && !slot.isPostGamePending())
-            slot.settle(this, result(), this::publishResult);
+        if (!current() || settling || slot.isPostGamePending()) return;
+        settling = true;
+        try {
+            beforeSettlement();
+            if (current() && !slot.isPostGamePending())
+                slot.settle(this, result(), this::publishResult);
+        } finally {
+            settling = false;
+        }
     }
 
     /** Called before the roster is released, including inter-round handoffs. */

@@ -3,18 +3,20 @@ package ink.ziip.championshipscore.games.battlebox.presentation;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.papi.BaseGamePlaceholder;
+import ink.ziip.championshipscore.games.battlebox.BattleBoxManager;
+import ink.ziip.championshipscore.games.battlebox.config.BattleBoxConfig;
 import ink.ziip.championshipscore.games.battlebox.model.BBWeaponKitEnum;
-import ink.ziip.championshipscore.games.battlebox.runtime.BattleBoxArea;
 import ink.ziip.championshipscore.games.battlebox.runtime.BattleBoxMatch;
+import ink.ziip.championshipscore.games.battlebox.runtime.BattleBoxSession;
 import ink.ziip.championshipscore.games.registry.GameModule;
 
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-public class BattleBoxExpansion extends BaseGamePlaceholder<BattleBoxArea> {
+public class BattleBoxExpansion extends BaseGamePlaceholder<ArenaSlot<BattleBoxConfig>> {
     public BattleBoxExpansion(RuntimePlugin championshipsCore) {
         super(championshipsCore);
     }
@@ -25,7 +27,7 @@ public class BattleBoxExpansion extends BaseGamePlaceholder<BattleBoxArea> {
     }
 
     @Override
-    protected BaseGameInstanceManager<BattleBoxArea> getManager() {
+    protected BattleBoxManager getManager() {
         return plugin.getGameManager().manager(GameModule.BATTLE_BOX);
     }
 
@@ -36,8 +38,8 @@ public class BattleBoxExpansion extends BaseGamePlaceholder<BattleBoxArea> {
 
         if (params.startsWith("area_team_") || params.startsWith("area_rival_")) {
             boolean rival = params.startsWith("area_rival_");
-            BattleBoxArea battleBoxArea =
-                    resolveArea(params, rival ? "area_rival_" : "area_team_", offlinePlayer);
+            BattleBoxSession battleBoxArea =
+                    resolveSession(params, rival ? "area_rival_" : "area_team_", offlinePlayer);
             Player matchPlayer = offlinePlayer.getPlayer();
             if (battleBoxArea == null || matchPlayer == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
@@ -60,7 +62,7 @@ public class BattleBoxExpansion extends BaseGamePlaceholder<BattleBoxArea> {
         if (player == null) return ScoreMessages.PLACEHOLDER_NONE;
 
         if (params.startsWith("player_kits_")) {
-            BattleBoxArea battleBoxArea = resolveArea(params, "player_kits_", offlinePlayer);
+            BattleBoxSession battleBoxArea = resolveSession(params, "player_kits_", offlinePlayer);
             if (battleBoxArea == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
@@ -71,5 +73,15 @@ public class BattleBoxExpansion extends BaseGamePlaceholder<BattleBoxArea> {
 
         // Placeholder is unknown by the Expansion
         return null;
+    }
+
+    private BattleBoxSession resolveSession(String params, String prefix, OfflinePlayer player) {
+        return active(resolveArea(params, prefix, player));
+    }
+
+    private static BattleBoxSession active(ArenaSlot<BattleBoxConfig> slot) {
+        return slot != null && slot.activeSession() instanceof BattleBoxSession session
+                ? session
+                : null;
     }
 }

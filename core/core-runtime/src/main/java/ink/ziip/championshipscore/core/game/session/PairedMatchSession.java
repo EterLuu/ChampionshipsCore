@@ -33,6 +33,14 @@ public class PairedMatchSession<C extends BaseGameConfig> extends MatchSession<C
         return duel.result(this);
     }
 
+    public final ChampionshipTeam rightTeam() {
+        return teams().getFirst();
+    }
+
+    public final ChampionshipTeam leftTeam() {
+        return teams().getLast();
+    }
+
     public ChampionshipTeam getMatchWinner() {
         return null;
     }

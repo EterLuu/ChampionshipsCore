@@ -25,8 +25,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * cage the left team's chaser hunts the right team's escapees (so each team simultaneously chases
  * and escapes). All geometry is copy-0's config template shifted onto this copy via {@link
  * ParkourTagLayout#delta(int)}. This class holds the per-match geometry and live state (chasers,
- * survive times); the {@link ParkourTagArea} coordinator drives lifecycle, scoring, messaging and
- * boss bars across all matches.
+ * survive times); the {@link ParkourTagSession} coordinator drives lifecycle, scoring, messaging
+ * and boss bars across all matches.
  */
 @Getter
 public class ParkourTagMatch {

@@ -2,15 +2,22 @@ package ink.ziip.championshipscore.core.game.instance;
 
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.manager.ScopedEventRouter;
+import ink.ziip.championshipscore.core.game.session.*;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
+import java.util.*;
 import java.util.ArrayList;
 
 /** Instance fields used by constructor-free game doubles. */
 public final class InstanceFixture {
     private InstanceFixture() {}
 
-    public static void initialize(BaseGameInstance area) throws ReflectiveOperationException {
+    public static void initialize(SlotLifecycle<?> area) throws ReflectiveOperationException {
         set(area, "run", new GameRun(area, GameRunMode.GAME));
         set(area, "recovery", new ParticipantRecovery(area));
         set(area, "audience", new GameAudience(area));
@@ -33,7 +40,7 @@ public final class InstanceFixture {
                 .getBoolean(preparation);
     }
 
-    public static void silenceTimer(BaseGameInstance area) throws ReflectiveOperationException {
+    public static void silenceTimer(SlotLifecycle<?> area) throws ReflectiveOperationException {
         set(
                 area,
                 "timerBar",
@@ -43,12 +50,12 @@ public final class InstanceFixture {
                 });
     }
 
-    public static void remaining(BaseGameInstance area, int seconds)
+    public static void remaining(SlotLifecycle<?> area, int seconds)
             throws ReflectiveOperationException {
         set(area.roundClock(), "remaining", seconds);
     }
 
-    public static void award(BaseGameInstance area, java.util.UUID player, double points) {
+    public static void award(SlotLifecycle<?> area, java.util.UUID player, double points) {
         try {
             var run =
                     (GameRun)
@@ -61,7 +68,7 @@ public final class InstanceFixture {
         }
     }
 
-    public static void enableReset(BaseGameInstance area) throws ReflectiveOperationException {
+    public static void enableReset(SlotLifecycle<?> area) throws ReflectiveOperationException {
         set(area, "mapLifecycle", new GameMapLifecycle(area));
         set(
                 area,
@@ -71,7 +78,7 @@ public final class InstanceFixture {
         set(area, "gameTeams", new ArrayList<>());
     }
 
-    public static void enablePairedReset(BaseGameInstance area)
+    public static void enablePairedReset(SlotLifecycle<?> area)
             throws ReflectiveOperationException {
         set(area, "mapLifecycle", new GameMapLifecycle(area));
         set(
@@ -81,15 +88,57 @@ public final class InstanceFixture {
         set(area, "timerBar", new GameTimerBar(area));
     }
 
-    public static void beginSettlement(BaseGameInstance area) {
+    public static void beginSettlement(SlotLifecycle<?> area) {
         area.beginPostGameSettlement();
     }
 
-    public static void restoreMode(BaseGameInstance area, org.bukkit.GameMode mode) {
+    public static void restoreMode(SlotLifecycle<?> area, org.bukkit.GameMode mode) {
         area.recovery().setMode(mode);
     }
 
-    public static java.util.Set<java.util.UUID> viewers(BaseGameInstance area) {
+    public static java.util.Set<java.util.UUID> viewers(SlotLifecycle<?> area) {
         return area.audience().viewers();
+    }
+
+    public static <C extends BaseGameConfig> SessionContext<C> request(
+            ArenaSlot<C> slot, List<ChampionshipTeam> teams, List<UUID> roster)
+            throws ReflectiveOperationException {
+        var manager = slot.plugin().getGameManager();
+        if (manager.getEventRouter() == null)
+            set(manager, "eventRouter", new ScopedEventRouter(slot.plugin(), manager.presence()));
+        return new SessionContext<>(
+                slot,
+                slot.getGameConfig(),
+                slot.getExecutionContext(),
+                teams,
+                roster,
+                List.of(),
+                false);
+    }
+
+    public static void bind(MatchSession<?> session, GameStageEnum phase)
+            throws ReflectiveOperationException {
+        set(session.slot(), "activeSession", session);
+        stage(session.slot(), phase);
+    }
+
+    public static void stage(ArenaSlot<?> slot, GameStageEnum phase) {
+        var graph = slot.sessionResources().phases();
+        graph.reset();
+        graph.transitionTo(phase);
+    }
+
+    public static void silenceParticipants(SlotLifecycle<?> slot)
+            throws ReflectiveOperationException {
+        set(
+                slot,
+                "recovery",
+                new ParticipantRecovery(slot) {
+                    @Override
+                    public void setMode(org.bukkit.GameMode mode) {}
+
+                    @Override
+                    public void resetParticipants() {}
+                });
     }
 }

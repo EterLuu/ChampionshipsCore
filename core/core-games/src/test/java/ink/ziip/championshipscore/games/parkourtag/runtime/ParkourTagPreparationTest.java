@@ -9,11 +9,14 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.games.parkourtag.geometry.ParkourTagGeometry;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.support.TestObjects;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.GameMode;
@@ -30,7 +33,6 @@ import java.io.InputStreamReader;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -110,6 +112,28 @@ class ParkourTagPreparationTest {
     }
 
     @Test
+    void locatorFollowsTheOpposingRunnerHalfOnlyDuringPlay() throws Exception {
+        var f = fixture();
+        var slot = f.area;
+        var rightChaser = new UUID(1, 1);
+        var leftChaser = new UUID(2, 1);
+        var rightRunner = new UUID(1, 2);
+        var leftRunner = new UUID(2, 2);
+        f.match.setRightAreaChaser(rightChaser);
+        f.match.setLeftAreaChaser(leftChaser);
+        assertFalse(slot.providesLocatorBar());
+        InstanceFixture.stage(slot, GameStageEnum.PROGRESS);
+        assertTrue(slot.providesLocatorBar());
+        assertEquals(1, slot.locatorArenaOf(rightChaser));
+        assertEquals(1, slot.locatorArenaOf(leftRunner));
+        assertEquals(0, slot.locatorArenaOf(leftChaser));
+        assertEquals(0, slot.locatorArenaOf(rightRunner));
+        assertEquals(-1, slot.locatorArenaOf(UUID.randomUUID()));
+        InstanceFixture.stage(slot, GameStageEnum.END);
+        assertFalse(slot.providesLocatorBar());
+    }
+
+    @Test
     void anInterruptedPreparationCannotStartTheGameLater() throws Exception {
         Fixture fixture = fixture();
         fixture.area.startGamePreparation();
@@ -147,8 +171,7 @@ class ParkourTagPreparationTest {
         assertEquals(List.of(fixture.match.getRightPrepareSpot()), teleports);
         assertEquals(List.of(GameMode.ADVENTURE), modes);
         fixture.match.setRightAreaChaser(player.getUniqueId());
-        ink.ziip.championshipscore.support.TestObjects.set(
-                fixture.area, "gameStageEnum", GameStageEnum.COUNTDOWN);
+        InstanceFixture.stage(fixture.area, GameStageEnum.COUNTDOWN);
         fixture.area.handlePlayerJoin(player);
         assertEquals(fixture.match.getRightAreaChaserSpawn(), teleports.getLast());
     }
@@ -170,7 +193,7 @@ class ParkourTagPreparationTest {
         set(area, "gameTypeEnum", GameTypeEnum.ParkourTag);
         set(area, "gameStageEnum", GameStageEnum.PREPARATION);
         set(area, "countdowns", new ArrayList<>());
-        set(area, "temporaryChaserGlowTasks", new HashMap<>());
+
         var tick = new AtomicReference<Runnable>();
         var cancelled = new AtomicBoolean();
         BukkitTask task =
@@ -215,29 +238,47 @@ class ParkourTagPreparationTest {
         var match =
                 new ParkourTagMatch(
                         0, right, left, ParkourTagGeometry.from(config), new ParkourTagRotation(4));
-        set(area, "match", match);
+        set(
+                plugin,
+                "server",
+                TestObjects.proxy(
+                        org.bukkit.Server.class,
+                        (p, m, a) ->
+                                TestObjects.proxy(
+                                        org.bukkit.plugin.PluginManager.class, (x, y, z) -> null)));
+        InstanceFixture.silenceParticipants(area);
+        var session =
+                new ParkourTagSession(
+                        InstanceFixture.request(
+                                area,
+                                List.of(right, left),
+                                java.util.stream.Stream.concat(
+                                                right.getMembers().stream(),
+                                                left.getMembers().stream())
+                                        .toList())) {
+                    @Override
+                    protected void startGameProgress() {
+                        area.start(currentMatch());
+                    }
+                };
+        session.match = match;
+        InstanceFixture.bind(session, GameStageEnum.PREPARATION);
         return new Fixture(area, right, left, match, tick, cancelled);
     }
 
-    private static final class TestArea extends ParkourTagArea {
+    private static final class TestArea extends ArenaSlot<ParkourTagConfig> {
         int starts;
         UUID rightChoice, leftChoice;
         List<Integer> countdowns;
 
         private TestArea() {
-            super(null, null);
+            super(null, GameTypeEnum.ParkourTag, null, ParkourTagSession::new);
         }
 
         @Override
         protected void startGameIntroduction(Runnable onComplete) {
             onComplete.run();
         }
-
-        @Override
-        public void setParticipantMode(GameMode mode) {}
-
-        @Override
-        public void resetParticipants() {}
 
         @Override
         protected void announceGamePreparation(String message, String title, String subtitle) {}
@@ -252,11 +293,10 @@ class ParkourTagPreparationTest {
             return false;
         }
 
-        @Override
-        protected void startGameProgress() {
+        void start(ParkourTagMatch match) {
             starts++;
-            rightChoice = currentMatch().getRightAreaChaser();
-            leftChoice = currentMatch().getLeftAreaChaser();
+            rightChoice = match.getRightAreaChaser();
+            leftChoice = match.getLeftAreaChaser();
             transitionTo(GameStageEnum.COUNTDOWN);
         }
     }
@@ -266,7 +306,13 @@ class ParkourTagPreparationTest {
         List<Player> onlinePlayers = List.of();
 
         private TestTeam(int id) {
-            super(id, "team-" + id, "red", "#FFFFFF", Set.of(new UUID(id, 1)), null);
+            super(
+                    id,
+                    "team-" + id,
+                    "red",
+                    "#FFFFFF",
+                    Set.of(new UUID(id, 1), new UUID(id, 2)),
+                    null);
         }
 
         @Override

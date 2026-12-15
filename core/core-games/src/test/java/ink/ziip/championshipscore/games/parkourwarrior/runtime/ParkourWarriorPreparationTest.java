@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.games.parkourwarrior.config.ParkourWarriorConfig;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -28,11 +30,9 @@ class ParkourWarriorPreparationTest {
             value = GameStageEnum.class,
             names = {"LOADING", "PREPARATION", "COUNTDOWN", "PROGRESS"})
     void missingProgressForRosterMembersHasZeroScore(GameStageEnum stage) throws Exception {
-        var area = allocate(ParkourWarriorTeamArea.class);
-        set(area, "gamePlayers", new ArrayList<>(List.of(UUID.randomUUID(), UUID.randomUUID())));
-        set(area, "runners", new HashMap<>());
-        set(area, "gameConfig", allocate(ParkourWarriorConfig.class));
-        set(area, "gameStageEnum", stage);
+        var plugin = allocate(TestPlugin.class);
+        set(plugin, "gameManager", allocate(GameManager.class));
+        var area = session(plugin, List.of(UUID.randomUUID(), UUID.randomUUID()), stage);
         assertDoesNotThrow(area::calculatePoints);
     }
 
@@ -89,12 +89,14 @@ class ParkourWarriorPreparationTest {
                                             return online.get(a[0]);
                                         throw new AssertionError(m.getName());
                                     }));
-            var area = allocate(ParkourWarriorTeamArea.class);
-            set(area, "plugin", plugin);
-            set(area, "gamePlayers", new ArrayList<>(List.of(active, eliminated, offline)));
+            var area =
+                    session(
+                            plugin,
+                            List.of(active, eliminated, offline),
+                            GameStageEnum.PREPARATION);
             ink.ziip.championshipscore.core.game.spectate.SpectatorFixture.assign(
-                    manager, external, area);
-            var give = ParkourWarriorTeamArea.class.getDeclaredMethod("giveBootToAllPlayers");
+                    manager, external, area.slot());
+            var give = ParkourWarriorSession.class.getDeclaredMethod("giveBootToAllPlayers");
             give.setAccessible(true);
             give.invoke(area);
             assertEquals(Set.of(active), equipped.keySet());
@@ -128,5 +130,15 @@ class ParkourWarriorPreparationTest {
         public ItemStack getBoots() {
             return boots;
         }
+    }
+
+    private static ParkourWarriorSession session(
+            TestPlugin plugin, List<UUID> roster, GameStageEnum stage) throws Exception {
+        ArenaSlot<ParkourWarriorConfig> slot = allocate(ArenaSlot.class);
+        set(slot, "plugin", plugin);
+        set(slot, "gameConfig", allocate(ParkourWarriorConfig.class));
+        var session = new ParkourWarriorSession(InstanceFixture.request(slot, List.of(), roster));
+        InstanceFixture.bind(session, stage);
+        return session;
     }
 }

@@ -1,17 +1,12 @@
 package ink.ziip.championshipscore.games.parkourtag.runtime;
 
-import ink.ziip.championshipscore.core.BaseListener;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.ParkourTagMessages;
+import ink.ziip.championshipscore.core.game.event.EventScope;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-
-import lombok.Getter;
-import lombok.Setter;
 
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
@@ -29,54 +24,74 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-@Getter
-@Setter
-public class ParkourTagHandler extends BaseListener {
-    private ParkourTagArea parkourTagArea;
-
-    public ParkourTagHandler(RuntimePlugin championshipsCore) {
-        super(championshipsCore);
+record ParkourTagEvents(ParkourTagSession session) {
+    void open(EventScope events) {
+        events.on(PlayerInteractEvent.class, EventPriority.MONITOR, false, this::onPlayerInteract);
+        events.on(
+                EntityDamageEvent.class, EventPriority.LOWEST, false, this::onPlayerDamagedByFall);
+        events.on(
+                EntityDamageByEntityEvent.class,
+                EventPriority.LOWEST,
+                false,
+                this::onPlayerDamagedByPlayer);
+        events.on(PlayerDropItemEvent.class, EventPriority.LOWEST, false, this::onPlayerDropItems);
+        events.on(FoodLevelChangeEvent.class, EventPriority.LOWEST, false, this::onFoodLevelChange);
+        events.on(BlockPlaceEvent.class, EventPriority.LOWEST, false, this::onPlayerPlaceBlock);
+        events.on(BlockBreakEvent.class, EventPriority.LOWEST, false, this::onPlayerBreakBlock);
+        events.onMove(EventPriority.LOW, this::move);
+        events.on(
+                PlayerHarvestBlockEvent.class, EventPriority.LOWEST, false, this::onPlayerHarvest);
+        events.on(SignChangeEvent.class, EventPriority.LOWEST, false, this::onPlayerChangeSign);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerChooseChaser(PlayerInteractEvent event) {
+    void progress(EventScope events) {
+        events.on(
+                PlayerInteractEvent.class, EventPriority.LOWEST, false, this::onPlayerUseEnderEye);
+        events.on(PlayerInteractEvent.class, EventPriority.LOWEST, false, this::onPlayerUseFeather);
+    }
+
+    void preparation(EventScope events) {
+        events.on(
+                PlayerInteractEvent.class, EventPriority.LOWEST, false, this::onPlayerChooseChaser);
+    }
+
+    private void onPlayerChooseChaser(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) {
             return;
         }
         Player player = event.getPlayer();
-        if (parkourTagArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
-        if (parkourTagArea.isIntroductionPhase()) {
+        if (session.slot().isIntroductionPhase()) {
             return;
         }
 
         Location location = player.getLocation();
-        if (parkourTagArea.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
-        if (parkourTagArea.getGameStageEnum() == GameStageEnum.PREPARATION) {
+        if (session.stage() == GameStageEnum.PREPARATION) {
             Block block = event.getClickedBlock();
             if (event.getAction() == Action.RIGHT_CLICK_BLOCK
                     && block != null
                     && Tag.BUTTONS.isTagged(block.getType())
-                    && parkourTagArea.isChaserButton(player, block)) {
+                    && session.isChaserButton(player, block)) {
                 event.setCancelled(true);
-                parkourTagArea.chooseChaser(player);
+                session.chooseChaser(player);
             }
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onPlayerInteract(PlayerInteractEvent event) {
+    private void onPlayerInteract(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        if (parkourTagArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (parkourTagArea.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
@@ -84,15 +99,14 @@ public class ParkourTagHandler extends BaseListener {
         if (block != null && block.getType() != Material.BELL) event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerDamagedByFall(EntityDamageEvent event) {
+    private void onPlayerDamagedByFall(EntityDamageEvent event) {
         if (event.getEntity() instanceof Player player) {
-            if (parkourTagArea.notAreaPlayer(player)) {
+            if (session.slot().notAreaPlayer(player)) {
                 return;
             }
 
             Location location = player.getLocation();
-            if (parkourTagArea.notInArea(location)) {
+            if (session.slot().notInArea(location)) {
                 return;
             }
 
@@ -100,19 +114,18 @@ public class ParkourTagHandler extends BaseListener {
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerUseEnderEye(PlayerInteractEvent event) {
+    private void onPlayerUseEnderEye(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        if (parkourTagArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (parkourTagArea.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
-        if (parkourTagArea.getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (session.stage() != GameStageEnum.PROGRESS) {
             return;
         }
 
@@ -122,26 +135,25 @@ public class ParkourTagHandler extends BaseListener {
             ItemStack offHandItem = player.getInventory().getItemInOffHand();
             if (mainHandItem.getType() == Material.ENDER_EYE
                     || offHandItem.getType() == Material.ENDER_EYE) {
-                parkourTagArea.useEnderEye(player);
+                session.useEnderEye(player);
             }
         }
 
         event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerUseFeather(PlayerInteractEvent event) {
+    private void onPlayerUseFeather(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        if (parkourTagArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (parkourTagArea.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
-        if (parkourTagArea.getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (session.stage() != GameStageEnum.PROGRESS) {
             return;
         }
 
@@ -162,35 +174,33 @@ public class ParkourTagHandler extends BaseListener {
         event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerDamagedByPlayer(EntityDamageByEntityEvent event) {
+    private void onPlayerDamagedByPlayer(EntityDamageByEntityEvent event) {
         if (event.getEntity() instanceof Player player) {
             if (event.getDamager() instanceof Player assailant) {
-                if (parkourTagArea.notAreaPlayer(player)) {
+                if (session.slot().notAreaPlayer(player)) {
                     return;
                 }
 
                 Location location = player.getLocation();
-                if (parkourTagArea.notInArea(location)) {
+                if (session.slot().notInArea(location)) {
                     return;
                 }
 
-                if (parkourTagArea.getGameStageEnum() != GameStageEnum.PROGRESS) {
+                if (session.stage() != GameStageEnum.PROGRESS) {
                     event.setCancelled(true);
                     return;
                 }
 
-                if (parkourTagArea.handleChaserDamage(player, assailant)) {
+                if (session.handleChaserDamage(player, assailant)) {
                     event.setCancelled(true);
                 }
             }
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerDropItems(PlayerDropItemEvent event) {
+    private void onPlayerDropItems(PlayerDropItemEvent event) {
         Player player = event.getPlayer();
-        if (parkourTagArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
@@ -205,22 +215,21 @@ public class ParkourTagHandler extends BaseListener {
         }
 
         Location location = player.getLocation();
-        if (parkourTagArea.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
         event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onFoodLevelChange(FoodLevelChangeEvent event) {
+    private void onFoodLevelChange(FoodLevelChangeEvent event) {
         if (event.getEntity() instanceof Player player) {
-            if (parkourTagArea.notAreaPlayer(player)) {
+            if (session.slot().notAreaPlayer(player)) {
                 return;
             }
 
             Location location = player.getLocation();
-            if (parkourTagArea.notInArea(location)) {
+            if (session.slot().notInArea(location)) {
                 return;
             }
 
@@ -228,57 +237,53 @@ public class ParkourTagHandler extends BaseListener {
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerPlaceBlock(BlockPlaceEvent event) {
+    private void onPlayerPlaceBlock(BlockPlaceEvent event) {
         Player player = event.getPlayer();
-        if (parkourTagArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (parkourTagArea.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
         event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerBreakBlock(BlockBreakEvent event) {
+    private void onPlayerBreakBlock(BlockBreakEvent event) {
         Player player = event.getPlayer();
-        if (parkourTagArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (parkourTagArea.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
         event.setCancelled(true);
     }
 
-    @Override
-    public void handleRoutedPlayerMoveLow(PlayerMoveEvent event) {
+    private void move(PlayerMoveEvent event) {
         Player player = event.getPlayer();
-        if (parkourTagArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
-        if (parkourTagArea.isIntroductionPhase()) {
+        if (session.slot().isIntroductionPhase()) {
             return;
         }
 
         Location location = player.getLocation();
-        if (parkourTagArea.notInArea(location)) {
-            if (parkourTagArea.getGameStageEnum() == GameStageEnum.PREPARATION) {
+        if (session.slot().notInArea(location)) {
+            if (session.stage() == GameStageEnum.PREPARATION) {
                 player.teleport(
-                        parkourTagArea.getPreparationTeleportLocation(
-                                parkourTagArea.getSpectatorSpawnLocation()));
+                        session.slot().getPreparationTeleportLocation(session.spectatorSpawn()));
             }
-            if (parkourTagArea.getGameStageEnum() == GameStageEnum.PROGRESS) {
-                if (parkourTagArea.isManagedSpectator(player)) {
+            if (session.stage() == GameStageEnum.PROGRESS) {
+                if (session.slot().isManagedSpectator(player)) {
                     if (location.getY() < -64) {
-                        player.teleport(parkourTagArea.getSpectatorSpawnLocation());
+                        player.teleport(session.spectatorSpawn());
                     }
                     return;
                 }
@@ -287,34 +292,32 @@ public class ParkourTagHandler extends BaseListener {
             return;
         }
 
-        if (parkourTagArea.getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (session.stage() != GameStageEnum.PROGRESS) {
             return;
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerHarvest(PlayerHarvestBlockEvent event) {
+    private void onPlayerHarvest(PlayerHarvestBlockEvent event) {
         Player player = event.getPlayer();
-        if (parkourTagArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (parkourTagArea.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
         event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerChangeSign(SignChangeEvent event) {
+    private void onPlayerChangeSign(SignChangeEvent event) {
         Player player = event.getPlayer();
-        if (parkourTagArea.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
         Location location = player.getLocation();
-        if (parkourTagArea.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 

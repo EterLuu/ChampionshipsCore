@@ -4,10 +4,12 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
+import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.games.acerace.config.AceRaceConfig;
-import ink.ziip.championshipscore.games.acerace.mechanics.AceRaceLaunchPads;
-import ink.ziip.championshipscore.games.acerace.model.AceRaceProgress;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.Bukkit;
@@ -20,7 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.*;
 
-class AceRaceAreaTest {
+class AceRaceSessionTest {
 
     @Test
     void eachCopyPreloadsTheEditedCourseWithoutMutatingAnAdmittedCopy() throws Exception {
@@ -46,21 +48,18 @@ class AceRaceAreaTest {
         gates.set("one.pos2", new Vector(1, 66, 10));
         config.setProgressPoints(gates);
         config.setRespawnPoints(List.of("course:0:65:12:0:0"));
-        var first = allocate(AceRaceArea.class);
-        var second = allocate(AceRaceArea.class);
-        for (var area : List.of(first, second)) {
-            set(area, "plugin", plugin);
-            set(area, "gameConfig", config);
-        }
+        set(plugin, "gameManager", allocate(GameManager.class));
+        var first = session(plugin, config, List.of());
+        var second = session(plugin, config, List.of());
         assertEquals(
                 List.of(0, 12),
-                first.getStartPreloadLocations().stream().map(Location::getBlockZ).toList());
+                first.preloadLocations().stream().map(Location::getBlockZ).toList());
         gates.set("one.pos1", new Vector(-1, 65, 20));
         gates.set("one.pos2", new Vector(1, 66, 20));
         config.setRespawnPoints(List.of("course:0:65:22:0:0"));
         assertEquals(
                 List.of(0, 22),
-                second.getStartPreloadLocations().stream().map(Location::getBlockZ).toList());
+                second.preloadLocations().stream().map(Location::getBlockZ).toList());
         assertEquals(10, first.getProgressPoints().getFirst().pos1().getBlockZ());
         assertEquals(20, second.getProgressPoints().getFirst().pos1().getBlockZ());
     }
@@ -79,20 +78,21 @@ class AceRaceAreaTest {
                                 if (method.getName().equals("getPlayer")) return null;
                                 throw new AssertionError(method.getName());
                             }));
-            var area = allocate(AceRaceArea.class);
+
             var plugin = allocate(TestPlugin.class);
             var visibility = new PlayerVisibilityManager(plugin);
             set(plugin, "visibilityManager", visibility);
-            set(area, "plugin", plugin);
+            set(plugin, "gameManager", allocate(GameManager.class));
             var departed = UUID.randomUUID();
             var first = UUID.randomUUID();
             var remaining = UUID.randomUUID();
             var players = new ArrayList<>(List.of(first, departed, remaining));
-            var race = new AceRaceProgress();
+            var area = session(plugin, new AceRaceConfig(plugin, "race"), players);
+            var race = area.raceProgress;
             race.finish(first);
             race.startLap(departed, 100);
             race.startLap(remaining, 200);
-            var presentation = new AceRacePresentation(plugin, area, players, race);
+            var presentation = area.presentation();
             String owner =
                     field(AceRacePresentation.class, "visibilityOwner")
                             .get(presentation)
@@ -100,11 +100,6 @@ class AceRaceAreaTest {
             var defaultState = visibility.getState(departed);
             visibility.seeSelf(departed, owner, "race");
             visibility.seeSelf(first, "new run", "test");
-            set(area, "gamePlayers", players);
-            set(area, "raceProgress", race);
-            set(area, "presentation", presentation);
-            set(area, "launchPads", new AceRaceLaunchPads(plugin, p -> false, id -> {}));
-            set(area, "tracks", new HashMap<>());
             area.removeRuntimePlayers(Set.of(first, departed));
             assertAll(
                     () -> assertEquals(defaultState, visibility.getState(departed)),
@@ -133,5 +128,15 @@ class AceRaceAreaTest {
         assertNotSame(start, track.respawn);
         assertEquals(2, track.fallY);
         assertEquals(baseline, track.move(start));
+    }
+
+    private static AceRaceSession session(
+            TestPlugin plugin, AceRaceConfig config, List<UUID> roster) throws Exception {
+        ArenaSlot<AceRaceConfig> slot = allocate(ArenaSlot.class);
+        set(slot, "plugin", plugin);
+        set(slot, "gameConfig", config);
+        var session = new AceRaceSession(InstanceFixture.request(slot, List.of(), roster));
+        InstanceFixture.bind(session, GameStageEnum.LOADING);
+        return session;
     }
 }

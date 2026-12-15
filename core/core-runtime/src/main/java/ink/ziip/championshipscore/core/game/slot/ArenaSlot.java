@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.game.slot;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.framework.*;
 import ink.ziip.championshipscore.core.game.instance.*;
@@ -9,8 +10,10 @@ import ink.ziip.championshipscore.core.game.session.*;
 import ink.ziip.championshipscore.core.game.start.*;
 import ink.ziip.championshipscore.core.game.venue.*;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.*;
 
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -20,6 +23,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.*;
 
 /**
@@ -61,6 +65,79 @@ public class ArenaSlot<C extends BaseGameConfig> extends SlotLifecycle<C> {
     @Override
     protected final ArenaSlot<C> slot() {
         return this;
+    }
+
+    public String getTeamPointsRank() {
+        Map<ChampionshipTeam, Double> teamPoints = new ConcurrentHashMap<>();
+        for (ChampionshipTeam championshipTeam : getGameTeams()) {
+            teamPoints.put(championshipTeam, getTeamPoints(championshipTeam));
+        }
+        ArrayList<Map.Entry<ChampionshipTeam, Double>> list;
+        list = new ArrayList<>(teamPoints.entrySet());
+        list.sort(Map.Entry.comparingByValue());
+
+        Collections.reverse(list);
+
+        StringBuilder stringBuilder = new StringBuilder();
+
+        stringBuilder
+                .append(GameMessages.GAME_BOARD_BAR.replace("%game%", gameTypeEnum.toString()))
+                .append("\n");
+
+        int i = 1;
+        for (Map.Entry<ChampionshipTeam, Double> entry : list) {
+            if (i > 5) break;
+            String row =
+                    GameMessages.GAME_BOARD_RWO
+                            .replace("%team_rank%", String.valueOf(i))
+                            .replace("%team%", entry.getKey().getColoredName())
+                            .replace("%team_point%", LegacyText.formatPoints(entry.getValue()));
+
+            stringBuilder.append(row).append("\n");
+
+            i++;
+        }
+
+        return stringBuilder.toString();
+    }
+
+    public final void log(java.util.logging.Level level, String action, String detail) {
+        logGame(level, action, detail);
+    }
+
+    @Override
+    protected Location resolveIntroductionSpawnPoint() {
+        var spawn = activeSession == null ? null : activeSession.lessonSpawn();
+        return spawn != null ? spawn : super.resolveIntroductionSpawnPoint();
+    }
+
+    @Override
+    protected GameMode participantIntroductionMode() {
+        return activeSession != null && activeSession.interactiveIntroduction()
+                ? GameMode.ADVENTURE
+                : super.participantIntroductionMode();
+    }
+
+    @Override
+    public int getTimer() {
+        return activeSession == null ? super.getTimer() : activeSession.remainingSeconds();
+    }
+
+    @Override
+    public boolean isSpectatorLocationAllowed(Location at) {
+        return activeSession == null
+                ? super.isSpectatorLocationAllowed(at)
+                : activeSession.allowsSpectator(at);
+    }
+
+    @Override
+    protected void applySpectatorGameMode(Player player) {
+        if (activeSession != null) activeSession.showSpectatorOverlay(player);
+    }
+
+    @Override
+    protected void clearSpectatorGameMode(Player player) {
+        if (activeSession != null) activeSession.clearSpectatorOverlay(player);
     }
 
     public final RuntimePlugin plugin() {
@@ -220,6 +297,7 @@ public class ArenaSlot<C extends BaseGameConfig> extends SlotLifecycle<C> {
     public final void settle(MatchSession<C> owner, Event result, Runnable publish) {
         if (activeSession != owner || isPostGamePending()) return;
         beginPostGameSettlement();
+        if (activeSession == owner) owner.onSettlementStarted();
         if (activeSession == owner) settleLocalGame(result, publish);
     }
 

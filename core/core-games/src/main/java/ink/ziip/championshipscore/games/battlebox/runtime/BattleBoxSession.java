@@ -1,24 +1,24 @@
 package ink.ziip.championshipscore.games.battlebox.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.BattleBoxMessages;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.paired.BasePairedGameInstance;
+import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.ReplicatedSpatialLayout;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
+import ink.ziip.championshipscore.core.game.venue.PairedCopyVenue;
+import ink.ziip.championshipscore.core.game.venue.SingleArenaVenue;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.battlebox.BattleBoxManager;
 import ink.ziip.championshipscore.games.battlebox.config.BattleBoxConfig;
 import ink.ziip.championshipscore.games.battlebox.geometry.BattleBoxGeometry;
 import ink.ziip.championshipscore.games.battlebox.model.BBWeaponKitEnum;
+import ink.ziip.championshipscore.games.battlebox.presentation.BattleBoxSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
-
-import lombok.Getter;
 
 import net.kyori.adventure.text.format.TextDecoration;
 
@@ -49,53 +49,43 @@ import java.util.logging.Level;
  * Parallelism belongs to {@link BattleBoxManager}; this object owns exactly one two-team run at a
  * time.
  */
-public class BattleBoxArea extends BasePairedGameInstance {
-
-    @Getter private final int copyIndex;
+public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
+    private final int copyIndex;
+    private List<String> postSettlementMessages = List.of();
     private BattleBoxMatch match;
     private ChampionshipTeam matchWinner;
     private final ConcurrentHashMap<UUID, BBWeaponKitEnum> playerWeaponKit =
             new ConcurrentHashMap<>();
 
-    public BattleBoxArea(RuntimePlugin plugin, BattleBoxConfig battleBoxConfig) {
-        this(plugin, battleBoxConfig, 0, true);
+    private final BattleBoxEvents bindings = new BattleBoxEvents(this);
+
+    @Override
+    protected void onOpen() {
+        bindings.open(events);
     }
 
-    public BattleBoxArea(
-            RuntimePlugin plugin,
-            BattleBoxConfig battleBoxConfig,
-            int copyIndex,
-            boolean initializeConfig) {
-        super(plugin, GameTypeEnum.BattleBox, new BattleBoxHandler(plugin), battleBoxConfig);
-
-        if (initializeConfig) {
-            getGameConfig().initializeActiveTemplate(getGameTypeEnum());
-        }
-        this.copyIndex = copyIndex;
-        getGameHandler().setBattleBoxArea(this);
-
-        transitionTo(GameStageEnum.WAITING);
+    public BattleBoxSession(SessionContext<BattleBoxConfig> request) {
+        super(request);
+        copyIndex = slot.getCopyIndex();
     }
 
     @Override
-    protected void prepareMountedRun() {
+    protected void onWorldsReady() {
         var geometry = configuredGeometry();
-        if (getGameConfig().getTimer() <= 0
-                || copyIndex >= getGameConfig().getCopyCount()
+        if (config.getTimer() <= 0
+                || copyIndex >= config.getCopyCount()
                 || geometry.getRightSpawn() == null
                 || geometry.getLeftSpawn() == null
                 || geometry.getRightPrepareSpot() == null
                 || geometry.getLeftPrepareSpot() == null
                 || geometry.getSpectatorSpawn() == null) {
-            logGame(
+            slot.log(
                     Level.WARNING,
                     MessageConfig.codeText("battle-box-area.try-start-game-1"),
                     MessageConfig.codeText("battle-box-area.try-start-game-3"));
             throw new IllegalArgumentException("Invalid arena geometry");
         }
-        match =
-                new BattleBoxMatch(
-                        copyIndex, rightChampionshipTeam, leftChampionshipTeam, geometry);
+        match = new BattleBoxMatch(copyIndex, rightTeam(), leftTeam(), geometry);
         matchWinner = null;
     }
 
@@ -105,29 +95,13 @@ public class BattleBoxArea extends BasePairedGameInstance {
 
     private BattleBoxGeometry configuredGeometry(int index) {
         return new ReplicatedSpatialLayout<>(
-                        BattleBoxGeometry.from(getGameConfig()),
-                        getGameConfig().getCopyGrid(),
-                        getGameConfig().getCopyCount())
+                        BattleBoxGeometry.from(config), config.getCopyGrid(), config.getCopyCount())
                 .geometry(index);
     }
 
     @Override
-    protected Vector[] getCountdownBlockDisappearanceBounds() {
-        Vector[] bounds = super.getCountdownBlockDisappearanceBounds();
-        if (bounds == null) return null;
-        Vector delta = getGameConfig().getCopyGrid().delta(copyIndex);
-        return new Vector[] {bounds[0].add(delta), bounds[1].add(delta)};
-    }
-
-    @Override
-    protected Collection<Location> getStartPreloadLocations() {
-        if (match == null) return List.of();
-        List<Location> locations = new ArrayList<>();
-        locations.add(match.getRightPrepareSpot());
-        locations.add(match.getLeftPrepareSpot());
-        locations.add(match.getRightSpawn());
-        locations.add(match.getLeftSpawn());
-        locations.add(match.getSpectatorSpawn());
+    public Collection<Location> preloadLocations() {
+        List<Location> locations = new ArrayList<>(super.preloadLocations());
         locations.addAll(match.getPotionLocations());
         return locations;
     }
@@ -145,7 +119,7 @@ public class BattleBoxArea extends BasePairedGameInstance {
     }
 
     @Override
-    public void resetArea() {
+    public void resetArena() {
         if (match != null) {
             match.resetWool(Material.WHITE_WOOL);
         }
@@ -161,43 +135,43 @@ public class BattleBoxArea extends BasePairedGameInstance {
      * countdown.
      */
     @Override
-    protected void startFormalPreparation() {
-        setParticipantMode(GameMode.ADVENTURE);
+    public void prepareBout(int index) {
+        bindings.preparation(phaseEvents(GameStageEnum.PREPARATION));
+        recovery.setMode(GameMode.ADVENTURE);
         if (match != null) {
             match.resetCenterWool();
         }
-        resetParticipants();
+        recovery.resetParticipants();
         if (match != null
                 && match.getRightPrepareSpot() != null
                 && match.getLeftPrepareSpot() != null) {
             teleportTeamToSpawn(match.getRight(), match.getRightPrepareSpot());
             teleportTeamToSpawn(match.getLeft(), match.getLeftPrepareSpot());
-            announceGamePreparation(
+            audience.preparation(
                     BattleBoxMessages.BATTLE_BOX_START_PREPARATION,
                     BattleBoxMessages.BATTLE_BOX_START_PREPARATION_TITLE,
                     BattleBoxMessages.BATTLE_BOX_START_PREPARATION_SUBTITLE);
-            roundClock().start(15, this::showPreparationCountdown, this::startGameProgress);
+            roundClock().start(15, audience::preparationCountdown, this::startGameProgress);
             return;
         }
-        announceGamePreparation(BattleBoxMessages.BATTLE_BOX_START_PREPARATION);
+        audience.preparation(BattleBoxMessages.BATTLE_BOX_START_PREPARATION);
         startGameProgress();
     }
 
     protected void startGameProgress() {
         summonPotions();
 
-        setParticipantMode(GameMode.SURVIVAL);
+        recovery.setMode(GameMode.SURVIVAL);
         if (match != null) {
             teleportTeamToSpawn(match.getRight(), match.getRightSpawn());
             teleportTeamToSpawn(match.getLeft(), match.getLeftSpawn());
         }
-        setParticipantMode(GameMode.SURVIVAL);
-
-        resetParticipants();
+        recovery.resetParticipants();
 
         giveItemToAllGamePlayers();
 
         startFinalCountdown(
+                5,
                 BattleBoxMessages.BATTLE_BOX_GAME_START_SOON_TITLE,
                 BattleBoxMessages.BATTLE_BOX_GAME_START_TITLE,
                 BattleBoxMessages.BATTLE_BOX_GAME_START_SUBTITLE,
@@ -213,17 +187,18 @@ public class BattleBoxArea extends BasePairedGameInstance {
     }
 
     private void beginGameProgress() {
+        bindings.progress(phaseEvents(GameStageEnum.PROGRESS));
         if (!roundClock()
                 .start(
-                        getGameConfig().getTimer(),
+                        config.getTimer(),
                         seconds -> {
                             timerBar.show(
                                     BattleBoxMessages.BATTLE_BOX_ACTION_BAR_COUNT_DOWN.replace(
                                             "%time%", CoreMessages.bossBarTime(seconds)),
                                     seconds,
-                                    getGameConfig().getTimer());
+                                    config.getTimer());
                         },
-                        this::endGame)) return;
+                        this::finishBout)) return;
 
         eachGameTick(
                 0,
@@ -231,7 +206,7 @@ public class BattleBoxArea extends BasePairedGameInstance {
                     if (match == null || match.isFinished()) return;
                     if (match.countWool().complete()) {
                         finishMatch();
-                        endGame();
+                        finishBout();
                     }
                 });
     }
@@ -249,7 +224,7 @@ public class BattleBoxArea extends BasePairedGameInstance {
                         player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9F, 1.05F);
                 plugin.getGameManager()
                         .getSpectatorManager()
-                        .enterParticipantSpectator(player, this, match.getSpectatorSpawn());
+                        .enterParticipantSpectator(player, slot, match.getSpectatorSpawn());
             }
             team.sendMessageToAll(BattleBoxMessages.BATTLE_BOX_GAME_END);
         }
@@ -260,32 +235,28 @@ public class BattleBoxArea extends BasePairedGameInstance {
     }
 
     @Override
-    public void endGame() {
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
-
+    protected void beforeSettlement() {
         roundClock().cancel();
 
-        List<String> postSettlementMessages =
-                isSettlementAllowed() && match != null ? calculatePoints(match) : List.of();
-        BattleBoxMatch settledMatch = match;
+        postSettlementMessages = match != null ? calculatePoints(match) : List.of();
+    }
 
-        beginPostGameSettlement();
+    @Override
+    public void onSettlementStarted() {
+        recovery.resetParticipants();
+        recovery.setMode(GameMode.ADVENTURE);
+    }
 
-        resetParticipants();
-        setParticipantMode(GameMode.ADVENTURE);
-
-        finishGameSettlement(
-                () -> {
-                    if (settledMatch != null) {
-                        for (String line : postSettlementMessages) {
-                            messageMatch(settledMatch, line);
-                        }
-                    }
-                    announceGameEnd(
-                            BattleBoxMessages.BATTLE_BOX_GAME_END_TITLE,
-                            BattleBoxMessages.BATTLE_BOX_GAME_END_SUBTITLE);
-                });
+    @Override
+    protected void publishResult() {
+        if (match != null) {
+            for (String line : postSettlementMessages) {
+                messageMatch(match, line);
+            }
+        }
+        audience.end(
+                BattleBoxMessages.BATTLE_BOX_GAME_END_TITLE,
+                BattleBoxMessages.BATTLE_BOX_GAME_END_SUBTITLE);
     }
 
     /**
@@ -318,9 +289,12 @@ public class BattleBoxArea extends BasePairedGameInstance {
         String points =
                 BattleBoxMessages.BATTLE_BOX_SHOW_POINTS
                         .replace("%team%", right.getColoredName())
-                        .replace("%team_points%", LegacyText.formatPoints(getTeamPoints(right)))
+                        .replace(
+                                "%team_points%", LegacyText.formatPoints(slot.getTeamPoints(right)))
                         .replace("%rival%", left.getColoredName())
-                        .replace("%rival_points%", LegacyText.formatPoints(getTeamPoints(left)));
+                        .replace(
+                                "%rival_points%",
+                                LegacyText.formatPoints(slot.getTeamPoints(left)));
         return List.of(message, points);
     }
 
@@ -334,15 +308,15 @@ public class BattleBoxArea extends BasePairedGameInstance {
     private void messageMatch(BattleBoxMatch match, String message) {
         match.getRight().sendMessageToAll(message);
         match.getLeft().sendMessageToAll(message);
-        audience().spectatorMessage(message);
+        audience.spectatorMessage(message);
     }
 
     @Override
     public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {
         Player player = event.getEntity();
-        if (notAreaPlayer(player)) return;
+        if (slot.notAreaPlayer(player)) return;
 
-        if (getGameStageEnum() == GameStageEnum.PROGRESS) {
+        if (stage() == GameStageEnum.PROGRESS) {
             Player killer = player.getKiller();
             if (killer != null) {
                 ChampionshipTeam playerTeam = plugin.getTeamManager().getTeamByPlayer(player);
@@ -351,15 +325,14 @@ public class BattleBoxArea extends BasePairedGameInstance {
                     addPlayerPoints(killer.getUniqueId(), 15);
                     event.deathMessage(null);
                     killer.playSound(killer, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1, 1F);
-                    audience()
-                            .message(
-                                    BattleBoxMessages.BATTLE_BOX_KILL_PLAYER
-                                            .replace(
-                                                    "%player%",
-                                                    CoreMessages.formatPlayerName(plugin, player))
-                                            .replace(
-                                                    "%killer%",
-                                                    CoreMessages.formatPlayerName(plugin, killer)));
+                    audience.message(
+                            BattleBoxMessages.BATTLE_BOX_KILL_PLAYER
+                                    .replace(
+                                            "%player%",
+                                            CoreMessages.formatPlayerName(plugin, player))
+                                    .replace(
+                                            "%killer%",
+                                            CoreMessages.formatPlayerName(plugin, killer)));
                 }
             }
         }
@@ -368,10 +341,10 @@ public class BattleBoxArea extends BasePairedGameInstance {
         Location respawn =
                 match != null && match.getSpectatorSpawn() != null
                         ? match.getSpectatorSpawn()
-                        : getSpectatorSpawnLocation();
+                        : spectatorSpawn();
         plugin.getGameManager()
                 .getSpectatorManager()
-                .scheduleParticipantSpectator(event.getEntity(), this, respawn, true);
+                .scheduleParticipantSpectator(event.getEntity(), slot, respawn, true);
 
         event.getDrops().clear();
         event.setDroppedExp(0);
@@ -380,32 +353,30 @@ public class BattleBoxArea extends BasePairedGameInstance {
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        if (notAreaPlayer(player) || getGameStageEnum() != GameStageEnum.PROGRESS) return;
+        if (slot.notAreaPlayer(player) || stage() != GameStageEnum.PROGRESS) return;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team != null) {
-            audience()
-                    .message(
-                            BattleBoxMessages.BATTLE_BOX_PLAYER_LEAVE.replace(
-                                    "%player%", CoreMessages.formatPlayerName(plugin, player)));
+            audience.message(
+                    BattleBoxMessages.BATTLE_BOX_PLAYER_LEAVE.replace(
+                            "%player%", CoreMessages.formatPlayerName(plugin, player)));
         }
     }
 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
-        if (notAreaPlayer(player)) return;
+        if (slot.notAreaPlayer(player)) return;
 
-        if (getGameStageEnum() == GameStageEnum.PREPARATION && isIntroductionPhase()) {
-            player.teleport(getPreparationTeleportLocation(getSpectatorSpawnLocation()));
+        if (stage() == GameStageEnum.PREPARATION && slot.isIntroductionPhase()) {
+            player.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
             return;
         }
 
-        if (getGameStageEnum() == GameStageEnum.COUNTDOWN
-                || getGameStageEnum() == GameStageEnum.PREPARATION) {
+        if (stage() == GameStageEnum.COUNTDOWN || stage() == GameStageEnum.PREPARATION) {
             BattleBoxMatch match = matchOf(player);
             ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
             if (match != null && team != null) {
                 boolean right = team.equals(match.getRight());
-                if (getGameStageEnum() == GameStageEnum.PREPARATION
+                if (stage() == GameStageEnum.PREPARATION
                         && match.getRightPrepareSpot() != null
                         && match.getLeftPrepareSpot() != null) {
                     player.teleport(
@@ -418,14 +389,14 @@ public class BattleBoxArea extends BasePairedGameInstance {
                 return;
             }
         }
-        if (getGameStageEnum() == GameStageEnum.END) {
-            player.teleport(getSpectatorSpawnLocation());
+        if (stage() == GameStageEnum.END) {
+            player.teleport(spectatorSpawn());
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
         plugin.getGameManager()
                 .getSpectatorManager()
-                .enterParticipantSpectator(player, this, getSpectatorSpawnLocation());
+                .enterParticipantSpectator(player, slot, spectatorSpawn());
     }
 
     private void giveItemToAllGamePlayers() {
@@ -439,6 +410,9 @@ public class BattleBoxArea extends BasePairedGameInstance {
     }
 
     public boolean setPlayerWeaponKit(@NotNull Player player, @NotNull BBWeaponKitEnum type) {
+        if (stage() != GameStageEnum.PREPARATION
+                || slot.isIntroductionPhase()
+                || !isGameplayParticipant(player)) return false;
         ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(player);
         if (championshipTeam == null) return false;
         for (UUID uuid : championshipTeam.getMembers()) {
@@ -567,8 +541,7 @@ public class BattleBoxArea extends BasePairedGameInstance {
         }
     }
 
-    @Override
-    public void cleanDroppedItems() {
+    private void cleanDroppedItems() {
         BattleBoxGeometry geometry = match == null ? configuredGeometry() : match.getGeometry();
         World world =
                 geometry.getSpectatorSpawn() == null
@@ -583,50 +556,13 @@ public class BattleBoxArea extends BasePairedGameInstance {
     }
 
     @Override
-    public boolean notInArea(Location location) {
-        if (location == null
-                || location.getWorld() == null
-                || !location.getWorld().getName().equals(getWorldName())) return true;
-        BattleBoxGeometry geometry = match == null ? configuredGeometry() : match.getGeometry();
-        return !geometry.contains(location.toVector());
-    }
-
-    @Override
-    public boolean isSpectatorLocationAllowed(@NotNull Location location) {
-        if (location.getWorld() == null || !location.getWorld().getName().equals(getWorldName()))
-            return false;
-        for (int index = 0; index < getGameConfig().getCopyCount(); index++) {
+    public boolean allowsSpectator(@NotNull Location location) {
+        if (location.getWorld() == null
+                || !location.getWorld().getName().equals(slot.getWorldName())) return false;
+        for (int index = 0; index < config.getCopyCount(); index++) {
             if (configuredGeometry(index).contains(location.toVector())) return true;
         }
         return false;
-    }
-
-    @Override
-    public Location getSpectatorSpawnLocation() {
-        return (match == null ? configuredGeometry() : match.getGeometry()).getSpectatorSpawn();
-    }
-
-    @Override
-    public Location getAdminTeleportLocation() {
-        Location configured = getGameConfig().getGameSpawnPoint();
-        return configured != null ? configured : configuredGeometry(0).getSpectatorSpawn();
-    }
-
-    @Override
-    public BattleBoxConfig getGameConfig() {
-        return (BattleBoxConfig) gameConfig;
-    }
-
-    @Override
-    public BattleBoxHandler getGameHandler() {
-        return (BattleBoxHandler) gameHandler;
-    }
-
-    @Override
-    public void contributeSidebar(SidebarContribution sidebar) {
-        var match = currentMatch();
-        sidebar.matchup(
-                match == null ? null : match.getRight(), match == null ? null : match.getLeft());
     }
 
     @Override
@@ -634,5 +570,30 @@ public class BattleBoxArea extends BasePairedGameInstance {
         return GameMessages.SPECTATOR_DISPLAY_COPY
                 .replace("%area%", area)
                 .replace("%token%", token);
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        BattleBoxSidebar.contribute(this, sidebar);
+    }
+
+    public static PairedCopyVenue venue(BattleBoxConfig config, int index) {
+        var spawns = new ArrayList<Location>();
+        spawns.add(config.getRightSpawnPoint());
+        spawns.add(config.getLeftSpawnPoint());
+        spawns.add(config.getRightPrepareSpot());
+        spawns.add(config.getLeftPrepareSpot());
+        var min = Vector.getMinimum(config.getAreaPos1(), config.getAreaPos2());
+        var max = Vector.getMaximum(config.getAreaPos1(), config.getAreaPos2());
+        return new PairedCopyVenue(
+                new SingleArenaVenue(
+                        spawns,
+                        config.getSpectatorSpawnPoint(),
+                        at ->
+                                at.getWorld() != null
+                                        && at.getWorld().getName().equals(config.runtimeWorldName())
+                                        && at.toVector().isInAABB(min, max)),
+                config.getCopyGrid(),
+                index);
     }
 }

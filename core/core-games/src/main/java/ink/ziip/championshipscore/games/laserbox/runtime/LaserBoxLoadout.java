@@ -22,7 +22,7 @@ import java.util.*;
  * Match choices persist between rounds. Menu admission is scoped to a connection, round and life.
  */
 final class LaserBoxLoadout {
-    private final LaserBoxArea area;
+    private final LaserBoxSession area;
     private final RuntimePlugin plugin;
     private final NamespacedKey itemKey;
 
@@ -42,7 +42,7 @@ final class LaserBoxLoadout {
     private final Map<UUID, Integer> aimingUntil = new HashMap<>();
     private LaserZoom zoom;
 
-    LaserBoxLoadout(LaserBoxArea area, RuntimePlugin plugin, NamespacedKey itemKey) {
+    LaserBoxLoadout(LaserBoxSession area, RuntimePlugin plugin, NamespacedKey itemKey) {
         this.area = area;
         this.plugin = plugin;
         this.itemKey = itemKey;
@@ -82,10 +82,10 @@ final class LaserBoxLoadout {
     }
 
     void openGunMenu(Player player) {
-        long generation = area.captureGameGeneration();
-        if (!area.isCurrentParticipantConnection(generation, player)
+        long generation = area.slot().captureGameGeneration();
+        if (!area.slot().isCurrentParticipantConnection(generation, player)
                 || !area.isGameplayParticipant(player)
-                || area.isIntroductionPhase()
+                || area.slot().isIntroductionPhase()
                 || LaserGunMenu.isOpen(area, player)) return;
         LaserBoxRound selectionRound = area.round();
         LaserWeaponSelection life =
@@ -112,9 +112,9 @@ final class LaserBoxLoadout {
             long generation,
             LaserBoxRound selectionRound,
             LaserWeaponSelection life) {
-        if (!area.isCurrentParticipantConnection(generation, player)
+        if (!area.slot().isCurrentParticipantConnection(generation, player)
                 || !area.isGameplayParticipant(player)
-                || area.isIntroductionPhase()
+                || area.slot().isIntroductionPhase()
                 || area.round() != selectionRound
                 || (area.round() != null && life != area.round().selection(player.getUniqueId())))
             return false;
@@ -127,7 +127,7 @@ final class LaserBoxLoadout {
             long generation,
             LaserBoxRound selectionRound,
             LaserWeaponSelection life) {
-        if (!area.isCurrentParticipantConnection(generation, player)
+        if (!area.slot().isCurrentParticipantConnection(generation, player)
                 || area.round() != selectionRound
                 || life == null
                 || life != area.round().selection(player.getUniqueId())) return;

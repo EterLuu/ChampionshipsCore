@@ -1,25 +1,24 @@
 package ink.ziip.championshipscore.games.parkourtag.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.ParkourTagMessages;
 import ink.ziip.championshipscore.core.game.instance.RoundTasks;
-import ink.ziip.championshipscore.core.game.instance.paired.BasePairedGameInstance;
+import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.ReplicatedSpatialLayout;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
+import ink.ziip.championshipscore.core.game.venue.DualTrackPairedVenue;
+import ink.ziip.championshipscore.core.game.venue.SingleArenaVenue;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.games.parkourtag.ParkourTagManager;
 import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.games.parkourtag.geometry.ParkourTagGeometry;
+import ink.ziip.championshipscore.games.parkourtag.presentation.ParkourTagSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
-
-import lombok.Getter;
 
 import net.kyori.adventure.text.format.TextDecoration;
 
@@ -31,30 +30,24 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-// import org.bukkit.potion.PotionEffect;
-import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-// import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
 
 /**
- * One independently runnable Parkour Tag instance, permanently bound to one stamped map copy.
- * Chaser rotation remains map/game-wide state in {@link ParkourTagManager}; this object owns one
- * two-team run.
+ * One independently runnable Parkour Tag instance, permanently bound to one stamped map copy. The
+ * schedule shares chaser quotas across copies for the duration of a formal event.
  */
-public class ParkourTagArea extends BasePairedGameInstance {
-    ink.ziip.championshipscore.core.game.instance.RoundTasks phaseTasks() {
+public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
+    RoundTasks phaseTasks() {
         return roundTasks();
     }
 
@@ -66,37 +59,29 @@ public class ParkourTagArea extends BasePairedGameInstance {
         return glows;
     }
 
-    @Getter private final int copyIndex;
+    private final int copyIndex;
     ParkourTagMatch match;
     private ChampionshipTeam matchWinner;
 
     boolean parkourTagGlowsActive;
 
-    public ParkourTagArea(RuntimePlugin plugin, ParkourTagConfig parkourTagConfig) {
-        this(plugin, parkourTagConfig, 0, true);
+    private final ParkourTagEvents bindings = new ParkourTagEvents(this);
+
+    @Override
+    protected void onOpen() {
+        bindings.open(events);
     }
 
-    public ParkourTagArea(
-            RuntimePlugin plugin,
-            ParkourTagConfig parkourTagConfig,
-            int copyIndex,
-            boolean initializeConfig) {
-        super(plugin, GameTypeEnum.ParkourTag, new ParkourTagHandler(plugin), parkourTagConfig);
-
-        if (initializeConfig) {
-            getGameConfig().initializeActiveTemplate(getGameTypeEnum());
-        }
-        this.copyIndex = copyIndex;
-        getGameHandler().setParkourTagArea(this);
-
-        transitionTo(GameStageEnum.WAITING);
+    public ParkourTagSession(SessionContext<ParkourTagConfig> request) {
+        super(request);
+        copyIndex = slot.getCopyIndex();
     }
 
     @Override
-    protected void prepareMountedRun() {
+    protected void onWorldsReady() {
         var geometry = configuredGeometry();
-        if (getGameConfig().getTimer() <= 0
-                || copyIndex >= getGameConfig().getCopyCount()
+        if (config.getTimer() <= 0
+                || copyIndex >= config.getCopyCount()
                 || geometry.getRightPrepareSpot() == null
                 || geometry.getLeftPrepareSpot() == null
                 || geometry.getSpectatorSpawn() == null
@@ -106,19 +91,17 @@ public class ParkourTagArea extends BasePairedGameInstance {
                 || geometry.getLeftChaserButton() == null
                 || geometry.getLeftZone().getEscapeeSpawns().isEmpty()
                 || geometry.getRightZone().getEscapeeSpawns().isEmpty()) {
-            logGame(
+            slot.log(
                     Level.WARNING,
                     MessageConfig.codeText("parkour-tag-area.try-start-game-1"),
                     MessageConfig.codeText("parkour-tag-area.try-start-game-3"));
             throw new IllegalArgumentException("Invalid arena geometry");
         }
         var rotation =
-                roundHistory(
+                slot.roundHistory(
                         ParkourTagRotation.class,
                         () -> new ParkourTagRotation(CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES));
-        match =
-                new ParkourTagMatch(
-                        copyIndex, rightChampionshipTeam, leftChampionshipTeam, geometry, rotation);
+        match = new ParkourTagMatch(copyIndex, rightTeam(), leftTeam(), geometry, rotation);
         matchWinner = null;
     }
 
@@ -128,34 +111,10 @@ public class ParkourTagArea extends BasePairedGameInstance {
 
     private ParkourTagGeometry configuredGeometry(int index) {
         return new ReplicatedSpatialLayout<>(
-                        ParkourTagGeometry.from(getGameConfig()),
-                        getGameConfig().getCopyGrid(),
-                        getGameConfig().getCopyCount())
+                        ParkourTagGeometry.from(config),
+                        config.getCopyGrid(),
+                        config.getCopyCount())
                 .geometry(index);
-    }
-
-    @Override
-    protected Vector[] getCountdownBlockDisappearanceBounds() {
-        Vector[] bounds = super.getCountdownBlockDisappearanceBounds();
-        if (bounds == null) return null;
-        Vector delta = getGameConfig().getCopyGrid().delta(copyIndex);
-        return new Vector[] {bounds[0].add(delta), bounds[1].add(delta)};
-    }
-
-    @Override
-    protected Collection<Location> getStartPreloadLocations() {
-        if (match == null) return List.of();
-        List<Location> locations = new ArrayList<>();
-        locations.add(match.getRightPrepareSpot());
-        locations.add(match.getLeftPrepareSpot());
-        locations.add(match.getRightChaserButton());
-        locations.add(match.getLeftChaserButton());
-        locations.add(match.getSpectatorSpawn());
-        locations.add(match.getLeftAreaChaserSpawn());
-        locations.add(match.getRightAreaChaserSpawn());
-        locations.addAll(match.getLeftAreaEscapeeSpawns());
-        locations.addAll(match.getRightAreaEscapeeSpawns());
-        return locations;
     }
 
     @Nullable
@@ -174,12 +133,36 @@ public class ParkourTagArea extends BasePairedGameInstance {
         return match != null && match.isInArea(location) ? match : null;
     }
 
-    private int elapsed() {
-        return getGameConfig().getTimer() - getTimer();
+    @Override
+    public boolean providesLocatorBar() {
+        return stage() == GameStageEnum.PROGRESS && match != null;
     }
 
     @Override
-    public void resetArea() {
+    public int locatorArenaOf(UUID id) {
+        if (!providesLocatorBar() || !contains(id)) return -1;
+        if (id.equals(match.getRightAreaChaser())) return 1;
+        if (id.equals(match.getLeftAreaChaser())) return 0;
+        if (rightTeam().getMembers().contains(id)) return 0;
+        if (leftTeam().getMembers().contains(id)) return 1;
+        return -1;
+    }
+
+    @Override
+    public boolean inside(Location at) {
+        return at != null
+                && at.getWorld() != null
+                && at.getWorld().getName().equals(slot.getWorldName())
+                && match != null
+                && match.getGeometry().contains(at);
+    }
+
+    private int elapsed() {
+        return config.getTimer() - slot.getTimer();
+    }
+
+    @Override
+    public void resetArena() {
         glows().clearParkourTagGlows();
         cleanDroppedItems();
         match = null;
@@ -187,26 +170,26 @@ public class ParkourTagArea extends BasePairedGameInstance {
     }
 
     @Override
-    public void dispose() {
+    protected void onClose() {
         glows().clearParkourTagGlows();
-        super.dispose();
     }
 
     /**
      * Teams choose their chasers at their preparation spots for 20 seconds before cage assignment.
      */
     @Override
-    protected void startFormalPreparation() {
+    public void prepareBout(int index) {
+        bindings.preparation(phaseEvents(GameStageEnum.PREPARATION));
 
-        setParticipantMode(GameMode.ADVENTURE);
+        recovery.setMode(GameMode.ADVENTURE);
         if (match != null) {
             match.getRight().teleportAllPlayers(match.getRightPrepareSpot());
             match.getLeft().teleportAllPlayers(match.getLeftPrepareSpot());
         }
 
-        resetParticipants();
+        recovery.resetParticipants();
 
-        announceGamePreparation(
+        audience.preparation(
                 ParkourTagMessages.PARKOUR_TAG_START_PREPARATION,
                 ParkourTagMessages.PARKOUR_TAG_START_PREPARATION_TITLE,
                 ParkourTagMessages.PARKOUR_TAG_START_PREPARATION_SUBTITLE);
@@ -215,7 +198,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
             for (Player player : match.getLeft().getOnlinePlayers()) remindChaserSelection(player);
         }
 
-        roundClock().start(20, this::showPreparationCountdown, this::startGameProgress);
+        roundClock().start(20, audience::preparationCountdown, this::startGameProgress);
     }
 
     protected void startGameProgress() {
@@ -223,13 +206,13 @@ public class ParkourTagArea extends BasePairedGameInstance {
             try {
                 assignChasers(match);
             } catch (IllegalStateException failure) {
-                failCurrentRun(failure);
+                slot.failCurrentRun(failure);
                 return;
             }
             spawnMatch(match);
         }
 
-        resetParticipants();
+        recovery.resetParticipants();
 
         if (match != null) {
             giveItemToMatch(match);
@@ -237,6 +220,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
         }
 
         startFinalCountdown(
+                5,
                 ParkourTagMessages.PARKOUR_TAG_GAME_START_SOON_TITLE,
                 ParkourTagMessages.PARKOUR_TAG_GAME_START_TITLE,
                 ParkourTagMessages.PARKOUR_TAG_GAME_START_SUBTITLE,
@@ -257,10 +241,11 @@ public class ParkourTagArea extends BasePairedGameInstance {
     }
 
     private void beginGameProgress() {
+        bindings.progress(phaseEvents(GameStageEnum.PROGRESS));
         if (match != null) updateAndAnnounce(match);
         roundClock()
                 .start(
-                        getGameConfig().getTimer(),
+                        config.getTimer(),
                         seconds -> {
                             String chasers =
                                     match == null
@@ -277,18 +262,18 @@ public class ParkourTagArea extends BasePairedGameInstance {
                                                             CoreMessages.bossBarTime(seconds)),
                                             chasers),
                                     seconds,
-                                    getGameConfig().getTimer());
+                                    config.getTimer());
                         },
                         () -> {
                             if (match != null) updateAndAnnounce(match);
-                            endGame();
+                            finishBout();
                         });
     }
 
     private String formatChaserName(UUID uuid) {
         return uuid == null
                 ? MessageConfig.codeText("parkour-tag-area.format-chaser-name-1")
-                : CoreMessages.formatPlayerNameOnly(playerManager.getPlayerName(uuid));
+                : CoreMessages.formatPlayerNameOnly(plugin.getPlayerManager().getPlayerName(uuid));
     }
 
     private void assignChasers(ParkourTagMatch match) {
@@ -340,52 +325,31 @@ public class ParkourTagArea extends BasePairedGameInstance {
     }
 
     @Override
-    public Location getSpectatorSpawnLocation() {
-        if (match != null) {
-            return match.getSpectatorSpawn();
-        }
-        Location configured =
-                ThreadLocalRandom.current().nextInt(2) == 0
-                        ? getGameConfig().getLeftAreaChaserSpawnPoint()
-                        : getGameConfig().getRightAreaChaserSpawnPoint();
-        return getGameConfig().getCopyGrid().transform(copyIndex).apply(configured);
-    }
-
-    @Override
-    public Location getAdminTeleportLocation() {
-        Location configured = getGameConfig().getGameSpawnPoint();
-        return configured != null ? configured : configuredGeometry(0).getSpectatorSpawn();
-    }
-
-    @Override
-    public void endGame() {
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
-
+    protected void beforeSettlement() {
         roundClock().cancel();
 
         // A forced stop can happen during preparation or the final countdown, before
         // chasers have been assigned.  That is not a played match and must not score.
-        if (isSettlementAllowed()
-                && match != null
-                && getGameStageEnum() == GameStageEnum.PROGRESS
+        if (match != null
+                && stage() == GameStageEnum.PROGRESS
                 && match.getRightAreaChaser() != null
                 && match.getLeftAreaChaser() != null) calculatePoints(match);
 
         glows().clearParkourTagGlows();
-        recovery().clearInventories();
+        recovery.clearInventories();
+    }
 
-        beginPostGameSettlement();
+    @Override
+    public void onSettlementStarted() {
+        recovery.setMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
+    }
 
-        setParticipantMode(GameMode.ADVENTURE);
-        resetParticipants();
-
-        finishGameSettlement(
-                () -> {
-                    announceGameEnd(
-                            ParkourTagMessages.PARKOUR_TAG_GAME_END_TITLE,
-                            ParkourTagMessages.PARKOUR_TAG_GAME_END_SUBTITLE);
-                });
+    @Override
+    protected void publishResult() {
+        audience.end(
+                ParkourTagMessages.PARKOUR_TAG_GAME_END_TITLE,
+                ParkourTagMessages.PARKOUR_TAG_GAME_END_SUBTITLE);
     }
 
     /**
@@ -403,28 +367,26 @@ public class ParkourTagArea extends BasePairedGameInstance {
             if (match.getLeftTeamEscapees().contains(uuid)) leftTeamSurvivor -= 1;
         }
 
-        if (match.getRightTeamSurviveTime() == -1)
-            match.setRightTeamSurviveTime(getGameConfig().getTimer());
-        if (match.getLeftTeamSurviveTime() == -1)
-            match.setLeftTeamSurviveTime(getGameConfig().getTimer());
+        if (match.getRightTeamSurviveTime() == -1) match.setRightTeamSurviveTime(config.getTimer());
+        if (match.getLeftTeamSurviveTime() == -1) match.setLeftTeamSurviveTime(config.getTimer());
 
         if (rightTeamSurvivor > 0) {
             addPlayerPointsToTeamEscapees(match, right, 20);
         } else {
-            int points = 7 * (getGameConfig().getTimer() - match.getRightTeamSurviveTime()) / 10;
+            int points = 7 * (config.getTimer() - match.getRightTeamSurviveTime()) / 10;
             addPlayerPoints(match.getLeftAreaChaser(), points);
         }
         if (leftTeamSurvivor > 0) {
             addPlayerPointsToTeamEscapees(match, left, 20);
         } else {
-            int points = 7 * (getGameConfig().getTimer() - match.getLeftTeamSurviveTime()) / 10;
+            int points = 7 * (config.getTimer() - match.getLeftTeamSurviveTime()) / 10;
             addPlayerPoints(match.getRightAreaChaser(), points);
         }
 
         for (UUID uuid : match.getRightTeamEscapees())
-            match.getPlayerSurviveTimes().putIfAbsent(uuid, getGameConfig().getTimer());
+            match.getPlayerSurviveTimes().putIfAbsent(uuid, config.getTimer());
         for (UUID uuid : match.getLeftTeamEscapees())
-            match.getPlayerSurviveTimes().putIfAbsent(uuid, getGameConfig().getTimer());
+            match.getPlayerSurviveTimes().putIfAbsent(uuid, config.getTimer());
 
         for (Map.Entry<UUID, Integer> entry : match.getPlayerSurviveTimes().entrySet()) {
             addPlayerPoints(entry.getKey(), entry.getValue() / 10 * 2);
@@ -432,10 +394,10 @@ public class ParkourTagArea extends BasePairedGameInstance {
 
         if (match.getRightTeamSurviveTime() > match.getLeftTeamSurviveTime()) {
             matchWinner = right;
-            addPlayerPointsToAllTeamMembers(right, 30);
+            slot.addPlayerPointsToAllTeamMembers(right, 30);
         } else if (match.getRightTeamSurviveTime() < match.getLeftTeamSurviveTime()) {
             matchWinner = left;
-            addPlayerPointsToAllTeamMembers(left, 30);
+            slot.addPlayerPointsToAllTeamMembers(left, 30);
         } else {
             matchWinner = null;
         }
@@ -443,12 +405,15 @@ public class ParkourTagArea extends BasePairedGameInstance {
         String message =
                 ParkourTagMessages.PARKOUR_TAG_SHOW_POINTS
                         .replace("%team%", right.getColoredName())
-                        .replace("%team_points%", LegacyText.formatPoints(getTeamPoints(right)))
+                        .replace(
+                                "%team_points%", LegacyText.formatPoints(slot.getTeamPoints(right)))
                         .replace("%rival%", left.getColoredName())
-                        .replace("%rival_points%", LegacyText.formatPoints(getTeamPoints(left)));
+                        .replace(
+                                "%rival_points%",
+                                LegacyText.formatPoints(slot.getTeamPoints(left)));
         right.sendMessageToAll(message);
         left.sendMessageToAll(message);
-        audience().spectatorMessage(message);
+        audience.spectatorMessage(message);
     }
 
     /** Winner of the most recently settled match; {@code null} means a draw or no result. */
@@ -539,8 +504,8 @@ public class ParkourTagArea extends BasePairedGameInstance {
      * choice.
      */
     public void chooseChaser(@NotNull Player player) {
-        if (getGameStageEnum() != GameStageEnum.PREPARATION
-                || isIntroductionPhase()
+        if (stage() != GameStageEnum.PREPARATION
+                || slot.isIntroductionPhase()
                 || !isGameplayParticipant(player)) return;
         UUID uuid = player.getUniqueId();
         ParkourTagMatch match = matchOf(player);
@@ -600,7 +565,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
      * Ender eye use: glows the opposing chaser and cooldowns the user's team's escapee ender eyes.
      */
     public void useEnderEye(@NotNull Player player) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS || !isGameplayParticipant(player)) return;
+        if (stage() != GameStageEnum.PROGRESS || !isGameplayParticipant(player)) return;
         ParkourTagMatch match = matchOf(player);
         if (match == null) return;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
@@ -638,7 +603,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
 
     /** Resolves player-vs-player damage. Returns true if the event should be cancelled. */
     public boolean handleChaserDamage(@NotNull Player victim, @NotNull Player assailant) {
-        if (getGameStageEnum() != GameStageEnum.PROGRESS
+        if (stage() != GameStageEnum.PROGRESS
                 || !isGameplayParticipant(victim)
                 || !isGameplayParticipant(assailant)) return true;
         ParkourTagMatch match = matchOf(victim);
@@ -675,7 +640,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
                     0,
                     35,
                     10);
-            recoveryMechanic().deferElimination(victim, getSpectatorSpawnLocation(), false);
+            respawns.deferElimination(victim, spectatorSpawn(), false);
             assailant.playSound(assailant, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1, 1F);
             addPlayerPoints(assailant.getUniqueId(), 6);
 
@@ -720,14 +685,14 @@ public class ParkourTagArea extends BasePairedGameInstance {
         for (Player player : match.getRightAreaEscapees()) player.sendMessage(message);
         Player chaser = match.getRightAreaChaserPlayer();
         if (chaser != null) chaser.sendMessage(message);
-        audience().spectatorMessage(message);
+        audience.spectatorMessage(message);
     }
 
     private void sendMessageToLeftArea(ParkourTagMatch match, String message) {
         for (Player player : match.getLeftAreaEscapees()) player.sendMessage(message);
         Player chaser = match.getLeftAreaChaserPlayer();
         if (chaser != null) chaser.sendMessage(message);
-        audience().spectatorMessage(message);
+        audience.spectatorMessage(message);
     }
 
     /** True when {@code player} is a chaser in their match (for placeholders / role display). */
@@ -752,8 +717,7 @@ public class ParkourTagArea extends BasePairedGameInstance {
         return match == null ? 0 : match.getAreaSurvivedEscapeesNums(location);
     }
 
-    @Override
-    public void cleanDroppedItems() {
+    private void cleanDroppedItems() {
         if (match == null) return;
         World world =
                 match.getSpectatorSpawn() != null ? match.getSpectatorSpawn().getWorld() : null;
@@ -771,19 +735,10 @@ public class ParkourTagArea extends BasePairedGameInstance {
     }
 
     @Override
-    public boolean notInArea(Location location) {
-        if (location == null
-                || location.getWorld() == null
-                || !location.getWorld().getName().equals(getWorldName())) return true;
-        ParkourTagGeometry geometry = match == null ? configuredGeometry() : match.getGeometry();
-        return !geometry.contains(location);
-    }
-
-    @Override
-    public boolean isSpectatorLocationAllowed(@NotNull Location location) {
-        if (location.getWorld() == null || !location.getWorld().getName().equals(getWorldName()))
-            return false;
-        for (int index = 0; index < getGameConfig().getCopyCount(); index++) {
+    public boolean allowsSpectator(@NotNull Location location) {
+        if (location.getWorld() == null
+                || !location.getWorld().getName().equals(slot.getWorldName())) return false;
+        for (int index = 0; index < config.getCopyCount(); index++) {
             if (configuredGeometry(index).contains(location)) return true;
         }
         return false;
@@ -795,36 +750,35 @@ public class ParkourTagArea extends BasePairedGameInstance {
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        if (notAreaPlayer(player)) return;
+        if (slot.notAreaPlayer(player)) return;
 
         // Remove the departing entity id immediately; Bukkit may reuse it before this round is
         // reset.
         if (match != null) glows().clearGlowTarget(player, glows().allGlowViewers(match));
 
-        if (getGameStageEnum() != GameStageEnum.PROGRESS) return;
+        if (stage() != GameStageEnum.PROGRESS) return;
         if (!isChaser(player)) {
-            audience()
-                    .message(
-                            ParkourTagMessages.PARKOUR_TAG_PLAYER_LEAVE.replace(
-                                    "%player%", CoreMessages.formatPlayerName(plugin, player)));
+            audience.message(
+                    ParkourTagMessages.PARKOUR_TAG_PLAYER_LEAVE.replace(
+                            "%player%", CoreMessages.formatPlayerName(plugin, player)));
             handleEscapeeQuit(player);
         }
     }
 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
-        if (notAreaPlayer(player)) return;
+        if (slot.notAreaPlayer(player)) return;
 
         // Recreate target/viewer entity-id relationships after the reconnecting client has spawned.
         if (parkourTagGlowsActive)
-            scheduleParticipantRecovery(player, this::syncAllParkourTagGlows, 2L);
+            slot.scheduleParticipantRecovery(player, this::syncAllParkourTagGlows, 2L);
 
-        if (getGameStageEnum() == GameStageEnum.PREPARATION) {
+        if (stage() == GameStageEnum.PREPARATION) {
             teleportPlayerToPrepareSpotLocation(player);
             return;
         }
 
-        if (getGameStageEnum() == GameStageEnum.COUNTDOWN && match != null) {
+        if (stage() == GameStageEnum.COUNTDOWN && match != null) {
             if (match.isChaser(player)) {
                 player.teleport(
                         player.getUniqueId().equals(match.getRightAreaChaser())
@@ -840,45 +794,44 @@ public class ParkourTagArea extends BasePairedGameInstance {
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
-        if (getGameStageEnum() == GameStageEnum.PROGRESS && isChaser(player)) {
+        if (stage() == GameStageEnum.PROGRESS && isChaser(player)) {
             player.teleport(
                     player.getUniqueId().equals(match.getRightAreaChaser())
                             ? match.getRightAreaChaserSpawn()
                             : match.getLeftAreaChaserSpawn());
-            scheduleGameplayAction(
+            slot.scheduleGameplayAction(
                     player,
                     () -> {
-                        if (getGameStageEnum() == GameStageEnum.PROGRESS && isChaser(player))
+                        if (stage() == GameStageEnum.PROGRESS && isChaser(player))
                             player.setGameMode(GameMode.ADVENTURE);
                     },
                     1L);
             return;
         }
 
-        if (getGameStageEnum() == GameStageEnum.END) {
-            player.teleport(getSpectatorSpawnLocation());
+        if (stage() == GameStageEnum.END) {
+            player.teleport(spectatorSpawn());
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
-        recoveryMechanic().deferElimination(player, getSpectatorSpawnLocation(), false);
+        respawns.deferElimination(player, spectatorSpawn(), false);
     }
 
     @Override
-    protected void applySpectatorGameMode(@NotNull Player player) {
-        super.applySpectatorGameMode(player);
+    public void showSpectatorOverlay(@NotNull Player player) {
         roundTasks()
                 .later(
-                        getGameStageEnum(),
+                        stage(),
                         1L,
                         () -> {
                             if (player.isOnline()
                                     && Bukkit.getPlayer(player.getUniqueId()) == player
-                                    && isSpectator(player)) glows().syncGlowForViewer(player);
+                                    && slot.isSpectator(player)) glows().syncGlowForViewer(player);
                         });
     }
 
     @Override
-    protected void clearSpectatorGameMode(@NotNull Player player) {
+    public void clearSpectatorOverlay(@NotNull Player player) {
         ParkourTagMatch current = match;
         if (current != null) {
             Set<Player> targets = new LinkedHashSet<>();
@@ -892,17 +845,11 @@ public class ParkourTagArea extends BasePairedGameInstance {
                 plugin.getGlowingEntities().unsetGlowing(target, player);
             }
         }
-        super.clearSpectatorGameMode(player);
-    }
-
-    @Override
-    public ParkourTagConfig getGameConfig() {
-        return (ParkourTagConfig) gameConfig;
     }
 
     private void teleportPlayerToPrepareSpotLocation(Player player) {
-        if (isIntroductionPhase()) {
-            player.teleport(getPreparationTeleportLocation(getSpectatorSpawnLocation()));
+        if (slot.isIntroductionPhase()) {
+            player.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
             return;
         }
         ParkourTagMatch current = matchOf(player);
@@ -917,24 +864,12 @@ public class ParkourTagArea extends BasePairedGameInstance {
                 return;
             }
         }
-        if (getGameStageEnum() == GameStageEnum.END) {
-            player.teleport(getSpectatorSpawnLocation());
+        if (stage() == GameStageEnum.END) {
+            player.teleport(spectatorSpawn());
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
-        recoveryMechanic().eliminate(player, getSpectatorSpawnLocation());
-    }
-
-    @Override
-    public ParkourTagHandler getGameHandler() {
-        return (ParkourTagHandler) gameHandler;
-    }
-
-    @Override
-    public void contributeSidebar(SidebarContribution sidebar) {
-        var match = currentMatch();
-        sidebar.matchup(
-                match == null ? null : match.getRight(), match == null ? null : match.getLeft());
+        respawns.eliminate(player, spectatorSpawn());
     }
 
     @Override
@@ -942,5 +877,45 @@ public class ParkourTagArea extends BasePairedGameInstance {
         return GameMessages.SPECTATOR_DISPLAY_COPY
                 .replace("%area%", area)
                 .replace("%token%", token);
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        ParkourTagSidebar.contribute(this, sidebar);
+    }
+
+    public static DualTrackPairedVenue venue(ParkourTagConfig config, int index) {
+        var geometry = ParkourTagGeometry.from(config);
+        return new DualTrackPairedVenue(
+                track(
+                        config,
+                        geometry.getLeftZone(),
+                        geometry.getLeftPrepareSpot(),
+                        geometry.getLeftChaserButton()),
+                track(
+                        config,
+                        geometry.getRightZone(),
+                        geometry.getRightPrepareSpot(),
+                        geometry.getRightChaserButton()),
+                config.getCopyGrid(),
+                index);
+    }
+
+    private static SingleArenaVenue track(
+            ParkourTagConfig config,
+            ParkourTagGeometry.ChaseZone zone,
+            Location prepare,
+            Location button) {
+        List<Location> spawns = new ArrayList<>(zone.getEscapeeSpawns());
+        spawns.add(zone.getChaserSpawn());
+        spawns.add(prepare);
+        spawns.add(button);
+        return new SingleArenaVenue(
+                spawns,
+                config.getSpectatorSpawnPoint(),
+                at ->
+                        at.getWorld() != null
+                                && at.getWorld().getName().equals(config.runtimeWorldName())
+                                && zone.contains(at));
     }
 }

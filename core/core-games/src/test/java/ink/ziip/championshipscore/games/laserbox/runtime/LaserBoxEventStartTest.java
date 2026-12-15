@@ -11,8 +11,12 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.manager.ScopedEventRouter;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.venue.PairedCopyVenue;
 import ink.ziip.championshipscore.core.schedule.FormalPairingScheduler;
 import ink.ziip.championshipscore.core.schedule.FormalRoundFixture;
 import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
@@ -44,8 +48,44 @@ import java.util.logging.Logger;
 
 @ExtendWith(ConfigurationStateExtension.class)
 class LaserBoxEventStartTest {
-    private static LaserChoices choices(LaserBoxArea area) throws Exception {
+    private static LaserChoices choices(LaserBoxSession area) throws Exception {
         return (LaserChoices) field(LaserBoxLoadout.class, "choices").get(area.loadout());
+    }
+
+    @Test
+    void interactiveLessonOwnsOnlyOnePreparationScopeAcrossCopies() throws Exception {
+        withFixture(
+                fixture -> {
+                    var lesson = new LaserBoxIntroductionSession(fixture.plugin);
+                    var source = new YamlConfiguration();
+                    for (int lane = 0; lane < 4; lane++)
+                        source.set(
+                                "player-spawn-points.lane" + lane, List.of("laserbox:4:2:4:0:0"));
+                    source.set("spectator-spawn-point", "laserbox:3:2:3:0:0");
+                    set(lesson, "definitions", Map.of("lesson", source));
+                    lesson.bind(Bukkit.getWorld("laserbox"));
+
+                    var first =
+                            session(fixture.copies.getFirst(), new TestTeam(1), new TestTeam(2));
+                    var second =
+                            session(fixture.copies.getLast(), new TestTeam(3), new TestTeam(4));
+                    InstanceFixture.bind(first, GameStageEnum.PREPARATION);
+                    InstanceFixture.bind(second, GameStageEnum.PREPARATION);
+                    var run = lesson.begin(first, new LaserBoxEvents(first));
+                    assertNotNull(run);
+                    assertTrue(lesson.ownedBy(first));
+                    assertNull(lesson.begin(second, new LaserBoxEvents(second)));
+                    InstanceFixture.stage(first.slot(), GameStageEnum.PROGRESS);
+                    assertFalse(lesson.ownedBy(first));
+                    assertTrue(first.events().active());
+                    run.close();
+                    try (var next = lesson.begin(second, new LaserBoxEvents(second))) {
+                        assertNotNull(next);
+                        lesson.release(first);
+                        assertTrue(lesson.ownedBy(second));
+                    }
+                    assertFalse(lesson.busy());
+                });
     }
 
     @Test
@@ -67,14 +107,15 @@ class LaserBoxEventStartTest {
                     for (int index = 0; index < rounds.size(); index++) {
                         var context = series.round(index + 1);
                         for (int copy = 0; copy < 2; copy++) {
-                            var area = fixture.copies.get(copy);
+                            var slot = fixture.copies.get(copy);
                             var pair = rounds.get(index).get(copy);
-                            area.prepareRunMode(GameRunMode.EVENT);
-                            area.applyExecutionContext(context);
+                            slot.prepareRunMode(GameRunMode.EVENT);
+                            slot.applyExecutionContext(context);
+                            var area = session(slot, pair.getTeamOne(), pair.getTeamTwo());
                             area.prepareArena();
                             assertEquals(
                                     index == 0,
-                                    field(LaserBoxArea.class, "firstRoundGunSelectionWindow")
+                                    field(LaserBoxSession.class, "firstRoundGunSelectionWindow")
                                             .getBoolean(area));
                             var shared = choices(area);
                             for (var team : List.of(pair.getTeamOne(), pair.getTeamTwo())) {
@@ -97,20 +138,24 @@ class LaserBoxEventStartTest {
                     for (var mode :
                             List.of(GameRunMode.GAME, GameRunMode.TEST_EVENT, GameRunMode.DAILY)) {
                         slot.prepareRunMode(mode);
-                        slot.prepareArena();
-                        var local = choices(slot);
+                        var localSession = session(slot, teams.get(0), teams.get(1));
+                        localSession.prepareArena();
+                        var local = choices(localSession);
                         assertEquals(LaserGun.RIFLE, local.selected(id));
                         local.select(id, LaserGun.MACHINE);
-                        slot.loadout().endRound();
+                        localSession.loadout().endRound();
                     }
                     var previous = series.round(3);
                     var reopened = series.reopen();
                     slot.prepareRunMode(GameRunMode.EVENT);
                     slot.applyExecutionContext(previous);
-                    assertThrows(IllegalStateException.class, slot::prepareArena);
+                    assertThrows(
+                            IllegalStateException.class,
+                            session(slot, teams.get(0), teams.get(1))::prepareArena);
                     slot.applyExecutionContext(reopened);
-                    slot.prepareArena();
-                    assertEquals(LaserGun.RIFLE, choices(slot).selected(id));
+                    var fresh = session(slot, teams.get(0), teams.get(1));
+                    fresh.prepareArena();
+                    assertEquals(LaserGun.RIFLE, choices(fresh).selected(id));
                     assertEquals(previous.scoringRunId(), reopened.scoringRunId());
                     assertNotEquals(previous.ownerSessionId(), reopened.ownerSessionId());
                 });
@@ -144,6 +189,19 @@ class LaserBoxEventStartTest {
                         var area = instances.get(i);
                         assertEquals(GameStageEnum.LOADING, area.getGameStageEnum());
                         assertTrue(area.isEventRun());
+                        var session =
+                                assertInstanceOf(
+                                        LaserBoxSession.class,
+                                        fixture.copies.get(i).activeSession());
+                        var venue = assertInstanceOf(PairedCopyVenue.class, session.venue());
+                        assertEquals(i, venue.copyIndex());
+                        assertTrue(session.events().active());
+                        assertEquals(
+                                fixture.config
+                                        .getSpectatorSpawnPoint()
+                                        .clone()
+                                        .add(fixture.config.getCopyGrid().delta(i)),
+                                session.spectatorSpawn());
                         assertTrue(
                                 ink.ziip.championshipscore.core.game.instance.InstanceFixture
                                         .introductionEnabled(area));
@@ -249,7 +307,7 @@ class LaserBoxEventStartTest {
             TestPlugin plugin,
             GameManager manager,
             LaserBoxConfig config,
-            List<LaserBoxArea> copies,
+            List<ArenaSlot<LaserBoxConfig>> copies,
             List<TwoVTwoVector> pairs,
             List<CompletableFuture<Chunk>> preloads,
             List<Runnable> queued) {}
@@ -259,6 +317,12 @@ class LaserBoxEventStartTest {
         Object previousServer = serverField.get(null);
         try {
             var plugin = allocate(TestPlugin.class);
+            set(
+                    plugin,
+                    "pluginMeta",
+                    proxy(
+                            io.papermc.paper.plugin.configuration.PluginMeta.class,
+                            (p, m, a) -> "championshipscore"));
             set(plugin, "logger", Logger.getAnonymousLogger());
             List<CompletableFuture<Chunk>> preloads = new ArrayList<>();
             List<Runnable> queued = new ArrayList<>();
@@ -298,6 +362,10 @@ class LaserBoxEventStartTest {
                                         case "getPlayer" -> null;
                                         case "isPrimaryThread" -> false;
                                         case "getScheduler" -> scheduler;
+                                        case "getPluginManager" ->
+                                                proxy(
+                                                        org.bukkit.plugin.PluginManager.class,
+                                                        (x, y, z) -> null);
                                         default -> throw new AssertionError(m.getName());
                                     });
             serverField.set(null, server);
@@ -306,6 +374,7 @@ class LaserBoxEventStartTest {
             set(manager, "plugin", plugin);
             set(manager, "enabledGames", Set.of(GameTypeEnum.LaserBox));
             new ParticipantFixture(manager);
+            set(manager, "eventRouter", new ScopedEventRouter(plugin, manager.presence()));
             set(plugin, "gameManager", manager);
             ParticipantFixture.registerEvent(plugin, GameTypeEnum.LaserBox);
             set(plugin, "visibilityManager", new PlayerVisibilityManager(plugin));
@@ -329,16 +398,18 @@ class LaserBoxEventStartTest {
             config.setSupplyPoints(List.of("laserbox:4:2:4:0:0"));
             set(config, "preparePublished", true);
             set(config, "prepareDirty", false);
-            List<LaserBoxArea> copies = new ArrayList<>();
+            List<ArenaSlot<LaserBoxConfig>> copies = new ArrayList<>();
             for (int index = 0; index < 2; index++) {
-                var area = allocate(LaserBoxArea.class);
-                set(area, "plugin", plugin);
-                set(area, "loadout", new LaserBoxLoadout(area, plugin, null));
-                set(area, "scheduler", scheduler);
-                set(area, "gameConfig", config);
-                set(area, "gameTypeEnum", GameTypeEnum.LaserBox);
-                set(area, "gameStageEnum", GameStageEnum.WAITING);
-                set(area, "copyIndex", index);
+                int copy = index;
+                var area =
+                        new ArenaSlot<>(
+                                plugin,
+                                GameTypeEnum.LaserBox,
+                                config,
+                                copy,
+                                c -> LaserBoxSession.venue(c, copy),
+                                LaserBoxSession::new);
+                set(area, "mapLifecycle", null);
                 copies.add(area);
             }
             LaserBoxManager maps = new LaserBoxManager(plugin);
@@ -367,5 +438,16 @@ class LaserBoxEventStartTest {
         TestTeam(int id) {
             super(id, "team-" + id, "red", "#FFFFFF", Set.of(new UUID(id, 1)), null);
         }
+    }
+
+    private static LaserBoxSession session(
+            ArenaSlot<LaserBoxConfig> slot, ChampionshipTeam right, ChampionshipTeam left)
+            throws Exception {
+        var teams = List.of(right, left);
+        return new LaserBoxSession(
+                InstanceFixture.request(
+                        slot,
+                        teams,
+                        teams.stream().flatMap(team -> team.getMembers().stream()).toList()));
     }
 }

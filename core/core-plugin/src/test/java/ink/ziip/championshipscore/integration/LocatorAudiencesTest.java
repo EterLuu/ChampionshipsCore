@@ -8,9 +8,9 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
-import ink.ziip.championshipscore.games.acerace.runtime.AceRaceArea;
 import ink.ziip.championshipscore.games.hotycodydusky.runtime.HotyCodyDuskyTeamArea;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.MessageConfigurations;
@@ -31,8 +31,8 @@ class LocatorAudiencesTest {
     @EnumSource(value = GameTypeEnum.class, names = "HotyCodyDusky", mode = EnumSource.Mode.EXCLUDE)
     void otherGamesAndTheLobbyHaveNoLocatorAudience(GameTypeEnum game) throws Exception {
         try (var f = new Fixture()) {
-            var first = allocate(AceRaceArea.class);
-            var second = allocate(AceRaceArea.class);
+            var first = allocate(ArenaSlot.class);
+            var second = allocate(ArenaSlot.class);
             set(first, "gameTypeEnum", game);
             set(second, "gameTypeEnum", game);
             f.areas.claim(first, f.a, f.b);
@@ -63,7 +63,7 @@ class LocatorAudiencesTest {
     void spectatorTargetIsExcludedWhileItsOwnViewerStaysInItsInstance() throws Exception {
         try (var f = new Fixture()) {
             var first = f.fish();
-            var second = allocate(AceRaceArea.class);
+            var second = allocate(ArenaSlot.class);
             f.areas.claim(first, f.a, f.b);
             f.areas.claim(second, f.c);
             f.spectating.put(f.d, first);

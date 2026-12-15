@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ink.ziip.championshipscore.core.game.instance.RoundTasks;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 
 import org.bukkit.Location;
@@ -589,7 +590,7 @@ class AceRaceLaunchPadsTest {
         }
 
         @Override
-        public BukkitTask later(Runnable action) {
+        public Task later(Runnable action) {
             if (rejectLater) throw new IllegalStateException("rejected");
             Task task = new Task(action, false);
             tasks.add(task);
@@ -597,7 +598,7 @@ class AceRaceLaunchPadsTest {
         }
 
         @Override
-        public BukkitTask repeat(Runnable action) {
+        public Task repeat(Runnable action) {
             if (rejectRepeat) throw new IllegalStateException("rejected");
             Task task = new Task(action, true);
             tasks.add(task);
@@ -688,7 +689,7 @@ class AceRaceLaunchPadsTest {
                                 });
     }
 
-    private static class Task implements BukkitTask {
+    private static class Task implements BukkitTask, RoundTasks.Handle {
         final Runnable action;
         final boolean repeating;
         boolean cancelled;

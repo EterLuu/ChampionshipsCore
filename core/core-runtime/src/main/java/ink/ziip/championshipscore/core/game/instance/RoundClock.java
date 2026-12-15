@@ -18,7 +18,7 @@ public final class RoundClock {
         this.run = run;
     }
 
-    int remaining() {
+    public int remaining() {
         return remaining;
     }
 

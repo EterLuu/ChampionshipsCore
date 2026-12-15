@@ -8,8 +8,12 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.daily.DailyManager;
 import ink.ziip.championshipscore.core.daily.DailyStatsManager;
+import ink.ziip.championshipscore.core.game.instance.GameAudience;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.games.parkourwarrior.config.ParkourWarriorConfig;
@@ -20,6 +24,7 @@ import ink.ziip.championshipscore.games.parkourwarrior.model.PKWCheckpoint;
 import ink.ziip.championshipscore.games.parkourwarrior.model.PKWFinalCheckPointTypeEnum;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.*;
@@ -44,7 +49,7 @@ class ParkourWarriorMovementTest {
     @Test
     void missingPreparationCannotCreateProgressOrThrow() throws Exception {
         try (var f = new Fixture(directory)) {
-            ((Map<?, ?>) field(ParkourWarriorTeamArea.class, "runners").get(f.area)).clear();
+            ((Map<?, ?>) field(ParkourWarriorSession.class, "runners").get(f.area)).clear();
             f.move(0);
             f.area.backToMainSpawnPoint(f.runner.player);
             assertNull(f.progress.current());
@@ -78,14 +83,14 @@ class ParkourWarriorMovementTest {
             f.move(2);
             assertEquals(1, f.area.getPlayerProgress(f.runner.id).completedMain());
             assertEquals(2, f.area.getPlayerProgress(f.runner.id).mainSections());
-            assertEquals(f.runner.messages, f.area.audience);
+            assertEquals(f.runner.messages, f.slot.messages);
             assertEquals(4, f.runner.messages.size());
             assertTrue(
                     f.runner.messages.stream()
                             .allMatch(message -> message.contains("runner%checkpoint%")));
             assertEquals(List.of(false, false, false, true), f.area.soundEvents);
             assertEquals(0, f.runner.teleports.size());
-            assertEquals(0, f.area.ends);
+            assertEquals(0, f.slot.ends);
         }
     }
 
@@ -93,7 +98,7 @@ class ParkourWarriorMovementTest {
     void starsAndScoresUseTheSameMixedRouteAndIncreaseEachDifficultyIndependently()
             throws Exception {
         try (var f = new Fixture(directory)) {
-            var config = f.area.getGameConfig();
+            var config = f.slot.getGameConfig();
             config.setPoints3(20);
             config.setPoints4(30);
             config.setPoints5(40);
@@ -121,7 +126,7 @@ class ParkourWarriorMovementTest {
             assertEquals(0, before.branch("third"));
             assertThrows(UnsupportedOperationException.class, () -> before.branches().clear());
             f.area.calculatePoints();
-            assertEquals(200D, f.area.getPlayerPointsSnapshot().get(f.runner.id));
+            assertEquals(200D, f.slot.getPlayerPointsSnapshot().get(f.runner.id));
         }
     }
 
@@ -213,7 +218,7 @@ class ParkourWarriorMovementTest {
     void directCallsOutsideProgressCannotAdvanceOrReturn(GameStageEnum stage) throws Exception {
         try (var f = new Fixture(directory)) {
             f.move(10);
-            set(f.area, "gameStageEnum", stage);
+            InstanceFixture.stage(f.slot, stage);
             f.move(11);
             f.area.backToMainSpawnPoint(f.runner.player);
             assertEquals(-1, f.progress.reached(f.branch));
@@ -231,7 +236,7 @@ class ParkourWarriorMovementTest {
             assertEquals(-1, f.progress.reached(f.branch));
             assertTrue(f.runner.teleports.isEmpty());
             f.runner.mode = GameMode.ADVENTURE;
-            f.area.getGamePlayers().clear();
+            f.roster.clear();
             f.move(11);
             f.area.backToMainSpawnPoint(f.runner.player);
             assertEquals(-1, f.progress.reached(f.branch));
@@ -242,7 +247,7 @@ class ParkourWarriorMovementTest {
     @Test
     void finalCompletionKeepsFormalOfflineRosterAndAwardsMultiplierOnce() throws Exception {
         try (var f = new Fixture(directory)) {
-            f.area.getGamePlayers().add(UUID.randomUUID());
+            f.roster.add(UUID.randomUUID());
             ChampionshipTeam originalTeam = f.teams.team;
             f.area.onFinishVisibility = () -> f.teams.team = null;
             f.move(0);
@@ -250,7 +255,7 @@ class ParkourWarriorMovementTest {
             f.move(20);
             f.move(21);
             assertTrue(f.area.isFinishedPlayer(f.runner.id));
-            assertEquals(0, f.area.ends);
+            assertEquals(0, f.slot.ends);
             int messages = f.runner.messages.size();
             // Even an incorrectly restored mode cannot award this runner a second multiplier.
             f.runner.mode = GameMode.ADVENTURE;
@@ -259,28 +264,24 @@ class ParkourWarriorMovementTest {
             assertEquals(messages, f.runner.messages.size());
             f.teams.team = originalTeam;
             f.area.calculatePoints();
-            assertEquals(30D, f.area.getPlayerPointsSnapshot().get(f.runner.id));
+            assertEquals(30D, f.slot.getPlayerPointsSnapshot().get(f.runner.id));
         }
     }
 
     @Test
     void dailyCompletionIgnoresOfflineRunnerAndUsesPersonalMultiplier() throws Exception {
         try (var f = new Fixture(directory)) {
-            ink.ziip.championshipscore.support.TestObjects.set(
-                    f.area, "gameStageEnum", GameStageEnum.WAITING);
-            f.area.prepareRunMode(GameRunMode.DAILY);
-            ink.ziip.championshipscore.support.TestObjects.set(
-                    f.area, "gameStageEnum", GameStageEnum.PROGRESS);
-            f.area.getGamePlayers().add(UUID.randomUUID());
+            gameMode(f.slot, GameRunMode.DAILY);
+            f.roster.add(UUID.randomUUID());
             f.move(0);
             f.move(2);
             f.move(20);
             f.move(21);
-            assertEquals(1, f.area.ends);
+            assertEquals(1, f.slot.ends);
             f.move(21);
-            assertEquals(1, f.area.ends);
+            assertEquals(1, f.slot.ends);
             f.area.calculatePoints();
-            assertEquals(50D, f.area.getPlayerPointsSnapshot().get(f.runner.id));
+            assertEquals(50D, f.slot.getPlayerPointsSnapshot().get(f.runner.id));
         }
     }
 
@@ -288,27 +289,27 @@ class ParkourWarriorMovementTest {
     void lastUnfinishedDailyRunnerExpiringEndsTheRaceAndReleasesOnlyTheirVisibility()
             throws Exception {
         try (var f = new Fixture(directory)) {
-            gameMode(f.area, GameRunMode.DAILY);
+            gameMode(f.slot, GameRunMode.DAILY);
             var other = new Runner();
             f.present.put(other.id, other.player);
-            f.area.getGamePlayers().add(other.id);
+            f.roster.add(other.id);
             var visibility = new PlayerVisibilityManager(f.plugin);
             set(f.plugin, "visibilityManager", visibility);
             String owner =
-                    field(ParkourWarriorTeamArea.class, "visibilityOwner").get(f.area).toString();
+                    field(ParkourWarriorSession.class, "visibilityOwner").get(f.area).toString();
             var defaultState = visibility.getState(other.id);
             visibility.seeTeammates(other.id, owner, "race");
             f.move(20);
             f.move(21);
-            assertEquals(0, f.area.ends);
+            assertEquals(0, f.slot.ends);
             f.present.clear();
             f.area.removeRuntimePlayers(Set.of(other.id));
             assertAll(
                     () -> assertEquals(defaultState, visibility.getState(other.id)),
-                    () -> assertEquals(1, f.area.ends));
+                    () -> assertEquals(1, f.slot.ends));
             visibility.seeSelf(other.id, "new run", "test");
             f.area.removeRuntimePlayers(Set.of(other.id));
-            assertEquals(1, f.area.ends);
+            assertEquals(1, f.slot.ends);
             assertEquals("new run", visibility.getState(other.id).owner());
         }
     }
@@ -319,7 +320,7 @@ class ParkourWarriorMovementTest {
             f.move(20);
             f.move(21);
             f.move(21);
-            assertEquals(1, f.area.ends);
+            assertEquals(1, f.slot.ends);
             assertTrue(f.area.isFinishedPlayer(f.runner.id));
         }
     }
@@ -328,7 +329,7 @@ class ParkourWarriorMovementTest {
     void disposedAreaCannotAdvanceRetainedProgress() throws Exception {
         try (var f = new Fixture(directory)) {
             f.move(10);
-            f.area.dispose();
+            f.slot.dispose();
             f.move(11);
             f.area.backToMainSpawnPoint(f.runner.player);
             assertEquals(-1, f.progress.reached(f.branch));
@@ -416,6 +417,8 @@ class ParkourWarriorMovementTest {
         final World world = world();
         final SpectatorManager spectators;
         final Area area;
+        final Track slot;
+        final Set<UUID> roster;
         final List<PKWCheckpoint> checkpoints;
         final ParkourRunner progress = new ParkourRunner(new Location(world, -100, 0, 0));
         final PKWCheckpoint main;
@@ -487,11 +490,14 @@ class ParkourWarriorMovementTest {
             config.setPlayerSpawnPoint(new Location(world, -100, 0, 0));
             config.setPoints2(10);
             config.setFinalPointsHard(0.5D);
-            area = new Area(plugin, config);
-            area.getGamePlayers().add(runner.id);
-            ink.ziip.championshipscore.support.TestObjects.set(
-                    area, "gameStageEnum", GameStageEnum.PROGRESS);
-            ((Map<UUID, ParkourRunner>) field(ParkourWarriorTeamArea.class, "runners").get(area))
+            slot = new Track(plugin, config);
+            area =
+                    new Area(
+                            InstanceFixture.request(slot, List.of(), List.of(runner.id)),
+                            new ArrayList<>());
+            InstanceFixture.bind(area, GameStageEnum.PROGRESS);
+            roster = (Set<UUID>) field(Area.class, "roster").get(area);
+            ((Map<UUID, ParkourRunner>) field(ParkourWarriorSession.class, "runners").get(area))
                     .put(runner.id, progress);
             checkpoints = new ArrayList<>();
             set(area, "checkpoints", checkpoints);
@@ -564,37 +570,54 @@ class ParkourWarriorMovementTest {
         }
     }
 
-    private static final class Area extends ParkourWarriorTeamArea {
-        final List<String> audience = new ArrayList<>();
-        private final ink.ziip.championshipscore.core.game.instance.GameAudience sink =
-                new ink.ziip.championshipscore.core.game.instance.GameAudience(this) {
-                    @Override
-                    public void spectatorMessage(String message) {
-                        Area.this.audience.add(message);
-                    }
-                };
+    private static final class Track extends ArenaSlot<ParkourWarriorConfig> {
+        final List<String> messages = new ArrayList<>();
+        int ends;
+
+        Track(TestPlugin plugin, ParkourWarriorConfig config) {
+            super(plugin, GameTypeEnum.ParkourWarrior, config, ParkourWarriorSession::new);
+        }
 
         @Override
-        public ink.ziip.championshipscore.core.game.instance.GameAudience audience() {
-            return sink;
-        }
-
-        int backTools;
-        int ends;
-        Runnable onFinishVisibility = () -> {};
-        final List<Boolean> soundEvents;
-
-        Area(TestPlugin plugin, ParkourWarriorConfig config) {
-            this(plugin, config, new ArrayList<>());
-        }
-
-        private Area(TestPlugin plugin, ParkourWarriorConfig config, List<Boolean> sounds) {
-            super(plugin, config, 0, false, (player, completed) -> sounds.add(completed));
-            soundEvents = sounds;
+        public GameAudience audience() {
+            return new GameAudience(this) {
+                @Override
+                public void spectatorMessage(String message) {
+                    messages.add(message);
+                }
+            };
         }
 
         @Override
         protected void logGame(Level level, String event, String message) {}
+
+        @Override
+        public void addPlayerPoints(UUID id, double points) {
+            InstanceFixture.award(this, id, points);
+        }
+    }
+
+    private static final class Area extends ParkourWarriorSession {
+        int backTools;
+        Runnable onFinishVisibility = () -> {};
+        final List<Boolean> soundEvents;
+
+        Area(SessionContext<ParkourWarriorConfig> request, List<Boolean> sounds) {
+            super(request, (player, completed) -> sounds.add(completed));
+            soundEvents = sounds;
+        }
+
+        @Override
+        protected void beforeSettlement() {
+            ((Track) slot).ends++;
+            InstanceFixture.beginSettlement(slot);
+        }
+
+        @Override
+        public void onSettlementStarted() {}
+
+        @Override
+        protected void publishResult() {}
 
         @Override
         public void giveBackToolToPlayer(Player player) {
@@ -604,17 +627,6 @@ class ParkourWarriorMovementTest {
         @Override
         public void hideAndShowPlayer(Player player) {
             onFinishVisibility.run();
-        }
-
-        @Override
-        public void endGame() {
-            ends++;
-            transitionTo(GameStageEnum.END);
-        }
-
-        @Override
-        public void addPlayerPoints(UUID id, double points) {
-            ink.ziip.championshipscore.core.game.instance.InstanceFixture.award(this, id, points);
         }
     }
 }

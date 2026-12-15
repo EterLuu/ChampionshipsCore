@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.AceRaceMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.instance.RoundTasks;
 import ink.ziip.championshipscore.core.presentation.display.DisplayAudience;
 import ink.ziip.championshipscore.core.presentation.display.WorldTextStyles.Profile;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
@@ -21,7 +22,6 @@ import org.bukkit.boss.BarStyle;
 import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 import org.bukkit.util.Vector;
@@ -38,21 +38,18 @@ import java.util.UUID;
 /** Per-course visibility policies, displays, collision memberships and personal lap clocks. */
 final class AceRacePresentation {
     private final RuntimePlugin plugin;
-    private final AceRaceArea area;
-    private final List<UUID> gamePlayers;
+    private final AceRaceSession area;
+
     private final AceRaceProgress raceProgress;
     private final Map<UUID, BossBar> timers = new HashMap<>();
-    private long revision;
+
     private boolean active;
 
-    AceRacePresentation(
-            RuntimePlugin plugin,
-            AceRaceArea area,
-            List<UUID> gamePlayers,
-            AceRaceProgress raceProgress) {
+    AceRacePresentation(RuntimePlugin plugin, AceRaceSession area, AceRaceProgress raceProgress) {
+
         this.plugin = plugin;
         this.area = area;
-        this.gamePlayers = gamePlayers;
+
         this.raceProgress = raceProgress;
     }
 
@@ -63,14 +60,12 @@ final class AceRacePresentation {
     private final String visibilityOwner = "game:acerace:" + UUID.randomUUID();
     private final Map<UUID, TextDisplay> racerNameDisplays = new HashMap<>();
     private final Map<UUID, String> originalScoreboardTeams = new HashMap<>();
-    private BukkitTask racerVisibilityTask;
-    private BukkitTask racerVisibilityUnlockTask;
     private boolean racerVisibilityUnlocked;
 
     /** Updates a countdown + personal current-lap stopwatch for every online instance viewer. */
     void updateAceRaceTimerBossBars(int remainingSeconds) {
-        Set<UUID> viewerIds = new HashSet<>(area.getParticipantUniqueIds());
-        viewerIds.addAll(area.getSpectatorUniqueIds());
+        Set<UUID> viewerIds = new HashSet<>(area.participants());
+        viewerIds.addAll(area.slot().getSpectatorUniqueIds());
         timers.entrySet()
                 .removeIf(
                         entry -> {
@@ -79,9 +74,9 @@ final class AceRacePresentation {
                             return true;
                         });
         double progress =
-                area.getGameConfig().getTimer() <= 0
+                area.slot().getGameConfig().getTimer() <= 0
                         ? 0D
-                        : remainingSeconds / (double) area.getGameConfig().getTimer();
+                        : remainingSeconds / (double) area.slot().getGameConfig().getTimer();
         long now = System.nanoTime();
         for (UUID uuid : viewerIds) {
             BossBar bossBar =
@@ -110,7 +105,8 @@ final class AceRacePresentation {
     }
 
     private int currentLapNumber(@NotNull UUID uuid) {
-        return Math.min(area.getGameConfig().getLaps(), raceProgress.completedLaps(uuid) + 1);
+        return Math.min(
+                area.slot().getGameConfig().getLaps(), raceProgress.completedLaps(uuid) + 1);
     }
 
     void rejoin(Player player) {
@@ -129,15 +125,6 @@ final class AceRacePresentation {
     }
 
     private void stopRacerVisibilityUpdates() {
-        revision++;
-        if (racerVisibilityUnlockTask != null) {
-            racerVisibilityUnlockTask.cancel();
-            racerVisibilityUnlockTask = null;
-        }
-        if (racerVisibilityTask != null) {
-            racerVisibilityTask.cancel();
-            racerVisibilityTask = null;
-        }
         racerVisibilityUnlocked = false;
         removeAllRacerNameDisplays();
         proximity.clear();
@@ -147,45 +134,25 @@ final class AceRacePresentation {
     void hideAllRacersForPreparation() {
         stopRacerVisibilityUpdates();
         active = true;
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : area.participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) hideRacer(player);
         }
-        long current = revision;
-        racerVisibilityTask =
-                plugin.getServer()
-                        .getScheduler()
-                        .runTaskTimer(
-                                plugin,
-                                () -> {
-                                    if (current == revision && !area.isDisposed())
-                                        refreshRacerVisibility();
-                                },
-                                RACER_VISIBILITY_UPDATE_TICKS,
-                                RACER_VISIBILITY_UPDATE_TICKS);
     }
 
-    /**
-     * Keeps active racers hidden until the first minute has elapsed, then enables proximity
-     * visibility.
-     */
-    void scheduleRacerVisibilityUnlock() {
-        if (racerVisibilityUnlockTask != null) racerVisibilityUnlockTask.cancel();
-        racerVisibilityUnlocked = false;
-        long current = revision;
-        racerVisibilityUnlockTask =
-                plugin.getServer()
-                        .getScheduler()
-                        .runTaskLater(
-                                plugin,
-                                () -> {
-                                    if (current != revision || area.isDisposed()) return;
-                                    racerVisibilityUnlockTask = null;
-                                    if (area.getGameStageEnum() != GameStageEnum.PROGRESS) return;
-                                    racerVisibilityUnlocked = true;
-                                    refreshRacerVisibility();
-                                },
-                                RACER_VISIBILITY_HIDDEN_AFTER_START_TICKS);
+    void startProgress(RoundTasks tasks) {
+        tasks.repeat(
+                GameStageEnum.PROGRESS,
+                RACER_VISIBILITY_UPDATE_TICKS,
+                RACER_VISIBILITY_UPDATE_TICKS,
+                this::refreshRacerVisibility);
+        tasks.later(
+                GameStageEnum.PROGRESS,
+                RACER_VISIBILITY_HIDDEN_AFTER_START_TICKS,
+                () -> {
+                    racerVisibilityUnlocked = true;
+                    refreshRacerVisibility();
+                });
     }
 
     /**
@@ -193,11 +160,12 @@ final class AceRacePresentation {
      * period.
      */
     private void refreshRacerVisibility() {
-        GameStageEnum stage = area.getGameStageEnum();
+        GameStageEnum stage = area.stage();
         if (stage == GameStageEnum.WAITING || stage == GameStageEnum.END) return;
         boolean unlocked = stage == GameStageEnum.PROGRESS && racerVisibilityUnlocked;
-        List<RacerProximity.Position> positions = new ArrayList<>(gamePlayers.size());
-        for (UUID id : gamePlayers) {
+        var players = area.participants();
+        List<RacerProximity.Position> positions = new ArrayList<>(players.size());
+        for (UUID id : players) {
             if (raceProgress.isFinished(id)) continue;
             Player racer = Bukkit.getPlayer(id);
             if (racer == null || !area.isGameplayParticipant(racer)) continue;
@@ -243,7 +211,7 @@ final class AceRacePresentation {
                         MessageConfig.codeText("ace-race-area.hide-racer-1"));
         for (Player other : Bukkit.getOnlinePlayers()) {
             if (other.equals(player)) continue;
-            if (gamePlayers.contains(other.getUniqueId())
+            if (area.contains(other.getUniqueId())
                     && !raceProgress.isFinished(other.getUniqueId())) {
                 setRacerVisible(other, player, false);
                 disableRacerCollisions(other);
@@ -259,19 +227,18 @@ final class AceRacePresentation {
         plugin.getVisibilityManager().release(player.getUniqueId(), visibilityOwner);
         for (Player other : Bukkit.getOnlinePlayers()) {
             if (other.equals(player)) continue;
-            if (gamePlayers.contains(other.getUniqueId())
-                    && !raceProgress.isFinished(other.getUniqueId()))
+            if (area.contains(other.getUniqueId()) && !raceProgress.isFinished(other.getUniqueId()))
                 setRacerVisible(other, player, false);
         }
     }
 
     private void restoreAllRacerVisibility() {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : area.participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) clearRacerOutlines(player);
         }
-        plugin.getVisibilityManager().releaseAll(gamePlayers, visibilityOwner);
-        for (UUID uuid : gamePlayers) {
+        plugin.getVisibilityManager().releaseAll(area.participants(), visibilityOwner);
+        for (UUID uuid : area.participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null) continue;
             restoreRacerCollisions(player);
@@ -312,9 +279,9 @@ final class AceRacePresentation {
         if (!active) return;
         // GameManagerHandler separately restores reconnecting participants. Do not overwrite its
         // distance-based result if this MONITOR join hook happens to run afterwards.
-        if (gamePlayers.contains(joining.getUniqueId())
-                && !raceProgress.isFinished(joining.getUniqueId())) return;
-        for (UUID uuid : gamePlayers) {
+        if (area.contains(joining.getUniqueId()) && !raceProgress.isFinished(joining.getUniqueId()))
+            return;
+        for (UUID uuid : area.participants()) {
             Player racer = Bukkit.getPlayer(uuid);
             if (racer != null && !racer.equals(joining) && !raceProgress.isFinished(uuid))
                 setRacerVisible(racer, joining, false);
@@ -323,7 +290,7 @@ final class AceRacePresentation {
 
     /** Removes both directions of every Ace Race-only invisible glow involving this racer. */
     private void clearRacerOutlines(@NotNull Player player) {
-        for (UUID uuid : gamePlayers) {
+        for (UUID uuid : area.participants()) {
             Player other = Bukkit.getPlayer(uuid);
             if (other == null || other.equals(player)) continue;
             plugin.getGlowingEntities().unsetInvisibleGlowing(other, player);
@@ -337,13 +304,13 @@ final class AceRacePresentation {
      */
     void handleRiptideStart(@NotNull Player player) {
         proximity.startRiptide(player.getUniqueId());
-        area.scheduleGameplayAction(player, () -> restoreAuthoritativeRiptideState(player), 1L);
+        area.slot()
+                .scheduleGameplayAction(player, () -> restoreAuthoritativeRiptideState(player), 1L);
     }
 
     private void restoreAuthoritativeRiptideState(@NotNull Player player) {
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS
-                || !player.isOnline()
-                || !player.isRiptiding()) return;
+        if (area.stage() != GameStageEnum.PROGRESS || !player.isOnline() || !player.isRiptiding())
+            return;
         Vector velocity = player.getVelocity();
         // Mark the riptide metadata dirty again and resend the unchanged authoritative velocity.
         // This repairs the local player's state if it began the spin while already overlapping

@@ -113,7 +113,7 @@ public class ParticipantRecovery {
         }
     }
 
-    void resetParticipants() {
+    public void resetParticipants() {
         forRoster(
                 player -> {
                     PlayerStateService.clearEffects(player);
@@ -124,7 +124,7 @@ public class ParticipantRecovery {
         for (Player spectator : area.getOnlineSpectators()) spectator.setLevel(0);
     }
 
-    void setMode(GameMode mode) {
+    public void setMode(GameMode mode) {
         if (!Bukkit.isPrimaryThread())
             throw new IllegalStateException("Roster changes require the server thread");
         forRoster(player -> player.setGameMode(mode));

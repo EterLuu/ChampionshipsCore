@@ -1,7 +1,8 @@
 package ink.ziip.championshipscore.games.acerace.editor;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.games.acerace.runtime.AceRaceArea;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.games.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.spi.game.EditorSession;
 
 import org.bukkit.entity.Player;
@@ -13,19 +14,21 @@ import java.util.function.Supplier;
 public final class AceRaceCourseEditor {
     private record Attachment(EditorSession<?> session, AceRaceEditorPreview preview) {}
 
-    private final Map<AceRaceArea, Attachment> active = new IdentityHashMap<>();
+    private final Map<ArenaSlot<AceRaceConfig>, Attachment> active = new IdentityHashMap<>();
     private final RuntimePlugin plugin;
 
     public AceRaceCourseEditor(RuntimePlugin plugin) {
         this.plugin = plugin;
     }
 
-    public Optional<AceRaceEditorPreview> preview(AceRaceArea area) {
+    public Optional<AceRaceEditorPreview> preview(ArenaSlot<AceRaceConfig> area) {
         return Optional.ofNullable(active.get(area)).map(Attachment::preview);
     }
 
     public boolean toggle(
-            AceRaceArea area, Player viewer, Supplier<AceRaceEditorPreview.Course> source) {
+            ArenaSlot<AceRaceConfig> area,
+            Player viewer,
+            Supplier<AceRaceEditorPreview.Course> source) {
         var session = plugin.getPrepareSessionManager().getSession(viewer);
         if (session == null
                 || (session.getTarget().config() != area.getGameConfig()
@@ -58,13 +61,17 @@ public final class AceRaceCourseEditor {
         }
     }
 
-    public void end(AceRaceArea area, EditorSession<?> session) {
+    public void end(ArenaSlot<AceRaceConfig> area, EditorSession<?> session) {
         var attachment = active.get(area);
         if (attachment != null && attachment.session() == session) detach(area);
     }
 
-    public void detach(AceRaceArea area) {
+    public void detach(ArenaSlot<AceRaceConfig> area) {
         var attachment = active.remove(area);
         if (attachment != null) attachment.preview().close();
+    }
+
+    public boolean ownsMarker(org.bukkit.entity.Entity entity) {
+        return active.values().stream().anyMatch(a -> a.preview().markerIndex(entity) >= 0);
     }
 }
