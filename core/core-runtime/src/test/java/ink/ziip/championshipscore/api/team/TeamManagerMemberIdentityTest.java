@@ -7,9 +7,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.database.team.TeamDaoImpl;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.player.PlayerManager;
 import ink.ziip.championshipscore.core.player.entry.PlayerIdentityMigrationResult;
@@ -56,14 +56,14 @@ class TeamManagerMemberIdentityTest {
 
     private static class Games extends GameManager {
         ChampionshipTeam busy;
-        BaseGameInstance area;
+        ArenaSlot<?> area;
 
         Games() {
             super(null, GameManagerFixture::unusedRegistry);
         }
 
         @Override
-        public BaseGameInstance getTeamCurrentArea(ChampionshipTeam team) {
+        public ArenaSlot<?> getTeamCurrentArea(ChampionshipTeam team) {
             return team == busy ? area : null;
         }
 

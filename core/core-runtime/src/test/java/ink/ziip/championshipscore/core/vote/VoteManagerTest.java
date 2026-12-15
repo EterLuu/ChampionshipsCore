@@ -6,10 +6,9 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.rank.RankManager;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
@@ -79,8 +78,7 @@ class VoteManagerTest {
         }
 
         @Override
-        public BaseGameInstanceManager<? extends BaseGameInstance> getAreaManager(
-                GameTypeEnum game) {
+        public ArenaSlotManager<?, ?> getAreaManager(GameTypeEnum game) {
             return null;
         }
     }

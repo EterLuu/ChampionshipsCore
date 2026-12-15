@@ -7,22 +7,16 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 public class TeamGameEndEvent extends ChampionshipsCoreEvent {
     private final ChampionshipTeam rightChampionshipTeam;
     private final ChampionshipTeam leftChampionshipTeam;
-    private final ArenaSlot<?> gameInstance;
+    private final ArenaSlot<?> arenaSlot;
 
     public TeamGameEndEvent(PairedMatchSession<?> session) {
-        this(session.slot());
+        arenaSlot = session.slot();
+        rightChampionshipTeam = session.rightTeam();
+        leftChampionshipTeam = session.leftTeam();
     }
 
     public ArenaSlot<?> getArenaSlot() {
-        return gameInstance;
-    }
-
-    public TeamGameEndEvent(ArenaSlot<?> gameInstance) {
-        this.gameInstance = gameInstance;
-        this.rightChampionshipTeam =
-                java.util.Objects.requireNonNull(gameInstance.getRightChampionshipTeam());
-        this.leftChampionshipTeam =
-                java.util.Objects.requireNonNull(gameInstance.getLeftChampionshipTeam());
+        return arenaSlot;
     }
 
     public ChampionshipTeam getRightChampionshipTeam() {
@@ -31,9 +25,5 @@ public class TeamGameEndEvent extends ChampionshipsCoreEvent {
 
     public ChampionshipTeam getLeftChampionshipTeam() {
         return leftChampionshipTeam;
-    }
-
-    public ArenaSlot<?> getGameInstance() {
-        return gameInstance;
     }
 }

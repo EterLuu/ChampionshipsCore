@@ -6,7 +6,7 @@ import static org.mockito.Mockito.*;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -23,7 +23,7 @@ class TestTelemetryPublisherTest {
     void coreRequiresCurrentLeaseForEachRoleChange() {
         var plugin = mock(RuntimePlugin.class);
         var server = mock(Server.class);
-        var area = mock(BaseGameInstance.class);
+        var area = mock(ArenaSlot.class);
         var player = mock(Player.class);
         var leases = mock(TestSessionManager.class);
         var config = mock(BaseGameConfig.class);

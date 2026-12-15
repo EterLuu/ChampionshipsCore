@@ -39,7 +39,7 @@ public final class RemoteBingoSlot extends ArenaSlot<BingoConfig>
             BingoConfig config,
             UUID matchId,
             long epoch) {
-        super(plugin, GameTypeEnum.Bingo, config, false);
+        super(plugin, GameTypeEnum.Bingo, config);
         this.remote = remote;
         this.matchId = matchId;
         this.epoch = epoch;
@@ -85,7 +85,7 @@ public final class RemoteBingoSlot extends ArenaSlot<BingoConfig>
             return;
         beginPostGameSettlement();
 
-        finishRemoteGame(new SingleGameEndEvent(this));
+        finishRemoteGame(new SingleGameEndEvent(this, teams));
     }
 
     public void abortFromRemote() {
@@ -121,6 +121,8 @@ public final class RemoteBingoSlot extends ArenaSlot<BingoConfig>
 
     @Override
     public void resetArea() {
+        teams = List.of();
+        participants = List.of();
         timer = getGameConfig().getTimer();
     }
 
@@ -145,12 +147,6 @@ public final class RemoteBingoSlot extends ArenaSlot<BingoConfig>
     @Override
     public boolean notAreaPlayer(Player player) {
         return !participants.contains(player.getUniqueId());
-    }
-
-    @Override
-    protected void clearRoster() {
-        teams = List.of();
-        participants = List.of();
     }
 
     @Override

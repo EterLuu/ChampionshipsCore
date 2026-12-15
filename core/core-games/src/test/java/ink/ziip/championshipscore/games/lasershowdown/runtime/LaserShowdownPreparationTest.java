@@ -7,9 +7,11 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.game.event.EventScope;
 import ink.ziip.championshipscore.core.game.event.MatchProtectionTrait;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.manager.ScopedEventRouter;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.schedule.FormalRoundFixture;
@@ -138,7 +140,7 @@ class LaserShowdownPreparationTest {
                     for (int step = 1; step <= 10; step++) {
                         Location to = new Location(fixture.world, 5 + step / 10D, 20 - step, 5);
                         var event = new PlayerMoveEvent(fixture.player, from, to);
-                        fixture.common.handleRoutedPlayerMoveLow(event);
+                        fixture.common.onPlayerMove(event);
                         fixture.game.handleRoutedPlayerMoveHigh(event);
                         assertFalse(
                                 event.isCancelled(), "normal landing must not cause a rollback");
@@ -162,7 +164,7 @@ class LaserShowdownPreparationTest {
                                         fixture.player,
                                         new Location(fixture.world, 50, y, 50),
                                         new Location(fixture.world, 50, y - 1, 50));
-                        fixture.common.handleRoutedPlayerMoveLow(event);
+                        fixture.common.onPlayerMove(event);
                         fixture.game.handleRoutedPlayerMoveHigh(event);
                         assertFalse(event.isCancelled());
                     }
@@ -187,7 +189,7 @@ class LaserShowdownPreparationTest {
                                     new Location(fixture.world, 5, 10, 5),
                                     new Location(fixture.world, 50, 10, 50));
                     fixture.area.fixtureStage(GameStageEnum.COUNTDOWN);
-                    fixture.common.handleRoutedPlayerMoveLow(event);
+                    fixture.common.onPlayerMove(event);
                     fixture.game.handleRoutedPlayerMoveHigh(event);
                     assertEquals(1, fixture.area.teleports);
                     fixture.area.fixtureStage(GameStageEnum.PROGRESS);
@@ -265,7 +267,12 @@ class LaserShowdownPreparationTest {
                             area,
                             player,
                             world,
-                            new MatchProtectionTrait(plugin, area.slot(), null),
+                            new MatchProtectionTrait(
+                                    plugin,
+                                    area.slot(),
+                                    new EventScope(
+                                            new ScopedEventRouter(plugin, manager.presence()),
+                                            area.run())),
                             game));
         } finally {
             serverField.set(null, previous);

@@ -1,36 +1,21 @@
 package ink.ziip.championshipscore.support;
 
-import ink.ziip.championshipscore.core.BaseListener;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.Location;
-import org.bukkit.entity.Player;
-import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
 
-/** Constructor-free arena double for the shared lifecycle; no game hooks. */
-public class TestArena extends BaseMultiTeamGameInstance {
+/** Local slot for lifecycle tests that need no game-specific mechanics. */
+public class TestArena extends ArenaSlot<BaseGameConfig> {
     protected TestArena(RuntimePlugin plugin, BaseGameConfig config) {
-        super(plugin, null, null, config);
+        this(plugin, GameTypeEnum.TNTRun, config);
     }
 
-    protected TestArena(
-            RuntimePlugin plugin,
-            ink.ziip.championshipscore.spi.game.GameTypeEnum game,
-            BaseGameConfig config) {
-        super(plugin, game, new BaseListener(plugin) {}, config);
-    }
-
-    @Override
-    public BaseGameConfig getGameConfig() {
-        return gameConfig;
-    }
-
-    @Override
-    public BaseListener getGameHandler() {
-        return gameHandler;
+    protected TestArena(RuntimePlugin plugin, GameTypeEnum game, BaseGameConfig config) {
+        super(plugin, game, config, MultiTeamMatchSession::new);
     }
 
     @Override
@@ -47,19 +32,4 @@ public class TestArena extends BaseMultiTeamGameInstance {
     public void endGame() {
         throw new AssertionError("Unexpected game end");
     }
-
-    @Override
-    public void resetArea() {}
-
-    @Override
-    protected void startFormalPreparation() {}
-
-    @Override
-    public void handlePlayerDeath(PlayerDeathEvent event) {}
-
-    @Override
-    public void handlePlayerQuit(PlayerQuitEvent event) {}
-
-    @Override
-    public void handlePlayerJoin(Player player) {}
 }

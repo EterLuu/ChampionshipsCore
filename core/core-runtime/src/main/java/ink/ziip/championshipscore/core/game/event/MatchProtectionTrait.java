@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.core.game.event;
 
-import ink.ziip.championshipscore.core.BaseListener;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.framework.*;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
@@ -9,6 +8,7 @@ import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.*;
@@ -19,20 +19,20 @@ import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerPickupArrowEvent;
 
 /** Shared passive protections. Interactive lessons may grant world actions but never damage. */
-public class MatchProtectionTrait extends BaseListener implements MechanicTrait<GameStageEnum> {
+public final class MatchProtectionTrait implements Listener, MechanicTrait<GameStageEnum> {
+    private final RuntimePlugin plugin;
+    private final ArenaSlot<?> baseArea;
     private final EventScope scope;
 
     @Override
     public void onAttach(PhaseGraph<GameStageEnum> graph) {
-        if (scope != null) scope.protect(this);
+        scope.protect(this);
     }
 
-    private final ArenaSlot<?> baseArea;
-
     public MatchProtectionTrait(RuntimePlugin plugin, ArenaSlot<?> baseArea, EventScope scope) {
-        super(plugin);
+        this.plugin = plugin;
         this.baseArea = baseArea;
-        this.scope = scope;
+        this.scope = java.util.Objects.requireNonNull(scope);
     }
 
     private boolean isCountdownParticipant(Player player) {
@@ -141,9 +141,8 @@ public class MatchProtectionTrait extends BaseListener implements MechanicTrait<
         }
     }
 
-    @Override
     @EventHandler(priority = EventPriority.LOW)
-    public void handleRoutedPlayerMoveLow(PlayerMoveEvent event) {
+    public void onPlayerMove(PlayerMoveEvent event) {
         Player player = event.getPlayer();
         if (baseArea.isPostGamePending() && !baseArea.notAreaPlayer(player)) {
             if (event.getTo() != null && event.getTo().getY() < player.getWorld().getMinHeight())

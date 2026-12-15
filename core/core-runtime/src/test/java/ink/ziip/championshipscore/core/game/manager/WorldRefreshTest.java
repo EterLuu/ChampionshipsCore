@@ -3,7 +3,8 @@ package ink.ziip.championshipscore.core.game.manager;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestObjects;
 
@@ -15,9 +16,9 @@ class WorldRefreshTest {
     @Test
     void mountRefreshesAllCopiesWithoutReadingConfiguration() throws Exception {
         var games = TestObjects.allocate(GameManager.class);
-        var manager = mock(BaseGameInstanceManager.class);
-        var first = mock(BaseGameInstance.class);
-        var second = mock(BaseGameInstance.class);
+        var manager = mock(ArenaSlotManager.class);
+        var first = mock(ArenaSlot.class);
+        var second = mock(ArenaSlot.class);
         when(first.getWorldName()).thenReturn("acerace");
         when(second.getWorldName()).thenReturn("acerace");
         doReturn(List.of(first, second)).when(manager).getRuntimeInstances();

@@ -16,9 +16,9 @@ import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
 import ink.ziip.championshipscore.core.config.message.ServerMessages;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.player.PlayerManager;
 import ink.ziip.championshipscore.core.player.identity.PlayerUuidLookupException;
 import ink.ziip.championshipscore.protocol.CrossServerChatMessage;
@@ -416,12 +416,12 @@ class PublicChatModerationTest {
         }
 
         @Override
-        public BaseGameInstance getBasePlayerArea(UUID id) {
+        public ArenaSlot<?> getBasePlayerArea(UUID id) {
             return null;
         }
 
         @Override
-        public BaseGameInstance getPlayerSpectatorStatus(UUID id) {
+        public ArenaSlot<?> getPlayerSpectatorStatus(UUID id) {
             return null;
         }
     }

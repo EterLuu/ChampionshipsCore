@@ -17,6 +17,12 @@ HAN = re.compile(
 SINGLETON = re.compile(r"\bChampionshipsCore\s*(?:\.\s*getInstance\s*\(|::\s*getInstance\b)")
 CORE_MODULES = {"core/core-spi", "core/core-runtime", "core/core-games", "core/core-plugin"}
 IGNORED = {"target", "node_modules"}
+RETIRED_GAME_TYPES = re.compile(
+    r"\b(?:BaseGameInstance(?:Manager)?|BaseMultiTeamGameInstance|BasePairedGameInstance"
+    r"|GameInstanceHandler)\b"
+)
+RETIRED_GAME_SUFFIXES = ("Area.java", "Handler.java", "IntroductionArena.java")
+DIRECT_TASK = re.compile(r"\.\s*runTask\w*\s*\(")
 
 TEST_ANNOTATION = re.compile(
     r"^\s*@(?:org\.junit\.jupiter\.(?:api|params)\.)?"
@@ -80,6 +86,29 @@ def check(root: Path) -> tuple[int, list[str]]:
             source = module / "src" / kind / "java"
             text = file.read_text(encoding="utf-8")
             relative = file.relative_to(root)
+            if RETIRED_GAME_TYPES.fullmatch(file.stem) or (
+                name in CORE_MODULES and RETIRED_GAME_TYPES.search(text)
+            ):
+                errors.append(f"{relative}: retired game type, use ArenaSlot and MatchSession")
+            if (
+                kind == "main"
+                and name == "core/core-games"
+                and (
+                    file.name.endswith(RETIRED_GAME_SUFFIXES)
+                    or file.name == "RemoteBingoInstance.java"
+                )
+            ):
+                errors.append(f"{relative}: use game sessions, scoped events and slots")
+            if (
+                kind == "main"
+                and (
+                    name == "core/core-games"
+                    or (name == "core/core-runtime" and "/core/game/" in relative.as_posix())
+                )
+                and file.name.endswith(("Session.java", "Slot.java"))
+                and DIRECT_TASK.search(text)
+            ):
+                errors.append(f"{relative}: sessions and slots must use lifecycle-owned tasks")
             match = re.search(r"^package ([\w.]+);", text, re.MULTILINE)
             if match is None or file.relative_to(source) != Path(*match[1].split(".")) / file.name:
                 errors.append(f"{relative}: package must match its source directory")
@@ -144,14 +173,6 @@ def check(root: Path) -> tuple[int, list[str]]:
                         f"{relative}: Core infrastructure must use game capabilities, "
                         "not concrete game runtimes"
                     )
-            if (
-                game_code
-                and file.name.endswith(("Area.java", "Session.java", "Slot.java"))
-                and re.search(r"\.\s*runTask\w*\s*\(", text)
-            ):
-                errors.append(
-                    f"{relative}: game areas, sessions and slots must use lifecycle-owned tasks"
-                )
             if "database" not in owned.parts and re.search(
                 r"\b(?:java\.sql\.[\w*]+|javax\.sql\.|com\.zaxxer\.)", text
             ):
@@ -167,9 +188,7 @@ def check(root: Path) -> tuple[int, list[str]]:
                 and owned.as_posix() != "core/game/slot/ArenaSlotManager.java"
                 and re.search(r"instancesByMap\s*=\s*new", text)
             ):
-                errors.append(
-                    f"{relative}: runtime-copy registry belongs in ArenaSlotManager"
-                )
+                errors.append(f"{relative}: runtime-copy registry belongs in ArenaSlotManager")
             if owned.parts[:2] == ("api", "object"):
                 errors.append(f"{relative}: models belong in their owning game or schedule domain")
             if (

@@ -21,6 +21,10 @@ CC 2.0 以 Java 25 构建。根 `pom.xml` 聚合 12 个子模块，连同根项�
 
 `core-games` 依赖 `core-runtime`，两者共用 `core-spi`。运行时只调用 SPI 和能力接口，禁止反向依赖 `core-games` 或用 `instanceof` 转为具体游戏。`core-plugin` 通过 `GameRegistry`、`CommandContributor` 和 `PlaceholderContributor` 组装实现。游戏内用 `manager(GameModule.ACE_RACE)` 查询已知类型，动态查询用 `getAreaManager(game)`。
 
+21 项游戏共用[场地与会话](06-game-integration.md#四个组合维度)。`ArenaSlotManager<C, S>` 管理常驻 `ArenaSlot<C>`，本地每局创建独立的 `MatchSession<C>`，由会话持有 `EventScope` 和玩法状态。远端 Bingo 由 `RemoteBingoSlot` 代表 Worker 的场次。副本、分区和会话的释放顺序见[比赛生命周期](07-match-lifecycle.md)。
+
+`scripts/check-source-layout.py` 检查生产 Java 中的汉字、模块反向依赖、已停用的游戏基类和命名。游戏包使用 `<Game>Session`、`<Game>Events` 和 `<Game>Sidebar` 分离逻辑、事件与展示。会话和场地不得直接调用 Bukkit 的 `runTask*`。局内任务通过 `PhaseGraph`、`RoundTasks` 管理，通用场地和地图恢复任务分别归 `SlotLifecycle` 与 `GameMapLifecycle`。
+
 生产包只有一个所属模块，`api.team` 归 `core-runtime`。`games/<game>/` 根包保留注册 Manager，按需拆分配置、运行、模型、几何、机制和展示。JUnit 与夹具放所属模块的 `src/test/java`，测试跟随生产包，跨模块装配测试归 `core/core-plugin` 的根包或 `integration` 包。移动包同步调整导入、反射、资源、脚本和测试，执行干净构建，防止遗留 class 或漏跑用例。
 
 ### 外部二进制契约

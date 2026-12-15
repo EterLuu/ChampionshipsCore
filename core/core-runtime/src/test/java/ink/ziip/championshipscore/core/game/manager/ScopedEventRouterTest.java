@@ -4,7 +4,8 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.BaseListener;
+import ink.ziip.championshipscore.core.game.event.EventScope;
+import ink.ziip.championshipscore.core.game.event.MatchProtectionTrait;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -30,6 +31,8 @@ class ScopedEventRouterTest {
         }
 
         String world;
+        Hooks hooks;
+        EventScope scope;
 
         @Override
         public String getWorldName() {
@@ -38,15 +41,15 @@ class ScopedEventRouterTest {
 
         void stage(GameStageEnum stage) {
             transitionTo(stage);
+            if (stage == GameStageEnum.LOADING) {
+                scope = new EventScope(plugin.getGameManager().getEventRouter(), currentRun());
+                scope.listen(hooks);
+            }
         }
     }
 
-    private static final class Hooks extends BaseListener {
+    private static final class Hooks implements Listener {
         int count;
-
-        Hooks() {
-            super(null);
-        }
 
         @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
         public void move(PlayerMoveEvent event) {
@@ -81,7 +84,10 @@ class ScopedEventRouterTest {
 
     private final UUID id = UUID.randomUUID();
     private final Player player = player(id, GameMode.ADVENTURE);
-    private final Map<Class<?>, EventExecutor> routes = new HashMap<>();
+
+    private record Route(Class<?> type, EventPriority priority) {}
+
+    private final Map<Route, EventExecutor> routes = new HashMap<>();
     private final GameManager games;
     private final TestPlugin core;
     private final ScopedEventRouter router;
@@ -93,9 +99,8 @@ class ScopedEventRouterTest {
                         PluginManager.class,
                         (self, method, args) -> {
                             assertEquals("registerEvent", method.getName());
-                            assertNull(routes.put((Class<?>) args[0], (EventExecutor) args[3]));
-                            if (args[0] == PlayerMoveEvent.class)
-                                assertEquals(EventPriority.HIGH, args[2]);
+                            var route = new Route((Class<?>) args[0], (EventPriority) args[2]);
+                            assertNull(routes.put(route, (EventExecutor) args[3]));
                             return null;
                         });
         var server = proxy(Server.class, (self, method, args) -> manager);
@@ -112,8 +117,7 @@ class ScopedEventRouterTest {
     private Arena arena(String world, Hooks hooks) throws Exception {
         var area = allocate(Arena.class);
         set(area, "plugin", core);
-        set(area, "gamePlayers", new ArrayList<>());
-        set(area, "gameHandler", hooks);
+        area.hooks = hooks;
         set(area, "gameTypeEnum", GameTypeEnum.ParkourWarrior);
         set(area, "gameStageEnum", GameStageEnum.WAITING);
         area.world = world;
@@ -132,7 +136,15 @@ class ScopedEventRouterTest {
     }
 
     private void fire(Event event) throws EventException {
-        routes.get(event.getClass()).execute(router, event);
+        boolean subscribed = false;
+        for (var priority : EventPriority.values()) {
+            var executor = routes.get(new Route(event.getClass(), priority));
+            if (executor != null) {
+                subscribed = true;
+                executor.execute(router, event);
+            }
+        }
+        assertTrue(subscribed);
     }
 
     private PlayerMoveEvent movement(Player who) {
@@ -144,11 +156,12 @@ class ScopedEventRouterTest {
         var hooks = new Hooks();
         var area = arena("main", hooks);
         actors.claim(area, List.of(id), false);
-        router.bind(area, hooks);
+        assertNull(router.activeArea(id));
         assertTrue(routes.isEmpty());
         var others = new Hooks();
         for (int i = 0; i < 67; i++) arena("copy", others).stage(GameStageEnum.LOADING);
         assertEquals(6, routes.size());
+        assertTrue(routes.containsKey(new Route(PlayerMoveEvent.class, EventPriority.HIGH)));
         fire(movement(player));
         assertEquals(0, hooks.count);
         area.stage(GameStageEnum.LOADING);
@@ -179,12 +192,10 @@ class ScopedEventRouterTest {
     void intermissionProtectionOutlivesTheBindingWithoutCallingIdleHandlers() throws Exception {
         var hooks = new Hooks();
         var area = arena("main", hooks);
-        set(
-                area,
-                "gameInstanceHandler",
-                new ink.ziip.championshipscore.core.game.instance.GameInstanceHandler(core, area));
         actors.claim(area, List.of(id), false);
         area.stage(GameStageEnum.LOADING);
+        area.scope.protect(new MatchProtectionTrait(core, area, area.scope));
+        assertTrue(routes.containsKey(new Route(PlayerMoveEvent.class, EventPriority.LOW)));
         actors.release(area, List.of(id), true, Map.of());
         area.stage(GameStageEnum.WAITING);
         var drop =

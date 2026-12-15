@@ -4,8 +4,10 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.support.TestArena;
@@ -78,7 +80,7 @@ class ParticipantCallbacksTest {
             f.area.scheduleParticipantRecovery(f.player, () -> fail("cancelled"), 1);
             var callbacks =
                     (ParticipantCallbacks)
-                            field(BaseGameInstance.class, "participantCallbacks").get(f.area);
+                            field(SlotLifecycle.class, "participantCallbacks").get(f.area);
             callbacks.cancel();
             assertEquals(1, f.cancelled);
             AtomicInteger calls = new AtomicInteger();
@@ -127,7 +129,11 @@ class ParticipantCallbacksTest {
             set(plugin, "gameManager", manager);
             set(area, "plugin", plugin);
             set(area, "gameStageEnum", GameStageEnum.PROGRESS);
-            set(area, "gamePlayers", new ArrayList<>(List.of(id)));
+            set(area, "gameConfig", org.mockito.Mockito.mock(BaseGameConfig.class));
+            var session =
+                    new MultiTeamMatchSession<>(
+                            InstanceFixture.request(area, List.of(), List.of(id)));
+            set(area, "activeSession", session);
             owners.claim(area, id);
             set(
                     area,

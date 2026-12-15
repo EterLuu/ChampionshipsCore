@@ -129,11 +129,11 @@ final class DailyListener extends BaseListener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onEnd(SingleGameEndEvent event) {
-        daily.finish(event.getGameInstance());
+        daily.finish(event.getArenaSlot());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onTeamEnd(TeamGameEndEvent event) {
-        daily.finish(event.getGameInstance());
+        daily.finish(event.getArenaSlot());
     }
 }

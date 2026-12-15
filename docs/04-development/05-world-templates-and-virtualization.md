@@ -66,7 +66,7 @@ templates/<game-slug>/<map>/
 
 `MapRenameService` 在主线程受理请求，按以下顺序处理。
 
-1. 由该游戏的 `BaseGameInstanceManager` 同时保留原名和目标名，分离原运行实例，再等待 DAILY 与积分写入队列。两个名称按忽略大小写的规则锁定，期间无法新建、编辑、删除或开赛。其他地图仍可使用。
+1. 由该游戏的 `ArenaSlotManager` 同时保留原名和目标名，分离原运行实例，再等待 DAILY 与积分写入队列。两个名称按忽略大小写的规则锁定，期间无法新建、编辑、删除或开赛。其他地图仍可使用。
 2. `PendingPointTransactionStore.renameWithRollback` 记录本次迁移的事务 ID 与原始值，落盘改名帧。补偿时只替换仍待写的这些 ID 并压实日志，禁止按目标名反向全量改写，以免移动目标名已有的历史行。通过 `MapTemplateStore.renameTemplate(oldId, newId)` 将 `templates/<游戏>/<旧名>` 原子移动到 `templates/<游戏>/<新名>`，更新清单身份并立即登记逆操作。目标目录已存在时拒绝覆盖。草稿及所有历史版本随目录迁移，历史文件保持原样。载入旧快照时沿用当前登记名。Bingo 不使用本地模板。
 3. 本地地图的配置与资产随模板一起移动。草稿更新 `name` 并保留回滚所需的原始内容。发布版依据注册名和版本元数据恢复当前名称。Bingo 单独移动 `games/bingo/areas/<地图>.yml` 并更新 `name`。
 4. `FormalEventMapRename` 更新 `formal-events.<游戏>.maps`，再由游戏管理器重建目标运行实例。以上步骤均记录逆操作，期间不占用数据库连接。

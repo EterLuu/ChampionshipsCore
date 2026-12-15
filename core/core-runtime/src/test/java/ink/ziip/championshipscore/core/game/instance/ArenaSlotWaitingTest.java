@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.core.daily.DailyManager;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestArena;
@@ -18,7 +19,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.*;
 
-class BaseGameInstanceWaitingTest {
+class ArenaSlotWaitingTest {
     @Test
     void everyGameKeepsParticipantsInArenaUntilItsFinalSettlement() throws Exception {
         for (GameTypeEnum game : GameTypeEnum.values()) {
@@ -250,7 +251,7 @@ class BaseGameInstanceWaitingTest {
             super(null, GameManagerFixture::unusedRegistry);
         }
 
-        public BaseGameInstance getBasePlayerArea(UUID id) {
+        public ArenaSlot<?> getBasePlayerArea(UUID id) {
             return owner;
         }
 

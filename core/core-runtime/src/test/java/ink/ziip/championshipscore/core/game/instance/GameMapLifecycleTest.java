@@ -4,17 +4,14 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.BaseListener;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.support.TestArena;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.*;
-import org.bukkit.entity.Player;
-import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.util.Vector;
@@ -44,12 +41,12 @@ class GameMapLifecycleTest {
             f.runAsync();
             assertEquals("published", f.worldContents());
             assertFalse(first.isDone());
-            assertEquals(0, f.listener.registrations);
+            assertNull(f.area.activeSession());
             assertFalse(startup.isDone());
             f.runMain();
             assertTrue(startup.getNow(false));
             assertTrue(first.join());
-            assertEquals(0, f.listener.registrations);
+            assertNull(f.area.activeSession());
             assertEquals(GameStageEnum.WAITING, f.area.getGameStageEnum());
             assertEquals(1, f.worlds.loads);
         }
@@ -83,7 +80,7 @@ class GameMapLifecycleTest {
             f.config.bindingPending = true;
             assertTrue(f.area.loadPublishedMapOrDraft(World.Environment.NORMAL).join());
             assertEquals(0, f.worlds.loads);
-            assertEquals(0, f.listener.registrations);
+            assertNull(f.area.activeSession());
             assertTrue(f.async.isEmpty());
         }
     }
@@ -145,7 +142,7 @@ class GameMapLifecycleTest {
             f.drain();
             assertTrue(load.join());
             assertEquals(0, f.config.reloads);
-            assertEquals(0, f.listener.registrations);
+            assertNull(f.area.activeSession());
             assertEquals(GameStageEnum.WAITING, f.area.getGameStageEnum());
         }
     }
@@ -174,7 +171,7 @@ class GameMapLifecycleTest {
             f.drain();
             assertEquals("draft", f.worldContents());
             assertEquals(0, f.worlds.loads);
-            assertEquals(0, f.listener.registrations);
+            assertNull(f.area.activeSession());
         }
     }
 
@@ -189,7 +186,7 @@ class GameMapLifecycleTest {
             assertFalse(load.join());
             f.drain();
             assertEquals(0, f.worlds.loads);
-            assertEquals(0, f.listener.registrations);
+            assertNull(f.area.activeSession());
             assertEquals(GameStageEnum.END, f.area.getGameStageEnum());
         }
     }
@@ -207,7 +204,7 @@ class GameMapLifecycleTest {
             assertEquals("draft", f.worldContents());
             assertEquals("published", f.templateContents());
             assertEquals(0, f.worlds.loads);
-            assertEquals(0, f.listener.registrations);
+            assertNull(f.area.activeSession());
         }
     }
 
@@ -222,7 +219,7 @@ class GameMapLifecycleTest {
             assertFalse(load.join());
             f.drain();
             assertEquals(0, f.config.reloads);
-            assertEquals(0, f.listener.registrations);
+            assertNull(f.area.activeSession());
         }
     }
 
@@ -296,7 +293,7 @@ class GameMapLifecycleTest {
             assertTrue(f.worlds.loaded);
             assertEquals(List.of(true), f.worlds.unloadSaves);
             assertEquals("replacement-owner", f.worldContents());
-            assertEquals(0, f.listener.registrations);
+            assertNull(f.area.activeSession());
         }
     }
 
@@ -310,7 +307,6 @@ class GameMapLifecycleTest {
         final Path world;
         final Worlds worlds;
         final Config config;
-        final Listener listener;
         final Area area;
         boolean primary = true;
         boolean rejectScheduling;
@@ -331,7 +327,13 @@ class GameMapLifecycleTest {
                                 }
                                 return null;
                             });
-            var manager = proxy(PluginManager.class, (p, m, a) -> null);
+            var manager =
+                    proxy(
+                            PluginManager.class,
+                            (p, m, a) -> {
+                                throw new AssertionError(
+                                        "Map operations must not register listeners: " + m);
+                            });
             worlds = new Worlds(plugin, world);
             var server =
                     proxy(
@@ -351,9 +353,8 @@ class GameMapLifecycleTest {
             set(plugin, "worldManager", worlds);
             field(Bukkit.class, "server").set(null, server);
             config = new Config(plugin);
-            listener = new Listener(plugin);
-            area = new Area(plugin, listener, config);
-            area.transitionTo(GameStageEnum.WAITING);
+            area = new Area(plugin, config);
+            assertEquals(GameStageEnum.WAITING, area.getGameStageEnum());
         }
 
         void writeTemplate(String text) throws Exception {
@@ -536,35 +537,9 @@ class GameMapLifecycleTest {
         }
     }
 
-    private static final class Listener extends BaseListener {
-        int registrations;
-
-        Listener(TestPlugin plugin) {
-            super(plugin);
-        }
-
-        @Override
-        public void register() {
-            registrations++;
-        }
-
-        @Override
-        public void unRegister() {}
-    }
-
-    private static final class Area extends BaseGameInstance {
-        Area(TestPlugin plugin, Listener listener, Config config) {
-            super(plugin, GameTypeEnum.ParkourTag, listener, config);
-        }
-
-        @Override
-        public BaseGameConfig getGameConfig() {
-            return gameConfig;
-        }
-
-        @Override
-        public BaseListener getGameHandler() {
-            return gameHandler;
+    private static final class Area extends TestArena {
+        Area(TestPlugin plugin, Config config) {
+            super(plugin, GameTypeEnum.ParkourTag, config);
         }
 
         @Override
@@ -581,53 +556,8 @@ class GameMapLifecycleTest {
         protected void logGame(Level level, String event, String message) {}
 
         @Override
-        public void teleportAllSpectators(Location location) {}
-
-        @Override
-        public Location getSpectatorSpawnLocation() {
-            return null;
+        public Set<UUID> getSpectatorUniqueIds() {
+            return Set.of();
         }
-
-        @Override
-        public int getTimer() {
-            return 0;
-        }
-
-        @Override
-        public void endGame() {}
-
-        @Override
-        public void clearRoster() {}
-
-        @Override
-        public void resetArea() {}
-
-        @Override
-        public Collection<UUID> getParticipantUniqueIds() {
-            return List.of();
-        }
-
-        @Override
-        protected void startFormalPreparation() {}
-
-        @Override
-        public void setParticipantMode(GameMode mode) {}
-
-        @Override
-        public void teleportAllPlayers(Location location) {}
-
-        @Override
-        public boolean notAreaPlayer(Player player) {
-            return true;
-        }
-
-        @Override
-        public void handlePlayerDeath(PlayerDeathEvent event) {}
-
-        @Override
-        public void handlePlayerQuit(PlayerQuitEvent event) {}
-
-        @Override
-        public void handlePlayerJoin(Player player) {}
     }
 }

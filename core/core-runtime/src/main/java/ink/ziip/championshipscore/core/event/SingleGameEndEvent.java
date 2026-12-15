@@ -7,27 +7,21 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import java.util.List;
 
 public class SingleGameEndEvent extends ChampionshipsCoreEvent {
-    private final ArenaSlot<?> gameInstance;
+    private final ArenaSlot<?> arenaSlot;
     private final List<ChampionshipTeam> championshipTeams;
 
-    /**
-     * List ownership ends here. Arena reset clears the running roster immediately after routing.
-     */
     public SingleGameEndEvent(MultiTeamMatchSession<?> session) {
-        this(session.slot());
+        this(session.slot(), session.teams());
+    }
+
+    /** Snapshot the roster before the local session or remote driver releases it. */
+    public SingleGameEndEvent(ArenaSlot<?> arenaSlot, List<ChampionshipTeam> teams) {
+        this.arenaSlot = arenaSlot;
+        championshipTeams = List.copyOf(teams);
     }
 
     public ArenaSlot<?> getArenaSlot() {
-        return gameInstance;
-    }
-
-    public SingleGameEndEvent(ArenaSlot<?> gameInstance) {
-        this.gameInstance = gameInstance;
-        this.championshipTeams = List.copyOf(gameInstance.getGameTeams());
-    }
-
-    public ArenaSlot<?> getGameInstance() {
-        return gameInstance;
+        return arenaSlot;
     }
 
     public List<ChampionshipTeam> getChampionshipTeams() {

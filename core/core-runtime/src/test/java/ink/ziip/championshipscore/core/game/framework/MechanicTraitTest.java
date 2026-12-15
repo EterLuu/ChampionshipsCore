@@ -5,9 +5,9 @@ import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.instance.GameAudience;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -81,7 +81,7 @@ class MechanicTraitTest {
 
     @Test
     void respawnRechecksConnectionAfterSynchronousListeners() {
-        var area = mock(BaseGameInstance.class);
+        var area = mock(ArenaSlot.class);
         var player = mock(Player.class);
         var spigot = mock(Player.Spigot.class);
         when(player.spigot()).thenReturn(spigot);
@@ -108,7 +108,7 @@ class MechanicTraitTest {
         when(games.getSpectatorManager()).thenReturn(spectators);
         when(plugin.getMovementAuthority()).thenReturn(movement);
         var player = mock(Player.class);
-        var area = mock(BaseGameInstance.class);
+        var area = mock(ArenaSlot.class);
         var at = new Location(null, 1, 2, 3);
         var trait = new RespawnAndSpectateTrait(area, plugin);
         trait.eliminate(player, at);

@@ -184,11 +184,8 @@ public class GameManagerHandler extends BaseListener {
             moving.setFallDistance(0F);
             return;
         }
-        ArenaSlot<?> routedArea = routedArea(event);
-        if (routedArea != null) {
-            routedArea.routePlayerMoveLow(event);
+        if (plugin.getGameManager().getEventRouter().activeArea(moving.getUniqueId()) != null)
             return;
-        }
         if (moving.getGameMode() == GameMode.SPECTATOR
                 || event.getTo() == null
                 || event.getTo().getY() > 0D
@@ -204,25 +201,6 @@ public class GameManagerHandler extends BaseListener {
         plugin.getMovementAuthority().setVelocity(player, new org.bukkit.util.Vector(), 5);
         player.teleport(
                 TeleportPositions.getScatteredLobbyLocation(CCConfig.lobbyLocation(), player));
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onRoutedMoveNormal(PlayerMoveEvent event) {
-        if (!positionChanged(event)) return;
-        ArenaSlot<?> area = routedArea(event);
-        if (area != null) area.routePlayerMoveNormal(event);
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onRoutedMoveHigh(PlayerMoveEvent event) {
-        if (!positionChanged(event)) return;
-        ArenaSlot<?> area = routedArea(event);
-        if (area != null) area.routePlayerMoveHigh(event);
-    }
-
-    private ArenaSlot<?> routedArea(PlayerMoveEvent event) {
-        UUID uuid = event.getPlayer().getUniqueId();
-        return plugin.getGameManager().getEventRouter().activeArea(uuid);
     }
 
     private static boolean positionChanged(PlayerMoveEvent event) {

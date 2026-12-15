@@ -19,7 +19,8 @@ class MatchProtectionTraitTest {
     private final RuntimePlugin plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
     private final ArenaSlot<?> slot = mock(ArenaSlot.class);
     private final Player player = mock(Player.class);
-    private final MatchProtectionTrait protection = new MatchProtectionTrait(plugin, slot, null);
+    private final MatchProtectionTrait protection =
+            new MatchProtectionTrait(plugin, slot, mock(EventScope.class));
     private final UUID id = UUID.randomUUID();
     private final World arena = mock(World.class);
 
@@ -61,7 +62,7 @@ class MatchProtectionTraitTest {
         var event =
                 new PlayerMoveEvent(
                         player, new Location(arena, 0, 10, 0), new Location(arena, 1, y, 2));
-        protection.handleRoutedPlayerMoveLow(event);
+        protection.onPlayerMove(event);
         return event;
     }
 

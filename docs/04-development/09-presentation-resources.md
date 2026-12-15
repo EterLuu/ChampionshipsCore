@@ -160,7 +160,7 @@ LaserBox 与 LaserShowdown 共用 `LaserGunMenu` 和 `LaserGunItems`。选枪窗
 
 Bingo 队友传送使用同一个玩家列表窗口，配置入口为 `games.bingo.menus.teammate-teleport`，其有效配置冻结为 `gui.teammates.*`。条目读取 `items.teammate`，翻页等控件继承共享按钮，菜单在 `config/gui.yml` 预留页脚并设置默认内容区，父级按钮可覆盖。Core 的旁观监听器只分派自己拥有的共享窗口，Bingo 监听器只分派原 Bingo 实例的窗口，防止一次点击被处理两遍。队友名单使用资源定义的完整分页布局，不按在线人数截断。
 
-队友传送请求由原 `BingoArea` / `WorkerMatchSession` 的 `PlayerTargetTeleports` 管理，不能由物品 PDC 或当前 registry 猜测目标。源和目标都必须是原回合的正常游戏玩家、同队、当前连接、存活且位于 Bingo 世界。不得把旁观者作为参赛者传送的源或目标。目标实体线程先捕获位置，异步预热区块后再次验证目标，在查看者实体线程紧邻 `teleportAsync` 前核对源资格、目标角色快照和最新请求。成功提示同样返回查看者实体线程并重查资格。新的选择覆盖旧请求。离场、断线、死亡、真实模式变化和结束/reset/dispose 取消相关出入请求，旧实例清理不能取消新实例请求。Core 保留原回合引用与游戏 generation。Worker 保留原 roster 的 PlayerSnapshot。该服务只保存待传送请求，不拥有或复制旁观身份、显隐策略或游戏 roster。Folia 验证必须包含真实跨区域实体调度，不得以纯背包代理测试声称线程验证完成。
+队友传送请求由原 `BingoSession` / `WorkerMatchSession` 的 `PlayerTargetTeleports` 管理，不能由物品 PDC 或当前 registry 猜测目标。源和目标都必须是原回合的正常游戏玩家、同队、当前连接、存活且位于 Bingo 世界。不得把旁观者作为参赛者传送的源或目标。目标实体线程先捕获位置，异步预热区块后再次验证目标，在查看者实体线程紧邻 `teleportAsync` 前核对源资格、目标角色快照和最新请求。成功提示同样返回查看者实体线程并重查资格。新的选择覆盖旧请求。离场、断线、死亡、真实模式变化和结束/reset/dispose 取消相关出入请求，旧实例清理不能取消新实例请求。Core 保留原回合引用与游戏 generation。Worker 保留原 roster 的 PlayerSnapshot。该服务只保存待传送请求，不拥有或复制旁观身份、显隐策略或游戏 roster。Folia 验证必须包含真实跨区域实体调度，不得以纯背包代理测试声称线程验证完成。
 
 日常 Bingo 投票由 `DailyBingoVoteController` 保存本次投票、资格和结果，`DailyBingoVoteMenu` 只保存窗口及实际选项。模式、难度、线数和创世分别使用 `daily.menus.bingo-vote.screens` 的四份 `MenuLayout`。标题和按钮仍引用所选 Bingo 语言，完整 lore 通过独立一行 `%description%` 插入全部本地化说明，然后单次展开参数。默认模式/难度/线数在 11–15、创世在 9–17。这些默认值只作为布局兜底，点击必须使用本窗口保存的对象。阶段前后页与选项前后页是不同控件。内容区容量改变时所有选项可分页访问，不能改变三步投票流程或截断创世候选。刷新票数和选项分页保留原背包与槽位快照，阶段切换创建新窗口。积分模式与极难难度继续检查实际队伍资格。有本地基础材质的选项须显式配置其 locked 材质，以符合“本地字段覆盖共享按钮”的继承规则。
 

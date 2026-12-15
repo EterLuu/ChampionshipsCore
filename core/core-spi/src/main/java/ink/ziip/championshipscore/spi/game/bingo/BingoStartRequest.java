@@ -6,7 +6,7 @@ import ink.ziip.championshipscore.spi.game.GameRunMode;
 import java.util.List;
 import java.util.Objects;
 
-/** SCC-side request before either the local instance or a remote worker owns the game. */
+/** Core admission request shared by local sessions and remote workers. */
 public record BingoStartRequest<T>(
         String area,
         boolean showIntroduction,
@@ -28,8 +28,7 @@ public record BingoStartRequest<T>(
         Objects.requireNonNull(variant, "variant");
         teams = List.copyOf(Objects.requireNonNull(teams, "teams"));
         if (area.isBlank()) throw new IllegalArgumentException("area must not be blank");
-        // The worker has no BaseGameInstance guard, so normalize the same lifecycle invariant at
-        // the execution boundary before the value is frozen into a remote manifest.
+        // Apply the same introduction policy before either execution mode freezes its roster.
         showIntroduction =
                 runMode == GameRunMode.EVENT || runMode == GameRunMode.TEST_EVENT
                         ? showIntroduction

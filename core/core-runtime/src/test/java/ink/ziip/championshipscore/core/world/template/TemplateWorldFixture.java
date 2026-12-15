@@ -5,9 +5,12 @@ import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.PluginPaths;
+import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.rank.RankManager;
 import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.game.MapPreparation;
 import ink.ziip.championshipscore.spi.world.*;
 import ink.ziip.championshipscore.support.TestArena;
 import ink.ziip.championshipscore.support.TestMapConfig;
@@ -30,7 +33,6 @@ public abstract class TemplateWorldFixture {
 
         public Slot(RuntimePlugin plugin, MapTemplateId id, TestMapConfig definition) {
             super(plugin, id.game(), definition);
-            transitionTo(GameStageEnum.WAITING);
         }
 
         @Override
@@ -39,7 +41,7 @@ public abstract class TemplateWorldFixture {
         }
 
         public boolean admit() {
-            return beginLoading();
+            return beginLoading(() -> {});
         }
 
         public void release() {
@@ -60,7 +62,11 @@ public abstract class TemplateWorldFixture {
 
     @BeforeEach
     protected void setup() throws Exception {
-        plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
+        // World staging reads the plugin concurrently. Create its services before staging.
+        plugin = mock(RuntimePlugin.class);
+        when(plugin.getGameManager()).thenReturn(mock(GameManager.class, RETURNS_DEEP_STUBS));
+        when(plugin.getRankManager()).thenReturn(mock(RankManager.class));
+        when(plugin.getPrepareSessionManager()).thenReturn(mock(MapPreparation.class));
         server = mock(Server.class);
         var scheduler = mock(BukkitScheduler.class);
         when(plugin.getServer()).thenReturn(server);

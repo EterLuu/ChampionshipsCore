@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.core;
 import org.bukkit.Bukkit;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.plugin.IllegalPluginAccessException;
 
 import java.util.logging.Level;
@@ -35,11 +34,4 @@ public abstract class BaseListener implements Listener {
         HandlerList.unregisterAll(this);
         registered = false;
     }
-
-    /** Per-area movement hooks are invoked by GameManager's constant-count routed listeners. */
-    public void handleRoutedPlayerMoveLow(PlayerMoveEvent event) {}
-
-    public void handleRoutedPlayerMoveNormal(PlayerMoveEvent event) {}
-
-    public void handleRoutedPlayerMoveHigh(PlayerMoveEvent event) {}
 }

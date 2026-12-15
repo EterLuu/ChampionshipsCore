@@ -4,7 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.support.TestPlugin;
 
@@ -80,11 +80,11 @@ class GameManagerHandlerTest {
             return true;
         }
 
-        public BaseGameInstance getPlayerSpectatorStatus(UUID id) {
+        public ArenaSlot<?> getPlayerSpectatorStatus(UUID id) {
             return null;
         }
 
-        public BaseGameInstance getBasePlayerArea(UUID id) {
+        public ArenaSlot<?> getBasePlayerArea(UUID id) {
             return null;
         }
     }
