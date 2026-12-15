@@ -332,17 +332,6 @@ public final class RiptideIntroductionSession implements AutoCloseable {
         return geometry == null ? null : geometry.centerAt(0);
     }
 
-    /** Spawn used by the Riptide map editor to enter the shared teaching world. */
-    public Location editorSpawn() {
-        Location location = ready && !closed && owner == null ? spawn() : null;
-        return location == null ? null : location.clone();
-    }
-
-    /** Persists decorative edits made through the map editor without touching the moving deck. */
-    public void saveWorld() {
-        if (ready && !closed && owner == null && geometry != null) world().save();
-    }
-
     Location spectatorSpawn() {
         // Above the water just behind the first raft, looking down the route.
         return geometry.centerAt(-6).add(0, 4, 0);

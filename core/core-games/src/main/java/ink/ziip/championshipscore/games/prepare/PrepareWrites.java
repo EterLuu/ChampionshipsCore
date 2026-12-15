@@ -7,7 +7,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-/** One physical write per map. The map owns the result even if its editor has disconnected. */
+/** Guard completion of a flow before the current Studio target commits the snapshot. */
 final class PrepareWrites {
     enum Kind {
         DRAFT,
@@ -48,9 +48,6 @@ final class PrepareWrites {
         writes.remove(config);
         if (!saved) return Result.FAILED;
         if (config.getPrepareEditVersion() != request.editVersion()) return Result.SUPERSEDED;
-        if (request.kind() == Kind.PUBLISH
-                && !config.isTemplateBacked()
-                && !config.markPreparePublished()) return Result.FAILED;
         return Result.SAVED;
     }
 

@@ -5,57 +5,39 @@ import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.games.prepare.PrepareFlowDefinition;
 import ink.ziip.championshipscore.games.prepare.PrepareStep;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 
-/**
- * Bingo's prepare flow. Bingo is the thinnest game (whole-world play, no schematic, no stamp,
- * players scattered): the only geometric point is the spectator spawn, so the flow is just
- * confirm-world then set that one point. The shared bingo world is created at startup by {@code
- * WorldManager}, so any bingo dimension counts as "the correct world".
- */
+/** Bingo uses generated dimensions and optional local viewpoints. */
 public class BingoPrepareFlow extends PrepareFlowDefinition {
 
     @Override
     public @NotNull String worldName(@NotNull SetupTarget target) {
-        return WorldManager.BINGO_OVERWORLD;
+        return "";
     }
 
     @Override
     public boolean isInCorrectWorld(@NotNull Player player, @NotNull SetupTarget target) {
-        return WorldManager.isBingoWorld(player.getWorld());
+        return true;
     }
 
     @Override
     public @NotNull Location copyZeroLocation(@NotNull SetupTarget target) {
-        World overworld = Bukkit.getWorld(WorldManager.BINGO_OVERWORLD);
-        if (overworld == null) return CCConfig.lobbyLocation();
-        Location spectator = target.config().getSpectatorSpawnPoint();
-        return spectator != null ? spectator : overworld.getSpawnLocation();
+        return CCConfig.lobbyLocation();
     }
 
     @Override
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
-        ConfirmWorldStep confirm =
-                new ConfirmWorldStep(
-                        player -> WorldManager.isBingoWorld(player.getWorld()),
-                        WorldManager.BINGO_OVERWORLD,
-                        false);
-
         StandAndRunStep spectator =
                 new StandAndRunStep(
                         "spectator_spawn",
@@ -67,11 +49,11 @@ public class BingoPrepareFlow extends PrepareFlowDefinition {
                                         "map-editor.menus.step-list.games.bingo.items.spectator-spawn.lore",
                                         0)),
                         Material.ENDER_EYE,
-                        t -> ((BingoConfig) t.config()).getSpectatorSpawnPoint() != null,
+                        t -> true,
                         (t, loc) -> ((BingoConfig) t.config()).setSpectatorSpawnPoint(loc),
                         CoreMessages.formatAdminSuccess(
                                 MapEditorMessages.MAP_EDITOR_STEP_SPECTATOR_SPAWN_POINT_SET));
 
-        return List.of(confirm, spectator);
+        return List.of(spectator);
     }
 }

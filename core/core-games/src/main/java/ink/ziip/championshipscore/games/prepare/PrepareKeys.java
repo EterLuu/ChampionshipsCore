@@ -13,12 +13,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
-/**
- * Persistent-data keys and item-building helpers shared across the prepare subsystem. Every item
- * placed into a prepare-mode inventory is tagged with {@link #MARKER} so the listener can recognise
- * it and block vanilla use (throwing, placing, dropping). Step items additionally carry {@link
- * #STEP_KEY}; control items (teleport/exit) carry {@link #ACTION}.
- */
+/** Item tags identify actions independently of their inventory slot. */
 public final class PrepareKeys {
     /** Present on every prepare-mode item; value is always {@code "1"}. */
     public static final NamespacedKey MARKER =
@@ -28,10 +23,6 @@ public final class PrepareKeys {
     public static final NamespacedKey STEP_KEY =
             NamespacedKey.fromString("championshipscore:prepare_step");
 
-    /**
-     * Control item -> one of {@code teleport}/{@code steps}/{@code validate}/{@code publish}/{@code
-     * exit}.
-     */
     public static final NamespacedKey ACTION =
             NamespacedKey.fromString("championshipscore:prepare_action");
 

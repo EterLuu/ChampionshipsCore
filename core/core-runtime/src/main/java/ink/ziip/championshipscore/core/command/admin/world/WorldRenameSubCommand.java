@@ -4,14 +4,9 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.command.BaseSubCommand;
 import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
-import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.core.world.WorldManager;
-import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -23,11 +18,7 @@ import org.jetbrains.annotations.Nullable;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 public class WorldRenameSubCommand extends BaseSubCommand {
 
@@ -53,7 +44,9 @@ public class WorldRenameSubCommand extends BaseSubCommand {
         String oldWorldName = args[0];
         String newWorldName = args[1];
         WorldManager worldManager = plugin.getWorldManager();
-        if (EphemeralWorldClone.reserved(newWorldName)
+        if (EphemeralWorldClone.reserved(oldWorldName)
+                || WorldManager.isBingoWorldName(newWorldName)
+                || EphemeralWorldClone.reserved(newWorldName)
                 || !WorldManager.isValidWorldName(oldWorldName)
                 || !WorldManager.isValidWorldName(newWorldName)) {
             CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_WORLD_INVALID_NAME);
@@ -129,24 +122,13 @@ public class WorldRenameSubCommand extends BaseSubCommand {
             return true;
         }
 
-        Map<BaseGameConfig, Boolean> mapConfigs = new IdentityHashMap<>();
-        Set<ArenaSlotManager<?, ?>> owners = new LinkedHashSet<>();
-        String blockedBy = collectMapOwners(oldWorldName, mapConfigs, owners);
-        if (blockedBy != null) {
-            CoreMessages.sendAdminError(sender, blockedBy);
+        if (plugin.getGameManager().worldInUse(oldWorldName)) {
+            CoreMessages.sendAdminError(
+                    sender, AdminMessages.ADMIN_WORLD_GAME_IN_USE.replace("%world%", oldWorldName));
             return true;
         }
-
         World.Environment environment = oldWorld.getEnvironment();
         int movedPlayers = oldWorld.getPlayerCount();
-        File oldTemplate = new File(plugin.paths().legacyMapsDir().toFile(), oldWorldName);
-        File newTemplate = new File(plugin.paths().legacyMapsDir().toFile(), newWorldName);
-        if (newTemplate.exists()) {
-            CoreMessages.sendAdminError(
-                    sender,
-                    AdminMessages.ADMIN_WORLD_TEMPLATE_EXISTS.replace("%world%", newWorldName));
-            return true;
-        }
         if (!worldManager.unloadWorld(oldWorldName, true)) {
             CoreMessages.sendAdminError(
                     sender,
@@ -159,41 +141,15 @@ public class WorldRenameSubCommand extends BaseSubCommand {
             return true;
         }
 
-        boolean templateMoved =
-                !oldTemplate.isDirectory() || worldManager.moveDirectory(oldTemplate, newTemplate);
-        if (!templateMoved || !worldManager.loadWorld(newWorldName, environment, false)) {
-            rollbackFiles(
-                    worldManager,
-                    oldWorldName,
-                    newWorldName,
-                    environment,
-                    oldTemplate,
-                    newTemplate,
-                    templateMoved);
+        if (!worldManager.loadWorld(newWorldName, environment, false)
+                || Bukkit.getWorld(newWorldName) == null) {
+            worldManager.unloadWorld(newWorldName, false);
+            if (worldManager.getWorldFolder(newWorldName).isDirectory())
+                worldManager.renameWorldFiles(newWorldName, oldWorldName);
+            worldManager.loadWorld(oldWorldName, environment, false);
             CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_WORLD_RENAME_FAILED);
             return true;
         }
-
-        World newWorld = Bukkit.getWorld(newWorldName);
-        List<BaseGameConfig> migratedConfigs =
-                newWorld == null
-                        ? null
-                        : updateMapConfigs(mapConfigs.keySet(), oldWorldName, oldWorld, newWorld);
-        if (migratedConfigs == null) {
-            rollbackFiles(
-                    worldManager,
-                    oldWorldName,
-                    newWorldName,
-                    environment,
-                    oldTemplate,
-                    newTemplate,
-                    templateMoved);
-            rollbackMapConfigs(mapConfigs.keySet(), newWorldName, newWorld, oldWorldName);
-            CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_WORLD_CONFIG_MIGRATION_FAILED);
-            return true;
-        }
-        owners.forEach(manager -> manager.renameManagedWorld(oldWorldName, newWorldName));
-
         CoreMessages.sendAdminSuccess(
                 sender,
                 AdminMessages.ADMIN_WORLD_RENAMED
@@ -223,65 +179,10 @@ public class WorldRenameSubCommand extends BaseSubCommand {
         return Collections.emptyList();
     }
 
-    private @Nullable String collectMapOwners(
-            String worldName,
-            Map<BaseGameConfig, Boolean> configs,
-            Set<ArenaSlotManager<?, ?>> owners) {
-        for (GameTypeEnum gameType : GameTypeEnum.values()) {
-            ArenaSlotManager<?, ?> manager = plugin.getGameManager().getAreaManager(gameType);
-            if (manager == null) continue;
-            for (ArenaSlot<?> instance : manager.getRuntimeInstances()) {
-                if (!worldName.equals(instance.getWorldName())) continue;
-                if (instance.getGameStageEnum() != GameStageEnum.WAITING)
-                    return AdminMessages.ADMIN_WORLD_GAME_IN_USE.replace("%world%", worldName);
-                BaseGameConfig config = instance.getGameConfig();
-                if (!config.ownsNamedWorld(worldName))
-                    return AdminMessages.ADMIN_WORLD_NAME_DERIVED.replace("%world%", worldName);
-                configs.put(config, Boolean.TRUE);
-                owners.add(manager);
-            }
-        }
-        return null;
-    }
-
-    private @Nullable List<BaseGameConfig> updateMapConfigs(
-            Set<BaseGameConfig> configs, String oldWorldName, World oldWorld, World newWorld) {
-        List<BaseGameConfig> migrated = new ArrayList<>();
-        for (BaseGameConfig config : configs) {
-            if (!config.renameWorldReferences(oldWorldName, oldWorld, newWorld)) return null;
-            migrated.add(config);
-        }
-        return migrated;
-    }
-
-    private void rollbackMapConfigs(
-            Set<BaseGameConfig> configs, String newWorldName, World newWorld, String oldWorldName) {
-        World restoredWorld = Bukkit.getWorld(oldWorldName);
-        if (newWorld == null || restoredWorld == null) return;
-        for (BaseGameConfig config : configs) {
-            if (config.ownsNamedWorld(newWorldName))
-                config.renameWorldReferences(newWorldName, newWorld, restoredWorld);
-        }
-    }
-
-    private void rollbackFiles(
-            WorldManager worldManager,
-            String oldWorldName,
-            String newWorldName,
-            World.Environment environment,
-            File oldTemplate,
-            File newTemplate,
-            boolean templateMoved) {
-        worldManager.unloadWorld(newWorldName, false);
-        if (templateMoved && newTemplate.isDirectory())
-            worldManager.moveDirectory(newTemplate, oldTemplate);
-        if (worldManager.getWorldFolder(newWorldName).isDirectory())
-            worldManager.renameWorldFiles(newWorldName, oldWorldName);
-        worldManager.loadWorld(oldWorldName, environment, false);
-    }
-
     private boolean isProtectedWorld(String name) {
         World main = plugin.getWorldManager().getMainWorld();
-        return WorldManager.isBingoWorldName(name) || (main != null && main.getName().equals(name));
+        return EphemeralWorldClone.reserved(name)
+                || WorldManager.isBingoWorldName(name)
+                || (main != null && main.getName().equals(name));
     }
 }

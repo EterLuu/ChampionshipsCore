@@ -224,8 +224,7 @@ final class GameMapLifecycle {
             if (!instance.usesTemplateWorld()) instance.transitionTo(GameStageEnum.WAITING);
             return CompletableFuture.completedFuture(true);
         }
-        if (instance.getGameConfig().isTemplateBacked()
-                || instance.getGameConfig().isWorldBindingPending()) {
+        if (instance.getGameConfig().isTemplateBacked()) {
             instance.transitionTo(GameStageEnum.WAITING);
             instance.logGame(
                     Level.INFO,

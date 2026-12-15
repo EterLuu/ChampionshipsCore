@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.core.game.setup;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -11,10 +10,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.concurrent.CompletableFuture;
 
-/**
- * A map definition being edited. It owns configuration and world identity while its manager
- * resolves the current representative instance used for idle checks and template persistence.
- */
+/** Read-only preview of a registered map, including remote Bingo. */
 public record MapSetupTarget(
         @NotNull RuntimePlugin plugin,
         @NotNull GameTypeEnum gameType,
@@ -24,12 +20,7 @@ public record MapSetupTarget(
         implements SetupTarget {
     @Override
     public @NotNull String worldName() {
-        return config.getConfiguredWorld();
-    }
-
-    @Override
-    public boolean bindWorld(@NotNull World world) {
-        return manager.getMapConfig(name) == config && manager.bindMapWorld(name, world);
+        return config.runtimeWorldName();
     }
 
     @Override
@@ -39,11 +30,6 @@ public record MapSetupTarget(
 
     @Override
     public @NotNull CompletableFuture<Boolean> saveMap(@NotNull World.Environment environment) {
-        ArenaSlot<?> representative = manager.getArea(name);
-        return representative == null
-                        || representative.getGameConfig() != config
-                        || !manager.canEditMap(name)
-                ? CompletableFuture.completedFuture(false)
-                : representative.saveMap(environment);
+        return CompletableFuture.completedFuture(false);
     }
 }

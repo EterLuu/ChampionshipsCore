@@ -10,7 +10,6 @@ import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.prepare.PrepareFlowDefinition;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.games.prepare.PrepareStep;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.SchematicStep;
 import ink.ziip.championshipscore.games.prepare.step.StampStep;
 import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
@@ -49,8 +48,6 @@ public class TNTRunPrepareFlow extends PrepareFlowDefinition {
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
         File schematic = new File(target.config().mapSchematicsDir(), "arena.schem");
         return List.of(
-                new ConfirmWorldStep(
-                        player -> isInCorrectWorld(player, target), target.worldName()),
                 new SchematicStep(
                         plugin -> schematic,
                         LegacyText.component(

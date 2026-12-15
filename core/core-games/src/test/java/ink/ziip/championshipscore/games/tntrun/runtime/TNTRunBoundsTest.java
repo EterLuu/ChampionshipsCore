@@ -243,7 +243,7 @@ class TNTRunBoundsTest {
                     InstanceFixture.isolated(HeadlessArea.class, allocate(BoundsSlot.class));
             InstanceFixture.configure(area, TNTRunPlayerBoundsCases.preparedConfig());
             set(area.slot().getGameConfig(), "configuration", new YamlConfiguration());
-            area.slot().getGameConfig().bindConfiguredWorld("arena");
+            area.slot().getGameConfig().bindActiveRuntimeWorld("arena");
             area.slot().getGameConfig().setEliminationY(60.0);
             InstanceFixture.stage(area.slot(), stage);
             set(area, "venue", TNTRunManager.layout(area.slot().getGameConfig()));

@@ -10,7 +10,6 @@ import ink.ziip.championshipscore.games.prepare.PrepareFlowDefinition;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.games.prepare.PrepareStep;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.SelectedBlockStep;
 import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
 import ink.ziip.championshipscore.games.prepare.step.WeSelectionStep;
@@ -61,9 +60,6 @@ public class BuildMartPrepareFlow extends PrepareFlowDefinition {
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
         File base = cfg(target).getBaseSchematicFile();
         List<PrepareStep> steps = new ArrayList<>();
-        steps.add(
-                new ConfirmWorldStep(
-                        player -> isInCorrectWorld(player, target), target.worldName()));
 
         steps.add(
                 selection(

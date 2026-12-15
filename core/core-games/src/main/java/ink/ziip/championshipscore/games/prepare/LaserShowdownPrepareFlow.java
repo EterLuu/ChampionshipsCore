@@ -6,7 +6,6 @@ import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.FourArenaSchematicStep;
 import ink.ziip.championshipscore.games.prepare.step.FourArenaStampStep;
 import ink.ziip.championshipscore.games.prepare.step.ListStep;
@@ -42,9 +41,6 @@ public final class LaserShowdownPrepareFlow extends PrepareFlowDefinition {
     @Override
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
         List<PrepareStep> steps = new ArrayList<>();
-        steps.add(
-                new ConfirmWorldStep(
-                        player -> isInCorrectWorld(player, target), target.worldName()));
         steps.add(new FourArenaSchematicStep(target));
         steps.add(new FourArenaStampStep());
         steps.add(

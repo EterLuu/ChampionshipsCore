@@ -4,7 +4,6 @@ import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.prepare.step.*;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.ListStep;
 import ink.ziip.championshipscore.games.prepare.step.SchematicStep;
 import ink.ziip.championshipscore.games.prepare.step.StampStep;
@@ -35,7 +34,6 @@ public final class CraftingFeastPrepareFlow extends PrepareFlowDefinition {
     public List<PrepareStep> buildSteps(SetupTarget target) {
         String root = "map-editor.games.craftingfeast.menus.prepare.items.";
         List<PrepareStep> steps = new ArrayList<>();
-        steps.add(new ConfirmWorldStep(p -> isInCorrectWorld(p, target), target.worldName()));
         steps.add(
                 new SchematicStep(
                         p -> config(target).restaurantSchematicFile(),

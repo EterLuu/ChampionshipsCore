@@ -96,8 +96,8 @@ public final class AreaListGui {
                 var preview =
                         new PrepareSession(
                                 manager.getPlugin(), holder.gameType, name, target, flow);
-                done = preview.configDone();
-                total = preview.configTotal();
+                done = preview.doneCount();
+                total = preview.totalSteps();
             }
             holder.inventory.setItem(
                     slot,

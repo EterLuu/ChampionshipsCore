@@ -45,7 +45,6 @@ public class AceRaceManager extends ArenaSlotManager<AceRaceConfig, ArenaSlot<Ac
         if (areas.containsKey(name)) return false;
         var config = new AceRaceConfig(plugin, name);
         config.initializeActiveTemplate(GameTypeEnum.AceRace);
-        if (!loadConfiguredWorld(GameTypeEnum.AceRace, config)) return false;
         World world =
                 config.runtimeWorldName().isBlank()
                         ? null

@@ -158,11 +158,6 @@ public final class RiptideRushManager
         return true;
     }
 
-    /** Flushes the shared rule-introduction world after it was edited from map preparation. */
-    public void saveIntroductionArena() {
-        if (introductionArena != null) introductionArena.saveWorld();
-    }
-
     @Override
     protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
         if (areas.containsKey(name)) return false;
@@ -179,10 +174,6 @@ public final class RiptideRushManager
         if (area == null || area.getGameStageEnum() != GameStageEnum.WAITING)
             return java.util.concurrent.CompletableFuture.completedFuture(false);
         return area.saveMap(World.Environment.NORMAL);
-    }
-
-    public org.bukkit.Location introductionEditorSpawn() {
-        return introductionArena == null ? null : introductionArena.editorSpawn();
     }
 
     private ArenaSlot<RiptideRushConfig> createSlot(RiptideRushConfig config, String name) {

@@ -20,7 +20,7 @@ class BuildMartJumpPadConfigTest {
     @Test
     void jumpPadCoordinatesLoadSaveAndAnExplicitlyEmptyListClearsOldSelections() throws Exception {
         YamlConfiguration yaml = new YamlConfiguration();
-        yaml.set("world-name", "buildmart_area");
+
         yaml.set(
                 "jump-pads",
                 List.of(
@@ -31,6 +31,7 @@ class BuildMartJumpPadConfigTest {
                                 Map.of("x", 185, "y", 101, "z", 195))));
         yaml.set("custom", "preserved");
         BuildMartConfig config = config(yaml);
+        config.bindActiveRuntimeWorld("buildmart_area");
         config.loadCustomFileOptions();
         assertEquals(1, config.getJumpPads().size());
         assertEquals(new Vector(182, 101, 192), config.getJumpPads().getFirst().pos1());

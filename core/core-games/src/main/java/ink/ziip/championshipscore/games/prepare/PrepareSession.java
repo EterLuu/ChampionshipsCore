@@ -4,7 +4,6 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
-import ink.ziip.championshipscore.core.gui.MenuLayout;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.prepare.buildmart.BuildMartBlueprintWorkshop;
 import ink.ziip.championshipscore.games.prepare.step.CountdownBlockDisappearanceStep;
@@ -24,7 +23,7 @@ import java.util.List;
 
 /**
  * One player's active prepare-mode session: the game/area being edited, the flow's step list, and
- * the session-only flags (world-confirmed, stamped). The saved inventory snapshot is held by {@link
+ * the session-only flags (brush, stamped). The saved inventory snapshot is held by {@link
  * PrepareSessionManager}, not here, so a crash can restore the inventory even though the session
  * itself does not survive a restart.
  */
@@ -45,8 +44,7 @@ public class PrepareSession implements EditorSession<SetupTarget> {
     private final SetupTarget target;
     private final PrepareFlowDefinition flow;
     private final List<PrepareStep> steps;
-    private final MenuLayout hotbarLayout;
-    private boolean worldConfirmed;
+    private StudioPointBrush pointBrush;
     private boolean stamped;
     private BuildMartBlueprintWorkshop blueprintWorkshop;
 
@@ -69,19 +67,8 @@ public class PrepareSession implements EditorSession<SetupTarget> {
         this.areaName = areaName;
         this.target = target;
         this.flow = flow;
-        this.hotbarLayout = PrepareModeInventory.layout();
         this.steps = new ArrayList<>(flow.buildSteps(target));
         addCommonIntroductionSpawnStep();
-        if (sandbox()) {
-            worldConfirmed = true;
-            steps.removeIf(
-                    step ->
-                            step.captureType() == StepCaptureType.CONFIRM_WORLD
-                                    || step
-                                            instanceof
-                                            ink.ziip.championshipscore.games.prepare.step
-                                                    .RiptideIntroductionArenaStep);
-        }
         this.stamped = target.config().isPrepareWorldBuilt();
     }
 
@@ -101,19 +88,18 @@ public class PrepareSession implements EditorSession<SetupTarget> {
                                         0)),
                         Material.BOOK,
                         setup ->
-                                setup.config().getIntroductionSpawnPoint() != null
+                                gameType == GameTypeEnum.Bingo
+                                        || setup.config().getIntroductionSpawnPoint() != null
                                         || setup.config().getSpectatorSpawnPoint() != null,
                         (setup, location) -> setup.config().setIntroductionSpawnPoint(location),
                         CoreMessages.formatAdminSuccess(
                                 MapEditorMessages.MAP_EDITOR_STEP_INTRODUCTION_SPAWN_SET));
 
         int spectatorSpawn = -1;
-        int confirmWorld = -1;
         for (int i = 0; i < steps.size(); i++) {
             if (steps.get(i).key().equals("spectator_spawn")) spectatorSpawn = i;
-            if (steps.get(i).captureType() == StepCaptureType.CONFIRM_WORLD) confirmWorld = i;
         }
-        int insertionPoint = spectatorSpawn >= 0 ? spectatorSpawn + 1 : confirmWorld + 1;
+        int insertionPoint = spectatorSpawn + 1;
         steps.add(Math.max(0, Math.min(insertionPoint, steps.size())), introductionSpawn);
 
         PrepareStep introductionMode =
@@ -171,10 +157,6 @@ public class PrepareSession implements EditorSession<SetupTarget> {
         return flow;
     }
 
-    public MenuLayout getHotbarLayout() {
-        return hotbarLayout;
-    }
-
     public List<PrepareStep> getSteps() {
         return steps;
     }
@@ -204,12 +186,20 @@ public class PrepareSession implements EditorSession<SetupTarget> {
         return target instanceof TemplateEditorTarget;
     }
 
-    public boolean isWorldConfirmed() {
-        return worldConfirmed;
+    public @Nullable StudioPointBrush pointBrush() {
+        return pointBrush;
     }
 
-    public void setWorldConfirmed(boolean worldConfirmed) {
-        this.worldConfirmed = worldConfirmed;
+    public void activatePointBrush(
+            PrepareStep step, int slot, org.bukkit.inventory.ItemStack stashed) {
+        if (pointBrush != null
+                || step.captureType() != StepCaptureType.LIST
+                || step(step.key()) != step) throw new IllegalStateException("Invalid point brush");
+        pointBrush = new StudioPointBrush(step, slot, stashed);
+    }
+
+    void clearPointBrush() {
+        pointBrush = null;
     }
 
     public boolean isStamped() {
@@ -220,7 +210,7 @@ public class PrepareSession implements EditorSession<SetupTarget> {
         this.stamped = stamped;
     }
 
-    /** Total step count (including session-only steps like confirm-world). */
+    /** Total step count. */
     public int totalSteps() {
         return steps.size();
     }
@@ -234,25 +224,14 @@ public class PrepareSession implements EditorSession<SetupTarget> {
         return n;
     }
 
-    /**
-     * Steps excluding the session-only {@link StepCaptureType#CONFIRM_WORLD} (for area-list
-     * preview).
-     */
+    @Override
     public int configTotal() {
-        int n = 0;
-        for (PrepareStep step : steps) {
-            if (step.captureType() != StepCaptureType.CONFIRM_WORLD) n++;
-        }
-        return n;
+        return totalSteps();
     }
 
-    /** Satisfied config steps (excluding confirm-world). */
+    @Override
     public int configDone() {
-        int n = 0;
-        for (PrepareStep step : steps) {
-            if (step.captureType() != StepCaptureType.CONFIRM_WORLD && step.isSet(this)) n++;
-        }
-        return n;
+        return doneCount();
     }
 
     public void markDirty() {

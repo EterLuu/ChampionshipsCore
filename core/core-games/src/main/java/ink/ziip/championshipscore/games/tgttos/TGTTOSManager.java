@@ -35,7 +35,6 @@ public class TGTTOSManager extends ArenaSlotManager<TGTTOSConfig, ArenaSlot<TGTT
         if (areas.containsKey(name)) return false;
         var config = new TGTTOSConfig(plugin, name);
         config.initializeActiveTemplate(GameTypeEnum.TGTTOS);
-        if (!loadConfiguredWorld(GameTypeEnum.TGTTOS, config)) return false;
         areas.put(name, new ArenaSlot<>(plugin, GameTypeEnum.TGTTOS, config, TGTTOSSession::new));
         return true;
     }

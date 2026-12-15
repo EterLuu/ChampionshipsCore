@@ -51,12 +51,8 @@ public abstract class PrepareFlowDefinition {
     /** Full validation for explicit checks and publication. */
     public @NotNull List<String> validate(@NotNull PrepareSession session) {
         List<String> errors = new ArrayList<>();
-        if (session.getTarget().config().isWorldBindingPending() || !session.isWorldConfirmed())
-            errors.add(
-                    GuiConfig.text(
-                            "map-editor.menus.step-list.items.confirm-world.states.rebind.title"));
         for (PrepareStep step : session.getSteps()) {
-            if (step.captureType() != StepCaptureType.CONFIRM_WORLD && !step.isSet(session))
+            if (!step.isSet(session))
                 errors.add(
                         net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
                                 .plainText()
@@ -65,17 +61,9 @@ public abstract class PrepareFlowDefinition {
         return errors;
     }
 
-    /**
-     * Publish the edited physical map. Persistent maps only flush their loaded world; template maps
-     * override this to snapshot and reload through the map storage bridge.
-     */
+    /** Complete game-specific generation before the editor persists its workspace. */
     public @NotNull CompletableFuture<Boolean> publish(@NotNull PrepareSession session) {
-        if (session.sandbox())
-            return session.getTarget().saveMap(org.bukkit.World.Environment.NORMAL);
-        org.bukkit.World world = org.bukkit.Bukkit.getWorld(session.getTarget().worldName());
-        if (world == null) return CompletableFuture.completedFuture(false);
-        world.save();
-        return CompletableFuture.completedFuture(true);
+        return session.getTarget().saveMap(org.bukkit.World.Environment.NORMAL);
     }
 
     /**

@@ -32,10 +32,10 @@ values:
   map-status:
     runtime-unknown: "&#bababa未知"
   map-edit:
-    world-unbound: "&#ff5555尚未绑定"
+    world-unbound: "&#ff5555大厅编辑"
     world-correct: "&#31e061正确"
     world-wrong: "&#ff5555错误"
-    world-invalid: "&#ff5555&l✗ 当前不在绑定世界，无法安全捕获配置"
+    world-invalid: "&#ff5555&l✗ 当前不在编辑世界，无法安全捕获配置"
     incomplete: "&#ff5555&l✗ 地图配置尚未完成"
     dirty: "&#ff6b26&l⚠ 修改尚未发布，不能用于比赛"
     complete: "&#31e061&l✓ 配置完整且已发布"
@@ -174,7 +174,7 @@ boards:
       - '&#bababa版本：&#ededed{edit.revision}'
       - ''
       - '{edit.warning}'
-      - '&#bababa使用热键栏完成配置、校验和发布'
+      - '&#bababa潜行 + F 打开工作室菜单'
 
   games:
     BattleBox:

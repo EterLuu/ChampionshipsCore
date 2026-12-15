@@ -1660,9 +1660,9 @@ map-editor:
             back:
               states:
                 overview:
-                  title: 返回地图准备工具栏
+                  title: 返回地图工作室
                   lore:
-                    - 返回地图准备工具栏
+                    - 返回地图工作室
               slot: 53
               material: ARROW
               title: "&#ededed返回岛屿列表"
@@ -1740,81 +1740,28 @@ map-editor:
                 no-material:
                   title: "&#a0a0a0第 %order% 个材料区快照"
   menus:
+    studio-hub:
+      title: 地图工作室
+      size: 54
+      items:
+        game:
+          title: "&#ededed%game%"
+          lore: ["&#55ff55可用地图 %ready%  &#ffaa00草稿 %drafts%", "&#55ffff点击管理地图"]
+          states:
+            enabled:
+              title: "&#ededed%game%  &#55ff55已启用"
+            disabled:
+              title: "&#ededed%game%  &#aaaaaa未启用"
     prepare-toolbar:
       items:
-        status:
-          slot: 0
-          material: PAPER
-          title: "&#ededed&l地图准备模式"
-          lore:
-            - "&#a0a0a0游戏：&#ededed%game% &#696969• 地图：&#55ffff%map%"
-            - "&#a0a0a0目标世界：&#ededed%world%"
-            - "&#55ffff进度：%done%/%total%"
-            - "%readiness%"
-          states:
-            ready:
-              title: "&#55ff55状态：✅ 已发布"
-            draft:
-              title: "&#ffaa00状态：⚠ 草稿（有未发布改动）"
-            complete:
-              title: "&#55ff55全部步骤已完成"
-            pending:
-              title: "&#ffaa00待办："
-            pending-entry:
-              lore:
-                - "&#ffaa00• %step%"
-        teleport:
-          slot: 1
-          material: ENDER_PEARL
-          title: "&#55ffff&l传送至 %destination%"
-          lore:
-            - "&#a0a0a0前往世界：&#ededed%world%"
-        steps:
-          slot: 2
-          material: CHEST
-          title: "&#55ffff&l编辑准备步骤"
-          lore:
-            - "&#a0a0a0打开完整步骤列表"
-            - "&#a0a0a0步骤总数：&#ededed%count%"
-        validate:
-          slot: 3
-          material: SPYGLASS
-          title: "&#fff566&l校验地图"
-          lore:
-            - "&#a0a0a0查看尚未完成的必需步骤"
-        publish:
-          slot: 4
-          states:
-            draft:
-              material: YELLOW_DYE
-              title: "&#ffaa00&l发布并生效"
-              lore:
-                - "&#a0a0a0检查通过后保存地图，并允许开赛"
-            published:
-              material: LIME_DYE
-              title: "&#55ff55&l地图已发布"
-              lore:
-                - "&#a0a0a0重新发布会创建新的地图版本"
-        wand:
-          slot: 5
-          material: WOODEN_AXE
-          title: "&#ffaa00&lWorldEdit选区工具"
-          lore:
-            - "&#a0a0a0左键选第一个点，右键选第二个点"
-            - "&#696969用于设置边界和模板"
-        save-draft:
-          slot: 6
-          material: WRITABLE_BOOK
-          title: "&#ffaa00&l保存草稿"
-          lore:
-            - "&#a0a0a0保存当前方块改动，无需先完成全部点位"
-            - "&#fff566草稿不可开赛，请完成配置后再发布"
-        exit:
-          slot: 8
-          material: BARRIER
-          title: "&#ff5555&l退出地图准备模式"
-          lore:
-            - "&#a0a0a0恢复原物品栏并退出"
+        studio-hub:
+          material: COMPASS
+          title: "&#55ffff地图工作室"
+          lore: ["右键打开工作室，潜行右键保存草稿", "潜行 + F 随时打开菜单"]
+        point-brush:
+          material: BLAZE_ROD
+          title: "&#55ffff连续采点画笔"
+          lore: ["右键新增，左键撤销", "Q 或潜行 + F 完成"]
     input:
       items:
         world-folder:
@@ -2012,6 +1959,8 @@ map-editor:
             border: []
             footer:
               add: 0
+              point-brush: 2
+              clear: 6
               view: 1
               info: 4
               back: 8
@@ -2082,6 +2031,14 @@ map-editor:
       items:
         border:
           use: border
+        point-brush:
+          material: BLAZE_ROD
+          title: 连续采点画笔
+          lore: ["右键采点，左键撤销，Q 或潜行 + F 完成"]
+        clear:
+          material: LAVA_BUCKET
+          title: 清空列表
+          lore: ["按住 Shift 点击清空"]
         add:
           slot: 0
           material: LIME_WOOL
@@ -2114,12 +2071,12 @@ map-editor:
           material: ARROW
           title: "&#ededed返回"
           lore:
-            - "&#a0a0a0返回地图准备工具栏"
+            - "&#a0a0a0返回地图工作室"
         entry:
           material: PAPER
           title: "&#ededed%title%"
           lore:
-            - "&#a0a0a0点击编辑此项"
+            - "&#a0a0a0点击编辑，坐标点可右键传送"
         previous:
           slot: 45
           use: previous
@@ -2187,7 +2144,7 @@ map-editor:
           lore: []
       title: "&#55ffff&l%step%"
     step-list:
-      title: 准备步骤
+      title: 地图工作室
       size: 54
       layout:
         content:
@@ -2235,7 +2192,6 @@ map-editor:
           - 41
           - 42
           - 43
-          - 44
       items:
         border:
           use: border
@@ -2243,7 +2199,7 @@ map-editor:
           slot: 46
           material: WRITABLE_BOOK
           title: 保存草稿
-          lore: ["保存当前世界和配置并退出编辑"]
+          lore: ["原地保存草稿，继续编辑"]
         discard-draft:
           slot: 47
           material: LAVA_BUCKET
@@ -2252,8 +2208,24 @@ map-editor:
         publish:
           slot: 51
           material: LIME_DYE
-          title: 发布并生效
-          lore: ["完整校验并发布新版本，进行中的比赛结束后切换"]
+          title: 发布并完成退出
+          lore: ["完整校验并发布新版本，退出工作室"]
+        publish-stay:
+          slot: 52
+          material: EMERALD
+          title: 发布并继续留场
+        exit:
+          slot: 50
+          material: OAK_DOOR
+          title: 保存草稿并退出
+        validate:
+          slot: 48
+          material: BOOK
+          title: 校验配置
+        teleport:
+          slot: 44
+          material: ENDER_PEARL
+          title: 返回编辑起点
         previous:
           slot: 45
           material: ARROW
@@ -2269,7 +2241,7 @@ map-editor:
         back:
           slot: 49
           material: BARRIER
-          title: 返回地图准备工具栏
+          title: 返回地图工作室
           lore:
             - 关闭步骤菜单
         next:
@@ -2288,8 +2260,6 @@ map-editor:
           material: PAPER
           title: "&#a0a0a0%number%. &#ededed%title%"
           actions:
-            confirm-world:
-              title: 点击确认或绑定当前世界
             schematic:
               title: 点击保存当前WorldEdit选区为模板
             stamp:
@@ -2305,10 +2275,6 @@ map-editor:
             list:
               title: 点击管理列表
           states:
-            confirmed:
-              title: 已确认所在世界
-            unconfirmed:
-              title: 待确认
             stamped:
               title: 已批量生成
             unstamped:
@@ -2326,16 +2292,6 @@ map-editor:
         stand-run:
           lore:
             - 站到目标位置后点击
-        confirm-world:
-          states:
-            rebind:
-              title: 绑定当前世界
-              lore:
-                - 点击将这张地图绑定到你当前所在的世界
-            confirm:
-              lore:
-                - 前往
-          title: 确认所在世界
         option:
           lore:
             - 点击选择
@@ -2501,14 +2457,6 @@ map-editor:
               title: "&#fff566起点后的坠落重置高度"
         riptide-rush:
           items:
-            introduction-arena:
-              material: OAK_BOAT
-              title: "&#55ffff规则介绍试玩场地"
-              lore:
-                - "&#a0a0a0进入共享教学世界，精修规则介绍试玩场地"
-              states:
-                available:
-                  title: "&#55ff55规则介绍试玩场地（可编辑）"
             start-point:
               material: OAK_BOAT
               title: "&#55ff55木筏起点"
@@ -2720,9 +2668,9 @@ map-editor:
           items:
             spectator-spawn:
               material: ENDER_EYE
-              title: "&#55ffff设置观战者出生点"
+              title: "&#55ffff设置观战者出生点（可选）"
               lore:
-                - "&#a0a0a0站到目标点位后点击"
+                - "&#a0a0a0记录当前坐标和朝向，留空使用自然出生点"
         build-mart:
           items:
             hub:

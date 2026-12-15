@@ -318,18 +318,6 @@ public final class MapEditorMessages {
     @ConfigOption(path = "map-editor-step.introduction-spawn-set")
     public static String MAP_EDITOR_STEP_INTRODUCTION_SPAWN_SET;
 
-    @ConfigOption(path = "map-editor-step.world-confirm-prompt")
-    public static String MAP_EDITOR_STEP_WORLD_CONFIRM_PROMPT;
-
-    @ConfigOption(path = "map-editor-step.riptide-introduction-arena-unavailable")
-    public static String MAP_EDITOR_RIPTIDE_INTRODUCTION_ARENA_UNAVAILABLE;
-
-    @ConfigOption(path = "map-editor-step.riptide-introduction-arena-teleport-failed")
-    public static String MAP_EDITOR_RIPTIDE_INTRODUCTION_ARENA_TELEPORT_FAILED;
-
-    @ConfigOption(path = "map-editor-step.riptide-introduction-arena-teleported")
-    public static String MAP_EDITOR_RIPTIDE_INTRODUCTION_ARENA_TELEPORTED;
-
     @ConfigOption(path = "map-editor-step.deleted")
     public static String MAP_EDITOR_STEP_DELETED;
 
@@ -392,15 +380,6 @@ public final class MapEditorMessages {
 
     @ConfigOption(path = "map-editor-step.checkpoint-adjusted-to")
     public static String MAP_EDITOR_STEP_CHECKPOINT_ADJUSTED_TO;
-
-    @ConfigOption(path = "map-editor-step.world-in-use")
-    public static String MAP_EDITOR_STEP_WORLD_IN_USE;
-
-    @ConfigOption(path = "map-editor-step.world-bound")
-    public static String MAP_EDITOR_STEP_WORLD_BOUND;
-
-    @ConfigOption(path = "map-editor-step.world-confirmed")
-    public static String MAP_EDITOR_STEP_WORLD_CONFIRMED;
 
     @ConfigOption(path = "map-editor-step.go-to-editing-site")
     public static String MAP_EDITOR_STEP_GO_TO_EDITING_SITE;
@@ -533,9 +512,6 @@ public final class MapEditorMessages {
 
     @ConfigOption(path = "map-editor-session.validation-error")
     public static String MAP_EDITOR_SESSION_VALIDATION_ERROR;
-
-    @ConfigOption(path = "map-editor-session.world-not-bound")
-    public static String MAP_EDITOR_SESSION_WORLD_NOT_BOUND;
 
     @ConfigOption(path = "map-editor-session.world-not-loaded")
     public static String MAP_EDITOR_SESSION_WORLD_NOT_LOADED;

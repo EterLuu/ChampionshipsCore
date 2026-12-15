@@ -5,7 +5,6 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.games.frostbite.config.FrostbiteConfig;
 import ink.ziip.championshipscore.games.prepare.step.*;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.FourArenaSchematicStep;
 import ink.ziip.championshipscore.games.prepare.step.FourArenaStampStep;
 import ink.ziip.championshipscore.games.prepare.step.ListStep;
@@ -29,7 +28,6 @@ public final class FrostbitePrepareFlow extends SnapshotMapPrepareFlow {
     @Override
     public List<PrepareStep> buildSteps(SetupTarget target) {
         return List.of(
-                new ConfirmWorldStep(p -> isInCorrectWorld(p, target), target.worldName()),
                 new FourArenaSchematicStep(target),
                 new FourArenaStampStep(),
                 new StandAndRunStep(

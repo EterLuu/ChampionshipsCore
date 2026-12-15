@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.games.prepare.PrepareStep;
 import ink.ziip.championshipscore.games.prepare.StepCaptureType;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import net.kyori.adventure.text.Component;
 
@@ -47,7 +48,10 @@ public class StandAndRunStep extends PrepareStep {
 
     @Override
     public String capture(@NotNull PrepareSession session, @NotNull Player player) {
-        setter.accept(session.getTarget(), TeleportPositions.centerOnBlock(player.getLocation()));
+        Location point = player.getLocation().clone();
+        if (session.getGameType() == GameTypeEnum.Bingo) point.setWorld(null);
+        else point = TeleportPositions.centerOnBlock(point);
+        setter.accept(session.getTarget(), point);
         session.markDirty();
         return doneMessage;
     }

@@ -12,6 +12,7 @@ import ink.ziip.championshipscore.games.prepare.StepCaptureType;
 
 import net.kyori.adventure.text.Component;
 
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -149,6 +150,12 @@ public class ListStep extends PrepareStep {
         return CoreMessages.formatAdminSuccess(
                 MapEditorMessages.MAP_EDITOR_STEP_DELETED.replace(
                         "%order%", String.valueOf(index + 1)));
+    }
+
+    public Location point(PrepareSession session, int index) {
+        var points = getter.apply(session.getTarget());
+        if (points == null || index < 0 || index >= points.size()) return null;
+        return session.getTarget().config().runtimePoint(points.get(index));
     }
 
     private List<String> values(@NotNull PrepareSession session) {

@@ -11,7 +11,6 @@ import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.games.parkourtag.geometry.ParkourTagLayout;
 import ink.ziip.championshipscore.games.prepare.PrepareFlowDefinition;
 import ink.ziip.championshipscore.games.prepare.PrepareStep;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.ListStep;
 import ink.ziip.championshipscore.games.prepare.step.SchematicStep;
 import ink.ziip.championshipscore.games.prepare.step.StampStep;
@@ -65,10 +64,6 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
         List<PrepareStep> steps = new ArrayList<>();
         File schematic = new File(target.config().mapSchematicsDir(), "arena.schem");
-
-        steps.add(
-                new ConfirmWorldStep(
-                        player -> isInCorrectWorld(player, target), target.worldName()));
 
         steps.add(
                 new SchematicStep(

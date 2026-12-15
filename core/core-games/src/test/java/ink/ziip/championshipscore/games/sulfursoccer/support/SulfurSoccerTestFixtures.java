@@ -21,7 +21,12 @@ public final class SulfurSoccerTestFixtures {
         var plugin = allocate(ink.ziip.championshipscore.support.TestPlugin.class);
         var config = new SulfurSoccerConfig(plugin, "soccer");
         var yaml = new YamlConfiguration();
-        yaml.set("world-name", "soccer");
+        config.bindActiveRuntimeWorld("soccer");
+        ink.ziip.championshipscore.support.TestObjects.set(
+                plugin,
+                "server",
+                ink.ziip.championshipscore.support.TestObjects.proxy(
+                        org.bukkit.Server.class, (self, method, args) -> null));
         var field = BaseConfigurationFile.class.getDeclaredField("configuration");
         field.setAccessible(true);
         field.set(config, yaml);

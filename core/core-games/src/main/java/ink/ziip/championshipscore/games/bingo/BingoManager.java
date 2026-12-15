@@ -31,6 +31,7 @@ import ink.ziip.championshipscore.games.bingo.task.pool.TierlistLoader;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPortalRouter;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.TaskImageAtlas;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.game.bingo.BingoExecutionMode;
 import ink.ziip.championshipscore.spi.game.bingo.BingoStartRequest;
 
@@ -335,6 +336,17 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
         return remoteExecutionConfigured()
                 ? remoteAreaConfigs.get(name)
                 : super.registeredConfig(name);
+    }
+
+    @Override
+    public synchronized boolean canEditMap(String name) {
+        if (!remoteExecutionConfigured()) return super.canEditMap(name);
+        var schedules = plugin.getScheduleManager();
+        return getRemoteConfig(name) != null
+                && (schedules == null || !schedules.usesMap(GameTypeEnum.Bingo, name))
+                && plugin.getGameManager()
+                        .getStoppableMapInstances(GameTypeEnum.Bingo, name)
+                        .isEmpty();
     }
 
     @Override

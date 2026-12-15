@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.games.prepare.gui;
 
 import ink.ziip.championshipscore.core.gui.MenuId;
-import ink.ziip.championshipscore.games.prepare.PrepareModeInventory;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.games.prepare.step.CountdownBlockDisappearanceStep;
@@ -120,6 +119,5 @@ public final class CountdownBlockDisappearanceGui {
 
     private static void back(Player player, PrepareSession session) {
         player.closeInventory();
-        PrepareModeInventory.refresh(player, session);
     }
 }

@@ -22,7 +22,6 @@ public class BattleBoxManager
                 name -> {
                     var config = new BattleBoxConfig(plugin, name);
                     config.initializeActiveTemplate(GameTypeEnum.BattleBox);
-                    if (!loadConfiguredWorld(GameTypeEnum.BattleBox, config)) return;
                     createInstances(name, config);
                 });
     }

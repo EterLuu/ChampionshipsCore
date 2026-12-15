@@ -34,7 +34,6 @@ public final class CraftingFeastManager
     private void loadDefinition(String name) {
         CraftingFeastConfig config = new CraftingFeastConfig(plugin, name);
         config.initializeActiveTemplate(GameTypeEnum.CraftingFeast);
-        if (!loadConfiguredWorld(GameTypeEnum.CraftingFeast, config)) return;
         if (config.isPreparePublished()) {
             try {
                 // isPrepareReady() hides the reason; name any configuration or recipe gap once.
@@ -60,7 +59,6 @@ public final class CraftingFeastManager
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         String targetWorld = worldName == null ? "" : worldName.trim();
-        if (!targetWorld.isEmpty() && !loadArenaWorld(targetWorld)) return false;
         CraftingFeastConfig config = new CraftingFeastConfig(plugin, name);
         if (!createTemplateDraft(GameTypeEnum.CraftingFeast, config, targetWorld)) return false;
         ArenaSlot<CraftingFeastConfig> area = createSlot(config);

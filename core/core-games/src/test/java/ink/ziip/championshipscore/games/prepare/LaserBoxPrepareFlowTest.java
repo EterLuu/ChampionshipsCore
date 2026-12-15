@@ -118,7 +118,7 @@ class LaserBoxPrepareFlowTest {
         set(config, "configuration", new YamlConfiguration());
         Files.createDirectories(directory.resolve("laserbox"));
         set(config, "configurationPath", directory.resolve("laserbox/map-a.yml"));
-        config.bindConfiguredWorld("shared-world");
+        config.bindActiveRuntimeWorld("shared-world");
         assertTrue(config.markPrepareDirty());
         canSave = true;
         SetupTarget target =
@@ -130,6 +130,9 @@ class LaserBoxPrepareFlowTest {
                                     case "config" -> config;
                                     case "name" -> "map-a";
                                     case "worldName" -> "shared-world";
+                                    case "saveMap" ->
+                                            java.util.concurrent.CompletableFuture.completedFuture(
+                                                    canSave);
                                     case "canSaveMap" -> canSave;
                                     default -> throw new AssertionError(m.getName());
                                 });
@@ -200,7 +203,7 @@ class LaserBoxPrepareFlowTest {
         assertEquals(new Vector(454, 30, -8), geometry.boundaryMax());
         assertTrue(session.getFlow().validate(session).isEmpty());
         assertTrue(session.getFlow().publish(session).join());
-        assertEquals(1, worldSaves);
+        assertEquals(0, worldSaves);
     }
 
     @Test

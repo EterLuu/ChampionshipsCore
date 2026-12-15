@@ -76,10 +76,6 @@ public final class RobotConfig extends BaseGameConfig {
     @ConfigOption(path = "prepare.pending-lanes", nullable = true)
     private Integer pendingLanes;
 
-    public boolean isWorldLocked() {
-        return isPrepareWorldBuilt() || Boolean.TRUE.equals(masterInitializing);
-    }
-
     public boolean isLaneLayoutReady() {
         return isPrepareWorldBuilt() && pendingLanes == null;
     }

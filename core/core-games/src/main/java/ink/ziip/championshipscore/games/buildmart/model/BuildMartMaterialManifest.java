@@ -91,8 +91,6 @@ public final class BuildMartMaterialManifest {
         marker.put("read-only", true);
         yaml.set("dont-edit-this", marker);
         yaml.set("map", config.getAreaName());
-        if (!config.isTemplateBacked() && !config.getConfiguredWorld().isBlank())
-            yaml.set("world", config.getConfiguredWorld());
         yaml.set("generated-at", previous.getString("generated-at", Instant.now().toString()));
         yaml.set("zones", inventories.stream().map(BuildMartMaterialManifest::zoneMap).toList());
 

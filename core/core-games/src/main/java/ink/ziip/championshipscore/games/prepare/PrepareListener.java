@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.games.prepare.gui.AnvilInputGui;
 import ink.ziip.championshipscore.games.prepare.gui.AreaListGui;
 import ink.ziip.championshipscore.games.prepare.gui.BuildMartMaterialZoneGui;
 import ink.ziip.championshipscore.games.prepare.gui.CountdownBlockDisappearanceGui;
+import ink.ziip.championshipscore.games.prepare.gui.GameStudioHubGui;
 import ink.ziip.championshipscore.games.prepare.gui.ListStepGui;
 import ink.ziip.championshipscore.games.prepare.gui.RiptideCourseEditorGui;
 import ink.ziip.championshipscore.games.prepare.gui.StepMenuGui;
@@ -19,14 +20,12 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import io.papermc.paper.event.player.PlayerPickItemEvent;
 
-import org.bukkit.GameMode;
 import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -35,17 +34,13 @@ import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
-import org.jetbrains.annotations.NotNull;
 
-/**
- * Single listener that routes every interaction in the prepare subsystem: sub-GUI clicks (area list
- * / list-step), prepare-mode inventory clicks and right-click-in-hand use, and the safety events
- * (drop/pickup/quit/join/death) that keep the saved inventory safe and the prepare inventory clean.
- */
+/** Routes Studio menus and gestures. Only an active point brush borrows an inventory slot. */
 public class PrepareListener extends BaseListener {
     private final PrepareSessionManager manager;
 
@@ -78,6 +73,10 @@ public class PrepareListener extends BaseListener {
             return;
         }
 
+        if (holder instanceof GameStudioHubGui.Holder h) {
+            GameStudioHubGui.handleClick(manager, event, player, h);
+            return;
+        }
         if (holder instanceof AreaListGui.Holder h) {
             AreaListGui.handleClick(manager, event, player, h);
             return;
@@ -121,41 +120,44 @@ public class PrepareListener extends BaseListener {
 
         PrepareSession session = manager.getSession(player);
         if (session == null) return;
-        // Creative mode uses the top inventory as the item palette. Let that palette and all spare
-        // material slots work normally; only the fixed prepare controls remain protected.
-        Inventory clicked = event.getClickedInventory();
-        if (player.getGameMode() == GameMode.CREATIVE) {
-            if (clicked == event.getView().getBottomInventory()
-                    && PrepareModeInventory.isControlSlot(session, event.getSlot())) {
-                event.setCancelled(true);
-                routeControlClick(player, session, event.getCurrentItem());
-            }
-            return;
-        }
-
-        // In non-creative prepare mode, lock the inventory. Only clicks in the player's own hotbar
-        // are
-        // routed to the control handlers; everything else is cancelled so prepare items cannot be
-        // moved out.
-        if (clicked == event.getView().getBottomInventory()) {
+        if (session.pointBrush() != null
+                && (StudioPointBrush.matches(event.getCurrentItem())
+                        || StudioPointBrush.matches(event.getCursor())
+                        || event.getHotbarButton() == session.pointBrush().slot()
+                        || event.getClickedInventory() == player.getInventory()
+                                && event.getSlot() == session.pointBrush().slot())) {
             event.setCancelled(true);
-            routeControlClick(player, session, event.getCurrentItem());
-            return;
+            finishAfterEvent(player, session);
         }
-        event.setCancelled(true);
     }
 
-    private void routeControlClick(
-            @NotNull Player player,
-            @NotNull PrepareSession session,
-            @org.jetbrains.annotations.Nullable ItemStack item) {
-        String stepKey = PrepareKeys.stepKeyOf(item);
-        if (stepKey != null) {
-            manager.handleStepClick(player, session, stepKey);
-            return;
-        }
-        String action = PrepareKeys.actionOf(item);
-        if (action != null) manager.handleActionClick(player, session, action);
+    // A cancelled drop puts the rod back after handlers run. Restore only after that transaction.
+    private void finishAfterEvent(Player player, PrepareSession session) {
+        var brush = session.pointBrush();
+        plugin.getServer()
+                .getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (manager.currentConnection(player, session)
+                                    && brush == session.pointBrush())
+                                StudioPointBrush.finish(manager, player, session, true);
+                        });
+    }
+
+    @EventHandler
+    public void onSwapHand(PlayerSwapHandItemsEvent event) {
+        var player = event.getPlayer();
+        var session = manager.getSession(player);
+        if (session == null) return;
+        if (player.isSneaking()) {
+            event.setCancelled(true);
+            if (session.pointBrush() != null)
+                StudioPointBrush.finish(manager, player, session, true);
+            else manager.openStudio(player);
+        } else if (session.pointBrush() != null
+                && session.pointBrush().slot() == player.getInventory().getHeldItemSlot())
+            event.setCancelled(true);
     }
 
     @EventHandler
@@ -170,20 +172,17 @@ public class PrepareListener extends BaseListener {
             return;
         }
         if (event.getWhoClicked() instanceof Player player) {
-            PrepareSession session = manager.getSession(player);
-            if (session == null) return;
-            if (player.getGameMode() == GameMode.CREATIVE) {
-                for (int raw : event.getRawSlots()) {
-                    if (raw >= 36
-                            && raw < 45
-                            && PrepareModeInventory.isControlSlot(session, raw - 36)) {
-                        event.setCancelled(true);
-                        return;
-                    }
-                }
-                return;
-            }
-            event.setCancelled(true);
+            var session = manager.getSession(player);
+            if (session != null
+                    && session.pointBrush() != null
+                    && event.getRawSlots().stream()
+                            .anyMatch(
+                                    raw ->
+                                            event.getView().getInventory(raw)
+                                                            == player.getInventory()
+                                                    && event.getView().convertSlot(raw)
+                                                            == session.pointBrush().slot()))
+                event.setCancelled(true);
         }
     }
 
@@ -214,28 +213,36 @@ public class PrepareListener extends BaseListener {
             }
             return;
         }
-        // Block vanilla use (throw / place / etc.) of prepare items; right-click also triggers the
-        // step.
-        event.setCancelled(true);
-        event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
-        event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
-        Action a = event.getAction();
-        if (a != Action.RIGHT_CLICK_AIR && a != Action.RIGHT_CLICK_BLOCK) return;
-        String stepKey = PrepareKeys.stepKeyOf(item);
-        if (stepKey != null) {
-            manager.handleStepClick(player, session, stepKey);
-            return;
-        }
-        String action = PrepareKeys.actionOf(item);
-        if (action != null) {
-            manager.handleActionClick(player, session, action);
+        Action action = event.getAction();
+        boolean right = action == Action.RIGHT_CLICK_AIR || action == Action.RIGHT_CLICK_BLOCK;
+        if (session.pointBrush() != null
+                && StudioPointBrush.matches(item)
+                && event.getHand() == EquipmentSlot.HAND
+                && (right
+                        || action == Action.LEFT_CLICK_AIR
+                        || action == Action.LEFT_CLICK_BLOCK)) {
+            event.setCancelled(true);
+            if (player.hasPermission("cc.admin")
+                    && manager.currentConnection(player, session)
+                    && session.correctWorld(player)
+                    && session.getFlow().canEdit(manager, player, session))
+                session.pointBrush().capture(player, session, right);
+        } else if (right && StudioWorkbench.COMPASS.equals(PrepareKeys.actionOf(item))) {
+            event.setCancelled(true);
+            if (player.isSneaking()) manager.saveEditor(player, false);
+            else manager.openStudio(player);
         }
     }
 
     @EventHandler
     public void onDrop(PlayerDropItemEvent event) {
-        if (manager.getSession(event.getPlayer()) != null) {
+        Player player = event.getPlayer();
+        var session = manager.getSession(player);
+        if (session != null
+                && session.pointBrush() != null
+                && StudioPointBrush.matches(event.getItemDrop().getItemStack())) {
             event.setCancelled(true);
+            finishAfterEvent(player, session);
         }
     }
 
@@ -256,9 +263,13 @@ public class PrepareListener extends BaseListener {
     @EventHandler(ignoreCancelled = true)
     public void onWorkshopBreak(org.bukkit.event.block.BlockBreakEvent event) {
         PrepareSession session = manager.getSession(event.getPlayer());
-        if (session == null || session.getBlueprintWorkshop() == null) return;
+        if (session == null) return;
+        if (session.pointBrush() != null
+                && StudioPointBrush.matches(event.getPlayer().getInventory().getItemInMainHand()))
+            event.setCancelled(true);
         var workshop = session.getBlueprintWorkshop();
-        if (workshop.isBusy() || !workshop.contains(event.getBlock().getLocation()))
+        if (workshop != null
+                && (workshop.isBusy() || !workshop.contains(event.getBlock().getLocation())))
             event.setCancelled(true);
     }
 
@@ -287,30 +298,11 @@ public class PrepareListener extends BaseListener {
     }
 
     @EventHandler
-    public void onPickup(EntityPickupItemEvent event) {
-        if (event.getEntity() instanceof Player player && manager.getSession(player) != null) {
-            event.setCancelled(true);
-        }
-    }
-
-    /**
-     * Creative pick-block normally writes to the selected hotbar slot. Redirect it away from the
-     * fixed prepare controls while leaving the editor able to obtain building materials by
-     * middle-click.
-     */
-    @EventHandler
-    public void onCreativePickItem(@NotNull PlayerPickItemEvent event) {
-        Player player = event.getPlayer();
-        PrepareSession session = manager.getSession(player);
-        if (session == null || !PrepareModeInventory.isControlSlot(session, event.getTargetSlot()))
-            return;
-
-        int targetSlot = PrepareModeInventory.creativePickTarget(player, session);
-        if (targetSlot < 0) {
-            event.setCancelled(true);
-            return;
-        }
-        event.setTargetSlot(targetSlot);
+    public void onCreativePickItem(PlayerPickItemEvent event) {
+        var session = manager.getSession(event.getPlayer());
+        if (session != null
+                && session.pointBrush() != null
+                && event.getTargetSlot() == session.pointBrush().slot()) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true, priority = org.bukkit.event.EventPriority.HIGHEST)
@@ -322,7 +314,7 @@ public class PrepareListener extends BaseListener {
         if (ink.ziip.championshipscore.core.world.EphemeralWorldClone.edit(name)) {
             if (session == null
                     || !(session.getTarget() instanceof TemplateEditorTarget target)
-                    || !target.bindWorld(destination.getWorld())
+                    || !target.owns(destination.getWorld())
                     || !manager.currentConnection(event.getPlayer(), session))
                 event.setCancelled(true);
         } else if (session != null

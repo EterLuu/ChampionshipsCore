@@ -38,7 +38,6 @@ public class ParkourWarriorManager
         if (areas.containsKey(name)) return false;
         var config = new ParkourWarriorConfig(plugin, name);
         config.initializeActiveTemplate(GameTypeEnum.ParkourWarrior);
-        if (!loadConfiguredWorld(GameTypeEnum.ParkourWarrior, config)) return false;
         createInstances(name, config);
         return true;
     }

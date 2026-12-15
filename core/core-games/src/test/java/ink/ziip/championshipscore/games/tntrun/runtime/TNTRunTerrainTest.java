@@ -121,7 +121,7 @@ class TNTRunTerrainTest {
             set(area, "deathPlayer", new ArrayList<>());
             var config = new TNTRunConfig(plugin, "test");
             set(config, "configuration", new YamlConfiguration());
-            config.bindConfiguredWorld("grid");
+            config.bindActiveRuntimeWorld("grid");
             config.setCopies(2);
             config.setCopySize(new Vector(16, 96, 16));
             config.setCopyLayoutOrigin(new Vector());

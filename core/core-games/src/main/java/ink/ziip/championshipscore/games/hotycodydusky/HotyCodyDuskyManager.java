@@ -26,7 +26,6 @@ public class HotyCodyDuskyManager
                 name -> {
                     var config = new HotyCodyDuskyConfig(plugin, name);
                     config.initializeActiveTemplate(GameTypeEnum.HotyCodyDusky);
-                    if (!loadConfiguredWorld(GameTypeEnum.HotyCodyDusky, config)) return;
                     config.loadFileOptions();
                     areas.put(name, createSlot(config));
                 });

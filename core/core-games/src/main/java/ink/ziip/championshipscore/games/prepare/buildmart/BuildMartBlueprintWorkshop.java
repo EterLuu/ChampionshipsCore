@@ -12,7 +12,6 @@ import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.games.buildmart.mechanics.BuildMartCopperPolicy;
 import ink.ziip.championshipscore.games.buildmart.model.BuildMartMaterialManifest;
 import ink.ziip.championshipscore.games.buildmart.reference.ReferenceBuilder;
-import ink.ziip.championshipscore.games.prepare.PrepareModeInventory;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.games.prepare.gui.BuildMartBlueprintGui;
@@ -196,7 +195,6 @@ public final class BuildMartBlueprintWorkshop {
                         MapEditorMessages.MAP_EDITOR_SESSION_TELEPORT_FAILED);
             player.setFlying(true);
             busy = false;
-            PrepareModeInventory.refresh(player, session);
             CoreMessages.sendAdminInfo(
                     player, BuildMartMessages.BUILD_MART_EDITOR_STARTED.replace("%name%", name()));
         } catch (Exception error) {
@@ -476,7 +474,6 @@ public final class BuildMartBlueprintWorkshop {
         if (!player.teleport(hub))
             CoreMessages.sendAdminError(
                     player, MapEditorMessages.MAP_EDITOR_SESSION_TELEPORT_FAILED);
-        PrepareModeInventory.refresh(player, session);
     }
 
     private void async(Runnable action) {

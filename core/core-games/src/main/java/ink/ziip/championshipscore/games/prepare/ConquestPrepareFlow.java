@@ -4,7 +4,6 @@ import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.games.frostbiteconquest.config.ConquestConfig;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.ListStep;
 import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
 
@@ -25,7 +24,6 @@ public final class ConquestPrepareFlow extends SnapshotMapPrepareFlow {
     public List<PrepareStep> buildSteps(SetupTarget target) {
         ConquestConfig map = (ConquestConfig) target.config();
         return List.of(
-                new ConfirmWorldStep(p -> isInCorrectWorld(p, target), target.worldName()),
                 new StandAndRunStep(
                         "spectator_spawn",
                         Component.text(MessageConfig.codeText("conquest.editor-spectator")),

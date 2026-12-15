@@ -102,7 +102,8 @@ class RobotPrepareFlowTest {
         set(plugin, "server", server);
         field(Bukkit.class, "server").set(null, server);
         config = new RobotConfig(plugin, "venue");
-        assertTrue(config.createDraft(folder, "sandbox"));
+        assertTrue(config.createDraft(folder, null));
+        config.bindActiveRuntimeWorld("sandbox");
     }
 
     @AfterEach
@@ -113,6 +114,7 @@ class RobotPrepareFlowTest {
     private RobotConfig load() {
         var result = new RobotConfig(plugin, "venue");
         assertTrue(result.initializeConfigurationChecked(folder));
+        result.bindActiveRuntimeWorld("sandbox");
         return result;
     }
 
@@ -129,59 +131,35 @@ class RobotPrepareFlowTest {
 
     private PrepareSession session(RobotConfig map) throws Exception {
         var target = manager(map).getSetupTarget(GameTypeEnum.IAmNotARobot, "venue");
-        String prompt = MapEditorMessages.MAP_EDITOR_STEP_WORLD_CONFIRM_PROMPT;
-        try {
-            MapEditorMessages.MAP_EDITOR_STEP_WORLD_CONFIRM_PROMPT = "confirm %world%";
-            var session =
-                    new PrepareSession(
-                            plugin,
-                            GameTypeEnum.IAmNotARobot,
-                            "venue",
-                            target,
-                            new RobotPrepareFlow());
-            session.setWorldConfirmed(true);
-            return session;
-        } finally {
-            MapEditorMessages.MAP_EDITOR_STEP_WORLD_CONFIRM_PROMPT = prompt;
-        }
+        return new PrepareSession(
+                plugin, GameTypeEnum.IAmNotARobot, "venue", target, new RobotPrepareFlow());
     }
 
     @Test
     void cannotMoveClaimedOrBuiltMasterEvenFromAnAlreadyOpenEditor() throws Exception {
-        var target = session(config).getTarget();
+        assertEquals(3, session(config).totalSteps());
         World other = proxy(World.class, (p, m, a) -> "other");
         assertTrue(config.beginMasterInitialization());
-        assertFalse(target.bindWorld(other));
         assertTrue(config.completeMasterInitialization());
         edits.addFloors(0);
         config.recordLaneLayout(1);
         assertTrue(config.markPreparePublished());
-        assertTrue(target.bindWorld(world));
-        assertFalse(target.bindWorld(other));
-        assertFalse(session(load()).getTarget().bindWorld(other));
         assertThrows(
                 IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, other, config, 2));
         assertEquals("sandbox", config.runtimeWorldName());
-        assertEquals("sandbox", load().getConfiguredWorld());
+        assertEquals("sandbox", load().runtimeWorldName());
         assertTrue(load().isPrepareReady());
         assertTrue(edits.writes.isEmpty());
     }
 
     @Test
-    void failedBindingRestoresTheDocumentAndFieldAndRetriesTheSameWorld() throws Exception {
-        var target = session(config).getTarget();
-        World other = proxy(World.class, (p, m, a) -> "other");
-        var original = config.captureRuntimeConfiguration();
-        set(config, "configurationPath", folder);
-        assertFalse(target.bindWorld(other));
-        assertFalse(target.bindWorld(other));
-        assertEquals(original, config.captureRuntimeConfiguration());
-        assertEquals("sandbox", config.runtimeWorldName());
-        assertEquals("sandbox", load().runtimeWorldName());
-        set(config, "configurationPath", folder.resolve(config.getFileName()));
-        assertTrue(target.bindWorld(other));
-        assertEquals("other", config.runtimeWorldName());
-        assertEquals("other", load().runtimeWorldName());
+    void runtimeWorldIsPrivateToTheWorkspace() {
+        config.bindActiveRuntimeWorld("edit_robot");
+        assertTrue(config.saveOptions());
+        var loaded = new RobotConfig(plugin, "venue");
+        assertTrue(loaded.initializeConfigurationChecked(folder));
+        assertEquals("", loaded.runtimeWorldName());
+        assertFalse(loaded.getConfiguration().contains("world-name"));
     }
 
     @ParameterizedTest
@@ -290,7 +268,7 @@ class RobotPrepareFlowTest {
         assertThrows(
                 IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, world, load(), 2));
         assertTrue(edits.writes.isEmpty());
-        assertEquals("sandbox", load().getConfiguredWorld());
+        assertEquals("sandbox", load().runtimeWorldName());
         assertEquals(1, load().getPrepareRevision());
         assertTrue(load().isPreparePublished());
     }

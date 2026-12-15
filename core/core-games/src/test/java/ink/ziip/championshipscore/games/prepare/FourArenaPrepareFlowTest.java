@@ -119,7 +119,7 @@ class FourArenaPrepareFlowTest {
         Path folder = directory.resolve(config.getFolderName());
         Files.createDirectories(folder);
         set(config, "configurationPath", folder.resolve("map-a.yml"));
-        config.bindConfiguredWorld("arena-world");
+        config.bindActiveRuntimeWorld("arena-world");
         if (config instanceof LaserShowdownConfig laser) laser.setTimer(90);
         assertTrue(config.markPrepareDirty());
         SetupTarget target =
@@ -216,8 +216,8 @@ class FourArenaPrepareFlowTest {
         config.saveOptions();
         assertTrue(session.getFlow().validate(session).isEmpty());
         assertTrue(session.getFlow().publish(session).join());
-        assertEquals(game == GameTypeEnum.FrostbiteFrenzy ? 1 : 0, snapshots);
-        assertEquals(game == GameTypeEnum.FrostbiteFrenzy ? 0 : 1, worldSaves);
+        assertEquals(1, snapshots);
+        assertEquals(0, worldSaves);
         config.markPreparePublished();
         assertTrue(config.isPrepareReady());
         YamlConfiguration saved =

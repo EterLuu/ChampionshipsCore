@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.games.prepare;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.ListStep;
 import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
 import ink.ziip.championshipscore.games.prepare.step.WeSelectionStep;
@@ -35,9 +34,6 @@ public final class SulfurSoccerPrepareFlow extends SnapshotMapPrepareFlow {
     @Override
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
         List<PrepareStep> steps = new ArrayList<>();
-        steps.add(
-                new ConfirmWorldStep(
-                        player -> isInCorrectWorld(player, target), target.worldName()));
         steps.add(
                 selection(
                         "field",

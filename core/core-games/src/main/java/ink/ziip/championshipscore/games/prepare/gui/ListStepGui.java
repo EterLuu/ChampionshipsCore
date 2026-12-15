@@ -9,12 +9,13 @@ import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.core.gui.MenuInventory;
 import ink.ziip.championshipscore.core.gui.MenuLayout;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.games.prepare.PrepareModeInventory;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.games.prepare.PrepareStep;
+import ink.ziip.championshipscore.games.prepare.StudioPointBrush;
 import ink.ziip.championshipscore.games.prepare.step.AceRaceProgressPointListStep;
 import ink.ziip.championshipscore.games.prepare.step.AceRaceRespawnPointListStep;
+import ink.ziip.championshipscore.games.prepare.step.ListStep;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import net.kyori.adventure.text.Component;
@@ -121,6 +122,9 @@ public final class ListStepGui {
         Inventory inv = holder.inventory;
         inv.clear();
         fillBorder(inv, holder.layout);
+        inv.setItem(
+                holder.layout.control("point-brush"), configured("point-brush", null, Map.of()));
+        inv.setItem(holder.layout.control("clear"), configured("clear", null, Map.of()));
         inv.setItem(holder.layout.control("add"), configured("add", null, java.util.Map.of()));
         inv.setItem(holder.layout.control("view"), configured("view", null, java.util.Map.of()));
         inv.setItem(
@@ -157,7 +161,17 @@ public final class ListStepGui {
             return;
         }
         int slot = event.getRawSlot();
-        if (slot == holder.layout.control("add")) {
+        if (!player.hasPermission("cc.admin") || !manager.currentConnection(player, session))
+            return;
+        if (slot == holder.layout.control("point-brush")) {
+            if (session.correctWorld(player) && session.getFlow().canEdit(manager, player, session))
+                StudioPointBrush.start(player, session, step);
+        } else if (slot == holder.layout.control("clear")) {
+            if (!event.isShiftClick() || !session.correctWorld(player)) return;
+            var message = step.listClear(session, player);
+            if (message != null) player.sendMessage(message);
+            refresh(holder, session, step);
+        } else if (slot == holder.layout.control("add")) {
             if (!session.getFlow().isInCorrectWorld(player, session.getTarget())) {
                 CoreMessages.sendAdminError(
                         player,
@@ -168,12 +182,10 @@ public final class ListStepGui {
             String message = step.listAdd(session, player);
             if (message != null) player.sendMessage(message);
             refresh(holder, session, step);
-            PrepareModeInventory.refresh(player, session);
         } else if (slot == holder.layout.control("view")) {
             openEntries(player, session, step);
         } else if (slot == holder.layout.control("back")) {
-            player.closeInventory();
-            PrepareModeInventory.refresh(player, session);
+            manager.openStudio(player);
         }
     }
 
@@ -272,6 +284,19 @@ public final class ListStepGui {
         if (index < 0 || index >= holder.rows.size()) return;
         if (!holder.rows.equals(step.listEntries(session))) {
             refreshEntries(holder, step);
+            return;
+        }
+        if (!player.hasPermission("cc.admin") || !manager.currentConnection(player, session))
+            return;
+        if (event.isRightClick()
+                && step instanceof ListStep points
+                && session.sandbox()
+                && session.correctWorld(player)) {
+            var at = points.point(session, index);
+            if (at != null && at.getWorld() == player.getWorld()) {
+                player.closeInventory();
+                player.teleport(at);
+            }
             return;
         }
         openEdit(player, session, step, index);
@@ -391,7 +416,19 @@ public final class ListStepGui {
         Map<String, Integer> controls =
                 switch (screen) {
                     case MAP_EDITOR_LIST_MANAGE ->
-                            Map.of("add", 0, "view", 1, "info", 4, "back", 8);
+                            Map.of(
+                                    "add",
+                                    0,
+                                    "view",
+                                    1,
+                                    "info",
+                                    4,
+                                    "back",
+                                    8,
+                                    "point-brush",
+                                    2,
+                                    "clear",
+                                    6);
                     case MAP_EDITOR_LIST_ENTRIES ->
                             Map.of("previous", 45, "entry-back", 49, "next", 53);
                     case MAP_EDITOR_LIST_ENTRY_EDIT ->
