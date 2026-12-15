@@ -7,8 +7,8 @@ import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.bingo.BingoArenaProvider;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.bingo.MessageService;
 import ink.ziip.championshipscore.core.world.WorldManager;
@@ -19,7 +19,7 @@ import ink.ziip.championshipscore.games.bingo.gui.CardItemListener;
 import ink.ziip.championshipscore.games.bingo.gui.CardMenuListener;
 import ink.ziip.championshipscore.games.bingo.mechanics.BingoCompassListener;
 import ink.ziip.championshipscore.games.bingo.mechanics.BingoStarterKit;
-import ink.ziip.championshipscore.games.bingo.runtime.BingoArea;
+import ink.ziip.championshipscore.games.bingo.runtime.BingoSlot;
 import ink.ziip.championshipscore.games.bingo.task.TaskGenerator;
 import ink.ziip.championshipscore.games.bingo.task.pool.TagFilterLoader;
 import ink.ziip.championshipscore.games.bingo.task.pool.TagFilters;
@@ -59,7 +59,8 @@ import java.util.logging.Level;
  * configs live in {@code games/bingo/areas/*.yml}; the rest of the bingo data (config.yml, lang,
  * cards, tags, tierlists) lives directly under {@code games/bingo/}.
  */
-public class BingoManager extends BaseGameInstanceManager<BingoArea> implements BingoArenaProvider {
+public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoConfig>>
+        implements BingoArenaProvider {
     @Override
     public java.util.List<org.bukkit.Material> genesisItems() {
         return taskGenerator().genesisItems();
@@ -289,7 +290,7 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
         loadMapDefinitions(
                 areasFolder,
                 (name, file) -> {
-                    areas.put(name, new BingoArea(plugin, new BingoConfig(plugin, name)));
+                    areas.put(name, createSlot(new BingoConfig(plugin, name)));
                 });
     }
 
@@ -386,7 +387,7 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
         if (remoteExecutionConfigured()) {
             return remoteAreaConfigs.putIfAbsent(name, bingoConfig) == null;
         }
-        BingoArea bingoArea = areas.putIfAbsent(name, new BingoArea(plugin, bingoConfig));
+        var bingoArea = areas.putIfAbsent(name, createSlot(bingoConfig));
         return bingoArea == null;
     }
 
@@ -416,12 +417,12 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
         BingoConfig config = new BingoConfig(plugin, name);
         if (!config.initializeConfigurationChecked(plugin.getFolder())) return false;
         if (remoteExecutionConfigured()) return remoteAreaConfigs.putIfAbsent(name, config) == null;
-        return areas.putIfAbsent(name, new BingoArea(plugin, config)) == null;
+        return areas.putIfAbsent(name, createSlot(config)) == null;
     }
 
     public boolean startLocal(
             BingoStartRequest<ChampionshipTeam> request, Predicate<ArenaSlot<?>> admit) {
-        var area = getArea(request.area());
+        var area = (BingoSlot) getArea(request.area());
         if (area == null || area.isDisposed() || area.getGameStageEnum() != GameStageEnum.WAITING)
             return false;
         boolean started = false;
@@ -432,5 +433,10 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
         } finally {
             if (!started) area.clearPreparedVariant();
         }
+    }
+
+    private BingoSlot createSlot(BingoConfig config) {
+        if (!config.exists()) config.initializeConfiguration(plugin.getFolder());
+        return new BingoSlot(plugin, config);
     }
 }

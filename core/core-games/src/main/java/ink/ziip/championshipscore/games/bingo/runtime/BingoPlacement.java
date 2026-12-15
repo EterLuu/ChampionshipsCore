@@ -11,7 +11,6 @@ import ink.ziip.championshipscore.platform.bukkit.bingo.BingoWorldRules;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.world.SafeScatterService;
 import ink.ziip.championshipscore.protocol.BingoRemix;
-import ink.ziip.championshipscore.protocol.BingoVariantRules;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -25,10 +24,10 @@ import java.util.List;
 import java.util.UUID;
 
 final class BingoPlacement {
-    private final BingoArea area;
+    private final BingoSession area;
     private final RuntimePlugin plugin;
 
-    BingoPlacement(BingoArea area, RuntimePlugin plugin) {
+    BingoPlacement(BingoSession area, RuntimePlugin plugin) {
         this.area = area;
         this.plugin = plugin;
     }
@@ -37,14 +36,14 @@ final class BingoPlacement {
 
     void placeParticipants() {
         area.cancelScatter();
-        long generation = area.captureGameGeneration();
+        long generation = area.slot().captureGameGeneration();
         area.scatterManager =
                 new SafeScatterService(
                         plugin,
                         player ->
-                                area.isCurrentParticipantConnection(generation, player)
+                                area.slot().isCurrentParticipantConnection(generation, player)
                                         && area.isGameplayParticipant(player));
-        World world = Bukkit.getWorld(area.getWorldName());
+        World world = Bukkit.getWorld(area.slot().getWorldName());
         if (world == null) {
             // The persistent bingo world should have been created at startup; without it we can't
             // play.
@@ -55,11 +54,11 @@ final class BingoPlacement {
         var plan =
                 BingoRoundPlan.create(
                         plugin.getGameManager().manager(GameModule.BINGO).taskGenerator(),
-                        area.getGameConfig(),
-                        area.getRunMode(),
+                        area.slot().getGameConfig(),
+                        area.slot().getRunMode(),
                         area.preparedVariant,
-                        area.getGameTeams());
-        area.preparedVariant = BingoVariantRules.FIXED_POINTS;
+                        area.teams());
+
         area.round = plan.round();
         area.activeVariant = area.round.variant();
         area.activeDuration = plan.duration();
@@ -67,7 +66,7 @@ final class BingoPlacement {
 
         area.arrivals = new BingoArrivals();
         area.cardViews.bind(world, area.round);
-        for (Player spectator : area.getOnlineSpectators()) {
+        for (Player spectator : area.slot().getOnlineSpectators()) {
             plugin.getGameManager().getSpectatorManager().refreshPresentation(spectator);
         }
 
@@ -75,7 +74,7 @@ final class BingoPlacement {
                 BingoPermanentEffects.parse(area.startRules.permanentEffects(), plugin.getLogger());
 
         List<Player> players = new ArrayList<>();
-        for (UUID uuid : area.getGamePlayers()) {
+        for (UUID uuid : area.participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && prepareParticipant(player)) players.add(player);
         }
@@ -98,15 +97,15 @@ final class BingoPlacement {
         placement.afterScatter(
                 () -> {
                     if (area.arrivals == placement
-                            && generation == area.captureGameGeneration()
-                            && !area.isDisposed()
-                            && area.getGameStageEnum() == GameStageEnum.PREPARATION)
+                            && generation == area.slot().captureGameGeneration()
+                            && !area.slot().isDisposed()
+                            && area.stage() == GameStageEnum.PREPARATION)
                         area.beginRunningAfterScatter();
                 });
     }
 
     boolean prepareParticipant(Player player) {
-        if (!area.isCurrentParticipantConnection(area.captureGameGeneration(), player)
+        if (!area.slot().isCurrentParticipantConnection(area.slot().captureGameGeneration(), player)
                 || !area.isGameplayParticipant(player)) return false;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team == null) return false;
@@ -123,7 +122,7 @@ final class BingoPlacement {
                             player,
                             team,
                             area.activeVariant.remix(),
-                            area.getRunMode() == GameRunMode.DAILY);
+                            area.slot().getRunMode() == GameRunMode.DAILY);
                     area.round.ensureLayoutBaselines(player);
                     area.ensureCardFor(player);
                     area.ensurePermanentEffects(player);
@@ -138,12 +137,12 @@ final class BingoPlacement {
     void scatter(List<Player> players, boolean retry) {
         var placement = area.arrivals;
         var done = placement.placing(players.stream().map(Player::getUniqueId).toList());
-        long generation = area.captureGameGeneration();
+        long generation = area.slot().captureGameGeneration();
         World world =
                 area.activeVariant.remix() == BingoRemix.NETHER
                         ? Bukkit.getWorld(WorldManager.BINGO_NETHER)
                         : null;
-        if (world == null) world = Bukkit.getWorld(area.getWorldName());
+        if (world == null) world = Bukkit.getWorld(area.slot().getWorldName());
         area.scatterManager.scatterWithResult(
                 world,
                 players,
@@ -151,14 +150,15 @@ final class BingoPlacement {
                 area.startRules.scatterJitter(),
                 area.startRules.scatterMaxTries(),
                 rejected -> {
-                    if (area.arrivals != placement || generation != area.captureGameGeneration())
-                        return;
+                    if (area.arrivals != placement
+                            || generation != area.slot().captureGameGeneration()) return;
                     var failed =
                             rejected.stream()
                                     .filter(
                                             player ->
-                                                    area.isCurrentParticipantConnection(
-                                                                    generation, player)
+                                                    area.slot()
+                                                                    .isCurrentParticipantConnection(
+                                                                            generation, player)
                                                             && player.isOnline()
                                                             && area.isGameplayParticipant(player))
                                     .toList();
@@ -172,7 +172,7 @@ final class BingoPlacement {
             scatter(failed, true);
             return;
         }
-        if (area.getGameStageEnum() == GameStageEnum.PREPARATION) {
+        if (area.stage() == GameStageEnum.PREPARATION) {
             area.failPlacement(
                     new IllegalStateException(
                             "Bingo scatter failed twice for " + failed.size() + " participants"));
@@ -181,12 +181,13 @@ final class BingoPlacement {
         // A late arrival must not stop a running match or earn progress in the lobby.
         for (Player player : failed) {
             placement.placing(List.of(player.getUniqueId()));
-            area.scheduleGameplayAction(
-                    player,
-                    () -> {
-                        if (area.arrivals == placement) scatter(List.of(player), true);
-                    },
-                    100L);
+            area.slot()
+                    .scheduleGameplayAction(
+                            player,
+                            () -> {
+                                if (area.arrivals == placement) scatter(List.of(player), true);
+                            },
+                            100L);
         }
     }
 

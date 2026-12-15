@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.scheduler.*;
@@ -34,18 +35,18 @@ class DodgeboltTransitionTest {
         var area = stoppingArea();
         schedule(area, () -> fail(state), 20L);
         switch (state) {
-            case "end" -> set(area, "gameStageEnum", GameStageEnum.END);
-            case "dispose" -> set(area, "disposed", true);
-            case "new-run" -> set(area, "startGeneration", 1L);
+            case "end" -> InstanceFixture.stage(area.slot(), GameStageEnum.END);
+            case "dispose" -> set(area.slot(), "disposed", true);
+            case "new-run" -> set(area.slot(), "startGeneration", 1L);
         }
         tasks.getFirst().run();
     }
 
-    private DodgeboltArea stoppingArea() throws Exception {
-        var area = allocate(DodgeboltArea.class);
-        set(area, "gameStageEnum", GameStageEnum.STOPPING);
+    private DodgeboltSession stoppingArea() throws Exception {
+        var area = InstanceFixture.isolated(DodgeboltSession.class);
+        InstanceFixture.stage(area.slot(), GameStageEnum.STOPPING);
         set(
-                area,
+                area.slot(),
                 "scheduler",
                 proxy(
                         BukkitScheduler.class,
@@ -56,10 +57,10 @@ class DodgeboltTransitionTest {
         return area;
     }
 
-    private static void schedule(DodgeboltArea area, Runnable transition, long delay)
+    private static void schedule(DodgeboltSession area, Runnable transition, long delay)
             throws Exception {
         var method =
-                DodgeboltArea.class.getDeclaredMethod(
+                DodgeboltSession.class.getDeclaredMethod(
                         "scheduleRoundTransition", Runnable.class, long.class);
         method.setAccessible(true);
         method.invoke(area, transition, delay);

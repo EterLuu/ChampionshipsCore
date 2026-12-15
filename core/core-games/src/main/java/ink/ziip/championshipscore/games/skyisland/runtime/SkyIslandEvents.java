@@ -1,14 +1,10 @@
 package ink.ziip.championshipscore.games.skyisland.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.BaseListener;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.SkyIslandMessages;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-
-import lombok.Getter;
-import lombok.Setter;
 
 import org.bukkit.*;
 import org.bukkit.entity.*;
@@ -22,31 +18,32 @@ import org.bukkit.event.world.PortalCreateEvent;
 
 import java.util.UUID;
 
-@Getter
-@Setter
-public class SkyIslandHandler extends BaseListener {
-    private SkyIslandArea area;
+public class SkyIslandEvents {
+    private final SkyIslandSession session;
 
-    protected SkyIslandHandler(RuntimePlugin plugin) {
-        super(plugin);
+    private final RuntimePlugin plugin;
+
+    public SkyIslandEvents(SkyIslandSession session) {
+        this.session = session;
+        this.plugin = session.slot().plugin();
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onPlayerInteract(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        if (area.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
-        if (area.isIntroductionPhase()) {
+        if (session.slot().isIntroductionPhase()) {
             return;
         }
 
         Location location = player.getLocation();
-        if (area.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (session.stage() != GameStageEnum.PROGRESS) {
             event.setCancelled(true);
             return;
         }
@@ -55,16 +52,16 @@ public class SkyIslandHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerDamagedByPlayer(EntityDamageByEntityEvent event) {
         if (event.getEntity() instanceof Player player) {
-            if (area.notAreaPlayer(player)) {
+            if (session.slot().notAreaPlayer(player)) {
                 return;
             }
 
             Location location = player.getLocation();
-            if (area.notInArea(location)) {
+            if (session.slot().notInArea(location)) {
                 return;
             }
 
-            if (area.getGameStageEnum() != GameStageEnum.PROGRESS) {
+            if (session.stage() != GameStageEnum.PROGRESS) {
                 event.setCancelled(true);
                 return;
             }
@@ -72,11 +69,11 @@ public class SkyIslandHandler extends BaseListener {
             if (event.getDamager() instanceof Creeper creeper) {
                 Player spawner = Bukkit.getPlayer(creeper.getName());
                 if (spawner == null) return;
-                if (area.notAreaPlayer(spawner)) return;
+                if (session.slot().notAreaPlayer(spawner)) return;
                 if (player.getHealth() <= event.getDamage()
-                        && !area.eliminated(player.getUniqueId())) {
-                    area.addDeathPlayer(player);
-                    String message = area.message(SkyIslandMessages.KILL_PLAYER_BY_CREEPER);
+                        && !session.eliminated(player.getUniqueId())) {
+                    session.addDeathPlayer(player);
+                    String message = session.message(SkyIslandMessages.KILL_PLAYER_BY_CREEPER);
                     ChampionshipTeam playerTeam = plugin.getTeamManager().getTeamByPlayer(player);
                     ChampionshipTeam assailantTeam =
                             plugin.getTeamManager().getTeamByPlayer(spawner);
@@ -88,10 +85,10 @@ public class SkyIslandHandler extends BaseListener {
                                     .replace(
                                             "%killer%",
                                             CoreMessages.formatPlayerName(plugin, spawner));
-                    area.audience().message(message);
+                    session.slot().audience().message(message);
 
                     if (!playerTeam.equals(assailantTeam)) {
-                        area.addPlayerPoints(spawner.getUniqueId(), area.getKillPoints());
+                        session.addPlayerPoints(spawner.getUniqueId(), session.getKillPoints());
                     }
                 }
             }
@@ -101,16 +98,16 @@ public class SkyIslandHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerDamagedDamageByBlock(EntityDamageByBlockEvent event) {
         if (event.getEntity() instanceof Player player) {
-            if (area.notAreaPlayer(player)) {
+            if (session.slot().notAreaPlayer(player)) {
                 return;
             }
 
             Location location = player.getLocation();
-            if (area.notInArea(location)) {
+            if (session.slot().notInArea(location)) {
                 return;
             }
 
-            if (area.getGameStageEnum() != GameStageEnum.PROGRESS) {
+            if (session.stage() != GameStageEnum.PROGRESS) {
                 event.setCancelled(true);
             }
         }
@@ -119,16 +116,16 @@ public class SkyIslandHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerDamagedDamageByBlock(EntityDamageEvent event) {
         if (event.getEntity() instanceof Player player) {
-            if (area.notAreaPlayer(player)) {
+            if (session.slot().notAreaPlayer(player)) {
                 return;
             }
 
             Location location = player.getLocation();
-            if (area.notInArea(location)) {
+            if (session.slot().notInArea(location)) {
                 return;
             }
 
-            if (area.getGameStageEnum() != GameStageEnum.PROGRESS) {
+            if (session.stage() != GameStageEnum.PROGRESS) {
                 event.setCancelled(true);
             }
         }
@@ -137,16 +134,16 @@ public class SkyIslandHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerDropItems(PlayerDropItemEvent event) {
         Player player = event.getPlayer();
-        if (area.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (area.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (session.stage() != GameStageEnum.PROGRESS) {
             event.setCancelled(true);
             return;
         }
@@ -155,16 +152,16 @@ public class SkyIslandHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerPlaceBlock(BlockPlaceEvent event) {
         Player player = event.getPlayer();
-        if (area.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (area.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (session.stage() != GameStageEnum.PROGRESS) {
             event.setCancelled(true);
             return;
         }
@@ -173,16 +170,16 @@ public class SkyIslandHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerFish(PlayerFishEvent event) {
         Player player = event.getPlayer();
-        if (area.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (area.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (session.stage() != GameStageEnum.PROGRESS) {
             event.setCancelled(true);
             return;
         }
@@ -196,28 +193,28 @@ public class SkyIslandHandler extends BaseListener {
     public void onPlayerMountHappyGhast(EntityMountEvent event) {
         if (!(event.getEntity() instanceof Player player)
                 || !(event.getMount() instanceof HappyGhast happyGhast)
-                || !area.mounts().isTeamHappyGhast(happyGhast)
-                || area.canRideTeamHappyGhast(player, happyGhast)) {
+                || !session.mounts().isTeamHappyGhast(happyGhast)
+                || session.canRideTeamHappyGhast(player, happyGhast)) {
             return;
         }
 
         event.setCancelled(true);
-        CoreMessages.sendActionBar(player, area.message(SkyIslandMessages.WRONG_TEAM_GHAST));
+        CoreMessages.sendActionBar(player, session.message(SkyIslandMessages.WRONG_TEAM_GHAST));
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onPlayerDamagePlayer(EntityDamageByEntityEvent event) {
         if (event.getEntity() instanceof Player player) {
-            if (!area.isGameplayParticipant(player)) {
+            if (!session.isGameplayParticipant(player)) {
                 return;
             }
 
             Location location = player.getLocation();
-            if (area.notInArea(location)) {
+            if (session.slot().notInArea(location)) {
                 return;
             }
 
-            if (area.getGameStageEnum() != GameStageEnum.PROGRESS) {
+            if (session.stage() != GameStageEnum.PROGRESS) {
                 return;
             }
 
@@ -228,7 +225,7 @@ public class SkyIslandHandler extends BaseListener {
                                             && projectile.getShooter() instanceof Player shooter
                                     ? shooter
                                     : null;
-            if (attacker == null || !area.isGameplayParticipant(attacker)) return;
+            if (attacker == null || !session.isGameplayParticipant(attacker)) return;
             if (event.getDamager() instanceof Snowball) {
                 event.setDamage(0.0001);
                 return;
@@ -248,15 +245,15 @@ public class SkyIslandHandler extends BaseListener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeamHappyGhastKilled(EntityDamageByEntityEvent event) {
         if (!(event.getEntity() instanceof HappyGhast happyGhast)
-                || area.getGameStageEnum() != GameStageEnum.PROGRESS
-                || !area.mounts().isTeamHappyGhast(happyGhast)
+                || session.stage() != GameStageEnum.PROGRESS
+                || !session.mounts().isTeamHappyGhast(happyGhast)
                 || happyGhast.getHealth() > event.getFinalDamage()) {
             return;
         }
 
         UUID killerUuid = resolvePlayerDamager(event.getDamager());
-        if (killerUuid != null && area.getParticipantUniqueIds().contains(killerUuid)) {
-            area.mounts().recordHappyGhastKill(happyGhast, killerUuid);
+        if (killerUuid != null && session.isGameplayParticipant(killerUuid)) {
+            session.mounts().recordHappyGhastKill(happyGhast, killerUuid);
         }
     }
 
@@ -274,41 +271,41 @@ public class SkyIslandHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerBreakBlock(BlockBreakEvent event) {
         Player player = event.getPlayer();
-        if (area.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (area.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS) {
+        if (session.stage() != GameStageEnum.PROGRESS) {
             event.setCancelled(true);
             return;
         }
     }
 
-    @Override
     public void handleRoutedPlayerMoveLow(PlayerMoveEvent event) {
         Player player = event.getPlayer();
-        if (area.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
-        if (area.isIntroductionPhase()) {
+        if (session.slot().isIntroductionPhase()) {
             return;
         }
 
         Location location = player.getLocation();
-        if (area.notInArea(location)) {
-            if (area.getGameStageEnum() == GameStageEnum.PREPARATION) {
-                if (!area.isIntroductionPhase()) area.teleportPlayerToAssignedTeamSpawn(player);
+        if (session.slot().notInArea(location)) {
+            if (session.stage() == GameStageEnum.PREPARATION) {
+                if (!session.slot().isIntroductionPhase())
+                    session.teleportPlayerToAssignedTeamSpawn(player);
                 return;
             }
-            if (area.getGameStageEnum() == GameStageEnum.PROGRESS) {
-                if (area.isManagedSpectator(player)) {
+            if (session.stage() == GameStageEnum.PROGRESS) {
+                if (session.slot().isManagedSpectator(player)) {
                     if (location.getY() < -64) {
-                        player.teleport(area.getSpectatorSpawnLocation());
+                        player.teleport(session.spectatorSpawn());
                     }
                 } else {
                     UUID uuid = player.getUniqueId();
@@ -316,13 +313,13 @@ public class SkyIslandHandler extends BaseListener {
                     // elimination has been recorded, do not enqueue another main-thread task on
                     // every event; an unbounded queue here can make a death look like a server
                     // hang.
-                    if (area.eliminated(uuid)) {
+                    if (session.eliminated(uuid)) {
                         return;
                     }
 
                     Player assailant = player.getKiller();
                     UUID assailantUuid = assailant == null ? null : assailant.getUniqueId();
-                    UUID happyGhastKiller = area.mounts().consumeHappyGhastKiller(player);
+                    UUID happyGhastKiller = session.mounts().consumeHappyGhastKiller(player);
                     if (happyGhastKiller != null) {
                         assailantUuid = happyGhastKiller;
                     }
@@ -336,11 +333,11 @@ public class SkyIslandHandler extends BaseListener {
                         if (playerTeam == null || assailantTeam == null) return;
 
                         if (playerTeam.equals(assailantTeam)) {
-                            area.addDeathPlayer(player);
+                            session.addDeathPlayer(player);
                             return;
                         }
 
-                        String message = area.message(SkyIslandMessages.KILL_PLAYER_BY_VOID);
+                        String message = session.message(SkyIslandMessages.KILL_PLAYER_BY_VOID);
 
                         message =
                                 message.replace(
@@ -351,8 +348,8 @@ public class SkyIslandHandler extends BaseListener {
                                                 CoreMessages.formatPlayerName(
                                                         plugin, assailantUuid));
 
-                        area.audience().message(message);
-                        area.addPlayerPoints(assailantUuid, area.getKillPoints());
+                        session.slot().audience().message(message);
+                        session.addPlayerPoints(assailantUuid, session.getKillPoints());
                         Player killerPlayer = Bukkit.getPlayer(assailantUuid);
                         if (killerPlayer != null && killerPlayer.isOnline()) {
                             killerPlayer.playSound(
@@ -362,22 +359,22 @@ public class SkyIslandHandler extends BaseListener {
                                     1.3F);
                         }
 
-                        area.addDeathPlayer(player);
+                        session.addDeathPlayer(player);
                     } else {
 
-                        String message = area.message(SkyIslandMessages.PLAYER_DEATH_BY_VOID);
+                        String message = session.message(SkyIslandMessages.PLAYER_DEATH_BY_VOID);
 
                         message =
                                 message.replace(
                                         "%player%", CoreMessages.formatPlayerName(plugin, player));
-                        area.audience().message(message);
-                        area.addDeathPlayer(player);
+                        session.slot().audience().message(message);
+                        session.addDeathPlayer(player);
                     }
 
                     plugin.getGameManager()
                             .getSpectatorManager()
                             .scheduleParticipantSpectator(
-                                    player, area, area.getSpectatorSpawnLocation(), false);
+                                    player, session.slot(), session.spectatorSpawn(), false);
                 }
             }
         }
@@ -386,12 +383,12 @@ public class SkyIslandHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerHarvest(PlayerHarvestBlockEvent event) {
         Player player = event.getPlayer();
-        if (area.notAreaPlayer(player)) {
+        if (session.slot().notAreaPlayer(player)) {
             return;
         }
 
         Location location = player.getLocation();
-        if (area.notInArea(location)) {
+        if (session.slot().notInArea(location)) {
             return;
         }
 
@@ -403,18 +400,19 @@ public class SkyIslandHandler extends BaseListener {
         if (event.getReason() != PortalCreateEvent.CreateReason.FIRE) {
             return;
         }
-        if (area.notInArea(event.getBlocks().getFirst().getLocation())) {
+        if (session.slot().notInArea(event.getBlocks().getFirst().getLocation())) {
             return;
         }
         if (event.getEntity() != null && event.getEntity() instanceof Player player) {
-            if (area.notAreaPlayer(player)) {
+            if (session.slot().notAreaPlayer(player)) {
                 return;
             }
 
-            if (area.getGameStageEnum() == GameStageEnum.PROGRESS) {
-                area.audience()
+            if (session.stage() == GameStageEnum.PROGRESS) {
+                session.slot()
+                        .audience()
                         .message(
-                                area.message(SkyIslandMessages.PLAYER_CREATE_PORTAL)
+                                session.message(SkyIslandMessages.PLAYER_CREATE_PORTAL)
                                         .replace(
                                                 "%player%",
                                                 CoreMessages.formatPlayerName(plugin, player)));
@@ -427,7 +425,7 @@ public class SkyIslandHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onEntityEnterNetherPortal(EntityPortalEvent event) {
         if (event.getEntity() instanceof Player player) {
-            if (area.notInArea(player.getLocation())) {
+            if (session.slot().notInArea(player.getLocation())) {
                 return;
             }
             event.setCancelled(true);
@@ -437,7 +435,7 @@ public class SkyIslandHandler extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerEnterNetherPortal(PlayerPortalEvent event) {
         Player player = event.getPlayer();
-        if (area.notInArea(player.getLocation())) {
+        if (session.slot().notInArea(player.getLocation())) {
             return;
         }
         event.setCancelled(true);

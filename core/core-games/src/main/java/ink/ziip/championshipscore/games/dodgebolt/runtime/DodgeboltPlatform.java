@@ -19,7 +19,7 @@ import java.util.logging.Level;
 
 /** The map owns original colors. The match owns recoloring, and each round owns erosion. */
 final class DodgeboltPlatform implements AutoCloseable {
-    private final DodgeboltArea area;
+    private final DodgeboltSession area;
     private final java.util.function.Supplier<RoundTasks> tasks;
     private final Map<BlockPosition, BlockData> originalColors = new LinkedHashMap<>();
     private UUID worldId;
@@ -36,7 +36,7 @@ final class DodgeboltPlatform implements AutoCloseable {
     private boolean shrinkWarningVisible;
     private RoundTasks.Handle shrinkTask;
 
-    DodgeboltPlatform(DodgeboltArea area, java.util.function.Supplier<RoundTasks> tasks) {
+    DodgeboltPlatform(DodgeboltSession area, java.util.function.Supplier<RoundTasks> tasks) {
         this.area = area;
         this.tasks = tasks;
     }
@@ -46,7 +46,7 @@ final class DodgeboltPlatform implements AutoCloseable {
     }
 
     void prepare(ChampionshipTeam right, ChampionshipTeam left) {
-        var origin = area.getSpectatorSpawnLocation();
+        var origin = area.spectatorSpawn();
         if (origin == null || origin.getWorld() == null)
             throw new IllegalStateException("Dodgebolt world unavailable");
         worldId = origin.getWorld().getUID();
@@ -62,7 +62,7 @@ final class DodgeboltPlatform implements AutoCloseable {
 
     void shot() {
         shotsSinceShrink++;
-        int threshold = Math.max(1, area.getGameConfig().getShotsPerShrink());
+        int threshold = Math.max(1, area.slot().getGameConfig().getShotsPerShrink());
         if (shotsSinceShrink >= threshold) {
             shotsSinceShrink -= threshold;
             queueShrink(1);
@@ -92,7 +92,7 @@ final class DodgeboltPlatform implements AutoCloseable {
         int room =
                 Math.max(
                         0,
-                        area.getGameConfig().getMaxShrinkLevels()
+                        area.slot().getGameConfig().getMaxShrinkLevels()
                                 - shrinkLevel
                                 - shrinkQueue.queuedLayers());
         if (shrinkQueue.enqueue(layers, room) == 0 || shrinkTask != null) return;
@@ -133,7 +133,8 @@ final class DodgeboltPlatform implements AutoCloseable {
     private void prepareShrinkWarning() {
         pendingShrinkColumns.clear();
         Set<Column> remaining = new LinkedHashSet<>(activePlatformColumns);
-        int availableLayers = Math.max(0, area.getGameConfig().getMaxShrinkLevels() - shrinkLevel);
+        int availableLayers =
+                Math.max(0, area.slot().getGameConfig().getMaxShrinkLevels() - shrinkLevel);
         int layers = Math.min(availableLayers, shrinkQueue.currentLayers());
         for (int layer = 0; layer < layers; layer++) {
             Set<Column> boundary = findBoundary(remaining);
@@ -191,11 +192,12 @@ final class DodgeboltPlatform implements AutoCloseable {
     }
 
     private void sendShrinkWarningActionBar(int seconds) {
-        area.audience()
+        area.slot()
+                .audience()
                 .actionBar(
                         DodgeboltMessages.DODGEBOLT_SHRINK_WARNING.replace(
                                 "%time%", String.valueOf(seconds)));
-        area.audience().participantSound(Sound.BLOCK_ANVIL_USE, 0.9F, 1.0F);
+        area.slot().audience().participantSound(Sound.BLOCK_ANVIL_USE, 0.9F, 1.0F);
     }
 
     private void completeShrinkWarning() {
@@ -219,18 +221,22 @@ final class DodgeboltPlatform implements AutoCloseable {
         }
         int layersRemoved = shrinkQueue.completeCurrent();
         layersRemoved =
-                Math.min(layersRemoved, area.getGameConfig().getMaxShrinkLevels() - shrinkLevel);
+                Math.min(
+                        layersRemoved,
+                        area.slot().getGameConfig().getMaxShrinkLevels() - shrinkLevel);
         shrinkLevel += Math.max(0, layersRemoved);
         String text =
                 DodgeboltMessages.DODGEBOLT_SHRINK
                         .replace("%level%", String.valueOf(shrinkLevel))
                         .replace(
-                                "%max%", String.valueOf(area.getGameConfig().getMaxShrinkLevels()));
-        area.audience().actionBar(text);
-        area.audience().message(text);
-        area.audience().participantSound(Sound.BLOCK_ANVIL_USE, 1.0F, 0.8F);
+                                "%max%",
+                                String.valueOf(area.slot().getGameConfig().getMaxShrinkLevels()));
+        area.slot().audience().actionBar(text);
+        area.slot().audience().message(text);
+        area.slot().audience().participantSound(Sound.BLOCK_ANVIL_USE, 1.0F, 0.8F);
         area.updateScoreBar();
-        if (shrinkQueue.isEmpty() || shrinkLevel >= area.getGameConfig().getMaxShrinkLevels()) {
+        if (shrinkQueue.isEmpty()
+                || shrinkLevel >= area.slot().getGameConfig().getMaxShrinkLevels()) {
             cancelShrinkWarning();
         } else {
             prepareShrinkWarning();
@@ -260,12 +266,12 @@ final class DodgeboltPlatform implements AutoCloseable {
         if (world == null) return;
         Vector min =
                 Vector.getMinimum(
-                        area.getGameConfig().getPlatformPos1(),
-                        area.getGameConfig().getPlatformPos2());
+                        area.slot().getGameConfig().getPlatformPos1(),
+                        area.slot().getGameConfig().getPlatformPos2());
         Vector max =
                 Vector.getMaximum(
-                        area.getGameConfig().getPlatformPos1(),
-                        area.getGameConfig().getPlatformPos2());
+                        area.slot().getGameConfig().getPlatformPos1(),
+                        area.slot().getGameConfig().getPlatformPos2());
         for (int x = min.getBlockX(); x <= max.getBlockX(); x++) {
             for (int y = min.getBlockY(); y <= max.getBlockY(); y++) {
                 for (int z = min.getBlockZ(); z <= max.getBlockZ(); z++) {
@@ -298,8 +304,8 @@ final class DodgeboltPlatform implements AutoCloseable {
     private void applyFinalistColors(
             ChampionshipTeam rightChampionshipTeam, ChampionshipTeam leftChampionshipTeam) {
         World world = world();
-        Vector areaPos1 = area.getGameConfig().getAreaPos1();
-        Vector areaPos2 = area.getGameConfig().getAreaPos2();
+        Vector areaPos1 = area.slot().getGameConfig().getAreaPos1();
+        Vector areaPos2 = area.slot().getGameConfig().getAreaPos2();
         if (world == null
                 || areaPos1 == null
                 || areaPos2 == null
@@ -327,8 +333,8 @@ final class DodgeboltPlatform implements AutoCloseable {
             return;
         }
 
-        Vector spectatorPos1 = area.getGameConfig().getSpectatorAreaPos1();
-        Vector spectatorPos2 = area.getGameConfig().getSpectatorAreaPos2();
+        Vector spectatorPos1 = area.slot().getGameConfig().getSpectatorAreaPos1();
+        Vector spectatorPos2 = area.slot().getGameConfig().getSpectatorAreaPos2();
         Vector scanMin = Vector.getMinimum(areaPos1, areaPos2);
         Vector scanMax = Vector.getMaximum(areaPos1, areaPos2);
         if (spectatorPos1 != null && spectatorPos2 != null) {

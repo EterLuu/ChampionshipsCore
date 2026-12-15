@@ -5,6 +5,7 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.games.sulfursoccer.config.SulfurSoccerConfig;
 import ink.ziip.championshipscore.games.sulfursoccer.geometry.SulfurSoccerGeometry;
 import ink.ziip.championshipscore.games.sulfursoccer.geometry.SulfurSoccerPenaltyLayout;
@@ -51,11 +52,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-class SulfurSoccerHandlerTest {
+class SulfurSoccerEventsTest {
     @Nested
-    class SulfurSoccerHandlerCases {
-        private SulfurSoccerArea area;
-        private SulfurSoccerHandler handler;
+    class SulfurSoccerEventsCases {
+        private SulfurSoccerSession area;
+        private SulfurSoccerEvents handler;
         private final Player right = entity(Player.class);
         private final Player left = entity(Player.class);
         private final Player outsider = entity(Player.class);
@@ -64,13 +65,15 @@ class SulfurSoccerHandlerTest {
         @BeforeEach
         void setup() throws Exception {
 
-            area = allocate(SulfurSoccerArea.class);
-            set(area, "rightChampionshipTeam", new Team(1, right.getUniqueId()));
-            set(area, "leftChampionshipTeam", new Team(2, left.getUniqueId()));
-            set(area, "gameStageEnum", GameStageEnum.COUNTDOWN);
+            area = InstanceFixture.isolated(SulfurSoccerSession.class);
+            set(
+                    area,
+                    "teams",
+                    List.of(new Team(1, right.getUniqueId()), new Team(2, left.getUniqueId())));
+            InstanceFixture.roster(area, List.of(right.getUniqueId(), left.getUniqueId()));
+            InstanceFixture.stage(area.slot(), GameStageEnum.COUNTDOWN);
             set(area, "ball", ball);
-            handler = new SulfurSoccerHandler(null);
-            handler.setArea(area);
+            handler = new SulfurSoccerEvents(area);
         }
 
         @Test
@@ -98,7 +101,7 @@ class SulfurSoccerHandlerTest {
             var match = new SulfurSoccerMatch(5);
             match.kickOff();
             set(area, "match", match);
-            set(area, "gameStageEnum", GameStageEnum.PROGRESS);
+            InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
             set(area, "paused", true);
             var event = new PrePlayerAttackEntityEvent(right, ball, true);
             handler.onAttack(event);
@@ -147,7 +150,7 @@ class SulfurSoccerHandlerTest {
                             List.of(right.getUniqueId()), List.of(left.getUniqueId()));
             set(area, "match", match);
             set(area, "shootout", shootout);
-            set(area, "gameStageEnum", GameStageEnum.PROGRESS);
+            InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
             for (Player player : new Player[] {right, left, outsider}) {
                 var attack = new PrePlayerAttackEntityEvent(player, ball, true);
                 handler.onAttack(attack);
@@ -190,7 +193,7 @@ class SulfurSoccerHandlerTest {
                     "shootout",
                     new SulfurSoccerShootout(
                             List.of(right.getUniqueId()), List.of(left.getUniqueId())));
-            set(area, "gameStageEnum", GameStageEnum.END);
+            InstanceFixture.stage(area.slot(), GameStageEnum.END);
             assertFalse(area.isShootout());
             assertFalse(area.selectPenaltyDirection(left, 0));
             assertDoesNotThrow(() -> handler.onHeldItem(new PlayerItemHeldEvent(left, 1, 0)));
@@ -209,7 +212,7 @@ class SulfurSoccerHandlerTest {
                     var match = new SulfurSoccerMatch(5);
                     match.kickOff();
                     set(area, "match", match);
-                    set(area, "gameStageEnum", GameStageEnum.PROGRESS);
+                    InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
                     set(area, "paused", true);
                 }
                 var launch = new ProjectileLaunchEvent(pearl);
@@ -484,13 +487,13 @@ class SulfurSoccerHandlerTest {
 
         @Test
         void recoloursBySideAcrossSuccessiveMatchesIncludingSwappedAndSharedColours() {
-            SulfurSoccerArea.applyTeamColors(world, config, "orange", "purple");
+            SulfurSoccerSession.applyTeamColors(world, config, "orange", "purple");
             assertEquals(Material.ORANGE_CONCRETE, blocks.get("-24:88:-8"));
             assertEquals(Material.PURPLE_CONCRETE, blocks.get("24:88:8"));
-            SulfurSoccerArea.applyTeamColors(world, config, "purple", "orange");
+            SulfurSoccerSession.applyTeamColors(world, config, "purple", "orange");
             assertEquals(Material.PURPLE_CONCRETE, blocks.get("-24:88:-8"));
             assertEquals(Material.ORANGE_CONCRETE, blocks.get("24:88:8"));
-            SulfurSoccerArea.applyTeamColors(world, config, "light_blue", "light_blue");
+            SulfurSoccerSession.applyTeamColors(world, config, "light_blue", "light_blue");
             assertEquals(Material.LIGHT_BLUE_CONCRETE, blocks.get("-24:88:-8"));
             assertEquals(Material.LIGHT_BLUE_CONCRETE, blocks.get("24:88:8"));
             assertEquals(Material.OAK_STAIRS, blocks.get("-24:89:-8"));
@@ -501,7 +504,7 @@ class SulfurSoccerHandlerTest {
         void invalidTeamColourFailsBeforeEitherSideChanges() {
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> SulfurSoccerArea.applyTeamColors(world, config, "orange", "unknown"));
+                    () -> SulfurSoccerSession.applyTeamColors(world, config, "orange", "unknown"));
             assertEquals(Material.LIGHT_GRAY_CONCRETE, blocks.get("-24:88:-8"));
             assertEquals(Material.LIGHT_GRAY_CONCRETE, blocks.get("24:88:8"));
         }
@@ -509,7 +512,7 @@ class SulfurSoccerHandlerTest {
         @Test
         void skipsRemovedAccentsAndNeverReplacesWoodenStairs() {
             config.setRightTeamColorBlocks(List.of("-24:88:-8", "-24:89:-8", "-25:88:-8"));
-            SulfurSoccerArea.applyTeamColors(world, config, "lime", "red");
+            SulfurSoccerSession.applyTeamColors(world, config, "lime", "red");
             assertEquals(Material.OAK_STAIRS, blocks.get("-24:89:-8"));
             assertFalse(blocks.containsKey("-25:88:-8"));
         }
@@ -523,15 +526,15 @@ class SulfurSoccerHandlerTest {
             var leftGoal = new BoundingBox(2, 1, 2, 5, 3, 5);
 
             var rightOriginal =
-                    SulfurSoccerArea.applyGoalColors(world, rightGoal, Material.RED_CONCRETE);
+                    SulfurSoccerSession.applyGoalColors(world, rightGoal, Material.RED_CONCRETE);
             var leftOriginal =
-                    SulfurSoccerArea.applyGoalColors(world, leftGoal, Material.BLUE_CONCRETE);
+                    SulfurSoccerSession.applyGoalColors(world, leftGoal, Material.BLUE_CONCRETE);
             assertEquals(Material.RED_CONCRETE, blocks.get("-2:2:-2"));
             assertEquals(Material.BLUE_CONCRETE, blocks.get("3:2:3"));
             assertEquals(Material.SMOOTH_QUARTZ, blocks.get("8:2:8"));
 
-            SulfurSoccerArea.restoreGoalColors(world, rightOriginal);
-            SulfurSoccerArea.restoreGoalColors(world, leftOriginal);
+            SulfurSoccerSession.restoreGoalColors(world, rightOriginal);
+            SulfurSoccerSession.restoreGoalColors(world, leftOriginal);
             assertEquals(Material.SMOOTH_QUARTZ, blocks.get("-2:2:-2"));
             assertEquals(Material.SMOOTH_QUARTZ, blocks.get("3:2:3"));
         }

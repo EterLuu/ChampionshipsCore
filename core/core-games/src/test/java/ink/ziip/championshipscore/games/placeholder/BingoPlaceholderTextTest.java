@@ -7,7 +7,7 @@ import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
 import ink.ziip.championshipscore.games.bingo.game.BingoRound;
-import ink.ziip.championshipscore.games.bingo.runtime.BingoArea;
+import ink.ziip.championshipscore.games.bingo.runtime.BingoSession;
 import ink.ziip.championshipscore.protocol.BingoScoringRules;
 import ink.ziip.championshipscore.protocol.CompletionObservation;
 import ink.ziip.championshipscore.protocol.TeamSnapshot;
@@ -55,12 +55,12 @@ class BingoPlaceholderTextTest {
         TestObjects.set(round, "scoring", scoring);
         TestObjects.set(round, "scoringTeamIds", Map.of(first, 1, second, 2));
         TestObjects.set(round, "scoringTeams", Map.of(1, first, 2, second));
-        var area = TestObjects.allocate(BingoArea.class);
+        var area = TestObjects.allocate(BingoSession.class);
         TestObjects.set(area, "round", round);
         var expansion = TestObjects.allocate(BingoPlaceholder.class);
         var rank =
                 ink.ziip.championshipscore.games.bingo.presentation.BingoExpansion.class
-                        .getDeclaredMethod("rankEntry", BingoArea.class, int.class);
+                        .getDeclaredMethod("rankEntry", BingoSession.class, int.class);
         rank.setAccessible(true);
         assertEquals(first.getColoredName() + "&#ededed: 45", rank.invoke(expansion, area, 0));
         assertEquals(second.getColoredName() + "&#ededed: 20", rank.invoke(expansion, area, 1));

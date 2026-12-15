@@ -25,9 +25,9 @@ final class SkyBlockleMounts {
     /** Short-lived kill attribution for players thrown off a happy ghast. */
     private final Map<UUID, HappyGhastKillCredit> happyGhastKillCredits = new ConcurrentHashMap<>();
 
-    private final SkyIslandArea area;
+    private final SkyIslandSession area;
 
-    SkyBlockleMounts(SkyIslandArea area) {
+    SkyBlockleMounts(SkyIslandSession area) {
         this.area = area;
     }
 
@@ -99,7 +99,7 @@ final class SkyBlockleMounts {
             }
         }
         BoundingBox happyGhastBounds = happyGhast.getBoundingBox();
-        for (UUID playerUuid : area.getParticipantUniqueIds()) {
+        for (UUID playerUuid : area.participants()) {
             Player player = Bukkit.getPlayer(playerUuid);
             if (player != null && isStandingOnHappyGhast(player, happyGhastBounds)) {
                 recordHappyGhastKillCredit(player, killerUuid, expiresAt);

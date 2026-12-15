@@ -19,7 +19,7 @@ import java.util.logging.Level;
 
 /** Keeps accepted movements in order until the single course-tick or settlement sample. */
 final class RiptideMathSession {
-    private final RiptideRushArea area;
+    private final RiptideRushSession area;
     private final RiptideNotices notices;
     private RiptideCourseGeometry geometry;
     private List<RiptideMathRun.Gate> mathStages = List.of();
@@ -54,7 +54,7 @@ final class RiptideMathSession {
 
     private RiptideMathRun spectatorMathRun;
 
-    RiptideMathSession(RiptideRushArea area, RiptideNotices notices) {
+    RiptideMathSession(RiptideRushSession area, RiptideNotices notices) {
         this.area = area;
         this.notices = notices;
     }
@@ -165,7 +165,7 @@ final class RiptideMathSession {
                             player.getLocation(),
                             completedSteps,
                             speed,
-                            area.getGameConfig().getMathPreviewBlocks(),
+                            area.slot().getGameConfig().getMathPreviewBlocks(),
                             notices.ticks(),
                             false));
         }
@@ -177,11 +177,11 @@ final class RiptideMathSession {
                         center,
                         completedSteps,
                         speed,
-                        area.getGameConfig().getMathPreviewBlocks(),
+                        area.slot().getGameConfig().getMathPreviewBlocks(),
                         notices.ticks(),
                         false);
         Set<UUID> recipients = new java.util.HashSet<>();
-        for (var spectator : area.getOnlineCCSpectators()) {
+        for (var spectator : area.slot().getOnlineCCSpectators()) {
             Player player = spectator.getPlayer();
             if (player != null) {
                 recipients.add(player.getUniqueId());

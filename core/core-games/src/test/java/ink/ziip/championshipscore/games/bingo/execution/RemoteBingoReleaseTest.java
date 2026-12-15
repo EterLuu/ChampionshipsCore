@@ -63,7 +63,7 @@ class RemoteBingoReleaseTest {
                                         false,
                                         0D))));
         var plugin = allocate(ink.ziip.championshipscore.support.TestPlugin.class);
-        var arena = allocate(RemoteBingoInstance.class);
+        var arena = allocate(RemoteBingoSlot.class);
         set(arena, "plugin", plugin);
         set(arena, "gameStageEnum", ink.ziip.championshipscore.spi.game.GameStageEnum.LOADING);
         var commands = new ArrayList<MatchCommand>();
@@ -145,7 +145,7 @@ class RemoteBingoReleaseTest {
         var match = match(MatchRunMode.EVENT, false);
         var viewer = UUID.randomUUID();
         var other = UUID.randomUUID();
-        var arena = allocate(RemoteBingoInstance.class);
+        var arena = allocate(RemoteBingoSlot.class);
         set(match, "instance", arena);
         match.addSpectator(viewer, "viewer", 0, () -> true);
         match.addSpectator(other, "other", 0, () -> true);
@@ -448,9 +448,9 @@ class RemoteBingoReleaseTest {
                                 method.getName().equals("getGlobalRegionScheduler")
                                         ? scheduler
                                         : null));
-        var arena = allocate(RemoteBingoInstance.class);
+        var arena = allocate(RemoteBingoSlot.class);
         set(arena, "plugin", plugin);
-        set(arena, "gameTeams", List.of());
+        set(arena, "teams", List.of());
         set(arena, "gameStageEnum", ink.ziip.championshipscore.spi.game.GameStageEnum.WAITING);
         set(arena, "run", allocate(ink.ziip.championshipscore.core.game.instance.GameRun.class));
         var match =
@@ -775,12 +775,12 @@ class RemoteBingoReleaseTest {
                         org.bukkit.Server.class,
                         (p, m, args) ->
                                 m.getName().equals("getGlobalRegionScheduler") ? scheduler : null));
-        var arena = allocate(RemoteBingoInstance.class);
+        var arena = allocate(RemoteBingoSlot.class);
         set(arena, "plugin", plugin);
         set(arena, "gameStageEnum", ink.ziip.championshipscore.spi.game.GameStageEnum.LOADING);
         set(
                 arena,
-                "gameTeams",
+                "teams",
                 List.of(
                         new ink.ziip.championshipscore.api.team.ChampionshipTeam(
                                 1, "red", "red", "#ff0000", Set.copyOf(players), null) {}));
@@ -1225,7 +1225,7 @@ class RemoteBingoReleaseTest {
         var manager = new RemoteBingoManager(plugin);
         var match = match(MatchRunMode.EVENT, false);
         finishRound(match);
-        var instance = allocate(RemoteBingoInstance.class);
+        var instance = allocate(RemoteBingoSlot.class);
         set(instance, "matchId", match.manifest().matchId());
         set(match, "instance", instance);
         var sent = new ArrayList<MatchCommand>();
@@ -1246,7 +1246,7 @@ class RemoteBingoReleaseTest {
                 (Map<UUID, RemoteBingoMatch>)
                         field(RemoteBingoManager.class, "matches").get(manager);
         matches.put(instance.matchId(), match);
-        var wrong = allocate(RemoteBingoInstance.class);
+        var wrong = allocate(RemoteBingoSlot.class);
         set(wrong, "matchId", instance.matchId());
         manager.releaseEventMatch(wrong);
         assertTrue(sent.isEmpty());

@@ -14,9 +14,9 @@ import org.bukkit.event.player.*;
 import java.util.*;
 
 final class ConquestObjectives {
-    private final ConquestArea area;
+    private final ConquestSession area;
 
-    ConquestObjectives(ConquestArea area) {
+    ConquestObjectives(ConquestSession area) {
         this.area = area;
     }
 
@@ -43,15 +43,16 @@ final class ConquestObjectives {
     boolean onSite(Location pos, int site) {
         var center = area.objectives.get(site);
         return Math.abs(pos.getY() - center.getY()) <= 2
-                && ConquestArea.horizontal(pos, center) <= Math.pow(ConquestRound.radius(site), 2);
+                && ConquestSession.horizontal(pos, center)
+                        <= Math.pow(ConquestRound.radius(site), 2);
     }
 
-    ConquestArea.Phase phase() {
-        if (area.round.overtime()) return ConquestArea.Phase.OVERTIME;
-        if (area.tick >= ConquestRound.FAST) return ConquestArea.Phase.FAST;
-        if (area.tick >= ConquestRound.CORE) return ConquestArea.Phase.CENTRAL;
-        if (area.tick >= ConquestRound.SEAL) return ConquestArea.Phase.INNER;
-        return ConquestArea.Phase.OUTER;
+    ConquestSession.Phase phase() {
+        if (area.round.overtime()) return ConquestSession.Phase.OVERTIME;
+        if (area.tick >= ConquestRound.FAST) return ConquestSession.Phase.FAST;
+        if (area.tick >= ConquestRound.CORE) return ConquestSession.Phase.CENTRAL;
+        if (area.tick >= ConquestRound.SEAL) return ConquestSession.Phase.INNER;
+        return ConquestSession.Phase.OUTER;
     }
 
     private int phaseSeconds() {
@@ -59,11 +60,11 @@ final class ConquestObjectives {
     }
 
     private int nextEventSeconds() {
-        return Math.min(area.getTimer(), phaseSeconds());
+        return Math.min(area.remainingSeconds(), phaseSeconds());
     }
 
     private String nextEventName() {
-        return area.getTimer() < phaseSeconds()
+        return area.remainingSeconds() < phaseSeconds()
                 ? MessageConfig.codeText("conquest.next-end")
                 : MessageConfig.codeText(phase().next);
     }
@@ -74,23 +75,25 @@ final class ConquestObjectives {
                 : "—";
     }
 
-    void updateActions(ConquestArea.Phase phase, boolean started, Map<Integer, String> previous) {
+    void updateActions(
+            ConquestSession.Phase phase, boolean started, Map<Integer, String> previous) {
         String action = "";
         if (started && phase.chat != null) {
-            area.audience().message(MessageConfig.codeText(phase.chat));
+            area.slot().audience().message(MessageConfig.codeText(phase.chat));
             action = MessageConfig.codeText(phase.action);
-            area.audience().title(MessageConfig.codeText(phase.boss), action);
+            area.slot().audience().title(MessageConfig.codeText(phase.boss), action);
             Sound phaseSound =
-                    phase == ConquestArea.Phase.FAST || phase == ConquestArea.Phase.OVERTIME
+                    phase == ConquestSession.Phase.FAST || phase == ConquestSession.Phase.OVERTIME
                             ? Sound.EVENT_RAID_HORN
                             : Sound.BLOCK_BEACON_ACTIVATE;
-            float phasePitch = phase == ConquestArea.Phase.OVERTIME ? 1.2f : 1.0f;
-            area.audience().participantSound(phaseSound, 0.7f, phasePitch);
+            float phasePitch = phase == ConquestSession.Phase.OVERTIME ? 1.2f : 1.0f;
+            area.slot().audience().participantSound(phaseSound, 0.7f, phasePitch);
         } else {
             int seconds = nextEventSeconds();
             if (seconds >= 1 && seconds <= 10) {
                 action = MessageConfig.codeText("conquest.countdown", nextEventName(), seconds);
-                area.audience()
+                area.slot()
+                        .audience()
                         .participantSound(
                                 seconds <= 3
                                         ? Sound.BLOCK_NOTE_BLOCK_PLING
@@ -99,7 +102,7 @@ final class ConquestObjectives {
                                 seconds <= 3 ? 1.3f : 1.0f);
             }
         }
-        for (UUID id : area.getGamePlayers()) {
+        for (UUID id : area.participants()) {
             Player player = Bukkit.getPlayer(id);
             if (player == null || !area.eligible(player)) continue;
             var seat = area.round.seat(id);
@@ -111,7 +114,7 @@ final class ConquestObjectives {
                     || !capture.isEmpty()
                     || previous.containsKey(seat.team)) sendStatus(player, seat, action, capture);
         }
-        if (!action.isEmpty()) area.audience().spectatorActionBar(action);
+        if (!action.isEmpty()) area.slot().audience().spectatorActionBar(action);
     }
 
     void sendStatus(Player player, ConquestRound.Seat seat, String phase, String capture) {
@@ -141,7 +144,7 @@ final class ConquestObjectives {
         int[][] counts = new int[13][area.teams.size()];
         List<List<Player>> siteOccupants = new ArrayList<>(13);
         for (int i = 0; i < 13; i++) siteOccupants.add(new ArrayList<>());
-        for (UUID id : area.getGamePlayers()) {
+        for (UUID id : area.participants()) {
             Player p = Bukkit.getPlayer(id);
             if (p == null || !area.eligible(p) || !area.round.seat(id).canCapture(area.tick))
                 continue;

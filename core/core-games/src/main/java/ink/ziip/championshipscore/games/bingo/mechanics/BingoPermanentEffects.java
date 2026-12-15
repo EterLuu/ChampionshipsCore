@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.games.bingo.mechanics;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
-import ink.ziip.championshipscore.games.bingo.runtime.BingoArea;
+import ink.ziip.championshipscore.games.bingo.runtime.BingoSession;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
 
 import org.bukkit.Registry;
@@ -19,11 +19,11 @@ import java.util.List;
  * remove}, mirroring {@link BingoStarterKit}).
  *
  * <p>"Permanent" here means self-healing rather than fire-and-forget: vanilla clears potion effects
- * on death, {@link BingoArea#refreshVitals} strips them on reconnect, and a player may temporarily
- * override one with a brewed potion (e.g. a stronger Speed). So besides the round-start hand-out,
- * the per-second tracker calls {@link #ensure} which re-adds each effect only when it is absent -
- * it never clobbers an active temporary buff, and once that buff expires the next tick restores the
- * permanent one.
+ * on death, {@link BingoSession#refreshVitals} strips them on reconnect, and a player may
+ * temporarily override one with a brewed potion (e.g. a stronger Speed). So besides the round-start
+ * hand-out, the per-second tracker calls {@link #ensure} which re-adds each effect only when it is
+ * absent - it never clobbers an active temporary buff, and once that buff expires the next tick
+ * restores the permanent one.
  *
  * <p>Config entries are {@code "<effect>:<level>"} strings where {@code <level>} is the in-game
  * displayed level (1 = I, 2 = II, …, 8 = VIII); it may be omitted (defaults to I). {@code <effect>}

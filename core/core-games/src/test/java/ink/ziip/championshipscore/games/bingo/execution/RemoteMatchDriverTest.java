@@ -24,11 +24,12 @@ class RemoteMatchDriverTest {
                 proxy(
                         Server.class,
                         (p, m, args) -> {
-                            if (m.getName().equals("getScheduler")) return null;
+                            if (m.getName().equals("getScheduler")
+                                    || m.getName().equals("getPlayer")) return null;
                             throw new AssertionError("Unexpected server access: " + m.getName());
                         }));
         var id = UUID.randomUUID();
-        var area = new RemoteBingoInstance(core, null, allocate(BingoConfig.class), id, 1);
+        var area = new RemoteBingoSlot(core, null, allocate(BingoConfig.class), id, 1);
         assertTrue(area.isRemoteExecution());
         var actors = new ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry();
         var viewer = UUID.randomUUID();
@@ -39,12 +40,23 @@ class RemoteMatchDriverTest {
         assertEquals(id, area.remoteDriver().matchId());
         for (String name :
                 List.of(
-                        "gameHandler",
-                        "gameInstanceHandler",
+                        "factory",
+                        "activeSession",
                         "mapLifecycle",
                         "countdownBlockDisappearance",
                         "preload")) assertNull(field(area.getClass(), name).get(area), name);
-        assertTrue(area.remoteDriver().reserve(List.of(), GameRunMode.DAILY));
+        assertSame(area, area.venue().worker());
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var team =
+                new ink.ziip.championshipscore.api.team.ChampionshipTeam(
+                        1, "first", "red", "", Set.of(first, second), null) {};
+        assertTrue(area.remoteDriver().reserve(List.of(team), GameRunMode.DAILY));
+        assertEquals(Set.of(first, second), Set.copyOf(area.getParticipantUniqueIds()));
+        area.removeRuntimePlayers(Set.of(first));
+        assertEquals(List.of(second), area.getParticipantUniqueIds());
+        assertEquals(List.of(team), area.getGameTeams());
+        assertNull(area.activeSession());
         assertEquals(GameStageEnum.LOADING, area.getGameStageEnum());
         area.remoteDriver().abortFromRemote();
         area.dispose();

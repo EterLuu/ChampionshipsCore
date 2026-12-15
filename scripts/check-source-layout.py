@@ -45,12 +45,12 @@ def check(root: Path) -> tuple[int, list[str]]:
 
     games = root / "core/core-games/src/main/java" / package / "games"
     runtime_types = {path.stem for path in games.glob("*/runtime/**/*.java")}
-    runtime_types.add("RemoteBingoInstance")
+    runtime_types.add("RemoteBingoSlot")
     concrete_pattern = re.compile(
         r"\b(?:instanceof|case)\s+(?:" + "|".join(sorted(runtime_types)) + r")\b"
     )
     runtime_package = re.compile(
-        r"\bink\.ziip\.championshipscore\.games\.\w+\.runtime\.|\bRemoteBingoInstance\b"
+        r"\bink\.ziip\.championshipscore\.games\.\w+\.runtime\.|\bRemoteBingoSlot\b"
     )
     modules = [
         pom.parent
@@ -146,10 +146,12 @@ def check(root: Path) -> tuple[int, list[str]]:
                     )
             if (
                 game_code
-                and file.name.endswith("Area.java")
+                and file.name.endswith(("Area.java", "Session.java", "Slot.java"))
                 and re.search(r"\.\s*runTask\w*\s*\(", text)
             ):
-                errors.append(f"{relative}: game areas must use lifecycle-owned tasks")
+                errors.append(
+                    f"{relative}: game areas, sessions and slots must use lifecycle-owned tasks"
+                )
             if "database" not in owned.parts and re.search(
                 r"\b(?:java\.sql\.[\w*]+|javax\.sql\.|com\.zaxxer\.)", text
             ):

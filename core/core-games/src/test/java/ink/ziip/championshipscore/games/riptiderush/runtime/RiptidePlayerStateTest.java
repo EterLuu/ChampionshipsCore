@@ -1,12 +1,12 @@
 package ink.ziip.championshipscore.games.riptiderush.runtime;
 
-import static ink.ziip.championshipscore.support.TestObjects.allocate;
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.RiptideRushMessages;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideMathRun;
 import ink.ziip.championshipscore.games.riptiderush.support.RiptideTestFixtures;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -50,14 +50,14 @@ class RiptidePlayerStateTest {
         @Test
         void eliminatedPlayerCanFlyFarOutsideRaftWithoutTeleportOrCancellation() throws Exception {
 
-            var area = allocate(RiptideRushArea.class);
+            var area = InstanceFixture.isolated(RiptideRushSession.class);
             UUID id = UUID.randomUUID();
-            set(area, "gamePlayers", List.of(id));
+            InstanceFixture.roster(area, List.of(id));
             var ledger = new RiptideRoundLedger();
             ledger.start(List.of(id), ignored -> true);
             ledger.eliminate(List.of(id));
             set(area, "roundLedger", ledger);
-            set(area, "gameStageEnum", GameStageEnum.PROGRESS);
+            InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
             Player player =
                     (Player)
                             Proxy.newProxyInstance(
@@ -69,8 +69,7 @@ class RiptidePlayerStateTest {
                                             fail("Eliminated spectator must fly freely");
                                         return null;
                                     });
-            var handler = new RiptideRushHandler(null);
-            handler.setArea(area);
+            var handler = new RiptideRushEvents(area);
             var destination = new Location(null, 1000, 200, 1000);
             var event = new PlayerMoveEvent(player, new Location(null, 0, 80, 0), destination);
             assertDoesNotThrow(() -> handler.handleRoutedPlayerMoveLow(event));
@@ -81,7 +80,7 @@ class RiptidePlayerStateTest {
         @Test
         void frequentAcceptedMovementDoesNotRunFallChecksOrConsumeGrace() throws Exception {
 
-            var area = allocate(RiptideRushArea.class);
+            var area = InstanceFixture.isolated(RiptideRushSession.class);
             var g = RiptideTestFixtures.config().resolveGeometry();
             UUID id = UUID.randomUUID();
             var plugin =
@@ -96,12 +95,12 @@ class RiptidePlayerStateTest {
                     new ink.ziip.championshipscore.core.game.spectate.SpectatorManager(
                             plugin, manager));
             set(plugin, "gameManager", manager);
-            set(area, "plugin", plugin);
-            set(area, "gamePlayers", List.of(id));
+            InstanceFixture.plugin(area, plugin);
+            InstanceFixture.roster(area, List.of(id));
             var ledger = new RiptideRoundLedger();
             ledger.start(List.of(id), ignored -> true);
             set(area, "roundLedger", ledger);
-            set(area, "gameStageEnum", GameStageEnum.PROGRESS);
+            InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
             set(area, "geometry", g);
             var math = new RiptideMathSession(area, new RiptideNotices());
             set(area, "math", math);
@@ -138,8 +137,7 @@ class RiptidePlayerStateTest {
                             (server, method, args) ->
                                     method.getName().equals("getPlayer") ? player : null));
             try {
-                var handler = new RiptideRushHandler(null);
-                handler.setArea(area);
+                var handler = new RiptideRushEvents(area);
                 for (int packet = 0; packet < 100; packet++) {
                     var event =
                             new PlayerMoveEvent(

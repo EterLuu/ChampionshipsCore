@@ -1,12 +1,8 @@
 package ink.ziip.championshipscore.games.dodgebolt.runtime;
 
-import ink.ziip.championshipscore.core.BaseListener;
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.DodgeboltMessages;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-
-import lombok.Setter;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -29,19 +25,17 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
-@Setter
-public final class DodgeboltHandler extends BaseListener {
-    private DodgeboltArea area;
+public final class DodgeboltEvents {
+    private final DodgeboltSession session;
 
-    public DodgeboltHandler(RuntimePlugin plugin) {
-        super(plugin);
+    public DodgeboltEvents(DodgeboltSession session) {
+        this.session = session;
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onFoodLevelChange(FoodLevelChangeEvent event) {
         if (event.getEntity() instanceof Player player
-                && area != null
-                && !area.notAreaPlayer(player)
+                && !session.slot().notAreaPlayer(player)
                 && event.getFoodLevel() < player.getFoodLevel()) {
             event.setCancelled(true);
         }
@@ -49,129 +43,131 @@ public final class DodgeboltHandler extends BaseListener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onShoot(EntityShootBowEvent event) {
-        if (!(event.getEntity() instanceof Player player) || area.notAreaPlayer(player)) return;
-        if (!area.canShoot(player, event.getConsumable())) {
+        if (!(event.getEntity() instanceof Player player) || session.slot().notAreaPlayer(player))
+            return;
+        if (!session.canShoot(player, event.getConsumable())) {
             event.setCancelled(true);
-            CoreMessages.sendActionBar(player, area.cantShootReason(player));
+            CoreMessages.sendActionBar(player, session.cantShootReason(player));
             return;
         }
-        area.registerShot(player, event.getProjectile());
+        session.registerShot(player, event.getProjectile());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBowDraw(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        if (area.notAreaPlayer(player)
+        if (session.slot().notAreaPlayer(player)
                 || event.getHand() != EquipmentSlot.HAND
                 || event.getItem() == null
                 || event.getItem().getType() != Material.BOW
                 || (event.getAction() != Action.RIGHT_CLICK_AIR
                         && event.getAction() != Action.RIGHT_CLICK_BLOCK)) return;
-        if (!area.canShoot(player)) {
+        if (!session.canShoot(player)) {
             event.setCancelled(true);
-            CoreMessages.sendActionBar(player, area.cantShootReason(player));
+            CoreMessages.sendActionBar(player, session.cantShootReason(player));
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onProjectileHit(ProjectileHitEvent event) {
-        if (!(event.getEntity() instanceof Arrow arrow) || !area.isTrackedProjectile(arrow)) return;
+        if (!(event.getEntity() instanceof Arrow arrow) || !session.isTrackedProjectile(arrow))
+            return;
         Player hit = event.getHitEntity() instanceof Player player ? player : null;
-        area.resolveProjectile(arrow, hit);
+        session.resolveProjectile(arrow, hit);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onArrowDamage(EntityDamageByEntityEvent event) {
-        if (!(event.getDamager() instanceof Arrow arrow) || !area.isTrackedProjectile(arrow))
+        if (!(event.getDamager() instanceof Arrow arrow) || !session.isTrackedProjectile(arrow))
             return;
         event.setCancelled(true);
         Player hit = event.getEntity() instanceof Player player ? player : null;
-        area.resolveProjectile(arrow, hit);
+        session.resolveProjectile(arrow, hit);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onDamage(EntityDamageEvent event) {
-        if (event.getEntity() instanceof Player player && !area.notAreaPlayer(player)) {
+        if (event.getEntity() instanceof Player player && !session.slot().notAreaPlayer(player)) {
             event.setCancelled(true);
-            if (area.getGameStageEnum() == GameStageEnum.PROGRESS
-                    && area.isAlive(player)
-                    && !area.isPaused()
+            if (session.stage() == GameStageEnum.PROGRESS
+                    && session.isAlive(player)
+                    && !session.isPaused()
                     && (event.getCause() == EntityDamageEvent.DamageCause.VOID
                             || event.getCause() == EntityDamageEvent.DamageCause.LAVA)) {
-                area.eliminate(player, false);
+                session.eliminate(player, false);
             }
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPickup(EntityPickupItemEvent event) {
-        var side = area.droppedTokenSide(event.getItem());
+        var side = session.droppedTokenSide(event.getItem());
         if (side == null) return;
-        if (!(event.getEntity() instanceof Player player) || !area.canPickUpToken(player, side))
+        if (!(event.getEntity() instanceof Player player) || !session.canPickUpToken(player, side))
             event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPickupComplete(EntityPickupItemEvent event) {
-        if (!event.isCancelled() && event.getRemaining() == 0) area.tokenPickedUp(event.getItem());
+        if (!event.isCancelled() && event.getRemaining() == 0)
+            session.tokenPickedUp(event.getItem());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onDrop(PlayerDropItemEvent event) {
-        if (!area.notAreaPlayer(event.getPlayer())) event.setCancelled(true);
+        if (!session.slot().notAreaPlayer(event.getPlayer())) event.setCancelled(true);
     }
 
-    @Override
     public void handleRoutedPlayerMoveHigh(PlayerMoveEvent event) {
         Player player = event.getPlayer();
-        if (area.notAreaPlayer(player) || event.getTo() == null) return;
-        if (area.isIntroductionPhase()) return;
-        if (area.isEliminatedPlayer(player)) {
-            if (!area.isSpectatorLocationAllowed(event.getTo()))
-                area.teleportToSpectatorArea(player);
+        if (session.slot().notAreaPlayer(player) || event.getTo() == null) return;
+        if (session.slot().isIntroductionPhase()) return;
+        if (session.isEliminatedPlayer(player)) {
+            if (!session.allowsSpectator(event.getTo())) session.teleportToSpectatorArea(player);
             return;
         }
-        if (area.isManagedSpectator(player)) return;
-        if (area.isPaused() && area.getGameStageEnum() == GameStageEnum.PROGRESS) {
+        if (session.slot().isManagedSpectator(player)) return;
+        if (session.isPaused() && session.stage() == GameStageEnum.PROGRESS) {
             if (changedBlock(event.getFrom(), event.getTo())) event.setCancelled(true);
             return;
         }
-        if (area.getGameStageEnum() == GameStageEnum.PREPARATION && area.notInArea(event.getTo())) {
-            area.teleportParticipant(player);
+        if (session.stage() == GameStageEnum.PREPARATION
+                && session.slot().notInArea(event.getTo())) {
+            session.teleportParticipant(player);
             return;
         }
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS || !area.isAlive(player)) return;
-        if (area.notInArea(event.getTo())) {
-            area.eliminate(player, false);
+        if (session.stage() != GameStageEnum.PROGRESS || !session.isAlive(player)) return;
+        if (session.slot().notInArea(event.getTo())) {
+            session.eliminate(player, false);
             return;
         }
-        if (!area.inOwnArea(player, event.getTo())
+        if (!session.inOwnArea(player, event.getTo())
                 && changedBlock(event.getFrom(), event.getTo())) {
             event.setCancelled(true);
             CoreMessages.sendActionBar(player, DodgeboltMessages.DODGEBOLT_CANT_CROSS);
             return;
         }
-        area.updateArrowAccess(player, event.getTo());
+        session.updateArrowAccess(player, event.getTo());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onEliminatedInteract(PlayerInteractEvent event) {
-        if (area.isEliminatedPlayer(event.getPlayer())) event.setCancelled(true);
+        if (session.isEliminatedPlayer(event.getPlayer())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onEliminatedInteractEntity(PlayerInteractEntityEvent event) {
-        if (area.isEliminatedPlayer(event.getPlayer())) event.setCancelled(true);
+        if (session.isEliminatedPlayer(event.getPlayer())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onEliminatedPlace(BlockPlaceEvent event) {
-        if (area.isEliminatedPlayer(event.getPlayer())) event.setCancelled(true);
+        if (session.isEliminatedPlayer(event.getPlayer())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlayerBreak(BlockBreakEvent event) {
-        if (!area.notAreaPlayer(event.getPlayer())) event.setCancelled(true);
+        if (!session.slot().notAreaPlayer(event.getPlayer())) event.setCancelled(true);
     }
 
     private static boolean changedBlock(Location from, Location to) {

@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.support.TestPlugin;
@@ -23,15 +24,15 @@ class RiptideStartersTest {
         var games = allocate(GameManager.class);
         set(plugin, "gameManager", games);
         set(plugin, "visibilityManager", new PlayerVisibilityManager(plugin));
-        var area = allocate(RiptideRushArea.class);
+        var area = InstanceFixture.isolated(RiptideRushSession.class);
         UUID a = UUID.randomUUID(), b = UUID.randomUUID(), c = UUID.randomUUID();
         var roster = List.of(a, b, c);
         var shields = new HashSet<UUID>();
         var ledger = new RiptideRoundLedger();
-        set(area, "plugin", plugin);
+        InstanceFixture.plugin(area, plugin);
         set(area, "visibilityOwner", "test");
         set(area, "roundLedger", ledger);
-        set(area, "gamePlayers", roster);
+        InstanceFixture.roster(area, roster);
         set(area, "raftShields", shields);
         Map<UUID, Player> connected = new HashMap<>();
         connected.put(a, player(a, GameMode.ADVENTURE));
@@ -74,7 +75,7 @@ class RiptideStartersTest {
             assertTrue(ledger.flush().isEmpty());
             assertTrue(ledger.placementBonuses().isEmpty());
             assertTrue(ledger.winners().isEmpty());
-            assertEquals(roster, area.getParticipantUniqueIds());
+            assertEquals(roster, area.participants());
         } finally {
             field.set(null, previous);
         }

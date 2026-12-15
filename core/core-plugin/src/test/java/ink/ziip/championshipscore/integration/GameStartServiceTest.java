@@ -15,7 +15,6 @@ import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.config.manager.ConfigurationManager;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.core.game.manager.GameAdmission;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
@@ -39,7 +38,7 @@ import ink.ziip.championshipscore.games.acerace.config.AceRaceConfig;
 import ink.ziip.championshipscore.games.acerace.runtime.AceRaceSession;
 import ink.ziip.championshipscore.games.bingo.BingoManager;
 import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
-import ink.ziip.championshipscore.games.bingo.runtime.BingoArea;
+import ink.ziip.championshipscore.games.bingo.runtime.BingoSlot;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.frostbite.FrostbiteManager;
 import ink.ziip.championshipscore.games.frostbite.config.FrostbiteConfig;
@@ -51,7 +50,7 @@ import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.games.riptiderush.RiptideRushManager;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig;
-import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideRushArea;
+import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideRushSlot;
 import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -366,7 +365,7 @@ class GameStartServiceTest {
                     var schedule = new RecordingSchedule(f.plugin, game);
                     set(f.plugin, "scheduleManager", schedule);
                     var maps = (Maps) f.manager.getAreaManager(game);
-                    maps.register("A_locked", allocate(RiptideRushArea.class));
+                    maps.register("A_locked", allocate(RiptideRushSlot.class));
                     mapPool(f.plugin, game, List.of("A_locked", "Chosen"));
                     assertThrows(
                             IllegalArgumentException.class,
@@ -685,7 +684,7 @@ class GameStartServiceTest {
                     switch (game) {
                         case FrostbiteFrenzy ->
                                 new FrostbiteManager(plugin).createSlot((FrostbiteConfig) config);
-                        case RiptideRush -> allocate(RiptideRushArea.class);
+                        case RiptideRush -> new RiptideRushSlot(plugin, (RiptideRushConfig) config);
                         case AceRace ->
                                 new ArenaSlot<>(
                                         plugin, game, (AceRaceConfig) config, AceRaceSession::new);
@@ -696,13 +695,8 @@ class GameStartServiceTest {
             set(area, "gameConfig", config);
             set(area, "gameTypeEnum", game);
             set(area, "gameStageEnum", GameStageEnum.WAITING);
-            if (area instanceof BaseMultiTeamGameInstance) {
-                set(area, "gameTeams", new ArrayList<ChampionshipTeam>());
-                set(area, "gamePlayers", new ArrayList<UUID>());
-            } else {
-                set(area, "mapLifecycle", null);
-                set(manager, "eventRouter", new ScopedEventRouter(plugin, manager.presence()));
-            }
+            set(area, "mapLifecycle", null);
+            set(manager, "eventRouter", new ScopedEventRouter(plugin, manager.presence()));
             ArenaSlotManager<?, ?> gameAreas =
                     switch (game) {
                         case FrostbiteFrenzy -> new FrostbiteManager(plugin);
@@ -892,7 +886,7 @@ class GameStartServiceTest {
     private static final class BingoMaps extends BingoManager {
         private final boolean remote;
 
-        BingoMaps(ChampionshipsCore plugin, BingoArea local) {
+        BingoMaps(ChampionshipsCore plugin, BingoSlot local) {
             super(plugin);
             remote = local == null;
             if (!remote) registerMapInstances("Chosen", List.of(local));
@@ -1036,7 +1030,7 @@ class GameStartServiceTest {
                                     .createSlot((HotyCodyDuskyConfig) config);
                 }
                 case Bingo -> {
-                    area = allocate(BingoArea.class);
+                    area = allocate(BingoSlot.class);
                     config = new BingoConfig(plugin, "Chosen");
                 }
                 case LaserShowdown -> {
@@ -1063,14 +1057,14 @@ class GameStartServiceTest {
                                     .createSlot((FrostbiteConfig) config);
                 }
                 default -> {
-                    area = allocate(RiptideRushArea.class);
+                    area = allocate(RiptideRushSlot.class);
                     config = new RiptideRushConfig(plugin, "Chosen");
                 }
             }
             set(area, "gameConfig", config);
             set(area, "gameStageEnum", GameStageEnum.WAITING);
             set(area, "gameTypeEnum", game);
-            if (area instanceof BingoArea bingo) {
+            if (area instanceof BingoSlot bingo) {
                 set(manager, "areaManagers", Map.of(game, new BingoMaps(plugin, bingo)));
             } else {
                 var maps = new Maps(plugin);

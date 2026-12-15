@@ -15,18 +15,18 @@ import org.bukkit.entity.Player;
 import java.util.*;
 
 final class SulfurScoreDisplay {
-    private final SulfurSoccerArea area;
+    private final SulfurSoccerSession area;
     private final ink.ziip.championshipscore.core.game.instance.GameTimerBar timerBar;
 
     SulfurScoreDisplay(
-            SulfurSoccerArea area,
+            SulfurSoccerSession area,
             ink.ziip.championshipscore.core.game.instance.GameTimerBar timerBar) {
         this.area = area;
         this.timerBar = timerBar;
     }
 
     String getStateText() {
-        if (area.getGameStageEnum() == GameStageEnum.END)
+        if (area.stage() == GameStageEnum.END)
             return state(
                     SulfurSoccerMessages.SULFUR_SOCCER_STATE_END,
                     MessageConfig.codeText("sulfur-soccer-area.get-state-text-1"));
@@ -66,18 +66,12 @@ final class SulfurScoreDisplay {
     String scoreText(String message) {
         return message.replace(
                         "%right%",
-                        area.getRightChampionshipTeam() == null
-                                ? "-"
-                                : area.getRightChampionshipTeam().getColoredName())
-                .replace(
-                        "%left%",
-                        area.getLeftChampionshipTeam() == null
-                                ? "-"
-                                : area.getLeftChampionshipTeam().getColoredName())
+                        area.rightTeam() == null ? "-" : area.rightTeam().getColoredName())
+                .replace("%left%", area.leftTeam() == null ? "-" : area.leftTeam().getColoredName())
                 .replace("%right_goals%", String.valueOf(area.getRightGoals()))
                 .replace("%left_goals%", String.valueOf(area.getLeftGoals()))
                 .replace("%time%", area.regulationTime())
-                .replace("%target%", String.valueOf(area.getGameConfig().getGoalsToWin()));
+                .replace("%target%", String.valueOf(area.slot().getGameConfig().getGoalsToWin()));
     }
 
     String penaltyText(String message) {
@@ -102,7 +96,7 @@ final class SulfurScoreDisplay {
                     penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE)
                             + MessageConfig.codeText("sulfur-soccer-area.penalty-separator")
                             + getStateText();
-            area.audience().actionBar(bar);
+            area.slot().audience().actionBar(bar);
             if (Bukkit.getServer() != null) {
                 timerBar.show(
                         bar,
@@ -123,17 +117,17 @@ final class SulfurScoreDisplay {
                                         "%time%", warmupTime())
                                 : SulfurSoccerMessages.SULFUR_SOCCER_SCORE;
         String rendered = scoreText(text);
-        area.audience().actionBar(rendered);
+        area.slot().audience().actionBar(rendered);
         if (Bukkit.getServer() == null) return;
         if (area.isWarmingUp()) {
             timerBar.show(
                     MessageConfig.codeText(
                             "sulfur-soccer-area.warmup-bossbar",
-                            area.getGameTypeEnum().toString(),
+                            area.slot().getGameTypeEnum().toString(),
                             getStateText()),
                     Math.max(0, area.match.warmupSeconds()),
-                    SulfurSoccerArea.WARMUP_SECONDS);
-        } else if (area.getGameStageEnum() == GameStageEnum.PROGRESS) {
+                    SulfurSoccerSession.WARMUP_SECONDS);
+        } else if (area.stage() == GameStageEnum.PROGRESS) {
             timerBar.show(
                     rendered,
                     Math.max(0, area.match.regulationSeconds()),
@@ -146,7 +140,7 @@ final class SulfurScoreDisplay {
         return String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60);
     }
 
-    void announceFinalists(
+    static void announceFinalists(
             CommandSender requester,
             String area,
             ChampionshipTeam right,

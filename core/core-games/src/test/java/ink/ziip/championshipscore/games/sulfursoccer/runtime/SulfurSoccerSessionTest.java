@@ -1,13 +1,12 @@
 package ink.ziip.championshipscore.games.sulfursoccer.runtime;
 
-import static ink.ziip.championshipscore.support.TestObjects.allocate;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.SulfurSoccerMessages;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.games.sulfursoccer.config.SulfurSoccerConfig;
 import ink.ziip.championshipscore.games.sulfursoccer.mechanics.SulfurSoccerSpawns;
 import ink.ziip.championshipscore.games.sulfursoccer.support.SulfurSoccerTestFixtures;
@@ -37,17 +36,17 @@ import java.util.Set;
 import java.util.UUID;
 
 @ExtendWith(ConfigurationStateExtension.class)
-class SulfurSoccerAreaTest {
+class SulfurSoccerSessionTest {
     @Nested
-    class SulfurSoccerAreaRulesCases {
-        private SulfurSoccerArea area;
+    class SulfurSoccerSessionRulesCases {
+        private SulfurSoccerSession area;
 
         @Test
         void arenaRosterShapeIsIndependentOfTheManagerAttendanceGate() throws Exception {
             var team =
                     new ChampionshipTeam(1, "red", "red", "", Set.of(UUID.randomUUID()), null) {};
             var method =
-                    SulfurSoccerArea.class.getDeclaredMethod(
+                    SulfurSoccerSlot.class.getDeclaredMethod(
                             "hasSupportedRoster", ChampionshipTeam.class);
             method.setAccessible(true);
             assertTrue((Boolean) method.invoke(null, team));
@@ -56,8 +55,9 @@ class SulfurSoccerAreaTest {
         @BeforeEach
         void setup() throws Exception {
 
-            area = allocate(SulfurSoccerArea.class);
+            area = InstanceFixture.isolated(SulfurSoccerSession.class);
             set("gameConfig", SulfurSoccerTestFixtures.config());
+            set("teams", List.of(new Pause.Team(1), new Pause.Team(2)));
             set("field", new BoundingBox(-20, 0, -10, 21, 9, 11));
             set("pitchFloorY", 1.0);
             set("pearlReadyTicks", new HashMap<UUID, Integer>());
@@ -192,10 +192,10 @@ class SulfurSoccerAreaTest {
                         "&#fff566&l%game% &#bababa•&#ededed 即将开始";
                 GameMessages.GAME_SULFUR_SOCCER = "硫方足球";
                 set("gameTypeEnum", ink.ziip.championshipscore.spi.game.GameTypeEnum.SulfurSoccer);
-                assertEquals("&#ff6b26&l5", titleMethod.invoke(area, 5));
+                assertEquals("&#ff6b26&l5", titleMethod.invoke(area.slot(), 5));
                 assertEquals(
                         "&#fff566&l硫方足球 &#bababa•&#ededed 即将开始",
-                        subtitleMethod.invoke(area, "ignored", 5));
+                        subtitleMethod.invoke(area.slot(), "ignored", 5));
             } finally {
                 GameMessages.GAME_START_COUNT_DOWN_TITLE = originalCount;
                 GameMessages.GAME_START_COUNT_DOWN_SUBTITLE = originalSub;
@@ -226,9 +226,7 @@ class SulfurSoccerAreaTest {
                                                                         + " inventory");
                                                 default -> throw new AssertionError(m.getName());
                                             });
-            set(
-                    "rightChampionshipTeam",
-                    new ChampionshipTeam(1, "red", "red", "", Set.of(id), null) {});
+            InstanceFixture.roster(area, List.of(id));
             set("gameStageEnum", GameStageEnum.PREPARATION);
             var match = new SulfurSoccerMatch(5);
             match.startWarmup(180);
@@ -269,7 +267,7 @@ class SulfurSoccerAreaTest {
             assertFalse(area.isPlayPhase());
             match.startWarmup(180);
             assertTrue(area.isPlayPhase());
-            assertEquals(180, area.getTimer());
+            assertEquals(180, area.remainingSeconds());
             assertEquals("试踢 03:00（不计分）", area.getStateText());
             set("paused", true);
             assertEquals("等待选手重连", area.getStateText());
@@ -289,16 +287,12 @@ class SulfurSoccerAreaTest {
         }
 
         private void set(String name, Object value) throws Exception {
-            for (Class<?> type = area.getClass(); type != null; type = type.getSuperclass()) {
-                try {
-                    var field = type.getDeclaredField(name);
-                    field.setAccessible(true);
-                    field.set(area, value);
-                    return;
-                } catch (NoSuchFieldException ignored) {
-                }
+            switch (name) {
+                case "gameConfig" -> InstanceFixture.configure(area, (SulfurSoccerConfig) value);
+                case "gameStageEnum" -> InstanceFixture.stage(area.slot(), (GameStageEnum) value);
+                case "scheduler", "gameTypeEnum" -> TestObjects.set(area.slot(), name, value);
+                default -> TestObjects.set(area, name, value);
             }
-            throw new NoSuchFieldException(name);
         }
     }
 
@@ -309,7 +303,7 @@ class SulfurSoccerAreaTest {
             SulfurSoccerMessages.SULFUR_SOCCER_PAUSED = "paused";
             SulfurSoccerMessages.SULFUR_SOCCER_RESUMED = "resumed";
             SulfurSoccerMessages.SULFUR_SOCCER_SCORE = "score";
-            var area = TestObjects.allocate(SulfurSoccerArea.class);
+            var area = InstanceFixture.isolated(SulfurSoccerSession.class);
             var plugin = TestObjects.allocate(ink.ziip.championshipscore.support.TestPlugin.class);
             TestObjects.set(
                     plugin,
@@ -320,7 +314,7 @@ class SulfurSoccerAreaTest {
             TestObjects.set(
                     area,
                     "audience",
-                    new ink.ziip.championshipscore.core.game.instance.GameAudience(area) {
+                    new ink.ziip.championshipscore.core.game.instance.GameAudience(area.slot()) {
                         @Override
                         public void message(String message) {
                             announcements.add(message);
@@ -329,15 +323,14 @@ class SulfurSoccerAreaTest {
                         @Override
                         public void actionBar(String message) {}
                     });
-            TestObjects.set(area, "plugin", plugin);
-            TestObjects.set(area, "gameConfig", TestObjects.allocate(SulfurSoccerConfig.class));
-            TestObjects.set(area, "gameStageEnum", GameStageEnum.PROGRESS);
+            InstanceFixture.plugin(area, plugin);
+            InstanceFixture.configure(area, TestObjects.allocate(SulfurSoccerConfig.class));
+            InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
             TestObjects.set(area, "pearls", new HashMap<>());
             Team right = new Team(1), left = new Team(2);
-            TestObjects.set(area, "rightChampionshipTeam", right);
-            TestObjects.set(area, "leftChampionshipTeam", left);
+            TestObjects.set(area, "teams", List.of(right, left));
             TestObjects.set(area, "match", new SulfurSoccerMatch(3));
-            var tick = SulfurSoccerArea.class.getDeclaredMethod("tick");
+            var tick = SulfurSoccerSession.class.getDeclaredMethod("tick");
             tick.setAccessible(true);
             assertTrue(area.pauseMatch());
             for (int i = 0; i < 10; i++) tick.invoke(area);

@@ -6,6 +6,7 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.games.riptiderush.support.RiptideTestFixtures;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.support.TestPlugin;
@@ -27,10 +28,10 @@ class RiptideSpawnTest {
     void teamsUseSeparateMemberPositionsAndRetainAssignmentsForReturningPlayers(int teamSize)
             throws Exception {
 
-        var area = allocate(RiptideRushArea.class);
+        var area = InstanceFixture.isolated(RiptideRushSession.class);
         var plugin = allocate(TestPlugin.class);
         set(plugin, "movementAuthority", new MovementAuthority());
-        set(area, "plugin", plugin);
+        InstanceFixture.plugin(area, plugin);
         var config = RiptideTestFixtures.config();
         var g = config.resolveGeometry();
         var players = new LinkedHashMap<UUID, Player>();
@@ -108,9 +109,9 @@ class RiptideSpawnTest {
             set(team, "members", members);
             teams.add(team);
         }
-        set(area, "gamePlayers", roster);
-        set(area, "gameTeams", teams);
-        set(area, "gameConfig", config);
+        InstanceFixture.roster(area, roster);
+        set(area, "teams", teams);
+        InstanceFixture.configure(area, config);
         set(area, "geometry", g);
         var spawns = new HashMap<UUID, Location>();
         set(area, "playerSpawnLocations", spawns);
@@ -133,7 +134,7 @@ class RiptideSpawnTest {
                             throw new AssertionError(method.getName());
                         }));
         try {
-            var assign = RiptideRushArea.class.getDeclaredMethod("assignAndTeleportSpawns");
+            var assign = RiptideRushSession.class.getDeclaredMethod("assignAndTeleportSpawns");
             assign.setAccessible(true);
             assign.invoke(area);
             assertEquals(expected, spawns, "Offline participants also reserve a personal spawn");
@@ -154,7 +155,7 @@ class RiptideSpawnTest {
             for (Player player : players.values()) area.teleportPlayerToSpawnPoint(player);
             assertEquals(expected, targets, "Respawns return to the assigned deck positions");
             var restore =
-                    RiptideRushArea.class.getDeclaredMethod("restoreSpawnCollision", UUID.class);
+                    RiptideRushSession.class.getDeclaredMethod("restoreSpawnCollision", UUID.class);
             restore.setAccessible(true);
             for (UUID id : players.keySet()) restore.invoke(area, id);
             assertEquals(original, collision);

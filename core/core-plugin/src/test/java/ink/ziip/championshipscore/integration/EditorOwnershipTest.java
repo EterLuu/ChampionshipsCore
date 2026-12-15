@@ -11,7 +11,7 @@ import ink.ziip.championshipscore.core.game.spectate.SpectatorFixture;
 import ink.ziip.championshipscore.games.prepare.PrepareFixture;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.games.riptiderush.editor.RiptideCourseTrial;
-import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideRushArea;
+import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideRushSlot;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -35,7 +35,7 @@ class EditorOwnershipTest {
         set(editor, "plugin", core);
         set(core, "prepareSessionManager", editor);
         var id = UUID.randomUUID();
-        var area = allocate(RiptideRushArea.class);
+        var area = allocate(RiptideRushSlot.class);
         gameMode(area, GameRunMode.EVENT);
         set(area, "gameTypeEnum", GameTypeEnum.RiptideRush);
         var session = allocate(PrepareSession.class);

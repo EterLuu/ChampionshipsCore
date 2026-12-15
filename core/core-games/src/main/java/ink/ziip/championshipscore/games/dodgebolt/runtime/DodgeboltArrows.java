@@ -23,9 +23,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 
 final class DodgeboltArrows {
-    private final DodgeboltArea area;
+    private final DodgeboltSession area;
 
-    DodgeboltArrows(DodgeboltArea area) {
+    DodgeboltArrows(DodgeboltSession area) {
         this.area = area;
     }
 
@@ -65,10 +65,10 @@ final class DodgeboltArrows {
     }
 
     void spawnArrowToken(DodgeboltSide side) {
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS) return;
+        if (area.stage() != GameStageEnum.PROGRESS) return;
         String configured = arrowSpawn(side);
         if (configured == null || configured.isBlank()) return;
-        Location location = area.getGameConfig().runtimePoint(configured);
+        Location location = area.slot().getGameConfig().runtimePoint(configured);
         if (location.getWorld() == null) return;
         ItemStack stack = new ItemStack(Material.ARROW);
         ItemMeta meta = stack.getItemMeta();
@@ -87,11 +87,10 @@ final class DodgeboltArrows {
         item.setGlowing(true);
         area.droppedTokens.put(item.getUniqueId(), side);
         ChampionshipTeam receiving =
-                side == DodgeboltSide.RIGHT
-                        ? area.getRightChampionshipTeam()
-                        : area.getLeftChampionshipTeam();
+                side == DodgeboltSide.RIGHT ? area.rightTeam() : area.leftTeam();
         if (receiving != null) {
             for (Player receiver : receiving.getOnlinePlayers()) {
+                if (!area.contains(receiver.getUniqueId())) continue;
                 receiver.playSound(
                         receiver.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.55F, 1.35F);
             }
@@ -106,7 +105,7 @@ final class DodgeboltArrows {
     }
 
     void giveBowsToAlivePlayers() {
-        for (UUID uuid : area.roster.alive()) {
+        for (UUID uuid : area.seats.alive()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null) continue;
             ItemStack bow = new ItemStack(Material.BOW);
@@ -133,11 +132,11 @@ final class DodgeboltArrows {
     void updateArrowAccess(@NotNull Player player, @NotNull Location location) {
         DodgeboltSide side = area.sideOf(player);
         if (side == null
-                || area.getGameStageEnum() != GameStageEnum.PROGRESS
+                || area.stage() != GameStageEnum.PROGRESS
                 || area.paused
                 || !area.isGameplayParticipant(player)
                 || !area.isAlive(player)) return;
-        if (DodgeboltArea.contains(area.shootArea(side), location)) {
+        if (DodgeboltSession.contains(area.shootArea(side), location)) {
             restoreStowedTokens(player);
         } else {
             stashTokenArrows(player);
@@ -181,7 +180,7 @@ final class DodgeboltArrows {
         if (stowed != null && !stowed.isEmpty())
             return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-stowed");
         DodgeboltSide side = area.sideOf(player);
-        if (side != null && !DodgeboltArea.contains(area.shootArea(side), player.getLocation()))
+        if (side != null && !DodgeboltSession.contains(area.shootArea(side), player.getLocation()))
             return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-stowed");
         if (!hasTokenArrow(player, side))
             return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-no-arrow");
@@ -203,14 +202,14 @@ final class DodgeboltArrows {
         area.monitorArrows(
                 1L,
                 () -> {
-                    if (area.paused || area.getGameStageEnum() != GameStageEnum.PROGRESS) return;
-                    for (DodgeboltArea.Flight flight : new ArrayList<>(area.flights.values())) {
+                    if (area.paused || area.stage() != GameStageEnum.PROGRESS) return;
+                    for (DodgeboltSession.Flight flight : new ArrayList<>(area.flights.values())) {
                         flight.ticks++;
                         Arrow arrow = flight.arrow;
                         if (!arrow.isValid()
                                 || arrow.isDead()
                                 || flight.ticks > PROJECTILE_MAX_TICKS
-                                || area.notInArea(arrow.getLocation())) {
+                                || area.slot().notInArea(arrow.getLocation())) {
                             area.resolveProjectile(arrow, null);
                         }
                     }
@@ -219,7 +218,7 @@ final class DodgeboltArrows {
 
     private String arrowSpawn(DodgeboltSide side) {
         return side == DodgeboltSide.RIGHT
-                ? area.getGameConfig().getRightArrowSpawnPoint()
-                : area.getGameConfig().getLeftArrowSpawnPoint();
+                ? area.slot().getGameConfig().getRightArrowSpawnPoint()
+                : area.slot().getGameConfig().getLeftArrowSpawnPoint();
     }
 }

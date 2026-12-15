@@ -1,9 +1,10 @@
 package ink.ziip.championshipscore.games.decarnival;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.games.decarnival.config.DragonEggCarnivalConfig;
-import ink.ziip.championshipscore.games.decarnival.runtime.DragonEggCarnivalArea;
+import ink.ziip.championshipscore.games.decarnival.runtime.DragonEggCarnivalSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -12,7 +13,8 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.concurrent.CompletableFuture;
 
-public class DragonEggCarnivalManager extends BaseGameInstanceManager<DragonEggCarnivalArea> {
+public class DragonEggCarnivalManager
+        extends ArenaSlotManager<DragonEggCarnivalConfig, ArenaSlot<DragonEggCarnivalConfig>> {
 
     public DragonEggCarnivalManager(RuntimePlugin championshipsCore) {
         super(championshipsCore);
@@ -25,10 +27,9 @@ public class DragonEggCarnivalManager extends BaseGameInstanceManager<DragonEggC
                 name -> {
                     var config = new DragonEggCarnivalConfig(plugin, name);
                     config.initializeActiveTemplate(GameTypeEnum.DragonEggCarnival);
-                    DragonEggCarnivalArea area =
-                            new DragonEggCarnivalArea(plugin, config, false, name);
+                    ArenaSlot<DragonEggCarnivalConfig> area = createSlot(config, name);
                     areas.put(name, area);
-                    area.preloadMap();
+                    area.loadPublishedMapOrDraft(org.bukkit.World.Environment.THE_END);
                 });
     }
 
@@ -39,8 +40,8 @@ public class DragonEggCarnivalManager extends BaseGameInstanceManager<DragonEggC
         if (!createTemplateDraft(GameTypeEnum.DragonEggCarnival, dragonEggCarnivalConfig, ""))
             return false;
 
-        DragonEggCarnivalArea dragonEggCarnivalArea =
-                new DragonEggCarnivalArea(plugin, dragonEggCarnivalConfig, true, name);
+        ArenaSlot<DragonEggCarnivalConfig> dragonEggCarnivalArea =
+                createSlot(dragonEggCarnivalConfig, name);
         areas.put(name, dragonEggCarnivalArea);
 
         return true;
@@ -51,14 +52,14 @@ public class DragonEggCarnivalManager extends BaseGameInstanceManager<DragonEggC
         if (areas.containsKey(name)) return false;
         DragonEggCarnivalConfig config = new DragonEggCarnivalConfig(plugin, name);
         config.initializeActiveTemplate(GameTypeEnum.DragonEggCarnival);
-        DragonEggCarnivalArea area = new DragonEggCarnivalArea(plugin, config, false, name);
+        ArenaSlot<DragonEggCarnivalConfig> area = createSlot(config, name);
         areas.put(name, area);
-        area.preloadMap();
+        area.loadPublishedMapOrDraft(org.bukkit.World.Environment.THE_END);
         return true;
     }
 
     public CompletableFuture<Boolean> saveArea(String name) {
-        DragonEggCarnivalArea dragonEggCarnivalArea = areas.get(name);
+        ArenaSlot<DragonEggCarnivalConfig> dragonEggCarnivalArea = areas.get(name);
         if (dragonEggCarnivalArea == null) return CompletableFuture.completedFuture(false);
 
         if (dragonEggCarnivalArea.getGameStageEnum() != GameStageEnum.WAITING) {
@@ -66,5 +67,11 @@ public class DragonEggCarnivalManager extends BaseGameInstanceManager<DragonEggC
         }
 
         return dragonEggCarnivalArea.saveMap(World.Environment.THE_END);
+    }
+
+    private ArenaSlot<DragonEggCarnivalConfig> createSlot(
+            DragonEggCarnivalConfig config, String name) {
+        config.setAreaName(name);
+        return new DragonEggCarnivalSlot(plugin, config);
     }
 }
