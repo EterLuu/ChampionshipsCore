@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.core.game.manager;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.schedule.ScheduleManager;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -18,11 +18,11 @@ public final class ParticipantFixture {
         TestObjects.set(manager, "participants", registry);
     }
 
-    public void claim(BaseGameInstance area, UUID... ids) {
+    public void claim(ArenaSlot<?> area, UUID... ids) {
         claim(area, List.of(), List.of(ids));
     }
 
-    public void claim(BaseGameInstance area, List<ChampionshipTeam> teams, Collection<UUID> ids) {
+    public void claim(ArenaSlot<?> area, List<ChampionshipTeam> teams, Collection<UUID> ids) {
         registry.claim(area, teams, ids, false);
     }
 
@@ -42,7 +42,7 @@ public final class ParticipantFixture {
                     }
 
                     @Override
-                    public void track(BaseGameInstance instance) {
+                    public void track(ArenaSlot<?> instance) {
                         if (instance.getGameTypeEnum() != game
                                 || !context.equals(instance.getExecutionContext()))
                             throw new AssertionError("Wrong scoring run");
@@ -52,7 +52,7 @@ public final class ParticipantFixture {
         return context;
     }
 
-    public void spectating(UUID id, BaseGameInstance area, boolean spectator) {
+    public void spectating(UUID id, ArenaSlot<?> area, boolean spectator) {
         registry.presence.participantSpectating(id, area, spectator);
     }
 
@@ -60,7 +60,7 @@ public final class ParticipantFixture {
         registry.clear();
     }
 
-    public Runnable claimForNextRound(BaseGameInstance area, UUID player) {
+    public Runnable claimForNextRound(ArenaSlot<?> area, UUID player) {
         var admission = registry.claim(area, List.of(), List.of(player), true);
         return () -> registry.release(admission, ParticipantRegistry.Exit.NEXT_ROUND);
     }

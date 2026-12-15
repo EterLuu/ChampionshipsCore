@@ -16,9 +16,9 @@ import java.util.*;
 /** Shared player transitions while the game itself does not own movement. */
 public class ParticipantRecovery {
 
-    private final BaseGameInstance area;
+    private final SlotLifecycle<?> area;
 
-    ParticipantRecovery(BaseGameInstance area) {
+    ParticipantRecovery(SlotLifecycle<?> area) {
         this.area = area;
     }
 
@@ -108,7 +108,7 @@ public class ParticipantRecovery {
             if (area.isDisposed() || generation != area.captureGameGeneration()) return;
             Player player = Bukkit.getPlayer(id);
             if (player == null) continue;
-            BaseGameInstance current = area.plugin.getGameManager().getBasePlayerArea(id);
+            SlotLifecycle<?> current = area.plugin.getGameManager().getBasePlayerArea(id);
             if (current == null || current == area) action.accept(player);
         }
     }
@@ -148,7 +148,7 @@ public class ParticipantRecovery {
             area.plugin
                     .getGameManager()
                     .getSpectatorManager()
-                    .enterParticipantSpectator(player, area);
+                    .enterParticipantSpectator(player, area.slot());
             return;
         }
         player.setGameMode(mode);
@@ -178,7 +178,7 @@ public class ParticipantRecovery {
         area.releaseCountdownViewer(player);
         var movement = area.plugin.getMovementAuthority();
         if (movement != null) movement.clear(player.getUniqueId());
-        area.plugin.getGameManager().getSpectatorManager().resumeParticipant(player, area);
+        area.plugin.getGameManager().getSpectatorManager().resumeParticipant(player, area.slot());
         player.getInventory().clear();
         PlayerStateService.clearEffects(player);
         PlayerStateService.disableFlight(player);

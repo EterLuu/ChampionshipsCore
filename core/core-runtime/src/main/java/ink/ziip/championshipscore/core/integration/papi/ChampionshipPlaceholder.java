@@ -10,7 +10,7 @@ import ink.ziip.championshipscore.core.daily.DailyLeaderboardMenu;
 import ink.ziip.championshipscore.core.daily.DailyMetric;
 import ink.ziip.championshipscore.core.daily.DailyPlayerSnapshot;
 import ink.ziip.championshipscore.core.daily.DailyStatSnapshot;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.platform.bukkit.text.ChampionshipTabText;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
@@ -90,7 +90,7 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
 
     private String tabPrefix(OfflinePlayer player) {
         if (isDaily()) {
-            BaseGameInstance activeGame =
+            ArenaSlot<?> activeGame =
                     plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
             if (activeGame != null) {
                 return ChampionshipTabText.gamePrefix(
@@ -100,7 +100,7 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
             if (team != null)
                 return ChampionshipTabText.bracketedPrefix(
                         MessageConfig.playerTextFormat(), team.getColoredName());
-            BaseGameInstance area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
+            ArenaSlot<?> area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
             if (area == null)
                 area = plugin.getGameManager().getSpectatorManager().areaOf(player.getUniqueId());
             String status =
@@ -121,7 +121,7 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
     }
 
     private String tabNameColor(OfflinePlayer player) {
-        BaseGameInstance area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
+        ArenaSlot<?> area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
         ChampionshipTeam team = visibleTeam(player);
         return ChampionshipTabText.playerNameColor(
                 MessageConfig.playerTextFormat(),

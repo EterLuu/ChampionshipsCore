@@ -123,6 +123,7 @@ public final class GameStartMainCommand extends BaseSubCommand {
             List<String> arenas =
                     new ArrayList<>(
                             IntStream.rangeClosed(1, count).mapToObj(Integer::toString).toList());
+            arenas.add("auto");
             arenas.add("all");
             return complete(arenas, args[args.length - 1]);
         }

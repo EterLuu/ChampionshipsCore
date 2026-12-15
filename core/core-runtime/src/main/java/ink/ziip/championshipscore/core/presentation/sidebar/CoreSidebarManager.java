@@ -8,10 +8,10 @@ import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.DailyPlayerSnapshot;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.SharedSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -236,7 +236,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         rendered.put(player.getUniqueId(), next);
     }
 
-    record GameView(BaseGameInstance instance, boolean spectator) {}
+    record GameView(ArenaSlot<?> instance, boolean spectator) {}
 
     GameView gameView(UUID id) {
         return gameView(plugin.getGameManager().presence().presenceOf(id));
@@ -287,10 +287,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
     }
 
     private RenderedSidebar renderGame(
-            Player player,
-            BaseGameInstance instance,
-            boolean spectator,
-            SidebarConfiguration config) {
+            Player player, ArenaSlot<?> instance, boolean spectator, SidebarConfiguration config) {
         SidebarConfiguration.GameTemplate game = config.game(instance.getGameTypeEnum());
         SidebarConfiguration.Template template =
                 game.templateFor(instance.getGameConfig().getConfigName());
@@ -373,7 +370,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         return rows;
     }
 
-    private static String formatGameStatus(SidebarConfiguration config, BaseGameInstance instance) {
+    private static String formatGameStatus(SidebarConfiguration config, ArenaSlot<?> instance) {
         if (instance.isIntroductionPhase()) {
             return instance.isInteractiveIntroductionPhase()
                     ? config.value(
@@ -388,7 +385,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                 "game.status." + stage.name().toLowerCase(java.util.Locale.ROOT), stage.toString());
     }
 
-    private String formatRoundLine(SidebarConfiguration config, BaseGameInstance instance) {
+    private String formatRoundLine(SidebarConfiguration config, ArenaSlot<?> instance) {
         int current = 0;
         int total = 0;
         if (instance.isFormalEventRun() && plugin.getScheduleManager() != null) {
@@ -528,10 +525,9 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         Map<String, Map<String, MapDescriptor>> worlds = new LinkedHashMap<>();
         for (GameTypeEnum gameType : GameTypeEnum.values()) {
             if (!plugin.getGameManager().isGameManagerLoaded(gameType)) continue;
-            BaseGameInstanceManager<? extends BaseGameInstance> manager =
-                    plugin.getGameManager().getAreaManager(gameType);
+            ArenaSlotManager<?, ?> manager = plugin.getGameManager().getAreaManager(gameType);
             if (manager == null) continue;
-            for (BaseGameInstance instance : manager.getRuntimeInstances()) {
+            for (ArenaSlot<?> instance : manager.getRuntimeInstances()) {
                 String mapName =
                         Objects.toString(
                                 instance.getGameConfig().getConfigName(),
@@ -695,5 +691,5 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
     private record RenderedSidebar(Component title, List<Component> lines) {}
 
     private record MapDescriptor(
-            GameTypeEnum game, String mapName, BaseGameConfig config, BaseGameInstance instance) {}
+            GameTypeEnum game, String mapName, BaseGameConfig config, ArenaSlot<?> instance) {}
 }

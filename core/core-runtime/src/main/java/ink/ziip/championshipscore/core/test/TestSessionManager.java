@@ -4,9 +4,9 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.instance.GameRun;
 import ink.ziip.championshipscore.core.game.instance.RunResult;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.ArenaSelection;
 import ink.ziip.championshipscore.core.game.start.GameStartArguments;
 import ink.ziip.championshipscore.core.game.start.GameStartService;
@@ -878,7 +878,7 @@ public final class TestSessionManager extends BaseManager
         TestEventPlan.Round round = orchestrator.plan().rounds().get(index);
         GameTypeEnum game = GameTypeEnum.fromCommand(round.game());
         GameStartArguments arguments =
-                new GameStartArguments(game, round.map(), List.of(), ArenaSelection.all());
+                new GameStartArguments(game, round.map(), List.of(), ArenaSelection.auto());
         if (!ownedRuns.isEmpty() || pendingStart != null && !pendingStart.result().isDone())
             throw new IllegalStateException("previous test round is still active");
         // Publish the gate before admission. A synchronous stop must see the in-flight batch.
@@ -905,7 +905,7 @@ public final class TestSessionManager extends BaseManager
     }
 
     /** Called at admission, while both the exact roster and run are still available. */
-    public synchronized void track(BaseGameInstance instance, Collection<ChampionshipTeam> teams) {
+    public synchronized void track(ArenaSlot<?> instance, Collection<ChampionshipTeam> teams) {
         // A stop racing an asynchronous start still owns that start's rollback.
         TestSession session = cleanupOwner != null ? cleanupOwner : active;
         if (session == null

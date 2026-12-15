@@ -4,8 +4,8 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.command.BaseSubCommand;
 import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -168,10 +168,9 @@ public class WorldDeleteSubCommand extends BaseSubCommand {
 
     private @Nullable String findMapOwner(String worldName) {
         for (GameTypeEnum gameType : GameTypeEnum.values()) {
-            BaseGameInstanceManager<? extends BaseGameInstance> manager =
-                    plugin.getGameManager().getAreaManager(gameType);
+            ArenaSlotManager<?, ?> manager = plugin.getGameManager().getAreaManager(gameType);
             if (manager == null) continue;
-            for (BaseGameInstance instance : manager.getRuntimeInstances()) {
+            for (ArenaSlot<?> instance : manager.getRuntimeInstances()) {
                 if (worldName.equals(instance.getWorldName()))
                     return gameType.name() + ":" + instance.getGameConfig().getConfigName();
             }

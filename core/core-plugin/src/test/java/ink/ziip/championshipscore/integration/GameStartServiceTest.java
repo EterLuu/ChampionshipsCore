@@ -17,11 +17,11 @@ import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
-import ink.ziip.championshipscore.core.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.core.game.manager.GameAdmission;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.ArenaSelection;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.GameStartArguments;
@@ -1059,6 +1059,13 @@ class GameStartServiceTest {
                     area.getGameConfig().getPlayerSpawnPoints().set("area3", List.of());
                     var selected = ArenaSelection.parse("3");
                     var valid = ArenaSelection.parse("2,4");
+                    assertEquals(
+                            List.of(area),
+                            targets.forGame(game, List.of(area), 2, ArenaSelection.auto()));
+                    assertEquals(
+                            List.of(0),
+                            ink.ziip.championshipscore.core.game.start.SubArenaSupport.resolve(
+                                    area, ArenaSelection.auto(), 2));
                     assertEquals(List.of(area), targets.forGame(game, List.of(area), 2, valid));
                     assertThrows(
                             IllegalArgumentException.class,
@@ -1185,7 +1192,7 @@ class GameStartServiceTest {
         List<ChampionshipTeam> requested;
         GameRunMode mode;
         boolean failBingo;
-        BaseGameInstance selected;
+        ArenaSlot<?> selected;
         ArenaSelection selection;
 
         private RecordingManager() {
@@ -1204,7 +1211,7 @@ class GameStartServiceTest {
                 @Override
                 public boolean startMulti(
                         GameTypeEnum g,
-                        BaseMultiTeamGameInstance area,
+                        ArenaSlot<?> area,
                         boolean intro,
                         GameRunMode mode,
                         List<ChampionshipTeam> teams,
@@ -1215,7 +1222,7 @@ class GameStartServiceTest {
                 }
 
                 @Override
-                public List<BasePairedGameInstance> startPaired(
+                public List<ArenaSlot<?>> startPaired(
                         GameTypeEnum g,
                         String map,
                         List<TwoVTwoVector> pairs,

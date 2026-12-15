@@ -1,7 +1,7 @@
 package ink.ziip.championshipscore.core.daily;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
@@ -44,5 +44,5 @@ public interface DailyGameAdapter {
         }
     }
 
-    record StartResult(String map, BaseGameInstance instance) {}
+    record StartResult(String map, ArenaSlot<?> instance) {}
 }

@@ -4,9 +4,9 @@ import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.world.*;
@@ -221,7 +221,7 @@ public class PrepareSessionManager extends BaseManager
         handleActionClick(player, session, publish ? "publish" : "save-draft");
     }
 
-    private BaseGameInstanceManager<?> requireManager(MapTemplateId id) throws IOException {
+    private ArenaSlotManager<?, ?> requireManager(MapTemplateId id) throws IOException {
         var games = plugin.getGameManager();
         if (!games.isGameManagerLoaded(id.game()) && !games.loadGameForEditing(id.game()))
             throw new IOException("Unavailable manager");
@@ -361,7 +361,7 @@ public class PrepareSessionManager extends BaseManager
     public void createAndEnter(
             @NotNull Player player, @NotNull GameTypeEnum gameType, @NotNull String name) {
         if (!mayEnter(player)) return;
-        BaseGameInstanceManager<?> mgr = plugin.getGameManager().getAreaManager(gameType);
+        ArenaSlotManager<?, ?> mgr = plugin.getGameManager().getAreaManager(gameType);
         if (mgr == null) {
             CoreMessages.sendAdminError(
                     player, MapEditorMessages.MAP_EDITOR_SESSION_GAME_UNAVAILABLE);
@@ -389,7 +389,7 @@ public class PrepareSessionManager extends BaseManager
 
     public boolean deleteArea(
             @NotNull Player player, @NotNull GameTypeEnum gameType, @NotNull String name) {
-        BaseGameInstanceManager<?> mgr = plugin.getGameManager().getAreaManager(gameType);
+        ArenaSlotManager<?, ?> mgr = plugin.getGameManager().getAreaManager(gameType);
         if (mgr == null
                 || mapLocks.containsKey(lockKey(gameType, name))
                 || writes.busy(mgr.getMapConfig(name))) {
@@ -415,7 +415,7 @@ public class PrepareSessionManager extends BaseManager
                     player, MapEditorMessages.MAP_EDITOR_SESSION_UNSUPPORTED_GAME);
             return;
         }
-        BaseGameInstanceManager<?> mgr = plugin.getGameManager().getAreaManager(gameType);
+        ArenaSlotManager<?, ?> mgr = plugin.getGameManager().getAreaManager(gameType);
         var target = mgr == null ? null : mgr.getSetupTarget(gameType, areaName);
         if (target == null) {
             CoreMessages.sendAdminError(
@@ -860,7 +860,7 @@ public class PrepareSessionManager extends BaseManager
     /** Explains the actual map state instead of describing every rejected map as unpublished. */
     public @Nullable String getStartFailureReason(
             @NotNull GameTypeEnum gameType, @NotNull String mapName) {
-        BaseGameInstanceManager<?> mgr = plugin.getGameManager().getAreaManager(gameType);
+        ArenaSlotManager<?, ?> mgr = plugin.getGameManager().getAreaManager(gameType);
         var config = mgr == null ? null : mgr.getMapConfig(mapName);
         if (config == null)
             return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-1");

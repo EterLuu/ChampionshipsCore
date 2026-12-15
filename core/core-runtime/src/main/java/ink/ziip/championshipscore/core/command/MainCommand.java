@@ -4,7 +4,7 @@ import ink.ziip.championshipscore.core.ChampionshipPermissions;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.ServerMessages;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.command.Command;
@@ -179,7 +179,7 @@ public class MainCommand implements TabExecutor, TabCompleter {
 
     /** A disabled game's maps never leak through a later argument's completion. */
     protected List<String> enabledAreaNames(@Nullable GameTypeEnum game) {
-        BaseGameInstanceManager<?> manager =
+        ArenaSlotManager<?, ?> manager =
                 game == null ? null : plugin.getGameManager().getAreaManager(game);
         return GameTabCompletion.mapNames(
                 game,

@@ -23,6 +23,7 @@ import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.game.SubArenaPolicy;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -997,6 +998,11 @@ public final class RobotArea extends BaseMultiTeamGameInstance {
         boolean spectator = sidebar.spectator();
         sidebar.put("robot.room", spectator ? "—" : roomName(viewer));
         sidebar.put("robot.timer", Integer.toString(getTimer()));
+    }
+
+    @Override
+    public SubArenaPolicy subArenaPolicy() {
+        return SubArenaPolicy.TEAM_LANE;
     }
 
     @Override

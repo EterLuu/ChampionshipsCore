@@ -18,14 +18,14 @@ public final class InstanceFixture {
         set(area, "timerBar", new GameTimerBar(area));
     }
 
-    public static Object preparation(BaseGameInstance area) throws ReflectiveOperationException {
+    public static Object preparation(SlotLifecycle<?> area) throws ReflectiveOperationException {
         return ((GameRun)
                         ink.ziip.championshipscore.support.TestObjects.field(area.getClass(), "run")
                                 .get(area))
                 .preparation;
     }
 
-    public static boolean introductionEnabled(BaseGameInstance area)
+    public static boolean introductionEnabled(SlotLifecycle<?> area)
             throws ReflectiveOperationException {
         var preparation = preparation(area);
         return ink.ziip.championshipscore.support.TestObjects.field(

@@ -212,7 +212,10 @@ class ParticipantHandoffTest {
     private void installSession(BaseGameInstance area) throws Exception {
         var type = Class.forName(SpectatorManager.class.getName() + "$SpectatorSession");
         var constructor =
-                type.getDeclaredConstructor(UUID.class, BaseGameInstance.class, boolean.class);
+                type.getDeclaredConstructor(
+                        UUID.class,
+                        ink.ziip.championshipscore.core.game.slot.ArenaSlot.class,
+                        boolean.class);
         constructor.setAccessible(true);
         var sessions =
                 (Map<UUID, Object>) field(SpectatorManager.class, "sessions").get(spectators);

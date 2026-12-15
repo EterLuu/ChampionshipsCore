@@ -162,11 +162,11 @@ def check(root: Path) -> tuple[int, list[str]]:
             if (
                 file.name.endswith("Manager.java")
                 and game_code
-                and file.name != "BaseGameInstanceManager.java"
+                and owned.as_posix() != "core/game/slot/ArenaSlotManager.java"
                 and re.search(r"instancesByMap\s*=\s*new", text)
             ):
                 errors.append(
-                    f"{relative}: runtime-copy registry belongs in BaseGameInstanceManager"
+                    f"{relative}: runtime-copy registry belongs in ArenaSlotManager"
                 )
             if owned.parts[:2] == ("api", "object"):
                 errors.append(f"{relative}: models belong in their owning game or schedule domain")

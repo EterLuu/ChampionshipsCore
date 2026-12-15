@@ -29,14 +29,14 @@ public final class CountdownBlockDisappearance {
     private static final int DURATION_TICKS = 60;
 
     private final RuntimePlugin plugin;
-    private final BaseGameInstance instance;
+    private final SlotLifecycle<?> instance;
     private final List<BlockState> snapshots = new ArrayList<>();
     private final Set<UUID> virtualViewers = new LinkedHashSet<>();
     private boolean virtualOnly;
     private BukkitTask task;
     private long generation;
 
-    CountdownBlockDisappearance(@NotNull RuntimePlugin plugin, @NotNull BaseGameInstance instance) {
+    CountdownBlockDisappearance(@NotNull RuntimePlugin plugin, @NotNull SlotLifecycle<?> instance) {
         this.plugin = plugin;
         this.instance = instance;
     }

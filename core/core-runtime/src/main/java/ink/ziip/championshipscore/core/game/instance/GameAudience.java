@@ -10,9 +10,9 @@ import java.util.function.Consumer;
 
 /** Resolve the current connections for the admitted roster, plus the arena's external viewers. */
 public class GameAudience {
-    private final BaseGameInstance area;
+    private final SlotLifecycle<?> area;
 
-    protected GameAudience(BaseGameInstance area) {
+    protected GameAudience(SlotLifecycle<?> area) {
         this.area = area;
     }
 

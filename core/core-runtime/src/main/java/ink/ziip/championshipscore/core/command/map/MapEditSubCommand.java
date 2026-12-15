@@ -4,7 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.command.BaseSubCommand;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -53,7 +53,7 @@ public final class MapEditSubCommand extends BaseSubCommand {
                             "%games%", supportedNames()));
             return true;
         }
-        BaseGameInstanceManager<?> manager = plugin.getGameManager().getAreaManager(game);
+        ArenaSlotManager<?, ?> manager = plugin.getGameManager().getAreaManager(game);
         if (manager == null) {
             CoreMessages.sendAdminError(sender, MapEditorMessages.MAP_EDITOR_COMMAND_NO_MANAGER);
             return true;

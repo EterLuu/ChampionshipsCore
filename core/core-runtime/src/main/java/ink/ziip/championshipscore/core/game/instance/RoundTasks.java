@@ -20,10 +20,10 @@ public final class RoundTasks {
     }
 
     private final GameRun owner;
-    private final BaseGameInstance area;
+    private final SlotLifecycle<?> area;
     private final Set<Entry> pending = new HashSet<>();
 
-    RoundTasks(BaseGameInstance area, GameRun owner) {
+    RoundTasks(SlotLifecycle<?> area, GameRun owner) {
         this.area = area;
         this.owner = owner;
     }

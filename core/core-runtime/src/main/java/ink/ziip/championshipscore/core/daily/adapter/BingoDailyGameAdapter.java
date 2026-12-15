@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.core.daily.adapter;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.daily.DailyGameAdapter;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -70,7 +70,7 @@ public final class BingoDailyGameAdapter implements DailyGameAdapter {
                                         .thenApply(
                                                 accepted -> {
                                                     if (!accepted || !request.active()) return null;
-                                                    BaseGameInstance instance =
+                                                    ArenaSlot<?> instance =
                                                             plugin.getGameManager()
                                                                     .getActiveTeamInstance(
                                                                             teams.getFirst());

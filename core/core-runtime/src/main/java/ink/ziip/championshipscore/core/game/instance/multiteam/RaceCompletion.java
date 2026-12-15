@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.core.game.instance.multiteam;
 
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -13,11 +14,13 @@ import java.util.function.Predicate;
 public final class RaceCompletion {
     private RaceCompletion() {}
 
-    public static boolean ready(BaseMultiTeamGameInstance area, Predicate<UUID> finished) {
+    public static boolean ready(ArenaSlot<?> area, Predicate<UUID> finished) {
         if (area.isDisposed() || area.getGameStageEnum() != GameStageEnum.PROGRESS) return false;
         boolean daily = area.getRunMode() == GameRunMode.DAILY;
         return allFinished(
-                area.getGamePlayers(), id -> !daily || Bukkit.getPlayer(id) != null, finished);
+                area.getParticipantUniqueIds(),
+                id -> !daily || Bukkit.getPlayer(id) != null,
+                finished);
     }
 
     /** An empty or fully disconnected DAILY roster follows abandonment, never normal settlement. */

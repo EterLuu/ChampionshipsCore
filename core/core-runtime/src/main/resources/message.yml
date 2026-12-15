@@ -2471,7 +2471,7 @@ code-text:
     kill-team-happy-ghast-1: "队伍=%arg1% 已淘汰，对应快乐恶魂死亡"
   arena-selection:
     text-1: "子场地编号必须为正整数且不能重复"
-    parse-1: "子场地使用 all 或从 1 开始的编号，例如 1、1,3"
+    parse-1: "子场地使用 auto、all 或从 1 开始的编号，例如 1、1,3"
     resolve-1: "地图没有可用子场地"
     resolve-2: "子场地编号超出范围；可用编号为 1–%arg1%"
   game-start-arguments:
@@ -2643,11 +2643,11 @@ code-text:
     admin-commands-3: "兼容指令：管理队伍、查看名单与队伍传送"
     admin-commands-4: "/cc team member add|delete <队伍> <玩家>"
     admin-commands-5: "管理队伍成员"
-    admin-commands-6: "/cc game start <游戏> <地图|auto> [all|队伍...] [--arena all|编号]"
+    admin-commands-6: "/cc game start <游戏> <地图|auto> [all|队伍...] [--arena auto|all|编号]"
     admin-commands-7: "仅为指定队伍启动常规单局，不播报规则或自动调度观战者"
     admin-commands-8: "/cc game stop <游戏> <场地> <实例> --confirm"
     admin-commands-9: "精确结束一个运行实例；已开赛则正常结算"
-    admin-commands-10: "/cc event start <游戏> [地图|auto] [all|队伍...] [--arena all|编号]"
+    admin-commands-10: "/cc event start <游戏> [地图|auto] [all|队伍...] [--arena auto|all|编号]"
     admin-commands-11: "开始常规正式比赛并管理规则、观战者和赛程；再次执行会紧急停止"
     admin-commands-12: "/cc event teams import <cc-web链接或令牌> --confirm"
     admin-commands-13: "导入赛事阵容，同届保留积分，跨届重置积分与轮次"
@@ -2753,7 +2753,7 @@ code-text:
     constructor-1: "重置正式比赛轮次"
   event-start-sub-command:
     constructor-1: "开始正式比赛；进行中时再次执行会紧急停止"
-    constructor-2: "/cc event start <游戏> [地图|auto] [all|队伍...] [--arena all|编号]"
+    constructor-2: "/cc event start <游戏> [地图|auto] [all|队伍...] [--arena auto|all|编号]"
     on-command-1: "地图、执行端或比赛状态不满足启动条件"
   event-stop-sub-command:
     constructor-1: "停止正式比赛的赛程任务"
@@ -2817,7 +2817,7 @@ code-text:
     constructor-1: "启动单局或精确结束指定运行实例"
   game-start-main-command:
     constructor-1: "指定地图与参赛队伍启动单局"
-    constructor-2: "/cc game start <游戏> <地图|auto> [all|队伍...] [--arena all|编号]"
+    constructor-2: "/cc game start <游戏> <地图|auto> [all|队伍...] [--arena auto|all|编号]"
     on-command-1: "执行端启动失败：%arg1%"
   game-stop-sub-command:
     constructor-1: "精确结束一个场地实例（已开赛则正常结算）"

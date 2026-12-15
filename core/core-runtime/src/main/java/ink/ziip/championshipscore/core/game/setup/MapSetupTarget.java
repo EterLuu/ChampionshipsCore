@@ -2,7 +2,8 @@ package ink.ziip.championshipscore.core.game.setup;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.World;
@@ -19,7 +20,7 @@ public record MapSetupTarget(
         @NotNull GameTypeEnum gameType,
         @NotNull String name,
         @NotNull BaseGameConfig config,
-        @NotNull BaseGameInstanceManager<?> manager)
+        @NotNull ArenaSlotManager<?, ?> manager)
         implements SetupTarget {
     @Override
     public @NotNull String worldName() {
@@ -38,8 +39,7 @@ public record MapSetupTarget(
 
     @Override
     public @NotNull CompletableFuture<Boolean> saveMap(@NotNull World.Environment environment) {
-        ink.ziip.championshipscore.core.game.instance.BaseGameInstance representative =
-                manager.getArea(name);
+        ArenaSlot<?> representative = manager.getArea(name);
         return representative == null
                         || representative.getGameConfig() != config
                         || !manager.canEditMap(name)

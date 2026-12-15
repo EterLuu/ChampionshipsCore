@@ -1,7 +1,7 @@
 package ink.ziip.championshipscore.games.registry;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.games.acerace.AceRaceManager;
 import ink.ziip.championshipscore.games.battlebox.BattleBoxManager;
 import ink.ziip.championshipscore.games.bingo.BingoManager;
@@ -29,7 +29,7 @@ import java.util.*;
 import java.util.function.Function;
 
 /** Typed lookup and construction use the same game definition and the same arena manager. */
-public final class GameModule<M extends BaseGameInstanceManager<?>> implements GameRegistry.Key<M> {
+public final class GameModule<M extends ArenaSlotManager<?, ?>> implements GameRegistry.Key<M> {
     private static final Map<GameTypeEnum, GameModule<?>> ALL = new EnumMap<>(GameTypeEnum.class);
     public static final GameModule<BingoManager> BINGO =
             new GameModule<>(GameTypeEnum.Bingo, BingoManager.class, BingoManager::new);
@@ -111,8 +111,8 @@ public final class GameModule<M extends BaseGameInstanceManager<?>> implements G
             throw new IllegalStateException("Duplicate game: " + game.name());
     }
 
-    public static Map<GameTypeEnum, BaseGameInstanceManager<?>> createAll(RuntimePlugin plugin) {
-        var managers = new EnumMap<GameTypeEnum, BaseGameInstanceManager<?>>(GameTypeEnum.class);
+    public static Map<GameTypeEnum, ArenaSlotManager<?, ?>> createAll(RuntimePlugin plugin) {
+        var managers = new EnumMap<GameTypeEnum, ArenaSlotManager<?, ?>>(GameTypeEnum.class);
         for (var game : GameTypeEnum.values())
             managers.put(game, definition(game).factory.apply(plugin));
         return Collections.unmodifiableMap(managers);

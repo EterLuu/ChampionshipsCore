@@ -6,7 +6,7 @@ import ink.ziip.championshipscore.core.config.message.EventMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.finale.FinaleArena;
 import ink.ziip.championshipscore.core.finale.FinaleGameDefinition;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 
 import org.bukkit.Bukkit;
@@ -60,7 +60,7 @@ final class FinaleAreaControlSubCommand extends BaseSubCommand {
             return true;
         }
         var manager = plugin.getGameManager().getAreaManager(definition.gameType());
-        BaseGameInstance area = manager == null ? null : manager.getArea(args[0]);
+        ArenaSlot<?> area = manager == null ? null : manager.getArea(args[0]);
         if (area == null) {
             CoreMessages.sendAdminError(sender, EventMessages.FINALE_DODGEBOLT_AREA_MISSING);
             return true;

@@ -26,7 +26,7 @@ docs/
 | 编号 | 文档 | 内容 |
 | --- | --- | --- |
 | 2.1 | [游戏指南](02-games/01-games.md) | 游戏标识、玩法与决赛规则 |
-| 2.2 | [比赛启动](02-games/02-game-start.md) | 选图、选队、自动分配与子场地 |
+| 2.2 | [比赛启动](02-games/02-game-start.md) | 选图、选队、按队数自动分区与指定编号 |
 | 2.3 | [地图编辑](02-games/03-map-editing.md) | 草稿、世界绑定、校验、发布与 BuildMart 蓝图 |
 | 2.4 | [自由游玩](02-games/04-daily-mode.md) | DAILY 队列、同行小队、战绩和占位符 |
 | 2.5 | [积分与展示](02-games/05-presentation.md) | 权重、投票、观战、聊天、PAPI 与侧栏 |
@@ -52,7 +52,7 @@ docs/
 | 4.3 | [旁观、实体显隐与 Tab 契约](04-development/03-spectator-visibility-contract.md) | 角色、实体线程、模式包和行为资格 |
 | 4.4 | [玩家身份、登录链路与 UUID 契约](04-development/04-player-uuid-contract.md) | 代理准入、AuthMe、转发凭据与迁移 |
 | 4.5 | [地图模板、空间网格与世界虚拟化契约](04-development/05-world-templates-and-virtualization.md) | 发布与回滚、网格、租约、地图重命名和蓝图 |
-| 4.6 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | 21 项接入表、阶段图、移动、规则介绍与 DAILY |
+| 4.6 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | 21 项接入表、场地与会话、阶段事件、移动、规则介绍与 DAILY |
 | 4.7 | [比赛生命周期、阶段任务与并发准则](04-development/07-match-lifecycle.md) | 准入、路由、跨轮交接、停赛与撤销 |
 | 4.8 | [四方言数据库、积分 WAL 与交付准则](04-development/08-data-and-delivery.md) | 数据库迁移、积分重放、赛事同步与发布 |
 | 4.9 | [配置快照、MiniMessage、声明式 GUI 与展示资源](04-development/09-presentation-resources.md) | 配置版本、菜单、侧栏和跨服展示 |

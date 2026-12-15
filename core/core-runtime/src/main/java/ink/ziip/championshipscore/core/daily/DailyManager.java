@@ -6,10 +6,9 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.DailyMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
@@ -322,7 +321,7 @@ public final class DailyManager extends BaseManager {
 
     /** Applies a leave request originating on the remote Bingo worker. */
     public synchronized @NotNull Set<UUID> leaveActiveFromRemote(
-            @NotNull BaseGameInstance instance, @NotNull UUID requester) {
+            @NotNull ArenaSlot<?> instance, @NotNull UUID requester) {
         DailySession session = sessions.get(instance);
         if (session == null || sessions.get(requester) != session) return Set.of();
         Set<UUID> leaving = leaveGroup(session, requester);
@@ -342,8 +341,7 @@ public final class DailyManager extends BaseManager {
         if (!sessions.detach(session, leaving)) return false;
         for (ChampionshipTeam team : session.teams())
             plugin.getTeamManager().removeTransientMembers(team, leaving);
-        if (session.instance() instanceof BaseMultiTeamGameInstance multiTeam)
-            multiTeam.removeRuntimePlayers(leaving);
+        session.instance().removeRuntimePlayers(leaving);
         plugin.getGameManager().releaseInstancePlayers(session.instance(), leaving);
         for (UUID uuid : leaving) {
             isolationService.detach(uuid, session);
@@ -503,11 +501,11 @@ public final class DailyManager extends BaseManager {
         return sessions.get(player);
     }
 
-    public @Nullable DailySession session(BaseGameInstance instance) {
+    public @Nullable DailySession session(ArenaSlot<?> instance) {
         return sessions.get(instance);
     }
 
-    public void attachSpectator(BaseGameInstance instance, UUID player) {
+    public void attachSpectator(ArenaSlot<?> instance, UUID player) {
         DailySession session = sessions.get(instance);
         if (session != null) isolationService.attach(player, session.matchId());
     }
@@ -746,7 +744,7 @@ public final class DailyManager extends BaseManager {
     }
 
     /** Receives the normal game end event; formal/GAME instances are ignored. */
-    public void finish(@NotNull BaseGameInstance instance) {
+    public void finish(@NotNull ArenaSlot<?> instance) {
         if (instance.getRunMode() != GameRunMode.DAILY) return;
         DailySession session = sessions.get(instance);
         if (session == null) return;
@@ -754,7 +752,7 @@ public final class DailyManager extends BaseManager {
     }
 
     /** Releases a DAILY reservation that failed before it could emit the normal end event. */
-    public synchronized void abort(@NotNull BaseGameInstance instance) {
+    public synchronized void abort(@NotNull ArenaSlot<?> instance) {
         DailySession session = sessions.get(instance);
         if (session == null) return;
         broadcast(session.players(), DailyMessages.DAILY_MATCH_ABORTED);
@@ -780,7 +778,7 @@ public final class DailyManager extends BaseManager {
     }
 
     /** Release the roster and transient teams before the empty arena begins its own reset. */
-    public void releaseSession(@NotNull BaseGameInstance instance) {
+    public void releaseSession(@NotNull ArenaSlot<?> instance) {
         DailySession session = sessions.get(instance);
         if (session != null) cleanup(session);
     }
@@ -872,12 +870,12 @@ public final class DailyManager extends BaseManager {
     }
 
     /** Only the uncommitted FIFO groups may resume queueing after a failed reservation. */
-    public Set<UUID> pendingQueuePlayers(BaseGameInstance instance) {
+    public Set<UUID> pendingQueuePlayers(ArenaSlot<?> instance) {
         var queue = queues.get(instance.getGameTypeEnum());
         return queue == null || sessions.get(instance) != null ? Set.of() : queue.players();
     }
 
-    private boolean awaitingQueueCommit(BaseGameInstance instance, UUID player) {
+    private boolean awaitingQueueCommit(ArenaSlot<?> instance, UUID player) {
         var queue = queues.get(instance.getGameTypeEnum());
         return queue != null && sessions.get(instance) == null && queue.contains(player);
     }

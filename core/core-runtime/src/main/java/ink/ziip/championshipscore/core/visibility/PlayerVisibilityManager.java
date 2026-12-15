@@ -4,7 +4,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -168,7 +168,7 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         return session != null && session.equals(sessionByPlayer.get(second));
     }
 
-    private record LocatorField(BaseGameInstance instance, int partition, UUID session) {}
+    private record LocatorField(ArenaSlot<?> instance, int partition, UUID session) {}
 
     /** Locator filtering is independent of Tab and never widens a game's entity policy. */
     public Map<UUID, Set<UUID>> locatorAudiences() {
@@ -236,8 +236,8 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
 
     public @NotNull List<String> describe(@NotNull UUID playerId) {
         PlayerVisibilityState state = states.getOrDefault(playerId, DEFAULT_STATE);
-        BaseGameInstance participant = plugin.getGameManager().getBasePlayerArea(playerId);
-        BaseGameInstance spectator = plugin.getGameManager().getPlayerSpectatorStatus(playerId);
+        ArenaSlot<?> participant = plugin.getGameManager().getBasePlayerArea(playerId);
+        ArenaSlot<?> spectator = plugin.getGameManager().getPlayerSpectatorStatus(playerId);
         boolean forcedAll =
                 plugin.getGameManager().getSpectatorManager().isGameSpectator(playerId)
                         || spectator != null
@@ -301,7 +301,7 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
     }
 
     private record ViewerPolicy(
-            UUID id, boolean spectator, BaseGameInstance area, ChampionshipTeam team) {}
+            UUID id, boolean spectator, ArenaSlot<?> area, ChampionshipTeam team) {}
 
     private ViewerPolicy viewerPolicy(UUID id) {
         return new ViewerPolicy(
@@ -315,14 +315,13 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         UUID viewerId = viewer.id();
         boolean viewerIsSpectator = viewer.spectator();
         if (viewerIsSpectator) return true;
-        BaseGameInstance participant = viewer.area();
+        ArenaSlot<?> participant = viewer.area();
         boolean viewerAlwaysSeesAll = participant == null;
         ChampionshipTeam viewerTeam = viewer.team();
         ChampionshipTeam targetTeam = plugin.getTeamManager().getTeamByPlayer(targetId);
-        BaseGameInstance targetSpectatorArea =
+        ArenaSlot<?> targetSpectatorArea =
                 plugin.getGameManager().getPlayerSpectatorStatus(targetId);
-        BaseGameInstance targetParticipantArea =
-                plugin.getGameManager().getBasePlayerArea(targetId);
+        ArenaSlot<?> targetParticipantArea = plugin.getGameManager().getBasePlayerArea(targetId);
         boolean targetIsSpectator =
                 plugin.getGameManager().getSpectatorManager().isGameSpectator(targetId);
         boolean targetIsCorrespondingSpectator =

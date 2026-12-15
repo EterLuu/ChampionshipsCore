@@ -7,8 +7,8 @@ import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.bingo.BingoArenaProvider;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
 import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.bingo.MessageService;
 import ink.ziip.championshipscore.core.world.WorldManager;
@@ -420,8 +420,7 @@ public class BingoManager extends BaseGameInstanceManager<BingoArea> implements 
     }
 
     public boolean startLocal(
-            BingoStartRequest<ChampionshipTeam> request,
-            Predicate<BaseMultiTeamGameInstance> admit) {
+            BingoStartRequest<ChampionshipTeam> request, Predicate<ArenaSlot<?>> admit) {
         var area = getArea(request.area());
         if (area == null || area.isDisposed() || area.getGameStageEnum() != GameStageEnum.WAITING)
             return false;

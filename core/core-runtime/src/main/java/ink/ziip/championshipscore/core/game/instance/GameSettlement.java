@@ -25,14 +25,14 @@ final class GameSettlement {
     }
 
     private static final long DISPLAY_TICKS = 200L;
-    private final BaseGameInstance area;
+    private final SlotLifecycle<?> area;
     private final GameRun run;
     private volatile Phase phase = Phase.ACTIVE;
     private long generation;
     private BukkitTask display;
     private BukkitTask displayBar;
 
-    GameSettlement(BaseGameInstance area, GameRun run) {
+    GameSettlement(SlotLifecycle<?> area, GameRun run) {
         this.area = area;
         this.run = run;
     }
@@ -149,7 +149,8 @@ final class GameSettlement {
             var schedules = area.plugin.getScheduleManager();
             if (FinaleGameRegistry.isRegistered(game)) {
                 startDisplayBar(false);
-                schedules.settleEventRound(game, List.of(area), false, () -> {}, DISPLAY_TICKS);
+                schedules.settleEventRound(
+                        game, List.of(area.slot()), false, () -> {}, DISPLAY_TICKS);
             }
             // A late Worker or journal acknowledgement may outlive its round's shared display.
             else if (!run.context.equals(schedules.formalRound(game))) release(false);

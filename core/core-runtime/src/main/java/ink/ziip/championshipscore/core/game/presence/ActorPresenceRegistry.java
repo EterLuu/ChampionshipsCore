@@ -1,8 +1,8 @@
 package ink.ziip.championshipscore.core.game.presence;
 
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence.Role;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.EditorSession;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -38,7 +38,7 @@ public final class ActorPresenceRegistry {
         return presenceOf(id).role() != Role.LOBBY_IDLE;
     }
 
-    public BaseGameInstance activeMatchOf(UUID id) {
+    public ArenaSlot<?> activeMatchOf(UUID id) {
         return presenceOf(id).activeMatch();
     }
 
@@ -73,7 +73,7 @@ public final class ActorPresenceRegistry {
         return ids;
     }
 
-    public synchronized boolean watch(UUID id, BaseGameInstance target) {
+    public synchronized boolean watch(UUID id, ArenaSlot<?> target) {
         if (target.isDisposed()) return false;
         var current = presenceOf(id);
         if (isOccupied(id) && !current.external()) return false;
@@ -136,7 +136,7 @@ public final class ActorPresenceRegistry {
 
     /** The caller has already detached any external viewers. Rollback restores the exact holds. */
     public synchronized Map<UUID, ActorPresence> claim(
-            BaseGameInstance area, Collection<UUID> ids, boolean introduction) {
+            ArenaSlot<?> area, Collection<UUID> ids, boolean introduction) {
         if (area.isDisposed()) throw new IllegalStateException("Cannot claim a disposed match");
         var mode = area.getRunMode();
         var game = area.getGameTypeEnum();
@@ -155,7 +155,7 @@ public final class ActorPresenceRegistry {
     }
 
     private static ActorPresence participant(
-            BaseGameInstance area, GameRunMode mode, boolean held, boolean spectator) {
+            ArenaSlot<?> area, GameRunMode mode, boolean held, boolean spectator) {
         return new ActorPresence(
                 held
                         ? Role.HELD_INTERMISSION
@@ -168,8 +168,7 @@ public final class ActorPresenceRegistry {
                 spectator);
     }
 
-    public synchronized boolean participantSpectating(
-            UUID id, BaseGameInstance area, boolean enabled) {
+    public synchronized boolean participantSpectating(UUID id, ArenaSlot<?> area, boolean enabled) {
         var p = presenceOf(id);
         if (p.area() != area || (!p.competitor() && p.role() != Role.HELD_INTERMISSION))
             return false;
@@ -179,7 +178,7 @@ public final class ActorPresenceRegistry {
     }
 
     public synchronized Set<UUID> release(
-            BaseGameInstance area,
+            ArenaSlot<?> area,
             Collection<UUID> ids,
             boolean nextRound,
             Map<UUID, ActorPresence> rollback) {
@@ -195,8 +194,8 @@ public final class ActorPresenceRegistry {
         return released;
     }
 
-    public synchronized Map<UUID, BaseGameInstance> endEvent(GameTypeEnum game) {
-        var released = new LinkedHashMap<UUID, BaseGameInstance>();
+    public synchronized Map<UUID, ArenaSlot<?>> endEvent(GameTypeEnum game) {
+        var released = new LinkedHashMap<UUID, ArenaSlot<?>>();
         actors.entrySet()
                 .removeIf(
                         entry -> {
@@ -210,7 +209,7 @@ public final class ActorPresenceRegistry {
         return released;
     }
 
-    public synchronized void dispose(BaseGameInstance area) {
+    public synchronized void dispose(ArenaSlot<?> area) {
         actors.values().removeIf(p -> p.area() == area && area != null);
     }
 

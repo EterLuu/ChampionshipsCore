@@ -1,9 +1,10 @@
 package ink.ziip.championshipscore.core.game.manager;
 
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.core.game.instance.GameInstanceHandler;
+import ink.ziip.championshipscore.core.game.event.EventScope;
+import ink.ziip.championshipscore.core.game.event.MatchProtectionTrait;
 import ink.ziip.championshipscore.core.game.instance.GameRun;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.GameMode;
@@ -24,7 +25,11 @@ public final class ScopedEventRouter implements Listener, AutoCloseable {
     private record Route(Class<? extends Event> type, EventPriority priority) {}
 
     private record ActiveMatchBinding(
-            GameRun run, Set<String> worlds, Map<Route, List<RegisteredListener>> handlers) {}
+            GameRun run, Set<String> worlds, Map<Route, List<Registration>> handlers) {}
+
+    private record Registration(EventScope scope, RegisteredListener listener, boolean passive) {}
+
+    private record Target(Object receiver) implements Listener {}
 
     private record Handler(Route route, EventExecutor executor, boolean ignoreCancelled) {}
 
@@ -32,45 +37,125 @@ public final class ScopedEventRouter implements Listener, AutoCloseable {
     private final Plugin plugin;
     private final ActorPresenceRegistry actors;
     // The registry already indexes UUID -> area, including late arrivals and detachments.
-    private final Map<BaseGameInstance, ActiveMatchBinding> active = new ConcurrentHashMap<>();
+    private final Map<ArenaSlot<?>, ActiveMatchBinding> active = new ConcurrentHashMap<>();
     private final Map<String, CopyOnWriteArrayList<ActiveMatchBinding>> worlds =
             new ConcurrentHashMap<>();
     // Retain passive action protection between rounds, even after the old run detaches.
     private final Set<Route> protections = new HashSet<>();
     private final Set<Route> subscriptions = new HashSet<>();
 
-    ScopedEventRouter(Plugin plugin, ActorPresenceRegistry actors) {
+    public ScopedEventRouter(Plugin plugin, ActorPresenceRegistry actors) {
         this.plugin = plugin;
         this.actors = actors;
     }
 
-    public void bind(BaseGameInstance area, Listener... listeners) {
+    public void bind(ArenaSlot<?> area, Listener... listeners) {
         if (area.isDisposed() || area.getGameStageEnum() == GameStageEnum.WAITING) return;
         var previous = active.get(area);
         if (previous != null && previous.run == area.currentRun()) return;
+        var binding = binding(area.currentRun());
+        for (var listener : listeners)
+            if (listener != null)
+                listen(binding, null, listener, listener instanceof MatchProtectionTrait);
+    }
+
+    private ActiveMatchBinding binding(GameRun run) {
+        var area = run.area();
+        if (!run.isCurrent()) throw new IllegalStateException("Expired game run");
+        var old = active.get(area);
+        if (old != null && old.run == run) return old;
         unbind(area);
-        Map<Route, List<RegisteredListener>> handlers = new HashMap<>();
-        for (var listener : listeners) {
-            if (listener == null) continue;
-            for (Handler handler :
-                    definitions.computeIfAbsent(listener.getClass(), ScopedEventRouter::discover)) {
-                var route = handler.route();
-                handlers.computeIfAbsent(route, ignored -> new ArrayList<>())
-                        .add(
-                                new RegisteredListener(
-                                        listener,
-                                        handler.executor(),
-                                        route.priority(),
-                                        plugin,
-                                        handler.ignoreCancelled()));
-                if (listener instanceof GameInstanceHandler) protections.add(route);
-                subscribe(route);
-            }
-        }
-        var binding = new ActiveMatchBinding(area.currentRun(), area.eventWorlds(), handlers);
+        var binding =
+                new ActiveMatchBinding(
+                        run, Set.copyOf(area.eventWorlds()), new ConcurrentHashMap<>());
         active.put(area, binding);
         for (String world : binding.worlds)
             worlds.computeIfAbsent(world, ignored -> new CopyOnWriteArrayList<>()).add(binding);
+        return binding;
+    }
+
+    public <E extends Event> void register(
+            EventScope scope,
+            Class<E> type,
+            EventPriority priority,
+            boolean ignoreCancelled,
+            java.util.function.Consumer<E> action) {
+        add(
+                binding(scope.run()),
+                scope,
+                this,
+                new Handler(
+                        new Route(type, priority),
+                        (ignored, event) -> action.accept(type.cast(event)),
+                        ignoreCancelled),
+                false);
+    }
+
+    public void listen(EventScope scope, Object listener, boolean passive) {
+        listen(binding(scope.run()), scope, listener, passive);
+    }
+
+    private void listen(
+            ActiveMatchBinding binding, EventScope scope, Object listener, boolean passive) {
+        Listener target = listener instanceof Listener l ? l : new Target(listener);
+        for (Handler handler :
+                definitions.computeIfAbsent(listener.getClass(), ScopedEventRouter::discover))
+            add(binding, scope, target, handler, passive);
+    }
+
+    private void add(
+            ActiveMatchBinding binding,
+            EventScope scope,
+            Listener listener,
+            Handler handler,
+            boolean passive) {
+        var route = handler.route();
+        subscribe(route);
+        if (passive && route.type() != PlayerMoveEvent.class) protections.add(route);
+        var registered =
+                new RegisteredListener(
+                        listener,
+                        handler.executor(),
+                        route.priority(),
+                        plugin,
+                        handler.ignoreCancelled());
+        binding.handlers
+                .computeIfAbsent(route, ignored -> new CopyOnWriteArrayList<>())
+                .add(new Registration(scope, registered, passive));
+    }
+
+    public void remove(EventScope scope) {
+        var area = scope.run().area();
+        var binding = active.get(area);
+        if (binding == null || binding.run != scope.run()) return;
+        binding.handlers
+                .values()
+                .removeIf(
+                        list -> {
+                            list.removeIf(handler -> handler.scope == scope);
+                            return list.isEmpty();
+                        });
+        if (binding.handlers.isEmpty()) unbind(area);
+    }
+
+    // EventExecutor requires a Bukkit Listener receiver. Compile a direct handle for plain objects.
+    private static EventExecutor executor(
+            Class<?> listener, java.lang.reflect.Method method, Class<? extends Event> type) {
+        if (Listener.class.isAssignableFrom(listener)) return EventExecutor.create(method, type);
+        try {
+            var handle = java.lang.invoke.MethodHandles.lookup().unreflect(method);
+            boolean shared = java.lang.reflect.Modifier.isStatic(method.getModifiers());
+            return (target, event) -> {
+                try {
+                    if (shared) handle.invoke(event);
+                    else handle.invoke(((Target) target).receiver, event);
+                } catch (Throwable failure) {
+                    throw new EventException(failure);
+                }
+            };
+        } catch (IllegalAccessException error) {
+            throw new IllegalStateException(error);
+        }
     }
 
     // Paper generates a typed executor once per method. Include interface defaults (Bingo) and
@@ -90,7 +175,7 @@ public final class ScopedEventRouter implements Listener, AutoCloseable {
             handlers.add(
                     new Handler(
                             new Route(type, annotation.priority()),
-                            EventExecutor.create(method, type),
+                            executor(listener, method, type),
                             annotation.ignoreCancelled()));
         }
         return List.copyOf(handlers);
@@ -115,7 +200,7 @@ public final class ScopedEventRouter implements Listener, AutoCloseable {
         subscriptions.add(route);
     }
 
-    public void unbind(BaseGameInstance area) {
+    public void unbind(ArenaSlot<?> area) {
         var binding = active.remove(area);
         if (binding == null) return;
         for (String world : binding.worlds) {
@@ -125,7 +210,7 @@ public final class ScopedEventRouter implements Listener, AutoCloseable {
         }
     }
 
-    BaseGameInstance activeArea(UUID id) {
+    ArenaSlot<?> activeArea(UUID id) {
         var area = actors.activeMatchOf(id);
         return area != null && active.containsKey(area) ? area : null;
     }
@@ -149,27 +234,44 @@ public final class ScopedEventRouter implements Listener, AutoCloseable {
             action.setCancelled(true);
             return;
         }
-        if (!(event instanceof PlayerJoinEvent
-                        || event instanceof PlayerQuitEvent
-                        || event instanceof PlayerRespawnEvent)
-                && (excluded(primary) || excluded(secondary))) return;
         Player actor = primary != null ? primary : secondary;
         if (actor != null) {
             var area = actors.activeMatchOf(actor.getUniqueId());
-            if (area != null) deliver(active.get(area), route, event);
+            if (area != null) deliver(active.get(area), route, event, false, primary, secondary);
+            if (secondary != null && primary != null && protections.contains(route)) {
+                var other = actors.activeMatchOf(secondary.getUniqueId());
+                if (other != null && other != area)
+                    deliver(active.get(other), route, event, true, primary, secondary);
+            }
             return;
         }
         var world = EventActors.world(event);
         if (world == null) return;
         var bindings = worlds.get(world.getName());
-        if (bindings != null) for (var binding : bindings) deliver(binding, route, event);
+        if (bindings != null)
+            for (var binding : bindings) deliver(binding, route, event, false, null, null);
     }
 
-    private void deliver(ActiveMatchBinding binding, Route route, Event event) {
+    private void deliver(
+            ActiveMatchBinding binding,
+            Route route,
+            Event event,
+            boolean passiveOnly,
+            Player primary,
+            Player secondary) {
         if (binding == null) return;
         var handlers = binding.handlers.get(route);
         if (handlers == null) return;
-        for (var handler : handlers) {
+        for (var registration : handlers) {
+            if (registration.scope != null && !registration.scope.active()) continue;
+            // An earlier handler can eliminate the actor without replacing the run.
+            if (!registration.passive
+                    && (passiveOnly
+                            || !(event instanceof PlayerJoinEvent
+                                            || event instanceof PlayerQuitEvent
+                                            || event instanceof PlayerRespawnEvent)
+                                    && (excluded(primary) || excluded(secondary)))) continue;
+            var handler = registration.listener;
             // A previous handler may have synchronously ended or replaced this run.
             if (!binding.run.isCurrent() || active.get(binding.run.area()) != binding) return;
             try {

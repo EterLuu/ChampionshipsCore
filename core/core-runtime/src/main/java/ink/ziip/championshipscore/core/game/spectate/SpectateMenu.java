@@ -5,10 +5,8 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
-import ink.ziip.championshipscore.core.game.instance.paired.BasePairedGameInstance;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.gui.GuiItemLore;
 import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.core.gui.MenuInventory;
@@ -153,7 +151,7 @@ public final class SpectateMenu {
             return;
         }
 
-        BaseGameInstance target = holder.instancesBySlot.get(slot);
+        ArenaSlot<?> target = holder.instancesBySlot.get(slot);
         if (target == null) return;
         if (!manager.getLiveSpectatableInstances(player).contains(target)) {
             refresh(holder);
@@ -189,7 +187,7 @@ public final class SpectateMenu {
         holder.close(player);
     }
 
-    private void openSubArenas(@NotNull Player player, @NotNull BaseGameInstance area) {
+    private void openSubArenas(@NotNull Player player, @NotNull ArenaSlot<?> area) {
         SubArenaHolder holder = new SubArenaHolder(player, area);
         refreshSubArenas(holder);
         player.openInventory(holder.inventory);
@@ -292,7 +290,7 @@ public final class SpectateMenu {
     }
 
     private static @NotNull List<SubArenaDestination> subArenaDestinations(
-            @NotNull BaseGameInstance instance) {
+            @NotNull ArenaSlot<?> instance) {
         List<SubArenaDestination> destinations = new ArrayList<>();
         instance.namedSpectatorLocations()
                 .forEach(
@@ -315,7 +313,7 @@ public final class SpectateMenu {
         return List.copyOf(destinations);
     }
 
-    private void openBuildMart(@NotNull Player player, @NotNull BaseGameInstance area) {
+    private void openBuildMart(@NotNull Player player, @NotNull ArenaSlot<?> area) {
         BuildMartHolder holder = new BuildMartHolder(player, area);
         refreshBuildMart(holder);
         player.openInventory(holder.inventory);
@@ -410,8 +408,7 @@ public final class SpectateMenu {
         renderFooter(holder, destinations.size());
     }
 
-    private static List<BuildMartDestination> buildMartDestinations(
-            @NotNull BaseGameInstance area) {
+    private static List<BuildMartDestination> buildMartDestinations(@NotNull ArenaSlot<?> area) {
         List<BuildMartDestination> destinations = new ArrayList<>();
         GuiConfig.ItemSpec resource =
                 GuiConfig.item("spectator.menus.build-mart-selector.items.resource-hub", Map.of());
@@ -460,12 +457,12 @@ public final class SpectateMenu {
         holder.instancesBySlot.clear();
 
         Player viewer = Bukkit.getPlayer(holder.viewer);
-        List<BaseGameInstance> instances =
+        List<ArenaSlot<?>> instances =
                 viewer == null ? List.of() : manager.getLiveSpectatableInstances(viewer);
         int pageSize = holder.layout.content().size();
         beginPage(holder, instances.size());
 
-        BaseGameInstance current = manager.getSpectatorManager().areaOf(holder.viewer);
+        ArenaSlot<?> current = manager.getSpectatorManager().areaOf(holder.viewer);
         inventory.setItem(
                 holder.layout.control("status"), currentStatusItem(current, instances.size()));
 
@@ -473,7 +470,7 @@ public final class SpectateMenu {
         int to = Math.min(instances.size(), from + pageSize);
         for (int index = from; index < to; index++) {
             int slot = holder.layout.pageSlots(holder.page, to).get(index - from);
-            BaseGameInstance instance = instances.get(index);
+            ArenaSlot<?> instance = instances.get(index);
             inventory.setItem(slot, instanceItem(instance, instance == current));
             holder.instancesBySlot.put(slot, instance);
         }
@@ -493,7 +490,7 @@ public final class SpectateMenu {
         renderFooter(holder, instances.size());
     }
 
-    private ItemStack currentStatusItem(BaseGameInstance current, int activeCount) {
+    private ItemStack currentStatusItem(ArenaSlot<?> current, int activeCount) {
         Map<String, Object> values =
                 current == null
                         ? Map.of("count", activeCount)
@@ -508,7 +505,7 @@ public final class SpectateMenu {
                 "venue-selector", "status", values, current == null ? "idle" : "watching", null);
     }
 
-    private ItemStack instanceItem(@NotNull BaseGameInstance instance, boolean selected) {
+    private ItemStack instanceItem(@NotNull ArenaSlot<?> instance, boolean selected) {
         GameStyle style = gameStyle(instance.getGameTypeEnum());
         Map<String, Object> values =
                 Map.of(
@@ -547,10 +544,10 @@ public final class SpectateMenu {
                 configured.glint());
     }
 
-    private void appendTeams(@NotNull List<Component> lore, @NotNull BaseGameInstance instance) {
-        if (instance instanceof BasePairedGameInstance paired) {
-            ChampionshipTeam right = paired.getRightChampionshipTeam();
-            ChampionshipTeam left = paired.getLeftChampionshipTeam();
+    private void appendTeams(@NotNull List<Component> lore, @NotNull ArenaSlot<?> instance) {
+        if (instance.paired()) {
+            ChampionshipTeam right = instance.getRightChampionshipTeam();
+            ChampionshipTeam left = instance.getLeftChampionshipTeam();
             lore.add(
                     GuiConfig.component(
                             "spectator.menus.venue-selector.items.match.states.paired.title"));
@@ -564,9 +561,8 @@ public final class SpectateMenu {
                                             "left",
                                             legacyTeamName(left)))));
             return;
-        }
-        if (instance instanceof BaseMultiTeamGameInstance multiTeam) {
-            List<ChampionshipTeam> teams = multiTeam.getGameTeams();
+        } else {
+            List<ChampionshipTeam> teams = instance.getGameTeams();
             lore.add(
                     GuiConfig.component(
                             "spectator.menus.venue-selector.items.match.states.multi.title"));
@@ -784,7 +780,7 @@ public final class SpectateMenu {
     }
 
     private final class Holder extends SelectorHolder {
-        final Map<Integer, BaseGameInstance> instancesBySlot = new HashMap<>();
+        final Map<Integer, ArenaSlot<?>> instancesBySlot = new HashMap<>();
 
         Holder(Player player) {
             super(SpectateMenu.this, player, MenuId.SPECTATOR_VENUE_SELECTOR);
@@ -794,10 +790,10 @@ public final class SpectateMenu {
     private record BuildMartDestination(String label, ItemStack item, Location location) {}
 
     private final class BuildMartHolder extends SelectorHolder {
-        final BaseGameInstance area;
+        final ArenaSlot<?> area;
         final Map<Integer, BuildMartDestination> destinationsBySlot = new HashMap<>();
 
-        BuildMartHolder(Player player, BaseGameInstance area) {
+        BuildMartHolder(Player player, ArenaSlot<?> area) {
             super(SpectateMenu.this, player, MenuId.SPECTATOR_BUILD_MART_SELECTOR);
             this.area = area;
         }
@@ -806,10 +802,10 @@ public final class SpectateMenu {
     private record SubArenaDestination(String label, Material material, Location location) {}
 
     private final class SubArenaHolder extends SelectorHolder {
-        final BaseGameInstance area;
+        final ArenaSlot<?> area;
         final Map<Integer, SubArenaDestination> destinationsBySlot = new HashMap<>();
 
-        SubArenaHolder(Player player, BaseGameInstance area) {
+        SubArenaHolder(Player player, ArenaSlot<?> area) {
             super(SpectateMenu.this, player, MenuId.SPECTATOR_SUB_ARENA_SELECTOR);
             this.area = area;
         }

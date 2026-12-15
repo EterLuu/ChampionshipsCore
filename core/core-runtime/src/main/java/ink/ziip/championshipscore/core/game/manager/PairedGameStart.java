@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.core.game.manager;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.instance.paired.BasePairedGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.ArenaSelection;
 import ink.ziip.championshipscore.core.game.start.StartReadiness;
 import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
@@ -116,7 +116,7 @@ final class PairedGameStart {
 
     /** Starts copy-based pairings through one validation, ownership and rollback contract. */
     @Nullable
-    List<BasePairedGameInstance> start(
+    List<ArenaSlot<?>> start(
             @NotNull GameTypeEnum game,
             @NotNull String map,
             @NotNull List<TwoVTwoVector> pairs,
@@ -140,21 +140,22 @@ final class PairedGameStart {
             return null;
         var areas = manager.getAreaManager(game);
         if (areas == null) return null;
-        List<BasePairedGameInstance> pool =
-                areas.getMapInstances(map).stream()
-                        .filter(BasePairedGameInstance.class::isInstance)
-                        .map(BasePairedGameInstance.class::cast)
-                        .toList();
+        List<? extends ArenaSlot<?>> pool =
+                areas.getMapInstances(map).stream().filter(ArenaSlot::paired).toList();
         if (pool.isEmpty()) return null;
-        List<BasePairedGameInstance> selected;
+        List<ArenaSlot<?>> selected;
         try {
-            selected = manager.admission().targets(mode).copies(pool, arenaSelection, pairs.size());
+            selected =
+                    List.copyOf(
+                            manager.admission()
+                                    .targets(mode)
+                                    .copies(pool, arenaSelection, pairs.size()));
         } catch (IllegalArgumentException failure) {
             return null;
         }
         List<Slot> slots = new ArrayList<>();
         for (int i = 0; i < selected.size(); i++) {
-            BasePairedGameInstance instance = selected.get(i);
+            ArenaSlot<?> instance = selected.get(i);
             TwoVTwoVector pair = pairs.get(i);
             slots.add(
                     new Slot() {

@@ -254,7 +254,9 @@ class BaseGameInstanceWaitingTest {
             return owner;
         }
 
-        public void releaseInstanceParticipants(BaseGameInstance area) {
+        @Override
+        public void releaseInstanceParticipants(
+                ink.ziip.championshipscore.core.game.slot.ArenaSlot<?> area) {
             if (area.isRoundTransitionPending()) {
                 held = true;
                 for (UUID id : area.getParticipantUniqueIds())

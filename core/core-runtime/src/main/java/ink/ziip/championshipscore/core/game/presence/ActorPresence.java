@@ -1,7 +1,7 @@
 package ink.ziip.championshipscore.core.game.presence;
 
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.EditorSession;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -11,7 +11,7 @@ import java.util.Objects;
 /** Immutable ownership snapshot. A hold may keep the prior spectator presentation. */
 public record ActorPresence(
         Role role,
-        BaseGameInstance area,
+        ArenaSlot<?> area,
         GameRunMode mode,
         GameTypeEnum queuedGame,
         EditorSession<SetupTarget> editor,
@@ -57,11 +57,11 @@ public record ActorPresence(
         return role == Role.EXTERNAL_SPECTATOR;
     }
 
-    public BaseGameInstance activeMatch() {
+    public ArenaSlot<?> activeMatch() {
         return held ? null : area;
     }
 
-    public BaseGameInstance spectatorArea() {
+    public ArenaSlot<?> spectatorArea() {
         return spectating && !(held && external()) ? area : null;
     }
 

@@ -4,8 +4,8 @@ import ink.ziip.championshipscore.core.ChampionshipPermissions;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.gui.AnvilInputMenu;
 import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
@@ -198,8 +198,7 @@ public final class AnvilInputGui {
             return CoreMessages.formatAdminError(MapEditorMessages.MAP_EDITOR_INPUT_NAME_TOO_LONG);
         if (trimmed.matches(".*[\\\\/:*?\"<>|].*"))
             return CoreMessages.formatAdminError(MapEditorMessages.MAP_EDITOR_INPUT_NAME_INVALID);
-        BaseGameInstanceManager<?> mgr =
-                manager.getPlugin().getGameManager().getAreaManager(gameType);
+        ArenaSlotManager<?, ?> mgr = manager.getPlugin().getGameManager().getAreaManager(gameType);
         if (mgr != null && mgr.getArea(trimmed) != null)
             return CoreMessages.formatAdminError(
                     MapEditorMessages.MAP_EDITOR_INPUT_NAME_ALREADY_EXISTS.replace(

@@ -6,7 +6,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.daily.entry.DailyRecordEntry;
 import ink.ziip.championshipscore.core.database.daily.DailyStatsDao;
 import ink.ziip.championshipscore.core.database.daily.DailyStatsDaoImpl;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.util.concurrent.LifecycleTasks;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -115,19 +115,19 @@ public final class DailyStatsManager extends BaseManager {
                         }));
     }
 
-    private @Nullable DailySession active(BaseGameInstance area) {
+    private @Nullable DailySession active(ArenaSlot<?> area) {
         var session = plugin.getDailyManager().session(area);
         return session == null || session.settling() ? null : session;
     }
 
-    public void recordBingoWinner(BaseGameInstance area, @Nullable ChampionshipTeam winner) {
+    public void recordBingoWinner(ArenaSlot<?> area, @Nullable ChampionshipTeam winner) {
         var session = active(area);
         if (session != null && session.game() == GameTypeEnum.Bingo)
             session.progress().bingoWinner(winner);
     }
 
     public void recordBingoProgress(
-            BaseGameInstance area,
+            ArenaSlot<?> area,
             ChampionshipTeam team,
             long lines,
             long tasks,
@@ -151,7 +151,7 @@ public final class DailyStatsManager extends BaseManager {
             recordTeamMilestone(area, team, DailyRecordType.BINGO_FULL_CARD, millis, actor);
     }
 
-    public void recordDragonDamage(BaseGameInstance area, UUID player, double totalDamage) {
+    public void recordDragonDamage(ArenaSlot<?> area, UUID player, double totalDamage) {
         var session = active(area);
         if (session != null
                 && session.game() == GameTypeEnum.DragonEggCarnival
@@ -160,7 +160,7 @@ public final class DailyStatsManager extends BaseManager {
     }
 
     public void recordDragonFirstAdvancement(
-            BaseGameInstance area, ChampionshipTeam team, String advancementKey) {
+            ArenaSlot<?> area, ChampionshipTeam team, String advancementKey) {
         var session = active(area);
         if (session == null
                 || session.game() != GameTypeEnum.DragonEggCarnival
@@ -170,7 +170,7 @@ public final class DailyStatsManager extends BaseManager {
     }
 
     public void recordParkourWarriorProgress(
-            BaseGameInstance area, UUID player, long stars, boolean finished, long durationMillis) {
+            ArenaSlot<?> area, UUID player, long stars, boolean finished, long durationMillis) {
         var session = active(area);
         if (session != null
                 && session.game() == GameTypeEnum.ParkourWarrior
@@ -180,7 +180,7 @@ public final class DailyStatsManager extends BaseManager {
     }
 
     public void recordTeamMilestone(
-            BaseGameInstance area,
+            ArenaSlot<?> area,
             ChampionshipTeam team,
             DailyRecordType type,
             long durationMillis,
@@ -194,7 +194,7 @@ public final class DailyStatsManager extends BaseManager {
     }
 
     public void recordPlayerTime(
-            BaseGameInstance area, UUID player, DailyRecordType type, long durationMillis) {
+            ArenaSlot<?> area, UUID player, DailyRecordType type, long durationMillis) {
         var session = active(area);
         if (session != null && durationMillis >= 0 && session.playing(player))
             record(session, Set.of(player), type, durationMillis, player);

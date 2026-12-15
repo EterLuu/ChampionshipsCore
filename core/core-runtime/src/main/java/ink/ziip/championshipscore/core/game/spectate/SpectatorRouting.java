@@ -1,9 +1,9 @@
 package ink.ziip.championshipscore.core.game.spectate;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -23,7 +23,7 @@ public final class SpectatorRouting {
     private final GameManager games;
     private final SpectatorManager spectators;
 
-    private BaseGameInstance focus;
+    private ArenaSlot<?> focus;
 
     SpectatorRouting(RuntimePlugin plugin, GameManager games, SpectatorManager spectators) {
         this.plugin = plugin;
@@ -41,13 +41,13 @@ public final class SpectatorRouting {
         return p.external() ? p : null;
     }
 
-    public BaseGameInstance area(UUID id) {
+    public ArenaSlot<?> area(UUID id) {
         var seat = admission(id);
         return seat == null ? null : seat.area();
     }
 
     /** Waiting viewers belong to the event. A reused arena cannot present to or evict them. */
-    public Set<UUID> viewers(BaseGameInstance area) {
+    public Set<UUID> viewers(ArenaSlot<?> area) {
         var ids = new LinkedHashSet<UUID>();
         games.presence()
                 .viewers()
@@ -58,12 +58,12 @@ public final class SpectatorRouting {
         return Collections.unmodifiableSet(ids);
     }
 
-    public boolean held(UUID id, BaseGameInstance area) {
+    public boolean held(UUID id, ArenaSlot<?> area) {
         var seat = admission(id);
         return seat != null && seat.area() == area && seat.held();
     }
 
-    public void hold(BaseGameInstance area) {
+    public void hold(ArenaSlot<?> area) {
         games.presence()
                 .viewers()
                 .forEach(
@@ -87,12 +87,12 @@ public final class SpectatorRouting {
         if (focus != null && focus.getGameTypeEnum() == game) focus = null;
     }
 
-    boolean unassign(UUID id, BaseGameInstance expected) {
+    boolean unassign(UUID id, ArenaSlot<?> expected) {
         var seat = admission(id);
         return seat != null && seat.area() == expected && games.presence().leaveViewer(id, seat);
     }
 
-    public void clear(UUID id, BaseGameInstance expected) {
+    public void clear(UUID id, ArenaSlot<?> expected) {
         if (!unassign(id, expected)) return;
         Player player = Bukkit.getPlayer(id);
         if (player == null) spectators.forget(id);
@@ -103,7 +103,7 @@ public final class SpectatorRouting {
             plugin.getSidebarManager().invalidate(player);
     }
 
-    public void forgetArea(BaseGameInstance area) {
+    public void forgetArea(ArenaSlot<?> area) {
         if (focus == area) focus = null;
         games.presence()
                 .viewers()
@@ -113,7 +113,7 @@ public final class SpectatorRouting {
                         });
     }
 
-    public Set<UUID> adoptRemote(BaseGameInstance target) {
+    public Set<UUID> adoptRemote(ArenaSlot<?> target) {
         if (!target.isFormalEventRun()) return Set.of();
         focus = target;
         var moved = new LinkedHashSet<UUID>();
@@ -132,7 +132,7 @@ public final class SpectatorRouting {
         return Set.copyOf(moved);
     }
 
-    public void focusOn(BaseGameInstance started) {
+    public void focusOn(ArenaSlot<?> started) {
         if (!started.isFormalEventRun()) return;
         if (!live(started)) {
             focus = started;
@@ -167,7 +167,7 @@ public final class SpectatorRouting {
         }
     }
 
-    private boolean live(BaseGameInstance area) {
+    private boolean live(ArenaSlot<?> area) {
         return !area.isDisposed()
                 && switch (area.getGameStageEnum()) {
                     case PREPARATION, COUNTDOWN, PROGRESS -> true;
@@ -175,12 +175,12 @@ public final class SpectatorRouting {
                 };
     }
 
-    void assign(UUID id, BaseGameInstance area) {
+    void assign(UUID id, ArenaSlot<?> area) {
         if (!games.presence().watch(id, area))
             throw new IllegalStateException("Viewer already occupied: " + id);
     }
 
-    public boolean select(Player player, BaseGameInstance target, Location destination) {
+    public boolean select(Player player, ArenaSlot<?> target, Location destination) {
         var id = player.getUniqueId();
         if (!games.canJoinSpectatorArea(player, target) || games.getBasePlayerArea(id) != null)
             return false;
@@ -192,7 +192,7 @@ public final class SpectatorRouting {
         return area(id) == target;
     }
 
-    private void move(Player player, BaseGameInstance target, Location destination) {
+    private void move(Player player, ArenaSlot<?> target, Location destination) {
         UUID id = player.getUniqueId();
         var previous = area(id);
         if (previous != null && previous != target) previous.detachSpectator(player);

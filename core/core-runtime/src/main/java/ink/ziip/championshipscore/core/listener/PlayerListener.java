@@ -8,7 +8,7 @@ import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
 import ink.ziip.championshipscore.core.config.message.ServerMessages;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.test.TestIdentityRegistry.BindingSnapshot;
 import ink.ziip.championshipscore.core.test.TestSessionManager;
 import ink.ziip.championshipscore.core.test.auth.TestAuthGateway;
@@ -340,8 +340,7 @@ public class PlayerListener extends BaseListener {
 
     private PlayerPresentation presentation(Player player) {
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
-        BaseGameInstance playerArea =
-                plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
+        ArenaSlot<?> playerArea = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
         boolean daily = plugin.getDailyManager() != null && plugin.getDailyManager().isDailyLobby();
         if (daily) {
             if (plugin.getTeamManager().isTransientTeam(team)) {
@@ -352,7 +351,7 @@ public class PlayerListener extends BaseListener {
                         true,
                         MessageConfig.playerTextFormat());
             }
-            BaseGameInstance shownArea = playerArea;
+            ArenaSlot<?> shownArea = playerArea;
             if (shownArea == null)
                 shownArea =
                         plugin.getGameManager().getSpectatorManager().areaOf(player.getUniqueId());

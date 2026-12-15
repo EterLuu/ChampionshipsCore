@@ -15,6 +15,7 @@ import ink.ziip.championshipscore.games.frostbite.model.FrostbiteItem;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.game.SubArenaPolicy;
 
 import org.bukkit.*;
 import org.bukkit.entity.*;
@@ -930,6 +931,11 @@ public final class FrostbiteArea extends BaseMultiTeamGameInstance {
         sidebar.put("frostbite.kills", spectator ? "-" : Integer.toString(getPlayerKills(viewer)));
         String key = spectator ? "spectator" : getPlayerStateKey(viewer);
         sidebar.put("frostbite.state", sidebar.value("frostbite.state." + key, "-"));
+    }
+
+    @Override
+    public SubArenaPolicy subArenaPolicy() {
+        return SubArenaPolicy.PARTITIONED_GRID;
     }
 
     @Override

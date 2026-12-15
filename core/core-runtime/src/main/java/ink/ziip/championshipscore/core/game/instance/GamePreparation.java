@@ -21,7 +21,7 @@ import java.util.logging.Level;
 final class GamePreparation {
     private static final Note LOW_NOTE = Note.natural(0, Note.Tone.C);
     private static final Note HIGH_NOTE = Note.natural(1, Note.Tone.C);
-    private final BaseGameInstance instance;
+    private final SlotLifecycle<?> instance;
     private boolean introductionEnabled;
     private volatile Run introduction;
     private Run countdown;
@@ -30,7 +30,7 @@ final class GamePreparation {
 
     record Start(String title, String subtitle) {}
 
-    GamePreparation(BaseGameInstance instance, GameRun owner) {
+    GamePreparation(SlotLifecycle<?> instance, GameRun owner) {
         this.owner = owner;
         this.instance = instance;
     }

@@ -312,7 +312,7 @@ class RoundScheduleTest {
         @Override
         public void settleEventRound(
                 GameTypeEnum g,
-                List<ink.ziip.championshipscore.core.game.instance.BaseGameInstance> results,
+                List<ink.ziip.championshipscore.core.game.slot.ArenaSlot<?>> results,
                 boolean next,
                 Runnable after,
                 long ticks) {

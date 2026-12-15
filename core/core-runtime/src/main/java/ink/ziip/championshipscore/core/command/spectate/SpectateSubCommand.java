@@ -5,8 +5,8 @@ import ink.ziip.championshipscore.core.command.BaseSubCommand;
 import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -82,10 +82,10 @@ public class SpectateSubCommand extends BaseSubCommand {
                 CoreMessages.sendAdminError(sender, GameMessages.SPECTATOR_GAME_DISABLED);
                 return true;
             }
-            List<BaseGameInstance> candidates =
+            List<ArenaSlot<?>> candidates =
                     plugin.getGameManager()
                             .getSpectatableMapInstances(player, gameTypeEnum, args[1]);
-            BaseGameInstance baseArea =
+            ArenaSlot<?> baseArea =
                     args.length == 2
                             ? candidates.stream().findFirst().orElse(null)
                             : candidates.stream()
@@ -125,7 +125,7 @@ public class SpectateSubCommand extends BaseSubCommand {
         if (args.length == 2) {
             GameTypeEnum gameTypeEnum = GameTypeEnum.fromCommand(args[0]);
             if (gameTypeEnum != null && plugin.getGameManager().isGameEnabled(gameTypeEnum)) {
-                BaseGameInstanceManager<? extends BaseGameInstance> manager =
+                ArenaSlotManager<?, ?> manager =
                         plugin.getGameManager().getAreaManager(gameTypeEnum);
                 if (manager != null) {
                     List<String> returnList =
@@ -170,7 +170,7 @@ public class SpectateSubCommand extends BaseSubCommand {
         return List.copyOf(candidates);
     }
 
-    private void join(@NotNull Player player, @NotNull BaseGameInstance target) {
+    private void join(@NotNull Player player, @NotNull ArenaSlot<?> target) {
         if (plugin.getGameManager().getSpectatorManager().routes().select(player, target, null)) {
             player.sendMessage(
                     GameMessages.SPECTATOR_JOIN_AREA

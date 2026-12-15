@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.core.game.manager;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -15,18 +15,18 @@ public final class RemoteBingoSlots {
 
     private final RuntimePlugin plugin;
     private final GameManager games;
-    private final Map<UUID, BaseGameInstance> slots = new ConcurrentHashMap<>();
+    private final Map<UUID, ArenaSlot<?>> slots = new ConcurrentHashMap<>();
 
     RemoteBingoSlots(RuntimePlugin plugin, GameManager games) {
         this.plugin = plugin;
         this.games = games;
     }
 
-    List<BaseGameInstance> snapshot() {
+    List<ArenaSlot<?>> snapshot() {
         return List.copyOf(slots.values());
     }
 
-    boolean owns(BaseGameInstance instance) {
+    boolean owns(ArenaSlot<?> instance) {
         return instance.isRemoteExecution()
                 && slots.get(instance.remoteDriver().matchId()) == instance;
     }
@@ -37,10 +37,7 @@ public final class RemoteBingoSlots {
     }
 
     public boolean reserve(
-            BaseGameInstance instance,
-            GameRunMode mode,
-            boolean intro,
-            List<ChampionshipTeam> teams) {
+            ArenaSlot<?> instance, GameRunMode mode, boolean intro, List<ChampionshipTeam> teams) {
         synchronized (games.admission()) {
             var context = games.admission().contextFor(GameTypeEnum.Bingo, mode);
             if (!instance.isRemoteExecution()
@@ -60,14 +57,14 @@ public final class RemoteBingoSlots {
         }
     }
 
-    public Set<UUID> adoptSpectators(BaseGameInstance instance) {
+    public Set<UUID> adoptSpectators(ArenaSlot<?> instance) {
         if (!owns(instance)) throw new IllegalStateException("Unknown remote Bingo admission");
         var adopted = games.getSpectatorManager().routes().adoptRemote(instance);
         retireWaiting();
         return adopted;
     }
 
-    public void retire(BaseGameInstance instance) {
+    public void retire(ArenaSlot<?> instance) {
         if (instance.isRemoteExecution()
                 && instance.getGameStageEnum() == GameStageEnum.WAITING
                 && slots.remove(instance.remoteDriver().matchId(), instance)) instance.dispose();
@@ -77,7 +74,7 @@ public final class RemoteBingoSlots {
         snapshot().forEach(this::retire);
     }
 
-    public void abort(BaseGameInstance instance) {
+    public void abort(ArenaSlot<?> instance) {
         if (!instance.isRemoteExecution()
                 || !slots.remove(instance.remoteDriver().matchId(), instance)) return;
         games.releaseInstanceParticipants(instance);
@@ -90,6 +87,6 @@ public final class RemoteBingoSlots {
     void close() {
         var retiring = snapshot();
         slots.clear();
-        retiring.forEach(BaseGameInstance::dispose);
+        retiring.forEach(ArenaSlot<?>::dispose);
     }
 }

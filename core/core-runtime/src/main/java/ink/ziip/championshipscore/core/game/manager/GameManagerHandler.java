@@ -4,7 +4,7 @@ import ink.ziip.championshipscore.core.BaseListener;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spatial.LobbyReturnLocations;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.core.logging.LogText;
@@ -111,14 +111,14 @@ public class GameManagerHandler extends BaseListener {
         if (plugin.getGameManager().restoreNextRoundHold(player)) {
             return;
         }
-        BaseGameInstance external = plugin.getGameManager().getPlayerSpectatorStatus(uuid);
+        ArenaSlot<?> external = plugin.getGameManager().getPlayerSpectatorStatus(uuid);
         if (external != null) {
             var spectators = plugin.getGameManager().getSpectatorManager();
             spectators.prepareExternal(player);
             if (!spectators.routes().held(uuid, external)) external.handleSpectatorJoin(player);
             return;
         }
-        BaseGameInstance baseArea = plugin.getGameManager().getBasePlayerArea(uuid);
+        ArenaSlot<?> baseArea = plugin.getGameManager().getBasePlayerArea(uuid);
         if (baseArea != null) {
             plugin.getGameManager().getSpectatorManager().beforeParticipantJoin(player, baseArea);
             baseArea.publishTestState(player);
@@ -184,7 +184,7 @@ public class GameManagerHandler extends BaseListener {
             moving.setFallDistance(0F);
             return;
         }
-        BaseGameInstance routedArea = routedArea(event);
+        ArenaSlot<?> routedArea = routedArea(event);
         if (routedArea != null) {
             routedArea.routePlayerMoveLow(event);
             return;
@@ -209,18 +209,18 @@ public class GameManagerHandler extends BaseListener {
     @EventHandler(ignoreCancelled = true)
     public void onRoutedMoveNormal(PlayerMoveEvent event) {
         if (!positionChanged(event)) return;
-        BaseGameInstance area = routedArea(event);
+        ArenaSlot<?> area = routedArea(event);
         if (area != null) area.routePlayerMoveNormal(event);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onRoutedMoveHigh(PlayerMoveEvent event) {
         if (!positionChanged(event)) return;
-        BaseGameInstance area = routedArea(event);
+        ArenaSlot<?> area = routedArea(event);
         if (area != null) area.routePlayerMoveHigh(event);
     }
 
-    private BaseGameInstance routedArea(PlayerMoveEvent event) {
+    private ArenaSlot<?> routedArea(PlayerMoveEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
         return plugin.getGameManager().getEventRouter().activeArea(uuid);
     }

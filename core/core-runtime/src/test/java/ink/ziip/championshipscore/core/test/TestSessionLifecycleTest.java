@@ -6,12 +6,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.instance.RunResult;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.GameStartService;
 import ink.ziip.championshipscore.core.player.PlayerManager;
 import ink.ziip.championshipscore.core.rank.PointSubmission;
@@ -1102,14 +1102,14 @@ class TestSessionLifecycleTest {
     }
 
     static class FakeGames extends GameManager {
-        BaseGameInstance spectatorTarget;
+        ArenaSlot<?> spectatorTarget;
 
         FakeGames() {
             super(null, GameManagerFixture::unusedRegistry);
         }
 
         @Override
-        public boolean spectateArea(Player developer, BaseGameInstance instance) {
+        public boolean spectateArea(Player developer, ArenaSlot<?> instance) {
             spectatorTarget = instance;
             return true;
         }
@@ -1171,7 +1171,7 @@ class TestSessionLifecycleTest {
             resets++;
             try {
                 set(
-                        field(BaseGameInstance.class, "mapLifecycle").get(this),
+                        field(ArenaSlot.class, "mapLifecycle").get(this),
                         "activeMapOperation",
                         restore);
             } catch (ReflectiveOperationException failure) {

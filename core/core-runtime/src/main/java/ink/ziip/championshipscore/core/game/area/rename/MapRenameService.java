@@ -6,7 +6,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.database.map.MapRecordRenameMigration;
 import ink.ziip.championshipscore.core.database.map.MapRecordRenameTransaction;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.*;
@@ -48,7 +48,7 @@ public final class MapRenameService {
             return;
         }
 
-        BaseGameInstanceManager<?> manager = plugin.getGameManager().getAreaManager(game);
+        ArenaSlotManager<?, ?> manager = plugin.getGameManager().getAreaManager(game);
         String oldName =
                 manager == null
                         ? null
@@ -143,7 +143,7 @@ public final class MapRenameService {
     }
 
     private String validate(
-            BaseGameInstanceManager<?> manager, GameTypeEnum game, String oldName, String newName) {
+            ArenaSlotManager<?, ?> manager, GameTypeEnum game, String oldName, String newName) {
         if (manager == null) return MapEditorMessages.MAP_EDITOR_RENAME_NO_MANAGER;
         if (oldName == null) return MapEditorMessages.MAP_EDITOR_RENAME_SOURCE_MISSING;
         if (manager.getMapConfig(oldName) == null)
@@ -398,8 +398,8 @@ public final class MapRenameService {
     private record RenameContext(
             CommandSender sender,
             GameTypeEnum game,
-            BaseGameInstanceManager<?> manager,
-            BaseGameInstanceManager<?>.Rename reservation,
+            ArenaSlotManager<?, ?> manager,
+            ArenaSlotManager<?, ?>.Rename reservation,
             String oldName,
             String newName,
             String oldDisplayName,

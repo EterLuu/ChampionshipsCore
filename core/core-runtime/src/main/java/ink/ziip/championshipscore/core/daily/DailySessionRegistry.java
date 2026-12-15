@@ -1,19 +1,19 @@
 package ink.ziip.championshipscore.core.daily;
 
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 
 import java.util.*;
 
 /** Publishes both indexes together. An acquired session is also the token needed for cleanup. */
 final class DailySessionRegistry {
-    private final Map<BaseGameInstance, DailySession> byInstance = new IdentityHashMap<>();
+    private final Map<ArenaSlot<?>, DailySession> byInstance = new IdentityHashMap<>();
     private final Map<UUID, DailySession> byPlayer = new HashMap<>();
 
     synchronized DailySession get(UUID player) {
         return byPlayer.get(player);
     }
 
-    synchronized DailySession get(BaseGameInstance instance) {
+    synchronized DailySession get(ArenaSlot<?> instance) {
         return byInstance.get(instance);
     }
 

@@ -8,8 +8,8 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.gui.PlayerListMenuConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
@@ -161,7 +161,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     @org.jetbrains.annotations.Nullable
-    public BaseGameInstance areaOf(@NotNull UUID uuid) {
+    public ArenaSlot<?> areaOf(@NotNull UUID uuid) {
         return gameManager.presence().presenceOf(uuid).spectatorArea();
     }
 
@@ -191,7 +191,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     public void prepareExternal(@NotNull Player player) {
         if (!loaded) return;
         UUID uuid = player.getUniqueId();
-        BaseGameInstance area = routes.area(uuid);
+        ArenaSlot<?> area = routes.area(uuid);
         if (area == null || area.isDisposed()) return;
         snapshots.putIfAbsent(uuid, InventorySnapshot.capture(player));
         sessions.compute(
@@ -211,7 +211,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     /** Called when a game internally turns a participant into an eliminated spectator. */
-    private void prepareParticipant(@NotNull Player player, @NotNull BaseGameInstance area) {
+    private void prepareParticipant(@NotNull Player player, @NotNull ArenaSlot<?> area) {
         UUID uuid = player.getUniqueId();
         snapshots.putIfAbsent(uuid, InventorySnapshot.capture(player));
         ItemStack controlSlot =
@@ -234,15 +234,13 @@ public final class SpectatorManager extends BaseManager implements Listener {
      * <p>Game areas decide when elimination occurs, but this manager owns the session, real server
      * mode, passive protection, controls, inventory snapshot and visibility reconciliation.
      */
-    public void enterParticipantSpectator(@NotNull Player player, @NotNull BaseGameInstance area) {
+    public void enterParticipantSpectator(@NotNull Player player, @NotNull ArenaSlot<?> area) {
         enterParticipantSpectator(player, area, null);
     }
 
     /** Enters a participant into spectator mode and applies the area's spectator destination. */
     public void enterParticipantSpectator(
-            @NotNull Player player,
-            @NotNull BaseGameInstance area,
-            org.bukkit.Location destination) {
+            @NotNull Player player, @NotNull ArenaSlot<?> area, org.bukkit.Location destination) {
         UUID uuid = player.getUniqueId();
         if (!loaded || !area.isCurrentParticipantConnection(area.captureGameGeneration(), player))
             return;
@@ -260,10 +258,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     /** Defers a death/event transition while retaining the original run and connection. */
     public void scheduleParticipantSpectator(
-            Player player,
-            BaseGameInstance area,
-            org.bukkit.Location destination,
-            boolean respawn) {
+            Player player, ArenaSlot<?> area, org.bukkit.Location destination, boolean respawn) {
         long generation = area.captureGameGeneration();
         org.bukkit.Location location = destination == null ? null : destination.clone();
         Bukkit.getScheduler()
@@ -279,7 +274,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     /** Move the old round's internal presentation at the same boundary as the roster claim. */
-    public void transferParticipant(UUID id, BaseGameInstance from, BaseGameInstance to) {
+    public void transferParticipant(UUID id, ArenaSlot<?> from, ArenaSlot<?> to) {
         var session = sessions.get(id);
         if (session == null
                 || session.external()
@@ -301,7 +296,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 new SpectatorSession(id, to, false, session.nightVision(), UUID.randomUUID()));
     }
 
-    public void onAreaReleased(@NotNull BaseGameInstance area) {
+    public void onAreaReleased(@NotNull ArenaSlot<?> area) {
         for (SpectatorSession session : List.copyOf(sessions.values())) {
             if (session.external() || session.area() != area) continue;
             UUID id = session.uuid();
@@ -314,7 +309,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     /** Releases only this area's participant session, including an offline round reservation. */
-    public void onParticipantReleased(@NotNull UUID uuid, @NotNull BaseGameInstance area) {
+    public void onParticipantReleased(@NotNull UUID uuid, @NotNull ArenaSlot<?> area) {
         SpectatorSession session = sessions.get(uuid);
         if (session == null || session.area() != area || session.external()) return;
         if (!sessions.remove(uuid, session)) return;
@@ -330,15 +325,14 @@ public final class SpectatorManager extends BaseManager implements Listener {
         forget(uuid);
     }
 
-    public void beforeParticipantJoin(@NotNull Player player, @NotNull BaseGameInstance area) {
+    public void beforeParticipantJoin(@NotNull Player player, @NotNull ArenaSlot<?> area) {
         resumeParticipant(player, area);
         // The game's reconnect path explicitly chooses a role and can re-enter even if the actual
         // mode never changes.
     }
 
     /** Keeps a reserved participant protected across reset and reconnect without a lobby detour. */
-    public void prepareParticipantTransition(
-            @NotNull Player player, @NotNull BaseGameInstance area) {
+    public void prepareParticipantTransition(@NotNull Player player, @NotNull ArenaSlot<?> area) {
         if (!loaded || gameManager.getNextRoundHoldArea(player.getUniqueId()) != area) return;
         SpectatorSession current = sessions.get(player.getUniqueId());
         if (current != null && (current.external() || current.area() != area)) return;
@@ -606,7 +600,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
      * inventory. External spectators must continue to use {@link #leavePresentation(Player)} so
      * their pre-spectate inventory snapshot is restored instead.
      */
-    public void resumeParticipant(@NotNull Player player, @NotNull BaseGameInstance area) {
+    public void resumeParticipant(@NotNull Player player, @NotNull ArenaSlot<?> area) {
         UUID uuid = player.getUniqueId();
         SpectatorSession session = sessions.get(uuid);
         if (session == null || session.external() || session.area() != area) return;
@@ -633,8 +627,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     /** A transfer can only route the external admission that requested it. */
-    public java.util.function.BooleanSupplier captureExternalAdmission(
-            UUID id, BaseGameInstance area) {
+    public java.util.function.BooleanSupplier captureExternalAdmission(UUID id, ArenaSlot<?> area) {
         SpectatorSession expected = sessions.get(id);
         var admission = routes.admission(id);
         return () ->
@@ -648,7 +641,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     /** Releases only the matching observer state, never a newer area's session. */
-    public void releaseExternal(Player player, BaseGameInstance expected) {
+    public void releaseExternal(Player player, ArenaSlot<?> expected) {
         SpectatorSession session = sessions.get(player.getUniqueId());
         if (session != null && session.external() && session.area() == expected)
             leavePresentation(player);
@@ -669,7 +662,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     /** Prefers a live participant in the same instance over the arena's spectator anchor. */
-    public org.bukkit.Location defaultDestination(Player viewer, BaseGameInstance area) {
+    public org.bukkit.Location defaultDestination(Player viewer, ArenaSlot<?> area) {
         List<Player> targets =
                 playersInArea(area, viewer.getUniqueId()).stream()
                         .filter(area::isGameplayParticipant)
@@ -689,7 +682,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     /** Preloads chunks before checking the current connection, session and latest request. */
     public void teleportManaged(
             @NotNull Player player,
-            BaseGameInstance expectedArea,
+            ArenaSlot<?> expectedArea,
             @NotNull org.bukkit.Location destination,
             @NotNull java.util.function.Consumer<Boolean> completion) {
         UUID uuid = player.getUniqueId();
@@ -910,7 +903,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     private void selectPlayerTarget(Player player, SpectatorSession expected, UUID targetId) {
         if (!currentConnectionSession(player, expected)) return;
-        BaseGameInstance area = expected.area();
+        ArenaSlot<?> area = expected.area();
         Player target =
                 playersInArea(area, player.getUniqueId()).stream()
                         .filter(candidate -> candidate.getUniqueId().equals(targetId))
@@ -976,7 +969,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 && isGameSpectator(player.getUniqueId());
     }
 
-    private List<Player> playersInArea(BaseGameInstance area, UUID viewerId) {
+    private List<Player> playersInArea(ArenaSlot<?> area, UUID viewerId) {
         if (routes.held(viewerId, area)) return List.of();
         return Bukkit.getOnlinePlayers().stream()
                 .filter(player -> !player.getUniqueId().equals(viewerId))
@@ -1016,8 +1009,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     private record SpectatorSession(
-            UUID uuid, BaseGameInstance area, boolean external, boolean nightVision, UUID token) {
-        private SpectatorSession(UUID uuid, BaseGameInstance area, boolean external) {
+            UUID uuid, ArenaSlot<?> area, boolean external, boolean nightVision, UUID token) {
+        private SpectatorSession(UUID uuid, ArenaSlot<?> area, boolean external) {
             this(uuid, area, external, true, UUID.randomUUID());
         }
 

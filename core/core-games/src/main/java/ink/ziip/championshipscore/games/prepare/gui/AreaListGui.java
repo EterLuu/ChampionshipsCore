@@ -3,7 +3,7 @@ package ink.ziip.championshipscore.games.prepare.gui;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.core.gui.MenuLayout;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
@@ -67,7 +67,7 @@ public final class AreaListGui {
         player.openInventory(holder.inventory);
     }
 
-    private static BaseGameInstanceManager<?> areaManager(
+    private static ArenaSlotManager<?, ?> areaManager(
             PrepareSessionManager manager, Holder holder) {
         return manager.getPlugin().getGameManager().getAreaManager(holder.gameType);
     }

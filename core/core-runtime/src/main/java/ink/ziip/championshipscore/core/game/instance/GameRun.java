@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.core.game.instance;
 
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 
@@ -16,7 +17,7 @@ public final class GameRun {
         WITHDRAW
     }
 
-    private final BaseGameInstance area;
+    private final SlotLifecycle<?> area;
     volatile GameExecutionContext context;
     final GameSettlement settlement;
     final GamePreparation preparation;
@@ -30,7 +31,7 @@ public final class GameRun {
     private volatile CompletableFuture<Boolean> restored = new CompletableFuture<>();
     private GameRun failedResetSlot;
 
-    GameRun(BaseGameInstance area, GameRunMode mode) {
+    GameRun(SlotLifecycle<?> area, GameRunMode mode) {
         this.area = area;
         preparation = new GamePreparation(area, this);
         clock = new RoundClock(area, this);
@@ -50,8 +51,8 @@ public final class GameRun {
         tasks.clear();
     }
 
-    public BaseGameInstance area() {
-        return area;
+    public ArenaSlot<?> area() {
+        return area.slot();
     }
 
     public boolean isCurrent() {

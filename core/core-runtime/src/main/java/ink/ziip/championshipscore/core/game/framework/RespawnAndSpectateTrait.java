@@ -1,7 +1,7 @@
 package ink.ziip.championshipscore.core.game.framework;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.Location;
@@ -12,10 +12,10 @@ import org.bukkit.scheduler.BukkitTask;
  * Delegates connection lifetimes to participant recovery and all role changes to SpectatorManager.
  */
 public final class RespawnAndSpectateTrait implements MechanicTrait<GameStageEnum> {
-    private final BaseGameInstance area;
+    private final ArenaSlot<?> area;
     private final RuntimePlugin plugin;
 
-    public RespawnAndSpectateTrait(BaseGameInstance area, RuntimePlugin plugin) {
+    public RespawnAndSpectateTrait(ArenaSlot<?> area, RuntimePlugin plugin) {
         this.area = area;
         this.plugin = plugin;
     }

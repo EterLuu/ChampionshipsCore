@@ -2,8 +2,8 @@ package ink.ziip.championshipscore.core.integration.papi;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 
 import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.Nullable;
@@ -15,14 +15,14 @@ import org.jetbrains.annotations.Nullable;
  *
  * @param <T> the concrete area type handled by this expansion
  */
-public abstract class BaseGamePlaceholder<T extends BaseGameInstance> extends BasePlaceholder {
+public abstract class BaseGamePlaceholder<T extends ArenaSlot<?>> extends BasePlaceholder {
     private static final String CURRENT_AREA_TOKEN = "[areaName]";
 
     public BaseGamePlaceholder(RuntimePlugin championshipsCore) {
         super(championshipsCore);
     }
 
-    protected abstract BaseGameInstanceManager<T> getManager();
+    protected abstract ArenaSlotManager<?, ? extends T> getManager();
 
     /**
      * Resolve an area from the name embedded after {@code prefix} in {@code params}. The scoreboard
@@ -46,7 +46,7 @@ public abstract class BaseGamePlaceholder<T extends BaseGameInstance> extends Ba
         T namedArea = getManager().getArea(areaName);
         if (offlinePlayer == null) return namedArea;
 
-        BaseGameInstance current =
+        ArenaSlot<?> current =
                 plugin.getGameManager().getBasePlayerArea(offlinePlayer.getUniqueId());
         if (current == null)
             current =

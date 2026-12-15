@@ -15,7 +15,7 @@ public final class GamePreload {
 
     private static final String LOG_KEY =
             "base-game-instance.start-game-preparation-after-preload-1";
-    private final BaseGameInstance area;
+    private final SlotLifecycle<?> area;
     private volatile CompletableFuture<Void> gate;
     private volatile Request current;
     private Runnable withdrawal;
@@ -25,7 +25,7 @@ public final class GamePreload {
         CompletableFuture<Void> ready;
     }
 
-    GamePreload(BaseGameInstance area) {
+    GamePreload(SlotLifecycle<?> area) {
         this.area = area;
     }
 

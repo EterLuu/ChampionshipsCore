@@ -10,9 +10,9 @@ import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.daily.DailyManager;
 import ink.ziip.championshipscore.core.daily.DailySession;
 import ink.ziip.championshipscore.core.daily.DailySessionFixture;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.games.parkourwarrior.runtime.ParkourWarriorTeamArea;
 import ink.ziip.championshipscore.games.registry.GameModule;
@@ -155,7 +155,7 @@ class DailyArenaReleaseTest {
         }
 
         @Override
-        public void releaseInstanceParticipants(BaseGameInstance area) {
+        public void releaseInstanceParticipants(ArenaSlot<?> area) {
             releases++;
         }
     }

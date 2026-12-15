@@ -1,7 +1,7 @@
 package ink.ziip.championshipscore.core.daily;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.game.instance.BaseGameInstance;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
@@ -18,7 +18,7 @@ public final class DailySession {
     private final UUID matchId;
     private final GameTypeEnum game;
     private final String map;
-    private final BaseGameInstance instance;
+    private final ArenaSlot<?> instance;
     private final List<ChampionshipTeam> teams;
     private final Set<UUID> players = ConcurrentHashMap.newKeySet();
     private final long startedAtMillis;
@@ -39,7 +39,7 @@ public final class DailySession {
             @NotNull UUID matchId,
             @NotNull GameTypeEnum game,
             @NotNull String map,
-            @NotNull BaseGameInstance instance,
+            @NotNull ArenaSlot<?> instance,
             @NotNull List<ChampionshipTeam> teams,
             @NotNull Set<UUID> players,
             long startedAtMillis) {
@@ -64,7 +64,7 @@ public final class DailySession {
         return map;
     }
 
-    public BaseGameInstance instance() {
+    public ArenaSlot<?> instance() {
         return instance;
     }
 

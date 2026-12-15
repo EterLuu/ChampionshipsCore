@@ -142,7 +142,7 @@ class FormalScheduleRegistryTest {
             return 0;
         }
 
-        public void track(ink.ziip.championshipscore.core.game.instance.BaseGameInstance area) {
+        public void track(ink.ziip.championshipscore.core.game.slot.ArenaSlot<?> area) {
             fail();
         }
 

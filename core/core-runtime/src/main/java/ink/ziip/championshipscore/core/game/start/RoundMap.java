@@ -8,11 +8,12 @@ public record RoundMap(String name, ArenaSelection copies, ArenaSelection arenas
     public RoundMap {
         Objects.requireNonNull(name);
         Objects.requireNonNull(arenas);
-        if (copies.automatic()) throw new IllegalArgumentException("A round needs a resolved copy");
+        if (!copies.isExplicit())
+            throw new IllegalArgumentException("A round needs a resolved copy");
     }
 
     public static RoundMap single(String name) {
-        return new RoundMap(name, new ArenaSelection(List.of(0)), ArenaSelection.all());
+        return new RoundMap(name, new ArenaSelection(List.of(0)), ArenaSelection.auto());
     }
 
     public boolean uses(String map, int copyIndex) {
