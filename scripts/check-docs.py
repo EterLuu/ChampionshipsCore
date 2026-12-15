@@ -7,7 +7,7 @@ Verifies, using only the Python standard library:
 * relative Markdown links resolve to files and local heading fragments;
 * Markdown tables have consistent column counts;
 * repo-relative file paths quoted in documentation exist;
-* referenced Java class names still have a source file;
+* referenced Java types have source files and retired runtime types stay banned;
 * dotted configuration keys quoted in documentation appear in code/resources;
 * game display names in ``docs/02-games/01-games.md`` match ``message.yml``.
 
@@ -44,6 +44,7 @@ TYPE_SUFFIXES = (
     "Gui",
     "Menu",
     "Area",
+    "TeamArea",
     "Instance",
     "Listener",
     "Scheduler",
@@ -51,6 +52,11 @@ TYPE_SUFFIXES = (
     "Resolver",
     "Registry",
     "Session",
+    "Slot",
+    "Sidebar",
+    "Scope",
+    "Events",
+    "IntroductionArena",
     "Planner",
     "Definition",
     "Provider",
@@ -100,6 +106,16 @@ TYPE_SUFFIXES = (
     "Journal",
     "Driver",
 )
+
+# Always forbidden, even if a stale source file or an external exception exists.
+RETIRED_IDENTIFIERS = {
+    "BaseGameInstance",
+    "BaseMultiTeamGameInstance",
+    "BasePairedGameInstance",
+    "BaseGameInstanceManager",
+    "GameInstanceHandler",
+    "RemoteBingoInstance",
+}
 
 # Identifiers that come from dependencies or other repositories.
 EXTERNAL_IDENTIFIERS = {
@@ -167,7 +183,8 @@ def load_text(paths):
 LINK_RE = re.compile(r"\]\(([^)\n]+)\)")
 SPAN_RE = re.compile(r"`([^`]+)`")
 KEY_RE = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z0-9<>_*\-]+)+$")
-CAMEL_RE = re.compile(r"`([A-Z][A-Za-z0-9]+)`")
+# Also recognize qualified names, generic arguments and member references.
+CAMEL_RE = re.compile(r"(?<![A-Za-z0-9_])[A-Z][A-Za-z0-9_]+")
 
 
 def link_target(raw):
@@ -294,10 +311,10 @@ def repo_path_of(span):
     return None
 
 
-def inline_spans(documents, pattern=SPAN_RE):
+def inline_spans(documents):
     for path, text in documents:
         for number, line in prose_lines(text):
-            for span in pattern.findall(line):
+            for span in SPAN_RE.findall(line):
                 yield f"{os.path.relpath(path, ROOT)}:{number}", span.strip()
 
 
@@ -312,10 +329,28 @@ def check_paths(documents):
     return problems
 
 
+def inline_identifiers(documents):
+    for source, span in inline_spans(documents):
+        for match in CAMEL_RE.finditer(span):
+            name = match.group()
+            # Suffix patterns such as *TeamArea and <Game>Sidebar are not concrete types.
+            if name in TYPE_SUFFIXES and span[: match.start()].endswith(("*", "<Game>")):
+                continue
+            yield source, name
+
+
+def check_retired_identifiers(documents):
+    return [
+        f"{source}: retired type -> {name}"
+        for source, name in inline_identifiers(documents)
+        if name in RETIRED_IDENTIFIERS
+    ]
+
+
 def check_identifiers(documents, java_classes):
     problems = []
-    for source, name in inline_spans(documents, CAMEL_RE):
-        if name in java_classes or name in EXTERNAL_IDENTIFIERS:
+    for source, name in inline_identifiers(documents):
+        if name in RETIRED_IDENTIFIERS or name in java_classes or name in EXTERNAL_IDENTIFIERS:
             continue
         if name.endswith(TYPE_SUFFIXES):
             problems.append(f"{source}: unknown type -> {name}")
@@ -397,6 +432,7 @@ def main():
     problems += check_links(documents)
     problems += check_tables(documents)
     problems += check_paths(documents)
+    problems += check_retired_identifiers(documents)
     problems += check_identifiers(documents, java_classes)
     problems += check_config_keys(documents, blob)
     problems += check_game_names()

@@ -36,7 +36,15 @@ templates/<game-slug>/<map>/
 
 `RuntimeWorldProtectionListener` 对 `inst_*`、`run_*` 的破坏、放置、桶、悬挂物和编辑命令执行只读保护。只有本世界进行阶段的有效存活选手才通过该层检查，玩法仍可进一步限制。`ArenaWorldListener` 控制生物生成、残留实体、珊瑚、树叶及生长等环境变化。两层均排除 `edit_*`。
 
+### 场地、会话与挂载时序
+
+`ArenaSlotManager` 保存注册地图和副本，常驻 `ArenaSlot` 的寿命可以跨越多次世界挂载。`beginLoading` 取得本次租约并投影配置后才创建 `MatchSession`。`onOpen()` 可以绑定事件，读取世界与构造现场几何要等主世界和辅助维度都就绪。`prepareMountedRun()` 依次触发会话的 `onWorldsReady()` 和 `createVenue()`，再按 `preloadLocations()` 预热。
+
+`resetArena()` 负责现场还原，等待挂载期间中止则跳过现场清理。`releaseSession()` 解除会话与事件绑定。场地复用和跨轮推进要核对原 `GameRun.restoration()`，共享模板的物理卸载另受租约限制。详见[展示结束与会话释放](07-match-lifecycle.md#展示结束与会话释放)。
+
 ## 多轮空间网格
+
+多轮空间网格按赛程布置地图。局内 `PartitionedGridVenue` 在本轮地图内部按队数选区。前者改变运行坐标偏移，后者只影响活动落点、边界、机制与旁观目的地。`--arena 2,4` 不会选中赛程网格的第二、第四张地图。
 
 `ScheduleWorlds` 在正式赛准备时固定各轮地图，跨轮和结算期继续持有挂载。多轮全部使用已发布的消耗型模板时，TGTTOS、TNTRun、SkyWars、SkyBlockle 按轮组合，重复地图也能独占一格。FrostbiteConquest、FrostbiteFrenzy、RiptideRush 选中多个不同模板时也可组合。轮间在同一世界内传送，避免重复切换维度。
 

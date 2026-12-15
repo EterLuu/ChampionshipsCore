@@ -23,6 +23,10 @@
 
 `SidebarConfiguration` 校验大厅、DAILY、地图状态、编辑和游戏模板，每个侧栏最多 15 行。`bingoWorkerFields()` 将共享字段交给 manifest，Worker 使用本局快照。重载不得改写已冻结的对局展示。
 
+`CoreSidebarManager` 为本次查看者创建 `SidebarContribution`，通过 `SidebarContributor` 接口调用 `ArenaSlot.contributeSidebar`。场地转交当前活动的 `MatchSession`，具体会话调用 `<Game>Sidebar.contribute(this, sidebar)`。例如 `TNTRunSidebar` 提供存活人数和降雨倒计时，`BattleBoxSidebar` 用 `matchup` 提供对阵。贡献器只读当前局，切场、重连或关闭后不得沿用上一帧的会话引用。
+
+21 个游戏的本地展示都采用原生贡献和 `config/scoreboards.yml` 模板。既有 PlaceholderAPI（PAPI）扩展继续供外部插件调用，新增模板字段不会自动注册同名扩展。远程 Bingo 在 Worker 由 `WorkerSidebar` 按清单和本局状态组帧。可用前缀见[积分与展示](../02-games/05-presentation.md)。
+
 ## 声明式菜单
 
 `MenuId` 声明菜单路径与布局能力，`GuiMenu` 绑定窗口、实际槽位和点击处理。加载校验与渲染使用相同的默认值与继承规则。

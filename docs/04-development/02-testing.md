@@ -53,6 +53,21 @@ JUnit 报告中的数量是执行次数，参数化方法按每种游戏或输�
 
 逐项审查清单、统计和单次测试日志放在 `/tmp`。移动或重命名测试类后执行 clean test，避免旧测试 class 和旧报告混入结果。只修改测试和文档不需要投放更新包或重启服务器。
 
+## 场地、会话与动态分区回归
+
+| 模块 | 套件 | 断言重点 |
+| --- | --- | --- |
+| `core/core-runtime` | `SubArenaScalingPolicyTest` | 队数与网格、队道数量对应，边界、落点和旁观选择只取活动区 |
+| `core/core-runtime` | `ArenaSlotManagerTest` | 注册快照、扩容失败、缩容、改名回滚、删除与正式赛保留 |
+| `core/core-runtime` | `ArenaSlotSessionLifecycleTest` | 完赛、中止、重入只释放原局的回调和任务，换名单后对手归属仍正确 |
+| `core/core-runtime` | `ArenaSlotWaitingTest` | 各游戏结算前留场，加载、介绍、轮间和结果期重连，旧连接恢复失效 |
+| `core/core-runtime` | `MatchProtectionTraitTest` | 交互教学伤害保护、倒计时三轴冻结、Bingo 重力与坠落救援 |
+| `core/core-runtime` | `MultiBoutMatchFlowTest` | 连续赛段保留时钟、旧 tick 失效、决赛独立倒计时与延迟结算 |
+| `core/core-games` | `LaserShowdownGridTest`、`FrostbiteGridTest` | 出生池与霜冻分席、活动落点和观赛目的地，激光生成副本保留物理编号 |
+| `core/core-games` | `HotyCodyDuskyGridTest`、`TNTRunGridTest` | 分盆与塔楼出生分布、活动范围，两个单人队即使选全部也同盆 |
+
+四个 `*GridTest` 共用 `PartitionedGridFixture`。每队四人，2、4、5、8、12、16 队分别组合省略、`auto`、`all`、`2,4`。每队覆盖所有启用区，队内各区人数差不超过 1，这些样本的各区总人数相等。原生菜单、区块和机制另按[分区验证](../05-validation/01-game-start-validation.md#动态分区与分席)核对。
+
 ## 隔离数据库与消息服务
 
 以下集成测试会创建、更新和删除数据。使用独立临时服务，不能指向线上数据库、Redis 或共享开发数据。MariaDB 和 MySQL 的测试地址从系统属性读取，用户名和密码只通过环境变量 `CC_TEST_DB_USER`、`CC_TEST_DB_PASSWORD` 注入。不要把密码写入命令、日志或仓库。
@@ -104,6 +119,13 @@ npm run test:scenarios
 - 源码接线检查可防止资源引用脱节，但不证明真实 Paper/Folia 的网络或线程正确性。
 
 ## 运行
+
+修改游戏指南或接入表后，从根目录运行两项文档契约测试。`GameTypeEnumTest` 读取游戏指南三列表。`FormalEventMapResolverTest` 从“游戏接入表”读到下一个二级标题，按枚举核对命令、启动类型、内部分区、正式轮次和 DAILY 适配器。架构矩阵应放在独立的二级标题下。
+
+```bash
+mvn -B -ntp test -pl core/core-spi,core/core-runtime -am \
+  -Dtest="GameTypeEnumTest,FormalEventMapResolverTest" -Dsurefire.failIfNoSpecifiedTests=false
+```
 
 从仓库根目录执行模块及 reactor 依赖测试。
 

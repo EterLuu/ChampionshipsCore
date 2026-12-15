@@ -21,15 +21,29 @@ CC 2.0 以 Java 25 构建。根 `pom.xml` 聚合 12 个子模块，连同根项�
 
 `core-games` 依赖 `core-runtime`，两者共用 `core-spi`。运行时只调用 SPI 和能力接口，禁止反向依赖 `core-games` 或用 `instanceof` 转为具体游戏。`core-plugin` 通过 `GameRegistry`、`CommandContributor` 和 `PlaceholderContributor` 组装实现。游戏内用 `manager(GameModule.ACE_RACE)` 查询已知类型，动态查询用 `getAreaManager(game)`。
 
-21 项游戏共用[场地与会话](06-game-integration.md#四个组合维度)。`ArenaSlotManager<C, S>` 管理常驻 `ArenaSlot<C>`，本地每局创建独立的 `MatchSession<C>`，由会话持有 `EventScope` 和玩法状态。远端 Bingo 由 `RemoteBingoSlot` 代表 Worker 的场次。副本、分区和会话的释放顺序见[比赛生命周期](07-match-lifecycle.md)。
+CC 2.0 将 21 个游戏的注册、运行和展示分开。按[场地与会话矩阵](06-game-integration.md#二十一项游戏场地与会话架构矩阵)定位具体实现。
 
-`scripts/check-source-layout.py` 检查生产 Java 中的汉字、模块反向依赖、已停用的游戏基类和命名。游戏包使用 `<Game>Session`、`<Game>Events` 和 `<Game>Sidebar` 分离逻辑、事件与展示。会话和场地不得直接调用 Bukkit 的 `runTask*`。局内任务通过 `PhaseGraph`、`RoundTasks` 管理，通用场地和地图恢复任务分别归 `SlotLifecycle` 与 `GameMapLifecycle`。
+- `ArenaSlotManager<C, S>` 统一注册、查询和释放常驻 `ArenaSlot<C>`。场地持有副本身份，`VenueLayout` 描述空间，`SubArenaScalingPolicy` 按轮次解析选区。
+- 每次本地准入通过 `SessionFactory` 创建 `MatchSession<C>`。`<Game>Session` 保存玩法进度，`BoutFlow` 驱动局内分局。`RemoteBingoSlot` 只代表一次远端执行，实际会话归 Worker。
+- 会话通过 `EventScope` 将 `<Game>Events` 注册到 `ScopedEventRouter`，`MatchProtectionTrait` 接入被动保护。`<Game>Sidebar` 按查看者读取会话。释放顺序见[比赛生命周期](07-match-lifecycle.md#展示结束与会话释放)。
+
+`scripts/check-source-layout.py` 检查生产 Java 汉字、模块反向依赖、退役基类与旧玩法文件名。游戏会话和场地不得直接调用 Bukkit 的 `runTask*`。局内任务交给 `PhaseGraph`、`RoundTasks`，场地与地图恢复归 `SlotLifecycle`、`GameMapLifecycle`。`scripts/check-docs.py` 核对索引、标题、路径、表格和配置，按源码检查行内类型（含 `*Slot`、`*Sidebar`、`*Scope`、`*Events`），无条件拒绝六个退役标识符。具体范围见[脚本检查](../../scripts/README.md#开发检查)。
 
 生产包只有一个所属模块，`api.team` 归 `core-runtime`。`games/<game>/` 根包保留注册 Manager，按需拆分配置、运行、模型、几何、机制和展示。JUnit 与夹具放所属模块的 `src/test/java`，测试跟随生产包，跨模块装配测试归 `core/core-plugin` 的根包或 `integration` 包。移动包同步调整导入、反射、资源、脚本和测试，执行干净构建，防止遗留 class 或漏跑用例。
 
 ### 外部二进制契约
 
-维护 CCAntiCheat 的 JVM ABI 时，核对 `ink.ziip.championshipscore` 下的五个类型及调用描述符。保留根包 `ChampionshipsCore`、`core.game.manager.GameManager`、`spi.game.GameTypeEnum`、`core.player.PlayerManager` 和 `api.team.TeamManager`。对外保留静态 `ChampionshipsCore.getInstance()`。入口的 `getGameManager()`、`getPlayerManager()`、`getTeamManager()` 返回类型属于 ABI。移动类、改变静态性或返回类型前须验证外部调用方。
+CCAntiCheat 的 JVM ABI 涉及以下六个类型。包名均相对 `ink.ziip.championshipscore`。
+
+| 类型 | 所在包 |
+| --- | --- |
+| `ChampionshipsCore` | 根包 |
+| `GameManager` | `core.game.manager` |
+| `GameTypeEnum` | `spi.game` |
+| `PlayerManager` | `core.player` |
+| `TeamManager`、`ChampionshipTeam` | `api.team` |
+
+保留静态 `ChampionshipsCore.getInstance()`。入口的 `getGameManager()`、`getPlayerManager()`、`getTeamManager()` 返回类型以及队伍查询返回的 `ChampionshipTeam` 都属于二进制契约。移动类或改变静态性、参数、返回类型前核对外部调用方的方法描述符。
 
 ## 服务装配与准入
 
@@ -113,6 +127,7 @@ python3 scripts/check-source-layout.py
 python3 scripts/check-spectator-contract.py --strict
 python3 scripts/check-docs.py
 ruff format --check scripts
+ruff check scripts
 git diff --check
 ```
 
