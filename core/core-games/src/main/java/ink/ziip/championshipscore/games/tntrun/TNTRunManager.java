@@ -31,7 +31,6 @@ public class TNTRunManager extends ArenaSlotManager<TNTRunConfig, ArenaSlot<TNTR
                 name -> {
                     var config = new TNTRunConfig(plugin, name);
                     config.initializeActiveTemplate(GameTypeEnum.TNTRun);
-                    if (!loadConfiguredWorld(GameTypeEnum.TNTRun, config)) return;
                     ArenaSlot<TNTRunConfig> area = createSlot(config);
                     areas.put(name, area);
                 });

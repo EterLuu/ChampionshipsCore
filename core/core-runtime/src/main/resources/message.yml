@@ -907,7 +907,7 @@ map-editor-session:
   map-missing: 找不到地图&#fff566%map%&#ededed。
   locked-by-editor: "该地图正由&#fff566%editor%&#ededed编辑。"
   entered: "已进入地图准备&#bababa • &#fff566 %game%&#696969 /&#fff566 %map%&#ededed。"
-  usage-hint: "使用热键栏配置地图准备&#696969 • &#ededed 打开箱子编辑步骤&#696969 • &#ededed 屏障退出。"
+  usage-hint: "潜行 + F 打开工作室，/cc map save 原地保存，/cc map exit 保存并退出。"
   exited: "已退出地图准备&#696969 • &#ededed 物品栏已还原。"
   go-to-world: 请先前往当前地图世界%world%。
   publish-started: 正在发布地图，请稍候……
@@ -920,7 +920,6 @@ map-editor-session:
   validation-passed: 校验通过，可以发布。
   validation-failed: "校验失败，仍缺少&#fff566%count%&#ededed项："
   validation-error: "  &#ff6b26 • &#ededed %error%"
-  world-not-bound: 该地图尚未绑定世界，请先前往目标世界并使用“绑定当前世界”。
   world-not-loaded: "地图世界&#fff566%world%&#ededed尚未加载。"
   location-missing: 无法找到地图编辑位置。
   teleport-failed: 传送至地图编辑位置失败。
@@ -1056,9 +1055,6 @@ map-editor-step:
   checkpoint-deleted: "已删除第%order%个检查点。"
   checkpoint-reselect: 请先用WorldEdit重新选取检查点进入区域。
   checkpoint-adjusted-to: "已将检查点调整为第%order%个。"
-  world-in-use: 无法绑定世界。请检查地图是否允许更换世界、世界是否被占用、比赛是否仍在运行，以及地图配置能否写入。
-  world-bound: "已绑定地图世界：&#fff566%world%&#ededed。"
-  world-confirmed: 已确认游戏世界。
   go-to-editing-site: 请先通过末影珍珠前往目标编辑场地。
   schematic-save-failed: "保存模板失败，请检查WorldEdit选区：&#fff566%detail%&#ededed。"
   schematic-saved: "已保存场地模板：&#fff566%file%&#ededed。"
@@ -1074,10 +1070,6 @@ map-editor-step:
   arena-total-set: "场地总数已设为%count%；已保留0号模板，并生成%copies%个副本。"
   arena-instance-running: 这张地图仍有比赛正在进行，暂时无法重新生成或保存。
   introduction-spawn-set: 已设置规则介绍专用出生点。
-  world-confirm-prompt: 前往&#fff566%world%&#ededed世界后点击此项确认
-  riptide-introduction-arena-unavailable: Riptide规则介绍场地尚未加载完成，暂时无法进入。
-  riptide-introduction-arena-teleport-failed: 无法传送到Riptide规则介绍场地。
-  riptide-introduction-arena-teleported: 已进入Riptide规则介绍场地；完成编辑后返回地图世界并保存或退出地图编辑。
 map-editor-acerace:
   line-select-first: 请先用WorldEdit选取起点线或终点线。
   line-invalid: 起点线/终点线必须是同一高度、沿X或Z方向延伸的直线。
@@ -1297,15 +1289,27 @@ code-text:
     draft: "保存或放弃地图草稿"
     draft-usage: "/cc map draft save | discard <游戏> <地图>"
     publish: "校验并发布当前地图"
-    publish-usage: "/cc map publish"
+    publish-usage: "/cc map publish [--stay]"
+    create: "新建、克隆或导入地图"
+    create-usage: "/cc map create <游戏> <地图> [--clone <来源地图> | --from-world <世界目录>]"
+    created: "已创建 %arg1% 地图 %arg2%。"
+    brush: "已采集 %arg1% 个点位 • 右键新增 • 左键撤销 • Q/潜行+F 完成"
+    save: "原地保存草稿"
+    save-usage: "/cc map save"
+    exit: "保存草稿并退出工作室"
+    exit-usage: "/cc map exit"
+    discard: "放弃草稿"
+    discard-usage: "/cc map discard [游戏 地图]"
+    tool: "补领工作室工具"
+    tool-usage: "/cc map tool"
     rollback: "切换至上一版地图"
     rollback-usage: "/cc map rollback <游戏> <地图>"
     import: "将未加载的世界导入地图草稿"
     import-usage: "/cc map import <游戏> <地图> <世界目录>"
     resumed: "已继续编辑尚未发布的草稿。"
-    no-session: "请先进入地图编辑世界。"
+    no-session: "请先进入地图工作室。"
     failure: "地图操作失败，请检查名称、编辑占用、世界目录和服务器日志。"
-    saved: "已保存草稿并退出编辑。线上版本保持不变。"
+    saved: "已保存草稿，可以继续编辑。"
     discarded: "已放弃草稿。"
     published: "已发布第 %arg1% 版。进行中的比赛将在结束后切换。"
     no-previous: "没有可回滚的上一版本。"
@@ -1993,10 +1997,6 @@ code-text:
     scan-snapshot-1: "体积不一致，配置=%arg1%，快照=%arg2%"
     warn-1: "材料区"
     warn-2: "清单"
-  base-game-config:
-    rename-world-references-1: "重命名世界"
-    rename-world-references-2: "配置文件=%arg1% 无法更新世界=%arg2% -> %arg3%"
-    bind-configured-world-1: "无法绑定地图世界"
   dragon-egg-carnival-area:
     sharpness-1: "锋利"
     protection-1: "保护"
@@ -2193,7 +2193,7 @@ code-text:
     finish-map-load-1: "加载失败：无法异步重建地图文件 %arg1%"
     finish-map-load-2: "加载失败：Bukkit 无法加载 %arg1%"
     finish-map-load-5: "加载完成 %arg1% | 主线程卸载=%arg2%ms 异步文件=%arg3%ms 主线程加载=%arg4%ms"
-    load-published-map-or-draft-1: "地图草稿尚未绑定世界，等待 prepare 设置"
+    load-published-map-or-draft-1: "地图草稿尚未发布，等待工作室编辑"
     load-published-map-or-draft-2: "已发布地图缺少模板，已降为草稿并禁止开赛：%arg1%"
     load-draft-world-1: "加载 prepare 草稿 %arg1%"
     load-draft-world-2: "草稿世界加载失败：%arg1%"
@@ -2655,7 +2655,7 @@ code-text:
     admin-commands-18: "/cc finale <游戏> start <场地> ..."
     admin-commands-19: "在指定场地启动已注册的冠军决赛"
     admin-commands-20: "躲避箭决赛裁判控制"
-    admin-commands-21: "/cc map edit <游戏>"
+    admin-commands-21: "/cc map edit <游戏> [地图]"
     admin-commands-22: "打开地图准备与编辑界面（可编辑未启用游戏）"
     admin-commands-23: "/cc map blueprint create <名称> [覆盖星级]"
     admin-commands-24: "导出、自动归类并审查匹配赛建蓝图"
@@ -2835,7 +2835,7 @@ code-text:
     constructor-1: "匹配赛建蓝图管理"
   map-edit-sub-command:
     constructor-1: "打开指定游戏的地图准备界面（包括未启用游戏）"
-    constructor-2: "/cc map edit <游戏>"
+    constructor-2: "/cc map edit <游戏> [地图]"
   map-main-command:
     constructor-1: "地图与蓝图管理"
   map-rename-sub-command:
@@ -2974,7 +2974,7 @@ code-text:
     render-local-bingo-ranking-1: "&#bababa暂无排行"
     render-local-bingo-ranking-2: "{rank.team-color}{rank.position}. {rank.team} &#bababa({rank.tasks} 项)"
     render-local-bingo-ranking-3: "{rank.team-color}&l▶ {rank.position}. {rank.team} &#bababa({rank.tasks} 项)"
-    render-edit-1: "&#ff5555尚未绑定"
+    render-edit-1: "&#ff5555大厅编辑"
     render-edit-2: "&#ff5555错误"
     render-edit-3: "&#31e061正确"
     render-map-status-1: "&#fff566存在草稿或未保存修改"
@@ -2983,7 +2983,7 @@ code-text:
     publish-status-1: "&#31e061已发布"
     publish-status-2: "&#fff566有未发布修改"
     publish-status-3: "&#ff5555尚未发布"
-    edit-warning-1: "&#ff5555&l✗ 当前不在绑定世界，无法安全捕获配置"
+    edit-warning-1: "&#ff5555&l✗ 当前不在编辑世界，无法安全捕获配置"
     edit-warning-2: "&#ff5555&l✗ 地图配置尚未完成"
     edit-warning-3: "&#ff6b26&l⚠ 修改尚未发布，不能用于比赛"
     edit-warning-4: "&#31e061&l✓ 配置完整且已发布"

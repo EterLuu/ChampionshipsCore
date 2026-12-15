@@ -6,7 +6,6 @@ import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.hotycodydusky.config.HotyCodyDuskyConfig;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
@@ -40,8 +39,6 @@ public final class HotyCodyDuskyPrepareFlow extends PrepareFlowDefinition {
         java.io.File schematic =
                 new java.io.File(target.config().mapSchematicsDir(), "arena.schem");
         return List.of(
-                new ConfirmWorldStep(
-                        player -> isInCorrectWorld(player, target), target.worldName()),
                 new ink.ziip.championshipscore.games.prepare.step.SchematicStep(
                         plugin -> schematic,
                         LegacyText.component(

@@ -62,7 +62,7 @@ class GridProjectionTest {
         assertPoint(view.getSpectatorSpawnPoint());
         assertEquals(new Vector(4097, 60, -4094), view.getAreaPos1());
         assertEquals(new Vector(4106, 80, -4076), view.getAreaPos2());
-        assertEquals("", view.getConfiguredWorld());
+        assertEquals("", config.runtimeWorldName());
         assertEquals(new Vector(1, 60, 2), config.getAreaPos1());
         assertEquals(before, yaml.saveToString());
         assertNull(config.getActiveRuntimeWorldName());

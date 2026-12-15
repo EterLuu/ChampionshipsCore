@@ -343,8 +343,7 @@ public class GameManager extends BaseManager {
             var manager = areaManagers.get(type);
             for (var name : manager.getAreaNameList()) {
                 var config = manager.getMapConfig(name);
-                if (config != null && !config.isWorldBindingPending() && config.isPrepareReady())
-                    ready++;
+                if (config != null && config.isPrepareReady()) ready++;
                 else pending++;
             }
             for (var instance : manager.getRuntimeInstances())

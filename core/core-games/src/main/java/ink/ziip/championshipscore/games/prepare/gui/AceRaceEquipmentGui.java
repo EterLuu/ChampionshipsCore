@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.prepare.gui;
 
 import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.games.acerace.mechanics.AceRaceEquipment;
-import ink.ziip.championshipscore.games.prepare.PrepareModeInventory;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 
@@ -71,6 +70,5 @@ public final class AceRaceEquipmentGui {
         if (equipment == null) return;
         player.closeInventory();
         holder.callback.accept(equipment);
-        PrepareModeInventory.refresh(player, holder.session);
     }
 }

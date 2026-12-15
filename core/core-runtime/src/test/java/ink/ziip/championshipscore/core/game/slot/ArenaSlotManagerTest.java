@@ -63,7 +63,7 @@ class ArenaSlotManagerTest {
     }
 
     @Test
-    void oldEditorCannotPublishOrBindAnUnrelatedMapReusingItsName() throws Exception {
+    void oldEditorCannotPublishAnUnrelatedMapReusingItsName() throws Exception {
         var plugin = plugin();
         var manager = new Manager(plugin);
         var game = GameTypeEnum.ParkourTag;
@@ -77,13 +77,6 @@ class ArenaSlotManagerTest {
         assertFalse(store.exists(id));
         assertTrue(manager.addArea("same", "other"));
         assertFalse(stale.canSaveMap());
-        assertFalse(
-                stale.bindWorld(
-                        proxy(
-                                org.bukkit.World.class,
-                                (p, m, a) -> {
-                                    throw new AssertionError(m);
-                                })));
         assertFalse(stale.saveMap(org.bukkit.World.Environment.NORMAL).join());
         assertTrue(manager.getSetupTarget(game, "same").canSaveMap());
     }

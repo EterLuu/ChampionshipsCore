@@ -69,7 +69,7 @@ class RiptideRushPrepareFlowTest {
     }
 
     @Test
-    void displayChecksObserveEditsAndWorldConfirmationImmediately() throws Exception {
+    void displayChecksObserveEditsImmediately() throws Exception {
         var session = session();
         var config = (RiptideRushConfig) session.getTarget().config();
         var pool = config.resolvePool();
@@ -78,9 +78,6 @@ class RiptideRushPrepareFlowTest {
         assertFalse(session.getFlow().validateForDisplay(session).isEmpty());
         config.setTemplates(pool);
         assertTrue(session.getFlow().validateForDisplay(session).isEmpty());
-        session.setWorldConfirmed(false);
-        assertFalse(session.getFlow().validateForDisplay(session).isEmpty());
-        session.setWorldConfirmed(true);
         config.setFixedSeed("invalid");
         assertFalse(session.getFlow().validateForDisplay(session).isEmpty());
         config.setFixedSeed("");
@@ -89,12 +86,9 @@ class RiptideRushPrepareFlowTest {
     }
 
     @Test
-    void mapEditIncludesSharedIntroductionArenaUtility() throws Exception {
+    void mapEditExcludesSharedIntroductionArenaUtility() throws Exception {
         var session = session();
-        var step = session.step("riptide_introduction_arena");
-        assertNotNull(step);
-        assertEquals(StepCaptureType.SELECT, step.captureType());
-        assertTrue(step.isSet(session));
+        assertNull(session.step("riptide_introduction_arena"));
     }
 
     private static PrepareSession session() throws Exception {
@@ -169,7 +163,7 @@ class RiptideRushPrepareFlowTest {
                         "test",
                         target,
                         new RiptideRushPrepareFlow());
-        session.setWorldConfirmed(true);
+
         return session;
     }
 }

@@ -110,7 +110,6 @@ public final class FourArenaStampStep extends PrepareStep {
                     MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATE_FAILED.replace(
                             "%detail%", String.valueOf(failure.getMessage())));
         }
-        session.setWorldConfirmed(true);
         session.setStamped(true);
         return CoreMessages.formatAdminSuccess(
                 MapEditorMessages.MAP_EDITOR_STEP_ARENA_TOTAL_SET

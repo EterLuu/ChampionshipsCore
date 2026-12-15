@@ -10,7 +10,6 @@ import ink.ziip.championshipscore.games.prepare.step.AceRaceLineStep;
 import ink.ziip.championshipscore.games.prepare.step.AceRaceMapPreviewStep;
 import ink.ziip.championshipscore.games.prepare.step.AceRaceProgressPointListStep;
 import ink.ziip.championshipscore.games.prepare.step.AceRaceRespawnPointListStep;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
 import ink.ziip.championshipscore.games.prepare.step.WeSelectionStep;
 import ink.ziip.championshipscore.games.registry.GameModule;
@@ -42,8 +41,6 @@ public final class AceRacePrepareFlow extends PrepareFlowDefinition {
     @Override
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
         return List.of(
-                new ConfirmWorldStep(
-                        player -> isInCorrectWorld(player, target), target.worldName()),
                 new WeSelectionStep(
                         "area_pos",
                         LegacyText.component(

@@ -43,7 +43,6 @@ public class LaserShowdownManager
         if (areas.containsKey(name)) return false;
         var config = new LaserShowdownConfig(plugin, name);
         config.initializeActiveTemplate(GameTypeEnum.LaserShowdown);
-        if (!loadConfiguredWorld(GameTypeEnum.LaserShowdown, config)) return false;
         areas.put(name, createSlot(config));
         return true;
     }

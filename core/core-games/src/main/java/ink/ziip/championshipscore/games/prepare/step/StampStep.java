@@ -256,7 +256,6 @@ public class StampStep extends PrepareStep {
                                     .getPrepareSessionManager()
                                     .currentConnection(player, session)) player.teleport(dest);
                         });
-        session.setWorldConfirmed(true);
         session.setStamped(true);
         return CoreMessages.formatAdminSuccess(
                 keepSourceCopy

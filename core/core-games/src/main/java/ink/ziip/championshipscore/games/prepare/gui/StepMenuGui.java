@@ -6,7 +6,6 @@ import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.core.gui.MenuInventory;
 import ink.ziip.championshipscore.core.gui.MenuLayout;
 import ink.ziip.championshipscore.games.prepare.PrepareKeys;
-import ink.ziip.championshipscore.games.prepare.PrepareModeInventory;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.games.prepare.PrepareStep;
@@ -32,7 +31,15 @@ import java.util.Map;
 public final class StepMenuGui {
     private static final String MENU_PATH = MenuId.MAP_EDITOR_STEP_LIST.path();
 
-    private static final List<String> ACTIONS = List.of("save-draft", "discard-draft", "publish");
+    private static final List<String> ACTIONS =
+            List.of(
+                    "save-draft",
+                    "discard-draft",
+                    "publish",
+                    "publish-stay",
+                    "exit",
+                    "validate",
+                    "teleport");
 
     private StepMenuGui() {}
 
@@ -59,7 +66,7 @@ public final class StepMenuGui {
                         MENU_PATH,
                         54,
                         GuiConfig.text(MENU_PATH + ".title"),
-                        MenuLayout.range(0, 45));
+                        MenuLayout.range(0, 44));
         holder.layout = layout(menu.size());
         Inventory inventory = Bukkit.createInventory(holder, menu.size(), menu.title());
         holder.inventory = inventory;
@@ -85,8 +92,8 @@ public final class StepMenuGui {
             }
         }
 
-        if (session.sandbox())
-            for (String action : ACTIONS)
+        for (String action : ACTIONS)
+            if (!action.equals("teleport") || session.sandbox())
                 inventory.setItem(
                         holder.layout.control(action), configured(action, null, Map.of()));
         boolean hasPrev = holder.page > 0;
@@ -116,7 +123,7 @@ public final class StepMenuGui {
         return MenuLayout.load(
                 MENU_PATH,
                 size,
-                MenuLayout.range(0, 45),
+                MenuLayout.range(0, 44),
                 List.of(),
                 java.util.Map.of(
                         "previous",
@@ -130,7 +137,15 @@ public final class StepMenuGui {
                         "discard-draft",
                         47,
                         "publish",
-                        51));
+                        51,
+                        "publish-stay",
+                        52,
+                        "exit",
+                        50,
+                        "validate",
+                        48,
+                        "teleport",
+                        44));
     }
 
     private static ItemStack configured(
@@ -158,14 +173,13 @@ public final class StepMenuGui {
             return;
         }
         int slot = event.getRawSlot();
-        if (session.sandbox())
-            for (String action : ACTIONS) {
-                if (slot == holder.layout.control(action)) {
-                    player.closeInventory();
-                    manager.handleActionClick(player, session, action);
-                    return;
-                }
+        for (String action : ACTIONS) {
+            if (slot == holder.layout.control(action)) {
+                player.closeInventory();
+                manager.handleActionClick(player, session, action);
+                return;
             }
+        }
         int pageCount = holder.layout.pageCount(session.getSteps().size());
         if (slot == holder.layout.control("previous")) {
             if (holder.page > 0) {
@@ -197,7 +211,6 @@ public final class StepMenuGui {
 
     private static void back(@NotNull Player player, @NotNull PrepareSession session) {
         player.closeInventory();
-        PrepareModeInventory.refresh(player, session);
     }
 
     private static ItemStack stepItem(
@@ -206,7 +219,6 @@ public final class StepMenuGui {
         int count = step.captureType() == StepCaptureType.LIST ? step.listCount(session) : 0;
         String stateKey =
                 switch (step.captureType()) {
-                    case CONFIRM_WORLD -> session.isWorldConfirmed() ? "confirmed" : "unconfirmed";
                     case STAMP -> session.isStamped() ? "stamped" : "unstamped";
                     case LIST -> set ? "set-list" : "unset";
                     default -> set ? "set" : "unset";

@@ -72,7 +72,7 @@ class TNTRunPreloadTest {
                                     }));
             var config = allocate(TNTRunConfig.class);
             var yaml = new YamlConfiguration();
-            yaml.set("world-name", "arena");
+            config.bindActiveRuntimeWorld("arena");
             set(config, "configuration", yaml);
             config.setCopies(4);
             config.setCopySize(new Vector(32, 100, 32));

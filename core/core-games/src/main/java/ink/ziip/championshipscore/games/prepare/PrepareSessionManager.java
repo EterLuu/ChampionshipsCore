@@ -2,18 +2,21 @@ package ink.ziip.championshipscore.games.prepare;
 
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
-import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.world.*;
-import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.core.world.template.*;
+import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.games.prepare.gui.AnvilInputGui;
 import ink.ziip.championshipscore.games.prepare.gui.AreaListGui;
+import ink.ziip.championshipscore.games.prepare.gui.GameStudioHubGui;
 import ink.ziip.championshipscore.games.prepare.gui.ListStepGui;
 import ink.ziip.championshipscore.games.prepare.gui.StepMenuGui;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -55,13 +58,6 @@ public class PrepareSessionManager extends BaseManager
 
     /** One editor per game/map. The value is the owning player's UUID. */
     private final Map<String, UUID> mapLocks = new ConcurrentHashMap<>();
-
-    private final Map<UUID, ArenaLease> leases = new java.util.HashMap<>();
-
-    void releaseLease(UUID id) {
-        var lease = leases.remove(id);
-        if (lease != null) lease.close();
-    }
 
     private final Set<TemplateEditorTarget> retiring = ConcurrentHashMap.newKeySet();
     private final PrepareWrites writes = new PrepareWrites();
@@ -173,7 +169,7 @@ public class PrepareSessionManager extends BaseManager
 
     @Override
     public void unload() {
-        new ArrayList<>(leases.keySet()).forEach(this::releaseLease);
+
         for (UUID id : new ArrayList<>(mapLocks.values())) {
             var session = sessionOf(id);
             if (session == null) continue;
@@ -197,7 +193,43 @@ public class PrepareSessionManager extends BaseManager
     // ── entry points ──────────────────────────────────────────────────────────────────────────
 
     public void openAreaListGui(@NotNull Player player, @NotNull GameTypeEnum gameType) {
-        AreaListGui.open(this, player, gameType);
+        if (player.hasPermission("cc.admin") && ensureLoaded(player, gameType))
+            AreaListGui.open(this, player, gameType);
+    }
+
+    private boolean ensureLoaded(CommandSender sender, GameTypeEnum game) {
+        var games = plugin.getGameManager();
+        if (games.isGameManagerLoaded(game) || games.loadGameForEditing(game)) return true;
+        CoreMessages.sendAdminError(
+                sender, MapEditorMessages.MAP_EDITOR_COMMAND_MANAGER_LOAD_FAILED);
+        return false;
+    }
+
+    @Override
+    public void openStudio(Player player) {
+        if (!player.hasPermission("cc.admin")) return;
+        var session = getSession(player);
+        if (session == null) GameStudioHubGui.open(this, player);
+        else handleActionClick(player, session, "steps");
+    }
+
+    @Override
+    public void giveTools(Player player) {
+        var session = getSession(player);
+        if (session == null)
+            CoreMessages.sendAdminError(
+                    player, MessageConfig.codeText("template-editor.no-session"));
+        else if (currentConnection(player, session) && player.hasPermission("cc.admin"))
+            StudioWorkbench.replenish(player, session);
+    }
+
+    @Override
+    public void discardEditor(Player player) {
+        var session = getSession(player);
+        if (session == null)
+            CoreMessages.sendAdminError(
+                    player, MessageConfig.codeText("template-editor.no-session"));
+        else handleActionClick(player, session, "discard-draft");
     }
 
     /** Old list holders retain map names; close them after an administrative map rename. */
@@ -210,15 +242,18 @@ public class PrepareSessionManager extends BaseManager
 
     @Override
     public void saveEditor(Player player, boolean publish) {
+        saveEditor(player, publish, !publish);
+    }
+
+    @Override
+    public void saveEditor(Player player, boolean publish, boolean stay) {
         var session = getSession(player);
-        if (!player.hasPermission("cc.admin")
-                || session == null
-                || !(session.getTarget() instanceof TemplateEditorTarget)) {
+        if (session == null)
             CoreMessages.sendAdminError(
                     player, MessageConfig.codeText("template-editor.no-session"));
-            return;
-        }
-        handleActionClick(player, session, publish ? "publish" : "save-draft");
+        else
+            handleActionClick(
+                    player, session, !publish ? "save-draft" : stay ? "publish-stay" : "publish");
     }
 
     private ArenaSlotManager<?, ?> requireManager(MapTemplateId id) throws IOException {
@@ -241,6 +276,18 @@ public class PrepareSessionManager extends BaseManager
     @Override
     public void discardDraft(CommandSender sender, GameTypeEnum game, String map) {
         try {
+            if (game == GameTypeEnum.Bingo) {
+                if (!(sender instanceof Player player)
+                        || getSession(player) == null
+                        || !(getSession(player).getTarget() instanceof BingoEditorTarget)
+                        || !currentConnection(player, getSession(player))
+                        || !getSession(player).getAreaName().equals(map))
+                    throw new IOException("No such Bingo workspace");
+                finishSession(player, getSession(player), false, false);
+                CoreMessages.sendAdminSuccess(
+                        sender, MessageConfig.codeText("template-editor.discarded"));
+                return;
+            }
             var id = new MapTemplateId(game, map);
             UUID owner = mapLocks.get(lockKey(game, map));
             if (owner != null) {
@@ -252,6 +299,7 @@ public class PrepareSessionManager extends BaseManager
                         || !session.getAreaName().equals(map))
                     throw new IOException("Another editor owns the map");
                 finishSession(player, session, false, false);
+                if (getSession(player) != null) return;
             }
             var manager = requireManager(id);
             var store = plugin.getWorldManager().templates();
@@ -297,102 +345,136 @@ public class PrepareSessionManager extends BaseManager
     @Override
     public void importWorld(CommandSender sender, GameTypeEnum game, String map, String folder) {
         try {
-            var id = new MapTemplateId(game, map);
-            var worlds = plugin.getWorldManager();
-            if (!WorldManager.isValidWorldName(folder)
-                    || WorldManager.isBingoWorldName(folder)
-                    || EphemeralWorldClone.reserved(folder)
-                    || java.util.Set.of("overworld", "the_nether", "the_end")
-                            .contains(folder.toLowerCase(java.util.Locale.ROOT)))
-                throw new IOException("Invalid import folder");
-            Path source = worlds.getDimensionsContainer().toPath().resolve(folder);
-            if (!Files.isDirectory(source, java.nio.file.LinkOption.NOFOLLOW_LINKS))
-                throw new IOException("Missing dimension");
-            TemplateGeometry.regions(source);
-            var manager = requireManager(id);
-            for (var world : plugin.getServer().getWorlds()) {
-                if (world.getName().equalsIgnoreCase(folder)
-                        || Files.isSameFile(world.getWorldFolder().toPath(), source))
-                    throw new IOException("Loaded dimension");
-            }
-            if (worlds.virtualization().leased(folder)
-                    || worlds.virtualization().mounting(folder)
-                    || plugin.getGameManager().worldInUse(folder)
-                    || usesWorld(folder)) throw new IOException("Active dimension");
-            var store = worlds.templates();
-            boolean created = manager.getMapConfig(map) == null;
-            if (created && (map.length() > 32 || store.exists(id) || !manager.addArea(map, "")))
-                throw new IOException("Cannot register map");
-            try {
-                Path stage =
-                        Files.createTempDirectory(
-                                Files.createDirectories(plugin.paths().stateDir()), ".import-");
-                try {
-                    int base =
-                            store.readManifest(id)
-                                    .map(MapTemplateManifest::currentRevision)
-                                    .orElse(0);
-                    boolean draft = Files.isRegularFile(store.draftConfigFile(id));
-                    Path document = draft ? store.draftConfigFile(id) : store.activeConfigFile(id);
-                    Path assets = draft ? store.draftAssetsDir(id) : store.activeAssetsDir(id);
-                    var yaml = TemplateEditorTarget.read(document);
-                    yaml.set("prepare.published", false);
-                    yaml.set("prepare.dirty", true);
-                    TemplateConfigNormalizer.normalizeMapYaml(game, yaml, base);
-                    Path file = stage.resolve("map.yml");
-                    yaml.save(file.toFile());
-                    if (game == GameTypeEnum.BuildMart
-                            && Files.isRegularFile(assets.resolve("material-manifest.yml"))) {
-                        Path copy = stage.resolve("assets");
-                        TemplateAssets.copyAssets(assets, copy);
-                        TemplateEditorTarget.normalizeMaterialManifest(
-                                id, copy, manager.getMapConfig(map).getAreaName());
-                        assets = copy;
-                    }
-                    store.saveDraft(
-                            id, source, file, Files.isDirectory(assets) ? assets : null, base);
-                } finally {
-                    EphemeralWorldClone.deleteTree(stage);
-                }
-            } catch (IOException | RuntimeException e) {
-                if (created) manager.deleteArea(map);
-                throw e;
-            }
+            importDraft(game, map, folder, false);
             CoreMessages.sendAdminSuccess(
                     sender,
                     MessageConfig.codeText("template-editor.imported", game.commandName(), map));
-        } catch (IOException | RuntimeException e) {
-            failed(sender, e);
+        } catch (IOException | RuntimeException error) {
+            failed(sender, error);
         }
     }
 
-    public void createAndEnter(
-            @NotNull Player player, @NotNull GameTypeEnum gameType, @NotNull String name) {
-        if (!mayEnter(player)) return;
-        ArenaSlotManager<?, ?> mgr = plugin.getGameManager().getAreaManager(gameType);
-        if (mgr == null) {
-            CoreMessages.sendAdminError(
-                    player, MapEditorMessages.MAP_EDITOR_SESSION_GAME_UNAVAILABLE);
-            return;
+    private void importDraft(GameTypeEnum game, String map, String folder, boolean createOnly)
+            throws IOException {
+        var id = new MapTemplateId(game, map);
+        var worlds = plugin.getWorldManager();
+        if (!WorldManager.isValidWorldName(folder)
+                || WorldManager.isBingoWorldName(folder)
+                || EphemeralWorldClone.reserved(folder)
+                || java.util.Set.of("overworld", "the_nether", "the_end")
+                        .contains(folder.toLowerCase(java.util.Locale.ROOT)))
+            throw new IOException("Invalid import folder");
+        Path source = worlds.getDimensionsContainer().toPath().resolve(folder);
+        if (!Files.isDirectory(source, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Missing dimension");
+        TemplateGeometry.regions(source);
+        var manager = requireManager(id);
+        for (var world : plugin.getServer().getWorlds()) {
+            if (world.getName().equalsIgnoreCase(folder)
+                    || Files.isSameFile(world.getWorldFolder().toPath(), source))
+                throw new IOException("Loaded dimension");
         }
-        if (TemplateConsumptionMode.isTemplateManaged(gameType)) {
+        if (worlds.virtualization().leased(folder)
+                || worlds.virtualization().mounting(folder)
+                || plugin.getGameManager().worldInUse(folder)
+                || usesWorld(folder)) throw new IOException("Active dimension");
+        var store = worlds.templates();
+        boolean created = manager.getMapConfig(map) == null;
+        if (createOnly && !created) throw new IOException("Existing map");
+        if (created && (!validName(map) || store.exists(id) || !manager.addArea(map, "")))
+            throw new IOException("Cannot register map");
+        try {
+            Path stage =
+                    Files.createTempDirectory(
+                            Files.createDirectories(plugin.paths().stateDir()), ".import-");
             try {
-                var template = new MapTemplateId(gameType, name);
-                if (plugin.getWorldManager() != null
-                        && plugin.getWorldManager().templates() != null
-                        && plugin.getWorldManager().templates().exists(template))
-                    throw new IOException("Existing template");
-            } catch (IOException | IllegalArgumentException e) {
-                failed(player, e);
+                int base =
+                        store.readManifest(id).map(MapTemplateManifest::currentRevision).orElse(0);
+                boolean draft = Files.isRegularFile(store.draftConfigFile(id));
+                Path document = draft ? store.draftConfigFile(id) : store.activeConfigFile(id);
+                Path assets = draft ? store.draftAssetsDir(id) : store.activeAssetsDir(id);
+                var yaml = TemplateEditorTarget.read(document);
+                yaml.set("prepare.published", false);
+                yaml.set("prepare.dirty", true);
+                TemplateConfigNormalizer.normalizeMapYaml(game, yaml, base);
+                Path file = stage.resolve("map.yml");
+                yaml.save(file.toFile());
+                if (game == GameTypeEnum.BuildMart
+                        && Files.isRegularFile(assets.resolve("material-manifest.yml"))) {
+                    Path copy = stage.resolve("assets");
+                    TemplateAssets.copyAssets(assets, copy);
+                    TemplateEditorTarget.normalizeMaterialManifest(
+                            id, copy, manager.getMapConfig(map).getAreaName());
+                    assets = copy;
+                }
+                store.saveDraft(id, source, file, Files.isDirectory(assets) ? assets : null, base);
+            } finally {
+                EphemeralWorldClone.deleteTree(stage);
+            }
+        } catch (IOException | RuntimeException e) {
+            if (created) manager.deleteArea(map);
+            throw e;
+        }
+    }
+
+    static boolean validName(String name) {
+        return name != null
+                && !name.isBlank()
+                && name.equals(name.strip())
+                && name.length() <= 32
+                && !name.startsWith("_")
+                && !name.startsWith(".")
+                && !name.endsWith(".")
+                && !name.contains("..")
+                && !name.matches("(?s).*[\\\\/:*?\"<>|].*")
+                && name.chars().noneMatch(Character::isISOControl);
+    }
+
+    public void cloneMap(CommandSender sender, GameTypeEnum game, String sourceMap, String newMap) {
+        createMap(sender, game, newMap, sourceMap, null);
+    }
+
+    public void createAndEnter(Player player, GameTypeEnum game, String name) {
+        createMap(player, game, name, null, null);
+    }
+
+    @Override
+    public void createMap(
+            CommandSender sender, GameTypeEnum game, String name, String clone, String folder) {
+        if (sender instanceof Player player
+                && (!mayEnter(player) || !player.hasPermission("cc.admin"))) return;
+        try {
+            if (!validName(name) || clone != null && folder != null)
+                throw new IOException("Invalid creation request");
+            if (!ensureLoaded(sender, game)) return;
+            var manager = plugin.getGameManager().getAreaManager(game);
+            if (manager == null || manager.getMapConfig(name) != null || manager.renamingMap(name))
+                throw new IOException("Existing map");
+            if (clone != null) {
+                if (!TemplateConsumptionMode.isTemplateManaged(game)
+                        || clone.startsWith("_")
+                        || manager.renamingMap(clone))
+                    throw new IOException("Invalid clone source");
+                TemplateEditorTarget.cloneDraft(
+                        plugin,
+                        manager,
+                        new MapTemplateId(game, clone),
+                        new MapTemplateId(game, name));
+            } else if (folder != null) importDraft(game, name, folder, true);
+            else if (!manager.addArea(name, "")) {
+                CoreMessages.sendAdminError(
+                        sender, MapEditorMessages.MAP_EDITOR_SESSION_CREATE_CONFLICT);
                 return;
             }
+            if (sender instanceof Player player) enterSession(player, game, name);
+            else
+                CoreMessages.sendAdminSuccess(
+                        sender,
+                        MessageConfig.codeText(
+                                "template-editor.created", game.commandName(), name));
+        } catch (IOException | RuntimeException error) {
+            failed(sender, error);
         }
-        if (!mgr.addArea(name, "")) {
-            CoreMessages.sendAdminError(
-                    player, MapEditorMessages.MAP_EDITOR_SESSION_CREATE_CONFLICT);
-            return;
-        }
-        enterSession(player, gameType, name);
     }
 
     public boolean deleteArea(
@@ -423,9 +505,10 @@ public class PrepareSessionManager extends BaseManager
                     player, MapEditorMessages.MAP_EDITOR_SESSION_UNSUPPORTED_GAME);
             return;
         }
-        ArenaSlotManager<?, ?> mgr = plugin.getGameManager().getAreaManager(gameType);
-        var target = mgr == null ? null : mgr.getSetupTarget(gameType, areaName);
-        if (target == null) {
+        if (!player.hasPermission("cc.admin") || !ensureLoaded(player, gameType)) return;
+        var mgr = plugin.getGameManager().getAreaManager(gameType);
+        var live = mgr == null ? null : mgr.getMapConfig(areaName);
+        if (live == null) {
             CoreMessages.sendAdminError(
                     player,
                     MapEditorMessages.MAP_EDITOR_SESSION_MAP_MISSING.replace("%map%", areaName));
@@ -435,133 +518,61 @@ public class PrepareSessionManager extends BaseManager
             exitSession(player);
             if (isEditing(player.getUniqueId()) || !mayEnter(player)) return;
         }
-        releaseLease(player.getUniqueId());
-        if (TemplateConsumptionMode.isTemplateManaged(gameType)
-                && plugin.getWorldManager() != null) {
-            try {
-                var store = plugin.getWorldManager().templates();
-                var template = new MapTemplateId(gameType, areaName);
-                if (store != null
-                        && (store.hasDraft(template)
-                                || store.hasPublishedRevision(template)
-                                || target.worldName().isBlank())) {
-                    if (mapLocks.containsKey(lockKey(gameType, areaName))
-                            || !player.hasPermission("cc.admin")
-                            || writes.busy(target.config()))
-                        throw new IOException("Map editor is busy");
-                    boolean resumed = store.hasDraft(template);
-                    var sandbox =
-                            TemplateEditorTarget.open(plugin, template, mgr.getMapConfig(areaName));
-                    try {
-                        openSession(player, gameType, areaName, sandbox, flow);
-                        if (resumed && getSession(player) != null)
-                            CoreMessages.sendAdminInfo(
-                                    player, MessageConfig.codeText("template-editor.resumed"));
-                    } catch (RuntimeException e) {
-                        if (getSession(player) != null)
-                            finishSession(player, getSession(player), false, false);
-                        throw e;
-                    } finally {
-                        if (getSession(player) == null) sandbox.close();
-                    }
-                    return;
-                }
-                if (EphemeralWorldClone.reserved(target.worldName())
-                        || store != null && store.readManifest(template).isPresent())
-                    throw new IOException("Invalid legacy source");
-            } catch (IOException | RuntimeException e) {
-                failed(player, e);
-                return;
-            }
-        }
-        if (!target.canSaveMap() || writes.busy(target.config())) {
+        String key = lockKey(gameType, areaName);
+        UUID id = player.getUniqueId();
+        if (mapLocks.putIfAbsent(key, id) != null) {
             CoreMessages.sendAdminError(
                     player, MessageConfig.codeText("prepare-session-manager.map-busy"));
             return;
         }
-        UUID id = player.getUniqueId();
-        var area = mgr.getArea(areaName);
-        var lease =
-                target.config().isWorldBindingPending() || area == null
-                        ? ArenaLease.empty()
-                        : area.acquireArenaWorlds();
-        leases.put(id, lease);
-        lease.ready()
-                .whenComplete(
-                        (ignored, failure) -> {
-                            if (leases.get(id) != lease) return;
-                            try {
-                                if (!plugin.isEnabled()
-                                        || !player.isOnline()
-                                        || Bukkit.getPlayer(id) != player
-                                        || !player.hasPermission("cc.admin")
-                                        || !mayEnter(player)) return;
-                                if (failure != null
-                                        || mgr != plugin.getGameManager().getAreaManager(gameType)
-                                        || mgr.getArea(areaName) != area
-                                        || !target.canSaveMap()
-                                        || writes.busy(target.config())) {
-                                    CoreMessages.sendAdminError(
-                                            player,
-                                            MessageConfig.codeText(
-                                                    "prepare-session-manager.map-busy"));
-                                    return;
-                                }
-                                if (area != null && !target.config().isWorldBindingPending())
-                                    area.onWorldDemand();
-                                openSession(player, gameType, areaName, target, flow);
-                            } catch (RuntimeException error) {
-                                if (sessionOf(id) != null) exitSession(player);
-                                plugin.getLogger()
-                                        .log(
-                                                java.util.logging.Level.SEVERE,
-                                                "Cannot open prepare session",
-                                                error);
-                            } finally {
-                                if (leases.get(id) == lease && sessionOf(id) == null)
-                                    releaseLease(id);
-                            }
-                        });
+        StudioTarget target = null;
+        try {
+            if (gameType == GameTypeEnum.Bingo)
+                target = BingoEditorTarget.open(plugin, (BingoConfig) live);
+            else
+                target =
+                        TemplateEditorTarget.open(
+                                plugin, new MapTemplateId(gameType, areaName), live);
+            if (!player.isOnline()
+                    || Bukkit.getPlayer(id) != player
+                    || !player.hasPermission("cc.admin")
+                    || !mayEnter(player)
+                    || !target.canSaveMap()) return;
+            openSession(player, gameType, areaName, target, flow);
+        } catch (IOException | RuntimeException failure) {
+            var session = getSession(player);
+            if (session != null && session.getTarget() == target) {
+                target = null;
+                finishSession(player, session, false, false);
+            }
+            failed(player, failure);
+        } finally {
+            var current = getSession(player);
+            if (current == null || current.getTarget() != target) {
+                mapLocks.remove(key, id);
+                if (target != null) closeTarget(target, false);
+            }
+        }
     }
 
     private void openSession(
             Player player,
             GameTypeEnum gameType,
             String areaName,
-            SetupTarget target,
+            StudioTarget target,
             PrepareFlowDefinition flow) {
-        String lockKey = lockKey(gameType, areaName);
-        UUID owner = mapLocks.putIfAbsent(lockKey, player.getUniqueId());
-        if (owner != null && !owner.equals(player.getUniqueId())) {
-            Player editor = Bukkit.getPlayer(owner);
-            CoreMessages.sendAdminError(
-                    player,
-                    MapEditorMessages.MAP_EDITOR_SESSION_LOCKED_BY_EDITOR.replace(
-                            "%editor%", editor == null ? String.valueOf(owner) : editor.getName()));
+        var session = new PrepareSession(plugin, gameType, areaName, target, flow);
+        saveSnapshot(player);
+        if (!plugin.getGameManager().presence().enterEditor(player.getUniqueId(), session)) {
+            snapshots.remove(player.getUniqueId());
+            deleteSnapshotFile(player.getUniqueId());
             return;
         }
-
-        PrepareSession session;
-        try {
-            session = new PrepareSession(plugin, gameType, areaName, target, flow);
-            saveSnapshot(player);
-            if (!plugin.getGameManager().presence().enterEditor(player.getUniqueId(), session)) {
-                mapLocks.remove(lockKey, player.getUniqueId());
-                snapshots.remove(player.getUniqueId());
-                deleteSnapshotFile(player.getUniqueId());
-                return;
-            }
-
-        } catch (RuntimeException failure) {
-            mapLocks.remove(lockKey, player.getUniqueId());
-            throw failure;
-        }
-        PrepareModeInventory.apply(player, session);
-        player.setGameMode(org.bukkit.GameMode.CREATIVE);
-        player.setAllowFlight(true);
-        player.setFlying(true);
-        if (!teleportToEditorLocation(player, session) && target instanceof TemplateEditorTarget)
-            throw new IllegalStateException("Cannot enter edit world");
+        if (session.sandbox()) {
+            StudioWorkbench.apply(player);
+            if (!teleportToEditorLocation(player, session))
+                throw new IllegalStateException("Cannot enter edit world");
+        } else StepMenuGui.open(player, session);
         CoreMessages.sendAdminSuccess(
                 player,
                 MapEditorMessages.MAP_EDITOR_SESSION_ENTERED
@@ -576,7 +587,8 @@ public class PrepareSessionManager extends BaseManager
         UUID id = player.getUniqueId();
         PrepareSession session = sessionOf(id);
         if (session == null) {
-            releaseLease(id);
+            CoreMessages.sendAdminError(
+                    player, MessageConfig.codeText("template-editor.no-session"));
             return;
         }
         finishSession(player, session, true, false);
@@ -585,7 +597,17 @@ public class PrepareSessionManager extends BaseManager
     void disconnect(Player player) {
         var session = getSession(player);
         if (session != null) finishSession(player, session, true, true);
-        else releaseLease(player.getUniqueId());
+    }
+
+    private void closeTarget(StudioTarget target, boolean defer) {
+        if (target instanceof TemplateEditorTarget sandbox) retireSandbox(sandbox, defer);
+        else
+            try {
+                target.close();
+            } catch (IOException failure) {
+                plugin.getLogger()
+                        .log(java.util.logging.Level.SEVERE, "Cannot close workspace", failure);
+            }
     }
 
     void retireSandbox(TemplateEditorTarget sandbox, boolean defer) {
@@ -620,45 +642,62 @@ public class PrepareSessionManager extends BaseManager
         var key = lockKey(session.getGameType(), session.getAreaName());
         var id = mapLocks.get(key);
         if (id == null || sessionOf(id) != session) return;
-        TemplateEditorTarget sandbox =
-                session.getTarget() instanceof TemplateEditorTarget target ? target : null;
-        if (sandbox != null) writes.cancel(sandbox.config());
-        boolean release = true;
+        var target = (StudioTarget) session.getTarget();
+        writes.cancel(target.config());
         try {
-            if (player != null) session.getFlow().beforeExit(player);
-            session.getFlow().onSessionExit(session);
-            if (sandbox != null && saveDraft) {
-                try {
-                    sandbox.persist(false);
-                } catch (IOException | RuntimeException failure) {
-                    if (!forced) {
-                        release = false;
-                        failed(player, failure);
-                        return;
-                    }
-                    plugin.getLogger()
-                            .log(
-                                    java.util.logging.Level.SEVERE,
-                                    "Cannot save draft " + key,
-                                    failure);
-                }
+            if (player != null) {
+                StudioPointBrush.finish(this, player, session, false);
+                session.getFlow().beforeExit(player);
             }
+            session.getFlow().onSessionExit(session);
+        } catch (RuntimeException failure) {
+            if (!forced) {
+                failed(player, failure);
+                return;
+            }
+            plugin.getLogger()
+                    .log(java.util.logging.Level.SEVERE, "Cannot clean up editor " + key, failure);
+        }
+        if (saveDraft && (session.sandbox() || target.config().isPrepareDirty())) {
+            try {
+                target.persist(false);
+            } catch (IOException | RuntimeException failure) {
+                if (!forced) {
+                    failed(player, failure);
+                    return;
+                }
+                plugin.getLogger()
+                        .log(java.util.logging.Level.SEVERE, "Cannot save draft " + key, failure);
+            }
+        }
+        try {
             if (player != null) {
                 AnvilInputGui.close(this, player);
                 if (!plugin.getGameManager().hasGameAssignment(id)) {
-                    restoreSnapshot(player);
-                    deleteSnapshotFile(id);
+                    var snapshot = snapshots.get(id);
+                    boolean returned = !session.sandbox() || returnToOrigin(player, snapshot);
+                    if (!returned && !forced) {
+                        CoreMessages.sendAdminError(
+                                player, MapEditorMessages.MAP_EDITOR_SESSION_TELEPORT_FAILED);
+                        return;
+                    }
+                    player.closeInventory();
+                    restoreSnapshot(player, snapshot);
+                    if (returned) deleteSnapshotFile(id);
                 }
             }
-        } finally {
-            if (release) {
-                plugin.getGameManager().presence().exitEditor(id, session);
-                mapLocks.remove(key, id);
-                snapshots.remove(id);
-                releaseLease(id);
-                if (sandbox != null) retireSandbox(sandbox, forced && plugin.isEnabled());
+        } catch (RuntimeException failure) {
+            if (!forced) {
+                failed(player, failure);
+                return;
             }
+            plugin.getLogger()
+                    .log(java.util.logging.Level.SEVERE, "Cannot restore editor snapshot", failure);
         }
+        plugin.getGameManager().presence().exitEditor(id, session);
+        mapLocks.remove(key, id);
+        snapshots.remove(id);
+        closeTarget(target, forced && plugin.isEnabled());
         if (player != null && !forced) {
             CoreMessages.sendAdminSuccess(player, MapEditorMessages.MAP_EDITOR_SESSION_EXITED);
             refreshSidebar(player);
@@ -673,8 +712,7 @@ public class PrepareSessionManager extends BaseManager
         if (session.getFlow().interceptAction(this, player, session, "steps")) return;
         PrepareStep step = session.step(stepKey);
         if (step == null) return;
-        if (step.captureType() != StepCaptureType.CONFIRM_WORLD
-                && step.captureType() != StepCaptureType.STAMP
+        if (step.captureType() != StepCaptureType.STAMP
                 && step.captureType() != StepCaptureType.TOGGLE
                 && step.captureType() != StepCaptureType.SELECT
                 && !session.getFlow().isInCorrectWorld(player, session.getTarget())) {
@@ -685,30 +723,9 @@ public class PrepareSessionManager extends BaseManager
             return;
         }
         switch (step.captureType()) {
-            case CONFIRM_WORLD, STAND_AND_RUN, TOGGLE, WE_SELECTION, SCHEMATIC -> {
+            case STAND_AND_RUN, TOGGLE, WE_SELECTION, SCHEMATIC -> {
                 String msg = step.capture(session, player);
-                if (step.captureType() == StepCaptureType.CONFIRM_WORLD
-                        && !session.getTarget().config().isWorldBindingPending()) {
-                    var area =
-                            plugin.getGameManager()
-                                    .getAreaManager(session.getGameType())
-                                    .getArea(session.getAreaName());
-                    if (area != null) {
-                        var next = area.acquireArenaWorlds();
-                        var old = leases.put(player.getUniqueId(), next);
-                        if (old != null) old.close();
-                        next.ready()
-                                .whenComplete(
-                                        (ignored, error) -> {
-                                            if (leases.get(player.getUniqueId()) != next
-                                                    || !currentConnection(player, session)) return;
-                                            if (error != null) exitSession(player);
-                                            else area.onWorldDemand();
-                                        });
-                    }
-                }
                 if (msg != null) player.sendMessage(msg);
-                PrepareModeInventory.refresh(player, session);
             }
             case SELECT -> step.openSelection(this, player, session);
             case STAMP ->
@@ -721,7 +738,6 @@ public class PrepareSessionManager extends BaseManager
                                 if (!session.getFlow().canEdit(this, player, session)) return;
                                 String msg = step.stamp(session, player, count);
                                 if (msg != null) player.sendMessage(msg);
-                                PrepareModeInventory.refresh(player, session);
                             });
             case LIST -> ListStepGui.open(this, player, session, step);
         }
@@ -733,20 +749,24 @@ public class PrepareSessionManager extends BaseManager
         if (!currentConnection(player, session)) return;
         if (!player.hasPermission("cc.admin") && !"exit".equals(action)) return;
         if (session.getFlow().interceptAction(this, player, session, action)) return;
+        if ("steps".equals(action) && session.pointBrush() != null)
+            StudioPointBrush.finish(this, player, session, false);
         switch (action) {
             case "teleport" -> teleportToEditorLocation(player, session);
             case "steps" -> StepMenuGui.open(player, session);
             case "exit" -> exitSession(player);
             case "validate" -> validate(player, session, false);
-            case "save-draft" -> save(player, session, PrepareWrites.Kind.DRAFT);
+            case "save-draft" -> save(player, session, PrepareWrites.Kind.DRAFT, true);
             case "discard-draft" ->
                     discardDraft(player, session.getGameType(), session.getAreaName());
-            case "publish" -> save(player, session, PrepareWrites.Kind.PUBLISH);
+            case "publish" -> save(player, session, PrepareWrites.Kind.PUBLISH, false);
+            case "publish-stay" -> save(player, session, PrepareWrites.Kind.PUBLISH, true);
             default -> {}
         }
     }
 
-    private void save(Player player, PrepareSession session, PrepareWrites.Kind kind) {
+    private void save(
+            Player player, PrepareSession session, PrepareWrites.Kind kind, boolean stay) {
         boolean publish = kind == PrepareWrites.Kind.PUBLISH;
         var flow = session.getFlow();
         var target = session.getTarget();
@@ -775,10 +795,7 @@ public class PrepareSessionManager extends BaseManager
                     publish
                             ? MapEditorMessages.MAP_EDITOR_SESSION_PUBLISH_STARTED
                             : MapEditorMessages.MAP_EDITOR_SESSION_SAVE_STARTED);
-            var pending =
-                    session.sandbox() && !publish
-                            ? java.util.concurrent.CompletableFuture.completedFuture(true)
-                            : publish ? flow.publish(session) : flow.saveDraft(session);
+            var pending = publish ? flow.publish(session) : flow.saveDraft(session);
             pending.whenComplete(
                     (saved, error) -> {
                         Runnable completion =
@@ -787,6 +804,7 @@ public class PrepareSessionManager extends BaseManager
                                                 player,
                                                 session,
                                                 request,
+                                                stay,
                                                 error == null && Boolean.TRUE.equals(saved));
                         if (Bukkit.isPrimaryThread()) completion.run();
                         else if (plugin.isEnabled())
@@ -799,7 +817,11 @@ public class PrepareSessionManager extends BaseManager
     }
 
     private void completeSave(
-            Player player, PrepareSession session, PrepareWrites.Request request, boolean saved) {
+            Player player,
+            PrepareSession session,
+            PrepareWrites.Request request,
+            boolean stay,
+            boolean saved) {
         var result = writes.complete(request, saved);
         if (!currentConnection(player, session)) return;
         boolean publish = request.kind() == PrepareWrites.Kind.PUBLISH;
@@ -812,10 +834,10 @@ public class PrepareSessionManager extends BaseManager
                     publish
                             ? MapEditorMessages.MAP_EDITOR_SESSION_PUBLISH_FAILED
                             : MapEditorMessages.MAP_EDITOR_SESSION_SAVE_FAILED);
-        } else if (session.getTarget() instanceof TemplateEditorTarget sandbox) {
+        } else if (session.getTarget() instanceof StudioTarget sandbox) {
             try {
                 int revision = sandbox.persist(publish);
-                finishSession(player, session, false, false);
+                if (publish && !stay) finishSession(player, session, false, false);
                 CoreMessages.sendAdminSuccess(
                         player,
                         publish
@@ -824,27 +846,8 @@ public class PrepareSessionManager extends BaseManager
             } catch (IOException | RuntimeException failure) {
                 failed(player, failure);
             }
-            return;
-        } else {
-            Location destination = session.getFlow().copyZeroLocation(session.getTarget());
-            if (destination != null && destination.getWorld() == null)
-                destination.setWorld(Bukkit.getWorld(session.getTarget().worldName()));
-            if (destination != null && destination.getWorld() != null) player.teleport(destination);
-            if (!currentConnection(player, session)) return;
-            if (!publish) {
-                player.setGameMode(org.bukkit.GameMode.CREATIVE);
-                player.setAllowFlight(true);
-                player.setFlying(true);
-            }
-            CoreMessages.sendAdminSuccess(
-                    player,
-                    publish
-                            ? MapEditorMessages.MAP_EDITOR_SESSION_PUBLISHED.replace(
-                                    "%revision%",
-                                    String.valueOf(request.config().getPrepareRevision()))
-                            : MapEditorMessages.MAP_EDITOR_SESSION_SAVED);
+            if (getSession(player) != session) return;
         }
-        PrepareModeInventory.refresh(player, session);
         refreshSidebar(player);
     }
 
@@ -914,11 +917,7 @@ public class PrepareSessionManager extends BaseManager
     private boolean teleportToEditorLocation(
             @NotNull Player player, @NotNull PrepareSession session) {
         String worldName = session.getFlow().worldName(session.getTarget());
-        if (worldName.isBlank()) {
-            CoreMessages.sendAdminInfo(
-                    player, MapEditorMessages.MAP_EDITOR_SESSION_WORLD_NOT_BOUND);
-            return false;
-        }
+        if (!session.sandbox()) return false;
         org.bukkit.World world = Bukkit.getWorld(worldName);
         if (world == null) {
             CoreMessages.sendAdminError(
@@ -928,18 +927,13 @@ public class PrepareSessionManager extends BaseManager
             return false;
         }
 
-        Location destination = session.getFlow().copyZeroLocation(session.getTarget());
-        if (session.getTarget() instanceof TemplateEditorTarget) {
-            if (destination == null) destination = world.getSpawnLocation();
-            else destination = destination.clone();
-            destination.setWorld(world);
-        }
-        if (destination != null && destination.getWorld() == null) destination.setWorld(world);
-        if (destination == null || destination.getWorld() == null) {
-            CoreMessages.sendAdminError(
-                    player, MapEditorMessages.MAP_EDITOR_SESSION_LOCATION_MISSING);
-            return false;
-        }
+        Location destination =
+                session.getTarget() instanceof TemplateEditorTarget target
+                                && target.hasStarterPlatform()
+                        ? new Location(world, 0.5, 65, 0.5)
+                        : session.getFlow().copyZeroLocation(session.getTarget());
+        destination = destination == null ? world.getSpawnLocation() : destination.clone();
+        destination.setWorld(world);
         if (!player.teleport(destination)) {
             CoreMessages.sendAdminError(
                     player, MapEditorMessages.MAP_EDITOR_SESSION_TELEPORT_FAILED);
@@ -972,19 +966,23 @@ public class PrepareSessionManager extends BaseManager
                 new Snapshot(
                         inv.getStorageContents(),
                         inv.getArmorContents(),
-                        inv.getItemInOffHand(),
-                        player.getItemOnCursor(),
+                        nonEmpty(inv.getItemInOffHand()),
+                        nonEmpty(player.getItemOnCursor()),
                         player.getGameMode(),
                         player.getAllowFlight(),
-                        player.isFlying());
-        snapshots.put(player.getUniqueId(), snap);
+                        player.isFlying(),
+                        LocationConfig.capture(player.getLocation(), null),
+                        inv.getHeldItemSlot());
         saveSnapshotFile(player.getUniqueId(), snap);
+        snapshots.put(player.getUniqueId(), snap);
     }
 
-    private void restoreSnapshot(@NotNull Player player) {
-        Snapshot snap = snapshots.get(player.getUniqueId());
-        if (snap == null) snap = loadSnapshotFile(player.getUniqueId());
-        if (snap == null) return;
+    private static ItemStack nonEmpty(ItemStack item) {
+        return item == null || item.getType() == org.bukkit.Material.AIR ? null : item;
+    }
+
+    private static void restoreSnapshot(@NotNull Player player, Snapshot snap) {
+        if (snap == null) throw new IllegalStateException("Missing editor snapshot");
         PlayerInventory inv = player.getInventory();
         if (snap.storage != null) inv.setStorageContents(snap.storage);
         if (snap.armor != null) inv.setArmorContents(snap.armor);
@@ -1001,12 +999,8 @@ public class PrepareSessionManager extends BaseManager
                 || isEditing(player.getUniqueId())) return;
         Snapshot snap = loadSnapshotFile(player.getUniqueId());
         if (snap == null) return;
-        PlayerInventory inv = player.getInventory();
-        if (snap.storage != null) inv.setStorageContents(snap.storage);
-        if (snap.armor != null) inv.setArmorContents(snap.armor);
-        inv.setItemInOffHand(snap.offhand);
-        player.setItemOnCursor(snap.cursor);
-        restorePlayerState(player, snap);
+        restoreSnapshot(player, snap);
+        if (!returnToOrigin(player, snap)) return;
         deleteSnapshotFile(player.getUniqueId());
         snapshots.remove(player.getUniqueId());
         CoreMessages.sendAdminInfo(player, MapEditorMessages.MAP_EDITOR_SESSION_SNAPSHOT_RESTORED);
@@ -1014,6 +1008,8 @@ public class PrepareSessionManager extends BaseManager
 
     private void saveSnapshotFile(@NotNull UUID id, @NotNull Snapshot snap) {
         YamlConfiguration y = new YamlConfiguration();
+        LocationConfig.writeCoordinates(y, "origin", snap.origin);
+        y.set("held-slot", snap.slot);
         y.set("storage", serializeItems(snap.storage));
         y.set("armor", serializeItems(snap.armor));
         y.set("offhand", serializeItem(snap.offhand));
@@ -1023,16 +1019,24 @@ public class PrepareSessionManager extends BaseManager
         if (snap.flying != null) y.set("flying", snap.flying);
         try {
             Files.createDirectories(sessionsDir);
-            y.save(sessionsDir.resolve(id + ".yml").toFile());
+            if (!y.isSet("storage")
+                    || !y.isSet("armor")
+                    || snap.offhand != null && !y.isSet("offhand")
+                    || snap.cursor != null && !y.isSet("cursor"))
+                throw new IOException("Cannot serialize inventory");
+            var tmp = Files.createTempFile(sessionsDir, ".snapshot-", ".tmp");
+            try {
+                y.save(tmp.toFile());
+                Files.move(
+                        tmp,
+                        sessionsDir.resolve(id + ".yml"),
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(tmp);
+            }
         } catch (IOException e) {
-            plugin.getLogger()
-                    .warning(
-                            LogText.formatModuleLog(
-                                    "Prepare",
-                                    MessageConfig.codeText("prepare-session-manager.load-1"),
-                                    MessageConfig.codeText(
-                                            "prepare-session-manager.save-snapshot-file-1",
-                                            e.getMessage())));
+            throw new java.io.UncheckedIOException(e);
         }
     }
 
@@ -1055,7 +1059,16 @@ public class PrepareSessionManager extends BaseManager
         }
         Boolean allowFlight = y.contains("allow-flight") ? y.getBoolean("allow-flight") : null;
         Boolean flying = y.contains("flying") ? y.getBoolean("flying") : null;
-        return new Snapshot(storage, armor, offhand, cursor, gameMode, allowFlight, flying);
+        return new Snapshot(
+                storage,
+                armor,
+                offhand,
+                cursor,
+                gameMode,
+                allowFlight,
+                flying,
+                ConfiguredLocation.read(y.get("origin")),
+                y.getInt("held-slot", 0));
     }
 
     private void deleteSnapshotFile(@NotNull UUID id) {
@@ -1101,34 +1114,28 @@ public class PrepareSessionManager extends BaseManager
         }
     }
 
-    private static final class Snapshot {
-        final ItemStack[] storage;
-        final ItemStack[] armor;
-        final ItemStack offhand;
-        final ItemStack cursor;
-        final org.bukkit.GameMode gameMode;
-        final Boolean allowFlight;
-        final Boolean flying;
+    private record Snapshot(
+            ItemStack[] storage,
+            ItemStack[] armor,
+            ItemStack offhand,
+            ItemStack cursor,
+            org.bukkit.GameMode gameMode,
+            Boolean allowFlight,
+            Boolean flying,
+            ConfiguredLocation origin,
+            int slot) {}
 
-        Snapshot(
-                ItemStack[] storage,
-                ItemStack[] armor,
-                ItemStack offhand,
-                ItemStack cursor,
-                org.bukkit.GameMode gameMode,
-                Boolean allowFlight,
-                Boolean flying) {
-            this.storage = storage;
-            this.armor = armor;
-            this.offhand = offhand;
-            this.cursor = cursor;
-            this.gameMode = gameMode;
-            this.allowFlight = allowFlight;
-            this.flying = flying;
-        }
+    private static boolean returnToOrigin(Player player, Snapshot snap) {
+        if (snap == null || snap.origin == null) return true;
+        Location destination = snap.origin.resolve(Bukkit::getWorld);
+        if (destination.getWorld() == null) destination = CCConfig.lobbyLocation();
+        return destination != null
+                && destination.getWorld() != null
+                && player.teleport(destination);
     }
 
     private static void restorePlayerState(@NotNull Player player, @NotNull Snapshot snap) {
+        player.getInventory().setHeldItemSlot(snap.slot);
         if (snap.gameMode != null) player.setGameMode(snap.gameMode);
         if (snap.allowFlight != null) player.setAllowFlight(snap.allowFlight);
         if (snap.flying != null)

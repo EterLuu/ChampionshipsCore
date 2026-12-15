@@ -152,7 +152,7 @@ class LaserBoxSelectionTest {
             set(slot, "plugin", plugin);
             var config = new LaserBoxConfig(plugin, "laser");
             set(config, "configuration", new org.bukkit.configuration.file.YamlConfiguration());
-            config.bindConfiguredWorld("laser");
+            config.bindActiveRuntimeWorld("laser");
             config.setAreaPos1(new Vector());
             config.setAreaPos2(new Vector(10, 10, 10));
             set(slot, "gameConfig", config);

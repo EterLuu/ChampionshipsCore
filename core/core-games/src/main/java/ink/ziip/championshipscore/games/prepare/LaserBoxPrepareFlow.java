@@ -8,7 +8,6 @@ import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.ListStep;
 import ink.ziip.championshipscore.games.prepare.step.SchematicStep;
 import ink.ziip.championshipscore.games.prepare.step.StampStep;
@@ -55,9 +54,6 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
         List<PrepareStep> steps = new ArrayList<>();
         File schematic = new File(target.config().mapSchematicsDir(), "arena.schem");
-        steps.add(
-                new ConfirmWorldStep(
-                        player -> isInCorrectWorld(player, target), target.worldName()));
         steps.add(
                 new SchematicStep(
                         plugin -> schematic,

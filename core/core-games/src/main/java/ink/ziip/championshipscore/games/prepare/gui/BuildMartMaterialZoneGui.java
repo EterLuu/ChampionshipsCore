@@ -14,7 +14,6 @@ import ink.ziip.championshipscore.games.buildmart.mechanics.BuildMartCopperPolic
 import ink.ziip.championshipscore.games.buildmart.model.BuildMartMaterialIsland;
 import ink.ziip.championshipscore.games.buildmart.model.BuildMartMaterialManifest;
 import ink.ziip.championshipscore.games.buildmart.model.BuildMartMaterialZone;
-import ink.ziip.championshipscore.games.prepare.PrepareModeInventory;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.games.prepare.PrepareStep;
@@ -166,7 +165,6 @@ public final class BuildMartMaterialZoneGui {
                 refresh(holder);
             } else {
                 player.closeInventory();
-                PrepareModeInventory.refresh(player, session);
             }
         }
     }

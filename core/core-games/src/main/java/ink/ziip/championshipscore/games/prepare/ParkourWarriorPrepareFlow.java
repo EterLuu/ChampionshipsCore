@@ -7,7 +7,6 @@ import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.parkourwarrior.config.ParkourWarriorConfig;
 import ink.ziip.championshipscore.games.prepare.step.CheckpointListStep;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
 import ink.ziip.championshipscore.games.prepare.step.WeSelectionStep;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -38,8 +37,6 @@ public final class ParkourWarriorPrepareFlow extends PrepareFlowDefinition {
     @Override
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
         return List.of(
-                new ConfirmWorldStep(
-                        player -> isInCorrectWorld(player, target), target.worldName()),
                 new WeSelectionStep(
                         "area_pos",
                         LegacyText.component(

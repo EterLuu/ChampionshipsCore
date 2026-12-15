@@ -5,10 +5,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.games.prepare.gui.RiptideCourseEditorGui;
 import ink.ziip.championshipscore.games.prepare.gui.RiptideEditorPage;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.RiptideCourseEditorStep;
-import ink.ziip.championshipscore.games.prepare.step.RiptideIntroductionArenaStep;
-import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGenerator;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
@@ -38,15 +35,11 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
     public void onSessionExit(@NotNull PrepareSession session) {
         ink.ziip.championshipscore.games.riptiderush.editor.RiptideWorkshop.cancel(session);
         RiptideCourseGenerator.cancel(org.bukkit.Bukkit.getWorld(session.getTarget().worldName()));
-        saveIntroductionArena(session);
     }
 
     @Override
     public @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target) {
         return List.of(
-                new ConfirmWorldStep(
-                        player -> isInCorrectWorld(player, target), target.worldName()),
-                new RiptideIntroductionArenaStep(),
                 new RiptideCourseEditorStep(RiptideCourseEditorStep.Category.PASS),
                 new RiptideCourseEditorStep(RiptideCourseEditorStep.Category.MATH),
                 new RiptideCourseEditorStep(RiptideCourseEditorStep.Category.STOPPED),
@@ -132,13 +125,11 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
 
     @Override
     public @NotNull CompletableFuture<Boolean> publish(@NotNull PrepareSession session) {
-        saveIntroductionArena(session);
         return generateAndSave(session);
     }
 
     @Override
     public @NotNull CompletableFuture<Boolean> saveDraft(@NotNull PrepareSession session) {
-        saveIntroductionArena(session);
         // Incomplete/temporarily unsatisfiable pools must still be saveable as drafts.
         if (ink.ziip.championshipscore.games.riptiderush.editor.RiptideWorkshop.get(session) != null
                 || RiptideCourseGenerator.isGenerating(
@@ -185,16 +176,6 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
 
     private static RiptideRushConfig cfg(SetupTarget target) {
         return (RiptideRushConfig) target.config();
-    }
-
-    private static void saveIntroductionArena(PrepareSession session) {
-        if (session.sandbox()
-                || !session.getPlugin().isLoaded()
-                || session.getPlugin().getGameManager() == null) return;
-        session.getPlugin()
-                .getGameManager()
-                .manager(GameModule.RIPTIDE_RUSH)
-                .saveIntroductionArena();
     }
 
     @Override

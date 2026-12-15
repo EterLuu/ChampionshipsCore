@@ -32,7 +32,6 @@ public final class LaserBoxManager
                 name -> {
                     var config = new LaserBoxConfig(plugin, name);
                     config.initializeActiveTemplate(GameTypeEnum.LaserBox);
-                    if (!loadConfiguredWorld(GameTypeEnum.LaserBox, config)) return;
                     createInstances(name, config);
                 });
     }

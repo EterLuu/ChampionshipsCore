@@ -75,9 +75,9 @@ class GameMapLifecycleTest {
     }
 
     @Test
-    void unresolvedWorldBindingDoesNotTouchWorldFiles() throws Exception {
+    void templateDraftDoesNotLoadAStandaloneWorld() throws Exception {
         try (var f = new Fixture(directory)) {
-            f.config.bindingPending = true;
+            set(f.config, "mapAssetsDir", directory.resolve("assets"));
             assertTrue(f.area.loadPublishedMapOrDraft(World.Environment.NORMAL).join());
             assertEquals(0, f.worlds.loads);
             assertNull(f.area.activeSession());
@@ -476,7 +476,7 @@ class GameMapLifecycleTest {
         }
 
         boolean ready = true;
-        boolean bindingPending;
+
         boolean reloadsSucceed = true;
         int reloads;
 
@@ -493,11 +493,6 @@ class GameMapLifecycleTest {
         @Override
         public boolean isPrepareReady() {
             return ready;
-        }
-
-        @Override
-        public boolean isWorldBindingPending() {
-            return bindingPending;
         }
 
         @Override
@@ -535,6 +530,9 @@ class GameMapLifecycleTest {
         public Vector getAreaPos2() {
             return null;
         }
+
+        @Override
+        public void setSpectatorSpawnPoint(Location location) {}
 
         @Override
         public Location getSpectatorSpawnPoint() {

@@ -6,8 +6,6 @@ package ink.ziip.championshipscore.games.prepare;
  * read a count first; {@link #LIST} opens a small sub-GUI with add/clear actions.
  */
 public enum StepCaptureType {
-    /** Player stands in the correct game world and clicks to acknowledge (session-only flag). */
-    CONFIRM_WORLD,
     /** WorldEdit selection saved to a schematic file. */
     SCHEMATIC,
     /**

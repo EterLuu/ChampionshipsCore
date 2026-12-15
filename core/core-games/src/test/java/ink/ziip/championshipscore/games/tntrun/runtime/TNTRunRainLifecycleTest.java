@@ -184,7 +184,7 @@ class TNTRunRainLifecycleTest {
             var plugin = allocate(TestPlugin.class);
             var config = allocate(TNTRunConfig.class);
             var yaml = new YamlConfiguration();
-            yaml.set("world-name", "fixture");
+            config.bindActiveRuntimeWorld("fixture");
             set(config, "configuration", yaml);
             set(config, "copies", 1);
             set(config, "copySize", new Vector(100, 100, 100));

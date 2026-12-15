@@ -11,7 +11,6 @@ import ink.ziip.championshipscore.games.iamnotarobot.geometry.JointPlaza;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom;
-import ink.ziip.championshipscore.games.prepare.step.ConfirmWorldStep;
 import ink.ziip.championshipscore.games.prepare.step.StampStep;
 
 import org.bukkit.Bukkit;
@@ -47,10 +46,6 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
     public List<PrepareStep> buildSteps(SetupTarget target) {
         RobotConfig config = (RobotConfig) target.config();
         return List.of(
-                new ConfirmWorldStep(
-                        p -> isInCorrectWorld(p, target),
-                        target.worldName(),
-                        !config.isWorldLocked()),
                 new StampStep(
                         RobotPrepareFlow::roomTemplate,
                         EntryTrack.GRID,

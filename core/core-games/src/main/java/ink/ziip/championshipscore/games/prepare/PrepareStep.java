@@ -14,8 +14,8 @@ import java.util.List;
 /**
  * One configurable step in a game's prepare flow (e.g. "set spectator spawn", "stamp 4 copies",
  * "add an escapee spawn"). Steps are built per-area by a {@link PrepareFlowDefinition} and bound to
- * that area instance. The session is passed to every method so session-only state (world-confirmed,
- * stamped) can be read/written, and so steps can reach {@code plugin} via {@link
+ * that area instance. The session is passed to every method so session-only state (brush, stamped)
+ * can be read/written, and so steps can reach {@code plugin} via {@link
  * PrepareSession#getPlugin()}.
  *
  * <p>Only the method matching {@link #captureType()} is ever called by the listener; the others
@@ -80,9 +80,9 @@ public abstract class PrepareStep {
     }
 
     /**
-     * Capture for {@link StepCaptureType#CONFIRM_WORLD}/{@link StepCaptureType#STAND_AND_RUN}/
-     * {@link StepCaptureType#WE_SELECTION}/{@link StepCaptureType#SCHEMATIC}. Returns a feedback
-     * message (legacy {@code §} codes allowed), or {@code null} for no message.
+     * Capture for {@link StepCaptureType#STAND_AND_RUN}/ {@link
+     * StepCaptureType#WE_SELECTION}/{@link StepCaptureType#SCHEMATIC}. Returns a feedback message
+     * (legacy {@code §} codes allowed), or {@code null} for no message.
      */
     public String capture(@NotNull PrepareSession session, @NotNull Player player) {
         return null;

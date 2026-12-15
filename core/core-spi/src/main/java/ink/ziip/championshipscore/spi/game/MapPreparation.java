@@ -29,6 +29,25 @@ public interface MapPreparation<P extends CorePlugin, T> {
 
     void closeAreaListMenus();
 
+    void openStudio(Player player);
+
+    void enterSession(Player player, GameTypeEnum game, String map);
+
+    void exitSession(Player player);
+
+    void giveTools(Player player);
+
+    void discardEditor(Player player);
+
+    void createMap(
+            org.bukkit.command.CommandSender sender,
+            GameTypeEnum game,
+            String map,
+            String clone,
+            String folder);
+
+    void saveEditor(Player player, boolean publish, boolean stay);
+
     void saveEditor(Player player, boolean publish);
 
     void discardDraft(org.bukkit.command.CommandSender sender, GameTypeEnum game, String map);

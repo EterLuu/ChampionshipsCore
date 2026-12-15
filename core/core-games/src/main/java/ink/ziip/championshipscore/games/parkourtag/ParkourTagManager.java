@@ -25,7 +25,6 @@ public class ParkourTagManager
                 name -> {
                     var config = new ParkourTagConfig(plugin, name);
                     config.initializeActiveTemplate(GameTypeEnum.ParkourTag);
-                    if (!loadConfiguredWorld(GameTypeEnum.ParkourTag, config)) return;
                     createInstances(name, config);
                 });
     }

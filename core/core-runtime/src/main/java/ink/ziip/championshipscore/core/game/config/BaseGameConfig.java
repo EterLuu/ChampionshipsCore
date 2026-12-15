@@ -7,8 +7,6 @@ import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.core.config.GamesConfigSnapshot;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
-import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.world.template.TemplateConfigNormalizer;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
@@ -18,7 +16,6 @@ import lombok.Setter;
 
 import org.bukkit.GameMode;
 import org.bukkit.Location;
-import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.util.Vector;
@@ -31,9 +28,7 @@ import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.logging.Level;
 
 @Getter
 public abstract class BaseGameConfig extends BaseConfigurationFile implements Cloneable {
@@ -67,7 +62,7 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
 
     @Override
     protected void beforeSaveDocument(YamlConfiguration document) {
-        if (isTemplateBacked() || gameType() == GameTypeEnum.Bingo)
+        if (gameType() != null)
             TemplateConfigNormalizer.normalizeMapYaml(gameType(), document, null);
     }
 
@@ -77,10 +72,7 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
                 || version < 1
                 || version > TemplateConfigNormalizer.legacyMaxVersion(gameType())
                 || !TemplateConfigNormalizer.hasLegacyMapSchema(gameType(), document)) return;
-        // Standalone editor documents can still own a physical world during a bind / rollback.
-        String binding = isTemplateBacked() ? null : document.getString("world-name");
         TemplateConfigNormalizer.normalizeMapYaml(gameType(), document, null);
-        if (binding != null) document.set("world-name", binding);
     }
 
     /** Test-only generic definitions may omit a game identity. */
@@ -144,7 +136,7 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
     }
 
     public final String runtimeWorldName() {
-        return activeRuntimeWorldName == null ? getConfiguredWorld() : activeRuntimeWorldName;
+        return activeRuntimeWorldName == null ? "" : activeRuntimeWorldName;
     }
 
     @Override
@@ -154,7 +146,9 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
 
     public final Location resolveRuntimeLocation(ConfiguredLocation point) {
         if (activeRuntimeWorldName == null || point == null) return super.resolveLocation(point);
-        return runtimeCoordinates(point).resolve(org.bukkit.Bukkit::getWorld);
+        var server = plugin == null ? null : plugin.getServer();
+        return runtimeCoordinates(point)
+                .resolve(server == null ? org.bukkit.Bukkit::getWorld : server::getWorld);
     }
 
     protected final ConfiguredLocation runtimeCoordinates(ConfiguredLocation point) {
@@ -271,7 +265,7 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
     public final boolean createTemplateDraft(
             Path file, Path assetsDir, @Nullable String worldName) {
         mapAssetsDir = assetsDir;
-        return initializeDocument(file, true, null) && finishDraft(worldName);
+        return initializeDocument(file, true, null) && finishDraft();
     }
 
     protected final String configName;
@@ -338,85 +332,6 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         return getFolderName() + getConfigName() + ".yml";
     }
 
-    /**
-     * Rebinds this map definition from one physical world to another. Map worlds contain a mixture
-     * of raw Location sections and string-serialized locations, so both representations must move
-     * together with the {@code world-name} field.
-     *
-     * @return whether this configuration owned {@code oldWorldName} and was saved successfully
-     */
-    public boolean renameWorldReferences(
-            @NotNull String oldWorldName, @NotNull World oldWorld, @NotNull World newWorld) {
-        if (isTemplateBacked()
-                || configuration == null
-                || configurationPath == null
-                || !oldWorldName.equals(configuration.getString("world-name"))) {
-            return false;
-        }
-
-        configuration.set("world-name", newWorld.getName());
-        rewriteWorldReferences(
-                configuration,
-                oldWorldName,
-                oldWorld.getKey().toString(),
-                newWorld.getName(),
-                newWorld.getKey().toString());
-        try {
-            configuration.save(configurationPath.toFile());
-            loadFileOptions();
-            return true;
-        } catch (Exception exception) {
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            LogText.formatModuleLog(
-                                    "GameConfig",
-                                    MessageConfig.codeText(
-                                            "base-game-config.rename-world-references-1"),
-                                    MessageConfig.codeText(
-                                            "base-game-config.rename-world-references-2",
-                                            getFileName(),
-                                            oldWorldName,
-                                            newWorld.getName())),
-                            exception);
-            return false;
-        }
-    }
-
-    /**
-     * True when this map's physical world name is configurable rather than derived by game code.
-     */
-    public boolean ownsNamedWorld(@NotNull String worldName) {
-        return configuration != null && worldName.equals(configuration.getString("world-name"));
-    }
-
-    /** Stores/reads the physical world binding for map types with a configurable world. */
-    public void bindConfiguredWorld(@NotNull String worldName) {
-        if (isTemplateBacked()) {
-            bindActiveRuntimeWorld(worldName);
-            return;
-        }
-        configuration.set("world-name", worldName);
-        for (Field field : getConfigFields()) {
-            ConfigOption option = field.getDeclaredAnnotation(ConfigOption.class);
-            if (option == null
-                    || !"world-name".equals(option.path())
-                    || field.getType() != String.class) continue;
-            try {
-                field.setAccessible(true);
-                field.set(this, worldName);
-            } catch (IllegalAccessException exception) {
-                throw new IllegalStateException(
-                        MessageConfig.codeText("base-game-config.bind-configured-world-1"),
-                        exception);
-            }
-        }
-    }
-
-    public @NotNull String getConfiguredWorld() {
-        return configuration == null ? "" : configuration.getString("world-name", "");
-    }
-
     /** Game-specific participant spawn, before spectator fallback and world binding. */
     protected @Nullable Location configuredPlayerSpawn() {
         return null;
@@ -424,48 +339,6 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
 
     public @Nullable Location getGameSpawnPoint() {
         return GameSpawnResolver.resolve(this);
-    }
-
-    public boolean isWorldBindingPending() {
-        return !isTemplateBacked()
-                && configuration != null
-                && configuration.contains("world-name")
-                && configuration.getString("world-name", "").isBlank();
-    }
-
-    private static void rewriteWorldReferences(
-            @NotNull ConfigurationSection section,
-            @NotNull String oldWorldName,
-            @NotNull String oldWorldKey,
-            @NotNull String newWorldName,
-            @NotNull String newWorldKey) {
-        for (String key : section.getKeys(false)) {
-            Object value = section.get(key);
-            if (value instanceof ConfigurationSection child) {
-                rewriteWorldReferences(child, oldWorldName, oldWorldKey, newWorldName, newWorldKey);
-            } else if ("world".equals(key) && oldWorldName.equals(value)) {
-                section.set(key, newWorldName);
-            } else if ("world_key".equals(key) && oldWorldKey.equals(value)) {
-                section.set(key, newWorldKey);
-            } else if (value instanceof List<?> values) {
-                List<Object> rewritten = new ArrayList<>(values.size());
-                boolean changed = false;
-                for (Object entry : values) {
-                    Object replacement = entry;
-                    if (entry instanceof String string && string.startsWith(oldWorldName + ":")) {
-                        replacement = newWorldName + string.substring(oldWorldName.length());
-                        changed = true;
-                    }
-                    rewritten.add(replacement);
-                }
-                if (changed) section.set(key, rewritten);
-            }
-        }
-    }
-
-    @Override
-    protected String defaultWorldName() {
-        return getConfiguredWorld();
     }
 
     /**
@@ -536,6 +409,8 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
 
     public abstract Location getSpectatorSpawnPoint();
 
+    public abstract void setSpectatorSpawnPoint(Location location);
+
     public boolean isPreparePublished() {
         return Boolean.TRUE.equals(preparePublished);
     }
@@ -550,13 +425,11 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
 
     /** Create the complete draft once, before the manager registers any runtime instances. */
     public final boolean createDraft(Path pluginFolder, @Nullable String worldName) {
-        return initializeNewConfiguration(pluginFolder) && finishDraft(worldName);
+        return initializeNewConfiguration(pluginFolder) && finishDraft();
     }
 
-    private boolean finishDraft(@Nullable String worldName) {
+    private boolean finishDraft() {
         areaName = configName;
-        if (isTemplateBacked()) configuration.set("world-name", null);
-        else if (worldName != null) bindConfiguredWorld(worldName);
         preparePublished = false;
         prepareWorldBuilt = false;
         prepareRevision = 0;
@@ -581,6 +454,18 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
     protected final void recordPrepareEdit() {
         prepareEditVersion++;
         prepareDirty = true;
+    }
+
+    /** Reflect an exact revision assigned by the store without writing into a published file. */
+    public final void acceptPublication(int revision, long timestamp) {
+        preparePublished = true;
+        prepareDirty = false;
+        prepareRevision = revision;
+        preparePublishedAt = timestamp;
+        configuration.set("prepare.published", true);
+        configuration.set("prepare.dirty", false);
+        configuration.set("prepare.revision", revision);
+        configuration.set("prepare.published-at", timestamp);
     }
 
     public boolean markPreparePublished() {

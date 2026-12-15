@@ -59,7 +59,6 @@ public class BuildMartManager
                 name -> {
                     var config = new BuildMartConfig(plugin, name);
                     config.initializeActiveTemplate(GameTypeEnum.BuildMart);
-                    if (!loadConfiguredWorld(GameTypeEnum.BuildMart, config)) return;
 
                     ArenaSlot<BuildMartConfig> area = createSlot(config);
                     areas.put(name, area);

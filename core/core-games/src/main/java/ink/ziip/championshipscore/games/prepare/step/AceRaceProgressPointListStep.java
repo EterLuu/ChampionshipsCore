@@ -71,6 +71,10 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
         Gate gate = captureGate(session, player);
         if (gate == null) return null;
         int defaultFallY = gate.pos1().getBlockY();
+        if (session.pointBrush() != null && session.pointBrush().step() == this) {
+            appendGate(session, player, gate, defaultFallY, AceRaceEquipment.NONE);
+            return null;
+        }
         CoreMessages.sendAdminInfo(
                 player,
                 MapEditorMessages.MAP_EDITOR_ACE_PROGRESS_FALL_INPUT.replace(
@@ -86,29 +90,32 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
                                 player,
                                 session,
                                 AceRaceEquipment.NONE,
-                                equipment -> {
-                                    ConfigurationSection root =
-                                            cfg(session.getTarget()).ensureProgressPoints();
-                                    int order = orderedKeys(root).size() + 1;
-                                    int keyIndex = order;
-                                    String key = "progresspoint" + keyIndex;
-                                    while (root.isConfigurationSection(key))
-                                        key = "progresspoint" + (++keyIndex);
-                                    ConfigurationSection progressPoint = root.createSection(key);
-                                    writeProgressPoint(
-                                            progressPoint, order, gate, fallY, equipment);
-                                    session.markDirty();
-                                    reload(session);
-                                    CoreMessages.sendAdminSuccess(
-                                            player,
-                                            MapEditorMessages.MAP_EDITOR_ACE_PROGRESS_ADDED
-                                                    .replace("%order%", String.valueOf(order))
-                                                    .replace("%fall%", String.valueOf(fallY))
-                                                    .replace(
-                                                            "%equipment%",
-                                                            equipment.displayName()));
-                                }));
+                                equipment -> appendGate(session, player, gate, fallY, equipment)));
         return null;
+    }
+
+    private static void appendGate(
+            PrepareSession session,
+            Player player,
+            Gate gate,
+            int fallY,
+            AceRaceEquipment equipment) {
+
+        ConfigurationSection root = cfg(session.getTarget()).ensureProgressPoints();
+        int order = orderedKeys(root).size() + 1;
+        int keyIndex = order;
+        String key = "progresspoint" + keyIndex;
+        while (root.isConfigurationSection(key)) key = "progresspoint" + (++keyIndex);
+        ConfigurationSection progressPoint = root.createSection(key);
+        writeProgressPoint(progressPoint, order, gate, fallY, equipment);
+        session.markDirty();
+        reload(session);
+        CoreMessages.sendAdminSuccess(
+                player,
+                MapEditorMessages.MAP_EDITOR_ACE_PROGRESS_ADDED
+                        .replace("%order%", String.valueOf(order))
+                        .replace("%fall%", String.valueOf(fallY))
+                        .replace("%equipment%", equipment.displayName()));
     }
 
     @Override
@@ -281,6 +288,16 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
         return CoreMessages.formatAdminSuccess(
                 MapEditorMessages.MAP_EDITOR_ACE_PROGRESS_ADJUSTED.replace(
                         "%order%", String.valueOf(newOrder)));
+    }
+
+    @Override
+    public String listClear(PrepareSession session, Player player) {
+        var root = cfg(session.getTarget()).ensureProgressPoints();
+        for (var key : orderedKeys(root)) root.set(key, null);
+        session.markDirty();
+        reload(session);
+        return CoreMessages.formatAdminSuccess(
+                MapEditorMessages.MAP_EDITOR_STEP_POINT_LIST_CLEARED);
     }
 
     @Override

@@ -166,6 +166,16 @@ public final class CheckpointListStep extends PrepareStep {
     }
 
     @Override
+    public String listClear(PrepareSession session, Player player) {
+        var root = cfg(session.getTarget()).ensureCheckpoints();
+        for (var key : orderedKeys(root)) root.set(key, null);
+        session.markDirty();
+
+        return CoreMessages.formatAdminSuccess(
+                MapEditorMessages.MAP_EDITOR_STEP_POINT_LIST_CLEARED);
+    }
+
+    @Override
     public String listRemove(@NotNull PrepareSession session, @NotNull Player player, int index) {
         ConfigurationSection root = cfg(session.getTarget()).ensureCheckpoints();
         List<String> keys = orderedKeys(root);

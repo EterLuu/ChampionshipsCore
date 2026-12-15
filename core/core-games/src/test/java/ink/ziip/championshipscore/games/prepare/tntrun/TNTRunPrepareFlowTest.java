@@ -40,6 +40,7 @@ class TNTRunPrepareFlowTest {
         PrepareSession session =
                 new PrepareSession(
                         plugin, GameTypeEnum.TNTRun, "test", target, new TNTRunPrepareFlow());
+        assertEquals(session.totalSteps(), session.configTotal());
         assertNull(session.step("copy_zero_bounds"));
         assertFalse(
                 session.getSteps().stream()

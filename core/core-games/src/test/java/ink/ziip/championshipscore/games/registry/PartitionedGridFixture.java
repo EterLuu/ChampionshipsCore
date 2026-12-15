@@ -97,7 +97,7 @@ public final class PartitionedGridFixture implements AutoCloseable {
 
     public <C extends BaseGameConfig> C configure(C config) throws Exception {
         set(config, "configuration", new YamlConfiguration());
-        config.bindConfiguredWorld("grid");
+        config.bindActiveRuntimeWorld("grid");
         return config;
     }
 

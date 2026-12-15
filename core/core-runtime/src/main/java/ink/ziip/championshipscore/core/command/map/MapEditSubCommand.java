@@ -4,7 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.command.BaseSubCommand;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
+import ink.ziip.championshipscore.core.game.setup.StudioMapCatalog;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -34,7 +34,7 @@ public final class MapEditSubCommand extends BaseSubCommand {
             @NotNull Command command,
             @NotNull String label,
             @NotNull String[] args) {
-        if (!(sender instanceof Player player) || args.length != 1) {
+        if (!(sender instanceof Player player) || args.length < 1 || args.length > 2) {
             sendUsage(sender);
             return true;
         }
@@ -53,28 +53,8 @@ public final class MapEditSubCommand extends BaseSubCommand {
                             "%games%", supportedNames()));
             return true;
         }
-        ArenaSlotManager<?, ?> manager = plugin.getGameManager().getAreaManager(game);
-        if (manager == null) {
-            CoreMessages.sendAdminError(sender, MapEditorMessages.MAP_EDITOR_COMMAND_NO_MANAGER);
-            return true;
-        }
-        if (plugin.getGameManager().isGameManagerLoaded(game)) {
-            plugin.getPrepareSessionManager().openAreaListGui(player, game);
-            return true;
-        }
-
-        CoreMessages.sendAdminInfo(player, MapEditorMessages.MAP_EDITOR_COMMAND_LOADING_DISABLED);
-        if (!plugin.getGameManager().loadGameForEditing(game)) {
-            CoreMessages.sendAdminError(
-                    sender, MapEditorMessages.MAP_EDITOR_COMMAND_MANAGER_LOAD_FAILED);
-            return true;
-        }
-        plugin.getServer()
-                .getScheduler()
-                .runTaskLater(
-                        plugin,
-                        () -> plugin.getPrepareSessionManager().openAreaListGui(player, game),
-                        2L);
+        if (args.length == 1) plugin.getPrepareSessionManager().openAreaListGui(player, game);
+        else plugin.getPrepareSessionManager().enterSession(player, game, args[1]);
         return true;
     }
 
@@ -84,22 +64,22 @@ public final class MapEditSubCommand extends BaseSubCommand {
             @NotNull Command command,
             @NotNull String label,
             @NotNull String[] args) {
-        if (args.length == 1) return filterStartsWith(supportedGames(true), args[0]);
+        if (args.length == 1) return filterStartsWith(supportedGames(), args[0]);
+        if (args.length == 2)
+            return complete(StudioMapCatalog.names(plugin, parseGame(args[0])), args[1]);
         return Collections.emptyList();
     }
 
-    private List<String> supportedGames(boolean enabledOnly) {
+    private List<String> supportedGames() {
         List<String> names = new ArrayList<>();
         for (GameTypeEnum game : GameTypeEnum.values()) {
-            if ((!enabledOnly || plugin.getGameManager().isGameEnabled(game))
-                    && plugin.getPrepareSessionManager().supports(game))
-                names.add(game.commandName());
+            if (plugin.getPrepareSessionManager().supports(game)) names.add(game.commandName());
         }
         return names;
     }
 
     private String supportedNames() {
-        return String.join(", ", supportedGames(false));
+        return String.join(", ", supportedGames());
     }
 
     private static @Nullable GameTypeEnum parseGame(@NotNull String raw) {

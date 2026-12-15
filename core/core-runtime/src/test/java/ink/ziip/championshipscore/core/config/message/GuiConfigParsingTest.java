@@ -291,7 +291,7 @@ class GuiConfigParsingTest {
         assertTrue(
                 GuiConfig.validate(config).stream()
                         .anyMatch(error -> error.contains("screens.manage.layout.footer.view")));
-        config.set(family + ".screens.manage.layout.footer.view", 2);
+        config.set(family + ".screens.manage.layout.footer.view", 3);
         assertEquals(List.of(), GuiConfig.validate(config));
         config.set(family + ".items.next.slot", 20);
         config.set(family + ".screens.entries.layout.content", List.of(20));
@@ -565,25 +565,14 @@ class GuiConfigParsingTest {
                             "content slot"));
         }
 
-        // The prepare toolbar is a hotbar: no window layout, slots 0-8 and unique controls.
-        String toolbar = "map-editor.menus.prepare-toolbar.items";
-        for (int slot : List.of(-1, 9, 36, 40, 53))
-            rows.add(
-                    row(
-                            "toolbar status slot " + slot,
-                            values(toolbar + ".status.slot", slot),
-                            toolbar + ".status.slot",
-                            "0 and 8"));
+        String list = "map-editor.menus.list-editor.screens.manage";
         rows.add(
                 row(
-                        "toolbar duplicate control",
-                        values(toolbar + ".status.slot", 1),
-                        "map-editor.menus.prepare-toolbar",
+                        "brush conflicts with view",
+                        values(list + ".layout.footer.point-brush", 1),
+                        list,
                         "share slot"));
-        rows.add(
-                row(
-                        "toolbar controls swapped",
-                        values(toolbar + ".status.slot", 1, toolbar + ".teleport.slot", 0)));
+        rows.add(row("brush moves to a free slot", values(list + ".layout.footer.point-brush", 5)));
 
         // Voting navigation and empty overlays do not consume candidate capacity.
         String ballot = "voting.menus.ballot";

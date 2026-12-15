@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.games.prepare;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
-import ink.ziip.championshipscore.core.game.setup.SetupTarget;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.core.world.template.*;
 import ink.ziip.championshipscore.games.acerace.config.AceRaceConfig;
@@ -27,6 +27,8 @@ import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.*;
 
+import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -36,14 +38,15 @@ import java.nio.file.*;
 import java.util.concurrent.CompletableFuture;
 
 /** Owns one disposable dimension and a private workspace for map.yml and assets. */
-final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
+final class TemplateEditorTarget implements StudioTarget {
     private final RuntimePlugin plugin;
     private final MapTemplateId id;
     private final MapTemplateStore store;
     private final BaseGameConfig live, config;
     private final Path root;
     private final World world;
-    private final int base;
+    private final boolean starter;
+    private int base;
     private boolean closed;
 
     private TemplateEditorTarget(
@@ -53,7 +56,9 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
             BaseGameConfig config,
             Path root,
             World world,
-            int base) {
+            int base,
+            boolean starter) {
+        this.starter = starter;
         this.plugin = plugin;
         this.id = id;
         this.store = plugin.getWorldManager().templates();
@@ -101,6 +106,7 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
             if (!config.initializeTemplateConfiguration(working, workingAssets))
                 throw new IOException("Invalid editor document");
             config.bindActiveRuntimeWorld(id.editWorldName());
+            boolean blank = revision == 0 && !hasTerrain(source);
             worlds.clones().stageEdit(source, id).join();
             staged = true;
             World world =
@@ -111,7 +117,10 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
                                             ? TemplateGeometry.environment(id.game())
                                             : manifest.environment());
             world.setAutoSave(false);
-            var result = new TemplateEditorTarget(plugin, id, live, config, root, world, revision);
+            if (blank) buildPlatform(world, config);
+            var result =
+                    new TemplateEditorTarget(
+                            plugin, id, live, config, root, world, revision, blank);
             success = true;
             return result;
         } finally {
@@ -122,6 +131,59 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
                     EphemeralWorldClone.deleteTree(root);
                 }
             }
+        }
+    }
+
+    static void cloneDraft(
+            RuntimePlugin plugin,
+            ArenaSlotManager<?, ?> manager,
+            MapTemplateId source,
+            MapTemplateId target)
+            throws IOException {
+        var store = plugin.getWorldManager().templates();
+        if (store.exists(target) || !store.exists(source))
+            throw new IOException("Missing source or occupied target");
+        int revision =
+                store.readManifest(source).map(MapTemplateManifest::currentRevision).orElse(0);
+        boolean draft =
+                Files.isRegularFile(store.draftConfigFile(source), LinkOption.NOFOLLOW_LINKS);
+        var yaml = read(draft ? store.draftConfigFile(source) : store.activeConfigFile(source));
+        TemplateConfigNormalizer.normalizeMapYaml(target.game(), yaml, 0);
+        yaml.set("name", target.map());
+        yaml.set("prepare.published", false);
+        yaml.set("prepare.dirty", true);
+        yaml.set("prepare.revision", 0);
+        yaml.set("prepare.published-at", null);
+        Path stage =
+                Files.createTempDirectory(
+                        Files.createDirectories(plugin.paths().stateDir()), ".clone-");
+        try {
+            Path file = stage.resolve("map.yml");
+            yaml.save(file.toFile());
+            var assets = stage.resolve("assets");
+            TemplateAssets.copyAssets(
+                    draft ? store.draftAssetsDir(source) : store.activeAssetsDir(source), assets);
+            normalizeMaterialManifest(target, assets, target.map());
+            var world = store.draftDir(source).resolve("world");
+            if (!draft || Files.notExists(world, LinkOption.NOFOLLOW_LINKS))
+                world =
+                        revision > 0
+                                ? store.revisionWorldDir(source, revision)
+                                : Files.createDirectory(stage.resolve("void"));
+            if (!manager.addArea(target.map(), "")) throw new IOException("Cannot register clone");
+            try {
+                store.saveDraft(target, world, file, Files.isDirectory(assets) ? assets : null, 0);
+                var live = manager.getMapConfig(target.map());
+                if (!live.initializeTemplateConfiguration(
+                        store.draftConfigFile(target), store.draftAssetsDir(target)))
+                    throw new IOException("Cannot load cloned draft");
+                manager.refreshMapInstances(target.map());
+            } catch (IOException | RuntimeException failure) {
+                manager.deleteArea(target.map());
+                throw failure;
+            }
+        } finally {
+            EphemeralWorldClone.deleteTree(stage);
         }
     }
 
@@ -162,9 +224,40 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
         return id.editWorldName();
     }
 
-    @Override
-    public boolean bindWorld(World target) {
-        return target == world;
+    boolean hasStarterPlatform() {
+        return starter;
+    }
+
+    boolean owns(World target) {
+        return world == target;
+    }
+
+    static boolean hasTerrain(Path source) throws IOException {
+        Path regions = TemplateGeometry.dimensionRoot(source).resolve("region");
+        if (!Files.isDirectory(regions, LinkOption.NOFOLLOW_LINKS)) return false;
+        try (var files = Files.newDirectoryStream(regions, "*.mca")) {
+            for (var file : files)
+                if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.size(file) > 0)
+                    return true;
+        }
+        return false;
+    }
+
+    static void buildPlatform(World world, BaseGameConfig config) {
+        var floor =
+                world.getEnvironment() == World.Environment.THE_END
+                        ? Material.END_STONE_BRICKS
+                        : Material.SMOOTH_STONE;
+        for (int x = -2; x <= 2; x++)
+            for (int z = -2; z <= 2; z++)
+                world.getBlockAt(x, 64, z)
+                        .setType(x == 0 && z == 0 ? Material.SEA_LANTERN : floor, false);
+        world.setSpawnLocation(0, 65, 0);
+        if (config.gameType() != GameTypeEnum.IAmNotARobot
+                && config.gameType() != GameTypeEnum.RiptideRush
+                && config.getSpectatorSpawnPoint() == null)
+            config.setSpectatorSpawnPoint(new Location(world, 0.5, 65, 0.5, 0, 0));
+        world.save();
     }
 
     @Override
@@ -180,7 +273,8 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
         return CompletableFuture.completedFuture(canSaveMap());
     }
 
-    int persist(boolean publish) throws IOException {
+    @Override
+    public int persist(boolean publish) throws IOException {
         if (!canSaveMap() || !config.saveOptions())
             throw new IOException("Stale editor or invalid config");
         world.save();
@@ -192,11 +286,10 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
             var yaml = read(file);
             TemplateConfigNormalizer.normalizeMapYaml(
                     id.game(), yaml, publish ? store.nextRevision(id) : base);
-            if (publish) {
-                yaml.set("prepare.published", true);
-                yaml.set("prepare.dirty", false);
-                yaml.set("prepare.published-at", System.currentTimeMillis());
-            }
+            yaml.set("prepare.published", publish);
+            yaml.set("prepare.dirty", !publish);
+            long now = System.currentTimeMillis();
+            yaml.set("prepare.published-at", publish ? now : null);
             Path output = stage.resolve("map.yml");
             yaml.save(output.toFile());
             normalizeMaterialManifest(id, assets, live.getAreaName());
@@ -221,7 +314,9 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
                             regions.baseZ(),
                             TemplateGeometry.bounds(id.game(), yaml),
                             revision -> apply(plugin, id, live, revision));
-            return manifest.currentRevision();
+            base = manifest.currentRevision();
+            config.acceptPublication(base, now);
+            return base;
         } finally {
             EphemeralWorldClone.deleteTree(stage);
         }

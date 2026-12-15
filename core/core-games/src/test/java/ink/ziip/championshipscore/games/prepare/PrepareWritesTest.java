@@ -68,9 +68,10 @@ class PrepareWritesTest {
         assertEquals(1, stored.getInt("prepare.revision"));
         var retry = writes.begin(config, PUBLISH);
         assertEquals(SAVED, writes.complete(retry, true));
-        assertEquals(2, config.getPrepareRevision());
-        assertTrue(config.isPrepareReady());
-        assertFalse(YamlConfiguration.loadConfiguration(file.toFile()).getBoolean("prepare.dirty"));
+        // Flow completion alone must never publish an editor document.
+        assertEquals(1, config.getPrepareRevision());
+        assertFalse(config.isPrepareReady());
+        assertTrue(YamlConfiguration.loadConfiguration(file.toFile()).getBoolean("prepare.dirty"));
     }
 
     @Test
@@ -82,29 +83,19 @@ class PrepareWritesTest {
         assertTrue(writes.busy(config));
         assertEquals(SAVED, writes.complete(replacement, true));
         assertEquals(SUPERSEDED, writes.complete(replacement, true));
-        assertEquals(2, config.getPrepareRevision());
+        assertEquals(1, config.getPrepareRevision());
     }
 
     @Test
-    void theMapCanCommitAfterEditorExitButNeverPromotesADraftOrAFailedSave() throws Exception {
+    void exitCancelsPublicationEvenIfTheFlowLaterSucceeds() {
         var draft = writes.begin(config, DRAFT);
         assertEquals(SAVED, writes.complete(draft, true));
-        assertTrue(config.isPrepareDirty());
         var writing = writes.begin(config, PUBLISH);
-        assertEquals(FAILED, writes.complete(writing, false));
-        assertFalse(config.isPrepareReady());
-        var offline = writes.begin(config, PUBLISH);
-        assertEquals(SAVED, writes.complete(offline, true));
-        assertTrue(config.isPrepareReady());
-        var current = writes.begin(config, PUBLISH);
-        var instant = config.getPreparePublishedAt();
-        set(config, "configurationPath", file.resolve("not-a-directory.yml"));
-        assertEquals(FAILED, writes.complete(current, true));
+        writes.cancel(config);
+        assertEquals(SUPERSEDED, writes.complete(writing, true));
         assertTrue(config.isPrepareDirty());
-        assertEquals(2, config.getPrepareRevision());
-        assertEquals(instant, config.getPreparePublishedAt());
-        assertTrue(config.getConfiguration().getBoolean("prepare.dirty"));
         assertFalse(writes.active());
+        assertEquals(1, config.getPrepareRevision());
     }
 
     @Test

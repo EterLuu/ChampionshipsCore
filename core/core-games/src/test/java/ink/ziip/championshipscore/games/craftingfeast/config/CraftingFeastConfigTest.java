@@ -43,7 +43,7 @@ class CraftingFeastConfigTest {
                                 getClass().getResourceAsStream("/craftingfeast/map.yml"),
                                 StandardCharsets.UTF_8));
         set(config, "configuration", yaml);
-        config.bindConfiguredWorld("feast");
+        config.bindActiveRuntimeWorld("feast");
         VectorConfig.write(yaml, "replication.origin", new org.bukkit.util.Vector(0, 60, 0));
         VectorConfig.write(yaml, "replication.size", new org.bukkit.util.Vector(32, 20, 32));
         for (String key :

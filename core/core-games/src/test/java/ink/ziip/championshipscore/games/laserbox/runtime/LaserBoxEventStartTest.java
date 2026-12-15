@@ -387,7 +387,7 @@ class LaserBoxEventStartTest {
             set(plugin, "prepareSessionManager", prepare);
             LaserBoxConfig config = new LaserBoxConfig(plugin, "laserbox");
             set(config, "configuration", new YamlConfiguration());
-            config.bindConfiguredWorld("laserbox");
+            config.bindActiveRuntimeWorld("laserbox");
             config.setAreaName("laserbox");
             config.setCopyCount(2);
             config.setAreaPos1(new Vector(0, 0, 0));

@@ -591,9 +591,12 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
     @Override
     public Location spectatorSpawn() {
         Location set = config.getSpectatorSpawnPoint();
-        if (set != null) return set;
-        // Default to the bingo world spawn when no explicit spectator point is configured.
+        if (set != null && set.getWorld() != null) return set;
         World world = Bukkit.getWorld(slot.getWorldName());
+        if (set != null && world != null) {
+            set.setWorld(world);
+            return set;
+        }
         return world != null ? world.getSpawnLocation() : CCConfig.lobbyLocation();
     }
 

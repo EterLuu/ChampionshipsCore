@@ -42,7 +42,7 @@ class AceRaceSessionTest {
         set(plugin, "server", proxy(Server.class, (self, method, args) -> world));
         var config = new AceRaceConfig(plugin, "race");
         set(config, "configuration", new YamlConfiguration());
-        config.bindConfiguredWorld("course");
+        config.bindActiveRuntimeWorld("course");
         config.setStartSpawnPoint(new Location(world, 0, 65, 0));
         var gates = new YamlConfiguration();
         VectorConfig.write(gates, "one.pos1", new Vector(-1, 65, 10));

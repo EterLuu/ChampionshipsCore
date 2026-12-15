@@ -207,17 +207,6 @@ public final class RobotManager extends ArenaSlotManager<RobotConfig, ArenaSlot<
     }
 
     @Override
-    public synchronized boolean bindMapWorld(String name, World world) {
-        var area = getArea(name);
-        if (area == null) return false;
-        var config = area.getGameConfig();
-        if (config.isWorldLocked()
-                && !config.runtimeWorldName().isBlank()
-                && !world.getName().equals(config.runtimeWorldName())) return false;
-        return super.bindMapWorld(name, world);
-    }
-
-    @Override
     protected boolean createAreaDraft(String name, String world) {
         if (world == null) world = "";
         RobotConfig config = new RobotConfig(plugin, name);
@@ -227,8 +216,7 @@ public final class RobotManager extends ArenaSlotManager<RobotConfig, ArenaSlot<
                         plugin.paths()
                                 .templatesDir()
                                 .resolve(MapTemplateId.gameDirectory(GameTypeEnum.IAmNotARobot))
-                                .resolve(name))
-                || (!world.isBlank() && !loadArenaWorld(world))) return false;
+                                .resolve(name))) return false;
         if (!createTemplateDraft(GameTypeEnum.IAmNotARobot, config, world)) return false;
         registerMapInstances(name, List.of(createSlot(config)));
         return true;

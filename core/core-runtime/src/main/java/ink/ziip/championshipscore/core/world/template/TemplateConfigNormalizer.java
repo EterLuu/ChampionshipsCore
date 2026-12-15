@@ -47,7 +47,7 @@ public final class TemplateConfigNormalizer {
                 && yaml.getKeys(false).stream()
                         .allMatch(key -> key.equals("world-name") || key.equals("dont-edit-this")))
             return;
-        if (local) remove(yaml, "world-name");
+        remove(yaml, "world-name");
         normalizeSection(yaml);
         if (game != null) upgrade(game, yaml);
     }

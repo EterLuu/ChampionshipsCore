@@ -77,7 +77,7 @@ class RiptideRushConfigTest {
     }
 
     @Nested
-    class WorldBindingAndGeometryCases {
+    class RuntimeWorldAndGeometryCases {
         @Test
         void rawYamlLoadedBeforeDraftWorldBindsWhenWorldBecomesAvailable() throws Exception {
             var c = RiptideTestFixtures.config();
@@ -105,7 +105,7 @@ class RiptideRushConfigTest {
                             java.nio.charset.StandardCharsets.UTF_8)) {
                 yaml.load(reader);
             }
-            yaml.set("world-name", world.getName());
+            c.bindActiveRuntimeWorld(world.getName());
             yaml.set("start-point.y", 80D);
             yaml.set("finish-point.y", 79.628D);
             ink.ziip.championshipscore.support.TestObjects.set(c, "configuration", yaml);
@@ -139,7 +139,7 @@ class RiptideRushConfigTest {
         }
 
         @Test
-        void clearingWorldBindingDoesNotReloadAndEraseNewMapNameOrEdits() throws Exception {
+        void clearingRuntimeWorldDoesNotReloadAndEraseNewMapNameOrEdits() throws Exception {
             var c = RiptideTestFixtures.config();
             var field =
                     ink.ziip.championshipscore.core.config.BaseConfigurationFile.class
@@ -149,7 +149,7 @@ class RiptideRushConfigTest {
             c.setAreaName("my-new-map");
             c.setMathCount(4);
             var pool = c.resolvePool();
-            c.bindConfiguredWorld("");
+            c.bindActiveRuntimeWorld("");
             assertEquals("my-new-map", c.getAreaName());
             assertEquals(4, c.getMathCount());
             assertEquals(pool, c.resolvePool());

@@ -5,7 +5,6 @@ import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.core.gui.MenuInventory;
 import ink.ziip.championshipscore.core.gui.MenuLayout;
-import ink.ziip.championshipscore.games.prepare.PrepareModeInventory;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.games.prepare.tgttos.TGTTOSAreaTypeStep;
@@ -166,6 +165,5 @@ public final class TGTTOSAreaTypeGui {
 
     private static void back(@NotNull Player player, @NotNull PrepareSession session) {
         player.closeInventory();
-        PrepareModeInventory.refresh(player, session);
     }
 }

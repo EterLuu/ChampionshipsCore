@@ -64,7 +64,7 @@ public final class MapRenameService {
 
         BaseGameConfig config = manager.getMapConfig(oldName);
         String oldDisplayName = config.getAreaName();
-        String oldWorldName = config.getConfiguredWorld();
+
         if (game == GameTypeEnum.Bingo
                 && Files.exists(plugin.paths().bingoAreasDir().resolve(newName + ".yml"))) {
             CoreMessages.sendAdminError(
@@ -107,14 +107,7 @@ public final class MapRenameService {
         renameRunning.set(true);
         RenameContext context =
                 new RenameContext(
-                        sender,
-                        game,
-                        manager,
-                        reservation,
-                        oldName,
-                        newName,
-                        oldDisplayName,
-                        oldWorldName);
+                        sender, game, manager, reservation, oldName, newName, oldDisplayName);
         // A closed or saturated queue can reject the operation before the transaction begins.
         // Once started, only the operation itself may roll back the detached registration.
         AtomicBoolean started = new AtomicBoolean();
@@ -324,7 +317,7 @@ public final class MapRenameService {
                 rollbackOnMain(
                         MessageConfig.codeText("map-rename-service.rollback-runtime-1"),
                         reservation::discardTarget));
-        if (!reservation.loadTarget(context.oldWorldName()))
+        if (!reservation.loadTarget(""))
             throw new IllegalStateException(
                     MapEditorMessages.MAP_EDITOR_RENAME_NEW_AREA_LOAD_FAILED);
     }
@@ -334,7 +327,7 @@ public final class MapRenameService {
                 rollbackOnMain(
                         MessageConfig.codeText("map-rename-service.rollback-runtime-7"),
                         () -> {
-                            if (!context.reservation().restoreSource(context.oldWorldName()))
+                            if (!context.reservation().restoreSource(""))
                                 throw new IllegalStateException(
                                         "Original map is no longer available");
                         }));
@@ -402,6 +395,5 @@ public final class MapRenameService {
             ArenaSlotManager<?, ?>.Rename reservation,
             String oldName,
             String newName,
-            String oldDisplayName,
-            String oldWorldName) {}
+            String oldDisplayName) {}
 }

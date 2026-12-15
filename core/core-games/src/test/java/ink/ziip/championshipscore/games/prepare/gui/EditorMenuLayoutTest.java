@@ -19,6 +19,20 @@ import java.util.function.IntFunction;
 @ExtendWith(ConfigurationStateExtension.class)
 class EditorMenuLayoutTest {
     @Test
+    void allGamesHaveDistinctHubSlotsAndIcons() throws Exception {
+        var gui = BundledYaml.load("gui.yml");
+        var occupied = new java.util.HashSet<Integer>();
+        for (var game : ink.ziip.championshipscore.spi.game.GameTypeEnum.values()) {
+            int slot = GameStudioHubGui.slot(game);
+            assertTrue(slot >= 0 && slot < 54 && occupied.add(slot));
+            assertTrue(
+                    gui.isString("spectator.styles.games." + game.commandName() + ".material"),
+                    game.name());
+        }
+        assertEquals(21, occupied.size());
+    }
+
+    @Test
     void selectorsShareTheirConfiguredSlotOrderWithClickMapping() throws Exception {
         Map<MenuId, IntFunction<MenuLayout>> selectors =
                 Map.of(

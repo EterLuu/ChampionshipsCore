@@ -292,12 +292,12 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
             var worlds = plugin.getWorldManager();
             var store = worlds.templates();
             if (!store.exists(id) || !worlds.templateRuntime().releaseForRename(id)) return false;
-            String world = representative.mapDefinition().getConfiguredWorld();
+
             detachRegistration(name);
             try {
                 return store.deleteTemplate(id);
             } catch (IOException e) {
-                if (store.exists(id)) loadAreaAfterRename(name, world);
+                if (store.exists(id)) loadAreaAfterRename(name, "");
                 throw e;
             }
         } catch (IOException exception) {
@@ -422,10 +422,10 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
      */
     @Nullable
     public SetupTarget getSetupTarget(GameTypeEnum gameType, String name) {
-        demandMap(name);
-        T representative = getArea(name);
-        if (representative == null) return null;
-        return new MapSetupTarget(plugin, gameType, name, representative.mapDefinition(), this);
+        var definition = getMapConfig(name);
+        return definition == null
+                ? null
+                : new MapSetupTarget(plugin, gameType, name, definition, this);
     }
 
     public synchronized boolean canEditMap(String name) {
@@ -441,56 +441,6 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
                                 !copy.isDisposed()
                                         && copy.getGameStageEnum() == GameStageEnum.WAITING
                                         && !copy.hasPendingPreparation());
-    }
-
-    public synchronized boolean bindMapWorld(String name, World world) {
-        if (EphemeralWorldClone.reserved(world.getName())) return false;
-        T representative = areas.get(name);
-        if (representative == null || !canEditMap(name)) return false;
-        boolean usedByOtherMap =
-                areas.entrySet().stream()
-                        .anyMatch(
-                                entry ->
-                                        !entry.getKey().equals(name)
-                                                && world.getName()
-                                                        .equals(
-                                                                entry.getValue()
-                                                                        .getGameConfig()
-                                                                        .getConfiguredWorld()));
-        if (usedByOtherMap) return false;
-        var config = representative.getGameConfig();
-        if (world.getName().equals(config.getConfiguredWorld()))
-            return world.getName().equals(representative.getWorldName());
-        String before = config.captureRuntimeConfiguration();
-        boolean saved = false;
-        try {
-            config.bindConfiguredWorld(world.getName());
-            saved =
-                    world.getName().equals(representative.getWorldName())
-                            && config.markPrepareDirty();
-            return saved;
-        } finally {
-            if (!saved) config.restoreRuntimeConfiguration(before);
-        }
-    }
-
-    /** Loads and takes ownership of a void arena world for this enabled game. */
-    protected final boolean loadConfiguredWorld(GameTypeEnum game, BaseGameConfig config) {
-        if (config.isTemplateBacked()
-                || plugin.getWorldManager()
-                        .published(new MapTemplateId(game, config.getConfigName()))) return true;
-        String world = config.getConfiguredWorld();
-        return world.isBlank() || managedWorlds.contains(world) || loadArenaWorld(world);
-    }
-
-    protected boolean loadArenaWorld(String worldName) {
-        if (EphemeralWorldClone.reserved(worldName)) return false;
-        if (CCConfig.lazyArenaLoading(plugin))
-            registerLazy(worldName, World.Environment.NORMAL, false);
-        else if (!plugin.getWorldManager().loadWorld(worldName, World.Environment.NORMAL, false))
-            return false;
-        managedWorlds.add(worldName);
-        return true;
     }
 
     /** Loads and takes ownership of one vanilla-survival Bingo dimension. */
@@ -510,17 +460,6 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
                 bingo,
                 null,
                 () -> generation == mapLoadGeneration && managedWorlds.contains(worldName));
-    }
-
-    /** Updates ownership after an idle map world has been renamed by the admin world command. */
-    public void renameManagedWorld(String oldWorldName, String newWorldName) {
-        if (managedWorlds.remove(oldWorldName)) {
-            managedWorlds.add(newWorldName);
-            if (CCConfig.lazyArenaLoading(plugin)) {
-                plugin.getWorldManager().virtualization().forget(oldWorldName);
-                registerLazy(newWorldName, World.Environment.NORMAL, false);
-            }
-        }
     }
 
     public synchronized void clearAreas() {
