@@ -48,7 +48,7 @@ public final class GuiConfig extends BaseConfigurationFile {
 
     @Override
     public int getLatestVersion() {
-        return 64;
+        return 65;
     }
 
     @Override
@@ -68,7 +68,7 @@ public final class GuiConfig extends BaseConfigurationFile {
     }
 
     /** Reports invalid menu structure before a reload exposes it to live inventories. */
-    static List<String> validate(YamlConfiguration document) {
+    public static List<String> validate(YamlConfiguration document) {
         return validate(document, material -> true);
     }
 

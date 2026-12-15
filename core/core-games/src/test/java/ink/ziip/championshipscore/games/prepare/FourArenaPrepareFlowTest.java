@@ -49,6 +49,8 @@ class FourArenaPrepareFlowTest {
     private FourArenaConfig config;
     private PrepareSession session;
     private boolean canSave;
+    private Location teleported;
+    private int particles;
     private int snapshots;
     private int worldSaves;
 
@@ -90,6 +92,23 @@ class FourArenaPrepareFlowTest {
                         (p, m, a) ->
                                 switch (m.getName()) {
                                     case "getWorld" -> world;
+                                    case "teleport" -> {
+                                        teleported = (Location) a[0];
+                                        yield true;
+                                    }
+                                    case "sendMessage" -> null;
+                                    case "spawnParticle" -> {
+                                        particles++;
+                                        assertTrue(
+                                                new Vector(
+                                                                        (double) a[1],
+                                                                        (double) a[2],
+                                                                        (double) a[3])
+                                                                .distanceSquared(
+                                                                        new Vector(72.5, 22, -38.5))
+                                                        <= 96 * 96);
+                                        yield null;
+                                    }
                                     case "getLocation" ->
                                             new Location(world, 72.5, 22, -38.5, 45F, 10F);
                                     default -> throw new AssertionError(m.getName());
@@ -360,6 +379,103 @@ class FourArenaPrepareFlowTest {
         assertFalse(config.isTemplateCaptured());
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = GameTypeEnum.class,
+            names = {"LaserShowdown", "FrostbiteFrenzy"})
+    void prebuiltPublishRequiresRealPointsButNeverCapturesOrPastes(GameTypeEnum game)
+            throws Exception {
+        create(game);
+        config.setArenaMin(worldEdit.selection[0]);
+        config.setArenaMax(worldEdit.selection[1]);
+        config.setSpectatorSpawnPoint(player.getLocation());
+        String point = "72.5:22:-38.5:45:10";
+        assertEquals(ReplicationMode.PREBUILT, session.replication().mode());
+        if (config instanceof LaserShowdownConfig laser) {
+            for (int i = 1; i <= 4; i++) {
+                assertFalse(session.getFlow().validate(session).isEmpty());
+                laser.ensurePlayerSpawnPoints().set("area" + i, List.of(point));
+            }
+            assertNotNull(session.step("spawns_area4"));
+        } else {
+            FrostbiteConfig frost = (FrostbiteConfig) config;
+            frost.setCopySpacing(320);
+            frost.setSpawnPoints(Collections.nCopies(16, point));
+            frost.setItemPoints(List.of("170:24:-22:0:0"));
+            assertFalse(session.getFlow().validate(session).isEmpty());
+            frost.setItemPoints(List.of(point));
+        }
+        assertFalse(session.replicasOutdated());
+        assertTrue(
+                PrepareFixture.create().preparePublication(session, player),
+                () -> session.getFlow().validate(session).toString());
+        assertTrue(session.getFlow().publish(session).join());
+        assertEquals(1, snapshots);
+        assertEquals(0, worldEdit.captures);
+        assertTrue(worldEdit.pasted.isEmpty() && worldEdit.cleared.isEmpty());
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = GameTypeEnum.class,
+            names = {"LaserShowdown", "FrostbiteFrenzy"})
+    void inspectAndPreviewAreReadOnlyAndDistanceBounded(GameTypeEnum game) throws Exception {
+        create(game);
+        config.setArenaMin(worldEdit.selection[0]);
+        config.setArenaMax(new Vector(10000000, 30, -8));
+        config.setSpectatorSpawnPoint(player.getLocation());
+        config.setIntroductionSpawnPoint(new Location(world, 9999, 22, -38));
+        var before = config.getPrepareEditVersion();
+        StudioGeometry.inspect(session, player, "spectator_spawn");
+        assertEquals(player.getLocation(), teleported);
+        StudioGeometry.inspect(session, player, "schematic");
+        assertArrayEquals(
+                new Vector[] {config.getArenaMin(), config.getArenaMax()}, worldEdit.restored);
+        assertFalse(session.visualizerEnabled());
+        session.toggleVisualizer();
+        StudioVisualizer.render(session, player);
+        assertTrue(particles > 18 && particles <= StudioVisualizer.LIMIT);
+        int seen = particles;
+        session.toggleVisualizer();
+        StudioVisualizer.render(session, player);
+        assertEquals(seen, particles);
+        assertEquals(before, config.getPrepareEditVersion());
+        assertEquals(0, worldSaves);
+        assertTrue(worldEdit.pasted.isEmpty() && worldEdit.cleared.isEmpty());
+    }
+
+    @org.junit.jupiter.api.Test
+    void explicitConversionAndSourceEditsSyncBeforeValidation() throws Exception {
+        create(GameTypeEnum.LaserShowdown);
+        config.setArenaMin(worldEdit.selection[0]);
+        config.setArenaMax(worldEdit.selection[1]);
+        config.setSpectatorSpawnPoint(player.getLocation());
+        ((LaserShowdownConfig) config)
+                .ensurePlayerSpawnPoints()
+                .set("area1", List.of("72.5:22:-38.5:45:10"));
+        session.replication().toggleMode();
+        assertTrue(session.replicasOutdated());
+        var manager = PrepareFixture.create();
+        assertTrue(manager.preparePublication(session, player));
+        assertEquals(3, worldEdit.pasted.size());
+        assertFalse(session.replicasOutdated());
+        session.sourceChanged(new Vector(0, 0, 0));
+        assertTrue(manager.preparePublication(session, player));
+        assertEquals(1, worldEdit.captures);
+        session.sourceChanged(new Vector(80, 25, -20));
+        assertTrue(session.replicasOutdated());
+        assertTrue(manager.preparePublication(session, player));
+        assertEquals(6, worldEdit.pasted.size());
+        session.replication().selectSource(config.getArenaMin(), new Vector(134, 30, -8));
+        assertTrue(session.replicasOutdated());
+        worldEdit.failPaste = true;
+        assertFalse(manager.preparePublication(session, player));
+        assertTrue(session.replicasOutdated());
+        worldEdit.failPaste = false;
+        assertTrue(manager.preparePublication(session, player));
+        assertEquals(new Vector(65, 11, 33), config.getCopySize());
+    }
+
     private record Cleared(Vector origin, Vector size) {}
 
     private static class RecordingWorldEdit extends WorldEditManager {
@@ -367,6 +483,22 @@ class FourArenaPrepareFlowTest {
         Vector size;
         List<Vector> pasted;
         List<Cleared> cleared;
+        Vector[] restored;
+        int captures;
+
+        @Override
+        public void setPlayerSelection(Player player, Vector min, Vector max) {
+            restored = new Vector[] {min, max};
+        }
+
+        @Override
+        public void saveCuboidAsSchematic(World world, Vector min, Vector dimensions, File file)
+                throws IOException {
+            captures++;
+            size = dimensions.clone();
+            Files.write(file.toPath(), new byte[] {1});
+        }
+
         boolean failSave;
         boolean failPaste;
 

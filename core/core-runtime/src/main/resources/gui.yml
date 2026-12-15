@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 64
+  version: 65
 map-editor:
   games:
     craftingfeast:
@@ -18,6 +18,9 @@ map-editor:
             aisle:
               title: '前厅通道'
               lore: ['站在入口通向所有桌位的公共通道点击；每桌须可直达通道']
+            order-board:
+              title: 订单看板
+              lore: ["站在订单看板位置记录点位"]
             order-counter:
               title: '点餐停留点'
               lore: ['站在柜台前顾客停留的位置，面向柜台点击；点餐固定停留 8 秒']
@@ -2144,120 +2147,194 @@ map-editor:
           lore: []
       title: "&#55ffff&l%step%"
     step-list:
+      labels:
+        inherited: "继承全局 games.yml (%value%秒)"
+        override: "本图覆盖 %value%秒"
+        adjust: "左键 +%step%  /  右键 -%step%"
+        single: "单场地"
+        prebuilt: "预置多场地"
+        arena-spawns: "场地出生点"
+        arena-spawns-hint: "预置模式下各场地独立设置，生成模式下从 area1 平移"
+        pending: "待同步"
+        synced: "已同步"
+        bingo: "Bingo 大厅配置"
+        local: "仅模板地图"
+        source: "0 号主场地边界"
+        prebuilt-bounds: "预置场地边界"
+        unconfigured: "未配置"
+        capture: "左键 · 记录 WorldEdit 选区"
+        restore: "右键 · 恢复选区"
+        single-title: "单场地地图"
+        single-hint: "此游戏无需复制场地"
+        spatial-return: "点击返回空间与点位"
+        mode: "场地模式 · "
+        switch-prebuilt: "切换为预置布局，保留世界方块"
+        switch-generated: "生成模式会按主场地重建副本"
+        switch-confirm: "再次点击确认切换"
+        switch-hint: "15 秒内点击两次切换模式"
+        fixed-count: "副本数量 · "
+        fixed: "固定布局"
+        count: "副本数量"
+        spacing: "场地间距"
+        sync: "一键同步副本"
+        sync-hint: "保留 0 号主场地，重建其余副本"
+        sync-selection: "首次同步使用当前 WorldEdit 选区"
+        auto-sync: "发布前自动同步改动"
+        floor: "继承场地底部 ("
+        suggested: "待设置 · 建议 "
+        current: "当前: "
+        phase-hint: "点击编辑 · 开始秒:结束秒:半径:高度"
+        cycle: "左键 / 右键 · 切换选项"
+        exact: "Shift + 左键 · 输入精确值"
+        delete-phase: "Shift + 右键 · 删除此阶段"
+        reset: "Shift + 右键 · 恢复默认"
+        phase-format: "格式为 开始秒:结束秒:半径:高度"
+        visualizer: "空间透视 · "
+        visualizer-hint: "每 15 刻刷新 · 仅自己可见"
+        validation: "校验 · "
+        passed: "通过"
+        pending-count: " 项待处理"
+        recheck: "点击重新校验"
+        invalid: "校验失败"
+        locate: "点击定位配置项"
+        current-revision: "当前版本 · rev_"
+        previous-revision: "上一版本 · "
+        none: "无"
+        consumption: "加载模式 · "
+        draft: "已保存草稿 · "
+        present: "有"
+        rollback: "回滚至 rev_"
+        rollback-hint: "保存当前草稿，退出工坊并回滚发布版本"
+        rollback-confirm: "再次点击确认回滚"
+        confirm: "15 秒内点击两次确认"
+        unavailable: "无法读取版本"
+        enabled: "开启"
+        disabled: "关闭"
+        unset: "未设置"
+        inspect-region: "右键 · 恢复 WorldEdit 选区"
+        inspect-point: "右键 · 传送至点位"
+        inherit-spectator: "Shift + 右键 · 恢复继承观战点"
+        start-spawn: "起跑出生点"
+        start-spawn-hint: "站在起跑点设置朝向"
+        start-spawn-set: "已设置起跑出生点"
+        timer: "比赛时间"
+        laps: "圈数"
+        fall-y: "起跑线跌落高度"
+        area-type: "赛道类型"
+        disappearance: "倒计时方块消失方式"
+        radius: "边界半径"
+        default-height: "初始高度"
+        middle-height: "中间高度"
+        lowest-height: "最低高度"
+        health-regain: "停止回血剩余秒数"
+        ghast: "生成快乐恶魂剩余秒数"
+        restart-delay: "回合重启延迟"
+        shots: "每次收缩所需射击数"
+        shrink-levels: "最大收缩级数"
+        goals: "获胜进球数"
+        kickoff: "开球倒计时"
+        golden-refresh: "金色建筑刷新秒数"
+        cooldown: "传送冷却毫秒数"
+        tutorial: "新手教学"
+        arrival: "顾客间隔秒数"
+        patience: "耐心秒数"
+        tip: "小费上限"
+        vip-every: "贵宾间隔"
+        vip-bonus: "贵宾加成百分比"
+        delivery-bonus: "外卖加成百分比"
+        elimination-y: "淘汰高度"
+        extended: "扩展物品"
+        floor-offset: "安全地面偏移"
+        ceiling-offset: "天花板偏移"
+        scatter-radius: "分散半径"
+        scatter-jitter: "分散抖动"
+        scatter-tries: "最大尝试次数"
+        add-phase: "添加收缩阶段"
+        phase: "收缩阶段 "
       title: 地图工作室
       size: 54
       layout:
-        content:
-          - 0
-          - 1
-          - 2
-          - 3
-          - 4
-          - 5
-          - 6
-          - 7
-          - 8
-          - 9
-          - 10
-          - 11
-          - 12
-          - 13
-          - 14
-          - 15
-          - 16
-          - 17
-          - 18
-          - 19
-          - 20
-          - 21
-          - 22
-          - 23
-          - 24
-          - 25
-          - 26
-          - 27
-          - 28
-          - 29
-          - 30
-          - 31
-          - 32
-          - 33
-          - 34
-          - 35
-          - 36
-          - 37
-          - 38
-          - 39
-          - 40
-          - 41
-          - 42
-          - 43
+        content: [ 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44 ]
       items:
+        spatial:
+          slot: 0
+          material: COMPASS
+          title: "&#55ffff空间与点位"
+          lore: ["左键采集或编辑，右键检查已配置位置"]
+        replication:
+          slot: 1
+          material: STRUCTURE_BLOCK
+          title: "&#55ffff副本与场地拓扑"
+          lore: ["%status%"]
+        settings:
+          slot: 2
+          material: COMPARATOR
+          title: "&#55ffff地图参数覆盖"
+          lore: ["仅修改当前地图"]
+        preview:
+          slot: 3
+          material: SPYGLASS
+          title: "&#55ffff空间透视、校验与版本"
+          lore: ["检查缺失项或回滚发布版本"]
+        badge:
+          slot: 8
+          material: NAME_TAG
+          title: "&#fff566%game% · %map%"
+          lore: ["%world%", "基准版本 rev_%revision%", "配置 %done%/%total%", "%status%"]
         border:
           use: border
-        save-draft:
-          slot: 46
-          material: WRITABLE_BOOK
-          title: 保存草稿
-          lore: ["原地保存草稿，继续编辑"]
-        discard-draft:
-          slot: 47
-          material: LAVA_BUCKET
-          title: 放弃草稿
-          lore: ["退出编辑，删除未发布的改动"]
-        publish:
-          slot: 51
-          material: LIME_DYE
-          title: 发布并完成退出
-          lore: ["完整校验并发布新版本，退出工作室"]
-        publish-stay:
-          slot: 52
-          material: EMERALD
-          title: 发布并继续留场
-        exit:
-          slot: 50
-          material: OAK_DOOR
-          title: 保存草稿并退出
-        validate:
-          slot: 48
-          material: BOOK
-          title: 校验配置
-        teleport:
-          slot: 44
-          material: ENDER_PEARL
-          title: 返回编辑起点
         previous:
           slot: 45
           material: ARROW
           title: 上一页
-          lore:
-            - 第 %page% 页
-          states:
-            disabled:
-              material: GRAY_STAINED_GLASS_PANE
-              title: 准备步骤
-              lore:
-                - 共 %total% 项
-        back:
+        visualizer:
+          slot: 46
+          material: SPYGLASS
+          title: "空间透视 · %state%"
+          lore: ["粒子仅自己可见"]
+        teleport:
+          slot: 47
+          material: ENDER_PEARL
+          title: 传送回主出生点
+        save-draft:
+          slot: 48
+          material: WRITABLE_BOOK
+          title: 原地保存草稿
+          lore: ["保存后继续编辑 • /cc map save"]
+        discard-draft:
           slot: 49
-          material: BARRIER
-          title: 返回地图工作室
-          lore:
-            - 关闭步骤菜单
+          material: LAVA_BUCKET
+          title: 放弃草稿更改
+          lore: ["15 秒内再次点击确认退出并删除草稿"]
+          states:
+            confirm:
+              title: "&#ff5555再次点击确认放弃草稿"
+        publish-stay:
+          slot: 50
+          material: EMERALD
+          title: 发布并继续留场
+          lore: ["同步副本并校验 • /cc map publish --stay"]
+        publish:
+          slot: 51
+          material: LIME_DYE
+          title: 校验并发布退出
+          lore: ["同步副本并校验 • /cc map publish"]
+        exit:
+          slot: 52
+          material: OAK_DOOR
+          title: 保存草稿并退出工坊
         next:
           slot: 53
           material: ARROW
           title: 下一页
-          lore:
-            - 第 %page% / %pages% 页
-          states:
-            disabled:
-              material: GRAY_STAINED_GLASS_PANE
-              title: 已是最后一页
-              lore:
-                - 没有更多步骤
+          lore: ["第 %page% / %pages% 页"]
+        back:
+          material: BARRIER
+          title: 关闭菜单
+        validate:
+          material: BOOK
+          title: 校验配置
         step:
-          material: PAPER
           title: "&#a0a0a0%number%. &#ededed%title%"
           actions:
             schematic:

@@ -80,7 +80,10 @@ public final class PluginLayoutMigrator {
         upgradeMain(paths);
         upgradeRules(paths);
         upgradeScoreboards(paths.scoreboardsFile());
-        if (directory(paths.configDir())) upgradeMessages(paths.messageFile());
+        if (directory(paths.configDir())) {
+            upgradeGui(paths.guiFile());
+            upgradeMessages(paths.messageFile());
+        }
         retireProjections(paths);
         upgradeMaps(paths);
     }
@@ -457,15 +460,48 @@ public final class PluginLayoutMigrator {
         saveUpgrade(file, yaml);
     }
 
-    private static void upgradeMessages(Path file) throws IOException {
-        if (!Files.isRegularFile(file, NOFOLLOW_LINKS)) return;
+    private static void seedMissing(
+            org.bukkit.configuration.ConfigurationSection target,
+            org.bukkit.configuration.ConfigurationSection defaults) {
+        for (String key : defaults.getKeys(false)) {
+            var branch = defaults.getConfigurationSection(key);
+            if (branch == null) {
+                if (!target.isSet(key)) target.set(key, defaults.get(key));
+            } else if (!target.isSet(key) || target.isConfigurationSection(key)) {
+                var child = target.getConfigurationSection(key);
+                seedMissing(child == null ? target.createSection(key) : child, branch);
+            }
+        }
+    }
+
+    private static void upgradeGui(Path file) throws IOException {
+        if (linked(file) || !Files.isRegularFile(file, NOFOLLOW_LINKS)) return;
+        // Leave unversioned operator files to the normal configuration loader.
+        if (!Files.readString(file).contains("dont-edit-this")) return;
         var yaml = read(file);
-        if (yaml.getInt("dont-edit-this.version") != 75) return;
-        // A duplicate in v75 shadowed the restaurant announcement with Robot's default.
-        String key = "code-text.crafting-feast.start-preparation";
-        if (MessageConfig.codeText("robot.start-preparation").equals(yaml.getString(key)))
-            yaml.set(key, MessageConfig.codeText("crafting-feast.start-preparation"));
-        yaml.set("dont-edit-this.version", 76);
+        if (yaml.getInt(VERSION) != 64) return;
+        for (String menu : List.of("prepare-toolbar", "step-list", "world-confirm"))
+            yaml.set("map-editor.menus." + menu, null);
+        seedMissing(yaml, bundled("gui.yml"));
+        yaml.set(VERSION, 65);
+        var errors = ink.ziip.championshipscore.core.config.message.GuiConfig.validate(yaml);
+        if (!errors.isEmpty()) throw new IOException("Invalid gui.yml " + errors);
+        saveUpgrade(file, yaml);
+    }
+
+    private static void upgradeMessages(Path file) throws IOException {
+        if (linked(file) || !Files.isRegularFile(file, NOFOLLOW_LINKS)) return;
+        var yaml = read(file);
+        if (yaml.getInt(VERSION) == 75) {
+            String key = "code-text.crafting-feast.start-preparation";
+            if (MessageConfig.codeText("robot.start-preparation").equals(yaml.getString(key)))
+                yaml.set(key, MessageConfig.codeText("crafting-feast.start-preparation"));
+            yaml.set(VERSION, 76);
+        }
+        if (yaml.getInt(VERSION) != 76) return;
+        seedMissing(yaml, bundled("message.yml"));
+        yaml.set("map-editor.world-confirm", null);
+        yaml.set(VERSION, 77);
         saveUpgrade(file, yaml);
     }
 

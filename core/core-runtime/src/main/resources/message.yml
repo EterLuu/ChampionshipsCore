@@ -133,7 +133,7 @@ event:
 auth:
   identity-verification-failed: "&#ff5555无法验证玩家身份，请确认服务器 UUID 模式与登录代理配置一致。"
 dont-edit-this:
-  version: 76
+  version: 77
 no-permission: "&#bababa[&#ff6b26管理&#bababa]&#ededed 权限不足"
 server-mode-switched: "服务器游玩方式已切换为&#fff566%mode%&#ededed。"
 server-full: 服务器成员数已达上限！
@@ -1286,6 +1286,11 @@ code-text:
   template-runtime:
     readonly-world-hint: "此比赛世界为只读，只有正在比赛的选手可以修改。请在地图编辑世界中进行编辑。"
   template-editor:
+    auto-sync: "已按最新 0 号主场地自动同步 %arg1% 个副本"
+    synced: "已从 0 号主场地同步 %arg1% 个副本"
+    inspect-point: "已传送至所选点位"
+    inspect-region: "已恢复 WorldEdit 选区"
+    inspect-empty: "暂未配置此点位或区域"
     draft: "保存或放弃地图草稿"
     draft-usage: "/cc map draft save | discard <游戏> <地图>"
     publish: "校验并发布当前地图"

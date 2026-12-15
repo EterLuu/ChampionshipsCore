@@ -42,6 +42,7 @@ class EditorMenuLayoutTest {
         for (var entry : selectors.entrySet()) {
             var config = new YamlConfiguration();
             config.set(entry.getKey().layout("content"), List.of(14, 1));
+            config.set(entry.getKey().item("replication") + ".slot", 5);
             config.set(entry.getKey().item("next") + ".slot", 3);
             config.set(entry.getKey().item("back") + ".slot", 4);
             var field = GuiConfig.class.getDeclaredField("active");

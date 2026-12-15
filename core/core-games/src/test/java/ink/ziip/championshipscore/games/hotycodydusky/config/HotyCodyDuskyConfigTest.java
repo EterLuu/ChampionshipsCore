@@ -47,6 +47,19 @@ class HotyCodyDuskyConfigTest {
     }
 
     @Test
+    void explicitPrebuiltBoxesNeedNoGeneratedRowOrSchematicSize() throws Exception {
+        var c = new HotyCodyDuskyConfig(allocate(TestPlugin.class), "prebuilt");
+        c.setCopies(2);
+        c.setCopyBounds(List.of(bounds(0, 0, 84), bounds(0, 100, 81)));
+        c.setSpawnPoints(List.of("5:65:5:0:0", "5:65:105:0:0"));
+        assertTrue(c.isPrebuilt());
+        assertDoesNotThrow(c::validateLayout);
+        assertEquals(new Vector(0, 0, 100), c.getCopyGrid().delta(1));
+        c.setSpawnPoints(List.of("5:65:5:0:0", "5:65:5:0:0"));
+        assertThrows(IllegalArgumentException.class, c::validateLayout);
+    }
+
+    @Test
     void incompleteCopyDefinitionsRemainDrafts() throws Exception {
 
         var plugin = allocate(TestPlugin.class);

@@ -27,7 +27,10 @@ class SkyIslandConfigTest {
             config.setBoundaryLowestHeight(106);
             config.setShrinkTime(List.of("210:5:0:142"));
             boolean longGame = game == GameTypeEnum.SkyBlockle;
-            config.setSpawnHappyGhast(longGame ? null : 120);
+            config.setSpawnHappyGhast(120);
+            config.loadCustomFileOptions();
+            assertEquals(120, config.getSettings().rules().spawnHappyGhastAtRemainingSeconds());
+            config.setSpawnHappyGhast(longGame ? null : 241);
             assertThrows(IllegalArgumentException.class, config::loadCustomFileOptions);
             config.setSpawnHappyGhast(longGame ? 120 : null);
             config.loadCustomFileOptions();

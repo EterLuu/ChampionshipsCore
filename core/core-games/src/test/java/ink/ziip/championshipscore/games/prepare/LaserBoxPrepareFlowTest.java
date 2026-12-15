@@ -10,13 +10,24 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
+import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.game.spatial.ReplicatedSpatialLayout;
 import ink.ziip.championshipscore.core.integration.worldedit.WorldEditManager;
+import ink.ziip.championshipscore.games.battlebox.config.BattleBoxConfig;
+import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
+import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
+import ink.ziip.championshipscore.games.hotycodydusky.config.HotyCodyDuskyConfig;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.games.laserbox.geometry.LaserBoxGeometry;
+import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
+import ink.ziip.championshipscore.games.prepare.battlebox.BattleBoxPrepareFlow;
+import ink.ziip.championshipscore.games.prepare.buildmart.BuildMartPrepareFlow;
+import ink.ziip.championshipscore.games.prepare.parkourtag.ParkourTagPrepareFlow;
+import ink.ziip.championshipscore.games.prepare.tntrun.TNTRunPrepareFlow;
+import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
 
@@ -104,6 +115,7 @@ class LaserBoxPrepareFlowTest {
                         (p, m, a) ->
                                 switch (m.getName()) {
                                     case "getWorld" -> world;
+                                    case "sendMessage" -> null;
                                     case "getUniqueId" -> id;
                                     case "isOnline", "teleport" -> true;
                                     default -> throw new AssertionError(m.getName());
@@ -207,6 +219,33 @@ class LaserBoxPrepareFlowTest {
     }
 
     @Test
+    void publishAfterCountChangeClearsTheOriginalExtentAcrossDraftReopen() throws Exception {
+        config.setRightSpawnPoint(new Location(world, 72.5, 22, -38.5));
+        config.setLeftSpawnPoint(new Location(world, 98.5, 22, -12.5));
+        config.setSpectatorSpawnPoint(new Location(world, 80.5, 28, -30.5));
+        config.setSupplyPoints(List.of("75:22:-35:0:0"));
+        session.replication().selectSource(worldEdit.selection[0], worldEdit.selection[1]);
+        session.replication().changeCount(4);
+        StudioReplication.syncReplicas(session, player);
+        assertFalse(session.replicasOutdated());
+        session.replication().changeCount(3);
+        session.replication().changeCount(2);
+        var reopened =
+                new PrepareSession(
+                        session.getPlugin(),
+                        GameTypeEnum.LaserBox,
+                        "map-a",
+                        session.getTarget(),
+                        session.getFlow());
+        assertTrue(reopened.replicasOutdated());
+        assertEquals(4, reopened.replication().previousCount());
+        assertTrue(PrepareFixture.create().preparePublication(reopened, player));
+        assertEquals(3, worldEdit.cleared.size());
+        assertEquals(4, worldEdit.pasted.size());
+        assertFalse(reopened.replicasOutdated());
+    }
+
+    @Test
     void regeneratingWiderTemplateWithFewerCopiesClearsThePreviousLayoutAndPreservesSource() {
         session.step("schematic").capture(session, player);
         session.step("stamp").stamp(session, player, 4);
@@ -253,6 +292,83 @@ class LaserBoxPrepareFlowTest {
         assertFalse(Files.exists(config.mapSchematicsDir().toPath().resolve("arena.schem")));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(
+            value = GameTypeEnum.class,
+            names = {
+                "BattleBox",
+                "ParkourTag",
+                "TNTRun",
+                "HotyCodyDusky",
+                "BuildMart",
+                "CraftingFeast"
+            })
+    void syncAndResizePreservesCopyZeroForOtherRowLayouts(GameTypeEnum game) throws Exception {
+        var plugin = session.getPlugin();
+        BaseGameConfig row =
+                switch (game) {
+                    case BattleBox -> new BattleBoxConfig(plugin, "row");
+                    case ParkourTag -> new ParkourTagConfig(plugin, "row");
+                    case TNTRun -> new TNTRunConfig(plugin, "row");
+                    case HotyCodyDusky -> new HotyCodyDuskyConfig(plugin, "row");
+                    case BuildMart -> new BuildMartConfig(plugin, "row");
+                    case CraftingFeast -> new CraftingFeastConfig(plugin, "row");
+
+                    default -> throw new AssertionError();
+                };
+        PrepareFlowDefinition flow =
+                switch (game) {
+                    case BattleBox -> new BattleBoxPrepareFlow();
+                    case ParkourTag -> new ParkourTagPrepareFlow();
+                    case TNTRun -> new TNTRunPrepareFlow();
+                    case HotyCodyDusky -> new HotyCodyDuskyPrepareFlow();
+                    case BuildMart -> new BuildMartPrepareFlow();
+                    case CraftingFeast -> new CraftingFeastPrepareFlow();
+
+                    default -> throw new AssertionError();
+                };
+        set(row, "configuration", new YamlConfiguration());
+        set(row, "configurationPath", directory.resolve("row.yml"));
+        row.bindActiveRuntimeWorld("shared-world");
+        if (row instanceof BuildMartConfig base) {
+            MapEditorMessages.MAP_EDITOR_STEP_SET = "set %name%";
+            MapEditorMessages.MAP_EDITOR_BUILD_BASE_GENERATED = "built %count%";
+            MapEditorMessages.MAP_EDITOR_BUILD_GENERATE_FAILED = "failure %error%";
+            base.setHubPos1(new Vector(-10, 20, -40));
+            base.setHubPos2(new Vector(10, 30, -8));
+        }
+        var target =
+                proxy(
+                        SetupTarget.class,
+                        (p, m, a) ->
+                                switch (m.getName()) {
+                                    case "plugin" -> plugin;
+                                    case "config" -> row;
+                                    case "worldName" -> "shared-world";
+                                    case "name" -> "row";
+                                    case "canSaveMap" -> true;
+                                    default -> throw new AssertionError(m.getName());
+                                });
+        var editor = new PrepareSession(plugin, game, "row", target, flow);
+        var replication = editor.replication();
+        replication.selectSource(worldEdit.selection[0], worldEdit.selection[1]);
+        replication.changeCount(3);
+        assertTrue(editor.replicasOutdated());
+        StudioReplication.syncReplicas(editor, player);
+        assertFalse(editor.replicasOutdated());
+        int extra = game == GameTypeEnum.BuildMart ? 3 : 2;
+        assertEquals(extra, worldEdit.pasted.size());
+        replication.changeCount(2);
+        StudioReplication.syncReplicas(editor, player);
+        assertFalse(editor.replicasOutdated());
+        assertEquals(extra, worldEdit.cleared.size());
+        assertEquals(2 * extra - 1, worldEdit.pasted.size());
+        assertFalse(worldEdit.pasted.contains(worldEdit.selection[0]));
+        assertTrue(
+                worldEdit.cleared.stream()
+                        .noneMatch(c -> c.origin().equals(worldEdit.selection[0])));
+    }
+
     private record Cleared(Vector origin, Vector size) {}
 
     /**
@@ -264,6 +380,14 @@ class LaserBoxPrepareFlowTest {
         Vector size;
         List<Vector> pasted;
         List<Cleared> cleared;
+
+        @Override
+        public void saveCuboidAsSchematic(World world, Vector min, Vector dimensions, File file)
+                throws IOException {
+            size = dimensions.clone();
+            Files.write(file.toPath(), new byte[] {1});
+        }
+
         boolean failSave;
 
         private RecordingWorldEdit() {

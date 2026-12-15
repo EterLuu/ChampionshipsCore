@@ -18,6 +18,45 @@ import java.util.List;
 class PluginLayoutMigratorTest {
     @TempDir Path root;
 
+    @Test
+    void upgradesStudioFilesOnceWithoutReplacingOperatorSettings() throws Exception {
+        var gui = file("config/gui.yml");
+        var messages = file("config/message.yml");
+        Files.writeString(
+                gui,
+                """
+                dont-edit-this: {version: 64}
+                custom: {title: operator}
+                map-editor:
+                  menus:
+                    prepare-toolbar: {obsolete: true}
+                    step-list: {size: 27}
+                """);
+        Files.writeString(
+                messages,
+                """
+                dont-edit-this: {version: 76}
+                code-text:
+                  template-editor:
+                    saved: operator
+                """);
+        PluginLayoutMigrator.migrate(root);
+        var g = YamlConfiguration.loadConfiguration(gui.toFile());
+        var m = YamlConfiguration.loadConfiguration(messages.toFile());
+        assertEquals(65, g.getInt("dont-edit-this.version"));
+        assertEquals("operator", g.getString("custom.title"));
+        assertFalse(g.contains("map-editor.menus.prepare-toolbar.obsolete"));
+        assertEquals(54, g.getInt("map-editor.menus.step-list.size"));
+        assertEquals(50, g.getInt("map-editor.menus.step-list.items.publish-stay.slot"));
+        assertTrue(g.isString("map-editor.menus.prepare-toolbar.items.studio-hub.title"));
+        assertEquals(77, m.getInt("dont-edit-this.version"));
+        assertEquals("operator", m.getString("code-text.template-editor.saved"));
+        assertTrue(m.isString("code-text.template-editor.auto-sync"));
+        String original = Files.readString(gui);
+        PluginLayoutMigrator.migrate(root);
+        assertEquals(original, Files.readString(gui));
+    }
+
     private Path file(String path) throws Exception {
         Path target = root.resolve(path);
         Files.createDirectories(target.getParent());
@@ -205,7 +244,7 @@ class PluginLayoutMigratorTest {
                             + "'\n    supply-label: custom\n");
             PluginLayoutMigrator.migrate(root);
             var upgraded = YamlConfiguration.loadConfiguration(path.toFile());
-            assertEquals(76, upgraded.getInt("dont-edit-this.version"));
+            assertEquals(77, upgraded.getInt("dont-edit-this.version"));
             assertEquals("custom", upgraded.getString("code-text.crafting-feast.supply-label"));
             String key = "code-text.crafting-feast.start-preparation";
             assertEquals(

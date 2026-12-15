@@ -152,6 +152,11 @@ public class ListStep extends PrepareStep {
                         "%order%", String.valueOf(index + 1)));
     }
 
+    public List<String> coordinates(PrepareSession session) {
+        var rows = getter.apply(session.getTarget());
+        return rows == null ? List.of() : rows;
+    }
+
     public Location point(PrepareSession session, int index) {
         var points = getter.apply(session.getTarget());
         if (points == null || index < 0 || index >= points.size()) return null;

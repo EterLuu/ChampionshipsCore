@@ -116,6 +116,19 @@ public class WorldEditManager extends BaseManager {
         }
     }
 
+    public void setPlayerSelection(Player player, Vector min, Vector max) {
+        var actor = BukkitAdapter.adapt(player);
+        var session = worldEdit.getSessionManager().get(actor);
+        var world = actor.getWorld();
+        session.setRegionSelector(
+                world,
+                new com.sk89q.worldedit.regions.selector.CuboidRegionSelector(
+                        world,
+                        BlockVector3.at(min.getBlockX(), min.getBlockY(), min.getBlockZ()),
+                        BlockVector3.at(max.getBlockX(), max.getBlockY(), max.getBlockZ())));
+        session.dispatchCUISelection(actor);
+    }
+
     public Vector[] getPlayerSelection(@NotNull Player player, boolean blockVector) {
         Vector[] vectors = new Vector[2];
         BukkitPlayer bukkitPlayer = BukkitAdapter.adapt(player);

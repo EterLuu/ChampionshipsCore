@@ -174,6 +174,6 @@ public class MessageConfig extends BaseConfigurationFile {
 
     @Override
     public int getLatestVersion() {
-        return 76;
+        return 77;
     }
 }

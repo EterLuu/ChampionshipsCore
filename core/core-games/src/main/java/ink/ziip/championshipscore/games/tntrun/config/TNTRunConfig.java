@@ -49,11 +49,29 @@ public class TNTRunConfig extends BaseGameConfig {
     @ConfigOption(path = "bounds.max")
     private Vector areaPos2;
 
-    /**
-     * Absolute world Y below which participants are eliminated; empty only while editing a draft.
-     */
+    /** Optional absolute elimination height. Studio can explicitly inherit the source floor. */
     @ConfigOption(path = "elimination-y", nullable = true)
     private Double eliminationY;
+
+    /** Legacy maps missing a required height stay closed until an editor opts into inheritance. */
+    @ConfigOption(path = "prepare.inherit-elimination-y", nullable = true)
+    private Boolean inheritEliminationY;
+
+    public void inheritEliminationHeight() {
+        eliminationY = null;
+        inheritEliminationY = true;
+    }
+
+    public boolean hasEliminationHeight() {
+        return eliminationY != null
+                ? Double.isFinite(eliminationY)
+                : Boolean.TRUE.equals(inheritEliminationY);
+    }
+
+    @Override
+    protected void configureDraft() {
+        inheritEliminationHeight();
+    }
 
     @ConfigOption(path = "spawns.spectator")
     private ConfiguredLocation spectatorSpawnPoint;
@@ -126,8 +144,8 @@ public class TNTRunConfig extends BaseGameConfig {
 
     /**
      * A TNT Run map is playable only after the current prepare flow has recorded every
-     * generated-map field. A published document without {@code elimination-y} is an obsolete
-     * configuration and must be repaired in the editor before it can start.
+     * generated-map field. Old documents missing both an explicit height and the inheritance choice
+     * must still be repaired in the editor.
      */
     @Override
     public boolean isPrepareReady() {
@@ -135,8 +153,7 @@ public class TNTRunConfig extends BaseGameConfig {
                 && isPrepareWorldBuilt()
                 && areaPos1 != null
                 && areaPos2 != null
-                && eliminationY != null
-                && Double.isFinite(eliminationY)
+                && hasEliminationHeight()
                 && copies > 0
                 && copySize != null
                 && copyLayoutOrigin != null
@@ -161,7 +178,7 @@ public class TNTRunConfig extends BaseGameConfig {
     }
 
     public boolean isInsidePlayerBounds(Vector point, List<Integer> selectedCopies) {
-        if (point == null || eliminationY == null || !Double.isFinite(eliminationY)) return false;
+        if (point == null || !hasEliminationHeight()) return false;
         List<BoundingBox> boxes = getCopyBoxes();
         for (int index : selectedCopies) {
             if (index < 0 || index >= boxes.size()) return false;
@@ -170,7 +187,7 @@ public class TNTRunConfig extends BaseGameConfig {
                     && point.getX() < box.getMaxX()
                     && point.getZ() >= box.getMinZ()
                     && point.getZ() < box.getMaxZ()
-                    && point.getY() >= eliminationY
+                    && point.getY() >= (eliminationY == null ? box.getMinY() : eliminationY)
                     && point.getY() < box.getMaxY()) return true;
         }
         return false;

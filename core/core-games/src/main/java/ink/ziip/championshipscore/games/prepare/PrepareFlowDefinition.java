@@ -52,11 +52,8 @@ public abstract class PrepareFlowDefinition {
     public @NotNull List<String> validate(@NotNull PrepareSession session) {
         List<String> errors = new ArrayList<>();
         for (PrepareStep step : session.getSteps()) {
-            if (!step.isSet(session))
-                errors.add(
-                        net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-                                .plainText()
-                                .serialize(step.displayName()));
+            if (session.applicable(step) && !session.satisfied(step))
+                errors.add(session.validationLabel(step));
         }
         return errors;
     }

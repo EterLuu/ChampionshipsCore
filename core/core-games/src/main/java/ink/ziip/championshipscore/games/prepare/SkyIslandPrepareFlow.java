@@ -98,6 +98,18 @@ public final class SkyIslandPrepareFlow extends SnapshotMapPrepareFlow {
         return steps;
     }
 
+    @Override
+    public List<String> validate(PrepareSession session) {
+        var errors = super.validate(session);
+        try {
+            ink.ziip.championshipscore.games.skyisland.model.SkyIslandSettings.from(
+                    cfg(session.getTarget()));
+        } catch (IllegalArgumentException e) {
+            errors.add(e.getMessage());
+        }
+        return errors;
+    }
+
     private static SkyIslandConfig cfg(SetupTarget target) {
         return (SkyIslandConfig) target.config();
     }

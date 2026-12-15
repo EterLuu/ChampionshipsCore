@@ -85,7 +85,6 @@ public final class FrostbitePrepareFlow extends SnapshotMapPrepareFlow {
     public List<String> validate(PrepareSession session) {
         var errors = new ArrayList<>(super.validate(session));
         try {
-            cfg(session.getTarget()).validateCopies();
             cfg(session.getTarget()).validate();
         } catch (RuntimeException failure) {
             errors.add(failure.getMessage());

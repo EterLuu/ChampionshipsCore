@@ -43,6 +43,22 @@ public abstract class FourArenaConfig extends BaseGameConfig {
         super(plugin, name);
     }
 
+    @Override
+    public void loadFromConfiguration(org.bukkit.configuration.file.YamlConfiguration document) {
+        super.loadFromConfiguration(document);
+        // Explicit prebuilt flags take precedence over stale generated metadata in a document.
+        if (isPrebuilt() && document.isSet("replication.generated")) usePrebuiltArenas();
+    }
+
+    public boolean isPrebuilt() {
+        return !copiesGenerated && !templateCaptured;
+    }
+
+    public void usePrebuiltArenas() {
+        copiesGenerated = templateCaptured = false;
+        copyLayoutOrigin = copyLayoutStep = copySize = null;
+    }
+
     public boolean hasCopyLayout() {
         return copyLayoutOrigin != null && copyLayoutStep != null && copySize != null;
     }
@@ -116,7 +132,6 @@ public abstract class FourArenaConfig extends BaseGameConfig {
     @Override
     public boolean isPrepareReady() {
         // Existing prebuilt maps remain usable until an editor captures their first template.
-        return super.isPrepareReady()
-                && (!templateCaptured && !hasCopyLayout() || isCopyLayoutCurrent());
+        return super.isPrepareReady() && (isPrebuilt() || isCopyLayoutCurrent());
     }
 }

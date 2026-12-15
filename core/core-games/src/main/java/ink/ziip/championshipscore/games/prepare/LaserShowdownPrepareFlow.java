@@ -58,28 +58,30 @@ public final class LaserShowdownPrepareFlow extends PrepareFlowDefinition {
                         (t, l) -> cfg(t).setSpectatorSpawnPoint(l),
                         CoreMessages.formatAdminSuccess(
                                 MapEditorMessages.MAP_EDITOR_STEP_SPECTATOR_SPAWN_POINT_SET)));
-        String lane = "area1";
-        steps.add(
-                new ListStep(
-                        "spawns",
-                        LegacyText.component(
-                                GuiConfig.text(
-                                        "map-editor.games.lasershowdown.menus.prepare.items.spawns.title")),
-                        LegacyText.component(
-                                GuiConfig.line(
-                                        "map-editor.games.lasershowdown.menus.prepare.items.spawns.lore",
-                                        0)),
-                        Material.PLAYER_HEAD,
-                        t -> laneValues(t, lane),
-                        (t, values) -> section(t).set(lane, values),
-                        t -> laneValues(t, lane).isEmpty(),
-                        (t, value) -> {
-                            List<String> values = laneValues(t, lane);
-                            values.add(value);
-                            section(t).set(lane, values);
-                        },
-                        t -> section(t).set(lane, new ArrayList<>()),
-                        t -> laneValues(t, lane).size()));
+        for (int i = 1; i <= 4; i++) {
+            String lane = "area" + i;
+            steps.add(
+                    new ListStep(
+                            i == 1 ? "spawns" : "spawns_" + lane,
+                            LegacyText.component(
+                                    GuiConfig.text("map-editor.menus.step-list.labels.arena-spawns")
+                                            + " · "
+                                            + lane),
+                            LegacyText.component(
+                                    GuiConfig.text(
+                                            "map-editor.menus.step-list.labels.arena-spawns-hint")),
+                            Material.PLAYER_HEAD,
+                            t -> laneValues(t, lane),
+                            (t, values) -> section(t).set(lane, values),
+                            t -> laneValues(t, lane).isEmpty(),
+                            (t, value) -> {
+                                List<String> values = laneValues(t, lane);
+                                values.add(value);
+                                section(t).set(lane, values);
+                            },
+                            t -> section(t).set(lane, new ArrayList<>()),
+                            t -> laneValues(t, lane).size()));
+        }
         return steps;
     }
 

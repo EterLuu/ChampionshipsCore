@@ -34,7 +34,7 @@ final class TNTRunEliminationHeightStep extends PrepareStep {
 
     @Override
     public boolean isSet(PrepareSession session) {
-        return session != null && config(session).getEliminationY() != null;
+        return session != null && config(session).hasEliminationHeight();
     }
 
     @Override

@@ -70,7 +70,7 @@ public final class HotyCodyDuskyPrepareFlow extends PrepareFlowDefinition {
                                             session.getPlugin(),
                                             world,
                                             previous.getCopyGrid(),
-                                            previous.getCopies(),
+                                            session.replication().previousCount(),
                                             previous.getCopySize());
                         }),
                 new StandAndRunStep(
@@ -97,10 +97,29 @@ public final class HotyCodyDuskyPrepareFlow extends PrepareFlowDefinition {
                                         "map-editor.menus.step-list.games.hoty-cody-dusky.items.player-spawn.lore",
                                         0)),
                         Material.PLAYER_HEAD,
-                        t -> cfg(t).getCopySpawn() != null,
-                        (t, l) -> cfg(t).setCopySpawn(l),
+                        t -> cfg(t).getCopySpawn() != null || !cfg(t).getSpawnPoints().isEmpty(),
+                        (t, l) -> {
+                            var config = cfg(t);
+                            config.setCopySpawn(l);
+                            if (!config.getSpawnPoints().isEmpty()) {
+                                var points = new java.util.ArrayList<>(config.getSpawnPoints());
+                                points.set(0, config.serializeCoordinate(l));
+                                config.setSpawnPoints(points);
+                            }
+                        },
                         CoreMessages.formatAdminSuccess(
                                 MapEditorMessages.MAP_EDITOR_STEP_PLAYER_SPAWN_POINT_SET)));
+    }
+
+    @Override
+    public List<String> validate(PrepareSession session) {
+        var errors = super.validate(session);
+        try {
+            cfg(session.getTarget()).validateLayout();
+        } catch (IllegalArgumentException invalid) {
+            errors.add(invalid.getMessage());
+        }
+        return errors;
     }
 
     private static HotyCodyDuskyConfig cfg(SetupTarget target) {
